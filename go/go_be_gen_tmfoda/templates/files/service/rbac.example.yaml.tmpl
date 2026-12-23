@@ -1,0 +1,9 @@
+# Role → permission patterns. A permission is <component>:<resource>:<action>
+# with action one of list, read, create, update, delete; "*" matches one segment,
+# a lone "*" matches everything. Point RBAC_FILE at a copy of this file.
+roles:
+  admin: ["*"]
+{{- range .Components}}
+  {{.Package}}-reader: ["{{.Package}}:*:list", "{{.Package}}:*:read"]
+  {{.Package}}-editor: ["{{.Package}}:*:*"]
+{{- end}}

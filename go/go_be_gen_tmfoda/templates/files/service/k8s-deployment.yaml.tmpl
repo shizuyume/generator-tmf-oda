@@ -1,0 +1,51 @@
+# Minimal Kubernetes manifests. Secrets (DATABASE_URL, API_KEY, broker URLs) come
+# from a Secret named {{.Service}}-env that you create; nothing secret is here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{.Service}}
+  labels: { app: {{.Service}} }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: {{.Service}} }
+  template:
+    metadata:
+      labels: { app: {{.Service}} }
+    spec:
+      securityContext: { runAsNonRoot: true }
+      containers:
+        - name: {{.Service}}
+          image: {{.Service}}:latest
+          args: ["serve"]
+          ports: [{ containerPort: {{.Port}} }]
+          envFrom: [{ secretRef: { name: {{.Service}}-env } }]
+          readinessProbe: { httpGet: { path: /ready, port: {{.Port}} }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /live, port: {{.Port}} }, periodSeconds: 20 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{.Service}}
+spec:
+  selector: { app: {{.Service}} }
+  ports: [{ port: 80, targetPort: {{.Port}} }]
+---
+# Run migrations before rolling out a new version.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{.Service}}-migrate
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{.Service}}:latest
+          args: ["migrate", "up"]
+          envFrom: [{ secretRef: { name: {{.Service}}-env } }]

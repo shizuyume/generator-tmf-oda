@@ -1,0 +1,102 @@
+//go:build integration
+
+// Package integration runs the service against a real PostgreSQL:
+//
+//	TEST_DATABASE_URL=postgres://user:pass@localhost:5432/scratch?sslmode=disable make test-integration
+//
+// The database must be disposable: the test migrates down, up, and down again.
+package integration
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+{{- range .Components}}
+	"{{$.Module}}/internal/{{.Package}}"
+{{- end}}
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/filter"
+	"{{.Module}}/internal/platform/httpx"
+	"{{.Module}}/internal/platform/migrate"
+	"{{.Module}}/internal/platform/observability"
+	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/migrations"
+)
+
+var engine *gin.Engine
+
+// setup migrates a fresh schema and builds an engine with every component,
+// once per test binary.
+func setup(t *testing.T) *gin.Engine {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	if engine != nil {
+		return engine
+	}
+	if err := migrate.Down(url, migrations.FS, migrations.Dirs, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(url, migrations.FS, migrations.Dirs); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if err := migrate.Down(url, migrations.FS, migrations.Dirs, 0); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if err := migrate.Up(url, migrations.FS, migrations.Dirs); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	db, err := database.Open(context.Background(), database.Config{URL: url, MaxOpen: 5, MaxIdle: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rbac, _ := auth.LoadRBAC("")
+	d := runtime.Deps{DB: db, Logger: observability.NewLogger("warn", "text"), RBAC: rbac,
+		List: httpx.ListConfig{DefaultLimit: 20, MaxLimit: 100}, Filter: filter.DefaultLimits()}
+	gin.SetMode(gin.TestMode)
+	e := gin.New()
+	e.NoRoute(apperr.NoRoute)
+	authn := auth.Middleware(auth.NewNone(), apperr.OnError)
+{{- range .Components}}
+	{{.Package}}.Register(e, d, authn)
+	if err := {{.Package}}.Seed(context.Background(), d, true); err != nil {
+		t.Fatalf("seed {{.Package}}: %v", err)
+	}
+{{- end}}
+	engine = e
+	return e
+}
+
+func call(e *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+	return w
+}
+
+// TestCollections: every collection answers a list with the count headers.
+func TestCollections(t *testing.T) {
+	e := setup(t)
+	for _, r := range e.Routes() {
+		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") {
+			continue
+		}
+		w := call(e, http.MethodGet, r.Path+"?limit=5", "")
+		if w.Code != http.StatusOK || w.Header().Get("X-Total-Count") == "" {
+			t.Errorf("GET %s: %d %s", r.Path, w.Code, w.Body)
+		}
+	}
+}

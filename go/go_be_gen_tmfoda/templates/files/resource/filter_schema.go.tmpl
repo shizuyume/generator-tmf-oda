@@ -1,0 +1,61 @@
+package {{.R.Package}}
+
+import "{{.Module}}/internal/platform/filter"
+
+// filterSchema lists what may be filtered and sorted. Anything not listed is
+// rejected (inside filter=) or ignored (attribute style), so no client input
+// ever names a column directly.
+var filterSchema = filter.Schema{
+	Table: {{quote .R.Root.Table}},
+	Attrs: map[string]filter.Attr{
+{{- range .R.Root.FilterFields}}
+		{{quote .FilterKey}}: {Column: {{quote .Column}}, Type: {{.FilterType}}},
+{{- end}}
+	},
+	Refs: map[string]filter.Ref{
+{{- range .R.Root.Refs}}
+		{{quote .Wire}}: {Table: {{quote .Model.Table}}, FKColumn: {{quote .FK.Column}}, Attrs: map[string]filter.Attr{
+{{- if .Resource}}
+			"id": {Column: "id", Type: filter.String},
+{{- with .TargetName}}
+			"name": {Column: {{quote .Column}}, Type: filter.String},
+{{- end}}
+{{- else}}
+{{- range .Model.FilterFields}}
+			{{quote .FilterKey}}: {Column: {{quote .Column}}, Type: {{.FilterType}}},
+{{- end}}
+{{- end}}
+		}},
+{{- end}}
+	},
+	Arrays: map[string]filter.Array{
+{{- range .R.Root.Children}}
+		{{quote .Wire}}: {Table: {{quote .Model.Table}}, OwnerColumn: {{quote .Model.Owner.Column}}, Attrs: map[string]filter.Attr{
+{{- range .Model.FilterFields}}
+			{{quote .FilterKey}}: {Column: {{quote .Column}}, Type: {{.FilterType}}},
+{{- end}}
+		}, Refs: map[string]filter.Ref{
+{{- range .Model.Refs}}
+{{- if not .Resource}}
+			{{quote .Wire}}: {Table: {{quote .Model.Table}}, FKColumn: {{quote .FK.Column}}, Attrs: map[string]filter.Attr{
+{{- range .Model.FilterFields}}
+				{{quote .FilterKey}}: {Column: {{quote .Column}}, Type: {{.FilterType}}},
+{{- end}}
+			}},
+{{- end}}
+{{- end}}
+		}},
+{{- end}}
+	},
+	Sortable: map[string]string{
+{{- range .R.Root.FilterFields}}
+		{{quote .FilterKey}}: {{quote .Column}},
+{{- end}}
+	},
+{{- with .R.Root.WireField "name"}}
+	NameColumn: {{quote .Column}},
+{{- end}}
+{{- with .R.Root.WireField "description"}}
+	DescriptionColumn: {{quote .Column}},
+{{- end}}
+}

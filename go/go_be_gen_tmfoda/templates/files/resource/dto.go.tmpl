@@ -1,0 +1,122 @@
+package {{.R.Package}}
+
+import (
+	"encoding/json"
+	"time"
+
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/tmf"
+)
+
+var (
+	_ = time.Time{}
+	_ json.RawMessage
+	_ tmf.Decimal
+)
+{{range .R.Models}}{{$m := .}}
+// {{.InputName}} is a decoded {{.Class}} payload; each property keeps its
+// absent / null / set state.
+type {{.InputName}} struct {
+{{- range .WireFields}}
+	{{.Name}} jsonx.Field[{{.WireType}}]
+{{- end}}
+{{- range .Refs}}
+	{{.Name}} jsonx.Field[{{if .Resource}}*resourceRefInput{{else}}*{{.Model.InputName}}{{end}}]
+{{- end}}
+{{- range .Children}}
+	{{.Name}} jsonx.Field[[]*{{.Model.InputName}}]
+{{- end}}
+}
+
+func decode{{.Class}}(o jsonx.Obj, p string, errs *jsonx.Errs) *{{.InputName}} {
+	in := &{{.InputName}}{}
+{{- range .WireFields}}
+	in.{{.Name}} = jsonx.Get[{{.WireType}}](o, {{quote .Wire}}, p, errs)
+{{- end}}
+{{- range .Refs}}
+	in.{{.Name}} = jsonx.GetObject(o, {{quote .Wire}}, p, errs, {{if .Resource}}decodeResourceRef{{else}}decode{{.Model.Class}}{{end}})
+{{- end}}
+{{- range .Children}}
+	in.{{.Name}} = jsonx.GetArray(o, {{quote .Wire}}, p, errs, decode{{.Model.Class}})
+{{- end}}
+	return in
+}
+
+// validate checks a {{.Class}} payload. create=false is PATCH: required
+// properties may be absent but not null.
+func (in *{{.InputName}}) validate(p string, create bool, errs *jsonx.Errs) {
+{{- range .WireFields}}
+{{- if .Required}}
+	if create {
+		jsonx.Required(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
+	} else {
+		jsonx.NotNull(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
+	}
+{{- end}}
+{{- if and .Enum (eq .Base "string")}}
+	jsonx.OneOf(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), []string{ {{- range $i, $e := .Enum}}{{if $i}}, {{end}}{{quote $e}}{{end -}} }, errs)
+{{- end}}
+{{- if eq .Base "json"}}
+	jsonx.JSONKind(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.JSONArray}}, errs)
+{{- end}}
+{{- end}}
+{{- range .Refs}}
+{{- if .Required}}
+	if create {
+		jsonx.Required(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
+	} else {
+		jsonx.NotNull(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
+	}
+{{- end}}
+	if in.{{.Name}}.Has() {
+		in.{{.Name}}.V.validate(jsonx.Path(p, {{quote .Wire}}), true, errs)
+	}
+{{- end}}
+{{- range .Children}}
+{{- if .MinItems}}
+	jsonx.MinItems(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MinItems}}, errs)
+{{- end}}
+	for i, ch := range in.{{.Name}}.V {
+		ch.validate(jsonx.Index(jsonx.Path(p, {{quote .Wire}}), i), true, errs)
+	}
+{{- end}}
+}
+
+// {{.Class}}Response is the JSON representation of {{.Class}}. Null properties
+// are omitted; collections are always present (possibly empty).
+type {{.Class}}Response struct {
+{{- range .WireFields}}
+	{{.Name}} {{.RespType}} `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- if .SynthHref}}
+	Href string `json:"href,omitempty"`
+{{- end}}
+{{- range .Refs}}
+	{{.Name}} *{{if .Resource}}resourceRefResponse{{else}}{{.Model.Class}}Response{{end}} `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- range .Children}}
+	{{.Name}} []{{.Model.Class}}Response `json:"{{.Wire}}"`
+{{- end}}
+}
+{{end}}
+{{- if .R.HasResourceRefs}}
+// resourceRefInput is a reference to another resource of this API; only its id
+// is used.
+type resourceRefInput struct{ ID jsonx.Field[string] }
+
+func decodeResourceRef(o jsonx.Obj, p string, errs *jsonx.Errs) *resourceRefInput {
+	return &resourceRefInput{ID: jsonx.Get[string](o, "id", p, errs)}
+}
+
+func (in *resourceRefInput) validate(p string, _ bool, errs *jsonx.Errs) {
+	jsonx.Required(in.ID, jsonx.Path(p, "id"), errs)
+}
+
+// resourceRefResponse projects a referenced resource.
+type resourceRefResponse struct {
+	ID           string  `json:"id"`
+	Href         string  `json:"href,omitempty"`
+	Name         *string `json:"name,omitempty"`
+	ReferredType string  `json:"@referredType,omitempty"`
+}
+{{- end}}

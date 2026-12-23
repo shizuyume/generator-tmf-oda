@@ -1,0 +1,15 @@
+// Command {{.Service}} serves the generated API.
+//
+//	{{.Service}} [serve]               start the HTTP server, outbox dispatcher and webhook worker
+//	{{.Service}} migrate up            apply all migrations
+//	{{.Service}} migrate down [steps]  roll back (all, or the given number of steps per directory)
+//	{{.Service}} seed [--force]        create the spec examples
+package main
+
+import (
+	"os"
+
+	"{{.Module}}/internal/app"
+)
+
+func main() { os.Exit(app.Main(os.Args[1:])) }

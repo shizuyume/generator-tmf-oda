@@ -1,0 +1,216 @@
+/* What spec/*.layout.yaml can arrange, on neudela tokens: menu, form sections, record areas. */
+
+/* ─── Menu ───────────────────────────────────────────────────────────────── */
+
+.fl-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fl-nav-group + .fl-nav-group { margin-top: var(--space-4); }
+
+.fl-nav-group__label {
+  padding: 0 var(--space-3) var(--space-1);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-tertiary);
+}
+
+.lab-shell--nav-top .lab-body { flex-direction: column; }
+
+.lab-shell--nav-top .lab-sidebar {
+  z-index: 40;
+  width: auto;
+  height: auto;
+  flex-direction: row;
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-6);
+  border-right: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.lab-shell--nav-top .fl-nav-group { flex-direction: row; }
+.lab-shell--nav-top .fl-nav-group__label { display: none; }
+.lab-shell--nav-top .lab-nav-item { white-space: nowrap; }
+.lab-shell--nav-top .lab-nav-item__icon { display: none; }
+
+.lab-shell--nav-top .fl-nav-group + .fl-nav-group {
+  margin: 0 0 0 var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--color-border);
+}
+
+/* ─── Form page ──────────────────────────────────────────────────────────── */
+
+.fl-page { min-height: calc(100vh - 60px - 2 * var(--space-8)); }
+.fl-page__title { outline: none; }
+.fl-page > .fm-form { flex: 1; }
+
+.fl-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-bg-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.fl-bar__space { flex: 1; }
+
+.fl-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.fl-section {
+  padding: var(--space-6);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.fl-section[hidden] { display: none; }
+
+.fl-section__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fl-section__desc {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-secondary);
+}
+
+.fl-section summary { cursor: pointer; }
+.fl-section summary .fl-section__title { display: inline-block; }
+
+/* in a dialog the dialog is already the surface */
+.fm-dialog .fl-section {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fl-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px 16px;
+  align-items: start;
+}
+
+.fl-cell {
+  min-width: 0;
+  grid-column: span var(--fl-span, 12);
+}
+
+/* the date picker leaves 4px more under its label than the other fields */
+.fl-cell .fm-date .neuron-datepicker-label { margin-bottom: -4px; }
+
+/* a list of entries is a box of its own, as tall as its neighbour */
+.fl-cell--boxed {
+  align-self: stretch;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.fl-cell--boolean {
+  align-self: stretch;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* ─── Steps ──────────────────────────────────────────────────────────────── */
+
+.fl-steps {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.fl-step { flex: 1 0 auto; }
+
+.fl-step button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 3px solid var(--color-border);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.fl-step button:not(:disabled) { cursor: pointer; }
+.fl-step button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.fl-step.is-active button, .fl-step.is-done button { border-top-color: var(--color-primary); }
+.fl-step.is-active button { color: var(--color-text-primary); }
+
+.fl-step__dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface-hover);
+  font-size: var(--fs-text-xs);
+}
+
+.fl-step.is-active .fl-step__dot, .fl-step.is-done .fl-step__dot {
+  background: var(--color-primary);
+  color: var(--color-text-on-primary);
+}
+
+/* ─── Record page ────────────────────────────────────────────────────────── */
+
+.dt-overview--aside-main { flex-direction: row-reverse; }
+.dt-overview--stacked { flex-direction: column; align-items: stretch; }
+.dt-overview--stacked > * { flex: none; }
+
+.dt-tabs .dt-tab .dt-tab__count--danger.dt-tab__count {
+  background: var(--color-danger-light);
+  color: var(--color-danger);
+}
+
+.fl-anchor { scroll-margin: 80px; }
+
+.fl-empty-line {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* ─── Responsive ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .fl-nav-group { flex-direction: row; }
+  .fl-nav-group + .fl-nav-group { margin-top: 0; }
+  .fl-nav-group__label { display: none; }
+
+  .fl-bar {
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .fl-section { padding: var(--space-4); }
+}
+
+@media (max-width: 640px) {
+  .fl-cell { grid-column: 1 / -1; }
+}

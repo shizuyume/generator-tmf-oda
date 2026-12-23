@@ -1,0 +1,11 @@
+// Package migrations embeds the versioned SQL migrations. Each directory has its
+// own history table; platform tables come first.
+package migrations
+
+import "embed"
+
+//go:embed platform/*.sql{{range .Components}} {{.Package}}/*.sql{{end}}
+var FS embed.FS
+
+// Dirs lists the migration directories in apply order.
+var Dirs = []string{"platform"{{range .Components}}, {{quote .Package}}{{end}}}

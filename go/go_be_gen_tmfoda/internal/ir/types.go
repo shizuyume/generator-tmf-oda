@@ -1,0 +1,261 @@
+// Package ir holds the Go view of the document the Node bridge prints: tmfgen's IR
+// plus its resolved entity plan. The Go generator never re-derives names, tables or
+// nesting; it reads them from here (decision D-A).
+package ir
+
+import "encoding/json"
+
+// SupportedBridgeVersion is the only bridge output version this generator reads.
+const SupportedBridgeVersion = 1
+
+// Document is the full bridge output.
+type Document struct {
+	BridgeVersion int               `json:"bridgeVersion"`
+	Options       BridgeOptions     `json:"options"`
+	IR            IR                `json:"ir"`
+	Plans         []Plan            `json:"plans"`
+	Names         map[string]Name   `json:"names"`
+	Merged        []json.RawMessage `json:"merged"`
+	Warnings      []string          `json:"warnings"`
+	// CTK is tmfgen's Open API CTK kit (collection, runner, README), paths
+	// relative to the component's ctk/ directory.
+	CTK []TextFile `json:"ctk"`
+}
+
+// TextFile is a generated text file.
+type TextFile struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
+}
+
+// BridgeOptions echoes the planning options the bridge ran with.
+type BridgeOptions struct {
+	RefStrategy  string `json:"refStrategy"`
+	SoftDelete   string `json:"softDelete"`
+	NestedRoutes bool   `json:"nestedRoutes"`
+}
+
+// IR is tmfgen's intermediate representation (src/ir/buildIR.mjs).
+type IR struct {
+	Meta      Meta       `json:"meta"`
+	Resources []Resource `json:"resources"`
+	Hub       Hub        `json:"hub"`
+	Listeners []Listener `json:"listeners"`
+	Warnings  []string   `json:"warnings"`
+}
+
+// Meta describes the API the IR was built from.
+type Meta struct {
+	TMFNumber             string `json:"tmfNumber"`
+	SpecTitle             string `json:"specTitle"`
+	SpecVersion           string `json:"specVersion"`
+	VersionMajor          string `json:"versionMajor"`
+	Dialect               string `json:"dialect"`
+	BasePath              string `json:"basePath"`
+	BasePathSource        string `json:"basePathSource"`
+	DatabaseType          string `json:"databaseType"`
+	EventExchange         string `json:"eventExchange"`
+	ServiceNameSuggestion string `json:"serviceNameSuggestion"`
+	SourceSpec            string `json:"sourceSpec"`
+	GeneratorVersion      string `json:"generatorVersion"`
+}
+
+// Resource is one TMF resource (a collection path in the spec).
+type Resource struct {
+	Name               string                `json:"name"`
+	SpecName           string                `json:"specName"`
+	CamelName          string                `json:"camelName"`
+	KebabName          string                `json:"kebabName"`
+	TableName          string                `json:"tableName"`
+	PathSegment        string                `json:"pathSegment"`
+	PathKey            string                `json:"pathKey"`
+	ParentSegments     []string              `json:"parentSegments"`
+	Nested             bool                  `json:"nested"`
+	Description        string                `json:"description"`
+	Required           []string              `json:"required"`
+	Fields             []Field               `json:"fields"`
+	ResourceRefs       []ResourceRef         `json:"resourceRefs"`
+	CreateShape        *Shape                `json:"createShape"`
+	UpdateShape        *Shape                `json:"updateShape"`
+	SeedExamples       []json.RawMessage     `json:"seedExamples"`
+	Operations         map[string]*Operation `json:"operations"`
+	Paths              Paths                 `json:"paths"`
+	NotificationEvents []Event               `json:"notificationEvents"`
+}
+
+// Field is a root-level spec property as classified by nesting.mjs.
+type Field struct {
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Expose      string `json:"expose,omitempty"`
+	TSType      string `json:"tsType"`
+	EnumValues  []any  `json:"enumValues"`
+	Nullable    bool   `json:"nullable"`
+	Description string `json:"description"`
+}
+
+// ResourceRef is a many-to-one reference to another resource of the same API.
+type ResourceRef struct {
+	Name           string `json:"name"`
+	TargetResource string `json:"targetResource"`
+	TargetTable    string `json:"targetTable"`
+	JoinColumn     string `json:"joinColumn"`
+	Required       bool   `json:"required"`
+	Description    string `json:"description"`
+}
+
+// Shape is the create (_FVO) or update (_MVO) payload of a resource.
+type Shape struct {
+	SchemaName     string   `json:"schemaName"`
+	Required       []string `json:"required"`
+	Properties     []string `json:"properties"`
+	OmitsHref      bool     `json:"omitsHref"`
+	AllowsClientID bool     `json:"allowsClientId"`
+}
+
+// Operation keys used by tmfgen: list, create, retrieve, update, delete.
+var OperationKeys = []string{"list", "create", "retrieve", "update", "delete"}
+
+// Operation is one declared operation of a resource.
+type Operation struct {
+	OperationID string   `json:"operationId"`
+	Summary     string   `json:"summary"`
+	Description string   `json:"description"`
+	Params      []Param  `json:"params"`
+	Statuses    []string `json:"statuses"`
+}
+
+// Param is an operation parameter.
+type Param struct {
+	Name        string `json:"name"`
+	In          string `json:"in"`
+	Description string `json:"description"`
+	Required    bool   `json:"required"`
+}
+
+// Paths holds the collection and item paths of a resource.
+type Paths struct {
+	Collection string `json:"collection"`
+	Item       string `json:"item"`
+}
+
+// Event is a notification the spec declares for a resource.
+type Event struct {
+	EventName  string `json:"eventName"`
+	EventKind  string `json:"eventKind"`
+	EnumMember string `json:"enumMember"`
+}
+
+// Hub records which hub operations the spec declares.
+type Hub struct {
+	Present     bool            `json:"present"`
+	SpecMethods map[string]bool `json:"specMethods"`
+}
+
+// Listener is one /listener/<event> path of the spec.
+type Listener struct {
+	Path        string `json:"path"`
+	EventName   string `json:"eventName"`
+	Resource    string `json:"resource"`
+	EventKind   string `json:"eventKind"`
+	OperationID string `json:"operationId"`
+}
+
+// Plan is the entity plan of one resource (src/emit/entityPlan.mjs).
+type Plan struct {
+	Resource string          `json:"resource"`
+	Entities []Entity        `json:"entities"`
+	Nested   json.RawMessage `json:"nested"`
+}
+
+// Entity kinds produced by entityPlan.mjs.
+const (
+	KindRoot  = "root"
+	KindChild = "child"
+	KindRef   = "ref"
+)
+
+// Entity is one table of a resource's aggregate.
+type Entity struct {
+	Key               string     `json:"key"`
+	Kind              string     `json:"kind"`
+	RefLike           bool       `json:"refLike"`
+	OwnerKey          string     `json:"ownerKey"`
+	OwnerField        string     `json:"ownerField"`
+	TargetRef         string     `json:"targetRef"`
+	Description       string     `json:"description"`
+	Columns           []Column   `json:"columns"`
+	Relations         []Relation `json:"relations"`
+	SoftDelete        bool       `json:"softDelete"`
+	Audit             bool       `json:"audit"`
+	MinItems          *int       `json:"minItems"`
+	CorrelationColumn string     `json:"correlationColumn"`
+	CorrelationWire   string     `json:"correlationWireKey"`
+	RequiredFields    []string   `json:"requiredFields"`
+}
+
+// Column is one column of an entity.
+type Column struct {
+	Name         string      `json:"name"`
+	TSType       string      `json:"tsType"`
+	Primary      bool        `json:"primary"`
+	Spec         *ColumnSpec `json:"column"`
+	Optional     bool        `json:"optional"`
+	Housekeeping bool        `json:"housekeeping"`
+	Expose       string      `json:"expose"`
+	SourceProp   string      `json:"sourceProp"`
+	Description  string      `json:"description"`
+	EnumValues   []any       `json:"enumValues"`
+	IsVersion    bool        `json:"isVersion"`
+	Immutable    bool        `json:"immutable"`
+	DeleteDate   bool        `json:"deleteDateColumn"`
+	CreateDate   bool        `json:"createDateColumn"`
+	UpdateDate   bool        `json:"updateDateColumn"`
+}
+
+// ColumnSpec is the database side of a column.
+type ColumnSpec struct {
+	Type      string `json:"type"`
+	Length    int    `json:"length"`
+	Nullable  bool   `json:"nullable"`
+	Default   any    `json:"default"`
+	Precision int    `json:"precision"`
+	Scale     int    `json:"scale"`
+}
+
+// Relation kinds produced by entityPlan.mjs.
+const (
+	RelOneToMany       = "one-to-many"
+	RelManyToOneOwner  = "many-to-one-owner"
+	RelManyToOneRef    = "many-to-one-ref"
+	RelManyToOneTarget = "many-to-one"
+)
+
+// Relation links two entities.
+type Relation struct {
+	Kind           string `json:"kind"`
+	Property       string `json:"property"`
+	TargetKey      string `json:"targetKey"`
+	Inverse        string `json:"inverse"`
+	MinItems       *int   `json:"minItems"`
+	JoinColumnFrom string `json:"joinColumnFrom"`
+}
+
+// Name is the resolved class and table name of an entity key.
+type Name struct {
+	ClassName string `json:"className"`
+	TableName string `json:"tableName"`
+}
+
+// WireName is the JSON name of a column: its exposed name, else its source
+// property, else its own name.
+func (c Column) WireName() string {
+	switch {
+	case c.Expose != "":
+		return c.Expose
+	case c.SourceProp != "":
+		return c.SourceProp
+	default:
+		return c.Name
+	}
+}

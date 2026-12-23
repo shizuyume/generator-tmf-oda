@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tmfoda.config.schema.json",
+  "title": "tmfoda generator configuration (tmfoda.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "targetRoot": { "type": "string", "minLength": 1, "description": "Directory that holds generated services." },
+    "modulePrefix": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._\\-/]*[a-z0-9]$",
+      "description": "Go module path prefix; a service module is <modulePrefix>/<service>."
+    },
+    "profile": { "type": "string", "minLength": 1, "description": "Built-in (tmf-openapi, enterprise) or a profile in profileDir." },
+    "profileDir": { "type": "string", "description": "Directory with custom profile YAML files." },
+    "tmfgenRoot": { "type": "string", "description": "Path to tmfgen's generator/ directory (the Node bridge imports it)." },
+    "node": { "type": "string", "description": "Node executable used by the bridge at generate time." },
+    "refStrategy": { "enum": ["table", "flatten"] },
+    "softDelete": { "enum": ["roots", "all"] },
+    "nestedRoutes": { "type": "boolean" },
+    "portRange": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "overrides": {
+      "type": "object",
+      "description": "Same keys as tmfgen.config.json overrides, so table names stay identical.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tableName": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" },
+          "className": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
+        }
+      }
+    },
+    "messaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": { "enum": ["rabbitmq", "kafka", "none"] }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["none", "apikey", "jwt"] }
+      }
+    }
+  }
+}

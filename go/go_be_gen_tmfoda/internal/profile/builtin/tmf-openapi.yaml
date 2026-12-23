@@ -1,0 +1,14 @@
+# Built-in profile: a TM Forum Open API service generated from a TMF OAS spec.
+name: tmf-openapi
+description: TM Forum Open API service (TMF630 conventions, hub/listener, TMF event envelope)
+layout: feature
+capabilities:
+  tmfBasePath: true       # routes under tmf-api/<api>/v<major>
+  atType: true            # @type/@baseType/@schemaLocation on resources
+  tmfErrorShape: true     # {code, reason, message, status, referenceError, @type}
+  tmfEventEnvelope: true  # {eventId, eventTime, eventType, event:{...}}
+  hub: true               # POST/DELETE /hub (+ house GET list)
+  listener: true          # POST /listener/<event>
+  seed: true              # seed rows from spec examples
+  domainLayer: false      # no separate domain entity: the TMF resource is the data shape
+  odaComponent: false     # ODA component.yaml is the separate `oda` profile

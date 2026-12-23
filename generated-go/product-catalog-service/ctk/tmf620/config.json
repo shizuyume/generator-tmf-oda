@@ -1,0 +1,13 @@
+{
+  "url": "http://127.0.0.1:3620/tmf-api/productCatalogManagement/v5/",
+  "headers": { "x-api-key": "${API_KEY}" },
+  "payloads": {
+    "Category": { "POST": { "payload": {"@type":"Category","name":"sample name"} } },
+    "ExportJob": { "POST": { "payload": {"@type":"ExportJob","url":"sample url"} } },
+    "ImportJob": { "POST": { "payload": {"@type":"ImportJob","url":"sample url"} } },
+    "ProductCatalog": { "POST": { "payload": {"@type":"ProductCatalog","name":"sample name"} } },
+    "ProductOffering": { "POST": { "payload": {"@type":"ProductOffering","lastUpdate":"2024-01-01T00:00:00Z","lifecycleStatus":"sample lifecycleStatus","name":"sample name"} } },
+    "ProductOfferingPrice": { "POST": { "payload": {"@type":"ProductOfferingPrice","lastUpdate":"2024-01-01T00:00:00Z","lifecycleStatus":"sample lifecycleStatus","name":"sample name","priceType":"sample priceType"} } },
+    "ProductSpecification": { "POST": { "payload": {"@type":"ProductSpecification","lastUpdate":"2024-01-01T00:00:00Z","lifecycleStatus":"sample lifecycleStatus","name":"sample name"} } }
+  }
+}

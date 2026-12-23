@@ -1,0 +1,53 @@
+// Package {{.C.Package}} wires {{.C.Title}} (TMF{{.C.TMF}} v{{.C.SpecVersion}}):
+// its resources{{if .Caps.hub}}, hub{{end}}{{if .Caps.listener}} and listener{{end}} routes under /{{.C.BasePath}}.
+package {{.C.Package}}
+
+import (
+	"context"
+
+	"github.com/gin-gonic/gin"
+
+{{- range .C.Resources}}
+	"{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
+{{- end}}
+	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/webhook"
+)
+
+// Identity of the API.
+const (
+	Name     = {{quote .C.Package}}
+	BasePath = {{quote .C.BasePath}}
+	Exchange = {{quote .C.Exchange}}
+)
+
+// Register adds the API routes. guarded runs authentication before them.
+func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
+	rg := e.Group("/"+BasePath, guarded...)
+{{- range .C.Resources}}
+	{{.Package}}.Register(rg, d)
+{{- end}}
+{{- if and .Caps.hub .C.Hub}}
+	webhook.RegisterHub(rg, d.DB, webhook.HubConfig{Component: Name, BasePath: BasePath, SSRF: d.SSRF, List: d.List, TMFType: {{ge .C.VersionMajor 5}}},
+		func(action string) gin.HandlerFunc { return d.Guard(Name + ":hub:" + action) })
+{{- end}}
+{{- if and .Caps.listener .C.Listeners}}
+	// Listener endpoints are not behind authentication (parity B-49): they
+	// receive notifications from other APIs. Answer 204, as the spec declares.
+	webhook.RegisterListener(e.Group("/"+BasePath), []string{
+{{- range .C.Listeners}}
+		{{quote .EventName}},
+{{- end}}
+	}, d.Logger, nil)
+{{- end}}
+}
+
+// Seed creates the spec examples, referenced resources first.
+func Seed(ctx context.Context, d runtime.Deps, force bool) error {
+{{- range .C.SeedOrder}}
+	if err := {{.Package}}.Seed(ctx, d, force); err != nil {
+		return err
+	}
+{{- end}}
+	return nil
+}

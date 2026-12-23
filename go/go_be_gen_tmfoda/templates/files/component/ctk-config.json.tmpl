@@ -1,0 +1,9 @@
+{
+  "url": "http://127.0.0.1:{{.Port}}/{{.C.BasePath}}/",
+  "headers": { "x-api-key": "${API_KEY}" },
+  "payloads": {
+{{- range $i, $r := .C.Resources}}{{if $i}},{{end}}
+    {{quote $r.Name}}: { "POST": { "payload": {{$r.SamplePayload}} } }
+{{- end}}
+  }
+}

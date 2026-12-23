@@ -1,0 +1,173 @@
+// Package observability provides structured logging, request and correlation
+// ids, panic recovery, Prometheus metrics and OpenTelemetry tracing. Nothing here
+// logs headers, bodies or query strings: they may carry credentials or personal
+// data.
+package observability
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+)
+
+// NewLogger builds the process logger.
+func NewLogger(level, format string) *slog.Logger {
+	var lv slog.Level
+	_ = lv.UnmarshalText([]byte(level))
+	opts := &slog.HandlerOptions{Level: lv}
+	var h slog.Handler = slog.NewJSONHandler(os.Stdout, opts)
+	if strings.EqualFold(format, "text") {
+		h = slog.NewTextHandler(os.Stdout, opts)
+	}
+	return slog.New(contextHandler{h})
+}
+
+type ctxKey int
+
+const (
+	requestIDKey ctxKey = iota
+	correlationIDKey
+)
+
+// RequestIDFrom returns the request id stored by RequestID.
+func RequestIDFrom(ctx context.Context) string { s, _ := ctx.Value(requestIDKey).(string); return s }
+
+// CorrelationIDFrom returns the correlation id stored by RequestID.
+func CorrelationIDFrom(ctx context.Context) string {
+	s, _ := ctx.Value(correlationIDKey).(string)
+	return s
+}
+
+// WithCorrelationID stores a correlation id (used by consumers and workers).
+func WithCorrelationID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, correlationIDKey, id)
+}
+
+var safeID = regexp.MustCompile(`^[A-Za-z0-9._:\-]{1,128}$`)
+
+// RequestID takes X-Request-ID / X-Correlation-ID from the request when they are
+// well formed (anything else is replaced, so ids cannot inject into logs) and
+// echoes them on the response.
+func RequestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		rid := c.GetHeader("X-Request-ID")
+		if !safeID.MatchString(rid) {
+			rid = uuid.NewString()
+		}
+		cid := c.GetHeader("X-Correlation-ID")
+		if !safeID.MatchString(cid) {
+			cid = rid
+		}
+		ctx := context.WithValue(c.Request.Context(), requestIDKey, rid)
+		ctx = context.WithValue(ctx, correlationIDKey, cid)
+		c.Request = c.Request.WithContext(ctx)
+		c.Header("X-Request-ID", rid)
+		c.Header("X-Correlation-ID", cid)
+		c.Next()
+	}
+}
+
+// contextHandler adds request_id and correlation_id to every record logged with
+// a request context.
+type contextHandler struct{ slog.Handler }
+
+func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
+	if id := RequestIDFrom(ctx); id != "" {
+		r.AddAttrs(slog.String("request_id", id))
+	}
+	if id := CorrelationIDFrom(ctx); id != "" {
+		r.AddAttrs(slog.String("correlation_id", id))
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h contextHandler) WithAttrs(a []slog.Attr) slog.Handler {
+	return contextHandler{h.Handler.WithAttrs(a)}
+}
+func (h contextHandler) WithGroup(n string) slog.Handler {
+	return contextHandler{h.Handler.WithGroup(n)}
+}
+
+// AccessLog logs one line per request: method, route template, status, latency.
+func AccessLog(log *slog.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		route := c.FullPath()
+		if route == "" {
+			route = "unmatched"
+		}
+		log.InfoContext(c.Request.Context(), "http request", "method", c.Request.Method, "route", route,
+			"status", c.Writer.Status(), "latency_ms", time.Since(start).Milliseconds())
+	}
+}
+
+// Recover turns a panic into a 500 rendered by onPanic and logs the value.
+func Recover(log *slog.Logger, onPanic func(*gin.Context)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		defer func() {
+			if v := recover(); v != nil {
+				log.ErrorContext(c.Request.Context(), "panic", "value", v, "route", c.FullPath())
+				onPanic(c)
+			}
+		}()
+		c.Next()
+	}
+}
+
+// Metrics holds the Prometheus registry and HTTP instruments.
+type Metrics struct {
+	Registry *prometheus.Registry
+	requests *prometheus.HistogramVec
+	// OutboxPending is set by the outbox dispatcher on each poll.
+	OutboxPending prometheus.Gauge
+}
+
+// NewMetrics registers process, Go runtime and HTTP metrics.
+func NewMetrics(service string) *Metrics {
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	m := &Metrics{
+		Registry: reg,
+		requests: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: "http_request_duration_seconds", Help: "HTTP request latency by route and status.",
+			ConstLabels: prometheus.Labels{"service": service}, Buckets: prometheus.DefBuckets,
+		}, []string{"method", "route", "status"}),
+		OutboxPending: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "outbox_pending_events", Help: "Outbox events waiting for delivery.",
+			ConstLabels: prometheus.Labels{"service": service},
+		}),
+	}
+	reg.MustRegister(m.requests, m.OutboxPending)
+	return m
+}
+
+// Middleware records request latency; the route label is the route template so
+// ids in paths do not explode cardinality.
+func (m *Metrics) Middleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		route := c.FullPath()
+		if route == "" {
+			route = "unmatched"
+		}
+		m.requests.WithLabelValues(c.Request.Method, route, strconv.Itoa(c.Writer.Status())).Observe(time.Since(start).Seconds())
+	}
+}
+
+// Handler serves /metrics.
+func (m *Metrics) Handler() gin.HandlerFunc {
+	h := promhttp.HandlerFor(m.Registry, promhttp.HandlerOpts{})
+	return gin.WrapH(h)
+}

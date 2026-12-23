@@ -1,0 +1,14 @@
+{
+  "name": "ctk-generated",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Generated Conformance Test Kit (tmfgen)",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "newman": "^6.2.1",
+    "newman-reporter-html": "^1.0.5"
+  }
+}

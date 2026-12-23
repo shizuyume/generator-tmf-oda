@@ -1,0 +1,18 @@
+# Built-in profile: a non-TMF enterprise service (ERP, procurement, SAP integration).
+# It keeps the generic REST conventions (paging headers, error body, outbox events)
+# but none of the TMF-only contract elements. Input: a domain definition YAML
+# (emit --domain), not a TMF spec. Same package-by-feature layout as the TMF
+# profiles, so both kinds of service are maintained the same way.
+name: enterprise
+description: Generic enterprise service with a domain layer and no TMF-specific contract
+layout: feature
+capabilities:
+  tmfBasePath: false
+  atType: false
+  tmfErrorShape: false
+  tmfEventEnvelope: false
+  hub: false
+  listener: false
+  seed: true
+  domainLayer: false
+  odaComponent: false

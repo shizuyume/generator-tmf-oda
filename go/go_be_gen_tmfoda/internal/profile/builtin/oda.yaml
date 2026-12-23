@@ -1,0 +1,14 @@
+# Built-in profile: tmf-openapi plus an ODA Component descriptor for an ODA Canvas.
+name: oda
+description: TM Forum Open API service packaged as an ODA Component (oda.tmforum.org/v1)
+layout: feature
+capabilities:
+  tmfBasePath: true
+  atType: true
+  tmfErrorShape: true
+  tmfEventEnvelope: true
+  hub: true
+  listener: true
+  seed: true
+  domainLayer: false
+  odaComponent: true

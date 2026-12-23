@@ -1,0 +1,188 @@
+// Package emit renders a service: it builds the component model, plans the
+// files, renders them with the right data, adds a migration when the schema
+// changed since the last emit, and writes everything through internal/write.
+package emit
+
+import (
+	"bytes"
+	"fmt"
+	"go/format"
+	"io/fs"
+	"os"
+	"slices"
+	"strings"
+
+	"tmfoda/internal/gen"
+	"tmfoda/internal/ir"
+	"tmfoda/internal/plan"
+	"tmfoda/internal/profile"
+	"tmfoda/internal/render"
+	"tmfoda/internal/write"
+)
+
+// ModuleToken is the import-path placeholder in *.static template files.
+const ModuleToken = "example.com/svc"
+
+// Options configure one emit.
+type Options struct {
+	ServiceDir string
+	Service    string // kebab-case name
+	Module     string // Go module path
+	Port       int
+	AuthMode   string
+	Broker     string
+	Profile    profile.Profile
+	Templates  fs.FS
+	DryRun     bool
+	Force      bool
+	Version    string
+}
+
+// Data is what every template receives.
+type Data struct {
+	Module     string
+	Service    string
+	Port       int
+	AuthMode   string
+	Broker     string
+	Caps       map[string]bool
+	Components []write.Component // all components of the service, sorted by package
+	C          *gen.Component
+	R          *gen.Resource
+}
+
+// Result reports an emit.
+type Result struct {
+	write.Result
+	Items     []plan.Item
+	Warnings  []string
+	Migration string // path of a new diff migration, if one was written
+}
+
+// Run emits doc into the service.
+func Run(o Options, doc *ir.Document) (*Result, error) {
+	comp, err := gen.Build(doc)
+	if err != nil {
+		return nil, err
+	}
+	m, err := write.ReadManifest(o.ServiceDir)
+	if err != nil {
+		return nil, err
+	}
+	if m.Profile != "" && m.Profile != o.Profile.Name {
+		return nil, fmt.Errorf("service was generated with profile %q; emitting with %q would mix conventions", m.Profile, o.Profile.Name)
+	}
+	schema := Schema(comp)
+	if err := checkTableCollisions(m, comp.Package, schema); err != nil {
+		return nil, err
+	}
+	prev := m.Components[comp.Package]
+	entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
+		Package: comp.Package, Exchange: comp.Exchange, Schema: schema, Migrations: max(prev.Migrations, 1)}
+	for _, r := range comp.Resources {
+		entry.Resources = append(entry.Resources, r.Name)
+	}
+	res := &Result{Warnings: append([]string{}, comp.Warnings...)}
+
+	// A schema change since the last emit becomes a new migration.
+	var extra []write.File
+	if prev.Schema != nil {
+		up, down, notes := Diff(prev.Schema, comp)
+		res.Warnings = append(res.Warnings, notes...)
+		if up != "" {
+			entry.Migrations = prev.Migrations + 1
+			base := fmt.Sprintf("migrations/%s/%04d_update", comp.Package, entry.Migrations)
+			extra = append(extra,
+				write.File{Path: base + ".up.sql", Content: []byte(up), Owner: write.User},
+				write.File{Path: base + ".down.sql", Content: []byte(down), Owner: write.User})
+			res.Migration = base + ".up.sql"
+		}
+	}
+	m.Components[comp.Package] = entry
+
+	var comps []write.Component
+	var names []string
+	for _, c := range m.Components {
+		comps = append(comps, c)
+		names = append(names, c.Package)
+	}
+	slices.SortFunc(comps, func(a, b write.Component) int { return strings.Compare(a.Package, b.Package) })
+	slices.Sort(names)
+
+	items, err := plan.Build(plan.Service{Name: o.Service, Profile: o.Profile, Components: names}, doc, o.Templates)
+	if err != nil {
+		return nil, err
+	}
+	res.Items = items
+	data := Data{Module: o.Module, Service: o.Service, Port: o.Port, AuthMode: o.AuthMode, Broker: o.Broker,
+		Caps: o.Profile.Capabilities, Components: comps, C: comp}
+	files, err := renderAll(o, items, data, comp)
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, extra...)
+	for _, f := range doc.CTK {
+		files = append(files, write.File{Path: "ctk/" + comp.Package + "/" + f.Path, Content: []byte(f.Text)})
+	}
+
+	w := write.Writer{Root: o.ServiceDir, DryRun: o.DryRun, Force: o.Force}
+	wr, err := w.Apply(m, files, plan.PrunePrefixes(doc))
+	if err != nil {
+		return nil, err
+	}
+	res.Result = wr
+	m.GeneratorVersion, m.Profile = o.Version, o.Profile.Name
+	if err := w.SaveManifest(m); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+func renderAll(o Options, items []plan.Item, data Data, comp *gen.Component) ([]write.File, error) {
+	r := render.New(o.Templates)
+	byName := map[string]*gen.Resource{}
+	for _, res := range comp.Resources {
+		byName[res.Name] = res
+	}
+	files := make([]write.File, 0, len(items))
+	for _, it := range items {
+		var out []byte
+		var err error
+		switch it.Kind {
+		case plan.KindStatic:
+			out, err = fs.ReadFile(o.Templates, it.Template)
+			out = bytes.ReplaceAll(out, []byte(ModuleToken), []byte(o.Module))
+			if err == nil && strings.HasSuffix(it.Path, ".go") {
+				// The module path changes import grouping width; keep gofmt output.
+				out, err = format.Source(out)
+			}
+		case plan.KindSpec:
+			out, err = os.ReadFile(it.Template)
+		default:
+			d := data
+			if it.Scope == plan.ScopeResource {
+				d.R = byName[it.Resource]
+			}
+			out, err = r.Render(it.Template, d)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", it.Path, err)
+		}
+		files = append(files, write.File{Path: it.Path, Content: out, Owner: it.Owner})
+	}
+	return files, nil
+}
+
+func checkTableCollisions(m *write.Manifest, pkg string, schema map[string]map[string]string) error {
+	for _, other := range m.Components {
+		if other.Package == pkg {
+			continue
+		}
+		for t := range schema {
+			if _, ok := other.Schema[t]; ok {
+				return fmt.Errorf("table %q is generated by both %s and %s; put these APIs in separate services or override the table name", t, other.Package, pkg)
+			}
+		}
+	}
+	return nil
+}

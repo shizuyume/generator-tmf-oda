@@ -1,0 +1,8 @@
+// Package api embeds the OpenAPI documents of the components (the TM Forum
+// specs the service implements), served at /api/docs/<component>/openapi.yaml.
+package api
+
+import "embed"
+
+//go:embed {{range $i, $c := .Components}}{{if $i}} {{end}}{{$c.Package}}/openapi.yaml{{end}}
+var FS embed.FS

@@ -1,0 +1,7 @@
+# Role → permission patterns. A permission is <component>:<resource>:<action>
+# with action one of list, read, create, update, delete; "*" matches one segment,
+# a lone "*" matches everything. Point RBAC_FILE at a copy of this file.
+roles:
+  admin: ["*"]
+  tmf620-reader: ["tmf620:*:list", "tmf620:*:read"]
+  tmf620-editor: ["tmf620:*:*"]

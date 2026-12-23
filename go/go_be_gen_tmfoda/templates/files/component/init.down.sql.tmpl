@@ -1,0 +1,4 @@
+-- Reverts 0001_init of TMF{{.C.TMF}}.
+{{- range .C.ModelsReversed}}
+DROP TABLE IF EXISTS {{sqlIdent .Table}} CASCADE;
+{{- end}}

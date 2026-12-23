@@ -1,0 +1,40 @@
+# Example enterprise domain: procurement. Generate with:
+#   tmfoda --profile enterprise emit --domain internal/domain/testdata/procurement.domain.yaml
+domain: procurement
+title: Procurement
+version: 1.0.0
+basePath: api/procurement/v1
+resources:
+  - name: Supplier
+    description: A company goods or services are bought from.
+    fields:
+      - { name: name, type: string, required: true, maxLength: 200 }
+      - { name: status, type: string, enum: [active, blocked, inactive] }
+      - { name: taxId, type: string, maxLength: 50 }
+      - { name: creditLimit, type: decimal, precision: 18, scale: 2 }
+      - { name: registeredAt, type: datetime }
+      - { name: attributes, type: object }
+    collections:
+      - name: contact
+        fields:
+          - { name: name, type: string, required: true }
+          - { name: email, type: string, maxLength: 320 }
+          - { name: primary, type: boolean }
+    examples:
+      - { name: Acme Industrial, status: active, creditLimit: 250000.00 }
+  - name: PurchaseOrder
+    fields:
+      - { name: orderNumber, type: string, required: true, maxLength: 40 }
+      - { name: status, type: string, enum: [draft, approved, sent, received, closed] }
+      - { name: orderDate, type: datetime, required: true }
+      - { name: totalAmount, type: decimal }
+      - { name: currency, type: string, maxLength: 3 }
+    references:
+      - { name: supplier, resource: Supplier, required: true }
+    collections:
+      - name: line
+        minItems: 1
+        fields:
+          - { name: sku, type: string, required: true }
+          - { name: quantity, type: integer, required: true }
+          - { name: unitPrice, type: decimal }

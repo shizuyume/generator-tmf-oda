@@ -1,0 +1,33 @@
+package model
+
+import (
+	"encoding/json"
+	"time"
+
+	"{{.Module}}/internal/platform/tmf"
+)
+
+var (
+	_ = time.Time{}
+	_ json.RawMessage
+	_ tmf.Decimal
+)
+{{range .R.OwnModels}}
+{{- if .Keys}}
+// {{.Class}} is stored in table {{.Table}} ({{.Kind}}{{if .RefLike}}, reference{{end}}).
+{{- end}}
+type {{.Class}} struct {
+{{- range .Fields}}
+	{{.Name}} {{.GoType}} `gorm:"column:{{.Column}}{{if eq .Role "pk"}};primaryKey{{end}}{{if eq .Base "json"}};type:jsonb;serializer:json{{end}}"`
+{{- end}}
+{{- range .Refs}}
+	{{.Name}} *{{.Model.Class}} `gorm:"foreignKey:{{.FK.Name}};references:ID"`
+{{- end}}
+{{- range .Children}}
+	{{.Name}} []{{.Model.Class}} `gorm:"foreignKey:{{.Model.Owner.Name}};references:ID"`
+{{- end}}
+}
+
+// TableName maps {{.Class}} to its table.
+func ({{.Class}}) TableName() string { return {{quote .Table}} }
+{{end}}

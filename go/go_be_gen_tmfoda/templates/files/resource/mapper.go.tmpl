@@ -1,0 +1,169 @@
+package {{.R.Package}}
+
+import (
+	"encoding/json"
+
+	"github.com/google/uuid"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/tmf"
+)
+
+// builder carries what payload→model mapping needs beyond the payload:
+// resolving references to other resources (inside the transaction).
+type builder struct {
+	// attach resolves a reference to another resource: it returns the id to
+	// store, or nil to drop an optional reference to a missing row.
+	attach func(table, id, path string, required bool) *string
+}
+
+func ptr[T any](v T) *T { return &v }
+
+var _ = json.Valid
+{{range .R.Models}}{{$m := .}}
+// toModel maps a validated payload to a new {{.Class}} row tree.
+func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
+	m := &model.{{.Class}}{}
+{{- range .Fields}}
+{{- if eq .Role "pk"}}
+{{- if .OnWire}}
+	if in.ID.Has() && in.ID.V != "" {
+		m.ID = in.ID.V
+	} else {
+		m.ID = uuid.NewString()
+	}
+{{- else}}
+	m.ID = uuid.NewString()
+{{- end}}
+{{- else if .IsVersion}}
+	m.{{.Name}} = ptr("1.0") // server-managed (parity B-17)
+{{- else if .OnWire}}
+{{- if eq .Base "json"}}
+	if in.{{.Name}}.Has() {
+		m.{{.Name}} = in.{{.Name}}.V
+	}
+{{- else}}
+	if in.{{.Name}}.Has() {
+		m.{{.Name}} = ptr(in.{{.Name}}.V)
+	}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- range .Refs}}
+{{- if .Resource}}
+	if in.{{.Name}}.Has() && in.{{.Name}}.V.ID.Has() {
+		m.{{.FK.Name}} = b.attach({{quote .Model.Table}}, in.{{.Name}}.V.ID.V, {{quote .Wire}}, {{.Required}})
+	}
+{{- else}}
+	if in.{{.Name}}.Has() {
+		m.{{.Name}} = in.{{.Name}}.V.toModel(b)
+	}
+{{- end}}
+{{- end}}
+{{- range .Children}}
+	for i, ch := range in.{{.Name}}.V {
+		cm := ch.toModel(b)
+{{- if .Model.HasRole "sortOrder"}}
+		cm.SortOrder = ptr(int64(i))
+{{- end}}
+		m.{{.Name}} = append(m.{{.Name}}, *cm)
+	}
+{{- end}}
+	return m
+}
+
+// to{{.Class}}Response maps a row tree to its representation. hrefPrefix is the
+// parent's href plus the property path, used to synthesise child hrefs.
+func to{{.Class}}Response(m *model.{{.Class}}, hrefPrefix string) {{.Class}}Response {
+	_ = hrefPrefix
+	r := {{.Class}}Response{}
+{{- range .WireFields}}
+{{- if eq .Role "pk"}}
+	r.{{.Name}} = ptr(m.ID)
+{{- else}}
+	r.{{.Name}} = m.{{.Name}}
+{{- end}}
+{{- end}}
+{{- if and (eq .Kind "child") (not .RefLike)}}
+{{- with .WireID}}
+	if r.{{.Name}} == nil {
+		r.{{.Name}} = ptr(m.ID) // no client id: expose the surrogate (parity B-36)
+	}
+{{- end}}
+{{- end}}
+{{- if .SynthHref}}
+{{- if eq .Kind "root"}}
+	r.Href = tmf.Href(BasePath, Segment, m.ID)
+{{- else}}
+	{
+		id := m.ID
+{{- with .WireID}}
+		if m.{{.Name}} != nil {
+			id = *m.{{.Name}}
+		}
+{{- end}}
+		r.Href = hrefPrefix + "/" + id
+	}
+{{- end}}
+{{- end}}
+{{- range .Refs}}
+{{- if .Resource}}
+	if m.{{.FK.Name}} != nil {
+		ref := &resourceRefResponse{ID: *m.{{.FK.Name}}, ReferredType: {{quote .TargetClass}}}
+{{- if .TargetSegment}}
+		ref.Href = tmf.Href(BasePath, {{quote .TargetSegment}}, *m.{{.FK.Name}})
+{{- end}}
+{{- if .TargetName}}
+		if m.{{.Name}} != nil {
+			ref.Name = m.{{.Name}}.{{.TargetName.Name}}
+		}
+{{- end}}
+		r.{{.Name}} = ref
+	}
+{{- else}}
+	if m.{{.Name}} != nil {
+		rr := to{{.Model.Class}}Response(m.{{.Name}}, "")
+		r.{{.Name}} = &rr
+	}
+{{- end}}
+{{- end}}
+{{- range .Children}}
+	r.{{.Name}} = make([]{{.Model.Class}}Response, 0, len(m.{{.Name}}))
+	for i := range m.{{.Name}} {
+		r.{{.Name}} = append(r.{{.Name}}, to{{.Model.Class}}Response(&m.{{.Name}}[i], childPrefix({{if $m.SynthHref}}r.Href{{else}}""{{end}}, hrefPrefix, {{quote .Wire}})))
+	}
+{{- end}}
+	return r
+}
+
+// collect{{.Class}}Refs adds the ids of owned reference rows under m, so they
+// can be deleted when m's subtree is replaced (their FK points from m to them,
+// so ON DELETE CASCADE does not reach them).
+func collect{{.Class}}Refs(m *model.{{.Class}}, acc map[string][]string) {
+	_ = acc
+{{- range .Refs}}
+{{- if not .Resource}}
+	if m.{{.Name}} != nil {
+		acc[{{quote .Model.Table}}] = append(acc[{{quote .Model.Table}}], m.{{.Name}}.ID)
+		collect{{.Model.Class}}Refs(m.{{.Name}}, acc)
+	}
+{{- end}}
+{{- end}}
+{{- range .Children}}
+	for i := range m.{{.Name}} {
+		collect{{.Model.Class}}Refs(&m.{{.Name}}[i], acc)
+	}
+{{- end}}
+}
+{{end}}
+// childPrefix is the href prefix of a collection: the parent's own href when it
+// has one, else the prefix it was given.
+func childPrefix(own, given, prop string) string {
+	if own != "" {
+		return own + "/" + prop
+	}
+	if given != "" {
+		return given + "/" + prop
+	}
+	return ""
+}
