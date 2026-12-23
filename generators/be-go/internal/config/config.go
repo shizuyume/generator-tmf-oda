@@ -65,7 +65,7 @@ func Default() Config {
 		TargetRoot:   "out",
 		ModulePrefix: "example.com/tmf",
 		Profile:      "tmf-openapi",
-		TmfgenRoot:   "../generator",
+		TmfgenRoot:   "..",
 		Node:         "node",
 		RefStrategy:  "table",
 		SoftDelete:   "roots",

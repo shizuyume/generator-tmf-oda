@@ -13,7 +13,7 @@
     },
     "profile": { "type": "string", "minLength": 1, "description": "Built-in (tmf-openapi, enterprise) or a profile in profileDir." },
     "profileDir": { "type": "string", "description": "Directory with custom profile YAML files." },
-    "tmfgenRoot": { "type": "string", "description": "Path to tmfgen's generator/ directory (the Node bridge imports it)." },
+    "tmfgenRoot": { "type": "string", "description": "Path to tmfgen's generators/ directory (the Node bridge imports it)." },
     "node": { "type": "string", "description": "Node executable used by the bridge at generate time." },
     "refStrategy": { "enum": ["table", "flatten"] },
     "softDelete": { "enum": ["roots", "all"] },

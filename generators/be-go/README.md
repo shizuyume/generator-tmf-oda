@@ -1,7 +1,7 @@
 # tmfoda: Go TMF ODA backend generator
 
 Membangkitkan backend Go (Gin + GORM + PostgreSQL) dari:
-- **spesifikasi TM Forum Open API**: profile `tmf-openapi` / `oda`. IR dan nama tabel diambil dari generator NestJS (`../generator`) lewat bridge Node, sehingga Node hanya dibutuhkan saat generate;
+- **spesifikasi TM Forum Open API**: profile `tmf-openapi` / `oda`. IR dan nama tabel diambil dari generator Node (`../shared` dan `../be-nest`) lewat bridge, sehingga Node hanya dibutuhkan saat generate;
 - **definisi domain enterprise (YAML)**: profile `enterprise`, misalnya untuk ERP, procurement, atau integrasi SAP. Input ini tidak membutuhkan Node.
 
 **Dokumen:**
@@ -12,7 +12,7 @@ Membangkitkan backend Go (Gin + GORM + PostgreSQL) dari:
 ## Prasyarat
 
 - Go 1.23.3 dengan `GOTOOLCHAIN=local`. Semua dependency dikunci ke versi yang kompatibel ([`docs/research/go-deps.md`](docs/research/go-deps.md)).
-- Untuk input TMF: Node dan `../generator` yang sudah menjalankan `npm install`.
+- Untuk input TMF: Node, dan `npm install` yang sudah dijalankan di `generators/`.
 
 ## Pemakaian
 
@@ -20,17 +20,17 @@ Membangkitkan backend Go (Gin + GORM + PostgreSQL) dari:
 make build                                   # bin/tmfoda
 
 bin/tmfoda profiles
-bin/tmfoda --tmfgen-root ../generator plan ../documents/tmf736/5.0.0
-bin/tmfoda --tmfgen-root ../generator emit ../documents/tmf736/5.0.0 -r ./out           # service baru / update
-bin/tmfoda --tmfgen-root ../generator emit ../documents/tmf674/4.0.0 -r ./out -n geo    # tambah API ke service yang sama
-bin/tmfoda --profile enterprise emit --domain internal/domain/testdata/procurement.domain.yaml -r ./out
+bin/tmfoda plan ../../documents/tmf736/5.0.0
+bin/tmfoda emit ../../documents/tmf736/5.0.0           # service baru / update
+bin/tmfoda emit ../../documents/tmf674/4.0.0 -n geo    # tambah API ke service yang sama
+bin/tmfoda --profile enterprise emit --domain internal/domain/testdata/procurement.domain.yaml
 
-cd out/revenue-sharing-algorithm-service && make verify   # gofmt + vet + unit test
+cd ../../results/be-go/revenue-sharing-algorithm-service && make verify   # gofmt + vet + unit test
 ```
 
 **Opsi `emit`:**
 - `-n` nama service
-- `-r` direktori tujuan
+- `-r` direktori tujuan (default `results/be-go`, dari `tmfoda.yaml`)
 - `--module` path modul Go
 - `-p` port (default `3<tmf>`)
 - `--dry-run`
@@ -39,13 +39,13 @@ cd out/revenue-sharing-algorithm-service && make verify   # gofmt + vet + unit t
 
 Opsi untuk spec TMF: `--md` (markdown enrichment), `--tmf`, `--base-path`.
 
-**Konfigurasi opsional** `tmfoda.yaml` (skema: `internal/config/config.schema.json`):
+**Konfigurasi** `tmfoda.yaml` di folder ini, dibaca bila perintah dijalankan dari sini (skema: `internal/config/config.schema.json`):
 
 ```yaml
-targetRoot: out
+targetRoot: ../../results/be-go
 modulePrefix: example.com/tmf
 profile: tmf-openapi        # tmf-openapi | oda | enterprise | profile kustom di profileDir
-tmfgenRoot: ../generator
+tmfgenRoot: ..             # folder generators/
 messaging: { provider: rabbitmq }   # default BROKER di .env.example: rabbitmq | kafka | none
 auth: { mode: apikey }              # default AUTH_MODE: none | apikey | jwt
 overrides: {}               # key sama dengan tmfgen.config.json (nama tabel/kelas)
@@ -77,6 +77,6 @@ Isi definisi domain:
 ```bash
 make verify                 # gofmt + vet + semua unit test, termasuk golden hash (golden/*.sha256)
 make golden-update          # setelah perubahan template yang disengaja; review diff golden/
-make render-sweep           # render semua komponen di ../documents (dry run)
+make render-sweep           # render semua komponen di ../../documents (dry run)
 make build-sweep OUT=<dir>  # generate + build + vet + test 12 service contoh
 ```

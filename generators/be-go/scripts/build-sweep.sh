@@ -10,11 +10,11 @@ out=${1:?usage: scripts/build-sweep.sh <empty-outdir>}
 mkdir -p "$out" && out=$(cd "$out" && pwd)
 go build -o bin/tmfoda ./cmd/tmfoda || exit 1
 gen=$PWD/bin/tmfoda
-cd ..
+cd ../..
 run() {
   local name=$1; shift
   for spec in "$@"; do
-    if [[ "$spec" == *.yaml ]]; then a=(--profile enterprise emit --domain "$spec"); else a=(--tmfgen-root generator emit "$spec"); fi
+    if [[ "$spec" == *.yaml ]]; then a=(--profile enterprise emit --domain "$spec"); else a=(--tmfgen-root generators emit "$spec"); fi
     "$gen" "${a[@]}" -r "$out" -n "$name" > "$out/$name.emit.log" 2>&1 || { echo "EMIT-FAIL $name $spec"; return; }
   done
   ( cd "$out/$name" && go build ./... && go vet ./... && go vet -tags integration ./test/... && go test -count=1 ./internal/... ) \
@@ -32,5 +32,5 @@ run c637 documents/tmf637/5.0.0
 run c921 "$(ls -d documents/tmf921/*/ | head -1)"
 run c632 "$(last tmf632)"
 run geo documents/tmf673/4.0.0 documents/tmf674/4.0.0 documents/tmf675/4.0.0
-run proc go_be_gen_tmfoda/internal/domain/testdata/procurement.domain.yaml
+run proc generators/be-go/internal/domain/testdata/procurement.domain.yaml
 echo "services in $out"

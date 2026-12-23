@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bridge: run tmfgen's own ingest + IR + entity planning (read-only imports from
-// ../../generator) and print one JSON document for the Go generator.
+// generators/shared and generators/be-nest) and print one JSON document for the Go generator.
 //
 // Why a bridge instead of a Go port: buildIR + resolveEntityNames hold the naming,
 // nesting and table rules proven on the whole corpus. Re-implementing them in Go
@@ -20,7 +20,7 @@ const BRIDGE_VERSION = 1;
 const here = path.dirname(fileURLToPath(import.meta.url));
 // The Go CLI always sets TMFGEN_ROOT (it runs an embedded copy of this file from a
 // temp dir). The fallback serves direct runs from the source tree.
-const genRoot = path.resolve(process.env.TMFGEN_ROOT ?? path.join(here, '..', '..', '..', 'generator'));
+const genRoot = path.resolve(process.env.TMFGEN_ROOT ?? path.join(here, '..', '..', '..'));
 const imp = rel => import(pathToFileURL(path.join(genRoot, rel)).href);
 
 function parseArgs(argv) {
@@ -53,12 +53,12 @@ function fail(code, msg) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
-const { loadSpec } = await imp('src/ingest/loadSpec.mjs');
-const { buildIR } = await imp('src/ir/buildIR.mjs');
-const { mergeMarkdown } = await imp('src/ir/mergeMarkdown.mjs');
-const { buildEntityPlan, resolveEntityNames } = await imp('src/emit/entityPlan.mjs');
-const { nestedRouteInfo, parentKeyColumn } = await imp('src/emit/nestedRoutes.mjs');
-const { buildCtk } = await imp('src/ctk/buildCtk.mjs');
+const { loadSpec } = await imp('shared/ingest/loadSpec.mjs');
+const { buildIR } = await imp('shared/ir/buildIR.mjs');
+const { mergeMarkdown } = await imp('shared/ir/mergeMarkdown.mjs');
+const { buildEntityPlan, resolveEntityNames } = await imp('be-nest/emit/entityPlan.mjs');
+const { nestedRouteInfo, parentKeyColumn } = await imp('be-nest/emit/nestedRoutes.mjs');
+const { buildCtk } = await imp('be-nest/ctk/buildCtk.mjs');
 
 let overrides = {};
 if (opts.overrides) {

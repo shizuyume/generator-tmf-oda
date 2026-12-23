@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Render every TMF component of ../documents with --dry-run: runs the bridge,
+# Render every TMF component of ../../documents with --dry-run: runs the bridge,
 # the model builder and every template (Go output is parsed and gofmt-ed), and
-# writes nothing. Usage: scripts/render-sweep.sh   (from go_be_gen_tmfoda/)
+# writes nothing. Usage: scripts/render-sweep.sh   (from generators/be-go/)
 set -u
 cd "$(dirname "$0")/.."
 export GOTOOLCHAIN=local
 go build -o bin/tmfoda ./cmd/tmfoda || exit 1
 out=bin/render-sweep   # never written: every emit below is a dry run
 ok=0; fail=0
-for d in ../documents/*/*/; do
-  if msg=$(bin/tmfoda --tmfgen-root ../generator emit "$d" -r "$out" --dry-run 2>&1); then
+for d in ../../documents/*/*/; do
+  if msg=$(bin/tmfoda emit "$d" -r "$out" --dry-run 2>&1); then
     ok=$((ok+1))
   else
     fail=$((fail+1)); echo "FAIL $d: $(echo "$msg" | grep -i error | head -1)"

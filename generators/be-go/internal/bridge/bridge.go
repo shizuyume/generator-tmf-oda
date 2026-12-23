@@ -24,7 +24,7 @@ var script []byte
 // Options are the bridge inputs.
 type Options struct {
 	Node         string // node executable
-	TmfgenRoot   string // tmfgen's generator/ directory
+	TmfgenRoot   string // tmfgen's generators/ directory
 	Spec         string // OAS file
 	Markdown     string // optional enrichment markdown
 	Overrides    any    // marshalled to JSON for the bridge; nil = none
@@ -62,8 +62,8 @@ func Run(ctx context.Context, o Options) ([]byte, *ir.Document, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := os.Stat(filepath.Join(root, "src", "ir", "buildIR.mjs")); err != nil {
-		return nil, nil, fmt.Errorf("bridge: %s does not look like tmfgen's generator/ directory (src/ir/buildIR.mjs missing); set tmfgenRoot", root)
+	if _, err := os.Stat(filepath.Join(root, "shared", "ir", "buildIR.mjs")); err != nil {
+		return nil, nil, fmt.Errorf("bridge: %s does not look like tmfgen's generators/ directory (shared/ir/buildIR.mjs missing); set tmfgenRoot", root)
 	}
 
 	tmp, err := os.MkdirTemp("", "tmfoda-bridge-")

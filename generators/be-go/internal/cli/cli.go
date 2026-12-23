@@ -94,7 +94,7 @@ func newRoot(stdout, stderr io.Writer) *cobra.Command {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().StringVar(&g.configPath, "config", "", "config file (default ./"+config.FileName+" if present)")
-	root.PersistentFlags().StringVar(&g.tmfgenRoot, "tmfgen-root", "", "tmfgen generator/ directory (overrides config)")
+	root.PersistentFlags().StringVar(&g.tmfgenRoot, "tmfgen-root", "", "tmfgen generators/ directory (overrides config)")
 	root.PersistentFlags().StringVar(&g.node, "node", "", "node executable for the bridge (overrides config)")
 	root.PersistentFlags().StringVar(&g.profile, "profile", "", "architecture profile (overrides config)")
 

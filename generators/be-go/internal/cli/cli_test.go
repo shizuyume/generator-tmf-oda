@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const repoRoot = "../../.."
+const repoRoot = "../../../.."
 
 var spec736 = filepath.Join(repoRoot, "documents", "tmf736", "5.0.0")
 
@@ -25,8 +25,14 @@ func needBridge(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not on PATH")
 	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "generators")); err != nil {
+		t.Fatalf("repoRoot does not point at the workspace: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "documents")); err != nil {
+		t.Skip("documents/ not in workspace")
+	}
 	if _, err := os.Stat(spec736); err != nil {
-		t.Skip("TMF736 spec not in workspace")
+		t.Fatalf("TMF736 spec: %v", err)
 	}
 }
 
@@ -48,7 +54,7 @@ func TestBadArgs(t *testing.T) {
 	if code, _, _ := run(t, "--config", filepath.Join(t.TempDir(), "missing.yaml"), "profiles"); code != ExitBadArgs {
 		t.Fatalf("missing explicit config: code=%d", code)
 	}
-	if code, _, _ := run(t, "--tmfgen-root", filepath.Join(repoRoot, "generator"), "plan", filepath.Join(t.TempDir(), "nope.yaml")); code != ExitBadArgs {
+	if code, _, _ := run(t, "--tmfgen-root", filepath.Join(repoRoot, "generators"), "plan", filepath.Join(t.TempDir(), "nope.yaml")); code != ExitBadArgs {
 		t.Fatalf("missing spec path: code=%d", code)
 	}
 }
@@ -56,7 +62,7 @@ func TestBadArgs(t *testing.T) {
 func TestPlanTMF736(t *testing.T) {
 	needBridge(t)
 	out := filepath.Join(t.TempDir(), "b.json")
-	code, stdout, stderr := run(t, "--tmfgen-root", filepath.Join(repoRoot, "generator"), "plan", spec736, "-o", out)
+	code, stdout, stderr := run(t, "--tmfgen-root", filepath.Join(repoRoot, "generators"), "plan", spec736, "-o", out)
 	if code != 0 {
 		t.Fatalf("code=%d stderr=%s", code, stderr)
 	}
@@ -73,7 +79,7 @@ func TestPlanTMF736(t *testing.T) {
 func TestEmitTMF736(t *testing.T) {
 	needBridge(t)
 	root := t.TempDir()
-	base := []string{"--tmfgen-root", filepath.Join(repoRoot, "generator"), "emit", spec736, "-r", root}
+	base := []string{"--tmfgen-root", filepath.Join(repoRoot, "generators"), "emit", spec736, "-r", root}
 	code, stdout, stderr := run(t, append(base, "--dry-run")...)
 	if code != 0 || !strings.Contains(stdout, "internal/tmf736/partyrevsharingalgorithm/hooks.go") {
 		t.Fatalf("dry-run code=%d stderr=%s", code, stderr)
