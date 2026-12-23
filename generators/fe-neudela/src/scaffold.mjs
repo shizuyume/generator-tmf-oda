@@ -11,7 +11,7 @@ import { NEUDELA_TEMPLATE_DIR } from './loadSpec.mjs';
 
 const FILES_DIR = path.join(NEUDELA_TEMPLATE_DIR, 'files');
 export const LAYOUT_FILE = 'spec/layout.yaml';
-const TEXT = /\.(tsx?|mjs|js|json|css|html|ya?ml|md|svg|txt)$|^\.|\/\.[^/]+$/;
+const TEXT = /\.(tsx?|m[jt]s|js|json|css|html|ya?ml|md|svg|txt)$|^\.|\/\.[^/]+$/;
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -51,9 +51,11 @@ export function scaffoldNeudela(spec, appDir, { layout } = {}) {
     err.code = 'E_EXISTS';
     throw err;
   }
+  // everything is generated before the first file is written: a failure leaves no half an app behind
+  const generated = emitApp(spec, { layout });
   const written = [];
   for (const rel of fixedFiles()) write(appDir, rel, readFixed(rel), written);
-  for (const [rel, content] of emitApp(spec, { layout })) write(appDir, rel, content, written);
+  for (const [rel, content] of generated) write(appDir, rel, content, written);
   return { appDir, written: written.sort(), port: spec.app.environment.port };
 }
 

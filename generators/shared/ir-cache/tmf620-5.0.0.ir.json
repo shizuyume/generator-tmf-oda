@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/productCatalogManagement/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF620_BASE_PATH",
     "eventExchange": "productCatalog.events",
     "eventExchangeConstant": "TMF620_EVENT_EXCHANGE",
     "eventTypeEnum": "ProductCatalogEventType",
     "serviceNameSuggestion": "product-catalog-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf620/5.0.0/openapi/TMF620-Product_Catalog_Management-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf620/5.0.0/openapi/TMF620-Product_Catalog_Management-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "Category",
+      "specName": "Category",
       "camelName": "category",
       "kebabName": "category",
       "tableName": "category",
@@ -187,7 +189,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -339,8 +341,75 @@
               "description": "Version of the product offering"
             }
           ],
-          "flattenedRefs": [],
-          "children": []
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "bundledProductOfferingOption",
+              "targetRef": "BundledProductOfferingOption",
+              "description": "",
+              "columns": [
+                {
+                  "name": "bundledProductOfferingOptionType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "bundledProductOfferingOptionBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "bundledProductOfferingOptionSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "bundledProductOfferingOptionNumberRelOfferDefault",
+                  "sourceProp": "numberRelOfferDefault",
+                  "tsType": "number",
+                  "column": {
+                    "type": "int"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "bundledProductOfferingOptionNumberRelOfferLowerLimit",
+                  "sourceProp": "numberRelOfferLowerLimit",
+                  "tsType": "number",
+                  "column": {
+                    "type": "int"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "bundledProductOfferingOptionNumberRelOfferUpperLimit",
+                  "sourceProp": "numberRelOfferUpperLimit",
+                  "tsType": "number",
+                  "column": {
+                    "type": "int"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CategoryRef",
@@ -430,7 +499,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -705,6 +775,7 @@
     },
     {
       "name": "ExportJob",
+      "specName": "ExportJob",
       "camelName": "exportJob",
       "kebabName": "export-job",
       "tableName": "export_job",
@@ -1063,6 +1134,7 @@
     },
     {
       "name": "ImportJob",
+      "specName": "ImportJob",
       "camelName": "importJob",
       "kebabName": "import-job",
       "tableName": "import_job",
@@ -1402,6 +1474,7 @@
     },
     {
       "name": "ProductCatalog",
+      "specName": "ProductCatalog",
       "camelName": "productCatalog",
       "kebabName": "product-catalog",
       "tableName": "product_catalog",
@@ -1595,7 +1668,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CategoryRef",
@@ -1685,7 +1759,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1951,6 +2026,7 @@
     },
     {
       "name": "ProductOffering",
+      "specName": "ProductOffering",
       "camelName": "productOffering",
       "kebabName": "product-offering",
       "tableName": "product_offering",
@@ -2177,7 +2253,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2255,7 +2331,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2343,7 +2419,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2397,8 +2473,10 @@
             "id",
             "name",
             "@referredType",
-            "version"
-          ]
+            "version",
+            "targetProductSchema"
+          ],
+          "refSchema": "ProductSpecificationRef"
         }
       ],
       "subResources": [
@@ -2474,7 +2552,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ChannelRef",
@@ -2548,7 +2627,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CategoryRef",
@@ -2638,7 +2718,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingTerm",
@@ -2744,7 +2825,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingPriceRefOrValue",
@@ -2760,9 +2842,1188 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Description of the productOfferingPrice"
+            },
+            {
+              "kind": "scalar",
+              "name": "version",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 50
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "ProductOfferingPrice version"
+            },
+            {
+              "kind": "scalar",
+              "name": "recurringChargePeriodType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The period to repeat the application of the price\nCould be month, week..."
+            },
+            {
+              "kind": "scalar",
+              "name": "recurringChargePeriodLength",
+              "tsType": "number",
+              "column": {
+                "type": "int"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "the period of the recurring charge:  1, 2, ... .It sets to zero if it is not applicable"
+            },
+            {
+              "kind": "scalar",
+              "name": "isBundle",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A flag indicating if this ProductOfferingPrice is composite (bundle) or not"
+            },
+            {
+              "kind": "scalar",
+              "name": "percentage",
+              "tsType": "number",
+              "column": {
+                "type": "float"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Percentage to apply if this Product Offering Price is an Alteration (such as a Discount)"
+            },
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Name of the productOfferingPrice"
+            },
+            {
+              "kind": "scalar",
+              "name": "priceType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A category that describes the price, such as recurring, discount, allowance, penalty, and so forth."
+            },
+            {
+              "kind": "scalar",
+              "name": "lastUpdate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "the last update time of this ProductOfferingPrice"
+            },
+            {
+              "kind": "scalar",
+              "name": "lifecycleStatus",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 50
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "the lifecycle status of this ProductOfferingPrice"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "unitOfMeasure",
+              "targetRef": "Quantity",
+              "description": "",
+              "columns": [
+                {
+                  "name": "unitOfMeasureAmount",
+                  "sourceProp": "amount",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "unitOfMeasureUnits",
+                  "sourceProp": "units",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "price",
+              "targetRef": "Money",
+              "description": "",
+              "columns": [
+                {
+                  "name": "priceUnit",
+                  "sourceProp": "unit",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "priceValue",
+                  "sourceProp": "value",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "BundledProductOfferingPriceRelationship",
+              "tableName": "bundled_product_offering_price_relationship",
+              "nameCandidates": [
+                "BundledProductOfferingPriceRelationship",
+                "ProductOfferingPriceRefOrValueBundledPopRelationship"
+              ],
+              "refLike": true,
+              "propertyName": "bundledPopRelationship",
+              "itemRef": "BundledProductOfferingPriceRelationship",
+              "description": "this object represents a bundle relationship from a bundle product offering price (parent) to a simple product offering price (child). A simple product offering price may participate in more than one bundle relationship.",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Version of the referred product offering price."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ProductOfferingPriceRelationship",
+              "tableName": "product_offering_price_relationship",
+              "nameCandidates": [
+                "ProductOfferingPriceRelationship",
+                "ProductOfferingPriceRefOrValuePopRelationship"
+              ],
+              "refLike": true,
+              "propertyName": "popRelationship",
+              "itemRef": "ProductOfferingPriceRelationship",
+              "description": "Product Offering Prices related to this Product Offering Price, for example a price alteration such as allowance or discount",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The association role for the source product offering price"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "type of the relationship, for example override, discount, etc."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Version of the referred product offering price."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ProductSpecificationCharacteristicValueUse",
+              "tableName": "product_specification_characteristic_value_use",
+              "nameCandidates": [
+                "ProductSpecificationCharacteristicValueUse",
+                "ProductOfferingPriceRefOrValueProdSpecCharValueUse"
+              ],
+              "refLike": false,
+              "propertyName": "prodSpecCharValueUse",
+              "itemRef": "ProductSpecificationCharacteristicValueUse",
+              "description": "A use of the ProductSpecificationCharacteristicValue by a ProductOfferingPrice to which additional properties (attributes) apply or override the properties of similar properties contained in ProductSpecificationCharacteristicValue. It should be noted that characteristics which their value(s) addressed by this object must exist in corresponding product specification. The available characteristic values for a ProductSpecificationCharacteristic in a Product specification can be modified at the ProductOffering and ProcuctOfferingPrice level. The list of values in ProductSpecificationCharacteristicValueUse is a strict subset of the list of values as defined in the corresponding product specification characteristics.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the associated productSpecificationCharacteristic"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A narrative that explains in detail what the productSpecificationCharacteristic is"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "valueType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A kind of value that the characteristic can take on, such as numeric, text and so forth"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "minCardinality",
+                  "tsType": "number",
+                  "column": {
+                    "type": "int"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The minimum number of instances a CharacteristicValue can take on. For example, zero to five phone numbers in a group calling plan, where zero is the value for the minCardinality."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "maxCardinality",
+                  "tsType": "number",
+                  "column": {
+                    "type": "int"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The maximum number of instances a CharacteristicValue can take on. For example, zero to five phone numbers in a group calling plan, where five is the value for the maxCardinality."
+                },
+                {
+                  "kind": "json",
+                  "name": "productSpecCharacteristicValue",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "productSpecification",
+                  "targetRef": "ProductSpecificationRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "productSpecificationType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSpecificationTargetProductSchema",
+                      "sourceProp": "targetProductSchema",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ProductOfferingTerm",
+              "tableName": "product_offering_term",
+              "nameCandidates": [
+                "ProductOfferingTerm",
+                "ProductOfferingPriceRefOrValueProductOfferingTerm"
+              ],
+              "refLike": false,
+              "propertyName": "productOfferingTerm",
+              "itemRef": "ProductOfferingTerm",
+              "description": "A list of conditions under which a ProductOfferingPrice is made available to Customers. For instance, a Product Offering Price can be offered with multiple commitment periods.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Description of the productOfferingTerm"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the productOfferingTerm"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "duration",
+                  "targetRef": "Duration",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "durationAmount",
+                      "sourceProp": "amount",
+                      "tsType": "number",
+                      "column": {
+                        "type": "int"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "durationUnits",
+                      "sourceProp": "units",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "PlaceRef",
+              "tableName": "place_ref",
+              "nameCandidates": [
+                "PlaceRef",
+                "ProductOfferingPriceRefOrValuePlaceRef"
+              ],
+              "refLike": true,
+              "propertyName": "place",
+              "itemRef": "PlaceRef",
+              "description": "Place defines the places where the products are sold or delivered.",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "PolicyRef",
+              "tableName": "policy_ref",
+              "nameCandidates": [
+                "PolicyRef",
+                "ProductOfferingPriceRefOrValuePolicyRef"
+              ],
+              "refLike": true,
+              "propertyName": "policy",
+              "itemRef": "PolicyRef",
+              "description": "The Policy resource represents a policy/rule applied to ProductOfferingPrice.",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "Hyperlink reference"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "unique identifier"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "PricingLogicAlgorithm",
+              "tableName": "pricing_logic_algorithm",
+              "nameCandidates": [
+                "PricingLogicAlgorithm",
+                "ProductOfferingPriceRefOrValuePricingLogicAlgorithm"
+              ],
+              "refLike": false,
+              "propertyName": "pricingLogicAlgorithm",
+              "itemRef": "PricingLogicAlgorithm",
+              "description": "The PricingLogicAlgorithm entity represents an instantiation of an interface specification to external rating function (without a modeled behavior in SID). Some of the parameters of the interface definition may be already set (such as price per unit) and some may be gathered during the rating process from the event (such as call duration) or from ProductCharacteristicValues (such as assigned bandwidth).",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Description of the PricingLogicAlgorithm"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name given to the PricingLogicAlgorithm"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "plaSpecId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "id of corresponding PricingLogicAlgorithm specification"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "TaxItem",
+              "tableName": "tax_item",
+              "nameCandidates": [
+                "TaxItem",
+                "ProductOfferingPriceRefOrValueTax"
+              ],
+              "refLike": false,
+              "propertyName": "tax",
+              "itemRef": "TaxItem",
+              "description": "An amount of money levied on the price of a Product by a legislative body.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "taxCategory",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Tax category"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "taxRate",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Applied rate of the tax"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "taxAmount",
+                  "targetRef": "Money",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "taxAmountUnit",
+                      "sourceProp": "unit",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "taxAmountValue",
+                      "sourceProp": "value",
+                      "tsType": "number",
+                      "column": {
+                        "type": "float"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ExternalIdentifier",
+              "tableName": "external_identifier",
+              "nameCandidates": [
+                "ExternalIdentifier",
+                "ProductOfferingPriceRefOrValueExternalIdentifier"
+              ],
+              "refLike": false,
+              "propertyName": "externalIdentifier",
+              "itemRef": "ExternalIdentifier",
+              "description": "List of external identifieers for the offering price, e.g. identifier in source catalog",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "owner",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the external system that owns the entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "externalIdentifierType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Type of the identification, typically would be the type of the entity within the external system"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AgreementRef",
@@ -2836,7 +4097,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "BundledProductOffering",
@@ -2992,7 +4254,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "BundledGroupProductOffering",
@@ -3241,7 +4504,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "BundledGroupProductOffering",
@@ -3355,9 +4619,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AttachmentRefOrValue",
@@ -3373,9 +4639,160 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The name of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative text describing the content of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "attachmentType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a business characterization of the purpose of the attachment, for example logo, instructionManual, contractCopy"
+            },
+            {
+              "kind": "scalar",
+              "name": "mimeType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "size",
+              "targetRef": "Quantity",
+              "description": "",
+              "columns": [
+                {
+                  "name": "sizeAmount",
+                  "sourceProp": "amount",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "sizeUnits",
+                  "sourceProp": "units",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "MarketSegmentRef",
@@ -3449,7 +4866,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingRelationship",
@@ -3598,7 +5016,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -3853,7 +5272,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -3885,7 +5304,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -3924,7 +5343,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -4047,6 +5467,22 @@
                   "enumRef": null,
                   "nullable": true,
                   "description": "A regular expression constraint for given value"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [
@@ -4077,9 +5513,13 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductSpecificationCharacteristicValueUse",
@@ -4251,7 +5691,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -4282,6 +5722,16 @@
                   "column": {
                     "type": "varchar",
                     "length": 50
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productSpecificationTargetProductSchema",
+                  "sourceProp": "targetProductSchema",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
                   },
                   "nullable": true
                 }
@@ -4410,6 +5860,22 @@
                   "enumRef": null,
                   "nullable": true,
                   "description": "A regular expression constraint for given value"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [
@@ -4440,9 +5906,13 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "PolicyRef",
@@ -4532,7 +6002,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "AllowedProductAction",
@@ -4669,9 +6140,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -4724,7 +6197,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -5195,6 +6669,7 @@
     },
     {
       "name": "ProductOfferingPrice",
+      "specName": "ProductOfferingPrice",
       "camelName": "productOfferingPrice",
       "kebabName": "product-offering-price",
       "tableName": "product_offering_price",
@@ -5541,7 +7016,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingPriceRelationship",
@@ -5663,7 +7139,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductSpecificationCharacteristicValueUse",
@@ -5835,7 +7312,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -5866,6 +7343,16 @@
                   "column": {
                     "type": "varchar",
                     "length": 50
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productSpecificationTargetProductSchema",
+                  "sourceProp": "targetProductSchema",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
                   },
                   "nullable": true
                 }
@@ -5994,6 +7481,22 @@
                   "enumRef": null,
                   "nullable": true,
                   "description": "A regular expression constraint for given value"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [
@@ -6024,9 +7527,13 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingTerm",
@@ -6132,7 +7639,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PlaceRef",
@@ -6206,7 +7714,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PolicyRef",
@@ -6296,7 +7805,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PricingLogicAlgorithm",
@@ -6352,7 +7862,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -6391,7 +7901,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "TaxItem",
@@ -6469,7 +7980,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -6522,7 +8034,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -6890,6 +8403,7 @@
     },
     {
       "name": "ProductSpecification",
+      "specName": "ProductSpecification",
       "camelName": "productSpecification",
       "kebabName": "product-specification",
       "tableName": "product_specification",
@@ -7145,7 +8659,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -7262,7 +8776,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -7309,7 +8824,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -7564,7 +9080,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -7596,7 +9112,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -7635,7 +9151,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -7758,6 +9275,22 @@
                   "enumRef": null,
                   "nullable": true,
                   "description": "A regular expression constraint for given value"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [
@@ -7788,9 +9321,13 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceSpecificationRef",
@@ -7880,7 +9417,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "BundledProductSpecification",
@@ -7949,7 +9487,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductSpecificationRelationship",
@@ -8300,9 +9839,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceSpecificationRef",
@@ -8392,7 +9933,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "AttachmentRefOrValue",
@@ -8408,9 +9950,160 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The name of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative text describing the content of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "attachmentType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a business characterization of the purpose of the attachment, for example logo, instructionManual, contractCopy"
+            },
+            {
+              "kind": "scalar",
+              "name": "mimeType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "size",
+              "targetRef": "Quantity",
+              "description": "",
+              "columns": [
+                {
+                  "name": "sizeAmount",
+                  "sourceProp": "amount",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "sizeUnits",
+                  "sourceProp": "units",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PolicyRef",
@@ -8500,7 +10193,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -8553,7 +10247,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -9129,7 +10824,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [
@@ -9307,6 +11003,10 @@
     "ExportJob has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose).",
     "ExportJob spec declares no update operation; those routes are NOT emitted.",
     "ImportJob has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose).",
-    "ImportJob spec declares no update operation; those routes are NOT emitted."
+    "ImportJob spec declares no update operation; those routes are NOT emitted.",
+    "ProductOffering.productOfferingCharacteristic.characteristicValueSpecification: subtypes declare value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification) with different types; one column cannot hold both.",
+    "ProductOffering.prodSpecCharValueUse.productSpecCharacteristicValue: subtypes declare value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification) with different types; one column cannot hold both.",
+    "ProductOfferingPrice.prodSpecCharValueUse.productSpecCharacteristicValue: subtypes declare value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification) with different types; one column cannot hold both.",
+    "ProductSpecification.productSpecCharacteristic.characteristicValueSpecification: subtypes declare value (kept StringCharacteristicValueSpecification's, ignored StringArrayCharacteristicValueSpecification/ObjectCharacteristicValueSpecification/ObjectArrayCharacteristicValueSpecification/NumberCharacteristicValueSpecification/NumberArrayCharacteristicValueSpecification/MapCharacteristicValueSpecification/MapArrayCharacteristicValueSpecification/IntegerCharacteristicValueSpecification/IntegerArrayCharacteristicValueSpecification) with different types; one column cannot hold both."
   ]
 }

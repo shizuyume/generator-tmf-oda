@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/openGatewayOperateApiOnboardingAndOrdering/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF931_BASE_PATH",
     "eventExchange": "openGatewayOperateApiOnboardingAndOrdering.events",
     "eventExchangeConstant": "TMF931_EVENT_EXCHANGE",
     "eventTypeEnum": "OpenGatewayOperateApiOnboardingAndOrderingEventType",
     "serviceNameSuggestion": "open-gateway-operate-api-onboarding-and-ordering-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf931/5.2.1/openapi/TMF931-Open_Gateway_Operate_API_Onboarding_and_Ordering-v5.2.1.oas.yaml",
+    "sourceSpec": "documents/tmf931/5.2.1/openapi/TMF931-Open_Gateway_Operate_API_Onboarding_and_Ordering-v5.2.1.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "ApiProduct",
+      "specName": "ApiProduct",
       "camelName": "apiProduct",
       "kebabName": "api-product",
       "tableName": "api_product",
@@ -332,7 +334,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -420,7 +422,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -451,6 +453,16 @@
               "column": {
                 "type": "varchar",
                 "length": 50
+              },
+              "nullable": true
+            },
+            {
+              "name": "productSpecificationTargetProductSchema",
+              "sourceProp": "targetProductSchema",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -508,7 +520,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -538,7 +550,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -648,7 +660,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ApiVersionDetails",
@@ -941,9 +954,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ISO31661Alpha2StandardIdentifier",
@@ -980,7 +995,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedOrderItem",
@@ -1058,7 +1074,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -1074,7 +1090,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -1086,7 +1102,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingTermOrCondition",
@@ -1233,7 +1250,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -1281,6 +1298,16 @@
                   "tsType": "Date",
                   "column": {
                     "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingTermOrConditionApprovalAuthorization",
+                  "sourceProp": "authorization",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
                   },
                   "nullable": true
                 }
@@ -1338,7 +1365,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -1518,13 +1545,45 @@
                         "length": 1000
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "contextProcessingContext",
+                      "sourceProp": "processingContext",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "contextDuration",
+                      "sourceProp": "duration",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "contextFrequency",
+                      "sourceProp": "frequency",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AgreementItemRef",
@@ -1581,7 +1640,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -1597,7 +1656,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -1609,7 +1668,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -2654,6 +2714,7 @@
     },
     {
       "name": "ApiProductOrder",
+      "specName": "ApiProductOrder",
       "camelName": "apiProductOrder",
       "kebabName": "api-product-order",
       "tableName": "api_product_order",
@@ -2832,7 +2893,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2862,7 +2923,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2932,7 +2993,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "DCSProductOrderItem",
@@ -2950,9 +3012,770 @@
             "@type"
           ],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "state",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "acknowledged",
+                "rejected",
+                "pending",
+                "held",
+                "inProgress",
+                "cancelled",
+                "completed",
+                "failed",
+                "partial",
+                "assessingCancellation",
+                "pendingCancellation"
+              ],
+              "enumRef": "ProductOrderItemStateType",
+              "nullable": true,
+              "description": "Possible values for the state of the product order item"
+            },
+            {
+              "kind": "scalar",
+              "name": "stateReason",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A string providing an explanation on the value of the state lifecycle. For instance if the state is rejected, stateReason will provide the reason for rejection."
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "productOffering",
+              "targetRef": "ProductOfferingRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "productOfferingType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productOfferingVersion",
+                  "sourceProp": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "productAction",
+              "targetRef": "ApiProductActionAdd",
+              "description": "",
+              "columns": [
+                {
+                  "name": "productActionType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productActionBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productActionSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productActionPurpose",
+                  "sourceProp": "purpose",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productActionCountryCode",
+                  "sourceProp": "countryCode",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productActionTargetApplication",
+                  "sourceProp": "targetApplication",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "product",
+              "targetRef": "ProductRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "productType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "productReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "externalIdentifier",
+              "targetRef": "ExternalIdentifier",
+              "description": "",
+              "columns": [
+                {
+                  "name": "externalIdentifierType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "externalIdentifierBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "externalIdentifierSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "externalIdentifierOwner",
+                  "sourceProp": "owner",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "externalIdentifierExternalIdentifierType",
+                  "sourceProp": "externalIdentifierType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "externalIdentifierId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "ProductOfferingTermOrCondition",
+              "tableName": "product_offering_term_or_condition",
+              "nameCandidates": [
+                "ProductOfferingTermOrCondition",
+                "DCSProductOrderItemApprovedProductOfferingTermOrCondition"
+              ],
+              "refLike": false,
+              "propertyName": "approvedProductOfferingTermOrCondition",
+              "itemRef": "ProductOfferingTermOrCondition",
+              "description": "List of approved ProductOfferingTermOrCondition by the ApplicationOwner.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Identifier of the ProductOfferingTermOrCondition."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "applicationLegalBasisForInputData",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "dpv:Consent",
+                    "dpv:Contract",
+                    "dpv:ContractPerformance",
+                    "dpv:DataTransferLegalBasis",
+                    "dpv:EnterIntoContract",
+                    "dpv:LegalBasis",
+                    "dpv:LegalObligation",
+                    "dpv:LegitimateInterest",
+                    "dpv:LegitimateInterestOfController",
+                    "dpv:LegitimateInterestOfDataSubject",
+                    "dpv:LegitimateInterestOfThirdParty",
+                    "dpv:OfficialAuthorityOfController",
+                    "dpv:PublicInterest",
+                    "dpv:VitalInterest",
+                    "dpv:VitalInterestOfDataSubject",
+                    "dpv:VitalInterestOfNaturalPerson",
+                    "dpv:InformedConsent",
+                    "dpv:DataControllerContract",
+                    "dpv:ImpliedConsent",
+                    "dpv:DataSubjectContract",
+                    "dpv:ExplicitlyExpressedConsent",
+                    "dpv:UninformedConsent",
+                    "dpv:DataProcessorContract",
+                    "dpv:ExpressedConsent",
+                    "dpv:ThirdPartyContract"
+                  ],
+                  "enumRef": "DpvLegalBasisType",
+                  "nullable": true,
+                  "description": "Valid values for Legal Basis based on W3C Data Privacy Vocabulary v2 https://w3c.github.io/dpv/2.0/dpv/ "
+                },
+                {
+                  "kind": "json",
+                  "name": "process",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "purposeReason",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Explain the reason justifying the purpose, indicating specifically which is the reason why the API is employed as part of the application's use case."
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "productOfferingTermOrConditionSpecRef",
+                  "targetRef": "ProductOfferingTermOrConditionSpecRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionSpecRefVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "productOfferingTermOrConditionApproval",
+                  "targetRef": "ProductOfferingTermOrConditionApproval",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "productOfferingTermOrConditionApprovalApprovalDate",
+                      "sourceProp": "approvalDate",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productOfferingTermOrConditionApprovalAuthorization",
+                      "sourceProp": "authorization",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "product",
+                  "targetRef": "ProductRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "productType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "productReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "userConsentScreenshot",
+                  "targetRef": "SimpleAttachment",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "userConsentScreenshotType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "userConsentScreenshotBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "userConsentScreenshotSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "userConsentScreenshotContent",
+                      "sourceProp": "content",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "userConsentScreenshotMimeType",
+                      "sourceProp": "mimeType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "userConsentScreenshotUrl",
+                      "sourceProp": "url",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "OpenGatewayOrderItemRelationship",
+              "tableName": "open_gateway_order_item_relationship",
+              "nameCandidates": [
+                "OpenGatewayOrderItemRelationship",
+                "DCSProductOrderItemProductOrderItemRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "productOrderItemRelationship",
+              "itemRef": "OpenGatewayOrderItemRelationship",
+              "description": "Collection of order items relationships in the Open Gateway context.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "bundles",
+                    "requires"
+                  ],
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Relationship type in the Open Gateway context. bundles is used when the id in the OrderItemRelationship is the id of a ProductOffering bundled into the productOffering referred in the orderItem. requires is used when the id in the OrderItemRelationship is the id of a ProductOffering required by the productOffering referred in the orderItem."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": [
+            "productAction (kept ApiProductOrderItemAdd's, ignored ApiProductOrderItemModify)"
+          ]
         },
         {
           "className": "AgreementRef",
@@ -3026,7 +3849,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -3572,6 +4396,7 @@
     },
     {
       "name": "Application",
+      "specName": "Application",
       "camelName": "application",
       "kebabName": "application",
       "tableName": "application",
@@ -3901,7 +4726,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -3931,7 +4756,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -3999,7 +4824,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4029,7 +4854,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4087,7 +4912,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4108,6 +4933,36 @@
               "column": {
                 "type": "varchar",
                 "length": 50
+              },
+              "nullable": true
+            },
+            {
+              "name": "digitalIdentityRedirectUrl",
+              "sourceProp": "redirectUrl",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "digitalIdentityValidFor",
+              "sourceProp": "validFor",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "digitalIdentityCredential",
+              "sourceProp": "credential",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -4167,7 +5022,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ContactMedium",
@@ -4216,6 +5072,182 @@
               "enumRef": null,
               "nullable": true,
               "description": "Type of the contact medium to qualify it like pro email / personal email. This is not used to define the contact medium used."
+            },
+            {
+              "kind": "scalar",
+              "name": "emailAddress",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Full email address in standard format"
+            },
+            {
+              "kind": "scalar",
+              "name": "faxNumber",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The fax number of the contact"
+            },
+            {
+              "kind": "scalar",
+              "name": "city",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The city"
+            },
+            {
+              "kind": "scalar",
+              "name": "country",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The country"
+            },
+            {
+              "kind": "scalar",
+              "name": "postCode",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Postcode"
+            },
+            {
+              "kind": "scalar",
+              "name": "stateOrProvince",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "State or province"
+            },
+            {
+              "kind": "scalar",
+              "name": "street1",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Describes the street"
+            },
+            {
+              "kind": "scalar",
+              "name": "street2",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Complementary street description"
+            },
+            {
+              "kind": "scalar",
+              "name": "phoneNumber",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The phone number of the contact"
+            },
+            {
+              "kind": "scalar",
+              "name": "socialNetworkId",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Identifier as a member of a social network"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Url of the web form."
             }
           ],
           "flattenedRefs": [
@@ -4244,9 +5276,88 @@
                   "nullable": true
                 }
               ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "geographicAddress",
+              "targetRef": "GeographicAddressRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "geographicAddressType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "geographicAddressReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                }
+              ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "LogicalResourceRole",
@@ -4373,13 +5484,25 @@
                         "length": 1000
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "permissionManagedAssetGroup",
+                      "sourceProp": "managedAssetGroup",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -4672,6 +5795,7 @@
     },
     {
       "name": "ApplicationOwner",
+      "specName": "ApplicationOwner",
       "camelName": "applicationOwner",
       "kebabName": "application-owner",
       "tableName": "application_owner",
@@ -4907,6 +6031,96 @@
                 "length": 255
               },
               "nullable": true
+            },
+            {
+              "name": "engagedPartyOrganizationType",
+              "sourceProp": "organizationType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyOrganizationIdentification",
+              "sourceProp": "organizationIdentification",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyExternalReference",
+              "sourceProp": "externalReference",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyContactMedium",
+              "sourceProp": "contactMedium",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyLegalRepresentative",
+              "sourceProp": "legalRepresentative",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyLocalRepresentative",
+              "sourceProp": "localRepresentative",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyDataProtectionOfficer",
+              "sourceProp": "dataProtectionOfficer",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyPrivacyManager",
+              "sourceProp": "privacyManager",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "engagedPartyRegisteredGeographicAddress",
+              "sourceProp": "registeredGeographicAddress",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -4962,7 +6176,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4992,7 +6206,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -5387,6 +6601,7 @@
     },
     {
       "name": "Monitor",
+      "specName": "Monitor",
       "camelName": "monitor",
       "kebabName": "monitor",
       "tableName": "monitor",
@@ -5470,6 +6685,26 @@
                 "length": 255
               },
               "nullable": true
+            },
+            {
+              "name": "requestBody",
+              "sourceProp": "body",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "requestHeader",
+              "sourceProp": "header",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -5486,6 +6721,26 @@
               "column": {
                 "type": "varchar",
                 "length": 255
+              },
+              "nullable": true
+            },
+            {
+              "name": "responseBody",
+              "sourceProp": "body",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "responseHeader",
+              "sourceProp": "header",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -5865,7 +7120,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [
@@ -5945,6 +7201,7 @@
     "No ApiProduct_MVO/_Update schema; update DTO must be derived from the resource schema.",
     "ApiProduct has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose).",
     "ApiProduct spec declares no create/update/delete operation; those routes are NOT emitted.",
+    "ApiProductOrder.productOrderItem: subtypes declare productAction (kept ApiProductOrderItemAdd's, ignored ApiProductOrderItemModify) with different types; one column cannot hold both.",
     "No ApiProductOrder_MVO/_Update schema; update DTO must be derived from the resource schema.",
     "ApiProductOrder has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose).",
     "ApiProductOrder spec declares no update/delete operation; those routes are NOT emitted.",

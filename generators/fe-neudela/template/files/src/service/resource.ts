@@ -7,12 +7,13 @@ import type { ListParams } from './api';
  * path under the API base path, e.g. '/partyRevSharingAlgorithm'.
  */
 export function resourceService<T = any, TCreate = any, TUpdate = any>(endpoint: string) {
+  const record = (id: string) => `${endpoint}/${encodeURIComponent(id)}`;
   return {
-    list: (params?: ListParams) => apiGetList<T>(endpoint, params),
-    get: (id: string, fields?: string) => apiGet<T>(`${endpoint}/${id}`, fields ? { fields } : undefined),
+    list: (params?: ListParams, signal?: AbortSignal) => apiGetList<T>(endpoint, params, signal),
+    get: (id: string, signal?: AbortSignal) => apiGet<T>(record(id), undefined, signal),
     create: (body: TCreate) => apiPost<T>(endpoint, body),
-    patch: (id: string, body: TUpdate) => apiPatch<T>(`${endpoint}/${id}`, body),
-    remove: (id: string) => apiDelete(`${endpoint}/${id}`),
+    patch: (id: string, body: TUpdate) => apiPatch<T>(record(id), body),
+    remove: (id: string) => apiDelete(record(id)),
   };
 }
 

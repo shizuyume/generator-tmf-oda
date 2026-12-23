@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/paymentMethod/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF670_BASE_PATH",
     "eventExchange": "paymentMethod.events",
     "eventExchangeConstant": "TMF670_EVENT_EXCHANGE",
     "eventTypeEnum": "PaymentMethodEventType",
     "serviceNameSuggestion": "payment-method-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf670/4.0.0/openapi/TMF670_Payment_Method_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf670/4.0.0/openapi/TMF670_Payment_Method_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "PaymentMethod",
+      "specName": "PaymentMethod",
       "camelName": "paymentMethod",
       "kebabName": "payment-method",
       "tableName": "payment_method",
@@ -188,7 +190,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -276,7 +278,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -405,7 +407,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -621,7 +624,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

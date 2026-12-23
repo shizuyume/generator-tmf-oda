@@ -215,11 +215,13 @@ function lookupsTs(spec) {
     "import type { LookupConfig } from '../service/lookupService';",
     '',
   ];
-  for (const [k, api] of Object.entries(apis)) lines.push(`const ${apiConst(k)} = import.meta.env.${api.baseUrlEnv};`);
-  if (Object.keys(apis).length) lines.push('');
+  const external = Object.entries(apis).filter(([, api]) => !api.own);
+  for (const [k, api] of external) lines.push(`const ${apiConst(k)} = import.meta.env.${api.baseUrlEnv};`);
+  if (external.length) lines.push('');
   const lookups = Object.fromEntries(keys.map((k) => {
     const it = items[k];
     const api = apis[it.api];
+    if (api.own) return [k, { noun: it.noun, service: api.service, own: true, path: it.path, limit: api.limit, labelFields: it.labelFields ?? ['name'] }];
     return [k, {
       noun: it.noun,
       service: api.service,
@@ -234,7 +236,7 @@ function lookupsTs(spec) {
   }));
   lines.push(`export const LOOKUPS: Record<string, LookupConfig> = ${tsLiteral(lookups)};`, '');
   lines.push('/** Base-URL env var of each lookup (shown on the Overview). */');
-  lines.push(`export const LOOKUP_ENV: Record<string, string> = ${tsLiteral(Object.fromEntries(keys.map((k) => [k, apis[items[k].api].baseUrlEnv])))};`, '');
+  lines.push(`export const LOOKUP_ENV: Record<string, string> = ${tsLiteral(Object.fromEntries(keys.filter((k) => !apis[items[k].api].own).map((k) => [k, apis[items[k].api].baseUrlEnv])))};`, '');
   lines.push('/** The referenced *Ref type of each lookup. */');
   lines.push(`export const LOOKUP_REFS: Record<string, string> = ${tsLiteral(Object.fromEntries(keys.map((k) => [k, items[k].ref])))};`, '');
   lines.push('/** Stable search functions, one per lookup (the form keeps one state per key). */');
@@ -267,6 +269,9 @@ ${list.map((n) => `  ${n},`).join('\n')}
 function shellTsx(spec) {
   const { navigation, brand, pages } = spec.app;
   const icons = sorted(new Set(navigation.map((n) => n.icon)));
+  // a page can have the name of an icon (TMF663 ShoppingCart)
+  const components = new Set(navigation.map((n) => pages[n.page].expose?.file));
+  const iconName = (icon) => (components.has(icon) ? `${icon}Icon` : icon);
   const imports = navigation.map((n) => {
     const page = pages[n.page];
     return page.kind === 'overview'
@@ -276,11 +281,11 @@ function shellTsx(spec) {
   const items = navigation.map((n) => {
     const page = pages[n.page];
     const comp = page.kind === 'overview' ? 'OverviewPage' : page.expose.file;
-    return `  { path: ${quote(n.path)}, label: ${quote(n.label)}, icon: <${n.icon} size={18} />, page: ${comp}, remountOnNav: ${page.kind !== 'overview'} },`;
+    return `  { path: ${quote(n.path)}, label: ${quote(n.label)}, icon: <${iconName(n.icon)} size={18} />, page: ${comp}, remountOnNav: ${page.kind !== 'overview'} },`;
   });
   return `// Shell of this app: brand, theme storage key and the sidebar pages (in order).
 import type { ComponentType, ReactNode } from 'react';
-import { ${icons.join(', ')} } from 'lucide-react';
+import { ${icons.map((i) => (iconName(i) === i ? i : `${i} as ${iconName(i)}`)).join(', ')} } from 'lucide-react';
 ${imports.join('\n')}
 
 export interface NavItem {
@@ -395,6 +400,9 @@ function tsType(prop) {
   if (prop.ref) return prop.ref;
   if (prop.enum) return prop.enum.map((v) => quote(v)).join(' | ');
   if (prop.type === 'boolean' || prop.type === 'number') return prop.type;
+  if (prop.type === 'object') return 'Record<string, unknown>';
+  if (prop.type === 'objects') return 'Record<string, unknown>[]';
+  if (prop.type === 'list') return 'unknown[]';
   return 'string';
 }
 
@@ -450,6 +458,7 @@ function seedTs(spec) {
   }));
   const value = {
     name: spec.app.meta.name,
+    ...(mock.backend === 'go' ? { backend: 'go' } : {}),
     apiBase: spec.app.api.basePath,
     latencyMs: mock.latencyMs,
     lookups: lookupData,

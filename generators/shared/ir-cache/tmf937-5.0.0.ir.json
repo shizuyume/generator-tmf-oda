@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/openGatewayProductUsage/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF937_BASE_PATH",
     "eventExchange": "openGatewayProductUsage.events",
     "eventExchangeConstant": "TMF937_EVENT_EXCHANGE",
     "eventTypeEnum": "OpenGatewayProductUsageEventType",
     "serviceNameSuggestion": "open-gateway-product-usage-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf937/5.0.0/openapi/TMF937-Open_Gateway_Product_Usage-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf937/5.0.0/openapi/TMF937-Open_Gateway_Product_Usage-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "OpenGatewayExportJob",
+      "specName": "OpenGatewayExportJob",
       "camelName": "openGatewayExportJob",
       "kebabName": "open-gateway-export-job",
       "tableName": "open_gateway_export_job",
@@ -182,7 +184,104 @@
         "sort": true,
         "lifecycleStatus": false
       },
-      "seedExamples": [],
+      "seedExamples": [
+        {
+          "label": "GET item: Retrieve_a_single_exportJob",
+          "value": {
+            "id": "8e8ce309-835a-4f4d-8ca2-0b33467e8fac",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/8e8ce309-835a-4f4d-8ca2-0b33467e8fac",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-07T00:00:00.000Z&completionDate.lt=2025-02-08T00:00:00.000Z",
+            "creationDate": "2025-02-08T00:01:00Z",
+            "completionDate": "2025-02-08T00:02:35Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250207T000000.000Z-20250208T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-2wrZz2NEarl4cc4nZTUL8ducMCJYDUmFnHVF6jb03G4MrVjQ",
+            "status": "Succeeded"
+          }
+        },
+        {
+          "label": "GET list: List_all_exportJob_with_status_Succeeded[0]",
+          "value": {
+            "id": "8e8ce309-835a-4f4d-8ca2-0b33467e8fac",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/8e8ce309-835a-4f4d-8ca2-0b33467e8fac",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-07T00:00:00.000Z&completionDate.lt=2025-02-08T00:00:00.000Z",
+            "creationDate": "2025-02-08T00:01:00Z",
+            "completionDate": "2025-02-08T00:02:35Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250207T000000.000Z-20250208T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-2wrZz2NEarl4cc4nZTUL8ducMCJYDUmFnHVF6jb03G4MrVjQ",
+            "status": "Succeeded"
+          }
+        },
+        {
+          "label": "GET list: List_all_exportJob_with_status_Succeeded[1]",
+          "value": {
+            "id": "7a743f1c-daa2-4876-a439-c7f37af85204",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/7a743f1c-daa2-4876-a439-c7f37af85204",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-08T00:00:00.000Z&completionDate.lt=2025-02-09T00:00:00.000Z",
+            "creationDate": "2025-02-09T00:01:31Z",
+            "completionDate": "2025-02-09T00:02:32Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250208T000000.000Z-20250209T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-QWCFR",
+            "status": "Succeeded"
+          }
+        },
+        {
+          "label": "GET list: List_all_exportJob_with_status_Succeeded[2]",
+          "value": {
+            "id": "50e031d9-5a1e-4fe9-a09a-fcfbe949e530",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/50e031d9-5a1e-4fe9-a09a-fcfbe949e530",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-09T00:00:00.000Z&completionDate.lt=2025-02-10T00:00:00.000Z",
+            "creationDate": "2025-02-10T00:01:47Z",
+            "completionDate": "2025-02-10T00:02:28Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250209T000000.000Z-20250210T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-AZERTY",
+            "status": "Succeeded"
+          }
+        },
+        {
+          "label": "GET list: List_all_exportJob_with_status_Succeeded[3]",
+          "value": {
+            "id": "f2938e8f-c16c-4d6f-a08f-9a932b37af0c",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/f2938e8f-c16c-4d6f-a08f-9a932b37af0c",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-10T00:00:00.000Z&completionDate.lt=2025-02-11T00:00:00.000Z",
+            "creationDate": "2025-02-11T00:01:38Z",
+            "completionDate": "2025-02-11T00:02:01Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250210T000000.000Z-20250211T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-ABCD",
+            "status": "Succeeded"
+          }
+        },
+        {
+          "label": "GET list: List_all_exportJob_with_status_Succeeded[4]",
+          "value": {
+            "id": "18070b2b-ff7c-4bb7-aa0f-602c6dbcb775",
+            "href": "https://mycsp.com/tmf-api/openGatewayProductUsage/v5/exportJob/18070b2b-ff7c-4bb7-aa0f-602c6dbcb775",
+            "@type": "OpenGatewayExportJob",
+            "path": "/productUsage",
+            "query": "status=rated,notRated&completionDate.gte=2025-02-11T00:00:00.000Z&completionDate.lt=2025-02-12T00:00:00.000Z",
+            "creationDate": "2025-02-12T00:03:03Z",
+            "completionDate": "2025-02-12T00:05:52Z",
+            "contentType": "application/gzip",
+            "url": "sftp://mycsp.com/openGateway/openGatewayProductUsage/CINOP001CP00120250211T000000.000Z-20250212T000000.000Z.zip",
+            "signature": "eyJhbGciOiJSUzI1NiIsDQoieDVjIjogWyANCiJNSUlCSWpBTkJna3Foa2lHOXcwQkFRRUZBQU9DQVE4QU1JSUJDZ0tDQVFFQTF0UHZ3eWRQUzJOMVI4VVcyM1hzQzJ3eXdqSEdTUUZlbGVkTmNhSHV5aF95NHB6SjhvbDdOZHp2bzRQNmF6dGNjRnZDY3VXekd0WHY3TmhZazJKd24xWWtmdnVBTS1qUTV6MjlYS2F6YThZcEtxUk5USTBvRWZSRndVQ3BtVF9KYk5kMnQydUdXMzNGVWI3MHI1Z3AwRmw1cUNOX2g1cU03Y1g2RDVUM0hWeXRXbFc0ZlVVTkhpVG9nZnJHanNjS3pDb0ZOdmtFeFRTUTdocW5ReGdzY1BBZ0Y4VGFmNkd2TzhBQUFxa2I1X25JYmNxZFUxQlZVSFMyVVdISHVNR2JLMkxUVXE5bEFybGZDY2Q5NlItVWtNQXBGbFZQLTRraTJReWROanFhU2FrU1ZWbmtYU3M5bmZQVnlMZWdyd2Yxcl8tZ19QdzlDQ2tjUGgyT3JXM2g2d0lEQVFBQiINCl0NCn0..B_YtCrSnlsEiqRAcwO1-S0YHp486I8I4te9D-QzF2y0nKrt-v6l9pzp9TngVrbkJ42shoUyiCsT5bet2HsQLJiBT1bQWOlf3unVEx17Z2sTGr1tZml4M2KWUoNvdVuqyGB8co43taSGnQ05zeRfs-C7JD_Z_cx6byhCbyhr-bmTiF1St7lUYbxVDwpCMl7gAf4TQdM48inmQGRKjjEBHXJKhaBXcADaTiyDlEc1K8eWNGoxhxaJWJQx0yDkbp2YhxNKBXhWDTBhvsRIIwCSFFFT9LjiXo8ouaSrDA-1234",
+            "status": "Succeeded"
+          }
+        }
+      ],
       "operations": {
         "list": {
           "operationId": "listExportJob",
@@ -290,7 +389,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [],

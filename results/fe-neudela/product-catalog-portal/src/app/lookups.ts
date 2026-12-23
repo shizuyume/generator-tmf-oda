@@ -2,46 +2,34 @@
 import { searchLookup } from '../service/lookupService';
 import type { LookupConfig } from '../service/lookupService';
 
-const PRODUCT_CATALOG_MANAGEMENT_URL = import.meta.env.VITE_PRODUCT_CATALOG_API_BASE_URL;
 const S_LAAPI_URL = import.meta.env.VITE_S_LA_API_BASE_URL;
 const SERVICE_CANDIDATE_API_URL = import.meta.env.VITE_SERVICE_CANDIDATE_API_BASE_URL;
 const RESOURCE_CANDIDATE_API_URL = import.meta.env.VITE_RESOURCE_CANDIDATE_API_BASE_URL;
 const PLACE_API_URL = import.meta.env.VITE_PLACE_API_BASE_URL;
 const CHANNEL_API_URL = import.meta.env.VITE_CHANNEL_API_BASE_URL;
 const AGREEMENT_MANAGEMENT_URL = import.meta.env.VITE_AGREEMENT_API_BASE_URL;
-const BUNDLED_PRODUCT_OFFERING_API_URL = import.meta.env.VITE_BUNDLED_PRODUCT_OFFERING_API_BASE_URL;
 const MARKET_SEGMENT_API_URL = import.meta.env.VITE_MARKET_SEGMENT_API_BASE_URL;
-const PRODUCT_OFFERING_RELATIONSHIP_API_URL = import.meta.env.VITE_PRODUCT_OFFERING_RELATIONSHIP_API_BASE_URL;
 const POLICY_MANAGEMENT_URL = import.meta.env.VITE_POLICY_API_BASE_URL;
-const BUNDLED_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_URL = import.meta.env.VITE_BUNDLED_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_BASE_URL;
-const PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_URL = import.meta.env.VITE_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_BASE_URL;
 const INTENT_SPECIFICATION_API_URL = import.meta.env.VITE_INTENT_SPECIFICATION_API_BASE_URL;
 const SERVICE_CATALOG_MANAGEMENT_URL = import.meta.env.VITE_SERVICE_CATALOG_API_BASE_URL;
-const PRODUCT_SPECIFICATION_RELATIONSHIP_API_URL = import.meta.env.VITE_PRODUCT_SPECIFICATION_RELATIONSHIP_API_BASE_URL;
 const RESOURCE_CATALOG_MANAGEMENT_URL = import.meta.env.VITE_RESOURCE_CATALOG_API_BASE_URL;
 
 export const LOOKUPS: Record<string, LookupConfig> = {
   category: {
     noun: 'categories',
     service: 'Product Catalog Management',
-    baseUrl: PRODUCT_CATALOG_MANAGEMENT_URL,
-    basePath: '/tmf-api/productCatalogManagement/v5',
+    own: true,
     path: '/category',
-    queryParam: 'name',
     limit: 20,
-    labelField: 'name',
-    valueField: 'id',
+    labelFields: ['name'],
   },
   productOffering: {
     noun: 'product offerings',
     service: 'Product Catalog Management',
-    baseUrl: PRODUCT_CATALOG_MANAGEMENT_URL,
-    basePath: '/tmf-api/productCatalogManagement/v5',
+    own: true,
     path: '/productOffering',
-    queryParam: 'name',
     limit: 20,
-    labelField: 'name',
-    valueField: 'id',
+    labelFields: ['name'],
   },
   sLA: {
     noun: 'slas',
@@ -76,6 +64,14 @@ export const LOOKUPS: Record<string, LookupConfig> = {
     labelField: 'name',
     valueField: 'id',
   },
+  productSpecification: {
+    noun: 'product specifications',
+    service: 'Product Catalog Management',
+    own: true,
+    path: '/productSpecification',
+    limit: 20,
+    labelFields: ['name'],
+  },
   place: {
     noun: 'places',
     service: 'Place API',
@@ -98,23 +94,20 @@ export const LOOKUPS: Record<string, LookupConfig> = {
     labelField: 'name',
     valueField: 'id',
   },
+  productOfferingPrice: {
+    noun: 'product offering prices',
+    service: 'Product Catalog Management',
+    own: true,
+    path: '/productOfferingPrice',
+    limit: 20,
+    labelFields: ['name'],
+  },
   agreement: {
     noun: 'agreements',
     service: 'Agreement Management',
     baseUrl: AGREEMENT_MANAGEMENT_URL,
     basePath: '/tmf-api/agreementManagement/v4',
     path: '/agreement',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
-  bundledProductOffering: {
-    noun: 'bundled product offerings',
-    service: 'Bundled Product Offering API',
-    baseUrl: BUNDLED_PRODUCT_OFFERING_API_URL,
-    basePath: '/tmf-api/unresolved',
-    path: '/bundledProductOffering',
     queryParam: 'name',
     limit: 20,
     labelField: 'name',
@@ -131,56 +124,12 @@ export const LOOKUPS: Record<string, LookupConfig> = {
     labelField: 'name',
     valueField: 'id',
   },
-  productOfferingRelationship: {
-    noun: 'product offering relationships',
-    service: 'Product Offering Relationship API',
-    baseUrl: PRODUCT_OFFERING_RELATIONSHIP_API_URL,
-    basePath: '/tmf-api/unresolved',
-    path: '/productOfferingRelationship',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
-  productSpecification: {
-    noun: 'product specifications',
-    service: 'Product Catalog Management',
-    baseUrl: PRODUCT_CATALOG_MANAGEMENT_URL,
-    basePath: '/tmf-api/productCatalogManagement/v5',
-    path: '/productSpecification',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
   policy: {
     noun: 'policies',
     service: 'Policy Management',
     baseUrl: POLICY_MANAGEMENT_URL,
     basePath: '/tmf-api/policyManagement/v5',
     path: '/policy',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
-  bundledProductOfferingPriceRelationship: {
-    noun: 'bundled product offering price relationships',
-    service: 'Bundled Product Offering Price Relationship API',
-    baseUrl: BUNDLED_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_URL,
-    basePath: '/tmf-api/unresolved',
-    path: '/bundledProductOfferingPriceRelationship',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
-  productOfferingPriceRelationship: {
-    noun: 'product offering price relationships',
-    service: 'Product Offering Price Relationship API',
-    baseUrl: PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_URL,
-    basePath: '/tmf-api/unresolved',
-    path: '/productOfferingPriceRelationship',
     queryParam: 'name',
     limit: 20,
     labelField: 'name',
@@ -208,17 +157,6 @@ export const LOOKUPS: Record<string, LookupConfig> = {
     labelField: 'name',
     valueField: 'id',
   },
-  productSpecificationRelationship: {
-    noun: 'product specification relationships',
-    service: 'Product Specification Relationship API',
-    baseUrl: PRODUCT_SPECIFICATION_RELATIONSHIP_API_URL,
-    basePath: '/tmf-api/unresolved',
-    path: '/productSpecificationRelationship',
-    queryParam: 'name',
-    limit: 20,
-    labelField: 'name',
-    valueField: 'id',
-  },
   resourceSpecification: {
     noun: 'resource specifications',
     service: 'Resource Catalog Management',
@@ -234,24 +172,16 @@ export const LOOKUPS: Record<string, LookupConfig> = {
 
 /** Base-URL env var of each lookup (shown on the Overview). */
 export const LOOKUP_ENV: Record<string, string> = {
-  category: 'VITE_PRODUCT_CATALOG_API_BASE_URL',
-  productOffering: 'VITE_PRODUCT_CATALOG_API_BASE_URL',
   sLA: 'VITE_S_LA_API_BASE_URL',
   serviceCandidate: 'VITE_SERVICE_CANDIDATE_API_BASE_URL',
   resourceCandidate: 'VITE_RESOURCE_CANDIDATE_API_BASE_URL',
   place: 'VITE_PLACE_API_BASE_URL',
   channel: 'VITE_CHANNEL_API_BASE_URL',
   agreement: 'VITE_AGREEMENT_API_BASE_URL',
-  bundledProductOffering: 'VITE_BUNDLED_PRODUCT_OFFERING_API_BASE_URL',
   marketSegment: 'VITE_MARKET_SEGMENT_API_BASE_URL',
-  productOfferingRelationship: 'VITE_PRODUCT_OFFERING_RELATIONSHIP_API_BASE_URL',
-  productSpecification: 'VITE_PRODUCT_CATALOG_API_BASE_URL',
   policy: 'VITE_POLICY_API_BASE_URL',
-  bundledProductOfferingPriceRelationship: 'VITE_BUNDLED_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_BASE_URL',
-  productOfferingPriceRelationship: 'VITE_PRODUCT_OFFERING_PRICE_RELATIONSHIP_API_BASE_URL',
   intentSpecification: 'VITE_INTENT_SPECIFICATION_API_BASE_URL',
   serviceSpecification: 'VITE_SERVICE_CATALOG_API_BASE_URL',
-  productSpecificationRelationship: 'VITE_PRODUCT_SPECIFICATION_RELATIONSHIP_API_BASE_URL',
   resourceSpecification: 'VITE_RESOURCE_CATALOG_API_BASE_URL',
 };
 
@@ -262,19 +192,15 @@ export const LOOKUP_REFS: Record<string, string> = {
   sLA: 'SLARef',
   serviceCandidate: 'ServiceCandidateRef',
   resourceCandidate: 'ResourceCandidateRef',
+  productSpecification: 'ProductSpecificationRef',
   place: 'PlaceRef',
   channel: 'ChannelRef',
+  productOfferingPrice: 'ProductOfferingPriceRef',
   agreement: 'AgreementRef',
-  bundledProductOffering: 'BundledProductOffering',
   marketSegment: 'MarketSegmentRef',
-  productOfferingRelationship: 'ProductOfferingRelationship',
-  productSpecification: 'ProductSpecificationRef',
   policy: 'PolicyRef',
-  bundledProductOfferingPriceRelationship: 'BundledProductOfferingPriceRelationship',
-  productOfferingPriceRelationship: 'ProductOfferingPriceRelationship',
   intentSpecification: 'IntentSpecificationRef',
   serviceSpecification: 'ServiceSpecificationRef',
-  productSpecificationRelationship: 'ProductSpecificationRelationship',
   resourceSpecification: 'ResourceSpecificationRef',
 };
 

@@ -15,6 +15,7 @@ function str(s, flow) {
     && !RESERVED.test(s)
     && !NUMBER.test(s)
     && s === s.trim()
+    && !/[\r\n\t\u2028\u2029]/.test(s)
     && !s.includes(' #')
     && !s.includes(': ')
     && !s.endsWith(':')

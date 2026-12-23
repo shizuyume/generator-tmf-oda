@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/topologyDiscovery/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF686_BASE_PATH",
     "eventExchange": "topologyDiscovery.events",
     "eventExchangeConstant": "TMF686_EVENT_EXCHANGE",
     "eventTypeEnum": "TopologyDiscoveryEventType",
     "serviceNameSuggestion": "topology-discovery-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf686/4.0.0/openapi/TMF686_Topology_API_v4.0.0_beta_swagger.json",
+    "sourceSpec": "documents/tmf686/4.0.0/openapi/TMF686_Topology_API_v4.0.0_beta_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "Graph",
+      "specName": "Graph",
       "camelName": "graph",
       "kebabName": "graph",
       "tableName": "graph",
@@ -253,7 +255,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -448,6 +451,7 @@
     },
     {
       "name": "Vertex",
+      "specName": "Vertex",
       "camelName": "vertex",
       "kebabName": "vertex",
       "tableName": "vertex",
@@ -513,7 +517,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -597,7 +601,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         },
         {
           "name": "subGraph",
@@ -615,7 +620,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         },
         {
           "name": "vertexSpecification",
@@ -634,7 +640,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "VertexSpecificationRef"
         }
       ],
       "subResources": [
@@ -673,7 +680,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -771,9 +779,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1006,6 +1016,7 @@
     },
     {
       "name": "Edge",
+      "specName": "Edge",
       "camelName": "edge",
       "kebabName": "edge",
       "tableName": "edge",
@@ -1086,7 +1097,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1171,7 +1182,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "EdgeSpecificationRef"
         },
         {
           "name": "graph",
@@ -1189,7 +1201,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         },
         {
           "name": "subGraph",
@@ -1207,7 +1220,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         }
       ],
       "subResources": [
@@ -1307,9 +1321,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "VertexRef",
@@ -1346,7 +1362,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1581,6 +1598,7 @@
     },
     {
       "name": "VertexSpecification",
+      "specName": "VertexSpecification",
       "camelName": "vertexSpecification",
       "kebabName": "vertex-specification",
       "tableName": "vertex_specification",
@@ -1758,7 +1776,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "VertexSpecificationCharacteristic",
@@ -1977,7 +1996,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2041,7 +2060,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2080,7 +2099,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -2241,9 +2261,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -2444,6 +2466,7 @@
     },
     {
       "name": "EdgeSpecification",
+      "specName": "EdgeSpecification",
       "camelName": "edgeSpecification",
       "kebabName": "edge-specification",
       "tableName": "edge_specification",
@@ -2786,7 +2809,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2818,7 +2841,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2889,7 +2912,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -3050,9 +3074,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -3106,7 +3132,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -3307,6 +3334,7 @@
     },
     {
       "name": "TopologyDiscoveryJob",
+      "specName": "TopologyDiscoveryJob",
       "camelName": "topologyDiscoveryJob",
       "kebabName": "topology-discovery-job",
       "tableName": "topology_discovery_job",
@@ -3535,6 +3563,7 @@
     },
     {
       "name": "MergeTopologyGraphJob",
+      "specName": "MergeTopologyGraphJob",
       "camelName": "mergeTopologyGraphJob",
       "kebabName": "merge-topology-graph-job",
       "tableName": "merge_topology_graph_job",
@@ -3619,7 +3648,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         }
       ],
       "subResources": [
@@ -3658,7 +3688,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -3826,6 +3857,7 @@
     },
     {
       "name": "TopologyQueryJob",
+      "specName": "TopologyQueryJob",
       "camelName": "topologyQueryJob",
       "kebabName": "topology-query-job",
       "tableName": "topology_query_job",
@@ -3910,7 +3942,8 @@
             "@schemaLocation",
             "@type",
             "@referredType"
-          ]
+          ],
+          "refSchema": "GraphRef"
         },
         {
           "name": "graphTemplate",
@@ -3927,8 +3960,12 @@
             "name",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "edge",
+            "graphRelationship",
+            "vertex"
+          ],
+          "refSchema": "Graph"
         }
       ],
       "subResources": [
@@ -3967,7 +4004,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "JSONPathQueryJsonLdExpression",
@@ -3985,7 +4023,8 @@
           "depth": 1,
           "fields": [],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "VertexRef",
@@ -4022,7 +4061,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -4200,7 +4240,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

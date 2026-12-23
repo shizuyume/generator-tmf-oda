@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
+import { Trash2 } from 'lucide-react';
 import ListTable from '../components/list-table/ListTable';
 import { appendFilterParams, toSortParam } from '../components/list-table/filters';
 import type { FilterCondition, ListTableMobileCard, ListTableRowAction, SortModel } from '../components/list-table/types';
 import { Toast, useToast } from '../components/Toast';
+import type { ToastSeverity } from '../components/Toast';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { getErrorMessage } from '../service';
+import { getErrorMessage, isAborted } from '../service';
 import type { ListParams } from '../service/api';
 import ResourceFormDialog from './ResourceFormDialog';
 import { at, evaluate, text } from './expr';
@@ -48,7 +50,7 @@ export default function ResourceListPage({
   // filters are committed by "Apply filters" / chip removal. Only `query` triggers a request.
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState<ListQuery>({ page: 0, pageSize: 10, search: '', filters: [], sort: null });
-  const requestSeq = useRef(0);
+  const running = useRef<AbortController | null>(null);
 
   const debouncedSearch = useDebouncedValue(searchInput.trim());
 
@@ -64,7 +66,10 @@ export default function ResourceListPage({
 
   const loadData = useCallback(async () => {
     const { page, pageSize, search, filters, sort } = query;
-    const seq = ++requestSeq.current;
+    // a newer query makes the one in flight pointless
+    running.current?.abort();
+    const request = new AbortController();
+    running.current = request;
     setLoading(true);
     try {
       const params: ListParams = {
@@ -77,24 +82,24 @@ export default function ResourceListPage({
       if (sort) {
         params['sort'] = toSortParam(sort.columnKey, sort.direction);
       }
-      const result = await service.list(params);
-      if (seq !== requestSeq.current) return; // a newer query is in flight
+      const result = await service.list(params, request.signal);
       setRows(result.data.map((item) => Object.fromEntries(
         Object.entries(list.rowFrom).map(([key, expr]) => [key, evaluate(expr, item)]),
       )));
       setTotalRows(result.total);
       setLoadError(null);
     } catch (err) {
-      if (seq === requestSeq.current) setLoadError(getErrorMessage(err));
+      if (!isAborted(err)) setLoadError(getErrorMessage(err));
     } finally {
-      if (seq === requestSeq.current) setLoading(false);
+      if (running.current === request) setLoading(false);
     }
   }, [query, card.searchParam, list.filterFields, list.rowFrom, service]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => () => running.current?.abort(), []);
 
-  const handleSaved = useCallback(async (message: string) => {
-    showToast(message);
+  const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
+    showToast(message, severity);
     setOpenCreate(false);
     setEditRecord(null);
     await loadData();
@@ -257,7 +262,7 @@ export default function ResourceListPage({
         onClose={() => setDeleteTarget(null)}
         variant="danger"
         size="md"
-        icon={icon({ icon: 'Trash2', size: 20 })}
+        icon={<Trash2 size={20} />}
         title={list.delete.title}
         description={<><strong className={list.delete.strongClassName}>{deleteTarget ? String(at(deleteTarget, list.delete.strong) ?? '') : undefined}</strong> {list.delete.text}</>}
         footer={

@@ -377,6 +377,36 @@
   color: var(--color-text-secondary);
 }
 
+/* a list in a value: one element per line */
+.dt-kv dd,
+.dt-entity__field dd {
+  white-space: pre-line;
+}
+
+/* facts in the main column: the value under its label */
+.dt-kv--wide {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 18px 24px;
+  padding: 16px 20px 20px;
+}
+
+.dt-kv--wide .dt-kv__row {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.dt-kv--wide dt {
+  font-size: var(--fs-text-xs);
+}
+
+.dt-kv--wide dd {
+  margin-top: 3px;
+  font-size: var(--fs-text-sm);
+  text-align: left;
+}
+
 /* ─── Entity cards (referenced records) ──────────────────────────────────── */
 
 .dt-entity-grid {
@@ -433,7 +463,7 @@
 
 .dt-entity__fields {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: 6px 12px;
   margin: 0;
 }

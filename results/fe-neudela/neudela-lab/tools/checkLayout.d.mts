@@ -3,8 +3,7 @@ export interface LayoutNames {
   menu: Record<string, string>;
   pages: Record<string, {
     attributes: string[];
-    /** Column key → has a fixed width. */
-    columns: Record<string, boolean>;
+    columns: string[];
     filters: string[];
     /** Form field → required; absent when the resource has no create form. */
     fields?: Record<string, boolean>;

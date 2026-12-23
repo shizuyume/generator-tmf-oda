@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/outageManagement/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF777_BASE_PATH",
     "eventExchange": "outage.events",
     "eventExchangeConstant": "TMF777_EVENT_EXCHANGE",
     "eventTypeEnum": "OutageEventType",
     "serviceNameSuggestion": "outage-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf777/5.0.0/openapi/TMF777-Outage_Management-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf777/5.0.0/openapi/TMF777-Outage_Management-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "Outage",
+      "specName": "Outage",
       "camelName": "outage",
       "kebabName": "outage",
       "tableName": "outage",
@@ -336,7 +338,8 @@
           "depth": 1,
           "fields": [],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "IncidentRef",
@@ -410,7 +413,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -457,7 +461,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceRefOrValue",
@@ -473,9 +478,1707 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Free-text description of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "isServiceEnabled",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If FALSE and hasStarted is FALSE, this particular Service has NOT been enabled for use - if FALSE and hasStarted is TRUE then the service has failed "
+            },
+            {
+              "kind": "scalar",
+              "name": "hasStarted",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If TRUE, this Service has already been started"
+            },
+            {
+              "kind": "scalar",
+              "name": "startMode",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "This attribute is an enumerated integer that indicates how the Service is started, such as: 0: Unknown; 1: Automatically by the managed environment; 2: Automatically by the owning device; 3: Manually by the Provider of the Service; 4: Manually by a Customer of the Provider; 5: Any of the above"
+            },
+            {
+              "kind": "scalar",
+              "name": "isStateful",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If TRUE, this Service can be changed without affecting any other services"
+            },
+            {
+              "kind": "scalar",
+              "name": "startDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service starts"
+            },
+            {
+              "kind": "scalar",
+              "name": "endDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service ends"
+            },
+            {
+              "kind": "scalar",
+              "name": "serviceType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Business type of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "isBundle",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If true, the service is a ServiceBundle which regroup a service hierachy. If false, the service is a 'atomic' service (hierachy leaf)."
+            },
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Name of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "category",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Is it a customer facing or resource facing service"
+            },
+            {
+              "kind": "scalar",
+              "name": "state",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "feasibilityChecked",
+                "designed",
+                "reserved",
+                "inactive",
+                "active",
+                "terminated",
+                "suspended"
+              ],
+              "enumRef": "ServiceStateType",
+              "nullable": true,
+              "description": "Valid values for the lifecycle state of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "operatingStatus",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "pending",
+                "configured",
+                "starting",
+                "running",
+                "degraded",
+                "failed",
+                "limited",
+                "stopping",
+                "stopped",
+                "unknown"
+              ],
+              "enumRef": "ServiceOperatingStatusType",
+              "nullable": true,
+              "description": "Valid values for the Operating status of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "serviceDate",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service was created (whatever its status)."
+            },
+            {
+              "kind": "json",
+              "name": "intent",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true,
+              "reason": "object with no scalar props"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "operatingStatusContextUpdate",
+              "targetRef": "ContextUpdate",
+              "description": "",
+              "columns": [
+                {
+                  "name": "operatingStatusContextUpdateType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateLastUpdate",
+                  "sourceProp": "lastUpdate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateReason",
+                  "sourceProp": "reason",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateRelatedEntity",
+                  "sourceProp": "relatedEntity",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateRelatedParty",
+                  "sourceProp": "relatedParty",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "serviceSpecification",
+              "targetRef": "ServiceSpecificationRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "serviceSpecificationType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationVersion",
+                  "sourceProp": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "RelatedServiceOrderItem",
+              "tableName": "related_service_order_item",
+              "nameCandidates": [
+                "RelatedServiceOrderItem",
+                "ServiceRefOrValueServiceOrderItem"
+              ],
+              "refLike": false,
+              "propertyName": "serviceOrderItem",
+              "itemRef": "RelatedServiceOrderItem",
+              "description": "A list of service order items related to this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "serviceOrderHref",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Reference of the related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceOrderId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Unique identifier of a related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemAction",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "add",
+                    "modify",
+                    "delete",
+                    "noChange"
+                  ],
+                  "enumRef": "OrderItemActionType",
+                  "nullable": true,
+                  "description": "action to be performed on the product"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Identifier of the order item where the service was managed"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "role of the service order item for this service"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Note",
+              "tableName": "note",
+              "nameCandidates": [
+                "Note",
+                "ServiceRefOrValueNote"
+              ],
+              "refLike": false,
+              "propertyName": "note",
+              "itemRef": "Note",
+              "description": "A list of notes made on this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "author",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Author of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "date",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "text",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Text of the note"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Feature",
+              "tableName": "feature",
+              "nameCandidates": [
+                "Feature",
+                "ServiceRefOrValueFeature"
+              ],
+              "refLike": false,
+              "propertyName": "feature",
+              "itemRef": "Feature",
+              "description": "A list of feature associated with this service ",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "isBundle",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this is a feature group. Default is false."
+                },
+                {
+                  "kind": "json",
+                  "name": "featureRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "featureCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "policyConstraint",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isEnabled",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this feature is enabled. Default is true."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "This is the name for the feature."
+                },
+                {
+                  "kind": "json",
+                  "name": "validFor",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "attachment",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "featureCategory",
+                  "tsType": "string[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "array of scalar"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedEntityRefOrValue",
+              "tableName": "related_entity_ref_or_value",
+              "nameCandidates": [
+                "RelatedEntityRefOrValue",
+                "ServiceRefOrValueRelatedEntity"
+              ],
+              "refLike": false,
+              "propertyName": "relatedEntity",
+              "itemRef": "RelatedEntityRefOrValue",
+              "description": "A list of related entities in relationship with this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "json",
+                  "name": "entity",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ExternalIdentifier",
+              "tableName": "external_identifier",
+              "nameCandidates": [
+                "ExternalIdentifier",
+                "ServiceRefOrValueExternalIdentifier"
+              ],
+              "refLike": false,
+              "propertyName": "externalIdentifier",
+              "itemRef": "ExternalIdentifier",
+              "description": "A list of external identifiers assoicated with this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "owner",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the external system that owns the entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "externalIdentifierType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Type of the identification, typically would be the type of the entity within the external system"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Characteristic",
+              "tableName": "characteristic",
+              "nameCandidates": [
+                "Characteristic",
+                "ServiceRefOrValueServiceCharacteristic"
+              ],
+              "refLike": false,
+              "propertyName": "serviceCharacteristic",
+              "itemRef": "Characteristic",
+              "description": "A list of characteristics that characterize this service (ServiceCharacteristic [*]) ",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the characteristic"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "valueType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Data type of the value of the characteristic"
+                },
+                {
+                  "kind": "json",
+                  "name": "characteristicRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "value",
+                  "tsType": "boolean[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "array of scalar"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept BooleanArrayCharacteristic's, ignored BooleanCharacteristic/FloatArrayCharacteristic/FloatCharacteristic/IntegerArrayCharacteristic/IntegerCharacteristic/NumberArrayCharacteristic/NumberCharacteristic/ObjectArrayCharacteristic/ObjectCharacteristic/StringArrayCharacteristic/StringCharacteristic)"
+              ]
+            },
+            {
+              "className": "ServiceRelationship",
+              "tableName": "service_relationship",
+              "nameCandidates": [
+                "ServiceRelationship",
+                "ServiceRefOrValueServiceRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "serviceRelationship",
+              "itemRef": "ServiceRelationship",
+              "description": "A list of service relationships (ServiceRelationship [*]). Describes links with other service(s) in the inventory.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "json",
+                  "name": "serviceRelationshipCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "service",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ServiceRefOrValue",
+              "tableName": "service_ref_or_value",
+              "nameCandidates": [
+                "ServiceRefOrValue",
+                "ServiceRefOrValueSupportingService"
+              ],
+              "refLike": false,
+              "propertyName": "supportingService",
+              "itemRef": "ServiceRefOrValue",
+              "description": "A list of supporting services (SupportingService [*]). A collection of services that support this service (bundling, link CFS to RFS)",
+              "minItems": null,
+              "requiredFields": [],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Free-text description of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isServiceEnabled",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If FALSE and hasStarted is FALSE, this particular Service has NOT been enabled for use - if FALSE and hasStarted is TRUE then the service has failed "
+                },
+                {
+                  "kind": "scalar",
+                  "name": "hasStarted",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If TRUE, this Service has already been started"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startMode",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "This attribute is an enumerated integer that indicates how the Service is started, such as: 0: Unknown; 1: Automatically by the managed environment; 2: Automatically by the owning device; 3: Manually by the Provider of the Service; 4: Manually by a Customer of the Provider; 5: Any of the above"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isStateful",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If TRUE, this Service can be changed without affecting any other services"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service starts"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "endDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service ends"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceOrderItem",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Business type of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isBundle",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If true, the service is a ServiceBundle which regroup a service hierachy. If false, the service is a 'atomic' service (hierachy leaf)."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "category",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Is it a customer facing or resource facing service"
+                },
+                {
+                  "kind": "json",
+                  "name": "feature",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedEntity",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "externalIdentifier",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingService",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingResource",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "state",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "feasibilityChecked",
+                    "designed",
+                    "reserved",
+                    "inactive",
+                    "active",
+                    "terminated",
+                    "suspended"
+                  ],
+                  "enumRef": "ServiceStateType",
+                  "nullable": true,
+                  "description": "Valid values for the lifecycle state of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "operatingStatus",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "pending",
+                    "configured",
+                    "starting",
+                    "running",
+                    "degraded",
+                    "failed",
+                    "limited",
+                    "stopping",
+                    "stopped",
+                    "unknown"
+                  ],
+                  "enumRef": "ServiceOperatingStatusType",
+                  "nullable": true,
+                  "description": "Valid values for the Operating status of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceDate",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service was created (whatever its status)."
+                },
+                {
+                  "kind": "json",
+                  "name": "intent",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "operatingStatusContextUpdate",
+                  "targetRef": "ContextUpdate",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "operatingStatusContextUpdateType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateLastUpdate",
+                      "sourceProp": "lastUpdate",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateReason",
+                      "sourceProp": "reason",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateRelatedEntity",
+                      "sourceProp": "relatedEntity",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateRelatedParty",
+                      "sourceProp": "relatedParty",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "serviceSpecification",
+                  "targetRef": "ServiceSpecificationRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "serviceSpecificationType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ResourceRef",
+              "tableName": "resource_ref",
+              "nameCandidates": [
+                "ResourceRef",
+                "ServiceRefOrValueSupportingResourceRef"
+              ],
+              "refLike": true,
+              "propertyName": "supportingResource",
+              "itemRef": "ResourceRef",
+              "description": "A list of supporting resources (SupportingResource [*]).Note: only Service of type RFS can be associated with Resources",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPartyRefOrPartyRoleRef",
+              "tableName": "related_party_ref_or_party_role_ref",
+              "nameCandidates": [
+                "RelatedPartyRefOrPartyRoleRef",
+                "ServiceRefOrValueRelatedPartyRef"
+              ],
+              "refLike": false,
+              "propertyName": "relatedParty",
+              "itemRef": "RelatedPartyRefOrPartyRoleRef",
+              "description": "A list of related party references (RelatedParty [*]). A related party defines party or party role linked to a specific entity",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Role played by the related party or party role in the context of the specific entity it is linked to. Such as 'initiator', 'customer',  'salesAgent', 'user'"
+                },
+                {
+                  "kind": "json",
+                  "name": "partyOrPartyRole",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPlaceRefOrValue",
+              "tableName": "related_place_ref_or_value",
+              "nameCandidates": [
+                "RelatedPlaceRefOrValue",
+                "ServiceRefOrValuePlace"
+              ],
+              "refLike": false,
+              "propertyName": "place",
+              "itemRef": "RelatedPlaceRefOrValue",
+              "description": "A list of places (Place [*]). Used to define a place useful for the service (for example a geographical place whre the service is installed)",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -522,7 +2225,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceRefOrValue",
@@ -538,9 +2242,1707 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Free-text description of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "isServiceEnabled",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If FALSE and hasStarted is FALSE, this particular Service has NOT been enabled for use - if FALSE and hasStarted is TRUE then the service has failed "
+            },
+            {
+              "kind": "scalar",
+              "name": "hasStarted",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If TRUE, this Service has already been started"
+            },
+            {
+              "kind": "scalar",
+              "name": "startMode",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "This attribute is an enumerated integer that indicates how the Service is started, such as: 0: Unknown; 1: Automatically by the managed environment; 2: Automatically by the owning device; 3: Manually by the Provider of the Service; 4: Manually by a Customer of the Provider; 5: Any of the above"
+            },
+            {
+              "kind": "scalar",
+              "name": "isStateful",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If TRUE, this Service can be changed without affecting any other services"
+            },
+            {
+              "kind": "scalar",
+              "name": "startDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service starts"
+            },
+            {
+              "kind": "scalar",
+              "name": "endDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service ends"
+            },
+            {
+              "kind": "scalar",
+              "name": "serviceType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Business type of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "isBundle",
+              "tsType": "boolean",
+              "column": {
+                "type": "boolean"
+              },
+              "validators": [
+                "IsBoolean"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "If true, the service is a ServiceBundle which regroup a service hierachy. If false, the service is a 'atomic' service (hierachy leaf)."
+            },
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Name of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "category",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Is it a customer facing or resource facing service"
+            },
+            {
+              "kind": "scalar",
+              "name": "state",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "feasibilityChecked",
+                "designed",
+                "reserved",
+                "inactive",
+                "active",
+                "terminated",
+                "suspended"
+              ],
+              "enumRef": "ServiceStateType",
+              "nullable": true,
+              "description": "Valid values for the lifecycle state of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "operatingStatus",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "pending",
+                "configured",
+                "starting",
+                "running",
+                "degraded",
+                "failed",
+                "limited",
+                "stopping",
+                "stopped",
+                "unknown"
+              ],
+              "enumRef": "ServiceOperatingStatusType",
+              "nullable": true,
+              "description": "Valid values for the Operating status of the service"
+            },
+            {
+              "kind": "scalar",
+              "name": "serviceDate",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Date when the service was created (whatever its status)."
+            },
+            {
+              "kind": "json",
+              "name": "intent",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true,
+              "reason": "object with no scalar props"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "operatingStatusContextUpdate",
+              "targetRef": "ContextUpdate",
+              "description": "",
+              "columns": [
+                {
+                  "name": "operatingStatusContextUpdateType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateLastUpdate",
+                  "sourceProp": "lastUpdate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateReason",
+                  "sourceProp": "reason",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateRelatedEntity",
+                  "sourceProp": "relatedEntity",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "operatingStatusContextUpdateRelatedParty",
+                  "sourceProp": "relatedParty",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "serviceSpecification",
+              "targetRef": "ServiceSpecificationRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "serviceSpecificationType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSpecificationVersion",
+                  "sourceProp": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "RelatedServiceOrderItem",
+              "tableName": "related_service_order_item",
+              "nameCandidates": [
+                "RelatedServiceOrderItem",
+                "ServiceRefOrValueServiceOrderItem"
+              ],
+              "refLike": false,
+              "propertyName": "serviceOrderItem",
+              "itemRef": "RelatedServiceOrderItem",
+              "description": "A list of service order items related to this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "serviceOrderHref",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Reference of the related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceOrderId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Unique identifier of a related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemAction",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "add",
+                    "modify",
+                    "delete",
+                    "noChange"
+                  ],
+                  "enumRef": "OrderItemActionType",
+                  "nullable": true,
+                  "description": "action to be performed on the product"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Identifier of the order item where the service was managed"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "role of the service order item for this service"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Note",
+              "tableName": "note",
+              "nameCandidates": [
+                "Note",
+                "ServiceRefOrValueNote"
+              ],
+              "refLike": false,
+              "propertyName": "note",
+              "itemRef": "Note",
+              "description": "A list of notes made on this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "author",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Author of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "date",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "text",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Text of the note"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Feature",
+              "tableName": "feature",
+              "nameCandidates": [
+                "Feature",
+                "ServiceRefOrValueFeature"
+              ],
+              "refLike": false,
+              "propertyName": "feature",
+              "itemRef": "Feature",
+              "description": "A list of feature associated with this service ",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "isBundle",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this is a feature group. Default is false."
+                },
+                {
+                  "kind": "json",
+                  "name": "featureRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "featureCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "policyConstraint",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isEnabled",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this feature is enabled. Default is true."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "This is the name for the feature."
+                },
+                {
+                  "kind": "json",
+                  "name": "validFor",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "attachment",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "featureCategory",
+                  "tsType": "string[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "array of scalar"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedEntityRefOrValue",
+              "tableName": "related_entity_ref_or_value",
+              "nameCandidates": [
+                "RelatedEntityRefOrValue",
+                "ServiceRefOrValueRelatedEntity"
+              ],
+              "refLike": false,
+              "propertyName": "relatedEntity",
+              "itemRef": "RelatedEntityRefOrValue",
+              "description": "A list of related entities in relationship with this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "json",
+                  "name": "entity",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ExternalIdentifier",
+              "tableName": "external_identifier",
+              "nameCandidates": [
+                "ExternalIdentifier",
+                "ServiceRefOrValueExternalIdentifier"
+              ],
+              "refLike": false,
+              "propertyName": "externalIdentifier",
+              "itemRef": "ExternalIdentifier",
+              "description": "A list of external identifiers assoicated with this service",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "owner",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the external system that owns the entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "externalIdentifierType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Type of the identification, typically would be the type of the entity within the external system"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Characteristic",
+              "tableName": "characteristic",
+              "nameCandidates": [
+                "Characteristic",
+                "ServiceRefOrValueServiceCharacteristic"
+              ],
+              "refLike": false,
+              "propertyName": "serviceCharacteristic",
+              "itemRef": "Characteristic",
+              "description": "A list of characteristics that characterize this service (ServiceCharacteristic [*]) ",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the characteristic"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "valueType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Data type of the value of the characteristic"
+                },
+                {
+                  "kind": "json",
+                  "name": "characteristicRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "value",
+                  "tsType": "boolean[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "array of scalar"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept BooleanArrayCharacteristic's, ignored BooleanCharacteristic/FloatArrayCharacteristic/FloatCharacteristic/IntegerArrayCharacteristic/IntegerCharacteristic/NumberArrayCharacteristic/NumberCharacteristic/ObjectArrayCharacteristic/ObjectCharacteristic/StringArrayCharacteristic/StringCharacteristic)"
+              ]
+            },
+            {
+              "className": "ServiceRelationship",
+              "tableName": "service_relationship",
+              "nameCandidates": [
+                "ServiceRelationship",
+                "ServiceRefOrValueServiceRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "serviceRelationship",
+              "itemRef": "ServiceRelationship",
+              "description": "A list of service relationships (ServiceRelationship [*]). Describes links with other service(s) in the inventory.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "json",
+                  "name": "serviceRelationshipCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "service",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ServiceRefOrValue",
+              "tableName": "service_ref_or_value",
+              "nameCandidates": [
+                "ServiceRefOrValue",
+                "ServiceRefOrValueSupportingService"
+              ],
+              "refLike": false,
+              "propertyName": "supportingService",
+              "itemRef": "ServiceRefOrValue",
+              "description": "A list of supporting services (SupportingService [*]). A collection of services that support this service (bundling, link CFS to RFS)",
+              "minItems": null,
+              "requiredFields": [],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Free-text description of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isServiceEnabled",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If FALSE and hasStarted is FALSE, this particular Service has NOT been enabled for use - if FALSE and hasStarted is TRUE then the service has failed "
+                },
+                {
+                  "kind": "scalar",
+                  "name": "hasStarted",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If TRUE, this Service has already been started"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startMode",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "This attribute is an enumerated integer that indicates how the Service is started, such as: 0: Unknown; 1: Automatically by the managed environment; 2: Automatically by the owning device; 3: Manually by the Provider of the Service; 4: Manually by a Customer of the Provider; 5: Any of the above"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isStateful",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If TRUE, this Service can be changed without affecting any other services"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service starts"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "endDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service ends"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceOrderItem",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Business type of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isBundle",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "If true, the service is a ServiceBundle which regroup a service hierachy. If false, the service is a 'atomic' service (hierachy leaf)."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "category",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Is it a customer facing or resource facing service"
+                },
+                {
+                  "kind": "json",
+                  "name": "feature",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedEntity",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "externalIdentifier",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "serviceRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingService",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingResource",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "state",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "feasibilityChecked",
+                    "designed",
+                    "reserved",
+                    "inactive",
+                    "active",
+                    "terminated",
+                    "suspended"
+                  ],
+                  "enumRef": "ServiceStateType",
+                  "nullable": true,
+                  "description": "Valid values for the lifecycle state of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "operatingStatus",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "pending",
+                    "configured",
+                    "starting",
+                    "running",
+                    "degraded",
+                    "failed",
+                    "limited",
+                    "stopping",
+                    "stopped",
+                    "unknown"
+                  ],
+                  "enumRef": "ServiceOperatingStatusType",
+                  "nullable": true,
+                  "description": "Valid values for the Operating status of the service"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "serviceDate",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date when the service was created (whatever its status)."
+                },
+                {
+                  "kind": "json",
+                  "name": "intent",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "operatingStatusContextUpdate",
+                  "targetRef": "ContextUpdate",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "operatingStatusContextUpdateType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateLastUpdate",
+                      "sourceProp": "lastUpdate",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateReason",
+                      "sourceProp": "reason",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateRelatedEntity",
+                      "sourceProp": "relatedEntity",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "operatingStatusContextUpdateRelatedParty",
+                      "sourceProp": "relatedParty",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "serviceSpecification",
+                  "targetRef": "ServiceSpecificationRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "serviceSpecificationType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSpecificationVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ResourceRef",
+              "tableName": "resource_ref",
+              "nameCandidates": [
+                "ResourceRef",
+                "ServiceRefOrValueSupportingResourceRef"
+              ],
+              "refLike": true,
+              "propertyName": "supportingResource",
+              "itemRef": "ResourceRef",
+              "description": "A list of supporting resources (SupportingResource [*]).Note: only Service of type RFS can be associated with Resources",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPartyRefOrPartyRoleRef",
+              "tableName": "related_party_ref_or_party_role_ref",
+              "nameCandidates": [
+                "RelatedPartyRefOrPartyRoleRef",
+                "ServiceRefOrValueRelatedPartyRef"
+              ],
+              "refLike": false,
+              "propertyName": "relatedParty",
+              "itemRef": "RelatedPartyRefOrPartyRoleRef",
+              "description": "A list of related party references (RelatedParty [*]). A related party defines party or party role linked to a specific entity",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Role played by the related party or party role in the context of the specific entity it is linked to. Such as 'initiator', 'customer',  'salesAgent', 'user'"
+                },
+                {
+                  "kind": "json",
+                  "name": "partyOrPartyRole",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPlaceRefOrValue",
+              "tableName": "related_place_ref_or_value",
+              "nameCandidates": [
+                "RelatedPlaceRefOrValue",
+                "ServiceRefOrValuePlace"
+              ],
+              "refLike": false,
+              "propertyName": "place",
+              "itemRef": "RelatedPlaceRefOrValue",
+              "description": "A list of places (Place [*]). Used to define a place useful for the service (for example a geographical place whre the service is installed)",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -587,7 +3989,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedEntityRefOrValue",
@@ -634,7 +4037,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Note",
@@ -700,7 +4104,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -753,7 +4158,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1157,7 +4563,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [
@@ -1191,6 +4598,8 @@
     }
   ],
   "warnings": [
+    "Outage.affectedService.serviceCharacteristic: subtypes declare value (kept BooleanArrayCharacteristic's, ignored BooleanCharacteristic/FloatArrayCharacteristic/FloatCharacteristic/IntegerArrayCharacteristic/IntegerCharacteristic/NumberArrayCharacteristic/NumberCharacteristic/ObjectArrayCharacteristic/ObjectCharacteristic/StringArrayCharacteristic/StringCharacteristic) with different types; one column cannot hold both.",
+    "Outage.restoredService.serviceCharacteristic: subtypes declare value (kept BooleanArrayCharacteristic's, ignored BooleanCharacteristic/FloatArrayCharacteristic/FloatCharacteristic/IntegerArrayCharacteristic/IntegerCharacteristic/NumberArrayCharacteristic/NumberCharacteristic/ObjectArrayCharacteristic/ObjectCharacteristic/StringArrayCharacteristic/StringCharacteristic) with different types; one column cannot hold both.",
     "Outage has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose)."
   ]
 }

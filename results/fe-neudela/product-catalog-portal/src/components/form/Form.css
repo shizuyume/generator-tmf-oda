@@ -137,6 +137,7 @@
   font-size: var(--fs-text-xs);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-secondary);
+  margin-bottom: -4px; /* the picker leaves 4px more under its label than the other fields */
 }
 
 /* NeuronDatePicker has no required prop: the asterisk of .neuron-label__required */
@@ -256,6 +257,84 @@
   margin: 0;
   font-size: var(--fs-text-sm);
   color: var(--color-text-tertiary);
+}
+
+/* A list-level message (the fields' own come from neudela) */
+.fm-error {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--color-danger);
+}
+
+.fm-summary__notes {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.25rem;
+}
+
+/* A field that needs the whole row of its grid */
+.fm-wide { grid-column: 1 / -1; }
+
+/* An object (Duration, Valid for…) inside a list item */
+.fm-item__group { margin-top: var(--space-3); }
+
+/* A large optional object: closed until it is needed */
+.fm-details {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.fm-details > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.fm-details > summary::before {
+  content: "+";
+  width: 1ch;
+  color: var(--color-text-tertiary);
+}
+
+.fm-details[open] > summary::before { content: "–"; }
+.fm-details > summary > .fm-section__title { flex: 1; }
+.fm-details[open] > summary { margin-bottom: 14px; }
+
+.fm-details > summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ─── Two versions of one record ─────────────────────────────────────────── */
+
+.fm-conflict { max-width: 640px; }
+
+.fm-conflict__scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.fm-conflict__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-text-sm);
+}
+
+.fm-conflict__table th,
+.fm-conflict__table td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.fm-conflict__table th {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
 }
 
 /* JSON attribute: monospace text, checked on entry */

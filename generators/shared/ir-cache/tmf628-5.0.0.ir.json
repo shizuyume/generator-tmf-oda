@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/performance/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF628_BASE_PATH",
     "eventExchange": "performance.events",
     "eventExchangeConstant": "TMF628_EVENT_EXCHANGE",
     "eventTypeEnum": "PerformanceEventType",
     "serviceNameSuggestion": "performance-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf628/5.0.0/openapi/TMF628_Performance-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf628/5.0.0/openapi/TMF628_Performance-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "DataAccessEndpoint",
+      "specName": "DataAccessEndpoint",
       "camelName": "dataAccessEndpoint",
       "kebabName": "data-access-endpoint",
       "tableName": "data_access_endpoint",
@@ -347,7 +349,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -435,7 +437,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -494,6 +496,16 @@
               "column": {
                 "type": "varchar",
                 "length": 1000
+              },
+              "nullable": true
+            },
+            {
+              "name": "uriQueryFilterMappings",
+              "sourceProp": "mappings",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -566,7 +578,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedResourceOrderItem",
@@ -607,7 +620,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -644,7 +657,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -672,7 +685,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRef",
@@ -761,7 +775,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -788,7 +802,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -835,7 +850,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceRefOrValue",
@@ -851,9 +867,1779 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "category",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Category of the concrete resource. e.g Gold, Silver for MSISDN concrete resource"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "free-text description of the resource"
+            },
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "the name of the resource"
+            },
+            {
+              "kind": "scalar",
+              "name": "endOperatingDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A date time( DateTime). The date till the resource is operating"
+            },
+            {
+              "kind": "scalar",
+              "name": "administrativeState",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "locked",
+                "unlocked",
+                "shutdown"
+              ],
+              "enumRef": "ResourceAdministrativeStateType",
+              "nullable": true,
+              "description": "ResourceAdministrativeStateType enumerations; values defined by ITU X.731: 'locked': The resource is administratively prohibited from performing services for its users; 'shutdown': Use of the resource is administratively permitted to existing instances of use only. While the system remains in the shutting down state the manager may at any time cause the managed object to revert to the unlocked state; 'unlocked': The resource is administratively permitted to perform services for its users. This is independent of its inherent operability."
+            },
+            {
+              "kind": "scalar",
+              "name": "operationalState",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "enable",
+                "disable"
+              ],
+              "enumRef": "ResourceOperationalStateType",
+              "nullable": true,
+              "description": "ResourceOperationalStateType enumerations; values defined by ITU X.731: 'disable': The resource is totally inoperable and unable to provide service to the user(s); 'enable': The resource is partially or fully operable and available for use."
+            },
+            {
+              "kind": "scalar",
+              "name": "resourceStatus",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "alarm",
+                "available",
+                "installed",
+                "not exists",
+                "pendingRemoval",
+                "planned",
+                "reserved",
+                "standby",
+                "suspended",
+                "unknown"
+              ],
+              "enumRef": "ResourceStatusType",
+              "nullable": true,
+              "description": "ResourceStatusType enumerations"
+            },
+            {
+              "kind": "scalar",
+              "name": "usageState",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "idle",
+                "active",
+                "busy"
+              ],
+              "enumRef": "ResourceUsageStateType",
+              "nullable": true,
+              "description": "ResourceUsageStateType enumerations; values defined by ITU X.731: 'idle': The resource is not currently in use; 'active': The resource is in use, and has sufficient spare operating capacity to provide for additional users simultaneously; 'busy': The resource is in use, but it has no spare operating capacity to provide for additional users at this instant."
+            },
+            {
+              "kind": "scalar",
+              "name": "startOperatingDate",
+              "tsType": "Date",
+              "column": {
+                "type": "datetime"
+              },
+              "validators": [],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A date time( DateTime). The date from which the resource is operating"
+            },
+            {
+              "kind": "scalar",
+              "name": "resourceVersion",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A field that identifies the specific version of an instance of a resource."
+            },
+            {
+              "kind": "scalar",
+              "name": "value",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "the value of the logical resource. E.g '0746712345' for  MSISDN's"
+            },
+            {
+              "kind": "scalar",
+              "name": "uri",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 1000
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "URI for using the data access API"
+            },
+            {
+              "kind": "scalar",
+              "name": "apiType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": ""
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "resourceSpecification",
+              "targetRef": "ResourceSpecificationRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "resourceSpecificationType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "resourceSpecificationVersion",
+                  "sourceProp": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "intent",
+              "targetRef": "IntentRef",
+              "description": "",
+              "columns": [
+                {
+                  "name": "intentType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentHref",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentName",
+                  "sourceProp": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "intentReferredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "uriQueryFilter",
+              "targetRef": "DataFilterMap",
+              "description": "",
+              "columns": [
+                {
+                  "name": "uriQueryFilterType",
+                  "sourceProp": "@type",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "uriQueryFilterBaseType",
+                  "sourceProp": "@baseType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "uriQueryFilterSchemaLocation",
+                  "sourceProp": "@schemaLocation",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "uriQueryFilterMappings",
+                  "sourceProp": "mappings",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "Note",
+              "tableName": "note",
+              "nameCandidates": [
+                "Note",
+                "ResourceRefOrValueNote"
+              ],
+              "refLike": false,
+              "propertyName": "note",
+              "itemRef": "Note",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "author",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Author of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "date",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Date of the note"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "text",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Text of the note"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedResourceOrderItem",
+              "tableName": "related_resource_order_item",
+              "nameCandidates": [
+                "RelatedResourceOrderItem",
+                "ResourceRefOrValueResourceOrderItem"
+              ],
+              "refLike": false,
+              "propertyName": "resourceOrderItem",
+              "itemRef": "RelatedResourceOrderItem",
+              "description": "A list of resource order items related to this resource",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "resourceOrderHref",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Reference of the related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "resourceOrderId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Unique identifier of a related entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemAction",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "add",
+                    "modify",
+                    "delete",
+                    "noChange"
+                  ],
+                  "enumRef": "OrderItemActionType",
+                  "nullable": true,
+                  "description": "action to be performed on the product"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "itemId",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Identifier of the order item where the resource was managed"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "role of the resource order item for this resource"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPlaceRef",
+              "tableName": "related_place_ref",
+              "nameCandidates": [
+                "RelatedPlaceRef",
+                "ResourceRefOrValuePlaceRef"
+              ],
+              "refLike": false,
+              "propertyName": "place",
+              "itemRef": "RelatedPlaceRef",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "place",
+                  "targetRef": "PlaceRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "placeType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "placeReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "RelatedPartyRefOrPartyRoleRef",
+              "tableName": "related_party_ref_or_party_role_ref",
+              "nameCandidates": [
+                "RelatedPartyRefOrPartyRoleRef",
+                "ResourceRefOrValueRelatedPartyRef"
+              ],
+              "refLike": false,
+              "propertyName": "relatedParty",
+              "itemRef": "RelatedPartyRefOrPartyRoleRef",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Role played by the related party or party role in the context of the specific entity it is linked to. Such as 'initiator', 'customer',  'salesAgent', 'user'"
+                },
+                {
+                  "kind": "json",
+                  "name": "partyOrPartyRole",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ResourceRefOrValue",
+              "tableName": "resource_ref_or_value",
+              "nameCandidates": [
+                "ResourceRefOrValue",
+                "ResourceRefOrValueSupportingResource"
+              ],
+              "refLike": false,
+              "propertyName": "supportingResource",
+              "itemRef": "ResourceRefOrValue",
+              "description": "A list of supporting resources (SupportingResource [*]). A collection of resources that support this resource (bundling, link ResourceSpecification)",
+              "minItems": null,
+              "requiredFields": [],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "category",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Category of the concrete resource. e.g Gold, Silver for MSISDN concrete resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "free-text description of the resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "the name of the resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "endOperatingDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A date time( DateTime). The date till the resource is operating"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "administrativeState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "locked",
+                    "unlocked",
+                    "shutdown"
+                  ],
+                  "enumRef": "ResourceAdministrativeStateType",
+                  "nullable": true,
+                  "description": "ResourceAdministrativeStateType enumerations; values defined by ITU X.731: 'locked': The resource is administratively prohibited from performing services for its users; 'shutdown': Use of the resource is administratively permitted to existing instances of use only. While the system remains in the shutting down state the manager may at any time cause the managed object to revert to the unlocked state; 'unlocked': The resource is administratively permitted to perform services for its users. This is independent of its inherent operability."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "operationalState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "enable",
+                    "disable"
+                  ],
+                  "enumRef": "ResourceOperationalStateType",
+                  "nullable": true,
+                  "description": "ResourceOperationalStateType enumerations; values defined by ITU X.731: 'disable': The resource is totally inoperable and unable to provide service to the user(s); 'enable': The resource is partially or fully operable and available for use."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "resourceStatus",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "alarm",
+                    "available",
+                    "installed",
+                    "not exists",
+                    "pendingRemoval",
+                    "planned",
+                    "reserved",
+                    "standby",
+                    "suspended",
+                    "unknown"
+                  ],
+                  "enumRef": "ResourceStatusType",
+                  "nullable": true,
+                  "description": "ResourceStatusType enumerations"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "usageState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "idle",
+                    "active",
+                    "busy"
+                  ],
+                  "enumRef": "ResourceUsageStateType",
+                  "nullable": true,
+                  "description": "ResourceUsageStateType enumerations; values defined by ITU X.731: 'idle': The resource is not currently in use; 'active': The resource is in use, and has sufficient spare operating capacity to provide for additional users simultaneously; 'busy': The resource is in use, but it has no spare operating capacity to provide for additional users at this instant."
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceOrderItem",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingResource",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "attachment",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startOperatingDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A date time( DateTime). The date from which the resource is operating"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "resourceVersion",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A field that identifies the specific version of an instance of a resource."
+                },
+                {
+                  "kind": "json",
+                  "name": "activationFeature",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "externalIdentifier",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "the value of the logical resource. E.g '0746712345' for  MSISDN's"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "uri",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "URI for using the data access API"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "apiType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "resourceSpecification",
+                  "targetRef": "ResourceSpecificationRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "resourceSpecificationType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "intent",
+                  "targetRef": "IntentRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "intentType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "uriQueryFilter",
+                  "targetRef": "DataFilterMap",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "uriQueryFilterType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterMappings",
+                      "sourceProp": "mappings",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ResourceRelationship",
+              "tableName": "resource_relationship",
+              "nameCandidates": [
+                "ResourceRelationship",
+                "ResourceRefOrValueResourceRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "resourceRelationship",
+              "itemRef": "ResourceRelationship",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "json",
+                  "name": "resourceRelationshipCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resource",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "object with no scalar props"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Type of the resource relationship, such as [bundled] if the resource is a bundle and you want to describe the bundled resources inside this bundle; [reliesOn] if the resource needs another already owned resource to rely on (eg: an option on an already owned mobile access resource) [targets] or [isTargeted] (depending on the way of expressing the link) for any other kind of links that may be useful"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Characteristic",
+              "tableName": "characteristic",
+              "nameCandidates": [
+                "Characteristic",
+                "ResourceRefOrValueResourceCharacteristic"
+              ],
+              "refLike": false,
+              "propertyName": "resourceCharacteristic",
+              "itemRef": "Characteristic",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the characteristic"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "valueType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Data type of the value of the characteristic"
+                },
+                {
+                  "kind": "json",
+                  "name": "characteristicRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "AttachmentRef",
+              "tableName": "attachment_ref",
+              "nameCandidates": [
+                "AttachmentRef",
+                "ResourceRefOrValueAttachmentRef"
+              ],
+              "refLike": true,
+              "propertyName": "attachment",
+              "itemRef": "AttachmentRef",
+              "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
+              "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "referredType",
+                  "sourceProp": "@referredType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true,
+                  "description": "The actual type of the target instance when needed for disambiguation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "href",
+                  "sourceProp": "href",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "nullable": true,
+                  "description": "The URI of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "refId",
+                  "sourceProp": "id",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 36
+                  },
+                  "nullable": true,
+                  "description": "The identifier of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A narrative text describing the content of the attachment"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "url",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Link to the attachment media/content"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "Feature",
+              "tableName": "feature",
+              "nameCandidates": [
+                "Feature",
+                "ResourceRefOrValueActivationFeature"
+              ],
+              "refLike": false,
+              "propertyName": "activationFeature",
+              "itemRef": "Feature",
+              "description": "Configuration features",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "isBundle",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this is a feature group. Default is false."
+                },
+                {
+                  "kind": "json",
+                  "name": "featureRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "featureCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "policyConstraint",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "isEnabled",
+                  "tsType": "boolean",
+                  "column": {
+                    "type": "boolean"
+                  },
+                  "validators": [
+                    "IsBoolean"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "True if this feature is enabled. Default is true."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "This is the name for the feature."
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            },
+            {
+              "className": "ExternalIdentifier",
+              "tableName": "external_identifier",
+              "nameCandidates": [
+                "ExternalIdentifier",
+                "ResourceRefOrValueExternalIdentifier"
+              ],
+              "refLike": false,
+              "propertyName": "externalIdentifier",
+              "itemRef": "ExternalIdentifier",
+              "description": "An identification of this resource that is owned by or originates in a software system different from the current system. The structure identifies the system itself, the nature of the resource within the system and the unique ID of the resource within the system. It is anticipated that multiple external IDs can be held for a single resource, e.g. if the resource passed through multiple systems on the way to the current system.",
+              "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "owner",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the external system that owns the entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "externalIdentifierType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Type of the identification, typically would be the type of the entity within the external system"
+                }
+              ],
+              "flattenedRefs": [],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceRelationship",
@@ -962,9 +2748,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -1053,9 +2841,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AttachmentRef",
@@ -1160,7 +2950,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Feature",
@@ -1348,7 +3139,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -1411,7 +3203,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "PolicyRef",
@@ -1501,9 +3294,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -1556,7 +3351,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1649,7 +3445,372 @@
         "sort": true,
         "lifecycleStatus": false
       },
-      "seedExamples": [],
+      "seedExamples": [
+        {
+          "label": "GET item: DataAccessEndpointRetrieve",
+          "value": {
+            "id": "123-xxx",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/dataAccessEndpoint/123-xxx",
+            "apiType": "REST",
+            "category": "topic",
+            "description": "Measurement collection job 123-xxx subscriber topic",
+            "endOperatingDate": "2022-05-13T10:13:42.971Z",
+            "name": "123-xxx subscriber topic",
+            "resourceVersion": "1.0",
+            "startOperatingDate": "2022-05-13T10:13:42.971Z",
+            "uri": "https://pubsub.googleapis.com/v1/",
+            "uriQueryFilter": {
+              "mappings": [
+                {
+                  "filterTemplate": {
+                    "name": "myRangeFilterSearch0",
+                    "@type": "DataFilterTemplateRange",
+                    "criteria": {
+                      "lowerBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      },
+                      "upperBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      }
+                    }
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field01",
+                      "field02",
+                      "field03"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myRegExSampleSearch0",
+                    "@type": "DataFilterTemplateRegex",
+                    "criteria": "dallas|houston|venise|paris|new-york"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field11",
+                      "field12",
+                      "field13"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myBooleanFilterSearch0",
+                    "criteria": true,
+                    "@type": "DataFilterTemplateBoolean"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field1",
+                      "field2",
+                      "field3"
+                    ],
+                    "@type": "DataFilterAttributeStringArray"
+                  }
+                }
+              ],
+              "@type": "DataFilterMap"
+            },
+            "value": "myLogicalResourceValue",
+            "administrativeState": "locked",
+            "note": [
+              {
+                "id": "afa9-3d90aaa8da0f",
+                "author": "Mr. Franklin",
+                "date": "2022-13-05T08:00:00Z",
+                "text": "For further details on how to create a subscription to this topic, visit https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/create",
+                "@baseType": "Note",
+                "@schemaLocation": "https://myschemas.com/Note.schema.json",
+                "@type": "Note"
+              }
+            ],
+            "operationalState": "enable",
+            "resourceCharacteristic": [
+              {
+                "id": "2100",
+                "name": "myCharName",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "21",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/21",
+                    "relationshipType": "string",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/StringCharacteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "resourceSpecification": {
+              "id": "1",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/ResourceSpecification/1",
+              "name": "mySpecName",
+              "version": "1.0",
+              "@baseType": "ResourceSpecification",
+              "@schemaLocation": "https://mySchemas.com/ResourceSpecification.schema.json",
+              "@type": "ResourceSpecification",
+              "@referredType": "ResourceSpecification"
+            },
+            "resourceStatus": "standby",
+            "usageState": "idle",
+            "@baseType": "DataAccessEndpoint",
+            "@schemaLocation": "https://myschemas.com/dataAccessEndpoint",
+            "@type": "DataAccessEndpoint"
+          }
+        },
+        {
+          "label": "GET list: DataAccessEndpointList[0]",
+          "value": {
+            "id": "123-xxx",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/dataAccessEndpoint/123-xxx",
+            "apiType": "REST",
+            "category": "topic",
+            "description": "Measurement collection job 123-xxx subscriber topic",
+            "endOperatingDate": "2022-05-13T10:13:42.971Z",
+            "name": "123-xxx subscriber topic",
+            "resourceVersion": "1.0",
+            "startOperatingDate": "2022-05-13T10:13:42.971Z",
+            "uri": "https://pubsub.googleapis.com/v1/",
+            "uriQueryFilter": {
+              "mappings": [
+                {
+                  "filterTemplate": {
+                    "name": "myRangeFilterSearch0",
+                    "@type": "DataFilterTemplateRange",
+                    "criteria": {
+                      "lowerBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      },
+                      "upperBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      }
+                    }
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field01",
+                      "field02",
+                      "field03"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myRegExSampleSearch0",
+                    "@type": "DataFilterTemplateRegex",
+                    "criteria": "dallas|houston|venise|paris|new-york"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field11",
+                      "field12",
+                      "field13"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myBooleanFilterSearch0",
+                    "criteria": true,
+                    "@type": "DataFilterTemplateBoolean"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field1",
+                      "field2",
+                      "field3"
+                    ]
+                  }
+                }
+              ],
+              "@type": "DataFilterMap"
+            },
+            "value": "myLogicalResourceValue",
+            "administrativeState": "locked",
+            "note": [
+              {
+                "id": "afa9-3d90aaa8da0f",
+                "author": "Mr. Franklin",
+                "date": "2022-13-05T08:00:00Z",
+                "text": "For further details on how to create a subscription to this topic, visit https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/create",
+                "@baseType": "Note",
+                "@schemaLocation": "https://myschemas.com/Note.schema.json",
+                "@type": "Note"
+              }
+            ],
+            "operationalState": "enable",
+            "resourceCharacteristic": [
+              {
+                "id": "2100",
+                "name": "myCharName",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "21",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/21",
+                    "relationshipType": "string",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/StringCharacteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "resourceSpecification": {
+              "id": "1",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/ResourceSpecification/1",
+              "name": "mySpecName",
+              "version": "1.0",
+              "@baseType": "ResourceSpecification",
+              "@schemaLocation": "https://mySchemas.com/ResourceSpecification.schema.json",
+              "@type": "ResourceSpecification",
+              "@referredType": "ResourceSpecification"
+            },
+            "resourceStatus": "standby",
+            "usageState": "idle",
+            "@baseType": "DataAccessEndpoint",
+            "@schemaLocation": "https://myschemas.com/dataAccessEndpoint",
+            "@type": "DataAccessEndpoint"
+          }
+        },
+        {
+          "label": "GET list: DataAccessEndpointList[1]",
+          "value": {
+            "id": "123-xx0",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/dataAccessEndpoint/123-xx0",
+            "apiType": "REST",
+            "category": "topic",
+            "description": "Measurement collection job 123-xx0 subscriber topic",
+            "endOperatingDate": "2022-05-13T10:13:42.971Z",
+            "name": "123-xx0 subscriber topic",
+            "resourceVersion": "1.0",
+            "startOperatingDate": "2022-05-13T10:13:42.971Z",
+            "uri": "https://pubsub.googleapis.com/v1/",
+            "uriQueryFilter": {
+              "mappings": [
+                {
+                  "filterTemplate": {
+                    "name": "myRangeFilterSearch0",
+                    "@type": "DataFilterTemplateRange",
+                    "criteria": {
+                      "lowerBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      },
+                      "upperBound": {
+                        "boundValue": -10,
+                        "isInclusive": true
+                      }
+                    }
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field01",
+                      "field02",
+                      "field03"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myRegExSampleSearch0",
+                    "@type": "DataFilterTemplateRegex",
+                    "criteria": "dallas|houston|venise|paris|new-york"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field11",
+                      "field12",
+                      "field13"
+                    ]
+                  }
+                },
+                {
+                  "filterTemplate": {
+                    "name": "myBooleanFilterSearch0",
+                    "criteria": true,
+                    "@type": "DataFilterTemplateBoolean"
+                  },
+                  "stringArray": {
+                    "value": [
+                      "field1",
+                      "field2",
+                      "field3"
+                    ]
+                  }
+                }
+              ],
+              "@type": "DataFilterMap"
+            },
+            "value": "myLogicalResourceValue",
+            "administrativeState": "locked",
+            "note": [
+              {
+                "id": "afa9-3d90aaa8da0f",
+                "author": "Mr. Franklin",
+                "date": "2022-13-05T08:00:00Z",
+                "text": "For further details on how to create a subscription to this topic, visit https://cloud.google.com/pubsub/docs/reference/rest/v1/projects.subscriptions/create",
+                "@baseType": "Note",
+                "@schemaLocation": "https://myschemas.com/Note.schema.json",
+                "@type": "Note"
+              }
+            ],
+            "operationalState": "enable",
+            "resourceCharacteristic": [
+              {
+                "id": "2100",
+                "name": "myCharName",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "21",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/21",
+                    "relationshipType": "string",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/StringCharacteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "resourceSpecification": {
+              "id": "1",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/ResourceSpecification/1",
+              "name": "mySpecName",
+              "version": "1.0",
+              "@baseType": "ResourceSpecification",
+              "@schemaLocation": "https://mySchemas.com/ResourceSpecification.schema.json",
+              "@type": "ResourceSpecification",
+              "@referredType": "ResourceSpecification"
+            },
+            "resourceStatus": "standby",
+            "usageState": "idle",
+            "@baseType": "DataAccessEndpoint",
+            "@schemaLocation": "https://myschemas.com/dataAccessEndpoint",
+            "@type": "DataAccessEndpoint"
+          }
+        }
+      ],
       "operations": {
         "list": {
           "operationId": "listDataAccessEndpoint",
@@ -1729,6 +3890,7 @@
     },
     {
       "name": "MeasurementCollectionJob",
+      "specName": "MeasurementCollectionJob",
       "camelName": "measurementCollectionJob",
       "kebabName": "measurement-collection-job",
       "tableName": "measurement_collection_job",
@@ -1817,7 +3979,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -1859,7 +4021,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -1875,7 +4037,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -2003,6 +4165,16 @@
                 "length": 1000
               },
               "nullable": true
+            },
+            {
+              "name": "monitoredInstancesCriteriaMonitoredObjectInstances",
+              "sourceProp": "monitoredObjectInstances",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -2099,6 +4271,16 @@
                 "length": 1000
               },
               "nullable": true
+            },
+            {
+              "name": "jobCollectionFilterMappings",
+              "sourceProp": "mappings",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -2135,6 +4317,16 @@
               "column": {
                 "type": "varchar",
                 "length": 1000
+              },
+              "nullable": true
+            },
+            {
+              "name": "searchTaskFilterMappings",
+              "sourceProp": "mappings",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -2258,7 +4450,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "DataAccessEndpoint",
@@ -2580,7 +4773,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2668,7 +4861,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2727,6 +4920,16 @@
                   "column": {
                     "type": "varchar",
                     "length": 1000
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "uriQueryFilterMappings",
+                  "sourceProp": "mappings",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
                   },
                   "nullable": true
                 }
@@ -2798,7 +5001,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedResourceOrderItem",
@@ -2839,7 +5043,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2876,7 +5080,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2904,7 +5108,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedPlaceRef",
@@ -2993,7 +5198,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3020,7 +5225,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedPartyRefOrPartyRoleRef",
@@ -3067,7 +5273,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ResourceRefOrValue",
@@ -3083,9 +5290,575 @@
               "minItems": null,
               "requiredFields": [],
               "depth": 2,
-              "fields": [],
-              "flattenedRefs": [],
-              "children": []
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "category",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Category of the concrete resource. e.g Gold, Silver for MSISDN concrete resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "free-text description of the resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "the name of the resource"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "endOperatingDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A date time( DateTime). The date till the resource is operating"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "administrativeState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "locked",
+                    "unlocked",
+                    "shutdown"
+                  ],
+                  "enumRef": "ResourceAdministrativeStateType",
+                  "nullable": true,
+                  "description": "ResourceAdministrativeStateType enumerations; values defined by ITU X.731: 'locked': The resource is administratively prohibited from performing services for its users; 'shutdown': Use of the resource is administratively permitted to existing instances of use only. While the system remains in the shutting down state the manager may at any time cause the managed object to revert to the unlocked state; 'unlocked': The resource is administratively permitted to perform services for its users. This is independent of its inherent operability."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "operationalState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "enable",
+                    "disable"
+                  ],
+                  "enumRef": "ResourceOperationalStateType",
+                  "nullable": true,
+                  "description": "ResourceOperationalStateType enumerations; values defined by ITU X.731: 'disable': The resource is totally inoperable and unable to provide service to the user(s); 'enable': The resource is partially or fully operable and available for use."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "resourceStatus",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "alarm",
+                    "available",
+                    "installed",
+                    "not exists",
+                    "pendingRemoval",
+                    "planned",
+                    "reserved",
+                    "standby",
+                    "suspended",
+                    "unknown"
+                  ],
+                  "enumRef": "ResourceStatusType",
+                  "nullable": true,
+                  "description": "ResourceStatusType enumerations"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "usageState",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "idle",
+                    "active",
+                    "busy"
+                  ],
+                  "enumRef": "ResourceUsageStateType",
+                  "nullable": true,
+                  "description": "ResourceUsageStateType enumerations; values defined by ITU X.731: 'idle': The resource is not currently in use; 'active': The resource is in use, and has sufficient spare operating capacity to provide for additional users simultaneously; 'busy': The resource is in use, but it has no spare operating capacity to provide for additional users at this instant."
+                },
+                {
+                  "kind": "json",
+                  "name": "note",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceOrderItem",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "place",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "relatedParty",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "supportingResource",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "resourceCharacteristic",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "attachment",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "startOperatingDate",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "validators": [],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A date time( DateTime). The date from which the resource is operating"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "resourceVersion",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A field that identifies the specific version of an instance of a resource."
+                },
+                {
+                  "kind": "json",
+                  "name": "activationFeature",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "json",
+                  "name": "externalIdentifier",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "the value of the logical resource. E.g '0746712345' for  MSISDN's"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "uri",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 1000
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "URI for using the data access API"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "apiType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "resourceSpecification",
+                  "targetRef": "ResourceSpecificationRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "resourceSpecificationType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "resourceSpecificationVersion",
+                      "sourceProp": "version",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 50
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "intent",
+                  "targetRef": "IntentRef",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "intentType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentHref",
+                      "sourceProp": "href",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentId",
+                      "sourceProp": "id",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentName",
+                      "sourceProp": "name",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 255
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "intentReferredType",
+                      "sourceProp": "@referredType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "flattenedRef",
+                  "name": "uriQueryFilter",
+                  "targetRef": "DataFilterMap",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "uriQueryFilterType",
+                      "sourceProp": "@type",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterBaseType",
+                      "sourceProp": "@baseType",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterSchemaLocation",
+                      "sourceProp": "@schemaLocation",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 1000
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "uriQueryFilterMappings",
+                      "sourceProp": "mappings",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ResourceRelationship",
@@ -3142,7 +5915,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -3205,7 +5979,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "AttachmentRef",
@@ -3310,7 +6085,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Feature",
@@ -3407,7 +6183,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ExternalIdentifier",
@@ -3460,9 +6237,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ScheduleDefinition",
@@ -3616,6 +6395,16 @@
                     "length": 255
                   },
                   "nullable": true
+                },
+                {
+                  "name": "monthlyScheduleDayOfWeekDefinitionDayOfMonthRecurrence",
+                  "sourceProp": "dayOfMonthRecurrence",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
@@ -3653,13 +6442,15 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "PerformanceIndicatorGroupSpecification",
-          "tableName": "performance_indicator_group_specification",
+          "tableName": "measurement_collection_job_pi_group_spec",
           "nameCandidates": [
             "PerformanceIndicatorGroupSpecification",
             "MeasurementCollectionJobPerformanceIndicatorGroupSpecification"
@@ -3711,7 +6502,7 @@
           "children": [
             {
               "className": "PerformanceIndicatorSpecificationRefOrValue",
-              "tableName": "performance_indicator_specification_ref_or_value",
+              "tableName": "pi_group_spec_indicator_spec",
               "nameCandidates": [
                 "PerformanceIndicatorSpecificationRefOrValue",
                 "PerformanceIndicatorGroupSpecificationPerformanceIndicatorSpecification"
@@ -3723,11 +6514,221 @@
               "minItems": 1,
               "requiredFields": [],
               "depth": 2,
-              "fields": [],
-              "flattenedRefs": [],
-              "children": []
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "name",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Name of the referred entity."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "version",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Version of the performance indicator specification"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "description",
+                  "tsType": "string",
+                  "column": {
+                    "type": "text"
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A narrative that explains in detail what the PerformanceIndicatorSpecification is."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "perspective",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The point of view for the PerformanceIndicatorSpecification, such as a single user instance or aggregation."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "indicatorCategory",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A grouping or set of PerformanceIndicatorSpecifications that are classified together because of common characteristics, such as technology specific, service specific, or technology/service independent."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "indicatorType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "string",
+                    "int",
+                    "float",
+                    "double"
+                  ],
+                  "enumRef": "IndicatorType",
+                  "nullable": true,
+                  "description": "This is enumeration for Indicator Type"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "derivationAlgorithm",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "A step-by-step procedure used to calculate the value of PerformanceIndicator."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "derivationMethod",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "For simple calculations, the method used to calculate the value of a PerformanceIndicator, such as average, minimum, maximum, sum and so forth."
+                },
+                {
+                  "kind": "scalar",
+                  "name": "collectionType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": [
+                    "cumulative",
+                    "delta",
+                    "discrete_event",
+                    "gauge",
+                    "status_inspection"
+                  ],
+                  "enumRef": "CollectionType",
+                  "nullable": true,
+                  "description": "This is enumeration for CollectionType state"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "indicatorUnit",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The unit by which the indicator is measured. For example, seconds, KBs, rate per second, etc."
+                },
+                {
+                  "kind": "json",
+                  "name": "performanceIndicatorSpecRelationship",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true,
+                  "reason": "nesting depth cap"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "PerformanceIndicatorSpecificationRefOrValue",
@@ -3743,9 +6744,290 @@
           "minItems": 0,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Name of the referred entity."
+            },
+            {
+              "kind": "scalar",
+              "name": "version",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 50
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Version of the performance indicator specification"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative that explains in detail what the PerformanceIndicatorSpecification is."
+            },
+            {
+              "kind": "scalar",
+              "name": "perspective",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The point of view for the PerformanceIndicatorSpecification, such as a single user instance or aggregation."
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorCategory",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A grouping or set of PerformanceIndicatorSpecifications that are classified together because of common characteristics, such as technology specific, service specific, or technology/service independent."
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "string",
+                "int",
+                "float",
+                "double"
+              ],
+              "enumRef": "IndicatorType",
+              "nullable": true,
+              "description": "This is enumeration for Indicator Type"
+            },
+            {
+              "kind": "scalar",
+              "name": "derivationAlgorithm",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A step-by-step procedure used to calculate the value of PerformanceIndicator."
+            },
+            {
+              "kind": "scalar",
+              "name": "derivationMethod",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "For simple calculations, the method used to calculate the value of a PerformanceIndicator, such as average, minimum, maximum, sum and so forth."
+            },
+            {
+              "kind": "scalar",
+              "name": "collectionType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "cumulative",
+                "delta",
+                "discrete_event",
+                "gauge",
+                "status_inspection"
+              ],
+              "enumRef": "CollectionType",
+              "nullable": true,
+              "description": "This is enumeration for CollectionType state"
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorUnit",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The unit by which the indicator is measured. For example, seconds, KBs, rate per second, etc."
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "PerformanceIndicatorSpecRelationship",
+              "tableName": "performance_indicator_spec_relationship",
+              "nameCandidates": [
+                "PerformanceIndicatorSpecRelationship",
+                "PerformanceIndicatorSpecificationRefOrValuePerformanceIndicatorSpecRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "performanceIndicatorSpecRelationship",
+              "itemRef": "PerformanceIndicatorSpecRelationship",
+              "description": "Base entity schema for use in TMForum Open-APIs. Property.",
+              "minItems": 0,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The association role for this service specification"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "TrackingRecord",
@@ -3785,7 +7067,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -3888,9 +7170,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -4290,6 +7574,7 @@
     },
     {
       "name": "PerformanceIndicatorGroupSpecification",
+      "specName": "PerformanceIndicatorGroupSpecification",
       "camelName": "performanceIndicatorGroupSpecification",
       "kebabName": "performance-indicator-group-specification",
       "tableName": "performance_indicator_group_specification",
@@ -4351,7 +7636,7 @@
       "subResources": [
         {
           "className": "PerformanceIndicatorSpecificationRefOrValue",
-          "tableName": "performance_indicator_specification_ref_or_value",
+          "tableName": "pi_group_spec_indicator_spec",
           "nameCandidates": [
             "PerformanceIndicatorSpecificationRefOrValue",
             "PerformanceIndicatorGroupSpecificationPerformanceIndicatorSpecification"
@@ -4363,9 +7648,290 @@
           "minItems": 1,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Name of the referred entity."
+            },
+            {
+              "kind": "scalar",
+              "name": "version",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 50
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Version of the performance indicator specification"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative that explains in detail what the PerformanceIndicatorSpecification is."
+            },
+            {
+              "kind": "scalar",
+              "name": "perspective",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The point of view for the PerformanceIndicatorSpecification, such as a single user instance or aggregation."
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorCategory",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A grouping or set of PerformanceIndicatorSpecifications that are classified together because of common characteristics, such as technology specific, service specific, or technology/service independent."
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "string",
+                "int",
+                "float",
+                "double"
+              ],
+              "enumRef": "IndicatorType",
+              "nullable": true,
+              "description": "This is enumeration for Indicator Type"
+            },
+            {
+              "kind": "scalar",
+              "name": "derivationAlgorithm",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A step-by-step procedure used to calculate the value of PerformanceIndicator."
+            },
+            {
+              "kind": "scalar",
+              "name": "derivationMethod",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "For simple calculations, the method used to calculate the value of a PerformanceIndicator, such as average, minimum, maximum, sum and so forth."
+            },
+            {
+              "kind": "scalar",
+              "name": "collectionType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": [
+                "cumulative",
+                "delta",
+                "discrete_event",
+                "gauge",
+                "status_inspection"
+              ],
+              "enumRef": "CollectionType",
+              "nullable": true,
+              "description": "This is enumeration for CollectionType state"
+            },
+            {
+              "kind": "scalar",
+              "name": "indicatorUnit",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The unit by which the indicator is measured. For example, seconds, KBs, rate per second, etc."
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [
+            {
+              "className": "PerformanceIndicatorSpecRelationship",
+              "tableName": "performance_indicator_spec_relationship",
+              "nameCandidates": [
+                "PerformanceIndicatorSpecRelationship",
+                "PerformanceIndicatorSpecificationRefOrValuePerformanceIndicatorSpecRelationship"
+              ],
+              "refLike": false,
+              "propertyName": "performanceIndicatorSpecRelationship",
+              "itemRef": "PerformanceIndicatorSpecRelationship",
+              "description": "Base entity schema for use in TMForum Open-APIs. Property.",
+              "minItems": 0,
+              "requiredFields": [
+                "@type"
+              ],
+              "depth": 2,
+              "fields": [
+                {
+                  "kind": "scalar",
+                  "name": "relationshipType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": ""
+                },
+                {
+                  "kind": "scalar",
+                  "name": "role",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 50
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "The association role for this service specification"
+                }
+              ],
+              "flattenedRefs": [
+                {
+                  "kind": "flattenedRef",
+                  "name": "validFor",
+                  "targetRef": "TimePeriod",
+                  "description": "",
+                  "columns": [
+                    {
+                      "name": "validForStartDateTime",
+                      "sourceProp": "startDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "validForEndDateTime",
+                      "sourceProp": "endDateTime",
+                      "tsType": "Date",
+                      "column": {
+                        "type": "datetime"
+                      },
+                      "nullable": true
+                    }
+                  ]
+                }
+              ],
+              "children": [],
+              "polymorphicConflicts": []
+            }
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -4622,6 +8188,7 @@
     },
     {
       "name": "PerformanceIndicatorSpecification",
+      "specName": "PerformanceIndicatorSpecification",
       "camelName": "performanceIndicatorSpecification",
       "kebabName": "performance-indicator-specification",
       "tableName": "performance_indicator_specification",
@@ -4909,7 +8476,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -5174,6 +8742,7 @@
     },
     {
       "name": "PerformanceMeasurement",
+      "specName": "PerformanceMeasurement",
       "camelName": "performanceMeasurement",
       "kebabName": "performance-measurement",
       "tableName": "performance_measurement",
@@ -5269,7 +8838,8 @@
             "id",
             "name",
             "@referredType"
-          ]
+          ],
+          "refSchema": "MeasurementCollectionJobRef"
         }
       ],
       "subResources": [
@@ -5361,7 +8931,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -5372,7 +8943,422 @@
         "sort": true,
         "lifecycleStatus": false
       },
-      "seedExamples": [],
+      "seedExamples": [
+        {
+          "label": "GET item: PerformanceMeasurementRetrieve",
+          "value": {
+            "id": "1",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/performanceMeasurement/1",
+            "description": "The first performance measurement in the database",
+            "measurementCollectionJob": {
+              "id": "4000",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/measurementCollectionJob/4000",
+              "name": "Measurement Collection Job from system A",
+              "@baseType": "MeasurementCollectionJobRef",
+              "@schemaLocation": "https://myschemas/MeasurementCollectionJob.schema.json",
+              "@type": "MeasurementCollectionJobRef",
+              "@referredType": "MeasurementCollectionJob"
+            },
+            "performanceIndicatorValue": [
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "1",
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/1",
+                  "@baseType": "PerformanceIndicatorSpecificationRef",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecificationRef",
+                  "@referredType": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "2.1",
+                "tag": {
+                  "imsi": "1111000000",
+                  "zip": "93165"
+                }
+              },
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "2",
+                  "name": "CPU Speed Indicator Specification",
+                  "indicatorCategory": "SPEEDCategory",
+                  "indicatorName": "CPU Speed",
+                  "indicatorType": "float",
+                  "indicatorUnit": "GHz",
+                  "@baseType": "PerformanceIndicatorSpecification",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "3.25"
+              }
+            ],
+            "validFor": {
+              "endDateTime": "1985-04-12T23:20:50.52Z",
+              "startDateTime": "1985-04-12T23:20:50.52Z"
+            },
+            "tag": {
+              "country": "Belgium",
+              "region": "North"
+            },
+            "@baseType": "PerformanceMeasurement",
+            "@schemaLocation": "https://github.com/repo/PerformanceMeasurementAtomic.schema.json",
+            "@type": "PerformanceMeasurementAtomic"
+          }
+        },
+        {
+          "label": "GET item: PerformanceMeasurementGroupRetrieve",
+          "value": {
+            "id": "1",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/performanceMeasurement/1",
+            "description": "The first performance measurement in the database",
+            "measurementCollectionJob": {
+              "id": "4000",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/measurementCollectionJob/4000",
+              "name": "Measurement Collection Job from system A",
+              "@baseType": "MeasurementCollectionJobRef",
+              "@schemaLocation": "https://myschemas/MeasurementCollectionJob.schema.json",
+              "@type": "MeasurementCollectionJobRef",
+              "@referredType": "MeasurementCollectionJob"
+            },
+            "performanceIndicatorGroupValue": [
+              {
+                "performanceIndicatorGroupSpecification": {
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSGrouppecification/600",
+                  "id": "600",
+                  "name": "My critical performance indicators",
+                  "groupCategory": "CPUGroup",
+                  "performanceIndicatorSpecification": [
+                    {
+                      "id": "5000",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5000",
+                      "name": "CPU speed",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    },
+                    {
+                      "id": "5001",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5001",
+                      "name": "CPU speed2",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    }
+                  ],
+                  "@baseType": "PerformanceIndicatorGroupSpecification",
+                  "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorGroupSpecification.schema.json",
+                  "@type": "PerformanceIndicatorGroupSpecification"
+                },
+                "observedGroupValue": [
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5000",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5000",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.1",
+                    "tag": {
+                      "imsi": "1111000000",
+                      "zip": "93165"
+                    }
+                  },
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5001",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5001",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.2",
+                    "tag": {
+                      "imsi": "1112000000",
+                      "zip": "93165"
+                    }
+                  }
+                ]
+              },
+              {
+                "performanceIndicatorGroupSpecification": {
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSGrouppecification/601",
+                  "id": "601",
+                  "name": "My critical performance indicators extension",
+                  "groupCategory": "CPUGroup2",
+                  "performanceIndicatorSpecification": [
+                    {
+                      "id": "5003",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5003",
+                      "name": "CPU speed3",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    },
+                    {
+                      "id": "5004",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5004",
+                      "name": "CPU speed4",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    }
+                  ],
+                  "@baseType": "PerformanceIndicatorGroupSpecification",
+                  "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorGroupSpecification.schema.json",
+                  "@type": "PerformanceIndicatorGroupSpecification"
+                },
+                "observedGroupValue": [
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5003",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5003",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.3",
+                    "tag": {
+                      "imsi": "1113000000",
+                      "zip": "93165"
+                    }
+                  },
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5004",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5004",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.4",
+                    "tag": {
+                      "imsi": "1114000000",
+                      "zip": "93165"
+                    }
+                  }
+                ]
+              }
+            ],
+            "validFor": {
+              "endDateTime": "1985-04-12T23:20:50.52Z",
+              "startDateTime": "1985-04-12T23:20:50.52Z"
+            },
+            "tag": {
+              "country": "Belgium",
+              "region": "North"
+            },
+            "@baseType": "PerformanceMeasurement",
+            "@schemaLocation": "https://github.com/repo/PerformanceMeasurementGroup.schema.json",
+            "@type": "PerformanceMeasurementGroup"
+          }
+        },
+        {
+          "label": "GET list: PerformanceMeasurementList[0]",
+          "value": {
+            "id": "1",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/performanceMeasurement/1",
+            "description": "The first performance measurement in the database",
+            "measurementCollectionJob": {
+              "id": "4000",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/measurementCollectionJob/4000",
+              "name": "Measurement Collection Job from system A",
+              "@baseType": "MeasurementCollectionJobRef",
+              "@schemaLocation": "https://myschemas/MeasurementCollectionJob.schema.json",
+              "@type": "MeasurementCollectionJobRef",
+              "@referredType": "MeasurementCollectionJob"
+            },
+            "performanceIndicatorValue": [
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "1",
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/1",
+                  "@baseType": "PerformanceIndicatorSpecificationRef",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecificationRef",
+                  "@referredType": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "2.1"
+              },
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "2",
+                  "name": "CPU Speed Indicator Specification",
+                  "indicatorCategory": "SPEEDCategory",
+                  "indicatorName": "CPU Speed",
+                  "indicatorType": "float",
+                  "indicatorUnit": "GHz",
+                  "@baseType": "PerformanceIndicatorSpecification",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "3.25"
+              }
+            ],
+            "validFor": {
+              "endDateTime": "1985-04-12T23:20:50.52Z",
+              "startDateTime": "1985-04-12T23:20:50.52Z"
+            },
+            "@baseType": "PerformanceMeasurement",
+            "@schemaLocation": "https://github.com/repo/PerformanceMeasurementAtomic.schema.json",
+            "@type": "PerformanceMeasurementAtomic"
+          }
+        },
+        {
+          "label": "GET list: PerformanceMeasurementList[1]",
+          "value": {
+            "id": "2",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/performanceMeasurement/2",
+            "description": "The second performance measurement in the database",
+            "measurementCollectionJob": {
+              "id": "4000",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/measurementCollectionJob/4000",
+              "name": "Measurement Collection Job from system A",
+              "@baseType": "MeasurementCollectionJobRef",
+              "@schemaLocation": "https://myschemas/MeasurementCollectionJob.schema.json",
+              "@type": "MeasurementCollectionJobRef",
+              "@referredType": "MeasurementCollectionJob"
+            },
+            "performanceIndicatorValue": [
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "1",
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/1",
+                  "@baseType": "PerformanceIndicatorSpecificationRef",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecificationRef",
+                  "@referredType": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "2.2",
+                "tag": {
+                  "imsi": "1111000000",
+                  "zip": "93165"
+                }
+              },
+              {
+                "performanceIndicatorSpecification": {
+                  "id": "2",
+                  "name": "Network Latency Indicator Specification",
+                  "indicatorCategory": "LatencyCategory",
+                  "indicatorName": "Latency",
+                  "indicatorType": "float",
+                  "indicatorUnit": "ms",
+                  "@baseType": "PerformanceIndicatorSpecification",
+                  "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecification.schema.json",
+                  "@type": "PerformanceIndicatorSpecification"
+                },
+                "observedValue": "3.25"
+              }
+            ],
+            "validFor": {
+              "endDateTime": "1985-04-12T23:20:50.52Z",
+              "startDateTime": "1985-04-12T23:20:50.52Z"
+            },
+            "tag": {
+              "country": "Belgium",
+              "region": "North"
+            },
+            "@baseType": "PerformanceMeasurement",
+            "@schemaLocation": "https://github.com/repo/PerformanceMeasurementAtomic.schema.json",
+            "@type": "PerformanceMeasurementAtomic"
+          }
+        },
+        {
+          "label": "GET list: PerformanceMeasurementList[2]",
+          "value": {
+            "id": "3",
+            "href": "https://host:port/tmf-api/performanceManagement/v5/performanceMeasurement/3",
+            "description": "The third group performance measurement in the database",
+            "measurementCollectionJob": {
+              "id": "4000",
+              "href": "https://host:port/tmf-api/performanceManagement/v5/measurementCollectionJob/4000",
+              "name": "Measurement Collection Job from system A",
+              "@baseType": "MeasurementCollectionJobRef",
+              "@schemaLocation": "https://myschemas/MeasurementCollectionJob.schema.json",
+              "@type": "MeasurementCollectionJobRef",
+              "@referredType": "MeasurementCollectionJob"
+            },
+            "performanceIndicatorGroupValue": [
+              {
+                "performanceIndicatorGroupSpecification": {
+                  "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSGrouppecification/600",
+                  "id": "600",
+                  "name": "My critical performance indicators",
+                  "groupCategory": "CPUGroup",
+                  "performanceIndicatorSpecification": [
+                    {
+                      "id": "5000",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5000",
+                      "name": "CPU speed",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    },
+                    {
+                      "id": "5001",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5001",
+                      "name": "CPU speed2",
+                      "version": "1.0",
+                      "@baseType": "PerformanceIndicatorSpecification",
+                      "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorSpecification.schema.json",
+                      "@type": "PerformanceIndicatorSpecification"
+                    }
+                  ],
+                  "@baseType": "PerformanceIndicatorGroupSpecification",
+                  "@schemaLocation": "https://host:port/tmf-api/performanceManagement/v5/schemas/Tmf/common/PerformanceIndicatorGroupSpecification.schema.json",
+                  "@type": "PerformanceIndicatorGroupSpecification"
+                },
+                "observedGroupValue": [
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5000",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5000",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.1",
+                    "tag": {
+                      "imsi": "1111000000",
+                      "zip": "93165"
+                    }
+                  },
+                  {
+                    "performanceIndicatorSpecification": {
+                      "id": "5001",
+                      "href": "https://host:port/tmf-api/performanceManagement/v5/performanceIndicatorSpecification/5001",
+                      "@baseType": "PerformanceIndicatorSpecificationRef",
+                      "@schemaLocation": "https://myschemas/PerformanceIndicatorSpecificationRef.schema.json",
+                      "@type": "PerformanceIndicatorSpecificationRef",
+                      "@referredType": "PerformanceIndicatorSpecification"
+                    },
+                    "observedValue": "2.2",
+                    "tag": {
+                      "imsi": "1112000000",
+                      "zip": "93165"
+                    }
+                  }
+                ]
+              }
+            ],
+            "validFor": {
+              "endDateTime": "1985-04-12T23:20:50.52Z",
+              "startDateTime": "1985-04-12T23:20:50.52Z"
+            },
+            "@baseType": "PerformanceMeasurement",
+            "@schemaLocation": "https://github.com/repo/PerformanceMeasurementGroup.schema.json",
+            "@type": "PerformanceMeasurementGroup"
+          }
+        }
+      ],
       "operations": {
         "list": {
           "operationId": "listPerformanceMeasurement",
@@ -5463,6 +9449,7 @@
     },
     {
       "name": "TrackingRecord",
+      "specName": "TrackingRecord",
       "camelName": "trackingRecord",
       "kebabName": "tracking-record",
       "tableName": "tracking_record",
@@ -5505,7 +9492,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -5635,9 +9622,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -5683,7 +9672,110 @@
         "sort": true,
         "lifecycleStatus": false
       },
-      "seedExamples": [],
+      "seedExamples": [
+        {
+          "label": "GET item: TrackingRecordRetrieve",
+          "value": {
+            "id": "1001",
+            "description": "acknowledge ,clear",
+            "systemId": "5001",
+            "time": "2022-05-15T15:51:04.176Z",
+            "user": "myUserName",
+            "characteristic": [
+              {
+                "id": "001",
+                "name": "myCharName",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "400",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/400",
+                    "relationshipType": "sub-part",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharactericticValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/Characteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "@baseType": "TrackingRecord",
+            "@schemaLocation": "https://myschemas.com/TrackingRecord.schema.json",
+            "@type": "TrackingRecord"
+          }
+        },
+        {
+          "label": "GET list: TrackingRecordList[0]",
+          "value": {
+            "id": "1001",
+            "description": "acknowledge ,clear",
+            "systemId": "5001",
+            "time": "2022-05-15T15:51:04.176Z",
+            "user": "myUserName",
+            "characteristic": [
+              {
+                "id": "001",
+                "name": "myCharName",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "400",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/400",
+                    "relationshipType": "sub-part",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharactericticValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/StringCharacteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "@baseType": "TrackingRecord",
+            "@schemaLocation": "https://myschemas.com/TrackingRecord.schema.json",
+            "@type": "TrackingRecord"
+          }
+        },
+        {
+          "label": "GET list: TrackingRecordList[1]",
+          "value": {
+            "id": "1002",
+            "description": "acknowledge ,clear",
+            "systemId": "5002",
+            "time": "2022-05-15T16:51:04.176Z",
+            "user": "myUserName",
+            "characteristic": [
+              {
+                "id": "002",
+                "name": "myCharName2",
+                "valueType": "string",
+                "characteristicRelationship": [
+                  {
+                    "id": "401",
+                    "href": "https://host:port/tmf-api/performanceManagement/v5/characteristicRelationship/401",
+                    "relationshipType": "sub-part",
+                    "@baseType": "CharacteristicRelationship",
+                    "@schemaLocation": "https://myschemas.com/CharacteristicRelationship.schema.json",
+                    "@type": "CharacteristicRelationship"
+                  }
+                ],
+                "value": "myCharactericticValue",
+                "@baseType": "Characteristic",
+                "@schemaLocation": "https://myschemas.com/StringCharacteristic.schema.json",
+                "@type": "StringCharacteristic"
+              }
+            ],
+            "@baseType": "TrackingRecord",
+            "@schemaLocation": "https://myschemas.com/TrackingRecord.schema.json",
+            "@type": "TrackingRecord"
+          }
+        }
+      ],
       "operations": {
         "list": {
           "operationId": "listTrackingRecord",
@@ -5767,7 +9859,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [

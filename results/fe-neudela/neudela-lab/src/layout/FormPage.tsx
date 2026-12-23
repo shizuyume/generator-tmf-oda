@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEventHandler, ReactNode } from 'react';
-import { NeuronAlert, NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
-import '../components/form/Form.css';
+import { NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
+import { ErrorSummary } from '../components/form/FormDialog';
 
 interface Steps {
   index: number;
@@ -23,6 +23,7 @@ export function FormPage({
   onSubmit,
   onClose,
   errorCount,
+  notes,
   submitAttempt,
   steps,
   children,
@@ -38,24 +39,18 @@ export function FormPage({
   onSubmit: FormEventHandler<HTMLFormElement>;
   onClose: () => void;
   errorCount: number;
+  notes?: string[];
   submitAttempt: number;
   steps?: Steps;
   children: ReactNode;
 }>) {
   const [confirming, setConfirming] = useState(false);
-  const summaryRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
     titleRef.current?.focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    if (submitAttempt > 0 && errorCount > 0) summaryRef.current?.focus();
-    // only on a new attempt, not while the user fixes fields
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitAttempt]);
 
   const cancel = () => (dirty ? setConfirming(true) : onClose());
   const last = !steps || steps.index === steps.count - 1;
@@ -79,15 +74,7 @@ export function FormPage({
           return steps!.onNext();
         }}
       >
-        {errorCount > 0 && (
-          <div ref={summaryRef} tabIndex={-1} className="fm-summary" role="alert">
-            <NeuronAlert
-              variant="danger"
-              title={`${errorCount} ${errorCount === 1 ? 'field needs' : 'fields need'} attention`}
-              description="Fields with errors are outlined in red."
-            />
-          </div>
-        )}
+        <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} />
         {children}
       </form>
 

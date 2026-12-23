@@ -12,13 +12,12 @@ export interface LookupState {
 const IDLE: LookupState = { options: [], loading: false, error: null };
 
 /**
- * State of every relation lookup a form uses, keyed like `config.lookups`.
- * All load once on mount (after `delayMs`, as a debounced empty search); `retryFailed`
- * reloads the ones that failed — the form calls it on every open.
- * This is the first page every picker shows before anything is typed; typed searches go
- * to the lookup from the picker itself (components/form/LookupPicker).
+ * State of the lookups a form picks from, by key: the first page every picker shows before
+ * anything is typed (typed searches go to the lookup from the picker itself,
+ * components/form/LookupPicker). They load when the form first opens; opening it again retries
+ * the ones that failed.
  */
-export function useLookups(lookups: Record<string, LookupFn>, delayMs = 300) {
+export function useLookups(lookups: Record<string, LookupFn>, keys: string[], open: boolean) {
   const [state, setState] = useState<Record<string, LookupState>>({});
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -33,15 +32,15 @@ export function useLookups(lookups: Record<string, LookupFn>, delayMs = 300) {
       })));
   }, [lookups]);
 
+  const wanted = keys.join();
   useEffect(() => {
-    const timer = setTimeout(() => Object.keys(lookups).forEach(run), delayMs);
-    return () => clearTimeout(timer);
-  }, [lookups, run, delayMs]);
-
-  const retryFailed = useCallback(() => {
-    Object.entries(stateRef.current).forEach(([key, s]) => { if (s.error) run(key); });
-  }, [run]);
+    if (!open || !wanted) return;
+    for (const key of wanted.split(',')) {
+      const known = stateRef.current[key];
+      if (!known || known.error) run(key);
+    }
+  }, [open, wanted, run]);
 
   const get = (key: string): LookupState => state[key] ?? IDLE;
-  return { get, retryFailed };
+  return { get };
 }

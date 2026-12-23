@@ -24,7 +24,7 @@ import type { ViewMode } from '../components/detail/ViewToggle';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { Toast, useToast } from '../components/Toast';
 import StatusBadge from '../components/StatusBadge';
-import { getErrorMessage } from '../service';
+import { getErrorMessage, isAborted } from '../service';
 import ResourceFormDialog from './ResourceFormDialog';
 import ResourceListPage from './ResourceListPage';
 import { at, countOf, plural, text } from './expr';
@@ -89,19 +89,22 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     [detail.nested, id],
   );
 
-  const loadDetail = useCallback(async (quiet = false) => {
+  const loadDetail = useCallback(async (quiet = false, signal?: AbortSignal) => {
     if (!quiet) setLoading(true);
     try {
-      const result = await config.service.get!(id);
-      setData(result);
+      setData(await config.service.get!(id, signal));
     } catch (err) {
+      if (isAborted(err)) return;
       showToast(getErrorMessage(err), 'error');
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [config.service, id, showToast]);
 
-  useEffect(() => { void loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    const request = new AbortController();
+    void loadDetail(false, request.signal);
+    return () => request.abort();
+  }, [loadDetail]);
 
   const lists = useMemo(
     () => Object.fromEntries(detail.collections.map((c) => [c.tab, ((data?.[c.source] as Rec[] | undefined) ?? [])])),
@@ -149,7 +152,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
   }
 
   const statusField = config.layout?.statusField;
-  const recordTitle = String(at(data, detail.header.title) ?? '');
+  const recordTitle = String(at(data, detail.header.title) || at(data, detail.header.recordId) || '');
 
   // a nested record replaces this page; its breadcrumb runs through this record
   if (openNested && nestedConfigs[openNested.tab]?.detail) {
@@ -175,9 +178,9 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
           open
           record={data}
           onClose={() => setEditing(false)}
-          onSaved={async (message) => {
+          onSaved={async (message, severity) => {
             setEditing(false);
-            showToast(message);
+            showToast(message, severity);
             await loadDetail(true);
           }}
           onError={(message) => showToast(message, 'error')}
@@ -280,6 +283,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     return (
       <DetailCard key={b.title} title={b.title} flush>
         <KeyValueList
+          wide={b.wide}
           items={b.items.map((kv) => {
             const v = (kv.value ? text(kv.value, data) : at(data, kv.path)) as string | undefined;
             return { label: kv.label, value: kv.link && v ? <a href={v} target="_blank" rel="noreferrer">{v}</a> : v, mono: kv.mono };
@@ -417,7 +421,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
         title={recordTitle}
         badges={statusField && at(data, statusField) ? <StatusBadge status={String(at(data, statusField))} /> : undefined}
         recordId={at(data, detail.header.recordId) as string | undefined}
-        description={at(data, detail.header.description) as string | undefined}
+        description={detail.header.description ? (at(data, detail.header.description) as string | undefined) : undefined}
         actions={actions}
       />
 
@@ -439,9 +443,9 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
           open={editing}
           record={data}
           onClose={() => setEditing(false)}
-          onSaved={async (message) => {
+          onSaved={async (message, severity) => {
             setEditing(false);
-            showToast(message);
+            showToast(message, severity);
             await loadDetail(true);
           }}
           onError={(message) => showToast(message, 'error')}

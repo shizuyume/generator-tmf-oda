@@ -2,7 +2,6 @@
 // carries these. Generated from the icon names used in the neudela-fe/v1 spec.
 import {
   BellRing,
-  CalendarPlus,
   Clock3,
   Eye,
   FileText,
@@ -17,7 +16,6 @@ import {
 
 export const ICONS = {
   BellRing,
-  CalendarPlus,
   Clock3,
   Eye,
   FileText,

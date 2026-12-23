@@ -31,8 +31,8 @@ pages:
     statusField: lifecycleStatus    # badge di list dan header detail
 
     list:
-      columns: [name, category, description, version, lifecycleStatus, lastUpdate]   # urutan = posisi
-      filters: [name, lifecycleStatus, version, lastUpdate]
+      columns: [name, category, productSpecification, lifecycleStatus, lastUpdate]   # urutan = posisi
+      filters: [name, lifecycleStatus, category, productSpecification, lastUpdate]
 
     form:
       mode: page                    # dialog | page
@@ -41,11 +41,10 @@ pages:
         - key: general
           title: General
           fields:
-            - { field: name, span: 6 }
-            - { field: version, span: 3 }
-            - { field: lastUpdate, span: 3 }
+            - { field: name, span: 8 }
             - { field: lifecycleStatus, span: 4 }
-            - { field: statusReason, span: 8 }
+            - { field: productSpecification, span: 6 }
+            - { field: statusReason, span: 6 }
             - description
             - { field: isBundle, span: 6 }
             - { field: isSellable, span: 6 }
@@ -57,6 +56,9 @@ pages:
             - { field: channelItems, span: 6 }
             - { field: marketSegmentItems, span: 6 }
             - { field: placeItems, span: 6 }
+        - key: pricing
+          title: Pricing
+          fields: [productOfferingPriceItems, productOfferingTermItems]
         - key: composition
           title: Composition
           fields:
@@ -72,10 +74,9 @@ pages:
             - { field: serviceLevelAgreement, span: 4 }
             - { field: serviceCandidate, span: 4 }
             - { field: resourceCandidate, span: 4 }
-            - productOfferingTermItems
-            - agreementItems
-            - policyItems
-        # allowedActionItems dan externalIdentifierItems sengaja tidak ditempatkan:
+            - { field: agreementItems, span: 6 }
+            - { field: policyItems, span: 6 }
+        # allowedActionItems, attachmentItems, dan externalIdentifierItems sengaja tidak ditempatkan:
         # unplaced: append menaruhnya di section "Other".
 
     detail:
@@ -87,8 +88,10 @@ pages:
           - { block: entity-rows, source: productOfferingPrice }
           - { block: entity-rows, source: category }
         aside:
-          - { block: key-value, title: Status, items: [lifecycleStatus, statusReason, version, isBundle, isSellable] }
+          - { block: key-value, title: Status, items: [lifecycleStatus, statusReason, validFor, isBundle, isSellable] }
+          - { block: key-value, title: Delivery, items: [productSpecification, serviceLevelAgreement, serviceCandidate, resourceCandidate] }
           - { block: timeline }
+          - { block: key-value, title: Record, items: [id, version, href] }
       tabs:                         # 16 koleksi menjadi 5 tab; tab overview selalu pertama
         - { key: catalog, label: Catalog, show: [category, channel, marketSegment, place] }
         - { key: pricing, label: Pricing, show: [productOfferingPrice, productOfferingTerm] }
@@ -96,55 +99,18 @@ pages:
         - { key: characteristics, label: Characteristics, show: [productOfferingCharacteristic, prodSpecCharValueUse] }
         - { key: more, label: More, show: [agreement, policy, allowedAction, attachment, externalIdentifier] }
 
-  # halaman lain: layout awal dari generator
-  category:
-    statusField: lifecycleStatus
-    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
-    form:
-      mode: page
-      navigation: tabs
-      sections:
-        - key: general
-          title: General
-          fields:
-            - { field: name, span: 4 }
-            - { field: version, span: 4 }
-            - { field: lifecycleStatus, span: 4 }
-            - lastUpdate
-            - description
-            - isRoot
-            - validFor
-        - { key: composition, title: Composition, fields: [parent] }
-        - { key: catalog, title: Catalog, fields: [subCategoryItems] }
-        - { key: related, title: Related, fields: [productOfferingItems] }
+  # halaman lain: layout awal dari generator, kolom list dan isi Details harga disesuaikan
+  category: { statusField: lifecycleStatus, list: { columns: [name, description, lifecycleStatus, lastUpdate] } }
 
-  exportJob: { statusField: status, list: { columns: [id, contentType, status, lastUpdate] } }
+  exportJob: { statusField: status, list: { columns: [id, contentType, status] } }
 
-  importJob: { statusField: status, list: { columns: [id, contentType, status, lastUpdate] } }
+  importJob: { statusField: status, list: { columns: [id, contentType, status] } }
 
-  productCatalog:
-    statusField: lifecycleStatus
-    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
-    form:
-      mode: page
-      navigation: tabs
-      sections:
-        - key: general
-          title: General
-          fields:
-            - { field: name, span: 4 }
-            - { field: version, span: 4 }
-            - { field: lifecycleStatus, span: 4 }
-            - { field: catalogType, span: 6 }
-            - { field: lastUpdate, span: 6 }
-            - description
-            - validFor
-        - { key: parties, title: Parties, fields: [relatedPartyItems] }
-        - { key: catalog, title: Catalog, fields: [categoryItems] }
+  productCatalog: { statusField: lifecycleStatus, list: { columns: [name, description, lifecycleStatus, lastUpdate] } }
 
   productOfferingPrice:
     statusField: lifecycleStatus
-    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    list: { columns: [name, price, priceType, lifecycleStatus, lastUpdate] }
     form:
       mode: page
       navigation: tabs
@@ -153,42 +119,41 @@ pages:
           title: General
           fields:
             - { field: name, span: 4 }
-            - { field: version, span: 4 }
             - { field: lifecycleStatus, span: 4 }
             - { field: recurringChargePeriodType, span: 4 }
             - { field: recurringChargePeriodLength, span: 4 }
             - { field: percentage, span: 4 }
-            - { field: priceType, span: 6 }
-            - { field: lastUpdate, span: 6 }
+            - { field: priceType, span: 4 }
             - description
             - isBundle
             - validFor
             - unitOfMeasure
-            - price
         - { key: characteristics, title: Characteristics, fields: [prodSpecCharValueUseItems] }
-        - { key: pricing, title: Pricing, fields: [pricingLogicAlgorithmItems, taxItems] }
-        - key: composition
-          title: Composition
-          fields: [{ field: bundledPopRelationshipItems, span: 6 }, { field: popRelationshipItems, span: 6 }]
+        - { key: pricing, title: Pricing, fields: [price, pricingLogicAlgorithmItems, taxItems] }
+        - { key: composition, title: Composition, fields: [bundledPopRelationshipItems, popRelationshipItems] }
         - { key: terms, title: Terms and services, fields: [policyItems, productOfferingTermItems] }
         - { key: catalog, title: Catalog, fields: [placeItems] }
         - { key: records, title: Notes and files, fields: [externalIdentifierItems] }
     detail:
       areas:
-        top: [{ block: stats, items: [bundledPopRelationship, popRelationship, place, updated] }]
-        main: [{ block: entity-rows, source: bundledPopRelationship }, { block: entity-rows, source: popRelationship }]
-        aside:
+        top: [{ block: stats, items: [bundledPopRelationship, popRelationship, prodSpecCharValueUse, updated] }]
+        main:
           - block: key-value
             title: Details
             items:
+              - price
+              - priceType
+              - recurringChargePeriodLength
+              - recurringChargePeriodType
+              - percentage
+              - unitOfMeasure
+              - validFor
+              - isBundle
               - lifecycleStatus
               - version
-              - recurringChargePeriodType
-              - recurringChargePeriodLength
-              - isBundle
-              - percentage
-              - priceType
-              - lastUpdate
+          - { block: entity-rows, source: bundledPopRelationship }
+          - { block: entity-rows, source: popRelationship }
+        aside:
           - { block: timeline }
           - { block: key-value, title: Record, items: [id, "@type", "@baseType", "@schemaLocation", href] }
       tabs:
@@ -201,7 +166,7 @@ pages:
 
   productSpecification:
     statusField: lifecycleStatus
-    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    list: { columns: [name, brand, productNumber, lifecycleStatus, lastUpdate] }
     form:
       mode: page
       navigation: tabs
@@ -210,22 +175,20 @@ pages:
           title: General
           fields:
             - { field: name, span: 4 }
-            - { field: version, span: 4 }
             - { field: lifecycleStatus, span: 4 }
             - { field: brand, span: 4 }
-            - { field: productNumber, span: 4 }
-            - { field: lastUpdate, span: 4 }
+            - productNumber
             - description
             - isBundle
             - validFor
         - { key: characteristics, title: Characteristics, fields: [productSpecCharacteristicItems] }
         - key: composition
           title: Composition
-          fields: [productSpecificationRelationshipItems, bundledProductSpecificationItems]
+          fields: [bundledProductSpecificationItems, productSpecificationRelationshipItems]
         - { key: terms, title: Terms and services, fields: [policyItems] }
         - { key: parties, title: Parties, fields: [relatedPartyItems] }
         - { key: catalog, title: Catalog, fields: [categoryItems] }
-        - { key: records, title: Notes and files, fields: [externalIdentifierItems] }
+        - { key: records, title: Notes and files, fields: [attachmentItems, externalIdentifierItems] }
         - key: related
           title: Related
           fields:
@@ -234,12 +197,22 @@ pages:
             - { field: resourceSpecificationItems, span: 6 }
     detail:
       areas:
-        top: [{ block: stats, items: [category, serviceSpecification, productSpecificationRelationship, updated] }]
-        main: [{ block: entity-rows, source: category }, { block: entity-rows, source: serviceSpecification }]
-        aside:
+        top: [{ block: stats, items: [category, productSpecificationRelationship, productSpecCharacteristic, updated] }]
+        main:
           - block: key-value
             title: Details
-            items: [lifecycleStatus, brand, isBundle, productNumber, version, lastUpdate]
+            items:
+              - lifecycleStatus
+              - brand
+              - isBundle
+              - productNumber
+              - version
+              - intentSpecification
+              - validFor
+              - targetProductSchema
+          - { block: entity-rows, source: category }
+          - { block: entity-rows, source: productSpecificationRelationship }
+        aside:
           - { block: timeline }
           - { block: key-value, title: Record, items: [id, "@type", "@baseType", "@schemaLocation", href] }
       tabs:

@@ -6,18 +6,20 @@
     "versionMajor": "1",
     "dialect": "swagger2",
     "basePath": "tmf-api/geographicLocation/v1",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF675_BASE_PATH",
     "eventExchange": "geographicLocation.events",
     "eventExchangeConstant": "TMF675_EVENT_EXCHANGE",
     "eventTypeEnum": "GeographicLocationEventType",
     "serviceNameSuggestion": "geographic-location-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf675/4.0.0/openapi/TMF675-GeographicLocation-v1.0.0.swagger.json",
+    "sourceSpec": "documents/tmf675/4.0.0/openapi/TMF675-GeographicLocation-v1.0.0.swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "GeographicLocation",
+      "specName": "GeographicLocation",
       "camelName": "geographicLocation",
       "kebabName": "geographic-location",
       "tableName": "geographic_location",
@@ -111,12 +113,21 @@
       "resourceRefs": [],
       "subResources": [
         {
-          "className": "GeographicLocationGeometry",
-          "tableName": "geographic_location_geometry",
+          "className": "GeographicPoint",
+          "tableName": "geographic_point",
+          "nameCandidates": [
+            "GeographicPoint",
+            "GeographicLocationGeometry"
+          ],
+          "refLike": false,
           "propertyName": "geometry",
           "itemRef": "GeographicPoint",
           "description": "A GeoPoint defines a geographic point through coordinates",
           "minItems": null,
+          "requiredFields": [
+            "x",
+            "y"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -169,7 +180,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -180,6 +192,7 @@
         "sort": true,
         "lifecycleStatus": false
       },
+      "seedExamples": [],
       "operations": {
         "list": {
           "operationId": "geographicLocationFind",
@@ -253,6 +266,7 @@
     },
     {
       "name": "RetrieveGeographicLocation",
+      "specName": "RetrieveGeographicLocation",
       "camelName": "retrieveGeographicLocation",
       "kebabName": "retrieve-geographic-location",
       "tableName": "retrieve_geographic_location",
@@ -354,7 +368,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -417,6 +431,16 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "geographicLocationGeometry",
+              "sourceProp": "geometry",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -431,6 +455,7 @@
         "sort": true,
         "lifecycleStatus": false
       },
+      "seedExamples": [],
       "operations": {
         "list": {
           "operationId": "retrieveGeographicLocationFind",
@@ -517,6 +542,7 @@
     },
     {
       "name": "RetrieveLocationRelation",
+      "specName": "RetrieveLocationRelation",
       "camelName": "retrieveLocationRelation",
       "kebabName": "retrieve-location-relation",
       "tableName": "retrieve_location_relation",
@@ -587,24 +613,43 @@
       "resourceRefs": [],
       "subResources": [
         {
-          "className": "RetrieveLocationRelationGeographicLocationRef",
-          "tableName": "retrieve_location_relation_geographic_location_ref",
+          "className": "GeographicLocationRef",
+          "tableName": "geographic_location_ref",
+          "nameCandidates": [
+            "GeographicLocationRef",
+            "RetrieveLocationRelationGeographicLocationRef"
+          ],
+          "refLike": false,
           "propertyName": "geographicLocation",
           "itemRef": "GeographicLocationRef",
           "description": "",
           "minItems": 2,
+          "requiredFields": [],
           "depth": 1,
           "fields": [],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
-          "className": "RetrieveLocationRelationIntersection",
-          "tableName": "retrieve_location_relation_intersection",
+          "className": "GeographicLocationReferred",
+          "tableName": "geographic_location_referred",
+          "nameCandidates": [
+            "GeographicLocationReferred",
+            "RetrieveLocationRelationIntersection"
+          ],
+          "refLike": false,
           "propertyName": "intersection",
           "itemRef": "GeographicLocationReferred",
           "description": "",
           "minItems": null,
+          "requiredFields": [
+            "name",
+            "geometryType",
+            "spatialRef",
+            "accuracy",
+            "geometry"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -675,12 +720,21 @@
           "flattenedRefs": [],
           "children": [
             {
-              "className": "RetrieveLocationRelationIntersectionGeometry",
-              "tableName": "retrieve_location_relation_intersection_geometry",
+              "className": "GeographicPointReferred",
+              "tableName": "geographic_point_referred",
+              "nameCandidates": [
+                "GeographicPointReferred",
+                "GeographicLocationReferredGeometry"
+              ],
+              "refLike": false,
               "propertyName": "geometry",
               "itemRef": "GeographicPointReferred",
               "description": "",
               "minItems": null,
+              "requiredFields": [
+                "x",
+                "y"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -733,9 +787,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -746,6 +802,7 @@
         "sort": true,
         "lifecycleStatus": false
       },
+      "seedExamples": [],
       "operations": {
         "list": {
           "operationId": "retrieveLocationRelationFind",
@@ -836,7 +893,8 @@
     "specMethods": {
       "post": true,
       "delete": false,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [],

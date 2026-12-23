@@ -72,7 +72,6 @@ check('single relation is an async LOV picker', await dlg.getByRole('group', { n
 
 await dlg.getByLabel('Name', { exact: true }).fill('Fibre 1G');
 await dlg.getByLabel('Lifecycle status', { exact: true }).fill('Active');
-await pickDay(dlg, 'Last update (required)', 15);
 const validStart = await pickDay(dlg, 'Valid for start date time', 1);
 check('validFor start shows the picked day', /\b1, \d{4}/.test(validStart), validStart);
 const sla = await pickRef(dlg, 'Service level agreement');

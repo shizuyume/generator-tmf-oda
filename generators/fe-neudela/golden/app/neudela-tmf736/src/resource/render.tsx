@@ -41,7 +41,8 @@ export function CountBadge({ count, badge }: Readonly<{ count: number; badge: No
 /** The cell of one column for one row. */
 export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNode {
   const raw = col.value ? evaluate(col.value, row) : at(row, col.key);
-  const value = raw === undefined || raw === null ? undefined : (raw as any);
+  // a summary of a list has a line per element; a cell has one line
+  const value = raw === undefined || raw === null ? undefined : ((typeof raw === 'string' ? raw.replace(/\n/g, '; ') : raw) as any);
   const empty = () => (col.empty && col.empty !== 'em-dash' ? <span className="lt-cell-empty">{col.empty.text}</span> : emDash);
   switch (col.render) {
     case 'id-link':

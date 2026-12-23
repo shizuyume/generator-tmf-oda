@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/testScenario/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF709_BASE_PATH",
     "eventExchange": "testScenario.events",
     "eventExchangeConstant": "TMF709_EVENT_EXCHANGE",
     "eventTypeEnum": "TestScenarioEventType",
     "serviceNameSuggestion": "test-scenario-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf709/4.0.0/openapi/TMF709_Test_Scenario_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf709/4.0.0/openapi/TMF709_Test_Scenario_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "TestScenario",
+      "specName": "TestScenario",
       "camelName": "testScenario",
       "kebabName": "test-scenario",
       "tableName": "test_scenario",
@@ -158,7 +160,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -260,6 +262,26 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "testScenarioDefinitionSize",
+              "sourceProp": "size",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "testScenarioDefinitionValidFor",
+              "sourceProp": "validFor",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -310,7 +332,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -363,11 +385,32 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "characteristicCharacteristicRelationship",
+                  "sourceProp": "characteristicRelationship",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "characteristicValue",
+                  "sourceProp": "value",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyWithContactInfo",
@@ -481,7 +524,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -571,7 +614,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -664,9 +707,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -884,7 +929,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

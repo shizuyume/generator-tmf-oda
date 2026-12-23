@@ -60,8 +60,8 @@ try {
     const groups = await page.locator('.fl-nav-group__label').allTextContents();
     check('menu groups', groups.join() === 'Catalog,Jobs,Integration', groups.join());
     const columns = (await page.locator('thead th').allTextContents()).map((t) => t.trim());
-    check('columns in layout order', columns.join() === 'No,Name,Category,Description,Version,Status,Last Update,Actions', columns.join());
-    check('optional column has values', await page.getByRole('cell', { name: 'Security, Cloud' }).count() === 1);
+    check('columns in layout order', columns.join() === 'No,Name,Category,Product specification,Status,Last Update,Actions', columns.join());
+    check('optional columns have values', await page.getByRole('cell', { name: 'Security, Cloud' }).count() === 1 && await page.getByRole('cell', { name: 'Managed firewall' }).count() === 1);
     check('status badge', await page.locator('tbody .neuron-badge', { hasText: 'In test' }).count() === 1);
     check('no form before it is opened', await page.locator('.fl-page').count() === 0);
     await shot(page, 'list');
@@ -77,9 +77,6 @@ try {
     await page.getByLabel('Name').first().fill('Fiber Home 1000');
     await page.getByRole('group', { name: 'Status (required)' }).locator('button, [tabindex]').first().click();
     await page.getByText('Active', { exact: true }).last().click();
-    await page.getByRole('group', { name: 'Last update (required)' }).locator('button').first().click();
-    await page.getByRole('button', { name: 'Today' }).click();
-    await page.keyboard.press('Escape');
     await shot(page, 'form');
     await tabs.nth(1).click();
     await page.getByRole('button', { name: 'Add category' }).click();
@@ -110,13 +107,13 @@ try {
     check('the tab stacks its collections', await page.locator('.dt-panel .dt-card').count() === 4);
 
     await page.getByRole('button', { name: 'Edit' }).click();
-    const version = `9.${process.pid}`;
-    await page.getByLabel('Version').fill(version);
+    const statusReason = `Reason ${process.pid}`;
+    await page.getByLabel('Status reason').fill(statusReason);
     const [patch] = await Promise.all([
       page.waitForRequest((r) => r.method() === 'PATCH'),
       page.getByRole('button', { name: 'Save changes' }).click(),
     ]);
-    check('edit sends only the change', patch.postData() === JSON.stringify({ version }), patch.postData());
+    check('edit sends only the change', patch.postData() === JSON.stringify({ statusReason }), patch.postData());
     await page.locator('.dt-tabs').first().waitFor();
 
     for (const route of ['', 'product-catalog', 'category', 'product-offering-price', 'product-specification', 'import-job', 'export-job', 'hub']) {

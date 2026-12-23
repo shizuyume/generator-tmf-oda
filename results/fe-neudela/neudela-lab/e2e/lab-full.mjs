@@ -3,7 +3,7 @@
 // Needs `npm run dev:mock` on :4010, freshly started (seeded data, deterministic ids).
 //
 //   node e2e/lab-full.mjs [--shots <dir>]          default dir: e2e/screenshots/full
-//   node e2e/lab-full.mjs --compare <dirA> <dirB>  byte-compare two screenshot sets
+//   node e2e/lab-full.mjs --compare <dirA> <dirB>  compare two screenshot sets
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,23 +12,48 @@ import url from 'node:url';
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 
+const require = createRequire(path.join(here, '..', '..', '..', '..', 'generators', 'package.json'));
+const { chromium } = require('@playwright/test');
+
 if (args[0] === '--compare') {
   const [a, b] = args.slice(1);
   const names = [...new Set([...fs.readdirSync(a), ...fs.readdirSync(b)])].sort();
+  // the corners of inputs come out up to 2 (of 255) lighter or darker between runs of one build
+  const NOISE = 3;
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const visible = (x, y) => page.evaluate(async ([p, q, noise]) => {
+    const pixels = async (src) => {
+      const img = await createImageBitmap(await (await fetch(src)).blob());
+      const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, img.width, img.height);
+    };
+    const [m, n] = await Promise.all([pixels(p), pixels(q)]);
+    if (m.width !== n.width || m.height !== n.height) return 'another size';
+    let count = 0;
+    for (let i = 0; i < m.data.length; i += 4) {
+      if ([0, 1, 2].some((c) => Math.abs(m.data[i + c] - n.data[i + c]) > noise)) count += 1;
+    }
+    return count ? `${count} pixels` : '';
+  }, [x, y, NOISE].map((v) => (Buffer.isBuffer(v) ? `data:image/png;base64,${v.toString('base64')}` : v)));
   let diff = 0;
   for (const n of names) {
-    const fa = path.join(a, n);
-    const fb = path.join(b, n);
-    const same = fs.existsSync(fa) && fs.existsSync(fb) && fs.readFileSync(fa).equals(fs.readFileSync(fb));
-    if (!same) diff += 1;
-    console.log(`${same ? 'SAME' : 'DIFF'}  ${n}`);
+    const [fa, fb] = [path.join(a, n), path.join(b, n)];
+    let why = '';
+    if (!fs.existsSync(fa) || !fs.existsSync(fb)) why = 'only in one set';
+    else {
+      const [x, y] = [fs.readFileSync(fa), fs.readFileSync(fb)];
+      if (!x.equals(y)) why = await visible(x, y);
+    }
+    if (why) diff += 1;
+    console.log(`${why ? 'DIFF' : 'SAME'}  ${n}${why ? `  (${why})` : ''}`);
   }
+  await browser.close();
   console.log(`${names.length - diff}/${names.length} identical`);
   process.exit(diff ? 1 : 0);
 }
 
-const require = createRequire(path.join(here, '..', '..', '..', '..', 'generators', 'package.json'));
-const { chromium } = require('@playwright/test');
 const BASE = process.env.LAB_URL ?? 'http://localhost:4010';
 const shotsAt = args.indexOf('--shots');
 const OUT = path.resolve(shotsAt === -1 ? path.join(here, 'screenshots', 'full') : args[shotsAt + 1]);
@@ -43,6 +68,9 @@ const check = (name, ok, detail = '') => {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 const page = await ctx.newPage();
+// "3 weeks ago" depends on today: the clock stands still at the moment the baseline was recorded
+const NOW = '2026-10-02T08:31:00.000Z';
+await page.clock.setFixedTime(new Date(NOW));
 const logs = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.text()); });
 await page.addInitScript(() => {
@@ -64,7 +92,7 @@ const shot = async (name, opts = {}) => {
 const rows = () => page.locator('.lt-table tbody tr');
 const waitRows = async (n) => {
   await page.waitForFunction((count) => document.querySelectorAll('.lt-table tbody tr').length === count
-    && !document.querySelector('.lt-table.is-refreshing'), n, { timeout: 5000 }).catch(() => {});
+    && !document.querySelector('.lt-table[aria-busy="true"]'), n, { timeout: 5000 }).catch(() => {}); // the skeleton has rows too
 };
 const cellTexts = async (col) => rows().evaluateAll((trs, c) => trs.map((tr) => tr.children[c]?.textContent?.trim() ?? ''), col);
 
@@ -174,6 +202,13 @@ await page.waitForTimeout(200);
 check('form: summary clears when fixed', await dlg.locator('.fm-summary').count() === 0);
 await dlg.locator('.neuron-modal__body').evaluate((el) => el.scrollTo(0, el.scrollHeight));
 await shot('form-filled');
+// the record created here gets its time from the mock server: show it at the frozen time too
+const ownApi = (u) => u.pathname.startsWith('/tmf-api/');
+await page.route(ownApi, async (route) => {
+  const response = await route.fetch();
+  const text = (await response.text()).replace(/"(createdDate|lastUpdate)":"([^"]+)"/g, (m, key, at) => (at > NOW ? `"${key}":"${NOW}"` : m));
+  await route.fulfill({ response, body: text });
+});
 let body = null;
 page.once('request', (r) => { if (r.method() === 'POST') body = r.postDataJSON(); });
 await dlg.getByRole('button', { name: 'Create algorithm' }).click();
@@ -204,6 +239,7 @@ await page.getByText('Deleted successfully').waitFor();
 check('delete: toast', true);
 await page.getByRole('button', { name: 'Clear search', exact: true }).click();
 await waitRows(10);
+await page.unrouteAll({ behavior: 'wait' });
 
 // ── hub ──
 await page.getByRole('link', { name: 'Event Hub' }).click();

@@ -4,7 +4,7 @@ import { NeuronAlert } from 'neudela';
 // NEUDELA GAP: there is no Snackbar/Toast primitive. This stands in for the MUI-style
 // Snackbar of the craco prototype: a NeuronAlert pinned bottom-right that auto-hides.
 
-export type ToastSeverity = 'success' | 'error';
+export type ToastSeverity = 'success' | 'warning' | 'error';
 
 export interface ToastMessage {
   id: number;
@@ -29,13 +29,13 @@ export function useToast() {
 export function Toast({
   toast,
   onClose,
-  autoHideMs = 4000,
-}: Readonly<{ toast: ToastMessage | null; onClose: () => void; autoHideMs?: number }>) {
+}: Readonly<{ toast: ToastMessage | null; onClose: () => void }>) {
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(onClose, autoHideMs);
+    // a success is glanced at; anything else has to be read
+    const timer = setTimeout(onClose, toast.severity === 'success' ? 4000 : 10000);
     return () => clearTimeout(timer);
-  }, [toast, onClose, autoHideMs]);
+  }, [toast, onClose]);
 
   if (!toast) return null;
 
@@ -44,7 +44,7 @@ export function Toast({
       {/* key remounts the alert so a new message is never stuck in its dismissed state */}
       <NeuronAlert
         key={toast.id}
-        variant={toast.severity === 'error' ? 'danger' : 'success'}
+        variant={toast.severity === 'error' ? 'danger' : toast.severity}
         title={toast.severity === 'error' ? 'Something went wrong' : toast.message}
         description={toast.severity === 'error' ? toast.message : undefined}
         dismissible

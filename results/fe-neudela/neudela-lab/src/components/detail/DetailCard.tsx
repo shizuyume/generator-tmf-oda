@@ -46,11 +46,14 @@ export interface KeyValueItem {
   sub?: ReactNode;
 }
 
-/** Label ⟷ value rows ("Key dates", "Related records"). Rows without a value are skipped. */
-export function KeyValueList({ items }: Readonly<{ items: KeyValueItem[] }>) {
+/**
+ * Label ⟷ value rows ("Key dates", "Related records"); `wide` = the value under its label, several
+ * next to each other, for the main column. Items without a value are skipped.
+ */
+export function KeyValueList({ items, wide = false }: Readonly<{ items: KeyValueItem[]; wide?: boolean }>) {
   const shown = items.filter((i) => i.value !== undefined && i.value !== null && i.value !== '');
   return (
-    <dl className="dt-kv">
+    <dl className={wide ? 'dt-kv dt-kv--wide' : 'dt-kv'}>
       {shown.map((i) => (
         <div key={i.label} className="dt-kv__row">
           <dt>{i.label}</dt>

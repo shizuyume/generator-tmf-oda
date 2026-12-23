@@ -23,7 +23,7 @@ interface Props {
   onChange: (value: PickedRef) => void;
   onBlur?: () => void;
   /** Server search; '' = the first page. */
-  search: (query: string) => Promise<LookupOption[]>;
+  search: (query: string, signal?: AbortSignal) => Promise<LookupOption[]>;
   /** The first page, loaded once for the whole form (shared with the other pickers). */
   initial: { options: LookupOption[]; loading: boolean; error: string | null };
   /** Validation message (wins over the lookup's own message). */
@@ -56,7 +56,7 @@ export default function LookupPicker({
   const helperId = `${uid}-help`;
   const inputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const seq = useRef(0);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -72,19 +72,35 @@ export default function LookupPicker({
       setFound(null);
       return undefined;
     }
-    const mine = ++seq.current;
+    const request = new AbortController();
     setFound((f) => ({ options: f?.options ?? [], loading: true, error: null }));
     const timer = setTimeout(() => {
-      search(q)
-        .then((opts) => { if (mine === seq.current) setFound({ options: opts, loading: false, error: null }); })
+      search(q, request.signal)
+        .then((opts) => { if (!request.signal.aborted) setFound({ options: opts, loading: false, error: null }); })
         .catch((err: unknown) => {
-          if (mine === seq.current) setFound({ options: [], loading: false, error: err instanceof Error ? err.message : 'Options could not be loaded.' });
+          if (!request.signal.aborted) setFound({ options: [], loading: false, error: err instanceof Error ? err.message : 'Options could not be loaded.' });
         });
     }, debounceMs);
-    return () => clearTimeout(timer);
+    // typing on: the previous search no longer matters
+    return () => { clearTimeout(timer); request.abort(); };
   }, [q, search, debounceMs]);
 
   useEffect(() => { setActive(0); }, [q, open]);
+
+  // the list opens inside the form, which may have no room left below the field: scroll as far as
+  // the list needs, but never the field itself out of sight
+  useEffect(() => {
+    const field = rootRef.current;
+    const menu = menuRef.current;
+    if (!open || !field || !menu) return;
+    let box = field.parentElement;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const area = box?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const margin = parseFloat(getComputedStyle(menu).scrollMarginBottom) || 8;
+    const hidden = menu.getBoundingClientRect().bottom + margin - area.bottom;
+    const room = field.getBoundingClientRect().top - 8 - area.top;
+    if (Math.min(hidden, room) > 0) (box ?? window).scrollBy({ top: Math.min(hidden, room) });
+  }, [open, options.length]);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -129,11 +145,12 @@ export default function LookupPicker({
   };
 
   // a failed lookup explains itself first: it is why the field cannot be filled
+  const picked = !!(value.id || value.name);
   let helper: string | undefined = initial.error ?? error;
-  if (!helper && !open && initial.loading && !value.id) helper = 'Loading options…';
-  else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !value.id) helper = 'No options available from the lookup service.';
+  if (!helper && !open && initial.loading && !picked) helper = 'Loading options…';
+  else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !picked) helper = 'No options available from the lookup service.';
 
-  const selectedLabel = value.id ? value.name || value.id : '';
+  const selectedLabel = value.name || value.id;
   const rootClass = [
     'neuron-dropdown neuron-select',
     'neuron-dropdown--md neuron-select--md',
@@ -188,7 +205,7 @@ export default function LookupPicker({
             onKeyDown={onKeyDown}
           />
           {status.loading && open && <Loader2 className="lp-spinner" size={16} aria-hidden="true" />}
-          {!required && value.id && !open && (
+          {!required && picked && !open && (
             <button
               type="button"
               className="lp-clear"
@@ -204,7 +221,7 @@ export default function LookupPicker({
           </svg>
         </div>
         {open && (
-          <div className={`neuron-dropdown__menu ${nd('dropdown')} lp-menu`} role="listbox" id={listId} aria-label={label}>
+          <div ref={menuRef} className={`neuron-dropdown__menu ${nd('dropdown')} lp-menu`} role="listbox" id={listId} aria-label={label}>
             {options.map((o, i) => {
               const selected = o.id === value.id;
               return (

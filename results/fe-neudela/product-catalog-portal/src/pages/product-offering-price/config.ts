@@ -109,6 +109,23 @@ export const config: ResourceConfig = {
         from: { path: 'lifecycleStatus' },
       },
       {
+        key: 'validFor',
+        label: 'Valid for',
+        width: 200,
+        render: 'ellipsis',
+        empty: 'em-dash',
+        from: { summary: 'validFor' },
+      },
+      {
+        key: 'unitOfMeasure',
+        label: 'Unit of measure',
+        width: 200,
+        render: 'ellipsis',
+        empty: 'em-dash',
+        from: { summary: 'unitOfMeasure' },
+      },
+      { key: 'price', label: 'Price', width: 200, render: 'ellipsis', empty: 'em-dash', from: { summary: 'price' } },
+      {
         key: 'bundledPopRelationship',
         label: 'Bundled Pop Relationships',
         width: 180,
@@ -163,6 +180,16 @@ export const config: ResourceConfig = {
         param: 'name',
         placeholder: 'Bundled pop relationship name',
       },
+      {
+        key: 'popRelationship',
+        label: 'Pop Relationships',
+        type: 'text',
+        list: 'popRelationship',
+        param: 'name',
+        placeholder: 'Pop relationship name',
+      },
+      { key: 'place', label: 'Places', type: 'text', list: 'place', param: 'name', placeholder: 'Place name' },
+      { key: 'policy', label: 'Policies', type: 'text', list: 'policy', param: 'name', placeholder: 'Policy name' },
       { key: 'lastUpdate', label: 'Last Update', type: 'date' },
     ],
     rowActions: [
@@ -214,7 +241,6 @@ export const config: ResourceConfig = {
     submitLabel: 'Create product offering price',
     validateOn: 'submit',
     fields: [
-      { kind: 'text', name: 'version', label: 'Version', ariaLabel: 'Version', placeholder: 'Version' },
       {
         kind: 'text',
         name: 'recurringChargePeriodType',
@@ -245,13 +271,6 @@ export const config: ResourceConfig = {
         ariaLabel: 'Price type',
         placeholder: 'Price type',
         required: { message: 'Enter a price type.' },
-      },
-      {
-        kind: 'date',
-        name: 'lastUpdate',
-        label: 'Last update',
-        placeholder: 'Select a date',
-        required: { message: 'Select a last update.' },
       },
       {
         kind: 'text',
@@ -320,10 +339,10 @@ export const config: ResourceConfig = {
             {
               kind: 'ref',
               name: 'bundledPopRelationship',
-              lookup: 'bundledProductOfferingPriceRelationship',
-              label: 'Bundled pop relationship',
-              placeholder: 'Select a bundled pop relationship',
-              required: { message: 'Select a bundled pop relationship.' },
+              lookup: 'productOfferingPrice',
+              label: 'Product offering price',
+              placeholder: 'Select a product offering price',
+              required: { message: 'Select a product offering price.' },
             },
           ],
         },
@@ -339,14 +358,23 @@ export const config: ResourceConfig = {
           title: 'Pop relationship {n}',
           removeLabel: 'Remove pop relationship {n}',
           canRemove: 'always',
+          grid: 3,
           fields: [
             {
               kind: 'ref',
               name: 'popRelationship',
-              lookup: 'productOfferingPriceRelationship',
-              label: 'Pop relationship',
-              placeholder: 'Select a pop relationship',
-              required: { message: 'Select a pop relationship.' },
+              lookup: 'productOfferingPrice',
+              label: 'Product offering price',
+              placeholder: 'Select a product offering price',
+              required: { message: 'Select a product offering price.' },
+            },
+            { kind: 'text', name: 'role', label: 'Role', ariaLabel: 'Role', placeholder: 'Role' },
+            {
+              kind: 'text',
+              name: 'relationshipType',
+              label: 'Relationship type',
+              ariaLabel: 'Relationship type',
+              placeholder: 'Relationship type',
             },
           ],
         },
@@ -370,7 +398,6 @@ export const config: ResourceConfig = {
               lookup: 'productSpecification',
               label: 'Product specification',
               placeholder: 'Select a specification',
-              required: { message: 'Select a product specification.' },
             },
             { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
             {
@@ -383,6 +410,16 @@ export const config: ResourceConfig = {
             { kind: 'text', name: 'valueType', label: 'Value type', ariaLabel: 'Value type', placeholder: 'Value type' },
             { kind: 'number', name: 'minCardinality', label: 'Min cardinality', placeholder: 'e.g. 1', integer: true },
             { kind: 'number', name: 'maxCardinality', label: 'Max cardinality', placeholder: 'e.g. 1', integer: true },
+            {
+              kind: 'group',
+              name: 'validFor',
+              label: 'Valid for',
+              hint: 'Optional',
+              fields: [
+                { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
+                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+              ],
+            },
             {
               kind: 'list',
               name: 'productSpecCharacteristicValueItems',
@@ -416,9 +453,20 @@ export const config: ResourceConfig = {
                     placeholder: 'Range interval',
                   },
                   { kind: 'text', name: 'regex', label: 'Regex', ariaLabel: 'Regex', placeholder: 'Regex' },
+                  { kind: 'text', name: 'value', label: 'Value', ariaLabel: 'Value', placeholder: 'Value' },
                   { kind: 'boolean', name: 'isDefault', label: 'Is default' },
                   { kind: 'number', name: 'valueFrom', label: 'Value from', placeholder: 'e.g. 1', integer: true },
                   { kind: 'number', name: 'valueTo', label: 'Value to', placeholder: 'e.g. 1', integer: true },
+                  {
+                    kind: 'group',
+                    name: 'validFor',
+                    label: 'Valid for',
+                    hint: 'Optional',
+                    fields: [
+                      { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
+                      { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                    ],
+                  },
                 ],
               },
             },
@@ -446,6 +494,26 @@ export const config: ResourceConfig = {
               placeholder: 'Description',
             },
             { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+            {
+              kind: 'group',
+              name: 'duration',
+              label: 'Duration',
+              hint: 'Optional',
+              fields: [
+                { kind: 'number', name: 'amount', label: 'Amount', placeholder: 'e.g. 1', integer: true },
+                { kind: 'text', name: 'units', label: 'Units', ariaLabel: 'Units', placeholder: 'Units' },
+              ],
+            },
+            {
+              kind: 'group',
+              name: 'validFor',
+              label: 'Valid for',
+              hint: 'Optional',
+              fields: [
+                { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
+                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+              ],
+            },
           ],
         },
         addLabel: 'Add product offering term',
@@ -516,6 +584,16 @@ export const config: ResourceConfig = {
               placeholder: 'Description',
             },
             { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+            {
+              kind: 'group',
+              name: 'validFor',
+              label: 'Valid for',
+              hint: 'Optional',
+              fields: [
+                { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
+                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+              ],
+            },
           ],
         },
         addLabel: 'Add pricing logic algorithm',
@@ -541,6 +619,16 @@ export const config: ResourceConfig = {
               required: { message: 'Enter a tax category.' },
             },
             { kind: 'number', name: 'taxRate', label: 'Tax rate', placeholder: 'e.g. 1.5' },
+            {
+              kind: 'group',
+              name: 'taxAmount',
+              label: 'Tax amount',
+              hint: 'Optional',
+              fields: [
+                { kind: 'text', name: 'unit', label: 'Unit', ariaLabel: 'Unit', placeholder: 'Unit' },
+                { kind: 'number', name: 'value', label: 'Value', placeholder: 'e.g. 1.5' },
+              ],
+            },
           ],
         },
         addLabel: 'Add tax',
@@ -573,20 +661,18 @@ export const config: ResourceConfig = {
     guard: [
       { required: 'name', message: 'Name is required' },
       { required: 'priceType', message: 'Price type is required' },
-      { required: 'lastUpdate', message: 'Last update is required' },
       { required: 'lifecycleStatus', message: 'Lifecycle status is required' },
     ],
     payload: {
       '@type': { const: 'ProductOfferingPrice' },
       description: { from: 'description', omitEmpty: true },
-      version: { from: 'version', omitEmpty: true },
       recurringChargePeriodType: { from: 'recurringChargePeriodType', omitEmpty: true },
       recurringChargePeriodLength: { from: 'recurringChargePeriodLength', as: 'number', omitEmpty: true },
       isBundle: { from: 'isBundle', omitEmpty: true },
       percentage: { from: 'percentage', as: 'number', omitEmpty: true },
       name: { from: 'name' },
       priceType: { from: 'priceType' },
-      lastUpdate: { from: 'lastUpdate' },
+      lastUpdate: { now: true },
       lifecycleStatus: { from: 'lifecycleStatus' },
       validFor: {
         object: 'validFor',
@@ -613,7 +699,7 @@ export const config: ResourceConfig = {
         each: {
           lovRef: 'bundledPopRelationship',
           type: 'BundledProductOfferingPriceRelationship',
-          referredType: 'BundledProductOfferingPriceRelationship',
+          referredType: 'ProductOfferingPrice',
         },
       },
       popRelationship: {
@@ -623,7 +709,11 @@ export const config: ResourceConfig = {
         each: {
           lovRef: 'popRelationship',
           type: 'ProductOfferingPriceRelationship',
-          referredType: 'ProductOfferingPriceRelationship',
+          referredType: 'ProductOfferingPrice',
+          with: {
+            role: { from: 'role', omitEmpty: true },
+            relationshipType: { from: 'relationshipType', omitEmpty: true },
+          },
         },
       },
       prodSpecCharValueUse: {
@@ -635,6 +725,8 @@ export const config: ResourceConfig = {
           'minCardinality',
           'maxCardinality',
           'productSpecification.id',
+          'validFor.startDateTime',
+          'validFor.endDateTime',
           'productSpecCharacteristicValueItems',
         ],
         omitEmpty: true,
@@ -650,9 +742,28 @@ export const config: ResourceConfig = {
             type: 'ProductSpecificationRef',
             referredType: 'ProductSpecification',
           },
+          validFor: {
+            object: 'validFor',
+            omitEmpty: true,
+            item: {
+              startDateTime: { from: 'startDateTime', omitEmpty: true },
+              endDateTime: { from: 'endDateTime', omitEmpty: true },
+            },
+          },
           productSpecCharacteristicValue: {
             array: 'productSpecCharacteristicValueItems',
-            keepWhen: ['valueType', 'isDefault', 'unitOfMeasure', 'valueFrom', 'valueTo', 'rangeInterval', 'regex'],
+            keepWhen: [
+              'valueType',
+              'isDefault',
+              'unitOfMeasure',
+              'valueFrom',
+              'valueTo',
+              'rangeInterval',
+              'regex',
+              'value',
+              'validFor.startDateTime',
+              'validFor.endDateTime',
+            ],
             omitEmpty: true,
             item: {
               '@type': { const: 'CharacteristicValueSpecification' },
@@ -663,18 +774,50 @@ export const config: ResourceConfig = {
               valueTo: { from: 'valueTo', as: 'number', omitEmpty: true },
               rangeInterval: { from: 'rangeInterval', omitEmpty: true },
               regex: { from: 'regex', omitEmpty: true },
+              value: { from: 'value', omitEmpty: true },
+              validFor: {
+                object: 'validFor',
+                omitEmpty: true,
+                item: {
+                  startDateTime: { from: 'startDateTime', omitEmpty: true },
+                  endDateTime: { from: 'endDateTime', omitEmpty: true },
+                },
+              },
             },
           },
         },
       },
       productOfferingTerm: {
         array: 'productOfferingTermItems',
-        keepWhen: ['description', 'name'],
+        keepWhen: [
+          'description',
+          'name',
+          'duration.amount',
+          'duration.units',
+          'validFor.startDateTime',
+          'validFor.endDateTime',
+        ],
         omitEmpty: true,
         item: {
           '@type': { const: 'ProductOfferingTerm' },
           description: { from: 'description', omitEmpty: true },
           name: { from: 'name', omitEmpty: true },
+          duration: {
+            object: 'duration',
+            omitEmpty: true,
+            item: {
+              amount: { from: 'amount', as: 'number', omitEmpty: true },
+              units: { from: 'units', omitEmpty: true },
+            },
+          },
+          validFor: {
+            object: 'validFor',
+            omitEmpty: true,
+            item: {
+              startDateTime: { from: 'startDateTime', omitEmpty: true },
+              endDateTime: { from: 'endDateTime', omitEmpty: true },
+            },
+          },
         },
       },
       place: {
@@ -691,22 +834,35 @@ export const config: ResourceConfig = {
       },
       pricingLogicAlgorithm: {
         array: 'pricingLogicAlgorithmItems',
-        keepWhen: ['description', 'name'],
+        keepWhen: ['description', 'name', 'validFor.startDateTime', 'validFor.endDateTime'],
         omitEmpty: true,
         item: {
           '@type': { const: 'PricingLogicAlgorithm' },
           description: { from: 'description', omitEmpty: true },
           name: { from: 'name', omitEmpty: true },
+          validFor: {
+            object: 'validFor',
+            omitEmpty: true,
+            item: {
+              startDateTime: { from: 'startDateTime', omitEmpty: true },
+              endDateTime: { from: 'endDateTime', omitEmpty: true },
+            },
+          },
         },
       },
       tax: {
         array: 'taxItems',
-        keepWhen: ['taxCategory', 'taxRate'],
+        keepWhen: ['taxCategory', 'taxRate', 'taxAmount.unit', 'taxAmount.value'],
         omitEmpty: true,
         item: {
           '@type': { const: 'TaxItem' },
           taxCategory: { from: 'taxCategory', omitEmpty: true },
           taxRate: { from: 'taxRate', as: 'number', omitEmpty: true },
+          taxAmount: {
+            object: 'taxAmount',
+            omitEmpty: true,
+            item: { unit: { from: 'unit', omitEmpty: true }, value: { from: 'value', as: 'number', omitEmpty: true } },
+          },
         },
       },
       externalIdentifier: {
@@ -727,7 +883,6 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
-        'version',
         'recurringChargePeriodType',
         'recurringChargePeriodLength',
         'percentage',
@@ -751,7 +906,6 @@ export const config: ResourceConfig = {
       ],
       payload: [
         'description',
-        'version',
         'recurringChargePeriodType',
         'recurringChargePeriodLength',
         'isBundle',
@@ -978,6 +1132,23 @@ export const config: ResourceConfig = {
       },
       main: [
         {
+          block: 'key-value',
+          title: 'Details',
+          wide: true,
+          items: [
+            { label: 'Version', path: 'version' },
+            { label: 'Recurring charge period type', path: 'recurringChargePeriodType' },
+            { label: 'Recurring charge period length', path: 'recurringChargePeriodLength' },
+            { label: 'Is bundle', path: 'isBundle', value: { yesNo: 'isBundle' } },
+            { label: 'Percentage', path: 'percentage' },
+            { label: 'Price type', path: 'priceType' },
+            { label: 'Lifecycle status', path: 'lifecycleStatus' },
+            { label: 'Valid for', path: 'validFor', value: { summary: 'validFor' } },
+            { label: 'Unit of measure', path: 'unitOfMeasure', value: { summary: 'unitOfMeasure' } },
+            { label: 'Price', path: 'price', value: { summary: 'price' } },
+          ],
+        },
+        {
           block: 'entity-rows',
           title: 'Bundled Pop Relationships',
           source: 'bundledPopRelationship',
@@ -999,24 +1170,13 @@ export const config: ResourceConfig = {
         {
           block: 'timeline',
           title: 'Timeline',
-          items: [
-            { key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' },
-            { key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' },
-          ],
+          items: [{ key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' }],
         },
         {
           block: 'key-value',
           title: 'Record',
           items: [
             { label: 'ID', path: 'id', mono: true },
-            { label: 'Version', path: 'version' },
-            { label: 'Recurring charge period type', path: 'recurringChargePeriodType' },
-            { label: 'Recurring charge period length', path: 'recurringChargePeriodLength' },
-            { label: 'Is bundle', path: 'isBundle', value: { yesNo: 'isBundle' } },
-            { label: 'Percentage', path: 'percentage' },
-            { label: 'Price type', path: 'priceType' },
-            { label: 'Last update', path: 'lastUpdate', value: { dateTime: 'lastUpdate' } },
-            { label: 'Lifecycle status', path: 'lifecycleStatus' },
             { label: 'Type', path: '@type', mono: true },
             { label: 'Base type', path: '@baseType', mono: true },
             { label: 'Schema', path: '@schemaLocation', mono: true },
@@ -1064,6 +1224,8 @@ export const config: ResourceConfig = {
           title: { pick: ['name', 'id'] },
           subtitle: { pick: ['@referredType'], empty: 'ProductOfferingPriceRelationship' },
           fields: [
+            { label: 'Role', value: { path: 'role' } },
+            { label: 'Relationship type', value: { path: 'relationshipType' } },
             { label: 'ID', value: { path: 'id' }, mono: true },
             { label: 'Version', value: { path: 'version' }, mono: true },
             { label: 'Type', value: { path: '@type' }, mono: true },
@@ -1076,6 +1238,8 @@ export const config: ResourceConfig = {
           { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
+          { key: 'role', label: 'Role', render: 'primary-plain', empty: 'em-dash', width: 160 },
+          { key: 'relationshipType', label: 'Relationship type', render: 'primary-plain', empty: 'em-dash', width: 160 },
         ],
       },
       {
@@ -1084,18 +1248,19 @@ export const config: ResourceConfig = {
         title: 'Prod spec char value uses',
         count: { one: 'prod spec char value use', many: 'prod spec char value uses' },
         search: { label: 'Search prod spec char value uses', placeholder: 'Search prod spec char value uses' },
-        defaultView: 'table',
+        defaultView: 'card',
         card: {
           icon: { icon: 'ListTree', size: 18 },
-          title: {
-            pick: ['productSpecification.name', 'productSpecification.id'],
-            empty: 'Prod spec char value use {n}',
-          },
-          subtitle: { text: 'Product specification' },
+          title: { pick: ['name', 'productSpecification.name'], empty: 'Prod spec char value use {n}' },
+          subtitle: { text: 'Prod spec char value use' },
           fields: [
             { label: 'Name', value: { path: 'name' } },
             { label: 'Description', value: { path: 'description' } },
             { label: 'Value type', value: { path: 'valueType' } },
+            { label: 'Min cardinality', value: { path: 'minCardinality' } },
+            { label: 'Max cardinality', value: { path: 'maxCardinality' } },
+            { label: 'Valid for', value: { summary: 'validFor' } },
+            { label: 'Product spec characteristic values', value: { summary: 'productSpecCharacteristicValue' } },
             { label: 'Entry ID', value: { path: 'id' }, mono: true },
             { label: 'Entry type', value: { path: '@type' }, mono: true },
             { refOf: 'productSpecification', role: 'Specification' },
@@ -1108,7 +1273,9 @@ export const config: ResourceConfig = {
           { key: 'name', label: 'Name', width: 140, render: 'primary-plain', empty: 'em-dash' },
           { key: 'description', label: 'Description', render: 'primary-plain', empty: 'em-dash' },
           { key: 'valueType', label: 'Value type', render: 'primary-plain', empty: 'em-dash' },
-          { key: 'productSpecification', label: 'Product Specification', render: 'ref-stack' },
+          { key: 'minCardinality', label: 'Min cardinality', render: 'primary-plain', empty: 'em-dash' },
+          { key: 'maxCardinality', label: 'Max cardinality', render: 'primary-plain', empty: 'em-dash' },
+          { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
       },
       {
@@ -1125,6 +1292,8 @@ export const config: ResourceConfig = {
           fields: [
             { label: 'Description', value: { path: 'description' } },
             { label: 'Name', value: { path: 'name' } },
+            { label: 'Duration', value: { summary: 'duration' } },
+            { label: 'Valid for', value: { summary: 'validFor' } },
             { label: 'Entry ID', value: { path: 'id' }, mono: true },
             { label: 'Entry type', value: { path: '@type' }, mono: true },
             { label: 'Entry href', value: { path: 'href' }, mono: true },
@@ -1135,6 +1304,8 @@ export const config: ResourceConfig = {
         columns: [
           { key: 'description', label: 'Description', width: 140, render: 'primary-plain', empty: 'em-dash' },
           { key: 'name', label: 'Name', render: 'primary-plain', empty: 'em-dash' },
+          { key: 'duration', label: 'Duration', render: 'ellipsis', empty: 'em-dash', value: { summary: 'duration' } },
+          { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
       },
       {
@@ -1201,6 +1372,8 @@ export const config: ResourceConfig = {
           fields: [
             { label: 'Description', value: { path: 'description' } },
             { label: 'Name', value: { path: 'name' } },
+            { label: 'Pla spec ID', value: { path: 'plaSpecId' } },
+            { label: 'Valid for', value: { summary: 'validFor' } },
             { label: 'Entry ID', value: { path: 'id' }, mono: true },
             { label: 'Entry type', value: { path: '@type' }, mono: true },
             { label: 'Entry href', value: { path: 'href' }, mono: true },
@@ -1211,6 +1384,8 @@ export const config: ResourceConfig = {
         columns: [
           { key: 'description', label: 'Description', width: 140, render: 'primary-plain', empty: 'em-dash' },
           { key: 'name', label: 'Name', render: 'primary-plain', empty: 'em-dash' },
+          { key: 'plaSpecId', label: 'Pla spec ID', render: 'primary-plain', empty: 'em-dash' },
+          { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
       },
       {
@@ -1226,6 +1401,8 @@ export const config: ResourceConfig = {
           subtitle: { text: 'Tax' },
           fields: [
             { label: 'Tax category', value: { path: 'taxCategory' } },
+            { label: 'Tax rate', value: { path: 'taxRate' } },
+            { label: 'Tax amount', value: { summary: 'taxAmount' } },
             { label: 'Entry ID', value: { path: 'id' }, mono: true },
             { label: 'Entry type', value: { path: '@type' }, mono: true },
             { label: 'Entry href', value: { path: 'href' }, mono: true },
@@ -1233,7 +1410,17 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
           ],
         },
-        columns: [{ key: 'taxCategory', label: 'Tax category', width: 140, render: 'primary-plain', empty: 'em-dash' }],
+        columns: [
+          { key: 'taxCategory', label: 'Tax category', width: 140, render: 'primary-plain', empty: 'em-dash' },
+          { key: 'taxRate', label: 'Tax rate', render: 'primary-plain', empty: 'em-dash' },
+          {
+            key: 'taxAmount',
+            label: 'Tax amount',
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'taxAmount' },
+          },
+        ],
       },
       {
         tab: 'externalIdentifier',

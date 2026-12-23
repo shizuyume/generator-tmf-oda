@@ -1,3 +1,4 @@
+import { contains, quoted } from '../../service/jsonpath';
 import { formatDateRangeLabel } from './format';
 import type { FilterCondition, ListTableFilterField } from './types';
 
@@ -42,17 +43,10 @@ function endOfDayIso(ymd: string): string {
   return d.toISOString();
 }
 
-/** `=~ /…/` takes literal text: every pattern character (and the delimiter) is escaped. */
-export function regexLiteral(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\/]/g, (c) => `\\${c}`);
-}
-
-const quoted = (s: string) => `'${s.replace(/[\\']/g, (c) => `\\${c}`)}'`;
-
 /** One condition → its JSONPath predicates, relative to its scope (`attr` may be `ref.id`). */
 function predicates(c: FilterCondition, attr: string): string[] {
   const at = `@.${attr}`;
-  if (c.type === 'text') return [`${at}=~/${regexLiteral(c.value.trim())}/i`];
+  if (c.type === 'text') return [contains(attr, c.value.trim())];
   const out: string[] = [];
   if (c.from) out.push(`${at}>=${quoted(startOfDayIso(c.from))}`);
   if (c.to) out.push(`${at}<=${quoted(endOfDayIso(c.to))}`);

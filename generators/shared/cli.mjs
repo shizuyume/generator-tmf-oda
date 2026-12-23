@@ -5,6 +5,7 @@ import { Command } from 'commander';
 import { loadSpec } from './ingest/loadSpec.mjs';
 import { buildIR } from './ir/buildIR.mjs';
 import { mergeMarkdown } from './ir/mergeMarkdown.mjs';
+import { resolveComponentInputs } from './ir/component.mjs';
 import { allocatePort } from '../be-nest/scaffold/allocatePort.mjs';
 import { scaffoldService } from '../be-nest/scaffold/newService.mjs';
 import { emitResources } from '../be-nest/emit/index.mjs';
@@ -37,23 +38,11 @@ function craKind(feir) {
   return feir.output?.mfe?.federationTemplate === 'common-remote' ? 'mcs-common' : feir.ui?.library ?? 'mui';
 }
 
-/** Locate the spec + optional userguide markdown inside a TMF component folder. */
-function resolveComponentInputs(componentDir) {
-  const openapiDir = path.join(componentDir, 'openapi');
-  const searchDir = fs.existsSync(openapiDir) ? openapiDir : componentDir;
-  const candidates = fs.readdirSync(searchDir)
-    .filter(f => /\.(ya?ml|json)$/i.test(f))
-    .filter(f => !/postman/i.test(f))
-    .map(f => path.join(searchDir, f));
-  if (!candidates.length) throw new Error(`No spec file found under ${searchDir}`);
-
-  const mdDir = path.join(componentDir, 'userguide');
-  let md = null;
-  if (fs.existsSync(mdDir)) {
-    const mds = fs.readdirSync(mdDir).filter(f => /\.md$/i.test(f));
-    if (mds.length) md = path.join(mdDir, mds[0]);
-  }
-  return { spec: candidates[0], md };
+/** ir-cache file of a component folder, or null when there is none. */
+function cachedIrFile(componentDir) {
+  const tmf = tmfNumber(path.resolve(componentDir));
+  const file = path.join(IR_CACHE, `tmf${tmf}-${path.basename(path.resolve(componentDir))}.ir.json`);
+  return tmf && fs.existsSync(file) ? file : null;
 }
 
 function summarize(ir) {
@@ -107,9 +96,14 @@ async function buildIrFrom(opts, config) {
   let specPath = opts.spec;
   let mdPath = opts.md ?? null;
   if (!specPath && opts.component) {
-    const found = resolveComponentInputs(path.resolve(opts.component));
-    specPath = found.spec;
-    if (!mdPath) mdPath = found.md;
+    try {
+      const found = resolveComponentInputs(path.resolve(opts.component));
+      specPath = found.spec;
+      if (!mdPath) mdPath = found.md;
+    } catch (err) {
+      console.error(err?.code === 'ENOENT' ? `error: --component ${opts.component} does not exist` : `error: --component ${opts.component}: ${err.message}`);
+      process.exit(2);
+    }
   }
   if (!specPath) {
     console.error('error: one of --spec or --component is required');
@@ -452,37 +446,37 @@ specOptions(program
 
 specOptions(program
   .command('fe-spec')
-  .description('Emit a baseline frontend-spec-*.yaml (CRUD per resource, M1). Reads the IR cache from `ir` when present.'))
+  .description('Emit a baseline frontend-spec-*.yaml (CRUD per resource, M1) from the OpenAPI spec.'))
   .option('-o, --out <path>', 'output path for the frontend-spec yaml (default: ./frontend-spec-tmfNNN-generated.yaml)')
   .option('--ui <library>', 'neudela = emit a neudela-fe/v1 spec (Vite adapter) instead of the fe-spec v1 baseline')
   .option('--overrides <yaml>', 'neudela only: overrides deep-merged on top of the generated app block')
   .option('--no-layout', 'neudela only: do not write the starter <out>.layout.yaml (an existing one is never overwritten)')
+  .option('--backend <name>', 'neudela only: which generated service answers, go or nest', 'go')
   .option('--field-policy <yaml>', 'neudela only: which ids without a *Ref may be typed by hand (default: fe-neudela/registry/field-policy.yaml)')
   .action(async (target, opts) => {
     applyTarget(target, opts);
     const config = loadConfig();
 
-    // Prefer the IR cache written by `ir` (deterministic input); fall back to a
-    // fresh build so --component still works when the cache is stale/missing.
-    // tmf685 + friends fail here with a readable spec-blame message, exit 3.
-    let ir = null;
-    let origin = 'ir-cache';
-    if (opts.component) {
-      const componentDir = path.resolve(opts.component);
-      const tmf = tmfNumber(componentDir);
-      const folderVersion = path.basename(componentDir);
-      if (tmf && /^\d+(\.\d+)*$/.test(folderVersion)) {
-        const cachePath = path.join(IR_CACHE, `tmf${tmf}-${folderVersion}.ir.json`);
-        if (fs.existsSync(cachePath)) ir = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-      }
-    }
-    if (!ir) {
+    // From the OpenAPI spec itself, as the Go and NestJS generators do. The IR cache only stands in
+    // on a checkout without documents/ (not in git). tmf685 + friends fail here with a readable
+    // spec-blame message, exit 3.
+    let ir;
+    let origin;
+    const cached = opts.component && !fs.existsSync(path.resolve(opts.component)) ? cachedIrFile(opts.component) : null;
+    if (cached) {
+      ir = JSON.parse(fs.readFileSync(cached, 'utf8'));
+      origin = `ir-cache (! ${opts.component} not found, so the spec itself was not read)`;
+    } else {
       const built = await buildIrFrom(opts, config);
       ir = built.ir;
       origin = built.specPath + (built.specPath !== built.mdPath && built.mdPath ? ` (+ ${built.mdPath})` : '');
     }
 
     if (opts.ui === 'neudela') {
+      if (!['go', 'nest'].includes(opts.backend)) {
+        console.error(`error: --backend ${opts.backend}: supported values are go or nest`);
+        process.exit(2);
+      }
       let overrides;
       if (opts.overrides) {
         try {
@@ -503,7 +497,7 @@ specOptions(program
       }
       let out;
       try {
-        out = emitNeudelaSpec(ir, { overrides, fieldPolicy });
+        out = emitNeudelaSpec(ir, { overrides, fieldPolicy, backend: opts.backend });
       } catch (err) {
         console.error(`error: neudela spec emission failed (${err.message})`);
         process.exit(10);
@@ -520,6 +514,7 @@ specOptions(program
       console.log(`TMF${ir.meta.tmfNumber}  ${ir.meta.specTitle}  (neudela-fe/v1)`);
       console.log(`  IR from       ${origin}`);
       console.log(`  overrides     ${opts.overrides ? toPosix(path.relative(process.cwd(), path.resolve(opts.overrides))) : '-'}`);
+      console.log(`  backend       ${opts.backend}`);
       console.log(`  field policy  ${opts.fieldPolicy ? toPosix(path.relative(process.cwd(), path.resolve(opts.fieldPolicy))) : 'fe-neudela/registry/field-policy.yaml'}`);
       console.log(`  output        ${toPosix(path.relative(process.cwd(), outPath))}`);
       console.log(`  pages         ${pages} resource page(s) + overview`);

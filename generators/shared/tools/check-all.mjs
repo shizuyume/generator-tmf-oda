@@ -186,6 +186,12 @@ const gates = [
     ok: out => /^common_remote present/.test(out),
     summary: out => /^common_remote present/.test(out) ? `${MCS_COMMON_GOLDEN_DIRS.size} case(s) OK` : out.split('\n').length + ' problem(s)',
   },
+  {
+    name: 'IR cache == documents/ (the OpenAPI specs themselves)',
+    cmd: ['shared/tools/ir-cache.mjs'],
+    ok: out => /^OK /m.test(out),
+    summary: out => out.split('\n')[0].replace(/^OK\s+/, ''),
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',
@@ -200,6 +206,18 @@ const gates = [
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
   {
+    name: 'FE neudela coverage (every resource can be created, every response attribute is shown)',
+    cmd: ['fe-neudela/tools/neudela-coverage.mjs'],
+    ok: out => /^coverage OK$/m.test(out),
+    summary: out => out.split('\n').slice(0, 2).map((l) => l.replace(/\s+/g, ' ')).join(' | '),
+  },
+  {
+    name: 'FE neudela runtime (requests, edits that lose nothing, refusals back to their fields)',
+    cmd: ['fe-neudela/tools/neudela-runtime-check.mjs'],
+    ok: out => /all neudela runtime checks passed/.test(out),
+    summary: out => out.split('\n').find((l) => /checks passed/.test(l)) ?? '',
+  },
+  {
     name: 'FE neudela layout (starter layouts, checker, ownership, product-catalog-portal == generated)',
     cmd: ['fe-neudela/tools/neudela-layout-check.mjs'],
     ok: out => /all neudela layout checks passed/.test(out),
@@ -210,6 +228,12 @@ const gates = [
 // opt-in: generated neudela apps build (tsc + vite) for TMF736 + a sweep, and the TMF736 one
 // passes the lab's E2E pixel-identical. Needs results/fe-neudela/neudela-lab/node_modules installed.
 if (process.argv.includes('--neudela-build')) {
+  gates.push({
+    name: 'FE neudela type check (the app of every TMF spec, and a read-only one)',
+    cmd: ['fe-neudela/tools/neudela-typecheck.mjs'],
+    ok: out => /all \d+ apps compile/.test(out),
+    summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
+  });
   gates.push({
     name: 'FE neudela build + E2E (tmf736 golden + tmf673/620/642 sweep + layout, screenshots == lab)',
     cmd: ['fe-neudela/tools/fe-neudela-build.mjs', '--e2e'],

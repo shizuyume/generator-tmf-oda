@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/AiM/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF915_BASE_PATH",
     "eventExchange": "aiM.events",
     "eventExchangeConstant": "TMF915_EVENT_EXCHANGE",
     "eventTypeEnum": "AiMEventType",
     "serviceNameSuggestion": "ai-m-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf915/4.0.0/openapi/TMF915_AI_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf915/4.0.0/openapi/TMF915_AI_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "AiContractSpecification",
+      "specName": "AiContractSpecification",
       "camelName": "aiContractSpecification",
       "kebabName": "ai-contract-specification",
       "tableName": "ai_contract_specification",
@@ -352,7 +354,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ConstraintRef",
@@ -405,7 +408,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "EntitySpecificationRelationship",
@@ -486,7 +490,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -579,7 +583,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -633,7 +638,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -852,7 +858,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -900,7 +906,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -955,7 +961,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -1116,9 +1123,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1328,6 +1337,7 @@
     },
     {
       "name": "AiModel",
+      "specName": "AiModel",
       "camelName": "aiModel",
       "kebabName": "ai-model",
       "tableName": "ai_model",
@@ -1564,7 +1574,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1642,7 +1652,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1730,7 +1740,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1817,8 +1827,27 @@
             "version",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "deploymentRecord",
+            "inheritedModel",
+            "modelContractVersionHistory",
+            "modelDataSheet",
+            "modelEvaluationData",
+            "modelSpecificationHistory",
+            "modelTrainingData",
+            "attachment",
+            "constraint",
+            "entitySpecRelationship",
+            "featureSpecification",
+            "relatedParty",
+            "resourceSpecification",
+            "serviceLevelSpecification",
+            "serviceSpecRelationship",
+            "specCharacteristic",
+            "targetEntitySchema",
+            "validFor"
+          ],
+          "refSchema": "AiModelSpecification"
         }
       ],
       "subResources": [
@@ -1940,7 +1969,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -2014,7 +2044,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "FeatureRelationship",
@@ -2095,9 +2126,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Note",
@@ -2161,7 +2194,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -2214,7 +2248,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedEntityRefOrValue",
@@ -2267,7 +2302,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -2321,7 +2357,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -2419,9 +2456,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedServiceOrderItem",
@@ -2444,7 +2483,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -2492,7 +2531,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -2525,7 +2564,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceRelationship",
@@ -2574,7 +2614,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2740,6 +2780,126 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "serviceFeature",
+                  "sourceProp": "feature",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceNote",
+                  "sourceProp": "note",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "servicePlace",
+                  "sourceProp": "place",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceRelatedEntity",
+                  "sourceProp": "relatedEntity",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceRelatedParty",
+                  "sourceProp": "relatedParty",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceServiceCharacteristic",
+                  "sourceProp": "serviceCharacteristic",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceServiceOrderItem",
+                  "sourceProp": "serviceOrderItem",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceServiceRelationship",
+                  "sourceProp": "serviceRelationship",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceServiceSpecification",
+                  "sourceProp": "serviceSpecification",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceState",
+                  "sourceProp": "state",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSupportingResource",
+                  "sourceProp": "supportingResource",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "serviceSupportingService",
+                  "sourceProp": "supportingService",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
@@ -2817,9 +2977,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "SoftwareRef",
@@ -2872,7 +3034,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceRef",
@@ -2909,7 +3072,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceRefOrValue",
@@ -3144,7 +3308,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -3318,7 +3482,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Note",
@@ -3382,7 +3547,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedPlaceRefOrValue",
@@ -3435,7 +3601,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedEntityRefOrValue",
@@ -3488,7 +3655,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedParty",
@@ -3542,7 +3710,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -3616,7 +3785,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "RelatedServiceOrderItem",
@@ -3639,7 +3809,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -3687,7 +3857,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -3720,7 +3890,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ServiceRelationship",
@@ -3779,7 +3950,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3945,11 +4116,132 @@
                         "length": 100
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "serviceFeature",
+                      "sourceProp": "feature",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceNote",
+                      "sourceProp": "note",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "servicePlace",
+                      "sourceProp": "place",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceRelatedEntity",
+                      "sourceProp": "relatedEntity",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceRelatedParty",
+                      "sourceProp": "relatedParty",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceServiceCharacteristic",
+                      "sourceProp": "serviceCharacteristic",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceServiceOrderItem",
+                      "sourceProp": "serviceOrderItem",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceServiceRelationship",
+                      "sourceProp": "serviceRelationship",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceServiceSpecification",
+                      "sourceProp": "serviceSpecification",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceState",
+                      "sourceProp": "state",
+                      "tsType": "string",
+                      "column": {
+                        "type": "varchar",
+                        "length": 100
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSupportingResource",
+                      "sourceProp": "supportingResource",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "serviceSupportingService",
+                      "sourceProp": "supportingService",
+                      "kind": "json",
+                      "tsType": "Record<string, any>[]",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ResourceRef",
@@ -3986,7 +4278,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ServiceRefOrValue",
@@ -4321,7 +4614,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4398,9 +4691,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -4647,6 +4942,7 @@
     },
     {
       "name": "AiModelSpecification",
+      "specName": "AiModelSpecification",
       "camelName": "aiModelSpecification",
       "kebabName": "ai-model-specification",
       "tableName": "ai_model_specification",
@@ -5051,7 +5347,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ConstraintRef",
@@ -5104,7 +5401,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "EntitySpecificationRelationship",
@@ -5185,7 +5483,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -5278,7 +5576,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "FeatureSpecification",
@@ -5438,7 +5737,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "FeatureSpecificationCharacteristic",
@@ -5657,7 +5957,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "FeatureSpecificationRelationship",
@@ -5683,7 +5984,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -5731,7 +6032,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -5786,9 +6087,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -5842,7 +6145,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceSpecificationRef",
@@ -5895,7 +6199,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceLevelSpecificationRef",
@@ -5932,7 +6237,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ServiceSpecRelationship",
@@ -6028,7 +6334,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -6247,7 +6554,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6295,7 +6602,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6350,7 +6657,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -6511,9 +6819,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -6745,6 +7055,7 @@
     },
     {
       "name": "AiContract",
+      "specName": "AiContract",
       "camelName": "aiContract",
       "kebabName": "ai-contract",
       "tableName": "ai_contract",
@@ -6868,7 +7179,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -6946,7 +7257,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -7024,7 +7335,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -7224,9 +7535,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -7280,7 +7593,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Rule",
@@ -7315,7 +7629,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -7534,6 +7849,7 @@
     },
     {
       "name": "AiContractViolation",
+      "specName": "AiContractViolation",
       "camelName": "aiContractViolation",
       "kebabName": "ai-contract-violation",
       "tableName": "ai_contract_violation",
@@ -7579,7 +7895,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -7657,7 +7973,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -7780,6 +8096,26 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "violationAttachment",
+              "sourceProp": "attachment",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "violationRule",
+              "sourceProp": "rule",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -7838,7 +8174,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -7974,6 +8311,7 @@
     },
     {
       "name": "Alarm",
+      "specName": "Alarm",
       "camelName": "alarm",
       "kebabName": "alarm",
       "tableName": "alarm",
@@ -8014,7 +8352,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8030,7 +8368,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8145,7 +8483,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8161,7 +8499,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8177,7 +8515,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8256,7 +8594,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8287,7 +8625,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -8394,7 +8732,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -8475,6 +8813,16 @@
                 "length": 255
               },
               "nullable": true
+            },
+            {
+              "name": "crossedThresholdInformationThreshold",
+              "sourceProp": "threshold",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -8497,7 +8845,8 @@
           "depth": 1,
           "fields": [],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Comment",
@@ -8536,7 +8885,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -8565,7 +8914,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -8577,7 +8926,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "AlarmRef",
@@ -8614,7 +8964,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "AlarmRef",
@@ -8651,7 +9002,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -8704,7 +9056,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -8960,6 +9313,7 @@
     },
     {
       "name": "Rule",
+      "specName": "Rule",
       "camelName": "rule",
       "kebabName": "rule",
       "tableName": "rule",
@@ -9188,6 +9542,7 @@
     },
     {
       "name": "Event",
+      "specName": "Event",
       "camelName": "event",
       "kebabName": "event",
       "tableName": "event",
@@ -9214,7 +9569,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -9261,7 +9616,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -9369,7 +9724,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -9447,7 +9802,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -9612,9 +9967,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedParty",
@@ -9668,7 +10025,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -9820,6 +10178,7 @@
     },
     {
       "name": "Monitor",
+      "specName": "Monitor",
       "camelName": "monitor",
       "kebabName": "monitor",
       "tableName": "monitor",
@@ -9907,6 +10266,16 @@
                 "length": 255
               },
               "nullable": true
+            },
+            {
+              "name": "requestHeader",
+              "sourceProp": "header",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -9933,6 +10302,16 @@
               "column": {
                 "type": "varchar",
                 "length": 255
+              },
+              "nullable": true
+            },
+            {
+              "name": "responseHeader",
+              "sourceProp": "header",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -10048,6 +10427,7 @@
     },
     {
       "name": "Topic",
+      "specName": "Topic",
       "camelName": "topic",
       "kebabName": "topic",
       "tableName": "topic",
@@ -10269,6 +10649,7 @@
     },
     {
       "name": "Hub",
+      "specName": "Hub",
       "camelName": "hub",
       "kebabName": "hub",
       "tableName": "hub",
@@ -10493,7 +10874,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

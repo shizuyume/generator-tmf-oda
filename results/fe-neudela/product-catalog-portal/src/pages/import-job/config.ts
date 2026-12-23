@@ -23,11 +23,10 @@ export const config: ResourceConfig = {
       refresh: true,
       rowClick: 'open-detail',
     },
-    rowFrom: { id: { path: 'id' }, contentType: { path: 'contentType' }, lastUpdate: { path: 'lastUpdate' } },
+    rowFrom: { id: { path: 'id' }, contentType: { path: 'contentType' } },
     columns: [
       { key: 'id', label: 'ID', width: 170, sortable: true, render: 'id-link' },
       { key: 'contentType', label: 'Content type', sortable: true, render: 'ellipsis' },
-      { key: 'lastUpdate', label: 'Last Update', width: 190, sortable: true, render: 'datetime-stack' },
     ],
     optionalColumns: [
       {
@@ -87,11 +86,7 @@ export const config: ResourceConfig = {
         from: { path: 'url' },
       },
     ],
-    sortOptions: [
-      { key: 'contentType', label: 'Content type' },
-      { key: 'lastUpdate', label: 'Last Update' },
-      { key: 'id', label: 'ID' },
-    ],
+    sortOptions: [{ key: 'contentType', label: 'Content type' }, { key: 'id', label: 'ID' }],
     filterFields: [
       { key: 'id', label: 'ID', type: 'text' },
       { key: 'contentType', label: 'Content type', type: 'text' },
@@ -100,7 +95,6 @@ export const config: ResourceConfig = {
       { key: 'url', label: 'URL', type: 'text' },
       { key: 'completionDate', label: 'Completion Date', type: 'date' },
       { key: 'creationDate', label: 'Creation Date', type: 'date' },
-      { key: 'lastUpdate', label: 'Last Update', type: 'date' },
     ],
     rowActions: [
       {
@@ -120,12 +114,7 @@ export const config: ResourceConfig = {
         action: 'confirm-delete',
       },
     ],
-    mobileCard: {
-      id: 'id',
-      title: 'id',
-      subtitle: { path: 'contentType' },
-      meta: { format: 'Updated {0}', args: [{ dateTime: 'lastUpdate', empty: '—' }] },
-    },
+    mobileCard: { id: 'id', title: 'contentType' },
     delete: {
       title: 'Delete import job?',
       strong: 'id',
@@ -191,7 +180,7 @@ export const config: ResourceConfig = {
     idPrefix: 'job',
     tabsAriaLabel: 'Record sections',
     breadcrumbRoot: 'Import Job',
-    header: { title: 'id', recordId: 'id', description: 'id' },
+    header: { title: 'contentType', recordId: 'id' },
     loadingText: 'Loading import job…',
     notFound: {
       title: 'Import Job not found',
@@ -200,33 +189,13 @@ export const config: ResourceConfig = {
     },
     tabs: [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }],
     overview: {
-      stats: {
-        label: 'Import job summary',
-        items: [
-          {
-            key: 'updated',
-            label: 'Last update',
-            icon: { icon: 'Clock3', size: 14 },
-            value: { relativeTime: 'lastUpdate', empty: '—' },
-            hint: { dateTime: 'lastUpdate', empty: 'Not provided' },
-          },
-        ],
-      },
-      main: [],
-      aside: [
-        {
-          block: 'timeline',
-          title: 'Timeline',
-          items: [
-            { key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' },
-            { key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' },
-          ],
-        },
+      stats: { label: 'Import job summary', items: [] },
+      main: [
         {
           block: 'key-value',
-          title: 'Record',
+          title: 'Details',
+          wide: true,
           items: [
-            { label: 'ID', path: 'id', mono: true },
             { label: 'Completion date', path: 'completionDate', value: { dateTime: 'completionDate' } },
             { label: 'Content type', path: 'contentType' },
             { label: 'Creation date', path: 'creationDate', value: { dateTime: 'creationDate' } },
@@ -241,6 +210,15 @@ export const config: ResourceConfig = {
               },
             },
             { label: 'URL', path: 'url' },
+          ],
+        },
+      ],
+      aside: [
+        {
+          block: 'key-value',
+          title: 'Record',
+          items: [
+            { label: 'ID', path: 'id', mono: true },
             { label: 'Type', path: '@type', mono: true },
             { label: 'Base type', path: '@baseType', mono: true },
             { label: 'Schema', path: '@schemaLocation', mono: true },

@@ -6,13 +6,14 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/shippingOrder/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF700_BASE_PATH",
     "eventExchange": "shippingOrder.events",
     "eventExchangeConstant": "TMF700_EVENT_EXCHANGE",
     "eventTypeEnum": "ShippingOrderEventType",
     "serviceNameSuggestion": "shipping-order-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf700/4.0.0/openapi/TMF700-ShippingOrder-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf700/4.0.0/openapi/TMF700-ShippingOrder-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
@@ -157,6 +158,16 @@
               "column": {
                 "type": "varchar",
                 "length": 50
+              },
+              "nullable": true
+            },
+            {
+              "name": "relatedShippingOrderRelatedShippingOrder",
+              "sourceProp": "relatedShippingOrder",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -403,6 +414,56 @@
                 "type": "boolean"
               },
               "nullable": true
+            },
+            {
+              "name": "shippingInstructionDeliveryTimeSlot",
+              "sourceProp": "deliveryTimeSlot",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingInstructionInsuredValue",
+              "sourceProp": "insuredValue",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingInstructionInstructionCharacteristic",
+              "sourceProp": "instructionCharacteristic",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingInstructionNote",
+              "sourceProp": "note",
+              "kind": "json",
+              "tsType": "Record<string, any>[]",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingInstructionSignatureRequiredBy",
+              "sourceProp": "signatureRequiredBy",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "nullable": true
             }
           ]
         },
@@ -457,6 +518,26 @@
               "tsType": "number",
               "column": {
                 "type": "float"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingOrderPriceDutyFreeAmount",
+              "sourceProp": "dutyFreeAmount",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "shippingOrderPriceTaxIncludedAmount",
+              "sourceProp": "taxIncludedAmount",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -595,6 +676,16 @@
                 "length": 50
               },
               "nullable": true
+            },
+            {
+              "name": "placeFromPlace",
+              "sourceProp": "place",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -641,6 +732,16 @@
               "column": {
                 "type": "varchar",
                 "length": 50
+              },
+              "nullable": true
+            },
+            {
+              "name": "placeToPlace",
+              "sourceProp": "place",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
               },
               "nullable": true
             }
@@ -694,7 +795,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ShippingOrderItem",
@@ -1084,6 +1186,56 @@
                     "type": "boolean"
                   },
                   "nullable": true
+                },
+                {
+                  "name": "shippingInstructionDeliveryTimeSlot",
+                  "sourceProp": "deliveryTimeSlot",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingInstructionInsuredValue",
+                  "sourceProp": "insuredValue",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingInstructionInstructionCharacteristic",
+                  "sourceProp": "instructionCharacteristic",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingInstructionNote",
+                  "sourceProp": "note",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingInstructionSignatureRequiredBy",
+                  "sourceProp": "signatureRequiredBy",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
                 }
               ]
             },
@@ -1392,6 +1544,156 @@
                     "type": "datetime"
                   },
                   "nullable": true
+                },
+                {
+                  "name": "shipmentWeight",
+                  "sourceProp": "weight",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShippingInstruction",
+                  "sourceProp": "shippingInstruction",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShipmentCharacteristic",
+                  "sourceProp": "shipmentCharacteristic",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShipmentItem",
+                  "sourceProp": "shipmentItem",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShipmentPrice",
+                  "sourceProp": "shipmentPrice",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentNote",
+                  "sourceProp": "note",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShipmentTracking",
+                  "sourceProp": "shipmentTracking",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentPlaceFrom",
+                  "sourceProp": "placeFrom",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentPlaceTo",
+                  "sourceProp": "placeTo",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentRelatedShipment",
+                  "sourceProp": "relatedShipment",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentPaymentMethod",
+                  "sourceProp": "paymentMethod",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentExternalIdentifier",
+                  "sourceProp": "externalIdentifier",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentShipmentSpecification",
+                  "sourceProp": "shipmentSpecification",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentRelatedParty",
+                  "sourceProp": "relatedParty",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shipmentAttachment",
+                  "sourceProp": "attachment",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             },
@@ -1479,6 +1781,36 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "shippingOrderItemPriceProductOfferingPrice",
+                  "sourceProp": "productOfferingPrice",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingOrderItemPricePrice",
+                  "sourceProp": "price",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "shippingOrderItemPricePriceAlteration",
+                  "sourceProp": "priceAlteration",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             },
@@ -1527,6 +1859,16 @@
                     "length": 50
                   },
                   "nullable": true
+                },
+                {
+                  "name": "placeFromPlace",
+                  "sourceProp": "place",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             },
@@ -1573,6 +1915,16 @@
                   "column": {
                     "type": "varchar",
                     "length": 50
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "placeToPlace",
+                  "sourceProp": "place",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
                   },
                   "nullable": true
                 }
@@ -1625,9 +1977,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -1716,9 +2070,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Note",
@@ -1784,7 +2140,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -2198,7 +2555,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [

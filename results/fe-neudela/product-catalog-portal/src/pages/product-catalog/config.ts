@@ -73,6 +73,14 @@ export const config: ResourceConfig = {
         from: { path: 'lifecycleStatus' },
       },
       {
+        key: 'validFor',
+        label: 'Valid for',
+        width: 200,
+        render: 'ellipsis',
+        empty: 'em-dash',
+        from: { summary: 'validFor' },
+      },
+      {
         key: 'category',
         label: 'Categories',
         width: 180,
@@ -160,8 +168,6 @@ export const config: ResourceConfig = {
         ariaLabel: 'Catalog type',
         placeholder: 'Catalog type',
       },
-      { kind: 'text', name: 'version', label: 'Version', ariaLabel: 'Version', placeholder: 'Version' },
-      { kind: 'date', name: 'lastUpdate', label: 'Last update', placeholder: 'Select a date' },
       {
         kind: 'text',
         name: 'lifecycleStatus',
@@ -257,8 +263,7 @@ export const config: ResourceConfig = {
       '@type': { const: 'ProductCatalog' },
       description: { from: 'description', omitEmpty: true },
       catalogType: { from: 'catalogType', omitEmpty: true },
-      version: { from: 'version', omitEmpty: true },
-      lastUpdate: { from: 'lastUpdate', omitEmpty: true },
+      lastUpdate: { now: true },
       lifecycleStatus: { from: 'lifecycleStatus', omitEmpty: true },
       name: { from: 'name' },
       validFor: {
@@ -294,8 +299,6 @@ export const config: ResourceConfig = {
       submitLabel: 'Save changes',
       fields: [
         'catalogType',
-        'version',
-        'lastUpdate',
         'lifecycleStatus',
         'name',
         'description',
@@ -306,7 +309,6 @@ export const config: ResourceConfig = {
       payload: [
         'description',
         'catalogType',
-        'version',
         'lastUpdate',
         'lifecycleStatus',
         'name',
@@ -373,6 +375,17 @@ export const config: ResourceConfig = {
       },
       main: [
         {
+          block: 'key-value',
+          title: 'Details',
+          wide: true,
+          items: [
+            { label: 'Catalog type', path: 'catalogType' },
+            { label: 'Version', path: 'version' },
+            { label: 'Lifecycle status', path: 'lifecycleStatus' },
+            { label: 'Valid for', path: 'validFor', value: { summary: 'validFor' } },
+          ],
+        },
+        {
           block: 'entity-rows',
           title: 'Categories',
           source: 'category',
@@ -394,20 +407,13 @@ export const config: ResourceConfig = {
         {
           block: 'timeline',
           title: 'Timeline',
-          items: [
-            { key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' },
-            { key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' },
-          ],
+          items: [{ key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' }],
         },
         {
           block: 'key-value',
           title: 'Record',
           items: [
             { label: 'ID', path: 'id', mono: true },
-            { label: 'Catalog type', path: 'catalogType' },
-            { label: 'Version', path: 'version' },
-            { label: 'Last update', path: 'lastUpdate', value: { dateTime: 'lastUpdate' } },
-            { label: 'Lifecycle status', path: 'lifecycleStatus' },
             { label: 'Type', path: '@type', mono: true },
             { label: 'Base type', path: '@baseType', mono: true },
             { label: 'Schema', path: '@schemaLocation', mono: true },
@@ -430,6 +436,7 @@ export const config: ResourceConfig = {
           subtitle: { text: 'Related party' },
           fields: [
             { label: 'Role', value: { path: 'role' } },
+            { label: 'Party or party role', value: { summary: 'partyOrPartyRole' } },
             { label: 'Entry ID', value: { path: 'id' }, mono: true },
             { label: 'Entry type', value: { path: '@type' }, mono: true },
             { label: 'Entry href', value: { path: 'href' }, mono: true },
@@ -437,7 +444,16 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
           ],
         },
-        columns: [{ key: 'role', label: 'Role', width: 140, render: 'primary-plain', empty: 'em-dash' }],
+        columns: [
+          { key: 'role', label: 'Role', width: 140, render: 'primary-plain', empty: 'em-dash' },
+          {
+            key: 'partyOrPartyRole',
+            label: 'Party or party role',
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'partyOrPartyRole' },
+          },
+        ],
       },
       {
         tab: 'category',

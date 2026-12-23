@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/productOrdering/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF622_BASE_PATH",
     "eventExchange": "productOrdering.events",
     "eventExchangeConstant": "TMF622_EVENT_EXCHANGE",
     "eventTypeEnum": "ProductOrderingEventType",
     "serviceNameSuggestion": "product-ordering-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf622/5.0.0/openapi/TMF622-ProductOrdering-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf622/5.0.0/openapi/TMF622-ProductOrdering-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "CancelProductOrder",
+      "specName": "CancelProductOrder",
       "camelName": "cancelProductOrder",
       "kebabName": "cancel-product-order",
       "tableName": "cancel_product_order",
@@ -139,7 +141,8 @@
             "id",
             "name",
             "@referredType"
-          ]
+          ],
+          "refSchema": "ProductOrderRef"
         }
       ],
       "subResources": [],
@@ -323,6 +326,7 @@
     },
     {
       "name": "ProductOrder",
+      "specName": "ProductOrder",
       "camelName": "productOrder",
       "kebabName": "product-order",
       "tableName": "product_order",
@@ -607,7 +611,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -658,6 +662,10 @@
           "itemRef": "AgreementRef",
           "description": "A reference to an agreement defined in the context of the product order",
           "minItems": null,
+          "requiredFields": [
+            "@type",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -714,7 +722,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedChannel",
@@ -728,6 +737,9 @@
           "itemRef": "RelatedChannel",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -800,7 +812,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -827,7 +839,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -841,6 +854,9 @@
           "itemRef": "ExternalIdentifier",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -877,7 +893,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Note",
@@ -891,6 +908,9 @@
           "itemRef": "Note",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -940,7 +960,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OrderPrice",
@@ -954,6 +975,9 @@
           "itemRef": "OrderPrice",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1089,7 +1113,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -1177,7 +1201,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -1266,6 +1290,26 @@
                     "type": "float"
                   },
                   "nullable": true
+                },
+                {
+                  "name": "priceDutyFreeAmount",
+                  "sourceProp": "dutyFreeAmount",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "priceTaxIncludedAmount",
+                  "sourceProp": "taxIncludedAmount",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
@@ -1283,6 +1327,9 @@
               "itemRef": "PriceAlteration",
               "description": "a strucuture used to describe a price alteration",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -1444,7 +1491,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -1533,13 +1580,35 @@
                         "type": "float"
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "priceDutyFreeAmount",
+                      "sourceProp": "dutyFreeAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "priceTaxIncludedAmount",
+                      "sourceProp": "taxIncludedAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "PaymentRef",
@@ -1553,6 +1622,10 @@
           "itemRef": "PaymentRef",
           "description": "If an immediate payment has been done at the product order submission, the payment information are captured and stored (as a reference) in the order.",
           "minItems": null,
+          "requiredFields": [
+            "@type",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1609,7 +1682,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OrderRelationship",
@@ -1623,6 +1697,10 @@
           "itemRef": "OrderRelationship",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1695,7 +1773,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOfferingQualificationRef",
@@ -1709,6 +1788,10 @@
           "itemRef": "ProductOfferingQualificationRef",
           "description": "A productOfferingQualification that has been executed previously",
           "minItems": null,
+          "requiredFields": [
+            "@type",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1765,7 +1848,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "QuoteRef",
@@ -1779,6 +1863,10 @@
           "itemRef": "QuoteRef",
           "description": "Quote reference. It's a Quote that has been executed previously.",
           "minItems": null,
+          "requiredFields": [
+            "@type",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1835,7 +1923,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOrderErrorMessage",
@@ -1849,6 +1938,9 @@
           "itemRef": "ProductOrderErrorMessage",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -1959,6 +2051,9 @@
               "itemRef": "ProductOrderItemRef",
               "description": "A list of order item references corresponded to this error",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -1983,7 +2078,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -1999,7 +2094,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2011,9 +2106,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOrderJeopardyAlert",
@@ -2027,6 +2124,9 @@
           "itemRef": "ProductOrderJeopardyAlert",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -2121,6 +2221,9 @@
               "itemRef": "ProductOrderItemRef",
               "description": "A list of order item references corresponded to this alert",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -2145,7 +2248,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2161,7 +2264,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2173,9 +2276,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOrderMilestone",
@@ -2189,6 +2294,9 @@
           "itemRef": "ProductOrderMilestone",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -2286,6 +2394,9 @@
               "itemRef": "ProductOrderItemRef",
               "description": "A list of order item references corresponded to this alert",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -2310,7 +2421,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2326,7 +2437,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2338,9 +2449,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProductOrderItem",
@@ -2354,6 +2467,9 @@
           "itemRef": "ProductOrderItem",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": 1,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -2482,7 +2598,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2569,7 +2685,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2657,7 +2773,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2765,7 +2881,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2775,7 +2891,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 }
@@ -2843,7 +2959,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2853,7 +2969,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 }
@@ -2873,6 +2989,9 @@
               "itemRef": "OrderPrice",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3018,7 +3137,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3106,7 +3225,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3195,11 +3314,32 @@
                         "type": "float"
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "priceDutyFreeAmount",
+                      "sourceProp": "dutyFreeAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "priceTaxIncludedAmount",
+                      "sourceProp": "taxIncludedAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "OrderTerm",
@@ -3213,6 +3353,9 @@
               "itemRef": "OrderTerm",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3276,7 +3419,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "OrderPrice",
@@ -3290,6 +3434,9 @@
               "itemRef": "OrderPrice",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3435,7 +3582,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3523,7 +3670,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -3612,11 +3759,32 @@
                         "type": "float"
                       },
                       "nullable": true
+                    },
+                    {
+                      "name": "priceDutyFreeAmount",
+                      "sourceProp": "dutyFreeAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
+                    },
+                    {
+                      "name": "priceTaxIncludedAmount",
+                      "sourceProp": "taxIncludedAmount",
+                      "kind": "json",
+                      "tsType": "Record<string, any>",
+                      "column": {
+                        "type": "simple-json"
+                      },
+                      "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Note",
@@ -3630,6 +3798,9 @@
               "itemRef": "Note",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3679,7 +3850,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "PaymentRef",
@@ -3693,6 +3865,10 @@
               "itemRef": "PaymentRef",
               "description": "If an immediate payment has been done at the product order submission, the payment information are captured and stored (as a reference) in the order.",
               "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3749,7 +3925,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ProductOrderItem",
@@ -3763,6 +3940,9 @@
               "itemRef": "ProductOrderItem",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -3971,7 +4151,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4058,7 +4238,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4146,7 +4326,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4254,7 +4434,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4264,7 +4444,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     }
@@ -4332,7 +4512,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -4342,14 +4522,15 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     }
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "OrderItemRelationship",
@@ -4363,6 +4544,9 @@
               "itemRef": "OrderItemRelationship",
               "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
               "minItems": null,
+              "requiredFields": [
+                "@type"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -4383,7 +4567,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "ProductOfferingQualificationRef",
@@ -4397,6 +4582,10 @@
               "itemRef": "ProductOfferingQualificationRef",
               "description": "A productOfferingQualification that has been executed previously",
               "minItems": null,
+              "requiredFields": [
+                "@type",
+                "id"
+              ],
               "depth": 2,
               "fields": [
                 {
@@ -4453,9 +4642,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -4469,6 +4660,9 @@
           "itemRef": "RelatedPartyRefOrPartyRoleRef",
           "description": "Base Extensible schema for use in TMForum Open-APIs - When used for in a schema it means that the Entity described by the schema  MUST be extended with the @type",
           "minItems": null,
+          "requiredFields": [
+            "@type"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -4499,7 +4693,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -5560,7 +5755,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

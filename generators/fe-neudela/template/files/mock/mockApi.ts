@@ -7,9 +7,12 @@
  * Behaviour follows the generated backend: offset/limit paging with X-Total-Count /
  * X-Result-Count, TMF630 filters (JSONPath `filter=` + attribute style, see below),
  * `sort=-field,field`, 201 on create, 204 on delete, 404 / 400 / 405 with a `message` body.
+ * With `backend: 'go'` it answers as the Go service does: every problem of a body in one message,
+ * 422 for a required relation that does not exist, attributes the service sets itself.
  * State resets on restart.
  */
 import { randomUUID } from 'node:crypto';
+import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
@@ -17,9 +20,13 @@ type Item = Record<string, any>;
 
 export interface MockRule {
   field: string;
-  /** string: a non-blank string; nonEmptyArray: an array with at least one element. */
-  kind: 'string' | 'nonEmptyArray';
+  /**
+   * string: a non-blank string; nonEmptyArray: an array with at least one element;
+   * required: there and not null; oneOf: one of `values`, when it is there.
+   */
+  kind: 'string' | 'nonEmptyArray' | 'required' | 'oneOf';
   message: string;
+  values?: string[];
 }
 
 export interface MockResource {
@@ -39,10 +46,23 @@ export interface MockResource {
   /** Only these body fields are kept on create (then @type = `type`); otherwise the whole body. */
   createFields?: string[];
   type?: string;
+
+  // ── backend 'go' only ──
+  /** The attributes the service reads on create and on update; it ignores any other. */
+  create?: string[];
+  update?: string[];
+  /** Lists that are in every answer, empty or not. */
+  lists?: string[];
+  /** Attributes the service sets itself: the values of a new record. */
+  managed?: Record<string, unknown>;
+  /** Relations to records of this API: an optional one that does not exist is dropped without a word, a required one is a 422. */
+  references?: { field: string; path: string; required?: boolean }[];
 }
 
 export interface MockSpec {
   name: string;
+  /** The generated service to answer like, errors included (default: the NestJS one). */
+  backend?: 'go';
   apiBase: string;
   latencyMs: number;
   /** Lookup collections by full path (e.g. '/mock-policy-api/tmf-api/policyManagement/v5/policy'). */
@@ -348,25 +368,43 @@ function listResponse(res: ServerResponse, items: Item[], params: URLSearchParam
   const result = sortItems(items.filter((item) => preds.every((p) => p(item))), params.getAll('sort'));
   const offset = Math.max(0, Number(params.get('offset') ?? 0) || 0);
   const limit = Math.max(1, Number(params.get('limit') ?? 10) || 10);
-  const page = result.slice(offset, offset + limit);
+  const page = result.slice(offset, offset + limit).map((item) => project(item, params.get('fields')));
   send(res, 200, page, {
     'X-Total-Count': String(result.length),
     'X-Result-Count': String(page.length),
   });
 }
 
-function ruleError(rules: MockRule[], body: any): string | null {
-  for (const r of rules) {
+/** What is wrong with a body, one message per rule. On update an attribute may be missing, not null. */
+function problems(rules: MockRule[], body: any, creating = true): string[] {
+  return rules.flatMap((r) => {
     const v = body?.[r.field];
-    if (r.kind === 'string' && (typeof v !== 'string' || !v.trim())) return r.message;
-    if (r.kind === 'nonEmptyArray' && (!Array.isArray(v) || v.length === 0)) return r.message;
-  }
-  return null;
+    const given = v !== undefined && v !== null;
+    switch (r.kind) {
+      case 'required':
+        if (creating) return given ? [] : [r.message];
+        return v === null ? [`${r.field} must not be null`] : [];
+      case 'oneOf':
+        return given && !r.values!.includes(String(v)) ? [r.message] : [];
+      case 'string':
+        return typeof v !== 'string' || !v.trim() ? [r.message] : [];
+      default:
+        return !Array.isArray(v) || v.length === 0 ? [r.message] : [];
+    }
+  });
+}
+
+/** `?fields=name,version`: those attributes, and the ones that are always there. */
+function project(item: Item, fields: string | null): Item {
+  if (!fields) return item;
+  const wanted = new Set(['id', 'href', '@type', ...fields.split(',')]);
+  return Object.fromEntries(Object.entries(item).filter(([k]) => wanted.has(k)));
 }
 
 // ─── Plugin ───────────────────────────────────────────────────────────────────
 
 export function mockApi(spec: MockSpec): Plugin {
+  const go = spec.backend === 'go';
   // fresh copies: the seed module stays untouched
   const stores = spec.resources.map((r) => ({ ...r, items: structuredClone(r.items) }));
   // `/a/{id}/b` (a resource nested under a parent record) or `/a`, each optionally `/{id}`
@@ -376,25 +414,66 @@ export function mockApi(spec: MockSpec): Plugin {
     re: new RegExp(`^${store.path.replace(/\{[^}]+\}/g, '([^/]+)')}(?:/([^/]+))?/?$`),
   }));
 
-  /** What the API returns: an item without the mock's own parent marker. */
-  const visible = ({ __parent: _parent, ...item }: Item) => item;
+  type Store = (typeof stores)[number];
+  const related = (path: string, id: unknown) => stores.find((s) => s.path === path)?.items.find((x) => x.id === id);
 
-  async function handle(r: (typeof stores)[number], req: IncomingMessage, res: ServerResponse, id: string | undefined, params: URLSearchParams, parentId?: string) {
+  /** What the API returns: an item without the mock's own parent marker. */
+  function visible(r: Store, { __parent: _parent, ...item }: Item): Item {
+    if (!go) return item;
+    for (const list of r.lists ?? []) item[list] ??= [];
+    for (const { field, path } of r.references ?? []) {
+      const target = item[field] && related(path, item[field].id);
+      if (target) item[field] = { id: target.id, href: target.href, ...(target.name ? { name: target.name } : {}), '@referredType': target['@type'] };
+    }
+    return item;
+  }
+
+  function refuse(res: ServerResponse, status: number, message: string) {
+    const code = String(status);
+    return send(res, status, go ? { code, reason: STATUS_CODES[status], message, status: code, '@type': 'Error' } : { message });
+  }
+
+  /** The attributes of a request the Go service would store, or the answer it refuses the request with. */
+  function accepted(r: Store, body: Item, creating: boolean): { values: Item } | { status: number; message: string } {
+    const wrong = problems(r.rules, body, creating);
+    if (wrong.length) return { status: 400, message: wrong.join('; ') };
+    const known = (creating ? r.create : r.update) ?? [];
+    const values = Object.fromEntries(Object.entries(body).filter(([k]) => known.includes(k) && !(k in (r.managed ?? {}))));
+    const gone = (r.references ?? []).filter(({ field, path }) => values[field] && !related(path, values[field].id));
+    const refused = gone.filter((x) => x.required).map(({ field }) => `${field} references ${values[field].id}, which does not exist`);
+    if (refused.length) return { status: 422, message: `[${refused.join(' ')}]` };
+    for (const { field } of gone) {
+      if (creating) delete values[field];
+      else values[field] = null; // the relation it had is gone too
+    }
+    return { values };
+  }
+
+  async function handle(r: Store, req: IncomingMessage, res: ServerResponse, id: string | undefined, params: URLSearchParams, parentId?: string) {
     // a nested collection holds the items of one parent record
     const inScope = (it: Item) => parentId === undefined || it.__parent === parentId;
     const items = r.items;
     const index = id ? items.findIndex((a) => a.id === id && inScope(a)) : -1;
-    if (id && index === -1) return send(res, 404, { message: `${r.label} ${id} not found` });
+    if (id && index === -1) return refuse(res, 404, `${r.label} ${id} not found`);
     const collection = parentId === undefined ? r.path : r.path.replace(/\{[^}]+\}/, encodeURIComponent(parentId));
 
     switch (req.method) {
       case 'GET':
-        return id ? send(res, 200, visible(items[index])) : listResponse(res, items.filter(inScope).map(visible), params);
+        return id
+          ? send(res, 200, project(visible(r, items[index]), params.get('fields')))
+          : listResponse(res, items.filter(inScope).map((it) => visible(r, it)), params);
       case 'POST': {
-        if (id) return send(res, 405, { message: 'Method not allowed' });
-        const body = await readJson(req);
-        const error = body ? ruleError(r.rules, body) : 'Invalid JSON body';
-        if (error) return send(res, 400, { message: error });
+        if (id) return refuse(res, 405, 'Method not allowed');
+        let body = await readJson(req);
+        if (!body) return refuse(res, 400, 'Invalid JSON body');
+        if (go && r.create) {
+          const result = accepted(r, body, true);
+          if ('status' in result) return refuse(res, result.status, result.message);
+          body = { ...result.values, ...r.managed };
+        } else {
+          const [error] = problems(r.rules, body);
+          if (error) return refuse(res, 400, error);
+        }
         const newId = randomUUID();
         const href = `${spec.apiBase}${collection}/${newId}`;
         const now = new Date().toISOString();
@@ -407,22 +486,29 @@ export function mockApi(spec: MockSpec): Plugin {
             }
           : { ...body, id: newId, href, ...(r.timestamps ? { createdDate: now, lastUpdate: now } : {}) };
         items.unshift(parentId === undefined ? created : { ...created, __parent: parentId });
-        return send(res, 201, created);
+        return send(res, 201, visible(r, created));
       }
       case 'PATCH': {
-        if (!id || !r.patch) return send(res, 405, { message: 'Method not allowed' });
+        if (!id || !r.patch) return refuse(res, 405, 'Method not allowed');
         const body = await readJson(req);
-        if (!body) return send(res, 400, { message: 'Invalid JSON body' });
+        if (!body) return refuse(res, 400, 'Invalid JSON body');
+        if (go && r.update) {
+          const result = accepted(r, body, false);
+          if ('status' in result) return refuse(res, result.status, result.message);
+          const next = { ...items[index], ...result.values };
+          items[index] = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null)) as Item;
+          return send(res, 200, visible(r, items[index]));
+        }
         const { id: _ignoredId, href: _ignoredHref, createdDate: _ignoredCreated, ...patch } = body;
         items[index] = { ...items[index], ...patch, ...(r.timestamps ? { lastUpdate: new Date().toISOString() } : {}) };
-        return send(res, 200, visible(items[index]));
+        return send(res, 200, visible(r, items[index]));
       }
       case 'DELETE':
-        if (!id) return send(res, 405, { message: 'Method not allowed' });
+        if (!id) return refuse(res, 405, 'Method not allowed');
         items.splice(index, 1);
         return send(res, 204);
       default:
-        return send(res, 405, { message: 'Method not allowed' });
+        return refuse(res, 405, 'Method not allowed');
     }
   }
 

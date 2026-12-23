@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/testCase/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF704_BASE_PATH",
     "eventExchange": "testCase.events",
     "eventExchangeConstant": "TMF704_EVENT_EXCHANGE",
     "eventTypeEnum": "TestCaseEventType",
     "serviceNameSuggestion": "test-case-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf704/4.0.0/openapi/TMF704_Test_Case_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf704/4.0.0/openapi/TMF704_Test_Case_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "TestCase",
+      "specName": "TestCase",
       "camelName": "testCase",
       "kebabName": "test-case",
       "tableName": "test_case",
@@ -158,7 +160,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -260,6 +262,26 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "testCaseDefinitionSize",
+              "sourceProp": "size",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "testCaseDefinitionValidFor",
+              "sourceProp": "validFor",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -310,7 +332,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -363,11 +385,32 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "characteristicCharacteristicRelationship",
+                  "sourceProp": "characteristicRelationship",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "characteristicValue",
+                  "sourceProp": "value",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyWithContactInfo",
@@ -481,7 +524,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -571,7 +614,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -664,9 +707,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -880,6 +925,7 @@
     },
     {
       "name": "TestSuite",
+      "specName": "TestSuite",
       "camelName": "testSuite",
       "kebabName": "test-suite",
       "tableName": "test_suite",
@@ -1020,7 +1066,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1122,6 +1168,26 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "testSuiteDefinitionSize",
+              "sourceProp": "size",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "testSuiteDefinitionValidFor",
+              "sourceProp": "validFor",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -1172,7 +1238,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -1225,11 +1291,32 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "characteristicCharacteristicRelationship",
+                  "sourceProp": "characteristicRelationship",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "characteristicValue",
+                  "sourceProp": "value",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyWithContactInfo",
@@ -1343,7 +1430,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -1433,7 +1520,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -1526,9 +1613,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1742,6 +1831,7 @@
     },
     {
       "name": "NonFunctionalTestModel",
+      "specName": "NonFunctionalTestModel",
       "camelName": "nonFunctionalTestModel",
       "kebabName": "non-functional-test-model",
       "tableName": "non_functional_test_model",
@@ -1882,7 +1972,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1984,6 +2074,26 @@
                 "length": 100
               },
               "nullable": true
+            },
+            {
+              "name": "nonFunctionalTestModelDefinitionSize",
+              "sourceProp": "size",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "nonFunctionalTestModelDefinitionValidFor",
+              "sourceProp": "validFor",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -2034,7 +2144,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "nullable": true
                 },
@@ -2087,11 +2197,32 @@
                     "length": 100
                   },
                   "nullable": true
+                },
+                {
+                  "name": "characteristicCharacteristicRelationship",
+                  "sourceProp": "characteristicRelationship",
+                  "kind": "json",
+                  "tsType": "Record<string, any>[]",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "characteristicValue",
+                  "sourceProp": "value",
+                  "kind": "json",
+                  "tsType": "Record<string, any>",
+                  "column": {
+                    "type": "simple-json"
+                  },
+                  "nullable": true
                 }
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyWithContactInfo",
@@ -2205,7 +2336,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -2295,7 +2426,7 @@
                       "tsType": "string",
                       "column": {
                         "type": "varchar",
-                        "length": 36
+                        "length": 100
                       },
                       "nullable": true
                     },
@@ -2388,9 +2519,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -2608,7 +2741,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

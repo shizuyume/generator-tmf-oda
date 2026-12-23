@@ -1,4 +1,5 @@
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
+import { summarize } from './summarize';
 
 // Value expressions of a resource config: how a page reads a value out of a record.
 // Pure data (no functions), so the generator writes configs as plain literals and this
@@ -18,6 +19,8 @@ export type Expr =
   | { parts: { expr: Expr; format?: string }[]; sep: string }
   | { sumCount: string[] }
   | { yesNo: string; empty?: string }
+  /** An object, a list or a free-form value in a few words (see summarize.ts). */
+  | { summary: string; empty?: string }
   | { oneOf: string; labels: Record<string, string>; empty?: string };
 
 type Rec = Record<string, unknown>;
@@ -84,6 +87,7 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
     const v = at(record, expr.oneOf);
     return present(v) ? (expr.labels[String(v)] ?? String(v)) : expr.empty;
   }
+  if ('summary' in expr) return summarize(at(record, expr.summary)) || expr.empty;
   if ('ifAny' in expr) return countOf(record, expr.ifAny) > 0 ? expr.then : expr.else;
   if ('plural' in expr) return plural(Number(evaluate(expr.plural, record, index) ?? 0), expr.one, expr.many);
   if ('format' in expr) return fill(expr.format, index, expr.args.map((a) => String(evaluate(a, record, index) ?? '')));

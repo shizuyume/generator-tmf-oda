@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/geographicSiteManagement/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF674_BASE_PATH",
     "eventExchange": "geographicSite.events",
     "eventExchangeConstant": "TMF674_EVENT_EXCHANGE",
     "eventTypeEnum": "GeographicSiteEventType",
     "serviceNameSuggestion": "geographic-site-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf674/4.0.0/openapi/TMF674_Geographic_Site_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf674/4.0.0/openapi/TMF674_Geographic_Site_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "GeographicSite",
+      "specName": "GeographicSite",
       "camelName": "geographicSite",
       "kebabName": "geographic-site",
       "tableName": "geographic_site",
@@ -104,12 +106,18 @@
       "resourceRefs": [],
       "subResources": [
         {
-          "className": "GeographicSiteCalendar",
-          "tableName": "geographic_site_calendar",
+          "className": "CalendarPeriod",
+          "tableName": "calendar_period",
+          "nameCandidates": [
+            "CalendarPeriod",
+            "GeographicSiteCalendar"
+          ],
+          "refLike": false,
           "propertyName": "calendar",
           "itemRef": "CalendarPeriod",
           "description": "",
           "minItems": null,
+          "requiredFields": [],
           "depth": 1,
           "fields": [
             {
@@ -164,12 +172,18 @@
           "flattenedRefs": [],
           "children": [
             {
-              "className": "GeographicSiteCalendarHourPeriod",
-              "tableName": "geographic_site_calendar_hour_period",
+              "className": "HourPeriod",
+              "tableName": "hour_period",
+              "nameCandidates": [
+                "HourPeriod",
+                "CalendarPeriodHourPeriod"
+              ],
+              "refLike": false,
               "propertyName": "hourPeriod",
               "itemRef": "HourPeriod",
               "description": "",
               "minItems": null,
+              "requiredFields": [],
               "depth": 2,
               "fields": [
                 {
@@ -206,17 +220,25 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
-          "className": "GeographicSitePlace",
-          "tableName": "geographic_site_place",
+          "className": "PlaceRefOrValue",
+          "tableName": "place_ref_or_value",
+          "nameCandidates": [
+            "PlaceRefOrValue",
+            "GeographicSitePlace"
+          ],
+          "refLike": false,
           "propertyName": "place",
           "itemRef": "PlaceRefOrValue",
           "description": "A  place described by reference or by value linked to a specific entity. The polymorphic attributes @type, @schemaLocation & @referredType are related to the place entity and not the PlaceRefOrValue class itself",
           "minItems": null,
+          "requiredFields": [],
           "depth": 1,
           "fields": [
             {
@@ -237,15 +259,25 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
-          "className": "GeographicSiteRelatedParty",
-          "tableName": "geographic_site_related_party",
+          "className": "RelatedParty",
+          "tableName": "related_party",
+          "nameCandidates": [
+            "RelatedParty",
+            "GeographicSiteRelatedParty"
+          ],
+          "refLike": false,
           "propertyName": "relatedParty",
           "itemRef": "RelatedParty",
           "description": "Related Entity reference. A related party defines party or party role linked to a specific entity.",
           "minItems": null,
+          "requiredFields": [
+            "@referredType",
+            "id"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -282,15 +314,25 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
-          "className": "GeographicSiteSiteRelationship",
-          "tableName": "geographic_site_site_relationship",
+          "className": "GeographicSiteRelationship",
+          "tableName": "geographic_site_relationship",
+          "nameCandidates": [
+            "GeographicSiteRelationship",
+            "GeographicSiteSiteRelationship"
+          ],
+          "refLike": false,
           "propertyName": "siteRelationship",
           "itemRef": "GeographicSiteRelationship",
           "description": "",
           "minItems": null,
+          "requiredFields": [
+            "id",
+            "relationshipType"
+          ],
           "depth": 1,
           "fields": [
             {
@@ -354,7 +396,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -401,6 +444,7 @@
         "sort": true,
         "lifecycleStatus": false
       },
+      "seedExamples": [],
       "operations": {
         "list": {
           "operationId": "listGeographicSite",
@@ -561,7 +605,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

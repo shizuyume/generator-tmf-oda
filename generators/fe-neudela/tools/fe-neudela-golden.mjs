@@ -11,12 +11,14 @@
  *   2. `fe-gen scaffold` of that spec is deterministic and equals golden/app/neudela-tmf736/.
  *   3. the golden app == results/fe-neudela/neudela-lab, file for file (the lab is the design reference;
  *      only lab-only files — README, the template YAML, e2e scripts, the lockfile — may differ).
+ *   4. a mistake in the input is refused with its place named, and nothing is written.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CLI, DOCUMENTS, FE_NEUDELA, GENERATORS as root, NEUDELA_LAB as LAB } from '../../shared/paths.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import yaml from 'js-yaml';
 
 const UPDATE = process.argv.includes('--update');
 const GOLDEN_SPEC = path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml');
@@ -61,7 +63,7 @@ try {
   // 1. spec
   const spec1 = path.join(tmp, 'spec1.yaml');
   const spec2 = path.join(tmp, 'spec2.yaml');
-  for (const out of [spec1, spec2]) cli('fe-spec', '--component', path.join(DOCUMENTS, 'tmf736', '5.0.0'), '--ui', 'neudela', '--overrides', OVERRIDES, '--out', out);
+  for (const out of [spec1, spec2]) cli('fe-spec', '--component', path.join(DOCUMENTS, 'tmf736', '5.0.0'), '--ui', 'neudela', '--backend', 'nest', '--overrides', OVERRIDES, '--out', out);
   const s1 = lf(fs.readFileSync(spec1));
   if (s1 === lf(fs.readFileSync(spec2))) pass('fe-spec --ui neudela: two runs byte-identical');
   else fail('fe-spec --ui neudela: two runs differ');
@@ -90,6 +92,34 @@ try {
   // 3. golden == lab
   if (fs.existsSync(LAB)) compare('golden/app/neudela-tmf736 == results/fe-neudela/neudela-lab', tree(GOLDEN_APP), tree(LAB), { ignoreB: LAB_ONLY });
   else console.log('SKIP  results/fe-neudela/neudela-lab not present — golden vs lab not checked');
+
+  // 4. mistakes
+  const refused = (label, expected, args, out) => new Promise((resolve) => {
+    execFile(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8' }, (err, stdout, stderr) => {
+      const said = `${stdout}${stderr}`;
+      if (!err) fail(`refuses ${label}: accepted`);
+      else if (!said.includes(expected) || /\n\s+at /.test(said)) fail(`refuses ${label}: expected "${expected}", got\n        ${said.trim().split('\n').slice(0, 6).join('\n        ')}`);
+      else if (out && fs.existsSync(out) && tree(out).size) fail(`refuses ${label}: left files in the output folder`);
+      else pass(`refuses ${label}`);
+      resolve();
+    });
+  });
+  const mistake = (name, change) => {
+    const spec = yaml.load(s1);
+    change(spec.app);
+    const file = path.join(tmp, `${name}.yaml`);
+    fs.writeFileSync(file, yaml.dump(spec));
+    const out = path.join(tmp, `out-${name}`);
+    return [['fe-gen', 'scaffold', '--spec', file, '--out', out], out];
+  };
+  await Promise.all([
+    refused('a request shape with an unknown attribute', '.shapes.FVO: "nama" is not one of the properties of ', ...mistake('shape', (app) => { Object.values(app.schemas).find((x) => x.shapes).shapes.FVO.push('nama'); })),
+    refused('a lookup nobody defined', 'unknown lookup "nobody"', ...mistake('lookup', (app) => {
+      const [page] = Object.values(app.pages).filter((p) => JSON.stringify(p.config?.form?.fields ?? []).includes('"lookup"'));
+      page.config.form.fields.find((f) => f.item).item.fields.find((f) => f.lookup).lookup = 'nobody';
+    })),
+    refused('a component folder that does not exist', 'does not exist', ['fe-spec', '--ui', 'neudela', '--component', '../documents/tmf000/1.0.0']),
+  ]);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

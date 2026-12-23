@@ -84,7 +84,7 @@ rejects('an unknown field', '"nama" does not exist', (p) => p.form.sections[0].f
 rejects('a field placed twice', '"name" is placed more than once', (p) => p.form.sections[1].fields.push('name'));
 rejects('a hidden required field', '"name" is required', (p) => { p.form.sections[0].fields.shift(); p.form.hidden = ['name']; });
 rejects('a span over 12', 'must be <= 12', (p) => { p.form.sections[0].fields[0].span = 13; });
-rejects('a list without a flexible column', 'exactly one column', (p) => { p.list.columns = ['name', 'lastUpdate']; });
+rejects('a column used twice', 'must NOT have duplicate items', (p) => { p.list.columns.push('name'); });
 rejects('unplaced fields under unplaced: error', 'not placed: ', (p) => { p.form.unplaced = 'error'; });
 rejects('a tab key of a collection that keeps its own tab', '"policy" is placed more than once', (p) => { p.detail.tabs = [{ key: 'policy', label: 'X', show: ['agreement'] }]; });
 rejects('an unknown page', '"produk" is not a resource page', (_p, l) => { l.pages.produk = {}; });

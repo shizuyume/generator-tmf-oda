@@ -13,7 +13,7 @@
     "eventExchangeConstant": "TMF736_EVENT_EXCHANGE",
     "eventTypeEnum": "RevenueSharingAlgorithmEventType",
     "serviceNameSuggestion": "revenue-sharing-algorithm-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf736/5.0.0/openapi/TMF736-Revenue_Sharing_Algorithm_Management-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf736/5.0.0/openapi/TMF736-Revenue_Sharing_Algorithm_Management-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
@@ -167,7 +167,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PartyRevSharingPolicyConditionVariable",
@@ -361,7 +362,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "PartyRevSharingPolicyActionVariable",
@@ -555,7 +557,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {

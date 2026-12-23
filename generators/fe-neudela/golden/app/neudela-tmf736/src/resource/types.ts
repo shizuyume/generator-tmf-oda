@@ -15,8 +15,8 @@ export interface IconRef {
 }
 
 export interface ResourceService {
-  list: (params: ListParams) => Promise<{ data: any[]; total: number }>;
-  get?: (id: string) => Promise<any>;
+  list: (params: ListParams, signal?: AbortSignal) => Promise<{ data: any[]; total: number }>;
+  get?: (id: string, signal?: AbortSignal) => Promise<any>;
   /** Absent when the API has no create / delete operation for the resource. */
   create?: (body: any) => Promise<unknown>;
   /** Partial update (TMF PATCH, JSON merge): only the changed attributes are sent. */
@@ -24,7 +24,7 @@ export interface ResourceService {
   remove?: (id: string) => Promise<unknown>;
 }
 
-export type LookupFn = (query: string) => Promise<LookupOption[]>;
+export type LookupFn = (query: string, signal?: AbortSignal) => Promise<LookupOption[]>;
 
 // ── list ──
 
@@ -179,6 +179,8 @@ export type ScalarFieldConfig =
       kind: 'boolean';
       name: string;
       label: string;
+      /** The API wants an answer: unticked is sent as false (an optional one nobody touched is not sent). */
+      required?: boolean;
       /** Muted line under the label. */
       description?: string;
     }
@@ -224,8 +226,22 @@ export type ScalarFieldConfig =
       helperText?: string;
     };
 
+/** One object (TimePeriod, Money, TestCaseDefinition…): its attributes under one heading. */
+export interface GroupFieldConfig {
+  kind: 'group';
+  name: string;
+  label: string;
+  hint: string;
+  /** At least one of its fields has to be filled in. */
+  required?: Rule;
+  /** A large optional object starts closed. */
+  collapsed?: boolean;
+  fields: ScalarFieldConfig[];
+}
+
 export type ItemFieldConfig =
   | RefFieldConfig
+  | GroupFieldConfig
   | {
       kind: 'value';
       name: string;
@@ -253,21 +269,14 @@ export type FieldConfig =
   | ScalarFieldConfig
   /** A single relation (top-level *Ref / RefOrValue): one LOV picker. */
   | RefFieldConfig
-  | {
-      /** A small value object (TimePeriod, Money, Quantity…): its attributes side by side. */
-      kind: 'group';
-      name: string;
-      label: string;
-      hint: string;
-      fields: ScalarFieldConfig[];
-    }
+  | GroupFieldConfig
   | {
       kind: 'repeatable';
       name: string;
       section: { title: string; required?: boolean; hint: string };
       initialItems: number;
-      /** At least one item with `path` filled (array-level rule). */
-      minItems?: { path: string; message: string };
+      /** At least one item with `path` (any of them) filled in (array-level rule). */
+      minItems?: { path: string | string[]; message: string };
       emptyText?: string;
       item: {
         title: string;
@@ -287,7 +296,13 @@ export type PayloadNode =
   /** Items kept when any `keepWhen` path is filled; each becomes `item` (an object) or `each` (one value). */
   | { array: string; keepWhen: string[]; omitEmpty?: boolean; item: Record<string, PayloadNode> }
   | { array: string; keepWhen: string[]; omitEmpty?: boolean; each: PayloadNode }
-  | { lovRef: string; type: string; referredType: string; omitEmpty?: boolean }
+  /**
+   * A relation picked from a LOV. `with` = attributes of the relation itself (role, relationshipType),
+   * read from the same form scope; `idOnly` = the related records have no name to send along.
+   */
+  | { lovRef: string; type: string; referredType: string; omitEmpty?: boolean; idOnly?: boolean; with?: Record<string, PayloadNode> }
+  /** The time of saving, filled in by the app. */
+  | { now: true }
   /** A value object built from the values under `object` (dropped when it comes out empty). */
   | { object: string; omitEmpty?: boolean; item: Record<string, PayloadNode> };
 
@@ -375,6 +390,8 @@ export type OverviewBlockConfig =
   | {
       block: 'key-value';
       title: string;
+      /** In the main column: the value under its label, several next to each other. */
+      wide?: boolean;
       /** `value` (an Expr) formats the attribute, e.g. { yesNo } for a boolean or { dateTime } for a date. */
       items: { label: string; path: string; mono?: boolean; link?: boolean; value?: Expr }[];
     };
@@ -414,7 +431,8 @@ export interface DetailConfig {
   idPrefix: string;
   tabsAriaLabel: string;
   breadcrumbRoot: string;
-  header: { title: string; recordId: string; description: string };
+  /** `title` = the attribute that names a record; the id stands in when it is empty. */
+  header: { title: string; recordId: string; description?: string };
   loadingText: string;
   notFound: { title: string; alertTitle: string; alertDescription: string };
   tabs: { key: string; label: string; icon: IconRef; count?: string }[];

@@ -3,22 +3,62 @@
  * (`app.schemas`, aligned with the OAS). Optional unless the OAS / backend requires it.
  */
 
-export interface ProductOfferingRef {
+export interface CategoryRef {
   id: string;
   href?: string;
   name?: string;
-  version?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
   '@referredType'?: string;
 }
 
-export interface CategoryRef {
+export interface ProductOfferingRef {
   id: string;
   href?: string;
   name?: string;
   version?: string;
+  bundledProductOfferingOption?: Record<string, unknown>;
+  '@type'?: string;
+  '@baseType'?: string;
+  '@schemaLocation'?: string;
+  '@referredType'?: string;
+}
+
+export interface SLARef {
+  id: string;
+  href?: string;
+  name?: string;
+  '@type'?: string;
+  '@baseType'?: string;
+  '@schemaLocation'?: string;
+  '@referredType'?: string;
+}
+
+export interface ServiceCandidateRef {
+  id: string;
+  href?: string;
+  name?: string;
+  '@type'?: string;
+  '@baseType'?: string;
+  '@schemaLocation'?: string;
+  '@referredType'?: string;
+}
+
+export interface ResourceCandidateRef {
+  id: string;
+  href?: string;
+  name?: string;
+  '@type'?: string;
+  '@baseType'?: string;
+  '@schemaLocation'?: string;
+  '@referredType'?: string;
+}
+
+export interface ProductSpecificationRef {
+  id: string;
+  href?: string;
+  name?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -60,6 +100,7 @@ export interface BundledProductOffering {
   href?: string;
   name?: string;
   version?: string;
+  bundledProductOfferingOption?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -81,16 +122,9 @@ export interface ProductOfferingRelationship {
   href?: string;
   name?: string;
   version?: string;
-  '@type'?: string;
-  '@baseType'?: string;
-  '@schemaLocation'?: string;
-  '@referredType'?: string;
-}
-
-export interface ProductSpecificationRef {
-  id: string;
-  href?: string;
-  name?: string;
+  role?: string;
+  relationshipType?: string;
+  validFor?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -124,6 +158,18 @@ export interface ProductOfferingPriceRelationship {
   href?: string;
   name?: string;
   version?: string;
+  role?: string;
+  relationshipType?: string;
+  '@type'?: string;
+  '@baseType'?: string;
+  '@schemaLocation'?: string;
+  '@referredType'?: string;
+}
+
+export interface IntentSpecificationRef {
+  id: string;
+  href?: string;
+  name?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -146,6 +192,8 @@ export interface ProductSpecificationRelationship {
   href?: string;
   name?: string;
   version?: string;
+  relationshipType?: string;
+  validFor?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -167,6 +215,7 @@ export interface RelatedPartyRefOrPartyRoleRef {
   id?: string;
   href?: string;
   role?: string;
+  partyOrPartyRole?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -177,6 +226,8 @@ export interface ProductOfferingTerm {
   href?: string;
   description?: string;
   name?: string;
+  duration?: Record<string, unknown>;
+  validFor?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -185,6 +236,27 @@ export interface ProductOfferingTerm {
 export interface ProductOfferingPriceRefOrValue {
   id?: string;
   href?: string;
+  description?: string;
+  recurringChargePeriodType?: string;
+  name?: string;
+  priceType?: string;
+  lifecycleStatus?: string;
+  recurringChargePeriodLength?: number;
+  isBundle?: boolean;
+  percentage?: number;
+  lastUpdate?: string;
+  validFor?: Record<string, unknown>;
+  unitOfMeasure?: Record<string, unknown>;
+  price?: Record<string, unknown>;
+  bundledPopRelationship?: Record<string, unknown>[];
+  popRelationship?: Record<string, unknown>[];
+  prodSpecCharValueUse?: Record<string, unknown>[];
+  productOfferingTerm?: Record<string, unknown>[];
+  place?: Record<string, unknown>[];
+  policy?: Record<string, unknown>[];
+  pricingLogicAlgorithm?: Record<string, unknown>[];
+  tax?: Record<string, unknown>[];
+  externalIdentifier?: Record<string, unknown>[];
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -194,6 +266,9 @@ export interface BundledGroupProductOffering {
   id?: string;
   href?: string;
   name?: string;
+  bundledGroupProductOfferingOption?: Record<string, unknown>;
+  bundledProductOffering?: Record<string, unknown>[];
+  bundledGroupProductOffering?: Record<string, unknown>[];
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -202,6 +277,14 @@ export interface BundledGroupProductOffering {
 export interface AttachmentRefOrValue {
   id?: string;
   href?: string;
+  name?: string;
+  description?: string;
+  url?: string;
+  content?: string;
+  attachmentType?: string;
+  mimeType?: string;
+  size?: Record<string, unknown>;
+  validFor?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -214,7 +297,15 @@ export interface CharacteristicSpecification {
   valueType?: string;
   description?: string;
   regex?: string;
-  atValueSchemaLocation?: string;
+  configurable?: boolean;
+  minCardinality?: number;
+  maxCardinality?: number;
+  isUnique?: boolean;
+  extensible?: boolean;
+  '@valueSchemaLocation'?: string;
+  validFor?: Record<string, unknown>;
+  charSpecRelationship?: Record<string, unknown>[];
+  characteristicValueSpecification?: Record<string, unknown>[];
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -226,7 +317,11 @@ export interface ProductSpecificationCharacteristicValueUse {
   name?: string;
   description?: string;
   valueType?: string;
+  minCardinality?: number;
+  maxCardinality?: number;
   productSpecification?: ProductSpecificationRef;
+  validFor?: Record<string, unknown>;
+  productSpecCharacteristicValue?: Record<string, unknown>[];
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -236,6 +331,8 @@ export interface AllowedProductAction {
   id?: string;
   href?: string;
   action?: string;
+  validFor?: Record<string, unknown>;
+  channel?: Record<string, unknown>[];
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -256,6 +353,8 @@ export interface PricingLogicAlgorithm {
   href?: string;
   description?: string;
   name?: string;
+  plaSpecId?: string;
+  validFor?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -265,6 +364,8 @@ export interface TaxItem {
   id?: string;
   href?: string;
   taxCategory?: string;
+  taxRate?: number;
+  taxAmount?: Record<string, unknown>;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -275,7 +376,6 @@ export interface BundledProductSpecification {
   href?: string;
   lifecycleStatus?: string;
   name?: string;
-  version?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -287,12 +387,11 @@ export interface Category {
   description?: string;
   isRoot?: boolean;
   version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
+  parent?: CategoryRef;
+  validFor?: Record<string, unknown>;
   productOffering?: ProductOfferingRef[];
   subCategory?: CategoryRef[];
   '@type'?: string;
@@ -304,11 +403,11 @@ export interface Category {
 export interface Category_FVO {
   description?: string;
   isRoot?: boolean;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name: string;
+  parent?: CategoryRef;
+  validFor?: Record<string, unknown>;
   productOffering?: ProductOfferingRef[];
   subCategory?: CategoryRef[];
   '@type': string;
@@ -318,11 +417,11 @@ export interface Category_FVO {
 export interface Category_MVO {
   description?: string;
   isRoot?: boolean;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
+  parent?: CategoryRef;
+  validFor?: Record<string, unknown>;
   productOffering?: ProductOfferingRef[];
   subCategory?: CategoryRef[];
   '@type'?: string;
@@ -339,10 +438,6 @@ export interface ExportJob {
   query?: string;
   status?: 'Not Started' | 'Running' | 'Succeeded' | 'Failed';
   url?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
-  /** Not in the OAS — added by the backend. */
-  lastUpdate?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -384,10 +479,6 @@ export interface ImportJob {
   path?: string;
   status?: 'Not Started' | 'Running' | 'Succeeded' | 'Failed';
   url?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
-  /** Not in the OAS — added by the backend. */
-  lastUpdate?: string;
   '@type'?: string;
   '@baseType'?: string;
   '@schemaLocation'?: string;
@@ -423,12 +514,10 @@ export interface ProductCatalog {
   description?: string;
   catalogType?: string;
   version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
+  validFor?: Record<string, unknown>;
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   category?: CategoryRef[];
   '@type'?: string;
@@ -440,11 +529,10 @@ export interface ProductCatalog {
 export interface ProductCatalog_FVO {
   description?: string;
   catalogType?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name: string;
+  validFor?: Record<string, unknown>;
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   category?: CategoryRef[];
   '@type': string;
@@ -454,11 +542,10 @@ export interface ProductCatalog_FVO {
 export interface ProductCatalog_MVO {
   description?: string;
   catalogType?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
+  validFor?: Record<string, unknown>;
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   category?: CategoryRef[];
   '@type'?: string;
@@ -472,12 +559,14 @@ export interface ProductOffering {
   isSellable?: boolean;
   statusReason?: string;
   version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
+  serviceLevelAgreement?: SLARef;
+  serviceCandidate?: ServiceCandidateRef;
+  resourceCandidate?: ResourceCandidateRef;
+  productSpecification?: ProductSpecificationRef;
+  validFor?: Record<string, unknown>;
   place?: PlaceRef[];
   channel?: ChannelRef[];
   category?: CategoryRef[];
@@ -505,11 +594,14 @@ export interface ProductOffering_FVO {
   isBundle?: boolean;
   isSellable?: boolean;
   statusReason?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
-  lastUpdate?: string;
+  lastUpdate: string;
   lifecycleStatus: string;
   name: string;
+  serviceLevelAgreement?: SLARef;
+  serviceCandidate?: ServiceCandidateRef;
+  resourceCandidate?: ResourceCandidateRef;
+  productSpecification?: ProductSpecificationRef;
+  validFor?: Record<string, unknown>;
   place?: PlaceRef[];
   channel?: ChannelRef[];
   category?: CategoryRef[];
@@ -535,11 +627,14 @@ export interface ProductOffering_MVO {
   isBundle?: boolean;
   isSellable?: boolean;
   statusReason?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
+  serviceLevelAgreement?: SLARef;
+  serviceCandidate?: ServiceCandidateRef;
+  resourceCandidate?: ResourceCandidateRef;
+  productSpecification?: ProductSpecificationRef;
+  validFor?: Record<string, unknown>;
   place?: PlaceRef[];
   channel?: ChannelRef[];
   category?: CategoryRef[];
@@ -570,11 +665,11 @@ export interface ProductOfferingPrice {
   percentage?: number;
   name?: string;
   priceType?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
+  validFor?: Record<string, unknown>;
+  unitOfMeasure?: Record<string, unknown>;
+  price?: Record<string, unknown>;
   bundledPopRelationship?: BundledProductOfferingPriceRelationship[];
   popRelationship?: ProductOfferingPriceRelationship[];
   prodSpecCharValueUse?: ProductSpecificationCharacteristicValueUse[];
@@ -592,16 +687,17 @@ export interface ProductOfferingPrice {
 /** Create body (FVO): id, href and server-managed dates are never sent. */
 export interface ProductOfferingPrice_FVO {
   description?: string;
-  version?: string;
   recurringChargePeriodType?: string;
   recurringChargePeriodLength?: number;
   isBundle?: boolean;
   percentage?: number;
   name: string;
   priceType: string;
-  /** Not in the OAS — added by the backend. */
-  lastUpdate?: string;
+  lastUpdate: string;
   lifecycleStatus: string;
+  validFor?: Record<string, unknown>;
+  unitOfMeasure?: Record<string, unknown>;
+  price?: Record<string, unknown>;
   bundledPopRelationship?: BundledProductOfferingPriceRelationship[];
   popRelationship?: ProductOfferingPriceRelationship[];
   prodSpecCharValueUse?: ProductSpecificationCharacteristicValueUse[];
@@ -617,16 +713,17 @@ export interface ProductOfferingPrice_FVO {
 /** Update body (MVO). */
 export interface ProductOfferingPrice_MVO {
   description?: string;
-  version?: string;
   recurringChargePeriodType?: string;
   recurringChargePeriodLength?: number;
   isBundle?: boolean;
   percentage?: number;
   name?: string;
   priceType?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
+  validFor?: Record<string, unknown>;
+  unitOfMeasure?: Record<string, unknown>;
+  price?: Record<string, unknown>;
   bundledPopRelationship?: BundledProductOfferingPriceRelationship[];
   popRelationship?: ProductOfferingPriceRelationship[];
   prodSpecCharValueUse?: ProductSpecificationCharacteristicValueUse[];
@@ -647,12 +744,12 @@ export interface ProductSpecification {
   isBundle?: boolean;
   productNumber?: string;
   version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
-  /** Not in the OAS — added by the backend. */
-  createdDate?: string;
+  intentSpecification?: IntentSpecificationRef;
+  validFor?: Record<string, unknown>;
+  targetProductSchema?: Record<string, unknown>;
   category?: CategoryRef[];
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   productSpecCharacteristic?: CharacteristicSpecification[];
@@ -674,11 +771,12 @@ export interface ProductSpecification_FVO {
   description?: string;
   isBundle?: boolean;
   productNumber?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
-  lastUpdate?: string;
+  lastUpdate: string;
   lifecycleStatus: string;
   name: string;
+  intentSpecification?: IntentSpecificationRef;
+  validFor?: Record<string, unknown>;
+  targetProductSchema?: Record<string, unknown>;
   category?: CategoryRef[];
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   productSpecCharacteristic?: CharacteristicSpecification[];
@@ -698,11 +796,12 @@ export interface ProductSpecification_MVO {
   description?: string;
   isBundle?: boolean;
   productNumber?: string;
-  version?: string;
-  /** Not in the OAS — added by the backend. */
   lastUpdate?: string;
   lifecycleStatus?: string;
   name?: string;
+  intentSpecification?: IntentSpecificationRef;
+  validFor?: Record<string, unknown>;
+  targetProductSchema?: Record<string, unknown>;
   category?: CategoryRef[];
   relatedParty?: RelatedPartyRefOrPartyRoleRef[];
   productSpecCharacteristic?: CharacteristicSpecification[];

@@ -61,6 +61,9 @@
 
 .fl-bar__space { flex: 1; }
 
+/* a picker's list scrolls clear of the bar */
+.fl-page .lp-menu { scroll-margin-bottom: 84px; }
+
 .fl-form {
   display: flex;
   flex-direction: column;
@@ -109,9 +112,6 @@
   min-width: 0;
   grid-column: span var(--fl-span, 12);
 }
-
-/* the date picker leaves 4px more under its label than the other fields */
-.fl-cell .fm-date .neuron-datepicker-label { margin-bottom: -4px; }
 
 /* a list of entries is a box of its own, as tall as its neighbour */
 .fl-cell--boxed {

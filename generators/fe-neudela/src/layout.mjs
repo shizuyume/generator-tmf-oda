@@ -52,18 +52,19 @@ export function layoutNames(spec) {
     pages: Object.fromEntries(resourcePages(spec).map(([key, { config: { list, form, detail } }]) => {
       const optional = list.optionalColumns ?? [];
       const blocks = detail ? [...detail.overview.main, ...detail.overview.aside] : [];
-      const details = [...new Set(blocks.filter((b) => b.block === 'key-value').flatMap((b) => b.items.map((i) => i.path)))];
+      const facts = blocks.filter((b) => b.block === 'key-value').flatMap((b) => b.items);
       return [key, {
         attributes: [...new Set([
           ...Object.entries(list.rowFrom).filter(([k, e]) => e.path === k).map(([k]) => k),
           ...optional.filter((c) => c.from.path === c.key).map((c) => c.key),
-          ...details.filter((d) => /^[a-z]\w*$/.test(d)),
+          // one text or enum value each: not an object, a relation or a date
+          ...facts.filter((i) => /^[a-z]\w*$/.test(i.path) && (!i.value || 'oneOf' in i.value)).map((i) => i.path),
         ])],
-        columns: Object.fromEntries([...list.columns, ...optional].map((c) => [c.key, c.width !== undefined])),
+        columns: [...list.columns, ...optional].map((c) => c.key),
         filters: list.filterFields.map((f) => f.key),
         ...(form ? { fields: Object.fromEntries(form.fields.map((f) => [f.name, fieldRequired(f)])) } : {}),
         stats: detail?.overview.stats.items.map((s) => s.key) ?? [],
-        details,
+        details: [...new Set(facts.map((i) => i.path))],
         collections: detail?.collections.map((c) => c.tab) ?? [],
       }];
     })),
@@ -96,6 +97,7 @@ function grouped(items, nameOf) {
 }
 
 const SHORT = new Set(['text', 'url', 'enum', 'date', 'number']);
+const themeOf = (name) => RULES.groups.find((g) => matches(g, name));
 
 function starterForm(form, status) {
   if (form.fields.length < RULES.thresholds.formPage) return undefined;
@@ -108,16 +110,18 @@ function starterForm(form, status) {
     ...inRows(ordered, 3),
     ...of('textarea', 'json').map((f) => f.name),
     ...inRows(of('boolean').map((f) => f.name), 2),
-    ...of('group').map((f) => f.name),
+    ...of('group').filter((f) => !themeOf(f.name)).map((f) => f.name),
   ];
-  // relations and lists by theme; a list whose entries are one lookup each fits half a row
+  // relations, lists and the objects that have a theme; a list whose entries are one lookup each fits half a row
   const simple = (f) => f.item.fields.length === 1 && f.item.fields[0].kind === 'ref';
-  const themed = grouped(of('ref', 'repeatable'), (f) => f.name.replace(/Items$/, '')).map((g) => {
+  const themes = [...of('group').filter((f) => themeOf(f.name)), ...of('ref', 'repeatable')];
+  const themed = grouped(themes, (f) => f.name.replace(/Items$/, '')).map((g) => {
     const lists = g.items.filter((f) => f.kind === 'repeatable');
     return {
       key: g.key,
       title: g.title,
       fields: [
+        ...g.items.filter((f) => f.kind === 'group').map((f) => f.name),
         ...inRows(g.items.filter((f) => f.kind === 'ref').map((f) => f.name), 3),
         ...inRows(lists.filter(simple).map((f) => f.name), 2),
         ...lists.filter((f) => !simple(f)).map((f) => f.name),
@@ -128,25 +132,34 @@ function starterForm(form, status) {
   return { mode: 'page', ...(sections.length > 1 ? { navigation: 'tabs' } : {}), sections };
 }
 
-function starterDetail(detail, status) {
+/** Embedded lists that point at records of this same API (an offering's categories and prices): they say most about a record. */
+function ownRelations(form, lookups) {
+  const own = (f) => f.kind === 'repeatable' && f.item.fields[0].kind === 'ref' && lookups.apis[lookups.items[f.item.fields[0].lookup].api].own;
+  return (form?.fields ?? []).filter(own).map((f) => f.name.replace(/Items$/, ''));
+}
+
+function starterDetail(detail, status, near) {
   if (detail.collections.length < RULES.thresholds.detailTabs) return undefined;
   const { stats, main, aside } = detail.overview;
-  const paths = aside.flatMap((b) => (b.block === 'key-value' ? b.items.map((i) => i.path) : []));
+  const paths = [...main, ...aside].flatMap((b) => (b.block === 'key-value' ? b.items.map((i) => i.path) : []));
   // @type, href… and the id (already in the header) after what the user looks for
   const technical = (p) => /^@|^(id|href)$/.test(p);
   const own = paths.filter((p) => !technical(p));
   const facts = [...own.filter((p) => p === status), ...own.filter((p) => p !== status)];
   const refs = detail.collections.filter((c) => c.defaultView === 'card').map((c) => c.tab);
   const lead = detail.collections.map((c) => c.tab).filter((c) => RULES.groups.some((g) => g.first && matches(g, c)));
-  const all = [...new Set([...lead, ...refs, ...detail.collections.map((c) => c.tab)])];
+  const every = detail.collections.map((c) => c.tab);
+  const all = [...new Set([...lead, ...every.filter((c) => near.includes(c)), ...refs, ...every])];
   const has = (block) => [...main, ...aside].some((b) => b.block === block);
   const updated = stats.items.filter((s) => s.key === 'updated').map((s) => s.key);
   return {
     areas: {
       top: [{ block: 'stats', items: [...all.slice(0, 4 - updated.length), ...updated] }],
-      main: all.slice(0, 2).map((source) => ({ block: 'entity-rows', source })),
-      aside: [
+      main: [
         ...(facts.length ? [{ block: 'key-value', title: 'Details', items: facts }] : []),
+        ...all.slice(0, 2).map((source) => ({ block: 'entity-rows', source })),
+      ],
+      aside: [
         ...(has('timeline') ? [{ block: 'timeline' }] : []),
         ...(paths.some(technical) ? [{ block: 'key-value', title: 'Record', items: paths.filter(technical) }] : []),
       ],
@@ -159,10 +172,9 @@ function starterList(list, status) {
   if (!status) return undefined;
   const keys = [...list.columns, ...(list.optionalColumns ?? [])].map((c) => c.key);
   if (!keys.includes(status)) return undefined;
-  const fixed = Object.fromEntries([...list.columns, ...(list.optionalColumns ?? [])].map((c) => [c.key, c.width !== undefined]));
   const title = keys.includes('name') ? 'name' : 'id';
-  const flexible = list.columns.find((c) => !fixed[c.key]).key;
-  const columns = [title, flexible, 'version', status, 'lastUpdate'].filter((k, i, a) => keys.includes(k) && a.indexOf(k) === i);
+  const flexible = list.columns.find((c) => c.width === undefined).key;
+  const columns = [title, flexible, status, 'lastUpdate'].filter((k, i, a) => keys.includes(k) && a.indexOf(k) === i);
   return { columns };
 }
 
@@ -195,7 +207,7 @@ export function starterLayout(spec) {
       statusField,
       list: starterList(list, statusField),
       form: form && starterForm(form, statusField),
-      detail: detail && starterDetail(detail, statusField),
+      detail: detail && starterDetail(detail, statusField, ownRelations(form, spec.app.lookups)),
     });
     if (page) pages[key] = page;
   }

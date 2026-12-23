@@ -95,6 +95,7 @@ await page.evaluate(async (base) => {
     body: JSON.stringify({
       '@type': 'Alarm', state: 'raised', alarmType: 'processingErrorAlarm', perceivedSeverity: 'critical', probableCause: 'Fan failure',
       sourceSystemId: 'ems-2', alarmRaisedTime: '2026-10-01T00:00:00.000Z', alarmEscalation: true, isRootCause: false,
+      alarmedObject: { id: 'router-1', '@type': 'AlarmedObjectRef' },
     }),
   });
 }, BASE);
@@ -103,7 +104,8 @@ await page.getByRole('textbox', { name: 'Search records in table' }).waitFor();
 await page.waitForTimeout(800);
 await page.locator('.lt-table tbody tr').first().click();
 await page.locator('.dt-header__title').waitFor();
-const record = (await page.locator('.dt-kv').last().innerText()).split('\n').join(' | ');
+const details = page.locator('.dt-card', { has: page.getByRole('heading', { name: 'Details', exact: true }) });
+const record = (await details.locator('.dt-kv').innerText()).split('\n').filter(Boolean).join(' | ');
 check('record: enum labels', /Alarm type \| Processing error alarm/.test(record) && /Perceived severity \| Critical/.test(record), record.slice(0, 160));
 check('record: Yes / No', /Alarm escalation \| Yes/.test(record) && /Is root cause \| No/.test(record));
 check('record: formatted date', /Alarm raised time \| [A-Z][a-z]{2} \d{1,2}, 2026/.test(record));

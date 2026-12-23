@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/privateOptimizedBinding/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF759_BASE_PATH",
     "eventExchange": "privateOptimizedBinding.events",
     "eventExchangeConstant": "TMF759_EVENT_EXCHANGE",
     "eventTypeEnum": "PrivateOptimizedBindingEventType",
     "serviceNameSuggestion": "private-optimized-binding-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf759/5.0.0/openapi/TMF759-Private_Optimized_Binding-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf759/5.0.0/openapi/TMF759-Private_Optimized_Binding-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "CloudApplication",
+      "specName": "CloudApplication",
       "camelName": "cloudApplication",
       "kebabName": "cloud-application",
       "tableName": "cloud_application",
@@ -315,7 +317,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -403,7 +405,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -496,7 +498,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedResourceOrderItem",
@@ -537,7 +540,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -574,7 +577,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -602,7 +605,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -649,7 +653,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -696,7 +701,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceRelationship",
@@ -802,12 +808,32 @@
                   },
                   "nullable": true,
                   "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -857,6 +883,22 @@
               "enumRef": null,
               "nullable": true,
               "description": "Data type of the value of the characteristic"
+            },
+            {
+              "kind": "scalar",
+              "name": "value",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Value of the characteristic"
             }
           ],
           "flattenedRefs": [],
@@ -896,8 +938,12 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
+          ],
+          "polymorphicConflicts": [
+            "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
           ]
         },
         {
@@ -1003,7 +1049,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Feature",
@@ -1191,7 +1238,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -1251,10 +1299,29 @@
                   },
                   "nullable": true,
                   "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
+              ]
             },
             {
               "className": "PolicyRef",
@@ -1344,9 +1411,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -1399,7 +1468,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1706,6 +1776,7 @@
     },
     {
       "name": "CloudApplicationSpecification",
+      "specName": "CloudApplicationSpecification",
       "camelName": "cloudApplicationSpecification",
       "kebabName": "cloud-application-specification",
       "tableName": "cloud_application_specification",
@@ -1947,7 +2018,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -2129,7 +2200,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2145,7 +2216,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2216,7 +2287,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "PolicyRef",
@@ -2306,7 +2378,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicSpecification",
@@ -2525,9 +2598,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AttachmentRefOrValue",
@@ -2543,9 +2618,160 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The name of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative text describing the content of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "attachmentType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a business characterization of the purpose of the attachment, for example logo, instructionManual, contractCopy"
+            },
+            {
+              "kind": "scalar",
+              "name": "mimeType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "size",
+              "targetRef": "Quantity",
+              "description": "",
+              "columns": [
+                {
+                  "name": "sizeAmount",
+                  "sourceProp": "amount",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "sizeUnits",
+                  "sourceProp": "units",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -2592,7 +2818,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -2847,7 +3074,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2879,7 +3106,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -2918,7 +3145,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -3071,9 +3299,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceSpecificationRelationship",
@@ -3426,9 +3656,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -3481,7 +3713,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -3755,6 +3988,7 @@
     },
     {
       "name": "UserEquipment",
+      "specName": "UserEquipment",
       "camelName": "userEquipment",
       "kebabName": "user-equipment",
       "tableName": "user_equipment",
@@ -4097,7 +4331,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4185,7 +4419,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -4278,7 +4512,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedResourceOrderItem",
@@ -4319,7 +4554,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -4356,7 +4591,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "validators": [
                 "IsString"
@@ -4384,7 +4619,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPlaceRefOrValue",
@@ -4431,7 +4667,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -4478,7 +4715,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceRelationship",
@@ -4584,12 +4822,32 @@
                   },
                   "nullable": true,
                   "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
+              ]
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "Characteristic",
@@ -4639,6 +4897,22 @@
               "enumRef": null,
               "nullable": true,
               "description": "Data type of the value of the characteristic"
+            },
+            {
+              "kind": "scalar",
+              "name": "value",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Value of the characteristic"
             }
           ],
           "flattenedRefs": [],
@@ -4678,8 +4952,12 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
+          ],
+          "polymorphicConflicts": [
+            "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
           ]
         },
         {
@@ -4785,7 +5063,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "Feature",
@@ -4973,7 +5252,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "Characteristic",
@@ -5033,10 +5313,29 @@
                   },
                   "nullable": true,
                   "reason": "nesting depth cap"
+                },
+                {
+                  "kind": "scalar",
+                  "name": "value",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "validators": [
+                    "IsString"
+                  ],
+                  "enumValues": null,
+                  "enumRef": null,
+                  "nullable": true,
+                  "description": "Value of the characteristic"
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": [
+                "value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic)"
+              ]
             },
             {
               "className": "PolicyRef",
@@ -5126,9 +5425,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -5181,7 +5482,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -5506,6 +5808,7 @@
     },
     {
       "name": "UserEquipmentSpecification",
+      "specName": "UserEquipmentSpecification",
       "camelName": "userEquipmentSpecification",
       "kebabName": "user-equipment-specification",
       "tableName": "user_equipment_specification",
@@ -5856,7 +6159,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -6038,7 +6341,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6054,7 +6357,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6125,7 +6428,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "PolicyRef",
@@ -6215,7 +6519,8 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicSpecification",
@@ -6434,9 +6739,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "AttachmentRefOrValue",
@@ -6452,9 +6759,160 @@
           "minItems": null,
           "requiredFields": [],
           "depth": 1,
-          "fields": [],
-          "flattenedRefs": [],
-          "children": []
+          "fields": [
+            {
+              "kind": "scalar",
+              "name": "name",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The name of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "description",
+              "tsType": "string",
+              "column": {
+                "type": "text"
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "A narrative text describing the content of the attachment"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "attachmentType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a business characterization of the purpose of the attachment, for example logo, instructionManual, contractCopy"
+            },
+            {
+              "kind": "scalar",
+              "name": "mimeType",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 100
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            }
+          ],
+          "flattenedRefs": [
+            {
+              "kind": "flattenedRef",
+              "name": "size",
+              "targetRef": "Quantity",
+              "description": "",
+              "columns": [
+                {
+                  "name": "sizeAmount",
+                  "sourceProp": "amount",
+                  "tsType": "number",
+                  "column": {
+                    "type": "float"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "sizeUnits",
+                  "sourceProp": "units",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 255
+                  },
+                  "nullable": true
+                }
+              ]
+            },
+            {
+              "kind": "flattenedRef",
+              "name": "validFor",
+              "targetRef": "TimePeriod",
+              "description": "",
+              "columns": [
+                {
+                  "name": "validForStartDateTime",
+                  "sourceProp": "startDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                },
+                {
+                  "name": "validForEndDateTime",
+                  "sourceProp": "endDateTime",
+                  "tsType": "Date",
+                  "column": {
+                    "type": "datetime"
+                  },
+                  "nullable": true
+                }
+              ]
+            }
+          ],
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "RelatedPartyRefOrPartyRoleRef",
@@ -6501,7 +6959,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "CharacteristicSpecification",
@@ -6756,7 +7215,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6788,7 +7247,7 @@
                   "tsType": "string",
                   "column": {
                     "type": "varchar",
-                    "length": 36
+                    "length": 100
                   },
                   "validators": [
                     "IsString"
@@ -6827,7 +7286,8 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             },
             {
               "className": "CharacteristicValueSpecification",
@@ -6980,9 +7440,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ResourceSpecificationRelationship",
@@ -7335,9 +7797,11 @@
                   ]
                 }
               ],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "ExternalIdentifier",
@@ -7390,7 +7854,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -7678,7 +8143,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [
@@ -7783,7 +8249,13 @@
   ],
   "warnings": [
     "No usable base path in the spec (servers[0].url = http://serverRoot); derived from info.title instead - verify it, or pass --base-path.",
+    "CloudApplication.resourceRelationship.resourceRelationshipCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
+    "CloudApplication.resourceCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
+    "CloudApplication.activationFeature.featureCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
     "CloudApplication has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose).",
+    "UserEquipment.resourceRelationship.resourceRelationshipCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
+    "UserEquipment.resourceCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
+    "UserEquipment.activationFeature.featureCharacteristic: subtypes declare value (kept StringCharacteristic's, ignored StringArrayCharacteristic/ObjectCharacteristic/ObjectArrayCharacteristic/NumberCharacteristic/NumberArrayCharacteristic/IntegerCharacteristic/IntegerArrayCharacteristic/FloatCharacteristic/BooleanCharacteristic) with different types; one column cannot hold both.",
     "UserEquipment has no lifecycleStatus field; lifecycleStatus filter and column are NOT emitted (database-pattern.md lists it as mandatory - applied conditionally on purpose)."
   ]
 }

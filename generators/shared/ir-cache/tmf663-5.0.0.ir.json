@@ -13,12 +13,8 @@
     "eventExchangeConstant": "TMF663_EVENT_EXCHANGE",
     "eventTypeEnum": "ShoppingCartEventType",
     "serviceNameSuggestion": "shopping-cart-service",
-    "sourceSpec": "D:/oh-my-tmf-agent-workspace/documents/tmf663/5.0.0/openapi/TMF663-Shopping_Cart-v5.0.0.oas.yaml",
-    "generatorVersion": "0.1.0",
-    "markdownSupplement": "documents/tmf663/5.0.0/tmf663-enrichment.md",
-    "markdownEnrichments": [
-      "ShoppingCart: 12 business rule note(s)"
-    ]
+    "sourceSpec": "documents/tmf663/5.0.0/openapi/TMF663-Shopping_Cart-v5.0.0.oas.yaml",
+    "generatorVersion": "0.1.0"
   },
   "resources": [
     {
@@ -2372,56 +2368,6 @@
           "eventName": "shoppingCartDeleteEvent",
           "eventKind": "Delete",
           "enumMember": "SHOPPING_CART_DELETE"
-        }
-      ],
-      "businessRules": [
-        {
-          "text": "On create (POST), only `@type` is mandatory (userguide \"Mandatory Attributes\" table and conformance profile agree); a cart may be created empty or with any subset of `cartItem`, `contactMedium`, `relatedParty`, `validFor`.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "PATCH must use JSON Merge (mandatory per conformance); only `cartItem`, `contactMedium`, `relatedParty` and `validFor` are patchable.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "`cartTotalPrice`, `creationDate`, `lastUpdate`, `href`, `id`, `@baseType`, `@schemaLocation` and `@type` are non-patchable — `cartTotalPrice`, `creationDate` and `lastUpdate` are server-maintained, not client-supplied.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "`cartTotalPrice` is the total of the cart \"considering only Active cart items\": items with `status = saveForLater` are not calculated in the cart prices (CartItem `status` description).",
-          "provenance": "markdown"
-        },
-        {
-          "text": "A cart references the customer via `relatedParty` (party or party role), or carries `contactMedium` instead when the customer is unknown/does not exist yet (prospect use case).",
-          "provenance": "markdown"
-        },
-        {
-          "text": "`cartItem.id` is identifier of the item within the cart, generally a sequence number (01, 02, 03, ...); `cartItemRelationship.id` refers to another cart item's `id` in the same cart (e.g. `relyOn`, `dependentOn`, `shipping`).",
-          "provenance": "markdown"
-        },
-        {
-          "text": "PATCH on `cartItem` is a merge-patch of the whole array: the userguide example passes the entire `cartItem` array to add a note to one existing item, and RFC 7386 merge-patch replaces arrays wholesale, so an item omitted from the array is removed.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "When a PATCH creates new sub-resources, the same mandatory sub-resource attribute rules as POST apply (userguide PATCH description).",
-          "provenance": "markdown"
-        },
-        {
-          "text": "Conformance (response): `href` is mandatory in response messages; every present sub-resource requires `@type`, and nested refs require `id` (e.g. `cartItem.productOffering.id`, `cartItem.itemPrice.productOfferingPrice.id`, `relatedParty.partyOrPartyRole.id`); `cartItem.itemPrice`/`itemTotalPrice` require `priceType` and `price` when present.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "Checkout (turning the cart into a draft product order) is described in the use cases but is not an operation of this API; it belongs to a TMF622 Product Ordering client, not this service.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "Three notification events are declared (`Create`, `AttributeValueChange`, `Delete`) and the IR emits the same three listeners; there is no `StateChange` event and no `lifecycleStatus` field, consistent with the IR warning. The conformance profile marks no notification as mandatory.",
-          "provenance": "markdown"
-        },
-        {
-          "text": "Mandatory operations per conformance: GET, POST, DELETE; PATCH is optional but specified.",
-          "provenance": "markdown"
         }
       ]
     }

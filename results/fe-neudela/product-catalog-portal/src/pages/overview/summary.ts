@@ -69,10 +69,10 @@ export interface LookupSummary {
   configured: boolean;
 }
 
-export const LOOKUP_SUMMARY: LookupSummary[] = Object.entries(LOOKUPS).map(([key, config]) => ({
+export const LOOKUP_SUMMARY: LookupSummary[] = Object.entries(LOOKUPS).flatMap(([key, config]) => ('own' in config ? [] : [{
   reference: LOOKUP_REFS[key],
   service: config.service,
   path: `${config.basePath}${config.path}`,
   env: LOOKUP_ENV[key],
   configured: Boolean(config.baseUrl),
-}));
+}]));

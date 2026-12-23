@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { FormEventHandler, ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { NeuronAlert, NeuronButton, NeuronModal } from 'neudela';
+import { TEXT } from '../../text';
 import './Form.css';
 
 // Create / edit form in a dialog, after the Neudela Logistics Dashboard "Create shipment"
@@ -19,11 +20,43 @@ interface FormDialogProps {
   onSubmit: FormEventHandler<HTMLFormElement>;
   /** Fields currently in error after a submit attempt; > 0 shows the summary. */
   errorCount: number;
+  /** What the service refused that no field on screen is about. */
+  notes?: string[];
   /** Bumps on every failed submit so the summary takes focus again. */
   submitAttempt: number;
   /** 'wide' (760px) for forms with repeatable groups; 'narrow' (520px) for a few fields. */
   width?: 'wide' | 'narrow';
   children: ReactNode;
+}
+
+/** What keeps the form from being saved; takes focus after a failed submit, so screen readers hear it. */
+export function ErrorSummary({ errorCount, notes = [], submitAttempt }: Readonly<{ errorCount: number; notes?: string[]; submitAttempt: number }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const visible = errorCount > 0 || notes.length > 0;
+
+  useEffect(() => {
+    if (submitAttempt > 0 && visible) ref.current?.focus();
+    // only on a new attempt, not while the user fixes fields
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitAttempt]);
+
+  if (!visible) return null;
+  return (
+    <div ref={ref} tabIndex={-1} className="fm-summary" role="alert">
+      <NeuronAlert
+        variant="danger"
+        title={errorCount > 0 ? `${errorCount} ${errorCount === 1 ? 'field needs' : 'fields need'} attention` : TEXT.form.notAccepted}
+        description={(
+          <>
+            {errorCount > 0 && TEXT.form.fixFields}
+            {errorCount > 0 && notes.length > 0 && <br />}
+            {errorCount > 0 && notes.length > 0 && TEXT.form.notAccepted}
+            {notes.length > 0 && <ul className="fm-summary__notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+          </>
+        )}
+      />
+    </div>
+  );
 }
 
 export function FormDialog({
@@ -36,19 +69,11 @@ export function FormDialog({
   submitting,
   onSubmit,
   errorCount,
+  notes,
   submitAttempt,
   width = 'wide',
   children,
 }: Readonly<FormDialogProps>) {
-  const summaryRef = useRef<HTMLDivElement>(null);
-
-  // move focus to the summary after a failed submit (screen readers hear the count)
-  useEffect(() => {
-    if (submitAttempt > 0 && errorCount > 0) summaryRef.current?.focus();
-    // only on a new attempt, not while the user fixes fields
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitAttempt]);
-
   return (
     <NeuronModal
       open={open}
@@ -67,15 +92,7 @@ export function FormDialog({
       }
     >
       <form id={formId} className="fm-form" noValidate onSubmit={onSubmit}>
-        {errorCount > 0 && (
-          <div ref={summaryRef} tabIndex={-1} className="fm-summary" role="alert">
-            <NeuronAlert
-              variant="danger"
-              title={`${errorCount} ${errorCount === 1 ? 'field needs' : 'fields need'} attention`}
-              description="Fields with errors are outlined in red."
-            />
-          </div>
-        )}
+        <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} />
         {children}
       </form>
     </NeuronModal>

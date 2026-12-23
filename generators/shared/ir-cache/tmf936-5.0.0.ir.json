@@ -6,18 +6,20 @@
     "versionMajor": "5",
     "dialect": "oas3",
     "basePath": "tmf-api/openGatewayOperateApiProductCatalog/v5",
+    "databaseType": "sqlite",
     "basePathSource": "derived from info.title",
     "basePathConstant": "TMF936_BASE_PATH",
     "eventExchange": "openGatewayOperateApiProductCatalog.events",
     "eventExchangeConstant": "TMF936_EVENT_EXCHANGE",
     "eventTypeEnum": "OpenGatewayOperateApiProductCatalogEventType",
     "serviceNameSuggestion": "open-gateway-operate-api-product-catalog-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf936/5.0.0/openapi/TMF936-Open_Gateway_Operate_API_-_Product_Catalog-v5.0.0.oas.yaml",
+    "sourceSpec": "documents/tmf936/5.0.0/openapi/TMF936-Open_Gateway_Operate_API_-_Product_Catalog-v5.0.0.oas.yaml",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "OpenGatewayProductOffering",
+      "specName": "OpenGatewayProductOffering",
       "camelName": "openGatewayProductOffering",
       "kebabName": "open-gateway-product-offering",
       "tableName": "open_gateway_product_offering",
@@ -172,7 +174,8 @@
             "name",
             "@referredType",
             "version"
-          ]
+          ],
+          "refSchema": "OpenGatewayProductSpecificationRef"
         }
       ],
       "subResources": [
@@ -248,7 +251,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayProductOfferingPrice",
@@ -379,7 +383,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayAllowedProductAction",
@@ -448,7 +453,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayProductOfferingTermOrConditionSpecification",
@@ -555,11 +561,22 @@
                     "length": 255
                   },
                   "nullable": true
+                },
+                {
+                  "name": "attachmentAttachmentType",
+                  "sourceProp": "attachmentType",
+                  "tsType": "string",
+                  "column": {
+                    "type": "varchar",
+                    "length": 100
+                  },
+                  "nullable": true
                 }
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "BundledProductOffering",
@@ -715,7 +732,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayAttachment",
@@ -768,10 +786,43 @@
               "enumRef": null,
               "nullable": true,
               "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -1419,6 +1470,7 @@
     },
     {
       "name": "OpenGatewayProductSpecification",
+      "specName": "OpenGatewayProductSpecification",
       "camelName": "openGatewayProductSpecification",
       "kebabName": "open-gateway-product-specification",
       "tableName": "open_gateway_product_specification",
@@ -1656,7 +1708,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayProductSpecificationRelationship",
@@ -1749,7 +1802,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "DcsAllowedProductAction",
@@ -1815,7 +1869,8 @@
               ]
             }
           ],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OpenGatewayAttachment",
@@ -1868,10 +1923,43 @@
               "enumRef": null,
               "nullable": true,
               "description": "a technical characterization of the attachment content format using IETF Mime Types"
+            },
+            {
+              "kind": "scalar",
+              "name": "content",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "The actual contents of the attachment object, if embedded, encoded as base64"
+            },
+            {
+              "kind": "scalar",
+              "name": "url",
+              "tsType": "string",
+              "column": {
+                "type": "varchar",
+                "length": 255
+              },
+              "validators": [
+                "IsString"
+              ],
+              "enumValues": null,
+              "enumRef": null,
+              "nullable": true,
+              "description": "Uniform Resource Locator, is a web page address (a subset of URI)"
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -2117,7 +2205,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": true
     }
   },
   "listeners": [

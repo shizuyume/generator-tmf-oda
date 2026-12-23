@@ -31,12 +31,7 @@ export function checkLayout(layout, names, schema) {
     }
     if (page.statusField) known(own.attributes, [page.statusField], `${key}.statusField`);
     if (page.list?.columns) {
-      known(Object.keys(own.columns), page.list.columns, `${key}.list.columns`);
-      const flexible = page.list.columns.filter((c) => own.columns[c] === false).length;
-      if (flexible !== 1) {
-        const options = Object.keys(own.columns).filter((c) => !own.columns[c]).join(', ');
-        errors.push(`${key}.list.columns: keep exactly one column without a fixed width (${options}), found ${flexible}`);
-      }
+      known(own.columns, page.list.columns, `${key}.list.columns`);
     }
     if (page.list?.filters) known(own.filters, page.list.filters, `${key}.list.filters`);
 

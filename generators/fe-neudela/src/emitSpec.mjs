@@ -3,10 +3,12 @@
 // Derives every page from the IR with the patterns the neudela template already has (list card,
 // LOV-only relations, create + edit dialog, record page with one tab per embedded list, event hub,
 // Overview). Form controls: text / textarea, checkbox, date, enum, number, JSON, a LOV picker per
-// relation (lists and single refs), a group per small value object (TimePeriod, Money…), and one
-// level of nested list inside a list item. Anything else (deeper lists, large single objects) is
-// NOT given an invented input: it is left out of the form and reported as a warning; lists and
-// record pages still show it as text. Domain copy that needs a human
+// relation (lists and single refs, with their own attributes such as `role`), a group per object
+// (TimePeriod, Money, larger ones collapsed), and one level of nested list inside a list item.
+// Anything else (deeper lists, a list the OAS gives no schema) is NOT given an invented input: it
+// is left out of the form and reported as a warning, and a resource whose REQUIRED attributes
+// cannot all be entered gets no create button. The record page shows every attribute of the
+// response (tools/neudela-coverage.mjs measures both). Domain copy that needs a human
 // (hero text, special overview blocks, seed data) comes from an overrides file, deep-merged on
 // top: objects merge key by key, arrays and scalars replace, `null` deletes (see mergeOverrides).
 import fs from 'node:fs';
@@ -58,8 +60,16 @@ function typedId(owner, f, required) {
   return required;
 }
 
+/** The attribute's name in the API; the IR renames `@valueSchemaLocation` to a plain identifier. */
+const wire = (f) => f.expose ?? f.name;
+/** Schema bookkeeping (`@…`): shown on the record page, never asked for. */
+const TECHNICAL = (f) => wire(f).startsWith('@');
+/** Set by the service, whatever a request says (field policy `serverManaged`): shown, never asked for. */
+const MANAGED = (f) => (POLICY?.serverManaged ?? []).includes(f.name);
+/** Dates the app fills in itself on every save (field policy `automatic.now`). */
+const AUTOMATIC = (f) => DATE(f) && (POLICY?.automatic?.now ?? []).includes(f.name);
 /** A string attribute the form may show as a text input (ids only through the field policy). */
-const EDITABLE = (f, owner, required) => STRING(f) && (!RAW_ID.test(f.name) || typedId(owner, f, required));
+const EDITABLE = (f, owner, required) => STRING(f) && !TECHNICAL(f) && !MANAGED(f) && (!RAW_ID.test(f.name) || typedId(owner, f, required));
 const DATE = (f) => f.kind === 'scalar' && f.tsType === 'Date';
 const BOOL = (f) => f.kind === 'scalar' && f.tsType === 'boolean';
 const ENUM = (f) => f.kind === 'scalar' && Array.isArray(f.enumValues) && f.enumValues.length > 0;
@@ -67,7 +77,7 @@ const ENUM = (f) => f.kind === 'scalar' && Array.isArray(f.enumValues) && f.enum
 const NUMBER = (f) => f.kind === 'scalar' && f.tsType === 'number';
 /** A free-form object / array attribute (no scalar props in the OAS): JSON text in the form. */
 const JSONF = (f) => f.kind === 'json';
-const FORMABLE = (f, owner, required) => (RAW_ID.test(f.name) ? EDITABLE(f, owner, required) : STRING(f) || DATE(f) || BOOL(f) || ENUM(f) || NUMBER(f) || JSONF(f));
+const FORMABLE = (f, owner, required) => !TECHNICAL(f) && !MANAGED(f) && (RAW_ID.test(f.name) ? EDITABLE(f, owner, required) : STRING(f) || DATE(f) || BOOL(f) || ENUM(f) || NUMBER(f) || JSONF(f));
 /** "Source system id" → "Source system ID" */
 const labelOf = (name) => cap(lowerWords(name).replace(/\b(id|url|uri|uuid)\b/g, (w) => w.toUpperCase()));
 const enumLabel = (v) => cap(lowerWords(String(v)));
@@ -85,7 +95,7 @@ function seedId(kind, index) {
 }
 
 /** What an item of a list in the spec is called: a form field, a tab, a menu page, a mock resource… */
-const itemId = (x) => x?.name ?? x?.key ?? x?.tab ?? x?.page ?? x?.path ?? x?.block;
+const itemId = (x) => x?.name ?? x?.key ?? x?.tab ?? x?.page ?? x?.path ?? x?.title ?? x?.block;
 
 /**
  * Deep merge: objects key by key, arrays/scalars replace, null deletes. An object over a list
@@ -132,7 +142,7 @@ function resourceModel(ir, r, warnings) {
   const subs = r.subResources ?? [];
   const createProps = new Set(r.createShape?.properties ?? []);
   const required = new Set(r.createShape?.required ?? []);
-  for (const f of r.fields) {
+  for (const f of r.fields.filter((x) => !MANAGED(x) && !AUTOMATIC(x))) {
     if (f.kind === 'scalar' && createProps.has(f.name) && RAW_ID.test(f.name)) {
       if (typedId(r.name, f, required.has(f.name))) {
         warnings.push(`${r.name}.${f.name}: an id without a *Ref schema (no LOV possible) — typed by hand, per the field policy`);
@@ -143,21 +153,80 @@ function resourceModel(ir, r, warnings) {
       warnings.push(`${r.name}.${f.name}: ${f.enumValues ? 'enum' : f.tsType ?? f.kind} field has no form control in the neudela template yet — left out of the create form${required.has(f.name) ? ' (REQUIRED by the OAS: creating will fail until it is designed)' : ''}`);
     }
   }
-  for (const fr of r.flattenedRefs ?? []) {
-    if (createProps.has(fr.name) && !REF_TARGET(fr.targetRef) && !valueObjectColumns(fr)) {
-      warnings.push(`${r.name}.${fr.name}: single ${fr.targetRef} is not a reference nor a small value object — no form control yet, left out of the create form`);
+  for (const fr of plainObjects(r)) {
+    if (createProps.has(fr.name) && !objectColumns(fr, required.has(fr.name)).length) {
+      warnings.push(`${r.name}.${fr.name}: ${fr.targetRef} has no attribute a user could fill in — left out of the create form`);
     }
   }
-  return { r, label, plural, scalars, has, subs, required, createProps };
+  const references = [
+    ...refObjects(r).map((fr) => ({ name: fr.name, targetRef: fr.targetRef, named: fr.columns.some((c) => c.sourceProp === 'name') })),
+    ...ownReferences(r).map((fr) => ({ ...fr, named: ir.resources.find((x) => x.name === r.resourceRefs.find((y) => y.name === fr.name).targetResource)?.fields.some((f) => f.name === 'name') ?? false })),
+  ];
+  return { r, label, plural, scalars, has, subs, required, createProps, references, objects: plainObjects(r) };
 }
 
-function refTarget(fr) {
-  return fr.targetRef;
+/** A class that only points at a record (the OAS name says so): *Ref / *RefOrValue. */
+const REF_TARGET = (cls) => /Ref$|RefOrValue$/.test(cls ?? '');
+const refClassOf = (cls) => cls.replace(/OrValue$/, '');
+const refObjects = (owner) => (owner.flattenedRefs ?? []).filter((fr) => REF_TARGET(fr.targetRef));
+const plainObjects = (owner) => (owner.flattenedRefs ?? []).filter((fr) => !REF_TARGET(fr.targetRef));
+
+/**
+ * Who answers for a referenced class. One that points at a resource of this very API
+ * (ProductSpecificationRef, BundledProductOffering, ProductOfferingRelationship, AlarmRefOrValue)
+ * is looked up there, with the app's own connection; others come from registry/ref-registry.yaml.
+ */
+function relationsOf(ir) {
+  const own = new Map(ir.resources.filter((r) => r.operations.list && !r.nested).map((r) => [r.specName ?? r.name, r]));
+  const used = new Map();
+  const target = (cls) => {
+    const bare = cls.replace(/Ref(OrValue)?$/, '');
+    const names = [bare, bare.replace(/Relationship$/, ''), bare.replace(/^Bundled/, ''), bare.replace(/^Bundled|Relationship$/g, '')];
+    return names.map((n) => own.get(n)).find(Boolean) ?? null;
+  };
+  return {
+    /** Lookup key → { cls, own }, in order of first use. */
+    used,
+    /** The resource of this API behind a class, or null. */
+    target,
+    known: (cls) => !!target(cls) || !!REGISTRY.refs[refClassOf(cls)],
+    /** Notes that a form picks this class; returns its lookup key and the payload node of a pick. */
+    use(name, cls) {
+      const type = refClassOf(cls);
+      const resource = target(cls);
+      const key = resource ? resource.camelName : refKey(type);
+      if (!used.has(key)) used.set(key, { cls: type, own: resource });
+      return {
+        lookup: key,
+        node: {
+          lovRef: name,
+          type,
+          referredType: resource ? resource.specName ?? resource.name : type.replace(/Ref$/, ''),
+          // the picker shows some other text for a record that has no name: that is not its name
+          ...(resource && !resource.fields.some((f) => f.name === 'name') ? { idOnly: true } : {}),
+        },
+      };
+    },
+  };
 }
 
-function entryRefs(sub) {
-  return (sub.flattenedRefs ?? []).filter((fr) => /Ref$|RefOrValue$/.test(fr.targetRef));
+/** The single relations the IR resolved to a resource of this API, shaped like the other references. */
+const ownReferences = (r) => (r.resourceRefs ?? []).map((x) => ({ name: x.name, targetRef: x.refSchema ?? `${x.targetResource}Ref`, own: true }));
+
+/** What a record is called in a picker: its name, else its description, else its first texts. */
+function labelFields(r) {
+  const texts = r.fields.filter((f) => STRING(f) && !RAW_ID.test(f.name)).map((f) => f.name);
+  const best = ['name', 'description'].find((n) => texts.includes(n));
+  return best ? [best] : texts.slice(0, 3);
 }
+
+/** A list of references (the IR sees no attributes behind some *Ref classes). */
+const isReference = (s) => s.refLike || (/Ref$/.test(s.itemRef) && !s.fields.length);
+/** A list whose elements are picked, not typed: references, and *RefOrValue when someone answers for it. */
+const isRefList = (s, relations) => isReference(s) || (/RefOrValue$/.test(s.itemRef) && relations.known(s.itemRef));
+/** What every reference has; anything else on it (role, relationshipType, validFor) is an attribute of the relation. */
+const REF_PARTS = new Set(['id', 'refId', 'href', 'name', 'version', 'referredType']);
+const relationAttributes = (s) => (s.refLike ? s.fields.filter((f) => !REF_PARTS.has(f.name) && !TECHNICAL(f)) : []);
 
 const entryScalars = (sub) => sub.fields.filter((f) => EDITABLE(f, sub.className, (sub.requiredFields ?? []).includes(f.name)));
 
@@ -173,7 +242,7 @@ function listConfig(ir, m, opts) {
     columns.push({ key: 'name', label: 'Name', width: 200, sortable: true, render: 'primary' });
     rowFrom.name = { path: 'name' };
   }
-  const flexible = m.has('description') ? 'description' : m.scalars.find((f) => STRING(f) && f.name !== 'name')?.name;
+  const flexible = m.has('description') ? 'description' : (!m.has('name') && labelFields(r)[0]) || m.scalars.find((f) => STRING(f) && f.name !== 'name')?.name;
   if (flexible) {
     columns.push({ key: flexible, label: cap(lowerWords(flexible)), sortable: true, render: 'ellipsis' });
     rowFrom[flexible] = { path: flexible };
@@ -186,7 +255,8 @@ function listConfig(ir, m, opts) {
     columns.push({ key: badgeKey, label: titleCase(pluralPhrase(noun)), width: 120, render: 'count-badge', badge: { icon: 'ScrollText', one: noun, many: pluralPhrase(noun) } });
     rowFrom[badgeKey] = { count: badgeSub.propertyName };
   }
-  if (opts.timestamps) {
+  const updated = opts.timestamps || m.has('lastUpdate');
+  if (updated) {
     columns.push({ key: 'lastUpdate', label: 'Last Update', width: 190, sortable: true, render: 'datetime-stack' });
     rowFrom.lastUpdate = { path: 'lastUpdate' };
   }
@@ -197,7 +267,12 @@ function listConfig(ir, m, opts) {
   sortOptions.push({ key: 'id', label: 'ID' });
   const filterFields = [{ key: 'id', label: 'ID', type: 'text' }];
   for (const f of m.scalars.filter(STRING)) filterFields.push({ key: f.name, label: labelOf(f.name), type: 'text' });
-  if (badgeSub?.refLike) filterFields.push({ key: badgeSub.propertyName, label: titleCase(pluralPhrase(lowerWords(badgeSub.propertyName))), type: 'text', list: badgeSub.propertyName, param: 'name', placeholder: `${cap(lowerWords(badgeSub.propertyName))} name` });
+  for (const s of m.subs.filter((x) => x.refLike)) {
+    filterFields.push({ key: s.propertyName, label: titleCase(pluralPhrase(lowerWords(s.propertyName))), type: 'text', list: s.propertyName, param: 'name', placeholder: `${cap(lowerWords(s.propertyName))} name` });
+  }
+  for (const fr of m.references.filter((x) => x.named && (!x.own || opts.backend === 'go'))) {
+    filterFields.push({ key: fr.name, label: labelOf(fr.name), type: 'text', param: `${fr.name}.name`, placeholder: `${labelOf(fr.name)} name` });
+  }
   for (const f of m.scalars.filter(DATE)) filterFields.push({ key: f.name, label: titleCase(lowerWords(f.name)), type: 'date' });
   if (opts.timestamps && !m.has('lastUpdate')) filterFields.push({ key: 'lastUpdate', label: 'Last Update', type: 'date' });
 
@@ -213,6 +288,8 @@ function listConfig(ir, m, opts) {
             : f.name === 'version' || NUMBER(f) ? { width: 110, render: 'mono-plain', empty: 'em-dash', from: { path: f.name } }
               : { width: 160, render: 'ellipsis', empty: 'em-dash', from: { path: f.name } }),
     })),
+    ...m.references.map((fr) => ({ key: fr.name, label: labelOf(fr.name), width: 180, render: 'ellipsis', empty: 'em-dash', from: { pick: [`${fr.name}.name`, `${fr.name}.id`] } })),
+    ...m.objects.filter((fr) => objectColumns(fr, false).length).map((fr) => ({ key: fr.name, label: labelOf(fr.name), width: 200, render: 'ellipsis', empty: 'em-dash', from: { summary: fr.name } })),
     ...m.subs.filter((s) => s.refLike).map((s) => ({
       key: s.propertyName,
       label: titleCase(pluralPhrase(lowerWords(s.propertyName))),
@@ -224,6 +301,7 @@ function listConfig(ir, m, opts) {
   ];
 
   const nameKey = m.has('name') ? 'name' : 'id';
+  const creatable = r.operations.create && !m.missing?.length;
   return {
     breadcrumb: [ir.meta.specTitle],
     title: Plural,
@@ -238,8 +316,8 @@ function listConfig(ir, m, opts) {
       searchPlaceholder: `Search ${plural} by ${nameKey === 'name' ? 'name' : 'ID'}`,
       searchParam: nameKey === 'name' ? 'name' : 'id',
       emptyTitle: `No ${plural} yet`,
-      emptyBody: r.operations.create ? `Create the first one with “New ${Title}”.` : `${cap(plural)} appear here once the API returns them.`,
-      ...(r.operations.create ? { primaryAction: { label: `New ${Title}`, icon: { icon: 'Plus', size: 16 } } } : {}),
+      emptyBody: creatable ? `Create the first one with “New ${Title}”.` : `${cap(plural)} appear here once the API returns them.`,
+      ...(creatable ? { primaryAction: { label: `New ${Title}`, icon: { icon: 'Plus', size: 16 } } } : {}),
       refresh: true,
       rowClick: 'open-detail',
     },
@@ -255,10 +333,10 @@ function listConfig(ir, m, opts) {
     ],
     mobileCard: {
       id: 'id',
-      title: nameKey,
+      title: nameKey === 'name' ? 'name' : flexible ?? 'id',
       ...(badgeKey ? { badge: badgeKey } : {}),
-      ...(flexible ? { subtitle: { path: flexible } } : {}),
-      ...(opts.timestamps ? { meta: { format: 'Updated {0}', args: [{ dateTime: 'lastUpdate', empty: '—' }] } } : {}),
+      ...(flexible && nameKey === 'name' ? { subtitle: { path: flexible } } : {}),
+      ...(updated ? { meta: { format: 'Updated {0}', args: [{ dateTime: 'lastUpdate', empty: '—' }] } } : {}),
     },
     ...(r.operations.delete ? {
       delete: {
@@ -286,11 +364,10 @@ function editFields(form) {
 function editConfig(m, fields, payload) {
   const { r, label } = m;
   const mvo = new Set(r.updateShape.properties);
-  const attrs = Object.keys(payload).filter((k) => k !== '@type' && mvo.has(k));
-  const nameKey = m.has('name') ? 'name' : 'id';
+  const attrs = Object.keys(payload).filter((k) => !('const' in payload[k]) && mvo.has(k));
   return {
     formId: `edit-${kebab(r.name)}-form`,
-    title: `Edit {${nameKey}}`,
+    title: m.has('name') ? 'Edit {name}' : `Edit ${label}`,
     description: 'Only the fields you change are saved.',
     submitLabel: 'Save changes',
     fields: editFields({ fields, payload, edit: { payload: attrs } }),
@@ -313,7 +390,7 @@ function scalarControl(f, { req, label = labelOf(f.name), owner, text = 'text', 
   const opt = req ? {} : { omitEmpty: true };
   if (BOOL(f)) {
     // the OAS description under the checkbox at the top level only: in a list item's grid it crowds the row
-    return { field: { kind: 'boolean', name: f.name, label, ...(f.description && owner ? { description: f.description } : {}) }, node: { from: f.name, ...opt } };
+    return { field: { kind: 'boolean', name: f.name, label, ...(req ? { required: true } : {}), ...(f.description && owner ? { description: f.description } : {}) }, node: { from: f.name, ...opt } };
   }
   const select = req ? { required: { message: `Select ${an(lowerWords(f.name))}.` } } : {};
   if (DATE(f)) return { field: { kind: 'date', name: f.name, label, placeholder: 'Select a date', ...select }, node: { from: f.name, ...opt }, required: req };
@@ -343,35 +420,92 @@ function scalarControl(f, { req, label = labelOf(f.name), owner, text = 'text', 
   return { field: { kind: 'text', name: f.name, label, ariaLabel: label, placeholder: label, ...enter, ...manual }, node: { from: f.name, ...opt }, required: req && !!owner };
 }
 
-/** A single relation (top level or in an entry): *Ref / *RefOrValue → LOV over the Ref. */
-const REF_TARGET = (t) => /Ref$|RefOrValue$/.test(t ?? '');
-const refClassOf = (t) => t.replace(/OrValue$/, '');
 const META = new Set(['@type', '@baseType', '@schemaLocation']);
-/** Value attributes of a small value object (TimePeriod, Money, Quantity…), or null when it is not one. */
-function valueObjectColumns(fr) {
-  if (REF_TARGET(fr.targetRef)) return null;
-  const cols = (fr.columns ?? []).filter((c) => !META.has(c.sourceProp) && c.sourceProp !== 'id' && c.sourceProp !== 'href');
-  const plain = cols.every((c) => ['string', 'number', 'boolean', 'Date'].includes(c.tsType));
-  return plain && cols.length >= 1 && cols.length <= 6 ? cols : null;
+/** Up to this many attributes an object is shown open, side by side; a larger one is collapsed. */
+const SMALL_OBJECT = 6;
+
+/** The attributes of an object a user fills in. Its own id only when there is nothing else to say what it is. */
+function objectColumns(fr, required) {
+  const columns = (fr.columns ?? []).filter((c) => !META.has(c.sourceProp));
+  const own = columns.filter((c) => !['id', 'href'].includes(c.sourceProp));
+  return own.length || !required ? own : columns.filter((c) => c.sourceProp === 'id');
 }
 
-function refField(fr, req, lookups) {
-  const cls = refClassOf(fr.targetRef);
-  lookups.add(cls);
+/** One object (TimePeriod, Money, TestCaseDefinition…) → a group of fields, or null when it has none. */
+function objectGroup(fr, req) {
+  const columns = objectColumns(fr, req);
+  if (!columns.length) return null;
+  const label = labelOf(fr.name);
+  const item = (fr.columns ?? []).some((c) => c.sourceProp === '@type') ? { '@type': { const: fr.targetRef } } : {};
+  const fields = columns.map((c) => {
+    const plain = ['string', 'number', 'boolean', 'Date'].includes(c.tsType);
+    const attribute = { kind: plain ? 'scalar' : 'json', name: c.sourceProp, tsType: c.tsType, column: c.column };
+    const control = scalarControl(attribute, { req: false, label: labelOf(c.sourceProp) });
+    item[c.sourceProp] = control.node;
+    return c.sourceProp === 'id' ? { ...control.field, manualId: true } : control.field;
+  });
+  const large = columns.length > SMALL_OBJECT || fields.some((f) => f.kind === 'json');
   return {
-    field: { kind: 'ref', name: fr.name, lookup: refKey(cls), label: cap(lowerWords(fr.name)), placeholder: `Select ${an(lastWord(fr.name))}`, ...(req ? { required: { message: `Select ${an(lowerWords(fr.name))}.` } } : {}) },
-    node: { lovRef: fr.name, type: cls, referredType: cls.replace(/Ref$/, '') },
+    field: {
+      kind: 'group',
+      name: fr.name,
+      label,
+      hint: req ? 'Required' : 'Optional',
+      ...(req ? { required: { message: `Fill in at least one field of ${an(lowerFirst(label))}.` } } : {}),
+      ...(large && !req ? { collapsed: true } : {}),
+      fields,
+    },
+    node: { object: fr.name, omitEmpty: true, item },
+    keep: fields.map((f) => `${fr.name}.${f.name}`),
   };
 }
 
+/** A single relation (top level or in an entry): *Ref / *RefOrValue → LOV over the Ref. */
+function refField(fr, req, relations) {
+  const { lookup, node } = relations.use(fr.name, fr.targetRef);
+  return {
+    field: { kind: 'ref', name: fr.name, lookup, label: cap(lowerWords(fr.name)), placeholder: `Select ${an(lastWord(fr.name))}`, ...(req ? { required: { message: `Select ${an(lowerWords(fr.name))}.` } } : {}) },
+    node,
+  };
+}
+
+/** One element of a list of references: the picker, then the attributes the relation itself has. */
+function refItem(s, relations, picker) {
+  const { lookup, node } = relations.use(s.propertyName, s.itemRef);
+  const req = new Set(s.requiredFields ?? []);
+  // in a "product offering relationship" the user picks a product offering
+  const target = relations.target(s.itemRef);
+  const noun = lowerWords(target ? target.specName ?? target.name : s.propertyName);
+  const extras = [
+    ...relationAttributes(s).filter((f) => FORMABLE(f, s.className, req.has(f.name))).map((f) => ({ name: f.name, ...scalarControl(f, { req: req.has(f.name) }) })),
+    ...(s.refLike ? refObjects(s) : []).map((fr) => ({ name: fr.name, ...refField(fr, req.has(fr.name), relations) })),
+    ...(s.refLike ? plainObjects(s) : []).map((fr) => ({ name: fr.name, ...objectGroup(fr, false) })).filter((x) => x.field),
+  ];
+  return {
+    fields: [
+      { kind: 'ref', name: s.propertyName, lookup, label: cap(noun), placeholder: `Select ${an(noun)}`, required: { message: `Select ${an(noun)}.` }, ...picker },
+      ...extras.map((x) => x.field),
+    ],
+    each: { ...node, ...(extras.length ? { with: Object.fromEntries(extras.map((x) => [x.name, x.node])) } : {}) },
+  };
+}
+
+/** Two or three short fields of a list item share a row. */
+const itemGrid = (fields) => {
+  const short = fields.filter((f) => !['list', 'group'].includes(f.kind)).length;
+  return short >= 3 ? { grid: 3 } : short === 2 ? { grid: 2 } : {};
+};
+
 /** The item fields + payload item of one embedded entry (list element), one list level deep. */
-function entryItem(s, lookups, warnings, owner, depth) {
+function entryItem(s, relations, warnings, owner, depth) {
   const noun = lowerWords(s.propertyName);
   const Noun = cap(noun);
   const req = new Set(s.requiredFields ?? []);
-  const refs = entryRefs(s);
+  const refs = refObjects(s);
   const strings = entryScalars(s);
-  const typed = s.fields.filter((f) => !STRING(f) && FORMABLE(f, s.className, req.has(f.name)));
+  const typed = s.fields.filter((f) => !STRING(f) && FORMABLE(f, s.className, req.has(f.name)) && (!AUTOMATIC(f) || req.has(f.name)));
+  // an entry that is little more than its references (a rule variable) makes no sense without them
+  const link = strings.length <= 1 && !typed.length;
   const fields = [];
   const item = { '@type': { const: s.className } };
   const keep = [];
@@ -381,14 +515,14 @@ function entryItem(s, lookups, warnings, owner, depth) {
       keep.push(f.name);
       item[f.name] = { from: f.name, omitEmpty: true };
     } else if (typed.includes(f)) {
-      const c = scalarControl(f, { req: false });
+      const c = scalarControl(f, { req: req.has(f.name) });
       keep.push(f.name);
       item[f.name] = c.node;
     }
   }
   for (const fr of refs) {
-    const c = refField(fr, false, lookups);
-    fields.push({ ...c.field, required: { message: `Select ${an(lowerWords(fr.name))}.` } });
+    const c = refField(fr, link || req.has(fr.name), relations);
+    fields.push(c.field);
     keep.push(`${fr.name}.id`);
     item[fr.name] = c.node;
   }
@@ -401,35 +535,37 @@ function entryItem(s, lookups, warnings, owner, depth) {
       fields.push(scalarControl(sc, { req: false }).field);
     }
   }
-  for (const f of typed) fields.push(scalarControl(f, { req: false }).field);
+  for (const f of typed) fields.push(scalarControl(f, { req: req.has(f.name) }).field);
+  for (const fr of plainObjects(s)) {
+    const group = objectGroup(fr, req.has(fr.name));
+    if (!group) continue;
+    fields.push(group.field);
+    keep.push(...group.keep);
+    item[fr.name] = group.node;
+  }
   for (const c of s.children ?? []) {
     if (depth >= 2) {
-      warnings.push(`${owner}.${s.propertyName}.${c.propertyName}: a list nested more than one level is not shown or edited yet`);
+      warnings.push(`${owner}.${s.propertyName}.${c.propertyName}: a list nested more than one level is shown, not edited (an edit keeps it as it is)`);
       continue;
     }
     const childNoun = lowerWords(c.propertyName);
     const listName = `${c.propertyName}Items`;
     let sub;
-    if (c.refLike) {
-      const cls = c.itemRef;
-      lookups.add(cls);
-      sub = {
-        fields: [{ kind: 'ref', name: c.propertyName, lookup: refKey(cls), label: cap(childNoun), placeholder: `Select ${an(childNoun)}`, required: { message: `Select ${an(childNoun)}.` } }],
-        node: { array: listName, keepWhen: [`${c.propertyName}.id`], omitEmpty: true, each: { lovRef: c.propertyName, type: cls, referredType: cls.replace(/Ref$/, '') } },
-      };
+    if (isRefList(c, relations)) {
+      const picked = refItem(c, relations);
+      sub = { fields: picked.fields, node: { array: listName, keepWhen: [`${c.propertyName}.id`], omitEmpty: true, each: picked.each } };
     } else {
-      const inner = entryItem(c, lookups, warnings, `${owner}.${s.propertyName}`, depth + 1);
+      const inner = entryItem(c, relations, warnings, `${owner}.${s.propertyName}`, depth + 1);
       if (!inner) continue;
       sub = { fields: inner.fields, node: { array: listName, keepWhen: inner.keep, omitEmpty: true, item: inner.item } };
     }
-    const flat = sub.fields.length;
     fields.push({
       kind: 'list',
       name: listName,
       title: titleCase(pluralPhrase(childNoun)),
       emptyText: `No ${pluralPhrase(childNoun)}.`,
       addLabel: `Add ${childNoun}`,
-      item: { title: `${cap(childNoun)} {n}`, removeLabel: `Remove ${childNoun} {n}`, ...(flat >= 3 ? { grid: 3 } : flat === 2 ? { grid: 2 } : {}), fields: sub.fields },
+      item: { title: `${cap(childNoun)} {n}`, removeLabel: `Remove ${childNoun} {n}`, ...itemGrid(sub.fields), fields: sub.fields },
     });
     keep.push(listName);
     item[c.propertyName] = sub.node;
@@ -438,89 +574,90 @@ function entryItem(s, lookups, warnings, owner, depth) {
   return { fields, item, keep };
 }
 
-function formConfig(ir, m, lookups, warnings) {
+function formConfig(ir, m, relations, warnings) {
   const { r, label } = m;
   const fields = [];
   const payload = { '@type': { const: r.name } };
   const guard = [];
-  const singles = new Map((r.flattenedRefs ?? []).map((fr) => [fr.name, fr]));
-  // attributes in OAS order: scalars, JSON values, single refs and value objects
+  // attributes in OAS order: scalars, JSON values, then single relations and objects
   for (const f of r.fields) {
-    if (!m.createProps.has(f.name) || !FORMABLE(f, r.name, m.required.has(f.name))) continue;
+    if (!m.createProps.has(f.name)) continue;
+    if (AUTOMATIC(f)) {
+      payload[f.name] = { now: true };
+      continue;
+    }
+    if (MANAGED(f)) {
+      // the service refuses a request without it, then stores its own
+      if (m.required.has(f.name)) payload[f.name] = { const: '1.0' };
+      continue;
+    }
+    if (!FORMABLE(f, r.name, m.required.has(f.name))) continue;
     const req = m.required.has(f.name);
     const c = scalarControl(f, { req, owner: r.name, text: 'textarea', textareaHint: `What this ${label} is for` });
     fields.push(c.field);
     payload[f.name] = c.node;
     if (c.required) guard.push({ required: f.name, message: `${labelOf(f.name)} is required` });
   }
-  for (const [name, fr] of singles) {
-    if (!m.createProps.has(name)) continue;
-    const req = m.required.has(name);
-    if (REF_TARGET(fr.targetRef)) {
-      const c = refField(fr, req, lookups);
-      fields.push(c.field);
-      payload[name] = c.node;
-      if (req) guard.push({ required: `${name}.id`, message: `${cap(lowerWords(name))} is required` });
+  for (const fr of [...(r.flattenedRefs ?? []), ...ownReferences(r)]) {
+    if (!m.createProps.has(fr.name)) continue;
+    const req = m.required.has(fr.name);
+    if (fr.own && !relations.known(fr.targetRef)) {
+      warnings.push(`${r.name}.${fr.name}: ${fr.targetRef} cannot be listed by any API — no picker, left out of the create form`);
       continue;
     }
-    const cols = valueObjectColumns(fr);
-    if (!cols) continue; // reported by resourceModel
-    const groupLabel = labelOf(name);
-    const item = (fr.columns ?? []).some((c) => c.sourceProp === '@type') ? { '@type': { const: fr.targetRef } } : {};
-    const sub = cols.map((c) => {
-      const col = { kind: 'scalar', name: c.sourceProp, tsType: c.tsType, column: c.column };
-      const sc = scalarControl(col, { req: false, label: labelOf(c.sourceProp) });
-      item[c.sourceProp] = sc.node;
-      return sc.field;
-    });
-    fields.push({ kind: 'group', name, label: groupLabel, hint: req ? 'Required' : 'Optional', fields: sub });
-    payload[name] = { object: name, omitEmpty: true, item };
+    if (fr.own || REF_TARGET(fr.targetRef)) {
+      const c = refField(fr, req, relations);
+      fields.push(c.field);
+      payload[fr.name] = c.node;
+      if (req) guard.push({ required: `${fr.name}.id`, message: `${cap(lowerWords(fr.name))} is required` });
+      continue;
+    }
+    const group = objectGroup(fr, req);
+    if (!group) continue; // reported by resourceModel
+    fields.push(group.field);
+    payload[fr.name] = group.node;
   }
   for (const s of m.subs.filter((x) => m.createProps.has(x.propertyName))) {
     const noun = lowerWords(s.propertyName);
     const Noun = cap(noun);
     const name = `${s.propertyName}Items`;
-    if (s.refLike) {
-      const key = refKey(s.itemRef);
-      lookups.add(s.itemRef);
-      const min = (s.minItems ?? 0) >= 1;
+    const min = (s.minItems ?? 0) >= 1;
+    // the API wants a required list to be there, even when it may be empty
+    const omit = min || m.required.has(s.propertyName) ? {} : { omitEmpty: true };
+    const list = {
+      kind: 'repeatable',
+      name,
+      section: { title: titleCase(pluralPhrase(noun)), ...(min ? { required: true } : {}), hint: 'Optional' },
+      initialItems: min ? 1 : 0,
+    };
+    const itemText = { title: `${Noun} {n}`, removeLabel: `Remove ${noun} {n}`, canRemove: min ? 'more-than-one' : 'always' };
+    if (isRefList(s, relations)) {
+      const picked = refItem(s, relations, min ? { groupRuleOnFirst: true } : {});
       fields.push({
-        kind: 'repeatable',
-        name,
-        section: { title: titleCase(pluralPhrase(noun)), ...(min ? { required: true } : {}), hint: min ? `At least one, from the ${noun} catalogue` : 'Optional' },
-        initialItems: min ? 1 : 0,
+        ...list,
+        section: { ...list.section, hint: min ? `At least one, from the ${noun} catalogue` : 'Optional' },
         ...(min ? { minItems: { path: `${s.propertyName}.id`, message: `Select at least one ${noun}.` } } : { emptyText: `No ${pluralPhrase(noun)}.` }),
-        item: {
-          title: `${Noun} {n}`,
-          removeLabel: `Remove ${noun} {n}`,
-          canRemove: min ? 'more-than-one' : 'always',
-          fields: [{ kind: 'ref', name: s.propertyName, lookup: key, label: Noun, placeholder: `Select ${an(noun)}`, required: { message: `Select ${an(noun)}.` }, ...(min ? { groupRuleOnFirst: true } : {}) }],
-        },
+        item: { ...itemText, ...itemGrid(picked.fields), fields: picked.fields },
         addLabel: `Add ${noun}`,
       });
-      payload[s.propertyName] = { array: name, keepWhen: [`${s.propertyName}.id`], ...(min ? {} : { omitEmpty: true }), each: { lovRef: s.propertyName, type: s.itemRef, referredType: s.itemRef.replace(/Ref$/, '') } };
+      payload[s.propertyName] = { array: name, keepWhen: [`${s.propertyName}.id`], ...omit, each: picked.each };
       if (min) guard.push({ anyItem: name, path: `${s.propertyName}.id`, message: `At least one ${noun} with an ID is required` });
     } else {
-      const entry = entryItem(s, lookups, warnings, r.name, 1);
+      const entry = entryItem(s, relations, warnings, r.name, 1);
       if (!entry) continue;
-      const flat = entry.fields.filter((f) => f.kind !== 'list').length;
       fields.push({
-        kind: 'repeatable',
-        name,
-        section: { title: titleCase(pluralPhrase(noun)), hint: 'Optional' },
-        initialItems: 0,
-        emptyText: `No ${pluralPhrase(noun)}.`,
-        item: {
-          title: `${Noun} {n}`,
-          removeLabel: `Remove ${noun} {n}`,
-          canRemove: 'always',
-          ...(flat >= 3 ? { grid: 3 } : flat === 2 ? { grid: 2 } : {}),
-          fields: entry.fields,
-        },
+        ...list,
+        section: { ...list.section, hint: min ? 'At least one' : 'Optional' },
+        ...(min ? { minItems: { path: entry.keep, message: `Fill in at least one ${noun}.` } } : { emptyText: `No ${pluralPhrase(noun)}.` }),
+        item: { ...itemText, ...itemGrid(entry.fields), fields: entry.fields },
         addLabel: `Add ${noun}`,
       });
-      payload[s.propertyName] = { array: name, keepWhen: entry.keep, omitEmpty: true, item: entry.item };
+      payload[s.propertyName] = { array: name, keepWhen: entry.keep, ...omit, item: entry.item };
     }
+  }
+  m.missing = [...m.required].filter((k) => !(k in payload));
+  if (m.missing.length) {
+    warnings.push(`${r.name}: no create button — the API requires ${m.missing.join(', ')}, which no form control can enter`);
   }
   fields.sort((a, b) => FIELD_RANK[a.kind] - FIELD_RANK[b.kind]);
   return {
@@ -549,10 +686,29 @@ function refCardFields(hasVersion) {
   ];
 }
 
+/** Columns of an embedded list's table; more attributes than this start in the card view. */
+const TABLE_COLUMNS = 6;
+
+/** How the value of an attribute reads: Yes / No, a date, an enum label, else as it is. */
+function shownAs(f) {
+  if (BOOL(f)) return { yesNo: f.name };
+  if (DATE(f)) return { dateTime: f.name };
+  if (ENUM(f)) return { oneOf: f.name, labels: Object.fromEntries(f.enumValues.map((v) => [String(v), enumLabel(v)])) };
+  return JSONF(f) ? { summary: f.name } : { path: wire(f) };
+}
+const attributeFact = (f) => ({ label: labelOf(wire(f)), value: shownAs(f) });
+const objectFact = (fr) => ({ label: labelOf(fr.name), value: { summary: fr.name } });
+const listFacts = (s) => (s.children ?? []).map((c) => ({ label: cap(pluralPhrase(lowerWords(c.propertyName))), value: { summary: c.propertyName } }));
+const factColumn = (f) => {
+  const value = shownAs(f);
+  return { key: wire(f), label: labelOf(wire(f)), render: JSONF(f) ? 'ellipsis' : 'primary-plain', empty: 'em-dash', ...('path' in value ? {} : { value }) };
+};
+
 function detailConfig(ir, m, opts) {
   const { r, label } = m;
   const Title = titleCase(label);
-  const nameKey = m.has('name') ? 'name' : 'id';
+  // what the page is called: the name, else what stands in for one (the page falls back to the id)
+  const title = labelFields(r)[0] ?? 'id';
   const tabs = [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }];
   const collections = [];
   const stats = [];
@@ -572,8 +728,14 @@ function detailConfig(ir, m, opts) {
       goTo: s.propertyName,
       ariaLabel: { format: `{0} — open the ${titleCase(nounPlural)} tab`, args: [{ plural: { count: s.propertyName }, one: noun, many: nounPlural }] },
     });
-    if (s.refLike) {
+    if (isReference(s)) {
       const hasVersion = s.fields.some((f) => f.name === 'version');
+      const extras = [
+        ...relationAttributes(s).map(attributeFact),
+        ...refObjects(s).map((fr) => ({ label: labelOf(fr.name), value: { pick: [`${fr.name}.name`, `${fr.name}.id`] } })),
+        ...plainObjects(s).map(objectFact),
+        ...listFacts(s),
+      ];
       collections.push({
         tab: s.propertyName,
         source: s.propertyName,
@@ -581,19 +743,28 @@ function detailConfig(ir, m, opts) {
         count: { one: noun, many: nounPlural },
         search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
         defaultView: 'card',
-        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: refCardFields(hasVersion) },
+        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: [...extras, ...refCardFields(hasVersion)] },
         columns: [
           { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           ...(hasVersion ? [{ key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' }] : []),
+          ...relationAttributes(s).slice(0, 2).map((f) => ({ ...factColumn(f), width: 160 })),
         ],
       });
     } else {
-      const refs = entryRefs(s);
+      const refs = refObjects(s);
       const scal = entryScalars(s);
+      const others = s.fields.filter((f) => !scal.includes(f) && !['refId', 'href', 'referredType'].includes(f.name));
+      const objects = plainObjects(s);
       const first = refs[0];
+      const named = scal.some((x) => x.name === 'name');
+      // a rule variable is its reference; an order item only has some of its references filled in
+      const link = first && scal.length <= 1 && !others.length;
       const fields = [
         ...scal.map((sc) => ({ label: cap(lowerWords(sc.name)), value: { path: sc.name } })),
+        ...others.map(attributeFact),
+        ...objects.map(objectFact),
+        ...listFacts(s),
         { label: 'Entry ID', value: { path: 'id' }, mono: true },
         { label: 'Entry type', value: { path: '@type' }, mono: true },
       ];
@@ -602,31 +773,49 @@ function detailConfig(ir, m, opts) {
         fields.push({ refOf: fr.name, role: titleCase(lastWord(fr.name)) });
       });
       fields.push({ label: 'Entry href', value: { path: 'href' }, mono: true }, { label: 'Base type', value: { path: '@baseType' }, mono: true }, { label: 'Schema', value: { path: '@schemaLocation' }, mono: true });
+      // a table stays readable up to a handful of columns; the card shows every attribute
+      const all = [
+        ...scal.map((sc) => ({ key: sc.name, label: cap(lowerWords(sc.name)), render: 'primary-plain', empty: 'em-dash' })),
+        ...others.map(factColumn),
+        ...objects.map((fr) => ({ key: fr.name, label: labelOf(fr.name), render: 'ellipsis', empty: 'em-dash', value: { summary: fr.name } })),
+        ...refs.map((fr) => ({ key: fr.name, label: titleCase(lowerWords(fr.name)), render: 'ref-stack' })),
+      ];
+      const shown = [...all.filter((c) => c.key === 'name'), ...all.filter((c) => c.key !== 'name')].slice(0, TABLE_COLUMNS);
+      const columns = all.length > TABLE_COLUMNS ? shown : all;
+      const complete = columns.length === all.length && !(s.children ?? []).length;
       collections.push({
         tab: s.propertyName,
         source: s.propertyName,
         title: cap(nounPlural),
         count: { one: noun, many: nounPlural },
         search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
-        defaultView: 'table',
+        defaultView: complete && columns.length ? 'table' : 'card',
         card: {
           icon: { icon, size: 18 },
-          title: first ? { pick: [`${first.name}.name`, `${first.name}.id`], empty: `${cap(noun)} {n}` } : scal.some((x) => x.name === 'name') ? { pick: ['name'], empty: `${cap(noun)} {n}` } : { text: `${cap(noun)} {n}` },
-          subtitle: { text: first ? cap(lowerWords(first.name)) : cap(noun) },
+          title: link ? { pick: [`${first.name}.name`, `${first.name}.id`], empty: `${cap(noun)} {n}` }
+            : named || first ? { pick: [...(named ? ['name'] : []), ...refs.map((fr) => `${fr.name}.name`)], empty: `${cap(noun)} {n}` } : { text: `${cap(noun)} {n}` },
+          subtitle: { text: link ? cap(lowerWords(first.name)) : cap(noun) },
           fields,
         },
-        columns: [
-          ...scal.map((sc, i) => ({ key: sc.name, label: cap(lowerWords(sc.name)), ...(i === 0 ? { width: 140 } : {}), render: 'primary-plain', empty: 'em-dash' })),
-          ...refs.map((fr) => ({ key: fr.name, label: titleCase(lowerWords(fr.name)), render: 'ref-stack' })),
-        ],
+        columns: columns.length
+          ? columns.map((c, i) => (i === 0 && scal.length ? { key: c.key, label: c.label, width: 140, ...c } : c))
+          : [{ key: 'id', label: 'ID', render: 'mono' }],
       });
     }
   }
-  if (opts.timestamps) {
+  const updated = opts.timestamps || m.has('lastUpdate');
+  if (updated) {
     stats.push({ key: 'updated', label: 'Last update', icon: { icon: 'Clock3', size: 14 }, value: { relativeTime: 'lastUpdate', empty: '—' }, hint: { dateTime: 'lastUpdate', empty: 'Not provided' } });
   }
   const refSub = m.subs.find((s) => s.refLike);
-  const main = refSub ? [{
+  // what the record says comes first; what it is to the API is in the side column
+  const facts = [
+    ...r.fields.filter((f) => !STRING(f) || !['name', 'description'].includes(f.name)).filter((f) => !(updated && f.name === 'lastUpdate')).map((f) => ({ ...attributeFact(f), path: f.name })),
+    ...m.references.map((fr) => ({ label: labelOf(fr.name), path: fr.name, value: { pick: [`${fr.name}.name`, `${fr.name}.id`] } })),
+    ...m.objects.map((fr) => ({ ...objectFact(fr), path: fr.name })),
+  ].map(({ label: text, path: from, value }) => ({ label: text, path: from, ...('path' in value ? {} : { value }) }));
+  const main = facts.length ? [{ block: 'key-value', title: 'Details', wide: true, items: facts }] : [];
+  if (refSub) main.push({
     block: 'entity-rows',
     title: titleCase(pluralPhrase(lowerWords(refSub.propertyName))),
     source: refSub.propertyName,
@@ -636,23 +825,16 @@ function detailConfig(ir, m, opts) {
     itemTitle: { pick: ['name', 'id'] },
     subtitle: { parts: [{ expr: { path: 'version' }, format: 'Version {0}' }, { expr: { pick: ['@referredType', '@type'] } }], sep: ' · ' },
     meta: 'id',
-  }] : [];
+  });
   const aside = [];
-  if (opts.timestamps) {
+  if (updated) {
     aside.push({ block: 'timeline', title: 'Timeline', items: [
       { key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' },
-      { key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' },
+      ...(opts.timestamps ? [{ key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' }] : []),
     ] });
   }
   aside.push({ block: 'key-value', title: 'Record', items: [
     { label: 'ID', path: 'id', mono: true },
-    ...m.scalars.filter((f) => !STRING(f) || !['name', 'description'].includes(f.name)).map((f) => ({
-      label: labelOf(f.name),
-      path: f.name,
-      ...(BOOL(f) ? { value: { yesNo: f.name } }
-        : DATE(f) ? { value: { dateTime: f.name } }
-          : ENUM(f) ? { value: { oneOf: f.name, labels: Object.fromEntries(f.enumValues.map((v) => [String(v), enumLabel(v)])) } } : {}),
-    })),
     { label: 'Type', path: '@type', mono: true },
     { label: 'Base type', path: '@baseType', mono: true },
     { label: 'Schema', path: '@schemaLocation', mono: true },
@@ -662,7 +844,7 @@ function detailConfig(ir, m, opts) {
     idPrefix: kebab(lastWord(r.name)),
     tabsAriaLabel: 'Record sections',
     breadcrumbRoot: Title,
-    header: { title: nameKey, recordId: 'id', description: m.has('description') ? 'description' : nameKey },
+    header: { title, recordId: 'id', ...(m.has('description') && title !== 'description' ? { description: 'description' } : {}) },
     loadingText: `Loading ${label}…`,
     notFound: { title: `${Title} not found`, alertTitle: `${cap(label)} not found`, alertDescription: `No ${label} with id {id} could be loaded.` },
     tabs,
@@ -786,6 +968,12 @@ function hubDetail(ir) {
 
 const INFRA = { '@type': { type: 'string' }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } };
 
+/** `app.schemas` type of an attribute (→ src/types). */
+const typeOf = (f) => ({
+  type: JSONF(f) ? (jsonTypeOf(f) === 'array' ? 'list' : 'object') : DATE(f) ? 'date-time' : BOOL(f) ? 'boolean' : f.tsType === 'number' ? 'number' : 'string',
+  ...(ENUM(f) ? { enum: f.enumValues.map(String) } : {}),
+});
+
 function schemasFrom(ir, models, opts) {
   const refs = new Map();
   const entries = {};
@@ -795,27 +983,39 @@ function schemasFrom(ir, models, opts) {
   const resources = {};
   for (const m of models) {
     const props = { id: { type: 'string', serverManaged: true }, href: { type: 'string', serverManaged: true } };
-    for (const f of m.scalars) props[f.name] = { type: DATE(f) ? 'date-time' : BOOL(f) ? 'boolean' : f.tsType === 'number' ? 'number' : 'string', ...(ENUM(f) ? { enum: f.enumValues.map(String) } : {}), ...(m.required.has(f.name) ? { requiredInFVO: true } : {}) };
+    for (const f of m.r.fields) props[f.name] = { ...typeOf(f), ...(m.required.has(f.name) ? { requiredInFVO: true } : {}) };
     if (opts.timestamps) {
       props.createdDate = { type: 'date-time', serverManaged: true, extension: 'backend' };
       props.lastUpdate = { type: 'date-time', serverManaged: true, extension: 'backend' };
     }
+    for (const fr of m.references) {
+      const cls = refClassOf(fr.targetRef);
+      props[fr.name] = { ref: cls, ...(m.required.has(fr.name) ? { requiredInFVO: true } : {}) };
+      noteRef(cls);
+    }
+    for (const fr of m.objects) props[fr.name] = { type: 'object', ...(m.required.has(fr.name) ? { requiredInFVO: true } : {}) };
     for (const s of m.subs) {
       props[s.propertyName] = { array: s.className === s.itemRef ? s.itemRef : s.className, ...(s.minItems ? { minItems: s.minItems } : {}) };
-      if (s.refLike) noteRef(s.itemRef, s.fields.some((f) => f.name === 'version') ? { version: { type: 'string' } } : {});
-      else {
+      if (isReference(s)) {
+        noteRef(s.itemRef, {
+          ...(s.fields.some((f) => f.name === 'version') ? { version: { type: 'string' } } : {}),
+          ...Object.fromEntries([...relationAttributes(s).map((f) => [f.name, typeOf(f)]), ...plainObjects(s).map((fr) => [fr.name, { type: 'object' }])]),
+        });
+      } else {
         const ep = { id: { type: 'string', serverManaged: true }, href: { type: 'string', serverManaged: true } };
         for (const sc of entryScalars(s)) ep[sc.name] = { type: 'string' };
-        for (const fr of entryRefs(s)) {
+        for (const f of s.fields) if (!(f.name in ep) && !REF_PARTS.has(f.name)) ep[wire(f)] = typeOf(f);
+        for (const fr of refObjects(s)) {
           ep[fr.name] = { ref: fr.targetRef };
           noteRef(fr.targetRef);
         }
+        for (const x of [...plainObjects(s).map((fr) => ({ name: fr.name, type: 'object' })), ...(s.children ?? []).map((c) => ({ name: c.propertyName, type: 'objects' }))]) ep[x.name] = { type: x.type };
         Object.assign(ep, { '@type': { type: 'string', requiredInFVO: true }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } });
         entries[s.className] = { kind: 'entry', properties: ep };
       }
     }
     Object.assign(props, { '@type': { type: 'string', requiredInFVO: true }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } });
-    const fvo = [...m.scalars.filter((f) => FORMABLE(f, m.r.name, m.required.has(f.name)) && m.createProps.has(f.name)).map((f) => f.name), ...m.subs.filter((s) => m.createProps.has(s.propertyName)).map((s) => s.propertyName), '@type'];
+    const fvo = [...m.r.fields.filter((f) => FORMABLE(f, m.r.name, m.required.has(f.name)) && m.createProps.has(f.name)).map((f) => f.name), ...[...m.references, ...m.objects].map((x) => x.name).filter((n) => m.createProps.has(n)), ...m.subs.filter((s) => m.createProps.has(s.propertyName)).map((s) => s.propertyName), '@type'];
     resources[m.r.name] = { kind: 'resource', properties: props, shapes: { FVO: fvo, MVO: fvo } };
   }
   const out = { ...Object.fromEntries(refs), ...entries, ...resources };
@@ -828,23 +1028,24 @@ function schemasFrom(ir, models, opts) {
 
 // ── lookups ──
 
-function lookupsFrom(refClasses, warnings) {
+function lookupsFrom(ir, relations, warnings) {
   const apis = {};
   const items = {};
   const d = REGISTRY.defaults;
-  for (const cls of refClasses) {
+  const limits = { queryParam: d.queryParam, limit: d.limit, labelField: d.labelField, valueField: d.valueField };
+  for (const [key, { cls, own }] of relations.used) {
     const reg = REGISTRY.refs[cls];
-    const key = refKey(cls);
-    let apiKey;
-    if (reg) {
-      apiKey = reg.api;
-      const a = REGISTRY.apis[apiKey];
-      apis[apiKey] ??= { service: a.service, baseUrlEnv: a.baseUrlEnv, basePath: a.basePath, queryParam: d.queryParam, limit: d.limit, labelField: d.labelField, valueField: d.valueField };
-      items[key] = { api: apiKey, path: reg.path, noun: pluralPhrase(lowerWords(cls.replace(/Ref$/, ''))), ref: cls };
+    if (own) {
+      apis.own ??= { service: ir.meta.specTitle, own: true, limit: d.limit };
+      items[key] = { api: 'own', path: own.paths.collection, noun: pluralPhrase(lowerWords(own.specName ?? own.name)), ref: `${own.specName ?? own.name}Ref`, labelFields: labelFields(own) };
+    } else if (reg) {
+      const a = REGISTRY.apis[reg.api];
+      apis[reg.api] ??= { service: a.service, baseUrlEnv: a.baseUrlEnv, basePath: a.basePath, ...limits };
+      items[key] = { api: reg.api, path: reg.path, noun: pluralPhrase(lowerWords(cls.replace(/Ref$/, ''))), ref: cls };
     } else {
-      apiKey = `${key}Api`;
+      const apiKey = `${key}Api`;
       warnings.push(`${cls}: not in fe-neudela/registry/ref-registry.yaml — its lookup is generated unresolved; set app.lookups.apis.${apiKey} (base path, env) in the overrides`);
-      apis[apiKey] = { service: `${titleCase(lowerWords(cls.replace(/Ref$/, '')))} API`, baseUrlEnv: `VITE_${key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}_API_BASE_URL`, basePath: '/tmf-api/unresolved', queryParam: d.queryParam, limit: d.limit, labelField: d.labelField, valueField: d.valueField, unresolved: true };
+      apis[apiKey] = { service: `${titleCase(lowerWords(cls.replace(/Ref$/, '')))} API`, baseUrlEnv: `VITE_${key.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}_API_BASE_URL`, basePath: '/tmf-api/unresolved', ...limits, unresolved: true };
       items[key] = { api: apiKey, path: `/${key}`, noun: pluralPhrase(lowerWords(cls.replace(/Ref$/, ''))), ref: cls };
     }
   }
@@ -859,22 +1060,74 @@ function stripServer(v) {
   return v;
 }
 
-function mockFrom(ir, models, lookups, opts, nestedModels = []) {
+/** What the backend checks on create, with the messages it answers. */
+function mockRules(m, opts) {
+  if (opts.backend === 'go') {
+    return [
+      ...[...m.required].map((name) => ({ field: name, kind: 'required', message: `${name} is required` })),
+      ...m.r.fields.filter(ENUM).map((f) => ({ field: f.name, kind: 'oneOf', values: f.enumValues.map(String), message: `${f.name} must be one of: ${f.enumValues.join(', ')}` })),
+      ...m.subs.filter((s) => (s.minItems ?? 0) >= 1).map((s) => ({ field: s.propertyName, kind: 'nonEmptyArray', message: `${s.propertyName} must contain at least ${s.minItems} item(s)` })),
+    ];
+  }
+  return [
+    ...m.scalars.filter((f) => STRING(f) && m.required.has(f.name)).map((f) => ({ field: f.name, kind: 'string', message: `${f.name} is required` })),
+    ...m.subs.filter((s) => (s.minItems ?? 0) >= 1).map((s) => ({ field: s.propertyName, kind: 'nonEmptyArray', message: `${s.propertyName} must contain at least 1 element` })),
+  ];
+}
+
+const SEEDED = Date.parse('2026-09-01T08:00:00Z');
+const seededAt = (i) => new Date(SEEDED + i * 36e5 * 26).toISOString();
+
+/** A record with the required scalars filled in, so a picker over a resource without examples has something to offer. */
+function sampleRecord(r, i) {
+  const noun = lowerWords(r.specName ?? r.name);
+  const required = new Set(r.createShape?.required ?? []);
+  const scalar = (f) => (ENUM(f) ? f.enumValues[i % f.enumValues.length] : DATE(f) ? seededAt(i) : BOOL(f) ? false : NUMBER(f) ? 1 : /status|state/i.test(f.name) ? 'Active' : `Sample ${noun} ${i + 1}`);
+  return {
+    ...Object.fromEntries(r.fields.filter((f) => f.kind === 'scalar' && (required.has(f.name) || labelFields(r).includes(f.name))).map((f) => [f.name, scalar(f)])),
+    '@type': r.specName ?? r.name,
+  };
+}
+
+function mockFrom(ir, models, relations, lookups, opts, nestedModels = []) {
   const resources = models.map((m) => {
     const base = `/${ir.meta.basePath}`;
     const items = (m.r.seedExamples ?? []).map((ex, i) => {
       const id = seedId(m.r.camelName, i);
       const value = stripServer(ex.value ?? {});
       delete value.id;
-      const at = new Date(Date.parse('2026-09-01T08:00:00Z') + i * 36e5 * 26).toISOString();
+      const at = seededAt(i);
       return { ...value, id, href: `${base}${m.r.paths.collection}/${id}`, ...(opts.timestamps ? { createdDate: at, lastUpdate: at } : {}) };
     });
-    const rules = [
-      ...m.scalars.filter((f) => STRING(f) && m.required.has(f.name)).map((f) => ({ field: f.name, kind: 'string', message: `${f.name} is required` })),
-      ...m.subs.filter((s) => (s.minItems ?? 0) >= 1).map((s) => ({ field: s.propertyName, kind: 'nonEmptyArray', message: `${s.propertyName} must contain at least 1 element` })),
-    ];
-    return { path: m.r.paths.collection, label: m.r.name, items, rules, patch: !!m.r.operations.update, timestamps: opts.timestamps };
+    const references = opts.backend === 'go' ? ownReferences(m.r).flatMap((x) => {
+      const target = relations.target(x.targetRef);
+      return target ? [{ field: x.name, path: target.paths.collection, ...(m.required.has(x.name) ? { required: true } : {}) }] : [];
+    }) : [];
+    return {
+      path: m.r.paths.collection,
+      label: m.r.name,
+      items,
+      rules: mockRules(m, opts),
+      ...(references.length ? { references } : {}),
+      ...(opts.backend === 'go' ? {
+        create: m.r.createShape?.properties ?? [],
+        update: (m.r.updateShape?.properties ?? []).filter((k) => k !== 'id'),
+        lists: m.subs.map((s) => s.propertyName),
+        ...(m.r.fields.some(MANAGED) ? { managed: Object.fromEntries(m.r.fields.filter(MANAGED).map((f) => [f.name, '1.0'])) } : {}),
+      } : {}),
+      patch: !!m.r.operations.update,
+      timestamps: opts.timestamps,
+    };
   });
+  // pickers over this API's own resources read these stores
+  for (const { own } of relations.used.values()) {
+    const store = own && resources.find((r) => r.path === own.paths.collection);
+    if (!store) continue;
+    for (let i = store.items.length; i < 5; i += 1) {
+      const id = seedId(own.camelName, i);
+      store.items.push({ ...sampleRecord(own, i), id, href: `/${ir.meta.basePath}${own.paths.collection}/${id}`, ...(opts.timestamps ? { createdDate: seededAt(i), lastUpdate: seededAt(i) } : {}) });
+    }
+  }
   // a nested collection: items carry their parent record (__parent, mock-only); when the parent
   // embeds the same list its entries are the seed, so the two views agree
   for (const m of nestedModels) {
@@ -897,7 +1150,7 @@ function mockFrom(ir, models, lookups, opts, nestedModels = []) {
       path: m.r.paths.collection,
       label: m.r.name,
       items: fromParents.length ? fromParents : fromExamples,
-      rules: m.scalars.filter((f) => STRING(f) && m.required.has(f.name)).map((f) => ({ field: f.name, kind: 'string', message: `${f.name} is required` })),
+      rules: opts.backend === 'go' ? mockRules(m, opts) : m.scalars.filter((f) => STRING(f) && m.required.has(f.name)).map((f) => ({ field: f.name, kind: 'string', message: `${f.name} is required` })),
       patch: !!m.r.operations.update,
       timestamps: opts.timestamps,
     });
@@ -905,21 +1158,44 @@ function mockFrom(ir, models, lookups, opts, nestedModels = []) {
   if (ir.hub?.present) {
     resources.push({ path: '/hub', label: 'Hub', items: [], rules: [{ field: 'callback', kind: 'string', message: 'callback is required' }], patch: false, timestamps: false, createFields: ['callback', 'query'], type: 'Hub' });
   }
-  const mockLookups = Object.fromEntries(Object.keys(lookups.items).map((k) => [k, Array.from({ length: 5 }, (_, i) => ({ id: `${k}-${String(i + 1).padStart(3, '0')}`, name: `Sample ${lowerWords(k)} ${i + 1}` }))]));
-  return { latencyMs: 250, lookups: mockLookups, resources };
+  const external = Object.keys(lookups.items).filter((k) => !lookups.apis[lookups.items[k].api].own);
+  const mockLookups = Object.fromEntries(external.map((k) => [k, Array.from({ length: 5 }, (_, i) => ({ id: `${k}-${String(i + 1).padStart(3, '0')}`, name: `Sample ${lowerWords(k)} ${i + 1}` }))]));
+  return { ...(opts.backend === 'go' ? { backend: 'go' } : {}), latencyMs: 250, lookups: mockLookups, resources };
 }
 
 // ── main ──
 
+/** Some specs are called "ProductOrdering". */
+const spaced = (title) => (/^([A-Z][a-z]+){2,}$/.test(title) ? title.replace(/([a-z])([A-Z])/g, '$1 $2') : title);
+
+/** The Go service has no nested routes: what the OAS puts under /graph/{graphId}/vertex is served at /vertex. */
+function withFlatRoutes(ir, warnings) {
+  const taken = new Set(ir.resources.filter((r) => !r.nested).map((r) => r.pathSegment));
+  if (ir.hub?.present) taken.add('hub');
+  const resources = ir.resources.flatMap((r) => {
+    if (!r.nested) return [r];
+    if (taken.has(r.pathSegment)) {
+      warnings.push(`${r.name}: ${r.paths.collection} has no page — /${r.pathSegment} already is another resource`);
+      return [];
+    }
+    return [{ ...r, nested: false, paths: { ...r.paths, collection: `/${r.pathSegment}`, item: `/${r.pathSegment}/{id}` } }];
+  });
+  return { ...ir, resources };
+}
+
 /**
- * @param {object} ir TMF IR (shared/ir-cache/*.ir.json)
- * @param {{ overrides?: object, timestamps?: boolean }} options timestamps = the backend adds createdDate/lastUpdate (tmfgen backends do)
+ * @param {object} ir TMF IR (shared/ir/component.mjs)
+ * @param {{ overrides?: object, backend?: 'go' | 'nest', fieldPolicy?: object }} options backend = which generated
+ *   service answers: the NestJS one is expected to add createdDate / lastUpdate to every record, the Go one
+ *   returns what the OpenAPI spec declares and answers errors in its own words (dev:mock imitates it)
  * @returns {{ spec: object, text: string, warnings: string[] }}
  */
-export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy } = {}) {
+export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } = {}) {
   POLICY = fieldPolicy ?? yaml.load(fs.readFileSync(DEFAULT_FIELD_POLICY, 'utf8'));
   const warnings = [];
-  const opts = { timestamps };
+  ir = { ...ir, meta: { ...ir.meta, specTitle: spaced(ir.meta.specTitle) } };
+  if (backend === 'go') ir = withFlatRoutes(ir, warnings);
+  const opts = { backend, timestamps: backend !== 'go' };
   const crud = ir.resources.filter((r) => r.operations.list && r.operations.retrieve && !r.nested);
   for (const r of ir.resources.filter((x) => !crud.includes(x) && !x.nested)) {
     warnings.push(`${r.name}: no list + retrieve operation — no page generated`);
@@ -933,14 +1209,15 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
   const primary = models[0];
   const n = ir.meta.tmfNumber;
   const basePath = `/${ir.meta.basePath}`;
-  const refClasses = new Set();
+  const relations = relationsOf(ir);
 
   const pages = {};
   const navigation = [{ path: '/', label: 'Overview', icon: 'LayoutDashboard', page: 'home' }];
   const services = [];
   for (const m of models) {
     const key = m.r.camelName;
-    const config = { list: listConfig(ir, m, opts), ...(m.r.operations.create ? { form: formConfig(ir, m, refClasses, warnings) } : {}), detail: detailConfig(ir, m, opts) };
+    const form = m.r.operations.create ? formConfig(ir, m, relations, warnings) : null; // first: it decides about the create button
+    const config = { list: listConfig(ir, m, opts), ...(form ? { form } : {}), detail: detailConfig(ir, m, opts) };
     pages[key] = {
       kind: 'resource',
       dir: m.r.kebabName,
@@ -975,7 +1252,7 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
     nestedModels.push(m);
     const svc = `${r.camelName}Service`;
     services.push({ name: svc, path: r.paths.collection, type: r.name, create: `${r.name}_FVO`, update: `${r.name}_MVO`, nested: true });
-    const form = r.operations.create ? formConfig(ir, m, refClasses, warnings) : null;
+    const form = r.operations.create ? formConfig(ir, m, relations, warnings) : null;
     const pdetail = pages[parent.r.camelName].config.detail;
     // the parent embeds the same list (TMF673 geographicSubAddress): the nested tab takes its place
     const embedded = pdetail.collections.find((c) => c.source === r.pathSegment);
@@ -1002,7 +1279,7 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
     navigation.push({ path: '/hub', label: 'Event Hub', icon: 'BellRing', page: 'hub' });
     services.push({ name: 'hubService', path: '/hub', type: 'Hub', create: 'Hub_FVO' });
   }
-  const lookups = lookupsFrom(refClasses, warnings);
+  const lookups = lookupsFrom(ir, relations, warnings);
 
   const statuses2xx = (op) => (op.statuses ?? []).filter((s) => /^2/.test(s));
   const operations = [];
@@ -1027,7 +1304,7 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
   const events = models.flatMap((m) => (m.r.notificationEvents ?? []).map((ev) => ({ name: ev.eventName, kind: HUMAN_EVENT[ev.eventKind] ?? ev.eventKind, listenerPath: listenerOf(ev) })));
 
   const appName = `${(ir.meta.serviceNameSuggestion ?? `tmf${n}`).replace(/-service$/, '')}-portal`;
-  const lookupEnvs = [...new Set(Object.values(lookups.apis).map((a) => a.baseUrlEnv))];
+  const lookupEnvs = [...new Set(Object.values(lookups.apis).filter((a) => !a.own).map((a) => a.baseUrlEnv))];
   const app = {
     meta: {
       name: appName,
@@ -1087,7 +1364,7 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
       },
       ...pages,
     },
-    mock: mockFrom(ir, models, lookups, opts, nestedModels),
+    mock: mockFrom(ir, models, relations, lookups, opts, nestedModels),
   };
 
   const merged = mergeOverrides({ app }, overrides ?? {});

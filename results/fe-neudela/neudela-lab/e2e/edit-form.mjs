@@ -119,18 +119,22 @@ check('cleared description → sent as null', p2 && JSON.stringify(p2.body) === 
 await page.waitForTimeout(400);
 check('record page reloads (description gone)', !(await page.locator('.dt-header__desc').isVisible().catch(() => false)));
 
-// lists: remove one policy → policy array sent whole
+// lists: remove one policy → policy array sent whole, the others exactly as the server had them
+const had = (await (await fetch(p2.url)).json()).policy;
 await editBtn.click();
 await dialog().waitFor();
 const items = dialog().locator('.fm-section').first().locator('.fm-item');
 const n = await items.count();
 if (n > 1) {
   await items.last().getByRole('button', { name: /Remove/ }).click();
+  // the toast of the previous save may still be up: wait for this request itself
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH');
   await dialog().getByRole('button', { name: 'Save changes' }).click();
-  await waitToast('Revenue sharing algorithm updated successfully');
+  await sent;
   const p3 = patches.at(-1);
   check('removed policy → PATCH sends the whole policy list, one shorter', Array.isArray(p3?.body.policy) && p3.body.policy.length === n - 1 && Object.keys(p3.body).length === 1, JSON.stringify(p3?.body).slice(0, 160));
-  check('policy refs keep @type / @referredType, no href', p3?.body.policy.every((x) => x['@type'] === 'PolicyRef' && x['@referredType'] === 'Policy' && !('href' in x)));
+  const same = (x, y) => Object.keys(y).every((k) => JSON.stringify(x[k]) === JSON.stringify(y[k]));
+  check('the policies left alone go back unchanged (href included)', p3?.body.policy.every((x, i) => same(x, had[i])), JSON.stringify(p3?.body.policy).slice(0, 200));
 } else {
   await dialog().getByRole('button', { name: 'Cancel' }).click();
   check('record has more than one policy to remove', false, `${n} items`);

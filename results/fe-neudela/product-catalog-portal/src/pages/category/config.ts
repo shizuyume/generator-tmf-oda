@@ -73,6 +73,22 @@ export const config: ResourceConfig = {
         from: { path: 'lifecycleStatus' },
       },
       {
+        key: 'parent',
+        label: 'Parent',
+        width: 180,
+        render: 'ellipsis',
+        empty: 'em-dash',
+        from: { pick: ['parent.name', 'parent.id'] },
+      },
+      {
+        key: 'validFor',
+        label: 'Valid for',
+        width: 200,
+        render: 'ellipsis',
+        empty: 'em-dash',
+        from: { summary: 'validFor' },
+      },
+      {
         key: 'productOffering',
         label: 'Product Offerings',
         width: 180,
@@ -109,6 +125,15 @@ export const config: ResourceConfig = {
         param: 'name',
         placeholder: 'Product offering name',
       },
+      {
+        key: 'subCategory',
+        label: 'Sub Categories',
+        type: 'text',
+        list: 'subCategory',
+        param: 'name',
+        placeholder: 'Sub category name',
+      },
+      { key: 'parent', label: 'Parent', type: 'text', param: 'parent.name', placeholder: 'Parent name' },
       { key: 'lastUpdate', label: 'Last Update', type: 'date' },
     ],
     rowActions: [
@@ -160,8 +185,6 @@ export const config: ResourceConfig = {
     submitLabel: 'Create category',
     validateOn: 'submit',
     fields: [
-      { kind: 'text', name: 'version', label: 'Version', ariaLabel: 'Version', placeholder: 'Version' },
-      { kind: 'date', name: 'lastUpdate', label: 'Last update', placeholder: 'Select a date' },
       {
         kind: 'text',
         name: 'lifecycleStatus',
@@ -222,6 +245,35 @@ export const config: ResourceConfig = {
               placeholder: 'Select a product offering',
               required: { message: 'Select a product offering.' },
             },
+            {
+              kind: 'group',
+              name: 'bundledProductOfferingOption',
+              label: 'Bundled product offering option',
+              hint: 'Optional',
+              fields: [
+                {
+                  kind: 'number',
+                  name: 'numberRelOfferDefault',
+                  label: 'Number rel offer default',
+                  placeholder: 'e.g. 1',
+                  integer: true,
+                },
+                {
+                  kind: 'number',
+                  name: 'numberRelOfferLowerLimit',
+                  label: 'Number rel offer lower limit',
+                  placeholder: 'e.g. 1',
+                  integer: true,
+                },
+                {
+                  kind: 'number',
+                  name: 'numberRelOfferUpperLimit',
+                  label: 'Number rel offer upper limit',
+                  placeholder: 'e.g. 1',
+                  integer: true,
+                },
+              ],
+            },
           ],
         },
         addLabel: 'Add product offering',
@@ -241,9 +293,9 @@ export const config: ResourceConfig = {
               kind: 'ref',
               name: 'subCategory',
               lookup: 'category',
-              label: 'Sub category',
-              placeholder: 'Select a sub category',
-              required: { message: 'Select a sub category.' },
+              label: 'Category',
+              placeholder: 'Select a category',
+              required: { message: 'Select a category.' },
             },
           ],
         },
@@ -255,8 +307,7 @@ export const config: ResourceConfig = {
       '@type': { const: 'Category' },
       description: { from: 'description', omitEmpty: true },
       isRoot: { from: 'isRoot', omitEmpty: true },
-      version: { from: 'version', omitEmpty: true },
-      lastUpdate: { from: 'lastUpdate', omitEmpty: true },
+      lastUpdate: { now: true },
       lifecycleStatus: { from: 'lifecycleStatus', omitEmpty: true },
       name: { from: 'name' },
       parent: { lovRef: 'parent', type: 'CategoryRef', referredType: 'Category' },
@@ -272,7 +323,23 @@ export const config: ResourceConfig = {
         array: 'productOfferingItems',
         keepWhen: ['productOffering.id'],
         omitEmpty: true,
-        each: { lovRef: 'productOffering', type: 'ProductOfferingRef', referredType: 'ProductOffering' },
+        each: {
+          lovRef: 'productOffering',
+          type: 'ProductOfferingRef',
+          referredType: 'ProductOffering',
+          with: {
+            bundledProductOfferingOption: {
+              object: 'bundledProductOfferingOption',
+              omitEmpty: true,
+              item: {
+                '@type': { const: 'BundledProductOfferingOption' },
+                numberRelOfferDefault: { from: 'numberRelOfferDefault', as: 'number', omitEmpty: true },
+                numberRelOfferLowerLimit: { from: 'numberRelOfferLowerLimit', as: 'number', omitEmpty: true },
+                numberRelOfferUpperLimit: { from: 'numberRelOfferUpperLimit', as: 'number', omitEmpty: true },
+              },
+            },
+          },
+        },
       },
       subCategory: {
         array: 'subCategoryItems',
@@ -288,7 +355,6 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
-        'version',
         'lifecycleStatus',
         'name',
         'parent',
@@ -301,7 +367,6 @@ export const config: ResourceConfig = {
       payload: [
         'description',
         'isRoot',
-        'version',
         'lifecycleStatus',
         'name',
         'parent',
@@ -373,6 +438,18 @@ export const config: ResourceConfig = {
       },
       main: [
         {
+          block: 'key-value',
+          title: 'Details',
+          wide: true,
+          items: [
+            { label: 'Is root', path: 'isRoot', value: { yesNo: 'isRoot' } },
+            { label: 'Version', path: 'version' },
+            { label: 'Lifecycle status', path: 'lifecycleStatus' },
+            { label: 'Parent', path: 'parent', value: { pick: ['parent.name', 'parent.id'] } },
+            { label: 'Valid for', path: 'validFor', value: { summary: 'validFor' } },
+          ],
+        },
+        {
           block: 'entity-rows',
           title: 'Product Offerings',
           source: 'productOffering',
@@ -394,20 +471,13 @@ export const config: ResourceConfig = {
         {
           block: 'timeline',
           title: 'Timeline',
-          items: [
-            { key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' },
-            { key: 'created', path: 'createdDate', icon: { icon: 'CalendarPlus', size: 14 }, title: 'Created' },
-          ],
+          items: [{ key: 'updated', path: 'lastUpdate', icon: { icon: 'History', size: 14 }, title: 'Last updated' }],
         },
         {
           block: 'key-value',
           title: 'Record',
           items: [
             { label: 'ID', path: 'id', mono: true },
-            { label: 'Is root', path: 'isRoot', value: { yesNo: 'isRoot' } },
-            { label: 'Version', path: 'version' },
-            { label: 'Last update', path: 'lastUpdate', value: { dateTime: 'lastUpdate' } },
-            { label: 'Lifecycle status', path: 'lifecycleStatus' },
             { label: 'Type', path: '@type', mono: true },
             { label: 'Base type', path: '@baseType', mono: true },
             { label: 'Schema', path: '@schemaLocation', mono: true },
@@ -429,6 +499,7 @@ export const config: ResourceConfig = {
           title: { pick: ['name', 'id'] },
           subtitle: { pick: ['@referredType'], empty: 'ProductOffering' },
           fields: [
+            { label: 'Bundled product offering option', value: { summary: 'bundledProductOfferingOption' } },
             { label: 'ID', value: { path: 'id' }, mono: true },
             { label: 'Version', value: { path: 'version' }, mono: true },
             { label: 'Type', value: { path: '@type' }, mono: true },

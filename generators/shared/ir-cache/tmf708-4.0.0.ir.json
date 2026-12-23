@@ -6,18 +6,20 @@
     "versionMajor": "4",
     "dialect": "swagger2",
     "basePath": "tmf-api/testExecution/v4",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF708_BASE_PATH",
     "eventExchange": "testExecution.events",
     "eventExchangeConstant": "TMF708_EVENT_EXCHANGE",
     "eventTypeEnum": "TestExecutionEventType",
     "serviceNameSuggestion": "test-execution-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf708/4.0.0/openapi/TMF708_Test_Execution_Management_API_v4.0.0_swagger.json",
+    "sourceSpec": "documents/tmf708/4.0.0/openapi/TMF708_Test_Execution_Management_API_v4.0.0_swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
     {
       "name": "TestEnvironmentAllocationExecution",
+      "specName": "TestEnvironmentAllocationExecution",
       "camelName": "testEnvironmentAllocationExecution",
       "kebabName": "test-environment-allocation-execution",
       "tableName": "test_environment_allocation_execution",
@@ -44,7 +46,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -108,7 +110,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -186,7 +188,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -324,9 +326,11 @@
                 }
               ],
               "flattenedRefs": [],
-              "children": []
+              "children": [],
+              "polymorphicConflicts": []
             }
-          ]
+          ],
+          "polymorphicConflicts": []
         },
         {
           "className": "GeneralTestArtifactRef",
@@ -363,7 +367,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -523,6 +528,7 @@
     },
     {
       "name": "TestEnvironmentProvisioningExecution",
+      "specName": "TestEnvironmentProvisioningExecution",
       "camelName": "testEnvironmentProvisioningExecution",
       "kebabName": "test-environment-provisioning-execution",
       "tableName": "test_environment_provisioning_execution",
@@ -549,7 +555,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -601,14 +607,20 @@
             "resourceManagerUrl",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "abstractEnvironment",
+            "concreteResourceMapping",
+            "generalTestArtifact",
+            "state",
+            "testScenario"
+          ],
+          "refSchema": "TestEnvironmentAllocationExecution"
         }
       ],
       "subResources": [
         {
           "className": "GeneralTestArtifactRef",
-          "tableName": "general_test_artifact_ref",
+          "tableName": "test_env_prov_exec_general_artifact_ref",
           "nameCandidates": [
             "GeneralTestArtifactRef",
             "TestEnvironmentProvisioningExecutionGeneralTestArtifactRef"
@@ -641,7 +653,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "ProvisioningArtifactRef",
@@ -678,7 +691,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -836,6 +850,7 @@
     },
     {
       "name": "TestCaseExecution",
+      "specName": "TestCaseExecution",
       "camelName": "testCaseExecution",
       "kebabName": "test-case-execution",
       "tableName": "test_case_execution",
@@ -862,7 +877,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -910,7 +925,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -992,8 +1007,13 @@
             "dataCorrelationId",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "generalTestArtifact",
+            "provisioningArtifact",
+            "state",
+            "testEnvironmentAllocationExecution"
+          ],
+          "refSchema": "TestEnvironmentProvisioningExecution"
         }
       ],
       "subResources": [
@@ -1032,7 +1052,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "TestDataInstanceRef",
@@ -1069,7 +1090,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1228,6 +1250,7 @@
     },
     {
       "name": "TestSuiteExecution",
+      "specName": "TestSuiteExecution",
       "camelName": "testSuiteExecution",
       "kebabName": "test-suite-execution",
       "tableName": "test_suite_execution",
@@ -1255,7 +1278,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -1319,7 +1342,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1401,8 +1424,13 @@
             "dataCorrelationId",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "generalTestArtifact",
+            "provisioningArtifact",
+            "state",
+            "testEnvironmentAllocationExecution"
+          ],
+          "refSchema": "TestEnvironmentProvisioningExecution"
         }
       ],
       "subResources": [
@@ -1441,7 +1469,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "TestDataInstanceRef",
@@ -1478,7 +1507,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -1639,6 +1669,7 @@
     },
     {
       "name": "NonFunctionalTestExecution",
+      "specName": "NonFunctionalTestExecution",
       "camelName": "nonFunctionalTestExecution",
       "kebabName": "non-functional-test-execution",
       "tableName": "non_functional_test_execution",
@@ -1665,7 +1696,7 @@
           "tsType": "string",
           "column": {
             "type": "varchar",
-            "length": 36
+            "length": 100
           },
           "validators": [
             "IsString"
@@ -1713,7 +1744,7 @@
               "tsType": "string",
               "column": {
                 "type": "varchar",
-                "length": 36
+                "length": 100
               },
               "nullable": true
             },
@@ -1795,8 +1826,13 @@
             "dataCorrelationId",
             "@baseType",
             "@schemaLocation",
-            "@type"
-          ]
+            "@type",
+            "generalTestArtifact",
+            "provisioningArtifact",
+            "state",
+            "testEnvironmentAllocationExecution"
+          ],
+          "refSchema": "TestEnvironmentProvisioningExecution"
         }
       ],
       "subResources": [
@@ -1835,7 +1871,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "TestDataInstanceRef",
@@ -1872,7 +1909,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": {
@@ -2035,7 +2073,8 @@
     "specMethods": {
       "post": true,
       "delete": true,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [

@@ -277,45 +277,71 @@
             "apis": {
               "type": "object",
               "additionalProperties": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "service",
-                  "baseUrlEnv",
-                  "basePath",
-                  "queryParam",
-                  "limit",
-                  "labelField",
-                  "valueField"
-                ],
-                "properties": {
-                  "service": {
-                    "type": "string"
+                "oneOf": [
+                  {
+                    "description": "This app's own API: same connection, headers and errors as its pages.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "service",
+                      "own",
+                      "limit"
+                    ],
+                    "properties": {
+                      "service": {
+                        "type": "string"
+                      },
+                      "own": {
+                        "const": true
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
                   },
-                  "baseUrlEnv": {
-                    "type": "string",
-                    "pattern": "^VITE_[A-Z0-9_]+$"
-                  },
-                  "basePath": {
-                    "type": "string"
-                  },
-                  "queryParam": {
-                    "type": "string"
-                  },
-                  "limit": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "labelField": {
-                    "type": "string"
-                  },
-                  "valueField": {
-                    "type": "string"
-                  },
-                  "unresolved": {
-                    "type": "boolean"
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "service",
+                      "baseUrlEnv",
+                      "basePath",
+                      "queryParam",
+                      "limit",
+                      "labelField",
+                      "valueField"
+                    ],
+                    "properties": {
+                      "service": {
+                        "type": "string"
+                      },
+                      "baseUrlEnv": {
+                        "type": "string",
+                        "pattern": "^VITE_[A-Z0-9_]+$"
+                      },
+                      "basePath": {
+                        "type": "string"
+                      },
+                      "queryParam": {
+                        "type": "string"
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "labelField": {
+                        "type": "string"
+                      },
+                      "valueField": {
+                        "type": "string"
+                      },
+                      "unresolved": {
+                        "type": "boolean"
+                      }
+                    }
                   }
-                }
+                ]
               }
             },
             "items": {
@@ -342,6 +368,13 @@
                   },
                   "ref": {
                     "type": "string"
+                  },
+                  "labelFields": {
+                    "description": "Own API only: the attributes a record is shown and searched by.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -406,6 +439,13 @@
             "resources"
           ],
           "properties": {
+            "backend": {
+              "description": "dev:mock answers as this generated service does (default: nest).",
+              "enum": [
+                "go",
+                "nest"
+              ]
+            },
             "latencyMs": {
               "type": "integer",
               "minimum": 0
@@ -453,6 +493,54 @@
                   },
                   "type": {
                     "type": "string"
+                  },
+                  "create": {
+                    "description": "Go service: the attributes it reads on create; it ignores any other.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "update": {
+                    "description": "Go service: the attributes it reads on update.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lists": {
+                    "description": "Go service: lists that are in every answer, empty or not.",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "managed": {
+                    "description": "Go service: attributes it sets itself, with the values of a new record.",
+                    "type": "object"
+                  },
+                  "references": {
+                    "description": "Relations to resources of this API: the Go service drops an optional one that does not exist and answers 422 for a required one.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "path"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "required": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -503,7 +591,13 @@
           "type": "object"
         },
         "shapes": {
-          "type": "object"
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -597,6 +691,11 @@
         {
           "required": [
             "oneOf"
+          ]
+        },
+        {
+          "required": [
+            "summary"
           ]
         }
       ]
@@ -809,7 +908,13 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["key", "label", "render", "width", "from"],
+                    "required": [
+                      "key",
+                      "label",
+                      "render",
+                      "width",
+                      "from"
+                    ],
                     "properties": {
                       "from": {
                         "$ref": "#/$defs/expr"

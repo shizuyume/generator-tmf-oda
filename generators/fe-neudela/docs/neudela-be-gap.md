@@ -189,8 +189,30 @@ Semua item di §3 dan §7 berstatus **terbuka** per 2026-10-03. Setiap perbaikan
 | F5: verifikasi akhir | semua | belum mulai |
 | di luar cakupan | G15 (go-gin), G21 | tercatat |
 
+**Pembaruan 2026-12-23 (branch `fe-generator-advanced`, profil `--backend go`).** Sudah selesai di sisi FE, dibuktikan dengan
+`neudela-coverage.mjs`, `neudela-runtime-check.mjs`, dan `neudela-contract-e2e.mjs`: G4, G4b, G4c, G6b, G7, G14, G16; G5 untuk Go
+(resource bertingkat dipanggil di path datar, sesuai yang dilayani); G9(a) diputuskan: kunci API hanya dikirim ke API milik app.
+
 ---
 
 ## 9. Catatan perubahan
 
 - **2026-10-07, toleransi parameter (permintaan user, menjaga kepatuhan CTK).** Parameter gaya atribut yang tidak dikenal kembali **diabaikan**, seperti sebelum modul filter ada. Parameter yang dikenal tetap difilter. `filter=` JSONPath yang salah tetap 400. Implementasi di `be-nest/templates/src/common/filter/filter-typeorm.ts` (`isKnownPath`). Bukti: unit test `filter.spec.ts`, `be-nest/tools/filter-smoke.mjs` 50/50, `check-all --runtime` hijau (boot smoke 1× flake G18, 10/10 saat diulang).
+
+---
+
+## 10. Backend Go (dibaca dari kode, 2026-12-23)
+
+Selisih perilaku service Go hasil generate yang dirasakan frontend. FE sudah menanganinya; perbaikan di sumbernya ada di
+generator Go. Semua masih berdasarkan pembacaan kode `results/be-go/product-catalog-service`, belum dari service yang berjalan;
+`tools/neudela-go-live.mjs` memeriksanya begitu PostgreSQL tersedia.
+
+| ID | Yang terjadi | Bukti di kode | Yang dilakukan FE sekarang | Perbaikan di BE |
+|---|---|---|---|---|
+| G23 | Teks yang lebih panjang dari kolomnya tidak ditolak validasi, sehingga diduga menjadi error database (500) | `internal/platform/jsonx/jsonx.go` tidak punya pemeriksaan panjang; `migrations/tmf620/0001_init.up.sql` memakai `varchar(255)` | Fase 2: batas panjang di form, dari `column.length` | validasi panjang di `validate()` DTO → 400 |
+| G24 | `lastUpdate` disimpan seperti yang dikirim dan tidak diperbarui saat PATCH. Untuk resource yang MVO-nya tidak memuat `lastUpdate` (ProductOffering, Category, ProductOfferingPrice, ProductSpecification), nilainya tetap saat record diubah | `productoffering/service.go`: `updateProps` tanpa `lastUpdate`; `mapper.go:47` | mengirim waktu sekarang bila skemanya mengizinkan | isi `lastUpdate` di server pada create dan update |
+| G25 | Referensi opsional ke resource API yang sama dibuang diam-diam bila targetnya tidak ada; saat PATCH, referensi lama ikut hilang | `productoffering/service.go`: `attacher`, `if in.ProductSpecification.Set` | membandingkan jawaban dengan yang dikirim, lalu memberi tahu "Saved, but the service didn't keep: …" | 422 juga untuk referensi opsional |
+| G26 | `version` selalu `1.0` pada create dan diabaikan pada PATCH, tanpa pesan | `mapper.go:46` "server-managed (parity B-17)" | tidak meminta `version` di form | — (sama dengan NestJS) |
+| G27 | Semua kesalahan validasi menjadi satu teks dipisah `"; "`; 422 berupa daftar tanpa pemisah | `apperr.Validation`; `fmt.Sprint(refErrs.Messages())` | memecah teksnya kembali per atribut (`src/resource/serverErrors.ts`) | kirim daftar terstruktur, mis. `errors: [{ path, message }]` |
+| G28 | Nama tidak dijamin unik | tidak ada unique constraint di migrasi | Fase 2: peringatan saat nama sudah dipakai | unique constraint bila memang harus unik |
+

@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+/**
+ * The generated portal against the generated Go service and a real PostgreSQL.
+ *
+ *   node generators/fe-neudela/tools/neudela-go-live.mjs            test, then stop
+ *   node generators/fe-neudela/tools/neudela-go-live.mjs --serve    service + portal, until Ctrl+C
+ *        --service <dir>   default results/be-go/product-catalog-service
+ *        --app <dir>       default results/fe-neudela/product-catalog-portal
+ *        --spec <yaml>     default specs/fe-neudela/tmf620.yaml
+ *
+ * The service does not read .env itself and this repo does not assume `make`, so this tool loads
+ * <service>/.env, builds the binary (Go 1.23, no toolchain download), applies the migrations and
+ * serves. The test sends what the frontend sends (neudela-be-probe.mjs) and then drives the portal
+ * in a browser (neudela-contract-e2e.mjs). It only deletes records it created itself.
+ *
+ * Values of .env are never printed: the password and the API key are masked in all output.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import url from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { RESULTS, SPECS, WORK } from '../../shared/paths.mjs';
+
+const here = path.dirname(url.fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const opt = (name, def) => (args.includes(name) ? path.resolve(args[args.indexOf(name) + 1]) : def);
+const SERVE = args.includes('--serve');
+const SERVICE = opt('--service', path.join(RESULTS, 'be-go', 'product-catalog-service'));
+const APP = opt('--app', path.join(RESULTS, 'fe-neudela', 'product-catalog-portal'));
+const SPEC = opt('--spec', path.join(SPECS, 'fe-neudela', 'tmf620.yaml'));
+
+const fail = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+
+// ── .env ──
+
+/** KEY=value lines: quotes, trailing ` # comments` and ${OTHER} references, as a shell reads them. */
+function readEnv(file) {
+  const env = {};
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)$/.exec(line);
+    if (!m) continue;
+    const raw = m[2].trim();
+    const quoted = /^(["'])(.*)\1\s*(?:#.*)?$/.exec(raw);
+    const value = quoted ? quoted[2] : raw.replace(/(^|\s)#.*$/, '').trim();
+    env[m[1]] = quoted?.[1] === "'" ? value : value.replace(/\$\{(\w+)\}/g, (_m, k) => env[k] ?? process.env[k] ?? '');
+  }
+  return env;
+}
+
+const envFile = path.join(SERVICE, '.env');
+if (!fs.existsSync(envFile)) fail(`${envFile} does not exist — copy .env.example and fill it in`);
+const env = readEnv(envFile);
+const text = fs.readFileSync(envFile, 'utf8');
+const needed = ['DB_USER', 'DB_PASSWORD', 'DB_NAME'].filter((k) => text.includes(`\${${k}}`));
+const missing = [...needed, 'DATABASE_URL', ...((env.AUTH_MODE ?? 'apikey') === 'apikey' ? ['API_KEY'] : [])].filter((k) => !env[k]);
+if (missing.length) fail(`${path.relative(process.cwd(), envFile)}: fill in ${missing.join(', ')}`);
+
+const secrets = [env.DB_PASSWORD, env.API_KEY, /:\/\/[^:/]+:([^@]+)@/.exec(env.DATABASE_URL)?.[1]].filter((s) => s && s.length > 2);
+const masked = (s) => secrets.reduce((out, secret) => out.split(secret).join('•••'), String(s));
+const PORT = env.PORT || '3620';
+const BASE = `http://localhost:${PORT}`;
+
+// ── processes ──
+
+const children = [];
+const stopAll = () => {
+  for (const c of children.splice(0)) {
+    if (c.exitCode !== null) continue;
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F']);
+    else c.kill('SIGTERM');
+  }
+};
+process.on('exit', stopAll);
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(0));
+
+function run(label, command, argv, options) {
+  const r = spawnSync(command, argv, { encoding: 'utf8', ...options });
+  if (r.status !== 0) fail(`${label} failed\n${masked(`${r.stdout ?? ''}${r.stderr ?? r.error ?? ''}`).trim()}`);
+  console.log(`ok    ${label}`);
+}
+
+async function until(address, ms, child) {
+  const end = Date.now() + ms;
+  while (Date.now() < end && child.exitCode === null) {
+    const up = await fetch(address).then((r) => r.ok, () => false);
+    if (up) return true;
+    await new Promise((r) => { setTimeout(r, 300); });
+  }
+  return false;
+}
+
+async function start(label, command, argv, options, address) {
+  if (await fetch(address).then(() => true, () => false)) fail(`${label}: ${address} is already in use — stop that program first`);
+  const child = spawn(command, argv, { stdio: ['ignore', 'pipe', 'pipe'], ...options });
+  children.push(child);
+  let log = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { log = `${log}${d}`.slice(-4000); });
+  if (!(await until(address, 40000, child))) fail(`${label} did not start\n${masked(log).trim()}`);
+  console.log(`ok    ${label}: ${new URL(address).origin}`);
+  return () => masked(log);
+}
+
+const goEnv = { ...process.env, ...env, GOTOOLCHAIN: 'local', GOFLAGS: '-p=2' };
+const name = path.basename(SERVICE);
+const binary = path.join(WORK, 'go-live', `${name}${process.platform === 'win32' ? '.exe' : ''}`);
+fs.mkdirSync(path.dirname(binary), { recursive: true });
+run('go build', 'go', ['build', '-o', binary, `./cmd/${name}`], { cwd: SERVICE, env: goEnv });
+run('migrate up', binary, ['migrate', 'up'], { cwd: SERVICE, env: goEnv });
+const serviceLog = await start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);
+
+if (!fs.existsSync(path.join(APP, 'node_modules'))) fail(`run npm install in ${APP} first`);
+const viteConfig = fs.readFileSync(path.join(APP, 'vite.config.ts'), 'utf8');
+const appPort = SERVE ? /port: (\d+)/.exec(viteConfig)[1] : '4690';
+const APP_URL = `http://localhost:${appPort}`;
+await start('portal', process.execPath, [path.join(APP, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', appPort, '--strictPort'], {
+  cwd: APP,
+  env: { ...process.env, API_PROXY_TARGET: BASE, VITE_API_KEY: env.API_KEY ?? '' },
+}, `${APP_URL}/`);
+
+if (SERVE) {
+  console.log('\nThe portal now reads and writes your PostgreSQL. Ctrl+C stops both.');
+  await new Promise(() => {});
+}
+
+// ── test ──
+
+const childEnv = { ...process.env, BE_API_KEY: env.API_KEY ?? '' };
+let failed = 0;
+for (const [label, argv] of [
+  ['requests of the frontend, one by one', ['neudela-be-probe.mjs', SPEC, BASE, '--backend', 'go']],
+  ['the portal in a browser', ['neudela-contract-e2e.mjs', APP_URL]],
+]) {
+  console.log(`\n── ${label} ──`);
+  const r = spawnSync(process.execPath, [path.join(here, argv[0]), ...argv.slice(1)], { encoding: 'utf8', env: childEnv });
+  console.log(masked(`${r.stdout}${r.stderr}`).trim());
+  if (r.status !== 0) failed += 1;
+}
+if (failed) console.log(`\nlast lines of the service log:\n${serviceLog().split('\n').filter((l) => /level=(ERROR|WARN)/.test(l)).slice(-8).join('\n')}`);
+console.log(failed ? `\n${failed} live check(s) failed` : '\nall live checks passed');
+process.exit(failed ? 1 : 0);

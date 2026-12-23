@@ -1,16 +1,21 @@
 /**
- * Generic API service layer following the product-qualification pattern.
- * Uses TMF630 pagination (offset/limit, X-Total-Count header).
+ * Requests to the TMF API of this app (TMF630: offset / limit paging with X-Total-Count).
  *
- * Same as results/fe-lainnya/revenue-sharing-algorithm except env access: Vite exposes
- * VITE_* via import.meta.env (no REACT_APP_* / process.env). API_BASE_URL defaults
- * to same-origin because the Vite dev server proxies /tmf-api (see vite.config.ts).
- * The API base path comes from src/app/env.ts (per app).
+ * Every failure is an ApiError whose `kind` a page can act on and whose `message` is meant for the
+ * user (src/text.ts); the service's own words are in `detail`. Reads are tried a second time after
+ * a passing fault; writes never are, because the first one may have been carried out. The API base
+ * path comes from src/app/env.ts (per app). API_BASE_URL defaults to same-origin because the Vite
+ * dev server proxies /tmf-api (see vite.config.ts).
  */
 import { TMF_BASE } from '../app/env';
+import { TEXT } from '../text';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 const API_KEY = import.meta.env.VITE_API_KEY ?? '';
+/** No answer after this long counts as none. */
+export const TIMEOUT_MS = 20_000;
+/** A read refused for its rate waits this long at most before its second try. */
+const LONGEST_WAIT_MS = 5_000;
 
 export interface ListParams {
   offset?: number;
@@ -26,26 +31,88 @@ export interface ListResponse<T> {
   resultCount: number;
 }
 
-export class ApiError extends Error {
-  status: number;
-  body: any;
+export type ApiErrorKind =
+  /** 400: `detail` names the attributes and what is wrong with them. */
+  | 'validation'
+  /** 409 on create. */
+  | 'exists'
+  /** 409 on update: someone else changed the record at the same moment. */
+  | 'modified'
+  /** 409 on delete. */
+  | 'in-use'
+  /** 422: a related record is gone. */
+  | 'missing-reference'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not-found'
+  | 'rate-limited'
+  | 'unavailable'
+  | 'timeout'
+  | 'network'
+  | 'unexpected';
 
-  constructor(status: number, message: string, body?: any) {
+export class ApiError extends Error {
+  kind: ApiErrorKind;
+  /** 0 when there was no answer. */
+  status: number;
+  /** The service's own message. */
+  detail: string;
+  /** 429: how long the service asked to wait. */
+  retryAfterMs?: number;
+
+  constructor(kind: ApiErrorKind, message: string, { status = 0, detail = '', retryAfterMs }: { status?: number; detail?: string; retryAfterMs?: number } = {}) {
     super(message);
     this.name = 'ApiError';
+    this.kind = kind;
     this.status = status;
-    this.body = body;
+    this.detail = detail;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
-function buildHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (API_KEY) {
-    headers['X-API-Key'] = API_KEY;
+/** The caller gave up on the request (a newer one replaced it): nothing to report. */
+export const isAborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
+
+export function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  console.error(error); // a fault of the app itself: the user gets a sentence, the console the rest
+  return TEXT.errors.unexpected;
+}
+
+function kindOf(status: number, method: string): ApiErrorKind {
+  if (status === 400) return 'validation';
+  if (status === 401) return 'unauthorized';
+  if (status === 403) return 'forbidden';
+  if (status === 404 || status === 410) return 'not-found';
+  if (status === 409) return method === 'POST' ? 'exists' : method === 'DELETE' ? 'in-use' : 'modified';
+  if (status === 422) return 'missing-reference';
+  if (status === 429) return 'rate-limited';
+  if (status === 502 || status === 503 || status === 504) return 'unavailable';
+  return 'unexpected';
+}
+
+function parse(text: string): any {
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
-  return headers;
+}
+
+function errorFrom(response: Response, method: string, text: string): ApiError {
+  const kind = kindOf(response.status, method);
+  const body = parse(text);
+  const detail = String(body?.message ?? body?.error ?? '');
+  const requestId = response.headers.get('X-Request-ID');
+  let message: string = TEXT.errors[kind];
+  if (kind === 'unexpected' && requestId) message = `${message} ${TEXT.errorReference(requestId)}`;
+  if (kind === 'validation' && detail) message = `${TEXT.form.notAccepted} ${detail}`;
+  return new ApiError(kind, message, {
+    status: response.status,
+    detail,
+    ...(kind === 'rate-limited' ? { retryAfterMs: Number(response.headers.get('Retry-After') ?? 1) * 1000 } : {}),
+  });
 }
 
 type QueryParams = Record<string, string | number | string[] | undefined>;
@@ -66,51 +133,76 @@ function buildQueryString(params?: QueryParams): string {
   return qs ? `?${qs}` : '';
 }
 
-async function request<T>(
-  endpoint: string,
-  options: { method?: string; body?: any; params?: QueryParams } = {},
-): Promise<{ data: T; headers: Headers }> {
-  const { method = 'GET', body, params } = options;
+interface RequestOptions {
+  method?: string;
+  body?: any;
+  params?: QueryParams;
+  signal?: AbortSignal;
+}
+
+/** One try: the answer with its text, or an ApiError. */
+async function send(url: string, method: string, init: RequestInit, signal?: AbortSignal): Promise<{ response: Response; text: string }> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(url, { ...init, method, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    text = await response.text();
+  } catch (err) {
+    if (signal?.aborted) throw new DOMException('Superseded', 'AbortError');
+    if (!timeout.aborted) throw new ApiError('network', TEXT.errors.network, { detail: err instanceof Error ? err.message : '' });
+    throw new ApiError('timeout', method === 'GET' ? TEXT.errors.timeout : TEXT.errors['timeout-saving']);
+  }
+  if (!response.ok) throw errorFrom(response, method, text);
+  return { response, text };
+}
+
+/** How long to wait before a read is tried again; null = it would not help. */
+function secondTryAfter(error: unknown): number | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.kind === 'network' || error.kind === 'unavailable') return 400;
+  return error.retryAfterMs !== undefined && error.retryAfterMs <= LONGEST_WAIT_MS ? error.retryAfterMs : null;
+}
+
+async function request<T>(endpoint: string, { method = 'GET', body, params, signal }: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
   const url = `${API_BASE_URL}${TMF_BASE}${endpoint}${buildQueryString(params)}`;
-
-  const response = await fetch(url, {
-    method,
-    headers: buildHeaders(),
+  const init: RequestInit = {
+    headers: { 'Content-Type': 'application/json', ...(API_KEY ? { 'X-API-Key': API_KEY } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  };
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => ({}));
-    throw new ApiError(
-      response.status,
-      errorBody.message || errorBody.error || `HTTP ${response.status}`,
-      errorBody,
-    );
+  let answer: { response: Response; text: string };
+  try {
+    answer = await send(url, method, init, signal);
+  } catch (err) {
+    const wait = method === 'GET' ? secondTryAfter(err) : null;
+    if (wait === null) throw err;
+    await new Promise((resolve) => { setTimeout(resolve, wait); });
+    if (signal?.aborted) throw new DOMException('Superseded', 'AbortError');
+    answer = await send(url, method, init, signal);
   }
 
+  const { response, text } = answer;
   if (method === 'DELETE') {
     // 202 = Accepted (async task-based delete), 204 = Deleted (sync immediate)
     return { data: { accepted: response.status === 202 } as unknown as T, headers: response.headers };
   }
-
-  // 202 Accepted (an async PATCH) carries no body
-  const raw = await response.text();
-  const data = raw ? JSON.parse(raw) : undefined;
+  // 202 Accepted (an async PATCH) carries no body; anything else is JSON
+  const data = parse(text);
+  if (text && data === undefined) throw new ApiError('unexpected', TEXT.errors.unexpected, { status: response.status, detail: 'the answer is not JSON' });
   return { data, headers: response.headers };
 }
 
-export async function apiGet<T>(endpoint: string, params?: Record<string, string | undefined>): Promise<T> {
-  const { data } = await request<T>(endpoint, { params });
+export async function apiGet<T>(endpoint: string, params?: Record<string, string | undefined>, signal?: AbortSignal): Promise<T> {
+  const { data } = await request<T>(endpoint, { params, signal });
   return data;
 }
 
-export async function apiGetList<T>(
-  endpoint: string,
-  params?: QueryParams,
-): Promise<{ data: T[]; total: number; resultCount: number }> {
-  const { data, headers } = await request<T[]>(endpoint, { params });
-  const total = Number(headers.get('X-Total-Count') ?? headers.get('x-total-count') ?? data.length);
-  const resultCount = Number(headers.get('X-Result-Count') ?? headers.get('x-result-count') ?? data.length);
+export async function apiGetList<T>(endpoint: string, params?: QueryParams, signal?: AbortSignal): Promise<ListResponse<T>> {
+  const { data, headers } = await request<T[]>(endpoint, { params, signal });
+  if (!Array.isArray(data)) throw new ApiError('unexpected', TEXT.errors.unexpected, { detail: 'the answer is not a list' });
+  const total = Number(headers.get('X-Total-Count') ?? data.length);
+  const resultCount = Number(headers.get('X-Result-Count') ?? data.length);
   return { data, total, resultCount };
 }
 
@@ -127,14 +219,4 @@ export async function apiPatch<T>(endpoint: string, body: any): Promise<T> {
 export async function apiDelete(endpoint: string): Promise<{ accepted: boolean }> {
   const { data } = await request<{ accepted: boolean }>(endpoint, { method: 'DELETE' });
   return data;
-}
-
-export function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    return error.message;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return 'An unexpected error occurred';
 }

@@ -18,3 +18,13 @@ externalIds:
   deny: []
   # helper text under a typed id; {label} = the attribute label
   helperText: "Identifier in the source system — type it as it appears there."
+
+# Attributes the generated services (Go and NestJS) set themselves and ignore in a request: a record
+# starts at version 1.0 whatever is sent. The record page shows them, the form never asks for them.
+serverManaged: [version]
+
+# Attributes the app fills in by itself on every save; the form never shows them. `lastUpdate` is
+# "when this record last changed": several TMF specs require it from the client, and the generated
+# Go service stores what it is sent without updating it.
+automatic:
+  now: [lastUpdate]

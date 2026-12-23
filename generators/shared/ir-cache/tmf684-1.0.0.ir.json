@@ -6,13 +6,14 @@
     "versionMajor": "1",
     "dialect": "swagger2",
     "basePath": "shipmentTracking/v1",
+    "databaseType": "sqlite",
     "basePathSource": "spec.basePath",
     "basePathConstant": "TMF684_BASE_PATH",
     "eventExchange": "v1.events",
     "eventExchangeConstant": "TMF684_EVENT_EXCHANGE",
     "eventTypeEnum": "V1EventType",
     "serviceNameSuggestion": "v1-service",
-    "sourceSpec": "C:/REPOSITORY/oh-my-tmf-agent-workspace/documents/tmf684/1.0.0/openapi/TMF684-ShipmentTracking-v1.0.0.swagger.json",
+    "sourceSpec": "documents/tmf684/1.0.0/openapi/TMF684-ShipmentTracking-v1.0.0.swagger.json",
     "generatorVersion": "0.1.0"
   },
   "resources": [
@@ -152,7 +153,10 @@
           "name": "weight",
           "tsType": "number",
           "column": {
-            "type": "float"
+            "type": "numeric",
+            "precision": 18,
+            "scale": 2,
+            "transformer": "decimal"
           },
           "validators": [],
           "enumValues": null,
@@ -320,6 +324,26 @@
                 "length": 1000
               },
               "nullable": true
+            },
+            {
+              "name": "addressFromGeographicLocation",
+              "sourceProp": "geographicLocation",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "addressFromGeographicSubAddress",
+              "sourceProp": "geographicSubAddress",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         },
@@ -468,6 +492,26 @@
                 "length": 1000
               },
               "nullable": true
+            },
+            {
+              "name": "addressToGeographicLocation",
+              "sourceProp": "geographicLocation",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
+            },
+            {
+              "name": "addressToGeographicSubAddress",
+              "sourceProp": "geographicSubAddress",
+              "kind": "json",
+              "tsType": "Record<string, any>",
+              "column": {
+                "type": "simple-json"
+              },
+              "nullable": true
             }
           ]
         }
@@ -600,7 +644,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         },
         {
           "className": "OrderRefType",
@@ -638,7 +683,8 @@
             }
           ],
           "flattenedRefs": [],
-          "children": []
+          "children": [],
+          "polymorphicConflicts": []
         }
       ],
       "createShape": null,
@@ -904,7 +950,8 @@
     "specMethods": {
       "post": false,
       "delete": false,
-      "get": false
+      "get": false,
+      "retrieve": false
     }
   },
   "listeners": [],

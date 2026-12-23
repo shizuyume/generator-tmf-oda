@@ -13,14 +13,14 @@
         "lastUpdate",
         "href"
       ],
-      "columns": {
-        "id": true,
-        "name": true,
-        "description": false,
-        "policyCount": true,
-        "lastUpdate": true,
-        "policy": true
-      },
+      "columns": [
+        "id",
+        "name",
+        "description",
+        "policyCount",
+        "lastUpdate",
+        "policy"
+      ],
       "filters": [
         "id",
         "name",
@@ -61,11 +61,11 @@
         "query",
         "href"
       ],
-      "columns": {
-        "id": true,
-        "callback": false,
-        "query": true
-      },
+      "columns": [
+        "id",
+        "callback",
+        "query"
+      ],
       "filters": [
         "id",
         "callback",

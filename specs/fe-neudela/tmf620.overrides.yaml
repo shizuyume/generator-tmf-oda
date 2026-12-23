@@ -1,6 +1,7 @@
 # Penyesuaian spec neudela TMF620 di atas hasil `tmfgen fe-spec --ui neudela`: teks, pilihan status, dan data contoh.
 # Objek di atas daftar mengubah satu item menurut namanya; array mengganti seluruh daftar; null menghapus.
 # Pilihan lifecycleStatus ditetapkan di sini: di OAS atribut ini teks bebas.
+# Data contoh saling merujuk: penawaran → kategori, spesifikasi, dan harga di bawahnya.
 app:
   meta: { title: Product Catalog }
   brand: { logoLetter: P, title: Product Catalog, caption: TMF620 Product Catalog Management }
@@ -34,7 +35,7 @@ app:
               item: { title: "Characteristic value use {n}", removeLabel: "Remove characteristic value use {n}" }
         detail:
           overview:
-            aside: { key-value: { items: { isBundle: { label: Bundle }, isSellable: { label: Sold on its own } } } }
+            main: { Details: { items: { isBundle: { label: Bundle }, isSellable: { label: Sold on its own } } } }
             stats: { items: { prodSpecCharValueUse: { label: Characteristic value uses } } }
           collections:
             prodSpecCharValueUse:
@@ -43,18 +44,6 @@ app:
               search: { label: Search characteristic value uses, placeholder: Search characteristic value uses }
   mock:
     lookups:
-      category:
-        - { id: category-001, name: Broadband }
-        - { id: category-002, name: Mobile }
-        - { id: category-003, name: Cloud }
-        - { id: category-004, name: Security }
-        - { id: category-005, name: Device }
-      productOffering:
-        - { id: productOffering-001, name: Fiber Home 100 }
-        - { id: productOffering-002, name: Fiber Home 300 }
-        - { id: productOffering-003, name: Business Firewall }
-        - { id: productOffering-004, name: Mobile Unlimited }
-        - { id: productOffering-005, name: Mesh Wi-Fi Add-on }
       sLA:
         - { id: sLA-001, name: Silver SLA }
         - { id: sLA-002, name: Gold SLA }
@@ -91,30 +80,12 @@ app:
         - { id: agreement-003, name: Partner resale agreement }
         - { id: agreement-004, name: Trial agreement }
         - { id: agreement-005, name: Education discount }
-      bundledProductOffering:
-        - { id: bundledProductOffering-001, name: Fiber Home 100 }
-        - { id: bundledProductOffering-002, name: Fiber Home 300 }
-        - { id: bundledProductOffering-003, name: Business Firewall }
-        - { id: bundledProductOffering-004, name: Mobile Unlimited }
-        - { id: bundledProductOffering-005, name: Mesh Wi-Fi Add-on }
       marketSegment:
         - { id: marketSegment-001, name: Consumer }
         - { id: marketSegment-002, name: Small business }
         - { id: marketSegment-003, name: Enterprise }
         - { id: marketSegment-004, name: Government }
         - { id: marketSegment-005, name: Education }
-      productOfferingRelationship:
-        - { id: productOfferingRelationship-001, name: Fiber Home 100 }
-        - { id: productOfferingRelationship-002, name: Fiber Home 300 }
-        - { id: productOfferingRelationship-003, name: Business Firewall }
-        - { id: productOfferingRelationship-004, name: Mobile Unlimited }
-        - { id: productOfferingRelationship-005, name: Mesh Wi-Fi Add-on }
-      productSpecification:
-        - { id: productSpecification-001, name: Fiber access }
-        - { id: productSpecification-002, name: Firewall }
-        - { id: productSpecification-003, name: Mobile plan }
-        - { id: productSpecification-004, name: Mesh Wi-Fi }
-        - { id: productSpecification-005, name: Static IP }
       policy:
         - { id: policy-001, name: Credit check }
         - { id: policy-002, name: Minimum age 18 }
@@ -122,11 +93,170 @@ app:
         - { id: policy-004, name: Coverage check }
         - { id: policy-005, name: Fair usage }
     resources:
+      /category:
+        items:
+          - id: cat-broadband
+            href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+            "@type": Category
+            name: Broadband
+            description: Fixed internet for homes and offices.
+            isRoot: true
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-10T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: cat-mobile
+            href: /tmf-api/productCatalogManagement/v5/category/cat-mobile
+            "@type": Category
+            name: Mobile
+            description: Mobile voice and data plans.
+            isRoot: true
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-11T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: cat-cloud
+            href: /tmf-api/productCatalogManagement/v5/category/cat-cloud
+            "@type": Category
+            name: Cloud
+            description: "Hosted servers, storage and software."
+            isRoot: true
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-12T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: cat-security
+            href: /tmf-api/productCatalogManagement/v5/category/cat-security
+            "@type": Category
+            name: Security
+            description: Protection for networks and devices.
+            isRoot: true
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-13T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: cat-device
+            href: /tmf-api/productCatalogManagement/v5/category/cat-device
+            "@type": Category
+            name: Device
+            description: "Routers, phones and other equipment."
+            isRoot: true
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-14T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+      /exportJob:
+        items:
+          - id: export-01
+            href: /tmf-api/productCatalogManagement/v5/exportJob/export-01
+            "@type": ExportJob
+            url: "https://files.example.com/exports/offerings-2026-12.json"
+            path: /tmf-api/productCatalogManagement/v5/productOffering
+            query: lifecycleStatus=Active
+            contentType: application/json
+            status: Succeeded
+            creationDate: "2026-12-15T01:00:00.000Z"
+            completionDate: "2026-12-15T01:04:00.000Z"
+          - id: export-02
+            href: /tmf-api/productCatalogManagement/v5/exportJob/export-02
+            "@type": ExportJob
+            url: "https://files.example.com/exports/prices-2026-12.json"
+            path: /tmf-api/productCatalogManagement/v5/productOfferingPrice
+            contentType: application/json
+            status: Running
+            creationDate: "2026-12-22T02:30:00.000Z"
+      /importJob:
+        items:
+          - id: import-01
+            href: /tmf-api/productCatalogManagement/v5/importJob/import-01
+            "@type": ImportJob
+            url: "https://files.example.com/imports/devices.json"
+            path: /tmf-api/productCatalogManagement/v5/productSpecification
+            contentType: application/json
+            status: Failed
+            creationDate: "2026-12-18T07:00:00.000Z"
+            completionDate: "2026-12-18T07:00:20.000Z"
+            errorLog: "Line 12: lifecycleStatus is required"
+          - id: import-02
+            href: /tmf-api/productCatalogManagement/v5/importJob/import-02
+            "@type": ImportJob
+            url: "https://files.example.com/imports/devices-fixed.json"
+            path: /tmf-api/productCatalogManagement/v5/productSpecification
+            contentType: application/json
+            status: Succeeded
+            creationDate: "2026-12-18T07:30:00.000Z"
+            completionDate: "2026-12-18T07:31:10.000Z"
+      /productCatalog:
+        items:
+          - id: catalog-consumer
+            href: /tmf-api/productCatalogManagement/v5/productCatalog/catalog-consumer
+            "@type": ProductCatalog
+            name: Consumer catalog
+            description: Everything sold to households.
+            catalogType: Product
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-02T02:00:00.000Z"
+            validFor:
+              startDateTime: "2025-12-31T17:00:00.000Z"
+              endDateTime: "2026-12-31T16:59:59.000Z"
+              "@type": TimePeriod
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-mobile
+                href: /tmf-api/productCatalogManagement/v5/category/cat-mobile
+                name: Mobile
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-device
+                href: /tmf-api/productCatalogManagement/v5/category/cat-device
+                name: Device
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+          - id: catalog-business
+            href: /tmf-api/productCatalogManagement/v5/productCatalog/catalog-business
+            "@type": ProductCatalog
+            name: Business catalog
+            description: Connectivity and security for companies.
+            catalogType: Product
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-03T02:00:00.000Z"
+            validFor:
+              startDateTime: "2025-12-31T17:00:00.000Z"
+              endDateTime: "2026-12-31T16:59:59.000Z"
+              "@type": TimePeriod
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-cloud
+                href: /tmf-api/productCatalogManagement/v5/category/cat-cloud
+                name: Cloud
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-security
+                href: /tmf-api/productCatalogManagement/v5/category/cat-security
+                name: Security
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
       /productOffering:
         items:
           - name: Fiber Home 100
             description: Home broadband at 100 Mbps with a managed Wi-Fi router.
-            version: "2.1"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-22T01:30:00.000Z"
             lifecycleStatus: Active
@@ -142,11 +272,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-fiber
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-fiber
+              name: Fiber access
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel:
               - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
               - { id: ch-2, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }
@@ -157,7 +286,13 @@ app:
               name: Mega Max
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
-            category: [{ id: cat-10, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -171,13 +306,15 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-01
-                name: Monthly fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-01
+                name: "Fiber Home 100, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
               - id: price-02
-                name: Installation fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-02
+                name: Fiber installation
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
             attachment:
               - description: This attachment gives a block diagram of the firewall.
@@ -189,14 +326,7 @@ app:
                 "@type": AttachmentRef
             marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
             bundledProductOffering: []
-            productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
-                "@type": ProductOfferingRelationship
+            productOfferingRelationship: []
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -226,10 +356,9 @@ app:
             "@type": ProductOffering
             id: offer-001
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-001
-            createdDate: "2026-01-11T08:00:00.000Z"
           - name: Fiber Home 300
             description: Home broadband at 300 Mbps for households with many devices.
-            version: "1.4"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-20T02:30:00.000Z"
             lifecycleStatus: Active
@@ -245,11 +374,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-fiber
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-fiber
+              name: Fiber access
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel:
               - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
               - { id: ch-2, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }
@@ -259,7 +387,13 @@ app:
               name: Mega Max
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
-            category: [{ id: cat-11, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -273,9 +407,15 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-11
-                name: Monthly fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-11
+                name: "Fiber Home 300, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
+              - id: price-02
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-02
+                name: Fiber installation
+                "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
             attachment:
               - description: This attachment gives a block diagram of the firewall.
@@ -287,14 +427,7 @@ app:
                 "@type": AttachmentRef
             marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
             bundledProductOffering: []
-            productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
-                "@type": ProductOfferingRelationship
+            productOfferingRelationship: []
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -324,7 +457,6 @@ app:
             "@type": ProductOffering
             id: offer-002
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-002
-            createdDate: "2026-02-11T08:00:00.000Z"
           - name: Business Firewall
             description: Managed firewall deployed at the customer premises.
             version: "1.0"
@@ -343,11 +475,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-firewall
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-firewall
+              name: Managed firewall
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel: [{ id: ch-1, name: Partner portal, "@referredType": Channel, "@type": ChannelRef }]
             serviceCandidate:
               id: "8167"
@@ -356,8 +487,18 @@ app:
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
             category:
-              - { id: cat-12, name: Security, "@referredType": Category, "@type": CategoryRef }
-              - { id: cat-22, name: Cloud, "@referredType": Category, "@type": CategoryRef }
+              - id: cat-security
+                href: /tmf-api/productCatalogManagement/v5/category/cat-security
+                name: Security
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-cloud
+                href: /tmf-api/productCatalogManagement/v5/category/cat-cloud
+                name: Cloud
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -371,13 +512,15 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-21
-                name: Monthly fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-21
+                name: "Business Firewall, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
               - id: price-22
-                name: Setup fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-22
+                name: Firewall setup
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement:
               - { id: agr-2, name: Enterprise frame agreement, "@referredType": Agreement, "@type": AgreementRef }
             attachment:
@@ -392,14 +535,7 @@ app:
               - { id: seg-1, name: Small business, "@referredType": MarketSegment, "@type": MarketSegmentRef }
               - { id: seg-2, name: Enterprise, "@referredType": MarketSegment, "@type": MarketSegmentRef }
             bundledProductOffering: []
-            productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
-                "@type": ProductOfferingRelationship
+            productOfferingRelationship: []
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -429,10 +565,9 @@ app:
             "@type": ProductOffering
             id: offer-003
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-003
-            createdDate: "2026-03-11T08:00:00.000Z"
           - name: Family Bundle
             description: Fiber and two mobile lines on one bill.
-            version: "0.9"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-16T04:30:00.000Z"
             lifecycleStatus: In test
@@ -447,12 +582,6 @@ app:
               name: Gold SLA for Business
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
-            productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
-              "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel: [{ id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }]
             serviceCandidate:
               id: "8167"
@@ -461,8 +590,18 @@ app:
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
             category:
-              - { id: cat-13, name: Broadband, "@referredType": Category, "@type": CategoryRef }
-              - { id: cat-23, name: Mobile, "@referredType": Category, "@type": CategoryRef }
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-mobile
+                href: /tmf-api/productCatalogManagement/v5/category/cat-mobile
+                name: Mobile
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -476,9 +615,10 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-31
-                name: Monthly bundle fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-31
+                name: "Family Bundle, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
             attachment:
               - description: This attachment gives a block diagram of the firewall.
@@ -491,21 +631,26 @@ app:
             marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
             bundledProductOffering:
               - id: offer-001
+                href: /tmf-api/productCatalogManagement/v5/productOffering/offer-001
                 name: Fiber Home 100
-                "@referredType": ProductOffering
                 "@type": BundledProductOffering
+                "@referredType": ProductOffering
+                bundledProductOfferingOption:
+                  numberRelOfferDefault: 1
+                  numberRelOfferLowerLimit: 1
+                  numberRelOfferUpperLimit: 3
+                  "@type": BundledProductOfferingOption
               - id: offer-005
+                href: /tmf-api/productCatalogManagement/v5/productOffering/offer-005
                 name: Mobile Unlimited
-                "@referredType": ProductOffering
                 "@type": BundledProductOffering
-            productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
                 "@referredType": ProductOffering
-                "@type": ProductOfferingRelationship
+                bundledProductOfferingOption:
+                  numberRelOfferDefault: 2
+                  numberRelOfferLowerLimit: 2
+                  numberRelOfferUpperLimit: 4
+                  "@type": BundledProductOfferingOption
+            productOfferingRelationship: []
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -535,10 +680,9 @@ app:
             "@type": ProductOffering
             id: offer-004
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-004
-            createdDate: "2026-04-11T08:00:00.000Z"
           - name: Mobile Unlimited
             description: Unlimited data with a fair usage policy.
-            version: "3.0"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-14T05:30:00.000Z"
             lifecycleStatus: Launched
@@ -554,11 +698,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-mobile
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-mobile
+              name: Mobile plan
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel:
               - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
               - { id: ch-2, name: Mobile app, "@referredType": Channel, "@type": ChannelRef }
@@ -568,7 +711,13 @@ app:
               name: Mega Max
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
-            category: [{ id: cat-14, name: Mobile, "@referredType": Category, "@type": CategoryRef }]
+            category:
+              - id: cat-mobile
+                href: /tmf-api/productCatalogManagement/v5/category/cat-mobile
+                name: Mobile
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -582,9 +731,10 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-41
-                name: Monthly fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-41
+                name: "Mobile Unlimited, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
             attachment:
               - description: This attachment gives a block diagram of the firewall.
@@ -598,14 +748,7 @@ app:
               - { id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }
               - { id: seg-2, name: Education, "@referredType": MarketSegment, "@type": MarketSegmentRef }
             bundledProductOffering: []
-            productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
-                "@type": ProductOfferingRelationship
+            productOfferingRelationship: []
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -635,10 +778,9 @@ app:
             "@type": ProductOffering
             id: offer-005
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-005
-            createdDate: "2026-05-11T08:00:00.000Z"
           - name: Mesh Wi-Fi Add-on
             description: Extra access point for homes over 100 square metres.
-            version: "0.3"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-12T06:30:00.000Z"
             lifecycleStatus: In design
@@ -654,11 +796,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-mesh
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-mesh
+              name: Mesh Wi-Fi
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel: [{ id: ch-1, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }]
             serviceCandidate:
               id: "8167"
@@ -666,7 +807,13 @@ app:
               name: Mega Max
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
-            category: [{ id: cat-15, name: Device, "@referredType": Category, "@type": CategoryRef }]
+            category:
+              - id: cat-device
+                href: /tmf-api/productCatalogManagement/v5/category/cat-device
+                name: Device
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -691,13 +838,13 @@ app:
             marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
             bundledProductOffering: []
             productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
+              - id: offer-001
+                href: /tmf-api/productCatalogManagement/v5/productOffering/offer-001
+                name: Fiber Home 100
                 "@type": ProductOfferingRelationship
+                "@referredType": ProductOffering
+                relationshipType: requires
+                role: Base connection
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -727,10 +874,9 @@ app:
             "@type": ProductOffering
             id: offer-006
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-006
-            createdDate: "2026-06-11T08:00:00.000Z"
           - name: ADSL Home 10
             description: "Copper broadband, closed to new customers."
-            version: "5.2"
+            version: "1.0"
             validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
             lastUpdate: "2026-12-10T07:30:00.000Z"
             lifecycleStatus: Retired
@@ -746,11 +892,10 @@ app:
               "@referredType": ServiceLevelAgreement
               "@type": ServiceLevelAgreementRef
             productSpecification:
-              id: "9881"
-              version: "1.1"
-              name: Robotics999
+              id: spec-fiber
+              href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-fiber
+              name: Fiber access
               "@referredType": ProductSpecification
-              "@type": ProductSpecificationRef
             channel: [{ id: ch-1, name: Telesales, "@referredType": Channel, "@type": ChannelRef }]
             serviceCandidate:
               id: "8167"
@@ -758,7 +903,13 @@ app:
               name: Mega Max
               "@referredType": ServiceCandidate
               "@type": ServiceCandidateRef
-            category: [{ id: cat-16, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
             resourceCandidate:
               id: "8937"
               name: Mega Band
@@ -772,9 +923,10 @@ app:
                 "@type": ProductOfferingTerm
             productOfferingPrice:
               - id: price-61
-                name: Monthly fee
-                "@referredType": ProductOfferingPrice
+                href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-61
+                name: "ADSL Home 10, monthly"
                 "@type": ProductOfferingPriceRef
+                "@referredType": ProductOfferingPrice
             agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
             attachment:
               - description: This attachment gives a block diagram of the firewall.
@@ -787,13 +939,12 @@ app:
             marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
             bundledProductOffering: []
             productOfferingRelationship:
-              - id: "331"
-                relationshipType: DependsOn
-                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
-                role: A-Role
-                name: Carrier Grade NAT
-                "@referredType": ProductOffering
+              - id: offer-001
+                href: /tmf-api/productCatalogManagement/v5/productOffering/offer-001
+                name: Fiber Home 100
                 "@type": ProductOfferingRelationship
+                "@referredType": ProductOffering
+                relationshipType: replacedBy
             prodSpecCharValueUse:
               - name: Number of Ports
                 id: "3331"
@@ -823,4 +974,241 @@ app:
             "@type": ProductOffering
             id: offer-007
             href: /tmf-api/productCatalogManagement/v5/productOffering/offer-007
-            createdDate: "2026-07-11T08:00:00.000Z"
+      /productOfferingPrice:
+        items:
+          - id: price-01
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-01
+            "@type": ProductOfferingPrice
+            name: "Fiber Home 100, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 275000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-02
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-02
+            "@type": ProductOfferingPrice
+            name: Fiber installation
+            priceType: oneTime
+            price: { unit: IDR, value: 150000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-11
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-11
+            "@type": ProductOfferingPrice
+            name: "Fiber Home 300, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 375000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-21
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-21
+            "@type": ProductOfferingPrice
+            name: "Business Firewall, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 1250000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-22
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-22
+            "@type": ProductOfferingPrice
+            name: Firewall setup
+            priceType: oneTime
+            price: { unit: IDR, value: 2000000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-31
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-31
+            "@type": ProductOfferingPrice
+            name: "Family Bundle, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 525000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-41
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-41
+            "@type": ProductOfferingPrice
+            name: "Mobile Unlimited, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 120000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+          - id: price-61
+            href: /tmf-api/productCatalogManagement/v5/productOfferingPrice/price-61
+            "@type": ProductOfferingPrice
+            name: "ADSL Home 10, monthly"
+            priceType: recurring
+            recurringChargePeriodType: month
+            recurringChargePeriodLength: 1
+            price: { unit: IDR, value: 99000, "@type": Money }
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-12-01T03:00:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+      /productSpecification:
+        items:
+          - id: spec-fiber
+            href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-fiber
+            "@type": ProductSpecification
+            name: Fiber access
+            brand: House brand
+            productNumber: FTTH-01
+            description: "Fiber to the home or office, including the network terminal."
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-20T06:30:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+            productSpecCharacteristic:
+              - name: Download speed
+                description: "Up to, in megabits per second."
+                valueType: number
+                configurable: false
+                minCardinality: 1
+                maxCardinality: 1
+                "@type": CharacteristicSpecification
+                characteristicValueSpecification:
+                  - value: 100
+                    valueType: number
+                    unitOfMeasure: Mbps
+                    isDefault: true
+                    "@type": NumberCharacteristicValueSpecification
+                  - value: 300
+                    valueType: number
+                    unitOfMeasure: Mbps
+                    isDefault: false
+                    "@type": NumberCharacteristicValueSpecification
+                  - value: 500
+                    valueType: number
+                    unitOfMeasure: Mbps
+                    isDefault: false
+                    "@type": NumberCharacteristicValueSpecification
+          - id: spec-firewall
+            href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-firewall
+            "@type": ProductSpecification
+            name: Managed firewall
+            brand: House brand
+            productNumber: NGFW-02
+            description: "Firewall appliance, installed and monitored by our engineers."
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-21T06:30:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+            category:
+              - id: cat-security
+                href: /tmf-api/productCatalogManagement/v5/category/cat-security
+                name: Security
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+              - id: cat-cloud
+                href: /tmf-api/productCatalogManagement/v5/category/cat-cloud
+                name: Cloud
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+            productSpecCharacteristic:
+              - name: Throughput
+                valueType: number
+                configurable: true
+                minCardinality: 1
+                maxCardinality: 1
+                "@type": CharacteristicSpecification
+                characteristicValueSpecification:
+                  - { value: 1, unitOfMeasure: Gbps, isDefault: true, "@type": NumberCharacteristicValueSpecification }
+          - id: spec-mobile
+            href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-mobile
+            "@type": ProductSpecification
+            name: Mobile plan
+            brand: House brand
+            productNumber: MOB-05
+            description: "Voice, messages and data on the mobile network."
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-22T06:30:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+            category:
+              - id: cat-mobile
+                href: /tmf-api/productCatalogManagement/v5/category/cat-mobile
+                name: Mobile
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+          - id: spec-mesh
+            href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-mesh
+            "@type": ProductSpecification
+            name: Mesh Wi-Fi
+            brand: House brand
+            productNumber: MESH-03
+            description: Extra access points that extend the home network.
+            isBundle: false
+            lifecycleStatus: Active
+            version: "1.0"
+            lastUpdate: "2026-11-23T06:30:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+            category:
+              - id: cat-device
+                href: /tmf-api/productCatalogManagement/v5/category/cat-device
+                name: Device
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"
+          - id: spec-static-ip
+            href: /tmf-api/productCatalogManagement/v5/productSpecification/spec-static-ip
+            "@type": ProductSpecification
+            name: Static IP
+            brand: House brand
+            productNumber: IP-01
+            description: A fixed public address.
+            isBundle: false
+            lifecycleStatus: In design
+            version: "1.0"
+            lastUpdate: "2026-11-24T06:30:00.000Z"
+            validFor: { startDateTime: "2025-12-31T17:00:00.000Z", "@type": TimePeriod }
+            category:
+              - id: cat-broadband
+                href: /tmf-api/productCatalogManagement/v5/category/cat-broadband
+                name: Broadband
+                "@type": CategoryRef
+                "@referredType": Category
+                version: "1.0"

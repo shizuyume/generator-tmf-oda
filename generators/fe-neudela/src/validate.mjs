@@ -24,7 +24,7 @@ function walk(value, pointer, visit) {
 const RAW_REF_FIELD = /^(id|uuid|href)$|(Id|ID|Uuid|UUID|Href)$/;
 /** The resource's own identity: never typed, even with manualId. */
 const OWN_ID = /^(id|uuid|href)$/;
-const typedIdError = (f) => (OWN_ID.test(f.name)
+const typedIdError = (f, where) => (OWN_ID.test(f.name) && !(where === 'group' && f.manualId)
   ? `"${f.name}" is set by the backend and never typed`
   : RAW_REF_FIELD.test(f.name) && !f.manualId
     ? `"${f.name}" is typed by the user — ids, UUIDs and hrefs come from a LOV or the backend (an id with no lookup needs manualId: true, granted by the field policy)`
@@ -51,6 +51,13 @@ export function validateSpec(spec) {
   walk(app, 'app', (v, p) => {
     if (p.endsWith('.icon') && typeof v === 'string' && !ICONS.has(v)) err(p, `icon "${v}" is not a lucide-react icon`);
   });
+
+  // schemas: a request shape lists attributes of its schema
+  for (const [name, schema] of Object.entries(app.schemas)) {
+    for (const [shape, keys] of Object.entries(schema.shapes ?? {})) {
+      for (const k of keys) if (!(k in schema.properties)) err(`app.schemas.${name}.shapes.${shape}`, `"${k}" is not one of the properties of ${name}`);
+    }
+  }
 
   // navigation → pages
   for (const [i, n] of app.navigation.entries()) {
@@ -118,8 +125,8 @@ export function validateSpec(spec) {
         refNames.add(f.name);
         if (!page.lookups) err(`${fp}.lookup`, 'the page uses lookups: set lookups: true');
         if (!lookupKeys.has(f.lookup)) err(`${fp}.lookup`, `unknown lookup "${f.lookup}"`);
-      } else if (!['repeatable', 'group', 'list'].includes(f.kind) && typedIdError(f)) {
-        err(`${fp}.name`, typedIdError(f));
+      } else if (!['repeatable', 'group', 'list'].includes(f.kind) && typedIdError(f, where)) {
+        err(`${fp}.name`, typedIdError(f, where));
       }
       if (where === 'group' && !SCALAR.has(f.kind)) err(`${fp}.kind`, `a group holds one-value controls, not "${f.kind}"`);
       if (where === 'list' && f.kind === 'list') err(`${fp}.kind`, 'lists nest one level only');
@@ -132,6 +139,7 @@ export function validateSpec(spec) {
       for (const [j, it] of f.item.fields.entries()) {
         const ip = `${fp}.item.fields[${j}]`;
         checkField(it, ip, 'item');
+        if (it.kind === 'group') it.fields.forEach((x, k) => checkField(x, `${ip}.fields[${k}]`, 'group'));
         if (it.kind === 'list') it.item.fields.forEach((x, k) => checkField(x, `${ip}.item.fields[${k}]`, 'list'));
       }
     }
@@ -177,6 +185,7 @@ export function validateSpec(spec) {
   }
   for (const k of Object.keys(app.mock.lookups)) {
     if (!lookupKeys.has(k)) err(`app.mock.lookups.${k}`, `unknown lookup "${k}"`);
+    else if (app.lookups.apis[app.lookups.items[k].api]?.own) err(`app.mock.lookups.${k}`, `this lookup reads the app's own API: put its records in app.mock.resources (${app.lookups.items[k].path})`);
   }
 
   return { ok: errors.length === 0, errors };
