@@ -2,7 +2,7 @@
 
 **Tanggal:** 2026-10-02 (temuan tambahan dan keputusan: 2026-10-03)
 **Status:** terbuka. Rencana perbaikan disetujui; lihat §6 (keputusan), §7 (temuan tambahan), §8 (pelacak status).
-**Alat ulang:** `tools/neudela-be-probe.mjs`
+**Alat ulang:** `fe-neudela/tools/neudela-be-probe.mjs`
 
 Pertanyaan yang dijawab: bila FE dari adapter neudela (`fe-spec --ui neudela` + `fe-gen scaffold`) dijalankan terhadap backend NestJS dari `tmfgen scaffold` + `emit` untuk TMF yang sama, apa yang tidak cocok?
 
@@ -13,7 +13,7 @@ Jawabannya dibuktikan dengan menjalankan, bukan dengan membaca kode saja.
 ## 1. Metode
 
 1. **Backend sungguhan.** BE di-generate untuk TMF736 v5, TMF620 v5, TMF642 v5, dan TMF673 v4. TMF673 memakai `--nested-routes`. Semuanya di-build dan dijalankan dengan SQLite (`SKIP_AUTH=true`, tanpa RabbitMQ).
-2. **Probe kontrak** (`tools/neudela-be-probe.mjs`). Probe memakai kode runtime FE yang sama dengan app hasil generate, yaitu `buildPayload`, `valuesFromRecord`, `buildPatch`, `toJsonPathFilters`, dan `toSortParam` dari `design-lab/neudela-lab/src`. Untuk setiap halaman resource di spec, probe mengirim:
+2. **Probe kontrak** (`fe-neudela/tools/neudela-be-probe.mjs`). Probe memakai kode runtime FE yang sama dengan app hasil generate, yaitu `buildPayload`, `valuesFromRecord`, `buildPatch`, `toJsonPathFilters`, dan `toSortParam` dari `results/fe-neudela/neudela-lab/src`. Untuk setiap halaman resource di spec, probe mengirim:
    - `GET` list dengan `offset`/`limit`, lalu memeriksa header `X-Total-Count`;
    - setiap `sortOptions`, naik dan turun (`sort=key` / `sort=-key`);
    - setiap `filterFields` sebagai `filter=` JSONPath (teks `=~ /a/i`, rentang tanggal, field ber-`list`), ditambah kotak search;
@@ -29,15 +29,15 @@ Jawabannya dibuktikan dengan menjalankan, bukan dengan membaca kode saja.
 
 ```bash
 # BE (contoh TMF736), di path TANPA folder ber-titik bila nanti menjalankan jest
-node src/cli.mjs scaffold --component ../documents/tmf736/5.0.0 --target-root D:/tmp-be --name be736
-node src/cli.mjs emit     --component ../documents/tmf736/5.0.0 --target-root D:/tmp-be --name be736
+node shared/cli.mjs scaffold --component ../documents/tmf736/5.0.0 --target-root D:/tmp-be --name be736
+node shared/cli.mjs emit     --component ../documents/tmf736/5.0.0 --target-root D:/tmp-be --name be736
 cd D:/tmp-be/be736 && corepack yarn install && corepack yarn build
 cd backend && PORT=3736 DATABASE_TYPE=sqlite DATABASE_PATH=./probe.db DATABASE_SYNCHRONIZE=true SKIP_AUTH=true RABBITMQ_URL= node dist/main.js
 
-# FE spec + probe (dari generator/)
-node src/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela --out /tmp/spec736.yaml   # atau golden/fe-spec/neudela-tmf736.yaml
-node tools/neudela-be-probe.mjs /tmp/spec736.yaml http://127.0.0.1:3736          # ringkasan
-node tools/neudela-be-probe.mjs /tmp/spec736.yaml http://127.0.0.1:3736 --json   # baris mentah
+# FE spec + probe (dari generators/)
+node shared/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela --out /tmp/spec736.yaml   # atau fe-neudela/golden/spec/neudela-tmf736.yaml
+node fe-neudela/tools/neudela-be-probe.mjs /tmp/spec736.yaml http://127.0.0.1:3736          # ringkasan
+node fe-neudela/tools/neudela-be-probe.mjs /tmp/spec736.yaml http://127.0.0.1:3736 --json   # baris mentah
 ```
 
 Port BE mengikuti identitas komponen (`3` + nomor TMF, mis. 3736). Port ini sama dengan default proxy FE (`environment.apiProxyTargetDefault`).
@@ -70,31 +70,31 @@ Kolom **Sisi**: BE = generator NestJS, FE = adapter neudela, Keduanya = perlu ke
 
 | ID | Sisi | Gap | Bukti | Lokasi | Usulan |
 |---|---|---|---|---|---|
-| **G1** | BE | **Dua list dengan kelas Ref yang sama saling tercampur.** TMF642 `Alarm.correlatedAlarm` dan `Alarm.parentAlarm` sama-sama `@OneToMany(() => AlarmRef, child => child.owner)` dengan kolom `owner` yang sama dan tanpa pembeda | POST `correlatedAlarm:[CORR-1]`, `parentAlarm:[PARENT-1]` → GET mengembalikan **keduanya di kedua list** (`["PARENT-1","CORR-1"]`). Ini korupsi data | `src/emit/entityPlan.mjs` (reuse kelas Ref lintas properti) | tabel/entitas per properti, atau kolom diskriminator `ownerField` di tabel ref bersama + `where` pada relasi |
-| **G2** | BE | **TMF620 ProductOffering tidak bisa create/read di SQLite**: `SQLITE_ERROR: at most 64 tables in a join` | POST → 500 (INSERT sukses, read-back gagal); juga untuk payload field wajib saja | `src/emit/service.mjs:582` (semua relasi `leftJoinAndSelect` dalam satu query) | muat relasi dalam beberapa query (relationLoadStrategy `query` / load per cabang), atau batasi kedalaman join; Postgres juga diuntungkan |
-| **G3** | BE | **TMF620 tidak bisa di-generate tanpa campur tangan.** (a) `emit` berhenti: nama tabel 80 karakter > batas 63 Postgres, perlu override manual di `tmfgen.config.json`. (b) Hasilnya **tidak compile**: `product-specification.service.ts` memakai `rootId` yang tidak didefinisikan. Corpus sweep tidak menangkap ini karena tidak meng-compile | `emit` gagal sampai `overrides["ProductOffering.prodSpecCharValueUse.productSpecCharacteristicValue"]` diisi; `yarn build` → `TS2304 Cannot find name 'rootId'` (dist tetap ter-emit) | (a) `src/emit/index.mjs:86`; (b) `src/emit/service.mjs:183`: mapper child ref-like tanpa parameter `rootId` meneruskan `rootId` ke anaknya | (a) pemendek nama tabel otomatis yang deterministik (hash suffix); (b) teruskan `rootId` di semua mapper berantai, dan tambahkan `tsc` ke sweep untuk sampel komponen besar |
-| **G4** | FE | **Objek tunggal besar yang wajib tidak punya kontrol, sehingga create selalu gagal.** TMF673 `GeographicAddressValidation.submittedGeographicAddress` (GeographicAddress, > 6 atribut) | POST → 400 `submittedGeographicAddress should not be null or undefined`. FE hanya memberi warning saat `fe-spec` | `src/fe/neudela/emitSpec.mjs` (`valueObjectColumns`: ≤ 6 atribut) | kontrol group bertingkat / form section untuk objek besar, atau minimal: halaman tanpa tombol create plus alasan bila objek wajib tidak bisa diisi |
-| **G5** | Keduanya | **Resource nested bergantung pada flag BE.** FE memanggil path OAS `/geographicAddress/{id}/geographicSubAddress`; BE default (`nestedRoutes: false`) melayani `/geographicSubAddress` (flat) | default → 404 di path nested; `--nested-routes` → 200. Selain itu sub-address nested disimpan di tabel terpisah (`geographic_sub_address`) dari list embedded parent (`geographic_address_geographic_sub_address`), sehingga tab FE dan JSON parent bisa berbeda isi | BE `src/cli.mjs:256`, `config.nestedRoutes`; FE `emitSpec.mjs` (nested menggantikan tab embedded) | tentukan satu kontrak: FE membaca mode BE (manifest / opsi `fe-spec --nested-routes`), dan/atau BE menyatukan penyimpanan nested + embedded |
+| **G1** | BE | **Dua list dengan kelas Ref yang sama saling tercampur.** TMF642 `Alarm.correlatedAlarm` dan `Alarm.parentAlarm` sama-sama `@OneToMany(() => AlarmRef, child => child.owner)` dengan kolom `owner` yang sama dan tanpa pembeda | POST `correlatedAlarm:[CORR-1]`, `parentAlarm:[PARENT-1]` → GET mengembalikan **keduanya di kedua list** (`["PARENT-1","CORR-1"]`). Ini korupsi data | `be-nest/emit/entityPlan.mjs` (reuse kelas Ref lintas properti) | tabel/entitas per properti, atau kolom diskriminator `ownerField` di tabel ref bersama + `where` pada relasi |
+| **G2** | BE | **TMF620 ProductOffering tidak bisa create/read di SQLite**: `SQLITE_ERROR: at most 64 tables in a join` | POST → 500 (INSERT sukses, read-back gagal); juga untuk payload field wajib saja | `be-nest/emit/service.mjs:582` (semua relasi `leftJoinAndSelect` dalam satu query) | muat relasi dalam beberapa query (relationLoadStrategy `query` / load per cabang), atau batasi kedalaman join; Postgres juga diuntungkan |
+| **G3** | BE | **TMF620 tidak bisa di-generate tanpa campur tangan.** (a) `emit` berhenti: nama tabel 80 karakter > batas 63 Postgres, perlu override manual di `tmfgen.config.json`. (b) Hasilnya **tidak compile**: `product-specification.service.ts` memakai `rootId` yang tidak didefinisikan. Corpus sweep tidak menangkap ini karena tidak meng-compile | `emit` gagal sampai `overrides["ProductOffering.prodSpecCharValueUse.productSpecCharacteristicValue"]` diisi; `yarn build` → `TS2304 Cannot find name 'rootId'` (dist tetap ter-emit) | (a) `be-nest/emit/index.mjs:86`; (b) `be-nest/emit/service.mjs:183`: mapper child ref-like tanpa parameter `rootId` meneruskan `rootId` ke anaknya | (a) pemendek nama tabel otomatis yang deterministik (hash suffix); (b) teruskan `rootId` di semua mapper berantai, dan tambahkan `tsc` ke sweep untuk sampel komponen besar |
+| **G4** | FE | **Objek tunggal besar yang wajib tidak punya kontrol, sehingga create selalu gagal.** TMF673 `GeographicAddressValidation.submittedGeographicAddress` (GeographicAddress, > 6 atribut) | POST → 400 `submittedGeographicAddress should not be null or undefined`. FE hanya memberi warning saat `fe-spec` | `fe-neudela/src/emitSpec.mjs` (`valueObjectColumns`: ≤ 6 atribut) | kontrol group bertingkat / form section untuk objek besar, atau minimal: halaman tanpa tombol create plus alasan bila objek wajib tidak bisa diisi |
+| **G5** | Keduanya | **Resource nested bergantung pada flag BE.** FE memanggil path OAS `/geographicAddress/{id}/geographicSubAddress`; BE default (`nestedRoutes: false`) melayani `/geographicSubAddress` (flat) | default → 404 di path nested; `--nested-routes` → 200. Selain itu sub-address nested disimpan di tabel terpisah (`geographic_sub_address`) dari list embedded parent (`geographic_address_geographic_sub_address`), sehingga tab FE dan JSON parent bisa berbeda isi | BE `shared/cli.mjs:256`, `config.nestedRoutes`; FE `emitSpec.mjs` (nested menggantikan tab embedded) | tentukan satu kontrak: FE membaca mode BE (manifest / opsi `fe-spec --nested-routes`), dan/atau BE menyatukan penyimpanan nested + embedded |
 
 ### Sedang
 
 | ID | Sisi | Gap | Bukti | Lokasi | Usulan |
 |---|---|---|---|---|---|
-| **G6** | Keduanya | **`lastUpdate` / `createdDate` tidak pernah ada di response BE**, padahal FE menampilkan kolom Last Update, timeline, dan stat "Last update" | 4 TMF: kolom `lastUpdate` dan field `createdDate` kosong; browser: "Last update — Not provided". BE tetap bisa filter/sort keduanya (`timestamps`) | BE `src/emit/service.mjs` (`isHousekeeping` dibuang dari mapper); FE `emitSpec.mjs` (`opts.timestamps`) | **perlu keputusan**: expose sebagai atribut ekstensi di response, atau FE menyembunyikan kolom/timeline bila OAS tidak mendeklarasikannya |
+| **G6** | Keduanya | **`lastUpdate` / `createdDate` tidak pernah ada di response BE**, padahal FE menampilkan kolom Last Update, timeline, dan stat "Last update" | 4 TMF: kolom `lastUpdate` dan field `createdDate` kosong; browser: "Last update — Not provided". BE tetap bisa filter/sort keduanya (`timestamps`) | BE `be-nest/emit/service.mjs` (`isHousekeeping` dibuang dari mapper); FE `emitSpec.mjs` (`opts.timestamps`) | **perlu keputusan**: expose sebagai atribut ekstensi di response, atau FE menyembunyikan kolom/timeline bila OAS tidak mendeklarasikannya |
 | **G7** | FE | **`version` server-managed di BE, tetapi FE menampilkannya sebagai input teks** (top-level dan di entri, mis. TMF620 Category / ProductCatalog / ProductOfferingPrice / ProductSpecification, `bundledProductSpecification[].version`) | kirim `"Probe version"` → kembali `"1.0"`; PATCH `version` diabaikan (atau naik ke `1.1`). Isian user hilang diam-diam | BE `entityPlan.mjs:163` (`isVersion: name === 'version'`); FE `emitSpec.mjs` (`FORMABLE`) | FE mengeluarkan atribut `version` dari form (aturan yang sama dengan BE), dan menampilkannya read-only di record |
-| **G8** | BE | **PATCH kadang 500 di SQLite**: `TransactionNotStartedError: Transaction is not started yet` di `*.service.update` | muncul di TMF736 dan TMF620, kira-kira 1 dari 4 run probe; tidak muncul bila request dikirim satu per satu. Data tetap berubah | `src/emit/service.mjs` (update dalam `dataSource.transaction`) | dugaan, belum dikonfirmasi: tulisan lain (event store / outbox) memakai koneksi SQLite tunggal bersamaan dengan transaksi. Perlu reproduksi terarah lalu serialisasi tulisan atau pakai queryRunner yang sama |
-| **G9** | FE | **Lookup (LOV) ke API lain.** (a) `searchLookup` tidak mengirim `X-API-Key`, jadi 401 bila API tujuan memakai auth. (b) Pencarian memakai `name=<ketikan>` dan mengandalkan konvensi BE tmfgen (`name` = contains). API TMF standar memperlakukan `name=` sebagai sama persis (TMF630), jadi ketikan sebagian tidak menemukan apa pun | kode: `design-lab/neudela-lab/src/service/lookupService.ts:55` (fetch tanpa header); registry `libs/neudela/ref-registry.yaml` (`queryParam: name`) | FE runtime + registry | header auth per API lookup (env), dan mode pencarian per API di registry: `name` (tmfgen), `filter=` JSONPath `=~`, atau `name=` exact + filter klien |
+| **G8** | BE | **PATCH kadang 500 di SQLite**: `TransactionNotStartedError: Transaction is not started yet` di `*.service.update` | muncul di TMF736 dan TMF620, kira-kira 1 dari 4 run probe; tidak muncul bila request dikirim satu per satu. Data tetap berubah | `be-nest/emit/service.mjs` (update dalam `dataSource.transaction`) | dugaan, belum dikonfirmasi: tulisan lain (event store / outbox) memakai koneksi SQLite tunggal bersamaan dengan transaksi. Perlu reproduksi terarah lalu serialisasi tulisan atau pakai queryRunner yang sama |
+| **G9** | FE | **Lookup (LOV) ke API lain.** (a) `searchLookup` tidak mengirim `X-API-Key`, jadi 401 bila API tujuan memakai auth. (b) Pencarian memakai `name=<ketikan>` dan mengandalkan konvensi BE tmfgen (`name` = contains). API TMF standar memperlakukan `name=` sebagai sama persis (TMF630), jadi ketikan sebagian tidak menemukan apa pun | kode: `results/fe-neudela/neudela-lab/src/service/lookupService.ts:55` (fetch tanpa header); registry `fe-neudela/registry/ref-registry.yaml` (`queryParam: name`) | FE runtime + registry | header auth per API lookup (env), dan mode pencarian per API di registry: `name` (tmfgen), `filter=` JSONPath `=~`, atau `name=` exact + filter klien |
 
 ### Rendah
 
 | ID | Sisi | Gap | Bukti / lokasi | Usulan |
 |---|---|---|---|---|
-| G10 | Keduanya | BE mengembalikan `@baseType` / `@schemaLocation` sebagai `""` (sengaja, untuk profil CTK), sehingga baris record page FE kosong | `src/emit/behaviour.mjs:65-68` (`ALWAYS_PRESENT_TRAILER`, `EMPTY_TRAILER_VALUE`) | FE memperlakukan `""` sebagai kosong (sembunyikan baris / tampilkan "—") |
+| G10 | Keduanya | BE mengembalikan `@baseType` / `@schemaLocation` sebagai `""` (sengaja, untuk profil CTK), sehingga baris record page FE kosong | `be-nest/emit/behaviour.mjs:65-68` (`ALWAYS_PRESENT_TRAILER`, `EMPTY_TRAILER_VALUE`) | FE memperlakukan `""` sebagai kosong (sembunyikan baris / tampilkan "—") |
 | G11 | BE | Response resource nested membocorkan kolom internal parent (`geographicAddressId`) | GET `/geographicAddress/ADDR-1/geographicSubAddress` → item memuat `"geographicAddressId":"ADDR-1"` | buang kunci parent dari mapper (sudah tersirat di path / href) |
 | G12 | BE | PATCH `policy: []` diterima padahal OAS mewajibkan `minItems: 1` | `PATCH {policy: []}` → 200. FE mencegahnya lewat rule form, tetapi klien lain tidak | validasi `minItems` juga di DTO update |
-| G13 | Keduanya | Auth hanya jalan karena `SKIP_AUTH=true`. Tanpa itu BE mengharapkan `API_KEY` (default `dev-key-123`) sementara `VITE_API_KEY` FE kosong, sehingga semua request 401 | `templates/src/common/guards/api-key.guard.ts`; `.env.example` FE dan BE | samakan default dev di kedua `.env.example`, atau dokumentasikan pasangannya |
+| G13 | Keduanya | Auth hanya jalan karena `SKIP_AUTH=true`. Tanpa itu BE mengharapkan `API_KEY` (default `dev-key-123`) sementara `VITE_API_KEY` FE kosong, sehingga semua request 401 | `be-nest/templates/src/common/guards/api-key.guard.ts`; `.env.example` FE dan BE | samakan default dev di kedua `.env.example`, atau dokumentasikan pasangannya |
 | G14 | — | TMF620 `*_FVO` mewajibkan `lastUpdate`, jadi user harus memilih tanggal "Last update" saat create. Ini konsisten dengan OAS dan BE, hanya UX-nya ganjil | OAS TMF620 | pertimbangkan isi otomatis (sekarang) untuk atribut audit yang diwajibkan OAS |
-| G15 | BE (go-gin) | Adapter go-gin belum mendukung `filter=` JSONPath, sehingga FE neudela terhadap BE Go gagal di filter dan search | TMFGEN-PLAN §33 | port `common/filter` ke Go |
+| G15 | BE (go-gin) | Adapter go-gin belum mendukung `filter=` JSONPath, sehingga FE neudela terhadap BE Go gagal di filter dan search | `be-nest/templates/src/common/filter` | port `common/filter` ke Go |
 
 ### Catatan probe (bukan gap)
 
@@ -126,7 +126,7 @@ Kolom **Sisi**: BE = generator NestJS, FE = adapter neudela, Keduanya = perlu ke
 
 G1 → G3 → G2 → G7 → G6 (sesuai keputusan) → G5 → G4 → G9 → sisanya.
 
-Setelah itu `tools/neudela-be-probe.mjs` dijadikan gate (mis. `check-all --fe-be-contract`) untuk sampel TMF, supaya gap yang sudah ditutup tidak muncul lagi.
+Setelah itu `fe-neudela/tools/neudela-be-probe.mjs` dijadikan gate (mis. `check-all --fe-be-contract`) untuk sampel TMF, supaya gap yang sudah ditutup tidak muncul lagi.
 
 ---
 
@@ -140,7 +140,7 @@ Setelah itu `tools/neudela-be-probe.mjs` dijadikan gate (mis. `check-all --fe-be
 3. **G4:** bangun kontrol untuk atribut wajib yang belum punya input: LOV untuk `resourceRefs`, fieldset bertingkat untuk objek besar. Resource yang tetap tidak bisa diisi tidak diberi tombol create, disertai alasan.
 4. **Cakupan verifikasi:** semua komponen TMF di SQLite, ditambah sampel di Postgres lokal (`TEST_DATABASE_URL` diisi user). Tanpa Docker.
 
-Rencana lengkap ada di TMFGEN-PLAN.md §36. Urutannya: F0 discovery sweep, F1 kontrak tunggal, F2 BE, F3 FE, F4 gate, F5 verifikasi.
+Urutan perbaikannya: F0 discovery sweep, F1 kontrak tunggal, F2 BE, F3 FE, F4 gate, F5 verifikasi.
 
 ---
 
@@ -148,30 +148,30 @@ Rencana lengkap ada di TMFGEN-PLAN.md §36. Urutannya: F0 discovery sweep, F1 ko
 
 | ID | Sisi | Temuan | Akar penyebab |
 |---|---|---|---|
-| G1b | BE | PATCH satu list ikut menghapus list kembarannya yang memakai kelas Ref sama (delete berdasarkan owner saja) | `src/emit/service.mjs:696`; reuse kelas di `entityPlan.mjs:407-418`, `:460-469` (`shapeHash` tanpa `ownerField`) |
+| G1b | BE | PATCH satu list ikut menghapus list kembarannya yang memakai kelas Ref sama (delete berdasarkan owner saja) | `be-nest/emit/service.mjs:696`; reuse kelas di `entityPlan.mjs:407-418`, `:460-469` (`shapeHash` tanpa `ownerField`) |
 | G2b | BE | `eager: true` di semua relasi membuat graf join `findOne` merambat lintas resource lewat kelas bersama. TMF620 ProductOffering v5: 41 join eksplisit, graf eager ≥ 63 tabel | `entity.mjs:167/188/199`; `service.mjs:401-413`, `:607-610`, `:644-647` |
-| G3c | Gate | `tools/sweep-emit.mjs` tidak meng-compile, sehingga G3b lolos "130/130 OK" | `tools/sweep-emit.mjs` |
-| G4b | FE | `r.resourceRefs` tidak pernah dibaca emitSpec. Atribut wajib berbentuk resourceRef hilang dari form **tanpa warning**: TMF673 `submittedGeographicAddress`, TMF620 ProductOffering.productSpecification, TMF622 CancelProductOrder.productOrder, TMF654 bucket/receiverBucket, TMF668, TMF686 graphSource, TMF708 ×4, TMF909 ×4, TMF915 aiModelSpecification. Atribut wajib lain yang juga tidak dirender: TMF628, TMF642 ×6, TMF908 category, TMF915 Alarm.alarmedObject, TMF931 productOrderItem | `src/fe/neudela/emitSpec.mjs` (`resourceModel`, `formConfig`) |
+| G3c | Gate | `be-nest/tools/sweep-emit.mjs` tidak meng-compile, sehingga G3b lolos "130/130 OK" | `be-nest/tools/sweep-emit.mjs` |
+| G4b | FE | `r.resourceRefs` tidak pernah dibaca emitSpec. Atribut wajib berbentuk resourceRef hilang dari form **tanpa warning**: TMF673 `submittedGeographicAddress`, TMF620 ProductOffering.productSpecification, TMF622 CancelProductOrder.productOrder, TMF654 bucket/receiverBucket, TMF668, TMF686 graphSource, TMF708 ×4, TMF909 ×4, TMF915 aiModelSpecification. Atribut wajib lain yang juga tidak dirender: TMF628, TMF642 ×6, TMF908 category, TMF915 Alarm.alarmedObject, TMF931 productOrderItem | `fe-neudela/src/emitSpec.mjs` (`resourceModel`, `formConfig`) |
 | G4c | FE | Tombol create tetap muncul walau ada atribut wajib tanpa kontrol | `emitSpec.mjs` `listConfig` (`primaryAction` hanya bergantung pada `operations.create`) |
-| G5b | BE | Dengan `--nested-routes`, sub-resource nested disimpan di tabel terpisah dari list embedded parent (TMF673: `geographic_sub_address` vs `geographic_address_geographic_sub_address`) | `src/emit/index.mjs:63-71`, `nestedRoutes.mjs` |
+| G5b | BE | Dengan `--nested-routes`, sub-resource nested disimpan di tabel terpisah dari list embedded parent (TMF673: `geographic_sub_address` vs `geographic_address_geographic_sub_address`) | `be-nest/emit/index.mjs:63-71`, `nestedRoutes.mjs` |
 | G6b | FE | Filter `lastUpdate` dobel bila OAS juga mendeklarasikannya (TMF620); `serverManaged` di schema menimpa definisi spec | `emitSpec.mjs` `listConfig` (filter tanggal + `opts.timestamps`), `schemasFrom` |
-| G7b | BE/FE | DTO create mewajibkan `version` bila OAS mewajibkannya (TMF704 TestCase/TestSuite/NonFunctionalTestModel, TMF705 ×4, TMF706 ×2, TMF709), padahal BE mengabaikan nilainya (server-managed). `version` di entri: TMF620 bundledProductSpecification, TMF711 constraint, TMF759/915 featureSpecification, TMF908/909/915 | `src/emit/dto.mjs` (tanpa pengecualian `isVersion`) |
-| G8 (akar) | BE | `emitEvent` dipanggil tanpa `await` (create/update/remove), dan event store menulis lewat repository default di luar transaksi. Saat SQLite memakai satu QueryRunner bersama, tulisan ini bertabrakan dengan `dataSource.transaction` request berikutnya | `service.mjs:448-450`, `templates/src/event/event-emitter.service.ts:26-28`, `event-store.service.ts:25` |
-| G9b | FE | `ref-registry.yaml` salah/tidak lengkap. Path sama dipakai API berbeda: `/serviceSpecification` (registry → serviceCatalogManagement/v5, TMF909 → naas/v3) dan `/resourceSpecification` (→ resourceCatalogManagement/v5 vs TMF908 iotdevicemanagement/v4). Ref yang bisa dilayani IR lokal tetap unresolved: TMF708 → 704/709/705, TMF707 → 708, PaymentMethodRef → TMF670, ProductOrderRef → TMF622, TMF737 → 738/735, Intent* → TMF921, ShipmentTrackingRef → TMF684 (basePath tanpa `tmf-api/`). Semua entri `verified: false` | `libs/neudela/ref-registry.yaml`, `emitSpec.mjs` `lookupsFrom` |
-| G9c | FE | `baseUrl` lookup kosong dianggap "unconfigured", sehingga proxy same-origin tidak bisa dipakai | `design-lab/neudela-lab/src/service/lookupService.ts:46` |
-| G9d | BE/FE | `name=` hanya berarti contains bila resource tujuan punya atribut `name`; selain itu jadi filter atribut, dan atribut tak dikenal menghasilkan 400 | `templates/src/common/filter/filter-typeorm.ts` |
+| G7b | BE/FE | DTO create mewajibkan `version` bila OAS mewajibkannya (TMF704 TestCase/TestSuite/NonFunctionalTestModel, TMF705 ×4, TMF706 ×2, TMF709), padahal BE mengabaikan nilainya (server-managed). `version` di entri: TMF620 bundledProductSpecification, TMF711 constraint, TMF759/915 featureSpecification, TMF908/909/915 | `be-nest/emit/dto.mjs` (tanpa pengecualian `isVersion`) |
+| G8 (akar) | BE | `emitEvent` dipanggil tanpa `await` (create/update/remove), dan event store menulis lewat repository default di luar transaksi. Saat SQLite memakai satu QueryRunner bersama, tulisan ini bertabrakan dengan `dataSource.transaction` request berikutnya | `service.mjs:448-450`, `be-nest/templates/src/event/event-emitter.service.ts:26-28`, `event-store.service.ts:25` |
+| G9b | FE | `ref-registry.yaml` salah/tidak lengkap. Path sama dipakai API berbeda: `/serviceSpecification` (registry → serviceCatalogManagement/v5, TMF909 → naas/v3) dan `/resourceSpecification` (→ resourceCatalogManagement/v5 vs TMF908 iotdevicemanagement/v4). Ref yang bisa dilayani IR lokal tetap unresolved: TMF708 → 704/709/705, TMF707 → 708, PaymentMethodRef → TMF670, ProductOrderRef → TMF622, TMF737 → 738/735, Intent* → TMF921, ShipmentTrackingRef → TMF684 (basePath tanpa `tmf-api/`). Semua entri `verified: false` | `fe-neudela/registry/ref-registry.yaml`, `emitSpec.mjs` `lookupsFrom` |
+| G9c | FE | `baseUrl` lookup kosong dianggap "unconfigured", sehingga proxy same-origin tidak bisa dipakai | `results/fe-neudela/neudela-lab/src/service/lookupService.ts:46` |
+| G9d | BE/FE | `name=` hanya berarti contains bila resource tujuan punya atribut `name`; selain itu jadi filter atribut, dan atribut tak dikenal menghasilkan 400 | `be-nest/templates/src/common/filter/filter-typeorm.ts` |
 | G10 (koreksi) | FE | Runtime sudah menyembunyikan nilai `''` (`expr.ts` `present()`, `DetailCard.tsx`). Probe menandai field kosong dari data mentah, sehingga G10 kemungkinan tidak terlihat di UI. Perlu verifikasi UI; whitespace belum di-trim | `src/resource/expr.ts`, `components/detail/DetailCard.tsx` |
 | G11 (akar) | BE | Kolom parent nested ditambahkan tanpa flag housekeeping/internal, sehingga mapper mengeluarkannya | `nestedRoutes.mjs:49-60`, `service.mjs:130-131` |
-| G12b | BE | `minItems` tidak pernah diterapkan pada list bertingkat (DTO kelas nested) | `src/emit/dto.mjs:142` |
-| G12c | Gate | `tools/validate-dto.mjs` hanya dijalankan untuk mode create | `tools/check-all.mjs:286` |
+| G12b | BE | `minItems` tidak pernah diterapkan pada list bertingkat (DTO kelas nested) | `be-nest/emit/dto.mjs:142` |
+| G12c | Gate | `be-nest/tools/validate-dto.mjs` hanya dijalankan untuk mode create | `shared/tools/check-all.mjs:286` |
 | G13b | BE | Tanpa `.env` (hanya `.env.example`), guard aktif dengan kunci default `dev-key-123`; FE tanpa kunci → 401 | `api-key.guard.ts:12-16`, `scaffold/newService.mjs:255-257` |
 | G14b | BE | Builder sudah mengisi `lastUpdate ?? new Date()`, tetapi validasi DTO (`@IsDefined`) berjalan lebih dulu | `service.mjs:267-269`, `dto.mjs` |
-| G16 | FE | Mock `dev:mock` tidak setia ke BE: aturan wajib hanya string/array; PATCH shallow merge; menerima `version`; atribut filter tak dikenal diabaikan (BE: 400); lookup mengabaikan API key dan selalu contains; route nested selalu ada; timestamp selalu di response | `design-lab/neudela-lab/mock/mockApi.ts`, `emitSpec.mjs` `mockFrom` |
-| G17 | Gate | Runtime gate `check-all` (CRUD, event, DTO, filter) ter-hardcode ke resource TMF736 | `tools/check-all.mjs:250-262` |
-| G18 | Gate | Flaky: screenshot gate (1×), boot smoke dengan batas 20 s, timing klik E2E hub/host setelah dialog/toast | `tools/smoke.mjs`, `design-lab/neudela-lab/e2e/*` |
+| G16 | FE | Mock `dev:mock` tidak setia ke BE: aturan wajib hanya string/array; PATCH shallow merge; menerima `version`; atribut filter tak dikenal diabaikan (BE: 400); lookup mengabaikan API key dan selalu contains; route nested selalu ada; timestamp selalu di response | `results/fe-neudela/neudela-lab/mock/mockApi.ts`, `emitSpec.mjs` `mockFrom` |
+| G17 | Gate | Runtime gate `check-all` (CRUD, event, DTO, filter) ter-hardcode ke resource TMF736 | `shared/tools/check-all.mjs:250-262` |
+| G18 | Gate | Flaky: screenshot gate (1×), boot smoke dengan batas 20 s, timing klik E2E hub/host setelah dialog/toast | `be-nest/tools/smoke.mjs`, `results/fe-neudela/neudela-lab/e2e/*` |
 | G19 | Gate | Postgres belum pernah diuji live: cabang `strpos`, parameter `Date`, dan integrasi FE⇄BE | — |
-| G20 | Tooling | Jest yang di-emit tidak menemukan test bila service berada di path dengan folder ber-titik (mis. `.claude`) | `templates/jest.config.js` (`testMatch`) |
-| G21 | Gate (lama) | 2 gate FE lama merah karena `frontend-spec-*.yaml` hilang dari root workspace (bukan FE neudela; di luar cakupan) | `tools/check-all.mjs` |
+| G20 | Tooling | Jest yang di-emit tidak menemukan test bila service berada di path dengan folder ber-titik (mis. `.claude`) | `be-nest/templates/jest.config.js` (`testMatch`) |
+| G21 | Gate (lama) | 2 gate FE lama merah karena `frontend-spec-*.yaml` hilang dari root workspace (bukan FE neudela; di luar cakupan) | `shared/tools/check-all.mjs` |
 
 ---
 
@@ -193,4 +193,4 @@ Semua item di §3 dan §7 berstatus **terbuka** per 2026-10-03. Setiap perbaikan
 
 ## 9. Catatan perubahan
 
-- **2026-10-07, toleransi parameter (permintaan user, menjaga kepatuhan CTK).** Parameter gaya atribut yang tidak dikenal kembali **diabaikan**, seperti sebelum modul filter ada. Parameter yang dikenal tetap difilter. `filter=` JSONPath yang salah tetap 400. Implementasi di `templates/src/common/filter/filter-typeorm.ts` (`isKnownPath`). Bukti: unit test `filter.spec.ts`, `tools/filter-smoke.mjs` 50/50, `check-all --runtime` hijau (boot smoke 1× flake G18, 10/10 saat diulang).
+- **2026-10-07, toleransi parameter (permintaan user, menjaga kepatuhan CTK).** Parameter gaya atribut yang tidak dikenal kembali **diabaikan**, seperti sebelum modul filter ada. Parameter yang dikenal tetap difilter. `filter=` JSONPath yang salah tetap 400. Implementasi di `be-nest/templates/src/common/filter/filter-typeorm.ts` (`isKnownPath`). Bukti: unit test `filter.spec.ts`, `be-nest/tools/filter-smoke.mjs` 50/50, `check-all --runtime` hijau (boot smoke 1× flake G18, 10/10 saat diulang).

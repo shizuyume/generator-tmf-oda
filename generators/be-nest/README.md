@@ -1,4 +1,4 @@
-# tmfgen
+# be-nest: generator backend NestJS
 
 Generator kode deterministik untuk komponen TM Forum ODA: membaca spec TMF
 OpenAPI/Swagger lalu menghasilkan backend NestJS + TypeORM yang siap jalan
@@ -14,31 +14,30 @@ dilakukan sebelum mempercayai hasilnya.
 
 - **Node.js 18+** (repo ini dikembangkan dengan Node 22) dan **Yarn 1.x**
   (servis hasil generate adalah Yarn workspace yang di-pin ke `yarn@1.22.22`).
-- Setup sekali di awal, di dalam `generator/`:
+- Setup sekali di awal, di dalam `generators/`:
 
   ```bash
-  cd generator
+  cd generators
   npm install
   ```
 
 - Semua contoh di bawah memakai wrapper `tmfgen` di root repo (`./tmfgen` di
-  bash/git-bash, `tmfgen` di cmd/PowerShell) supaya tidak perlu `cd generator`
-  dan tidak perlu prefix `node src/cli.mjs`. Wrapper ini cuma memanggil
-  `generator/src/cli.mjs` — tidak butuh instalasi tambahan, jalan langsung dari
+  bash/git-bash, `tmfgen` di cmd/PowerShell). Wrapper ini cuma memanggil
+  `generators/shared/cli.mjs` — tidak butuh instalasi tambahan, jalan langsung dari
   root repo manapun kamu berada. Kalau lebih suka cara lama, `node
-  generator/src/cli.mjs <perintah> ...` tetap berfungsi sama persis.
+  generators/shared/cli.mjs <perintah> ...` tetap berfungsi sama persis.
 
-- File `generator/tmfgen.config.json` yang menunjuk ke lokasi hasil generate:
+- File `generators/tmfgen.config.json` yang menunjuk ke lokasi hasil generate:
 
   ```json
   {
-    "targetRoot": "D:/Neuronworks/project/tm-forum",
+    "targets": { "be-nest": "../results/be-nest" },
     "overrides": {}
   }
   ```
 
-  - `targetRoot` — setiap `--name <service>` di scaffold/emit akan di-resolve
-    relatif ke direktori ini. Bisa di-override per-perintah dengan
+  - `targets.be-nest` — setiap `--name <service>` di scaffold/emit akan di-resolve
+    relatif ke direktori ini (path-nya relatif terhadap file config). Bisa di-override per-perintah dengan
     `--target-root`.
   - `overrides` — override IR khusus per-komponen (jarang dibutuhkan; diskusikan
     dulu sebelum memakainya).
@@ -132,7 +131,7 @@ servisnya.
 Urutan resolusi saat menjalankan `scaffold`:
 
 1. `--port <n>` — eksplisit, selalu menang (akan error kalau sudah diklaim
-   servis lain yang sudah di-scaffold di bawah `targetRoot` yang sama).
+   servis lain yang sudah di-scaffold di bawah `targets.be-nest` yang sama).
 2. **Identity port** (`3<nomorTmf>`) — dipakai otomatis kalau masih bebas.
 3. Port bebas pertama di `portRange` (dari `tmfgen.config.json` kalau diisi,
    atau default bawaan `[3026, 3099]` di kode kalau tidak) — hanya dipakai
@@ -193,9 +192,9 @@ menganggap prosesnya selesai.
 sudah pernah di-generate. Ada dua opsi:
 
 - **Jalankan ulang `emit` saja** — otomatis mengambil perubahan apa pun pada
-  emitter entity/DTO/controller/service (`src/emit/**`), karena file-file itu
+  emitter entity/DTO/controller/service (`be-nest/emit/**`), karena file-file itu
   selalu ditimpa ulang. **Tidak** mengambil perubahan level-scaffold
-  (`templates/src/main.ts`, bentuk `.env.example`, kerangka `app.module.ts`).
+  (`be-nest/templates/src/main.ts`, bentuk `.env.example`, kerangka `app.module.ts`).
 - **Hapus direktori servis lalu `scaffold` + `emit` ulang dari nol** —
   satu-satunya cara mengambil perubahan scaffold/template. Ini akan membuang
   semua edit manual yang dibuat di luar titik hand-edit generator (§6), jadi
@@ -250,7 +249,7 @@ Setiap generate sebaiknya diakhiri dengan build sungguhan, bukan cuma exit CLI
 yang bersih:
 
 ```bash
-cd <targetRoot>/<service>
+cd <targets.be-nest>/<service>
 yarn install
 yarn build            # tsc lewat `nest build` — menangkap apa pun yang gagal typecheck
 ```
@@ -260,9 +259,9 @@ harness golden-snapshot dulu sebelum mempercayai hasil diff-nya:
 
 ```bash
 cd generator
-node tools/golden.mjs             # verifikasi output saat ini terhadap snapshot tersimpan
-node tools/golden.mjs --update     # rekam ulang snapshot (cek dulu diff-nya sebelum ini!)
-node tools/golden.mjs --case tmf736-v5   # cuma satu case
+node be-nest/tools/golden.mjs             # verifikasi output saat ini terhadap snapshot tersimpan
+node be-nest/tools/golden.mjs --update     # rekam ulang snapshot (cek dulu diff-nya sebelum ini!)
+node be-nest/tools/golden.mjs --case tmf736-v5   # cuma satu case
 ```
 
 Harness ini juga menguji determinisme: generate case yang sama dua kali harus
@@ -434,11 +433,11 @@ dan `id`. Ada dua gaya, dan keduanya bisa dipakai bersamaan (di-AND).
 - Batas: 2000 karakter, 10 `filter=`, 30 kondisi, kedalaman 10.
 - `sort` juga di-whitelist. Dulu nilainya masuk ke SQL tanpa dicek.
 
-**Gate:** `tools/filter-smoke.mjs` (live TMF736, ikut di `check-all --runtime`) dan unit test `test/common/filter.spec.ts` di setiap servis. FE neudela dan mock `dev:mock` memakai grammar yang sama.
+**Gate:** `be-nest/tools/filter-smoke.mjs` (live TMF736, ikut di `check-all --runtime`) dan unit test `test/common/filter.spec.ts` di setiap servis. FE neudela dan mock `dev:mock` memakai grammar yang sama.
 
 ### Angka desimal pasti (uang, kurs, persen): `numeric(p,s)`, bukan `float`
 
-`type: number` biasa dan `format: float`/`double` tetap dipetakan ke kolom `float`. Untuk uang, `float` salah: `0.1 + 0.2 != 0.3`, dan aturan seperti "total harus sama dengan nilai proyek" membandingkan hasil penjumlahan. Karena itu, sebuah field `number`/`integer` menjadi kolom **`numeric(precision, scale)`** bila memenuhi salah satu syarat berikut (`src/ir/typeMap.mjs`):
+`type: number` biasa dan `format: float`/`double` tetap dipetakan ke kolom `float`. Untuk uang, `float` salah: `0.1 + 0.2 != 0.3`, dan aturan seperti "total harus sama dengan nilai proyek" membandingkan hasil penjumlahan. Karena itu, sebuah field `number`/`integer` menjadi kolom **`numeric(precision, scale)`** bila memenuhi salah satu syarat berikut (`shared/ir/typeMap.mjs`):
 
 | Penanda di spec | Hasil |
 |---|---|
@@ -448,7 +447,7 @@ dan `id`. Ada dua gaya, dan keduanya bisa dipakai bersamaan (di-AND).
 
 - Nilai di luar rentang ditolak saat build IR: precision 1–1000 dan scale 0–precision.
 - **Kontrak API tidak berubah.** Nilainya tetap `number` di JSON, karena TMF `Money.value` memang number.
-- **Transformer.** Driver `pg` mengembalikan `numeric` sebagai string, jadi kolom diberi `transformer` yang mengubahnya ke number saat dibaca (`src/emit/entity.mjs`). Penyimpanan dan agregasi SQL tetap pasti.
+- **Transformer.** Driver `pg` mengembalikan `numeric` sebagai string, jadi kolom diberi `transformer` yang mengubahnya ke number saat dibaca (`be-nest/emit/entity.mjs`). Penyimpanan dan agregasi SQL tetap pasti.
 - **Hooks.** Hooks tulisan tangan yang menjumlah uang wajib memakai library desimal, bukan `+` pada number.
 - **Spec tanpa penanda.** Spec yang tidak memakai penanda ini menghasilkan output yang sama byte per byte (golden tidak berubah).
 
@@ -471,264 +470,7 @@ dan `id`. Ada dua gaya, dan keduanya bisa dipakai bersamaan (di-AND).
   atau server yang lupa dimatikan) yang masih memegang file handle. Cek
   `tasklist | grep node`, hentikan proses yang tersisa itu, coba lagi.
 - **Dua servis berebut port yang sama** — `allocatePort` sudah memindai setiap
-  `<service>/backend/.env`, `.env.example`, dan `main.ts` di bawah `targetRoot`
+  `<service>/backend/.env`, `.env.example`, dan `main.ts` di bawah `targets.be-nest`
   sebelum mengalokasikan, jadi ini seharusnya cuma terjadi kalau ada port yang
   di-hardcode manual di luar jangkauan scan itu. Perbaiki nilai yang
   di-hardcode itu, bukan generator-nya.
-
-## 11. Frontend generator (fe-spec + fe-gen)
-
-Pipeline frontend berdiri di atas engine yang sama (IR, determinism, golden), dan sejak
-plan `General Frontend Generator` (F0-F8) berkembang jadi general-purpose: YAML apa pun
-yang memenuhi `src/schema/fe-spec.schema.json` bisa digenerate — TMF adalah salah satu
-domain (via `fe-spec`, opsional), bukan satu-satunya cara masuk. Lihat
-`examples/fe-spec-inventory.yaml` (manajemen inventaris gudang, non-TMF, ditulis tangan)
-sebagai bukti.
-
-```
-fe-spec (opsional, khusus TMF)   fe-ir              fe-gen scaffold        fe-gen emit
-IR TMF -> frontend-spec.yaml  ─┐                                              │
-                                ├─> validate+normalize -> FEIR (.feir/*.json) ─┤
-YAML ditulis tangan (non-TMF) ─┘        │                       │             │
-                                         │                kerangka CRA5+Craco │
-                                         │                 ke feTargetRoot    │
-                                         ▼                                    ▼
-                                 checkApiRegistry,                  list/form/detail/
-                                 checkDashboardSources,              dashboard pages,
-                                 pruneAjvErrors+formatErrors          api client + zod +
-                                 (pesan actionable, §20)              types.generated.ts,
-                                                                       routes/ui/bootstrap
-```
-
-### CLI
-
-```
-node src/cli.mjs fe-ir --spec <fe-spec.yaml>                        # validate + build FEIR
-node src/cli.mjs fe-gen scaffold --spec <fe-spec.yaml> --out <dir> --port <n>
-node src/cli.mjs fe-gen emit --spec <fe-spec.yaml> --out <dir>/<meta.name>
-
-# khusus TMF (opsional): IR BE -> baseline fe-spec.yaml
-node src/cli.mjs fe-spec --component documents/tmf736/5.0.0 --out frontend-spec-tmf736.yaml
-```
-
-Contoh nyata: `examples/fe-spec-inventory.yaml` (non-TMF lengkap: list+filter, form
-tambah dengan payload transform, detail bertab, dashboard) dan
-`frontend-spec-tmf736-fe-default.yaml` (TMF736, fe-default).
-
-### Kontrak schema (`src/schema/fe-spec.schema.json`)
-
-Skema tunggal, `x-semantic-vocabulary` (26 semantic type) sebagai satu-satunya sumber
-kosakata UI netral-library. Bagian utama:
-
-- **`meta`/`api`/`output`/`ui`/`formEngine`/`layout`/`auth`** — wajib, konfigurasi app.
-  `output.type: full-repo | mfe` menentukan mode (§ konvensi CRA5+Craco tim, MFE via
-  Webpack Module Federation).
-- **`pages[]`** — `view: list | form | detail | dashboard`. Tiap view punya blok sesuai
-  namanya (`list`, `form`/`forms`, `detail`, `dashboard`).
-- **`apis[]` + `models{}`** (opsional) — registry API bertipe. `apiDef` punya
-  `request.body`/`response.shape`; `shapeNode` berdiskriminator `kind` (BUKAN `type` —
-  menghindari classifier semantic FE di `buildFEIR.scan()`). Dirujuk lewat `apiRef`
-  (`listView`/`formDef.api`/`detailView`) atau `dashboardSource` (`<apiName>.<path>`).
-  Tanpa `apis[]`, `api.endpoints` (map ringkas `nama -> 'METHOD /path'`) tetap sah.
-- **Field type** (`$defs.fieldType`) — `text, textarea, number, email, password, select,
-  toggle, repeatable, date, datetime, checkbox, radio, autocomplete`. Validasi deklaratif
-  first-class: `required, minLength, maxLength, min, max, pattern`; `validation[]` bebas
-  tetap ada sebagai escape hatch (menang bila rule sama didefinisikan dua kali).
-- **Payload transform** — `field: { source: "form.x" | "fields.x" | "item.x", transform:
-  <verb> }`. 10 verb tertutup: `id, name, value, string, number, boolean, trim, iso-date,
-  array-ids, json`. Diserialisasi jadi `{$src,$tx}` di FEIR, diterapkan runtime oleh
-  `applyTransform()` di `StandardFormModal.tsx`. Field yang memakai transform tidak bisa
-  di-inverse saat edit (dikosongkan, dengan warning eksplisit saat emit).
-- **`dashboard`** — `stats[]` (kartu angka), `charts[]` (placeholder v1 — TIDAK
-  dirender, tanpa dependency chart baru, tetap satu warning per chart), `tables[]`
-  (tabel baca-saja). Sumber data selalu lewat `apis[]` (bukan `api.endpoints`).
-
-### Validasi (`src/fe/validateFESpec.mjs`)
-
-ajv 2020-12 (`verbose: true`) + `pruneAjvErrors()` (buang derau kombinator `oneOf/anyOf/
-allOf/if/then/else` kecuali itu satu-satunya error) + gate tangan:
-`checkUiVersion`, `checkHeaders` (secret WAJIB `{{config.*}}`, dilarang `{{env.*}}`),
-`checkIcons` (whitelist `lucide-icons.json`, termasuk `dashboard.stats[].icon`),
-`checkApiRegistry` (nama `apis[]` unik, `apiRef`/`kind:ref` resolve, deteksi siklus),
-`checkDashboardSources` (`dashboardSource` merujuk `apis[].name` yang ada). Semua error
-melalui **satu** `formatErrors()` — dipakai validator CLI, `fe-ir`, dan `fe-gen
-scaffold/emit` — sehingga formatnya konsisten:
-
-```
-Invalid FE Spec: <file>:
-
-pages[0].forms.add.fields[1].type   (line 164)
-
-Unknown field type: "dropdownn"
-
-Supported:
-- text
-- textarea
-- ...
-```
-
-### Emitter (`src/fe/emit/`)
-
-Konvensi: file `<kind>.mjs` mengekspor `emit<Kind>s(feir, appDir) -> {written, summary,
-warnings}`, **didaftarkan** di `EMITTER_KINDS` (`src/fe/emit/index.mjs`) — meletakkan file
-saja tidak cukup, harus ditambahkan ke array itu juga.
-
-| Kind | Urutan | Fungsi |
-|---|---|---|
-| `apitype` | 1 (pertama) | `apis[]`/`models{}` -> `src/gen/api/types.generated.ts` (interface TS, dilewati total bila spec tidak punya registry) |
-| `page` | 2 | List page + `src/gen/api/<resource>.ts`. `apiFile()` pakai tipe registry untuk payload create/update HANYA bila `forms.*.api.ref` resolve — jalur lama (`Record<string, unknown>`) tetap dipakai bila tidak |
-| `form` | 3 | Modal add/edit: `zodSchemas.ts` + `AddForm.tsx`/`EditForm.tsx`. Preflight: setiap field type di-`adapter.resolve()` lebih dulu — field yang UNSUPPORTED untuk library aktif gagal SEBELUM generate, bukan diam-diam jadi input generik |
-| `detail` | 4 | Halaman detail: tab diderivasi dari bentuk API (scalar → tab Overview; tiap array-of-object → satu tab) |
-| `dashboard` | 5 | `view: dashboard` -> `src/pages/<id>/Dashboard.tsx`: stat card, chart placeholder (TIDAK fetch data), tabel baca-saja |
-| `mfe` | 6 | `output.type: mfe`: `craco.config.js` (Module Federation) + `exposes/*.tsx` + `.tmfgen-fe-manifest.json` (idempoten, hash per file) |
-
-Semua emitter memakai teknik yang sama untuk import: sentinel di-`push()` dulu
-(`CRUD_IMPORT_SLOT`, `UI_IMPORT_SLOT` di `page.mjs`/`detail.mjs`), diisi SETELAH body
-selesai dibangun dengan menyaring simbol yang benar-benar muncul di teks — bukan dari
-kondisi yang menyusun body. Ini yang menjamin nol unused-import (§21) walau kombinasi
-fitur berubah-ubah antar spec.
-
-### Kontrak adapter library (`libs/README.md`)
-
-5 bagian: `components`/`resolve(semantic, props)`, `coverage()`, `theme(tokens,
-darkMode)`, `scaffoldDeps()`, `gateCommand()`, plus `libraryWarnings()`. Dua adapter
-fe-spec live, **keduanya wajib berbentuk sama** (dijaga gate coverage). Adapter neudela
-(Vite) punya pipeline sendiri — lihat "Adapter neudela" di bawah.
-
-| | mui | **fe-default** |
-|---|---|---|
-| Paket | `@mui/material` v9 | **tidak ada** — komponen lokal `src/components/*`, Tailwind + CSS var token |
-| `stat-card` | fallback (rakit Card+Typography) | **covered** (`StatCard.tsx`) |
-| `chart` | unsupported (sengaja, v1) | unsupported (sengaja, v1) |
-| `radio-group` | covered | covered |
-| `typeahead`/`autocomplete` | covered (`Autocomplete`) | unsupported (kombobox sungguhan di luar scope v1) |
-
-Cara register lib baru: bagian "Cara register lib baru" di `libs/README.md`. Setiap
-semantic WAJIB punya entri `covered`/`fallback`/`unsupported` **bernote** — gap diam
-(tanpa note, tanpa masuk `libraryWarnings()`) digagalkan gate coverage.
-
-### Template (`templates/fe-{mui,fe-default}/`)
-
-`fe-default` adalah target pengembangan utama saat ini: CRA5+Craco+Tailwind, nol
-dependency UI eksternal, ~35 komponen lokal (`src/components/*`) + runtime `src/gen/*`
-(`useCrudPage`, `StandardList`, `StandardFormModal`, `uiwrappers.tsx`). Server-mode murni
-(pagination/sort/search/filter semua lewat query param, tidak ada re-slice/re-sort
-client-side). `fe-mui` distabilkan lebih dulu (M0-M6 lama) dan saat ini
-**tidak dikembangkan lebih lanjut** kecuali perubahan yang genuinely dibagi lewat emitter
-bersama (`page.mjs`/`form.mjs`/`detail.mjs`) — diketahui gagal `npm install`
-bersih (`typescript ^5.9.0` vs peer `react-scripts@5` yang minta `^3.2.1 || ^4`; belum
-diperbaiki, di luar scope saat ini).
-
-### Gates
-
-- **`tools/fe-coverage.mjs`** — 2 adapter × `x-semantic-vocabulary`: coverage lengkap, 0
-  gap diam, `resolve()` fail-closed untuk semantic tak dikenal, setiap adapter
-  mengekspor kontrak lengkap (termasuk `libraryWarnings`).
-- **`tools/fe-golden.mjs`** — determinism (generate 2x, byte-identik) + golden match.
-  Matrix `golden/fe/` (6 app case, port dipin supaya byte-stable):
-  `mui-indigo-full` (5012), `mui-indigo-mfe` (5013),
-  `fe-default-full` (5015), `fe-default-dashboard` (5016), `fe-default-mfe` (5017).
-  Spec hilang = **FAIL** (bukan `BLOCKED` yang tetap lolos — pernah membuat gate hijau
-  padahal separuh matrix tidak menguji apa pun, lihat §21). `--update` untuk rekam ulang,
-  `--case <nama>` untuk satu case, `--diff` untuk hunk lengkap saat gagal.
-- **`tools/fe-negative.mjs`** — 5 fixture invalid (`golden/fe-spec/invalid/*.yaml`) di-
-  byte-compare ke `.expected.txt`: format error (§20) tidak boleh regresi diam-diam.
-- **`tools/fe-build-verify.mjs`** — **di luar** `check-all` (sengaja): `npm install` ->
-  `tsc --noEmit` -> `craco build` (eslint ikut di build CRA) pada app hasil generate
-  NYATA. Gate akhir tiap milestone, bukan tiap commit (statis+golden sudah cukup cepat
-  untuk itu). `--spec <yaml> --port <n>` atau `--app <dir>` (app yang sudah terinstal).
-- **`tools/check-all.mjs`** (statis, hitungan detik) — golden matrix, schema-validate
-  10 spec, coverage, negative-fixture, grep guardrail (0 hit: `common_remote`,
-  `@mui/x-data-grid-pro`, `@mui/x-charts`, `zustand`, import `.tsx`, secret di
-  `REACT_APP_*`).
-
-### Boundary hybrid
-
-Determinism/golden berlaku pada file *emitted* (`src/pages`, `src/gen/api|ui|routes`,
-zod, craco, fe-spec YAML). Runtime `src/gen/{useCrudPage,StandardList,
-StandardFormModal,uiwrappers}.tsx` adalah lapisan template yang di-scaffold sekali dan
-diuji terpisah (`fe-build-verify`) — perubahan di sana selalu memicu rebaseline golden
-untuk app case yang memakai library itu.
-
-Referensi implementasi: `src/fe/buildFEIR.mjs`, `src/fe/scaffoldApp.mjs`,
-`src/fe/emit/index.mjs` (+ `apitype.mjs`, `page.mjs`, `form.mjs`, `detail.mjs`,
-`dashboard.mjs`, `mfe.mjs`), `src/fe/allocateFePort.mjs`, `src/fe/emitFESpec.mjs`
-(jalur IR-TMF -> `frontend-spec.yaml`, opsional). Retrospektif lengkap tiap milestone
-(F0-F8, keputusan desain, bug yang ditemukan, known limitations): `TMFGEN-PLAN.md` §21
-dan seterusnya.
-
-### Adapter neudela (Vite, spec `neudela-fe/v1`)
-
-Pipeline terpisah dari fe-spec v1/FEIR. Sumber kebenarannya
-`design-lab/neudela-lab/neudela-fe-template.yaml`: blok `template` (tetap: stack, tema,
-layout, komponen, styles) dan blok `app` (per-aplikasi). App hasil generate adalah lab itu
-sendiri. Golden TMF736 sama per byte dengan lab, dan lab sama per piksel dengan dirinya
-sebelum refactor ke runtime generik.
-
-```bash
-# 1. spec dari IR (TMF mana pun); copy domain + seed lewat --overrides (opsional)
-node src/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela   --overrides golden/fe-spec/neudela-tmf736.overrides.yaml --out neudela-spec-tmf736.yaml
-# 2. app Vite (file tetap + per-app), lalu jalankan
-node src/cli.mjs fe-gen scaffold --spec neudela-spec-tmf736.yaml --out ../result
-cd ../result/<meta.name> && npm install && npm run dev:mock
-# re-generate bagian per-app setelah spec berubah
-node src/cli.mjs fe-gen emit --spec neudela-spec-tmf736.yaml --out ../result/<meta.name>
-```
-
-- **Runtime generik** (`templates/fe-neudela/files/src/resource/`): halaman list, form,
-  detail, dan hub digerakkan oleh `ResourceConfig` berbentuk data. Nilai dibaca lewat
-  ekspresi `expr.ts` (`path`, `pick`, `count`, `join`, `plural`, `format`, ...).
-  Generator hanya menulis data: `src/pages/<dir>/config.ts`, `src/app/*`
-  (services, lookups, shell, summary Overview, icons, env, theme.css),
-  `src/types/*`, dan `mock/seed.ts`.
-- **Emitter**:
-  - `src/fe/neudela/emitSpec.mjs` (IR → spec, plus override deep-merge/diff).
-  - `emitApp.mjs` (spec → file per-app), `scaffold.mjs`, `validate.mjs` + `src/schema/neudela-fe.schema.json`.
-  - Printer deterministik `tsLiteral.mjs` / `yamlLiteral.mjs`.
-- **Relasi = LOV ke API TMF pemiliknya.** Ketentuannya ada di `libs/neudela/ref-registry.yaml`
-  (tanpa database). Ref yang tidak terdaftar tetap di-generate dengan `unresolved: true`.
-  Bila service mati atau belum dikonfigurasi, picker menampilkan pesan ramah dan form tetap terbuka.
-- **Kontrol form** (create dan edit):
-  - teks / textarea / url; tanggal (`NeuronDatePicker`, dikirim ISO 8601); enum (`NeuronDropdown`, nilai OAS); boolean (`NeuronCheckbox` dalam satu grup, bukan toggle);
-  - number (`as: number`, integer bila `column.type` int) dan JSON (`as: json`, object/list, divalidasi);
-  - relasi = **LOV async** (`LookupPicker`): ketikan dicari ke API pemilik entity, jadi entity di luar halaman pertama tetap bisa dipilih. Berlaku untuk list ref maupun ref tunggal di level atas (`*Ref` / `*RefOrValue`, mis. `Category.parent`);
-  - value object kecil (≤ 6 atribut skalar: TimePeriod `validFor`, Money, Quantity) menjadi satu **group**;
-  - list entri, dengan **satu level list di dalam item** (mis. characteristic → characteristicValueSpecification). String tunggal sebuah entri wajib diisi; bila ada beberapa, hanya yang diwajibkan OAS.
-
-  Field pendek tampil dua kolom. Detail menampilkan label enum, tanggal terformat, dan Yes/No.
-- **Edit (PATCH)**: tombol Edit di header record dan menu baris membuka dialog yang sama.
-  - Isinya field `_MVO` saja (`form.edit`), diisi otomatis dari record dengan membalik payload.
-  - PATCH hanya mengirim atribut yang berubah: yang dikosongkan menjadi `null`, list dikirim utuh, dan `@type` tidak pernah dikirim.
-  - Simpan tanpa perubahan tidak mengirim request.
-- **Resource nested** (`/parent/{id}/child`, mis. TMF673 GeographicSubAddress):
-  - Muncul sebagai tab di halaman record parent: list lengkap (`ResourceListPage embedded`) yang live dari path nested-nya.
-  - Bila parent meng-embed list yang sama, tab ini menggantikannya.
-  - Baris membuka halaman record nested, dengan breadcrumb melewati parent.
-  - Service-nya `nestedResourceService(path)`, terikat per parent.
-- **Event Hub**: payload membawa `@type: Hub`, dan baris membuka record (`GET /hub/{id}`) yang dilayani backend hasil generate.
-- **Module Federation**: setiap app adalah remote `@module-federation/vite` (nama = `meta.name` sebagai identifier).
-  - Build menghasilkan `remoteEntry.js` + `mf-manifest.json`, dengan setiap halaman `src/exposes` sebagai expose.
-  - react / react-dom / neudela dibagi sebagai singleton.
-  - `design-lab/neudela-lab/e2e/mfe-host.mjs` me-mount semua expose di host Vite terpisah.
-- **Id tanpa `*Ref` (mis. `sourceSystemId` TMF642)** tidak bisa dibuatkan LOV. Yang boleh
-  diketik manual ditentukan oleh `libs/neudela/field-policy.yaml`, bukan di-hardcode:
-  - `default: required | all | none`, plus daftar `allow`/`deny` per `Resource.atribut`;
-  - bisa diganti per run dengan `fe-spec --field-policy <yaml>`.
-  Field yang lolos ditandai `manualId: true` dan diberi helper text. Validator menolak input
-  id tanpa tanda itu. `id`/`uuid`/`href` milik resource sendiri tidak pernah diketik.
-- **Batas desain (disengaja).** Generator tidak membuatkan input untuk hal-hal berikut, dan memberi peringatan saat `fe-spec`:
-  - list yang bersarang lebih dari satu level;
-  - objek tunggal yang besar (bukan ref dan bukan value object kecil, mis. `targetProductSchema`);
-  - id yang tidak diizinkan field policy.
-
-  Field ini tetap tampil di list dan detail. Resource read-only (tanpa create/delete) mendapat halaman tanpa tombol create/delete.
-- **Gates**:
-  - `tools/neudela-yaml-sync.mjs` (`--write`: styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab).
-  - `tools/fe-neudela-golden.mjs` (determinism, golden, golden == lab).
-  - Keduanya masuk `check-all`.
-  - `tools/fe-neudela-build.mjs [--e2e]` hanya lewat `check-all --neudela-build`. Isinya build TMF736 + sweep tmf673/620/642; tiap build juga dicek sebagai remote federation (`remoteEntry.js`, exposes, shared).
-  - Pada app TMF736 hasil generate dijalankan E2E lab, dengan screenshot dibandingkan per byte terhadap baseline lab: `lab-full`, `overview-lookups`, `mfe-host`, `lookup-search`, `hub-detail`, `edit-form`.
-  - E2E per app sweep:
-    - `tools/neudela-controls-e2e.mjs` di TMF642: tanggal / enum / boolean / ref tunggal wajib;
-    - `tools/neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
-    - `tools/neudela-nested-e2e.mjs` di TMF673: resource nested.

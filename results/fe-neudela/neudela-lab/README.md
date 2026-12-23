@@ -1,7 +1,7 @@
 # neudela-lab
 
 design-lab prototype: the TMF736 Revenue Sharing Algorithm pages of
-`design-lab/revenue-sharing-algorithm` rebuilt on the [neudela](https://www.npmjs.com/package/neudela)
+`results/fe-lainnya/revenue-sharing-algorithm` rebuilt on the [neudela](https://www.npmjs.com/package/neudela)
 design system (pinned `0.2.0`), to settle list / form / detail patterns before
 the generator's neudela adapter generates them.
 
@@ -47,8 +47,8 @@ Management service is unavailable.") and the form still opens; reopening the for
 ## Structure
 
 This lab is exactly what the generator's neudela adapter writes for TMF736
-(`tmfgen fe-spec --ui neudela` + `golden/fe-spec/neudela-tmf736.overrides.yaml`, then
-`fe-gen scaffold`); `generator/tools/fe-neudela-golden.mjs` proves it file for file.
+(`tmfgen fe-spec --ui neudela` + `generators/fe-neudela/golden/spec/neudela-tmf736.overrides.yaml`, then
+`fe-gen scaffold`); `generators/fe-neudela/tools/fe-neudela-golden.mjs` proves it file for file.
 
 ```
 neudela-lab/
@@ -68,8 +68,8 @@ neudela-lab/
     └── types/                 # TypeScript types from app.schemas, per app
 ```
 
-Change a fixed file here, then run `node generator/tools/neudela-yaml-sync.mjs --write` to copy it
-into `generator/templates/fe-neudela` and `node generator/tools/fe-neudela-golden.mjs --update`.
+Change a fixed file here, then run `node generators/fe-neudela/tools/neudela-yaml-sync.mjs --write` to copy it
+into `generators/fe-neudela/template` and `node generators/fe-neudela/tools/fe-neudela-golden.mjs --update`.
 
 ## UI/UX redesign (in stages)
 
@@ -148,7 +148,7 @@ Only the UI follows the design; content and data stay TMF736.
 
 ## Design notes → generator
 
-How every common_remote / MUI pattern of `design-lab/revenue-sharing-algorithm` maps onto neudela
+How every common_remote / MUI pattern of `results/fe-lainnya/revenue-sharing-algorithm` maps onto neudela
 0.2.0 (this used to be `src/pages/overview/coverage.ts`, rendered on the old Overview page):
 
 | Pattern (common_remote / MUI) | Neudela 0.2.0 | Status | Note |

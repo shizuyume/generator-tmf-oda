@@ -104,7 +104,7 @@ Semua perubahan ini mengikuti prinsip best practice.
 
 | Item | Alasan |
 |---|---|
-| Polimorfisme `oneOf`/diskriminator | IR tmfgen belum memodelkannya; mengubah `generator/` dilarang |
+| Polimorfisme `oneOf`/diskriminator | IR tmfgen belum memodelkannya; mengubah generator Node di luar lingkup |
 | JSON Patch / JSON Patch Query (Q-03) | IR tidak mencatat media type PATCH yang dideklarasikan spec; saat ini selalu 415 |
 | Nested routes | Ditolak dengan pesan jelas; resource dilayani flat (sama dengan default tmfgen) |
 | `refStrategy: flatten` | Ditolak dengan pesan jelas |

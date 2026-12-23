@@ -1,118 +1,179 @@
-# Adapter Library — Frontend Generator (Kontrak)
+# fe-cra: mesin fe-default, mui, dan mcs-common
 
-Adapter = satu file `generator/libs/<name>.adapter.js` yang menerjemahkan **semantic vocabulary netral** (schema `generator/src/schema/fe-spec.schema.json` — `x-semantic-vocabulary`) dan **theme tokens IR** ke komponen spesifik satu library FE. Emitter TIDAK boleh hardcode komponen library apa pun — selalu lewat `resolve()`.
+Pipeline frontend berdiri di atas engine yang sama (IR, determinism, golden), dan sejak
+plan `General Frontend Generator` (F0-F8) berkembang jadi general-purpose: YAML apa pun
+yang memenuhi `shared/fe-cra/schema/fe-spec.schema.json` bisa digenerate — TMF adalah salah satu
+domain (via `fe-spec`, opsional), bukan satu-satunya cara masuk. Lihat
+`specs/fe-default/fe-spec-inventory.yaml` (manajemen inventaris gudang, non-TMF, ditulis tangan)
+sebagai bukti.
 
-Saat ini: `mui.adapter.js` dan `fe-default.adapter.js` (plus `mcs-common.adapter.js`, khusus scaffold common_remote). Adapter **neudela** tidak lagi memakai kontrak ini: ia membaca spec `neudela-fe/v1` sendiri (`generator/src/fe/neudela/`, template `generator/templates/fe-neudela/`) — lihat README generator.
-
----
-
-## 1. `components` — semantic → komponen
-
-Wajib menutupi **SEMUA** semantic type di `x-semantic-vocabulary` (satu-satunya sumber; jangan invent tipe baru). Tipe yang library tak punya → `UNSUPPORTED` (throw di `resolve`) + tercatat di `coverage()` sebagai gap — **tidak boleh diam**.
-
-Bentuk entry:
-
-```js
-{
-  module: '@mui/material/TextField', // import path hasil generate
-  export: 'TextField',               // named export
-  propsMap: (props) => ({ /* props tambahan hasil transform */ }), // opsional
-  companions: [{ module: '@mui/material/MenuItem', export: 'MenuItem' }], // opsional: import wajib lain
-  status: 'fallback',   // opsional; 'fallback' = bukan primitif 1:1 (Box + assembling runtime). Absen = 'covered'
-  note: 'catatan utk emitter', // opsional
-}
+```
+fe-spec (opsional, khusus TMF)   fe-ir              fe-gen scaffold        fe-gen emit
+IR TMF -> frontend-spec.yaml  ─┐                                              │
+                                ├─> validate+normalize -> FEIR (cache JSON)   ─┤
+YAML ditulis tangan (non-TMF) ─┘        │                       │             │
+                                         │                kerangka CRA5+Craco │
+                                         │                 ke results/<gen>   │
+                                         ▼                                    ▼
+                                 checkApiRegistry,                  list/form/detail/
+                                 checkDashboardSources,              dashboard pages,
+                                 pruneAjvErrors+formatErrors          api client + zod +
+                                 (pesan actionable, §20)              types.generated.ts,
+                                                                       routes/ui/bootstrap
 ```
 
-`propsMap` = **satu bentuk resmi: object literal function `(props) => ({...})`** (bukan objek statis) — agar bisa baca `props.tone` / `props.rows` / dst. Hasil mapping dibubuhkan ke props asli oleh emitter.
+## CLI
 
-### Mapping MUI per semantic (status default `covered`)
+```
+# dari generators/
+node shared/cli.mjs fe-ir --spec <fe-spec.yaml>                        # validate + build FEIR
+node shared/cli.mjs fe-gen scaffold --spec <fe-spec.yaml> --out <dir> --port <n>
+node shared/cli.mjs fe-gen emit --spec <fe-spec.yaml> --out <dir>/<meta.name>
 
-| semantic | module / export | propsMap / catatan |
-|---|---|---|
-| text-input | `@mui/material/TextField` | `{type:'text'}` |
-| textarea | `@mui/material/TextField` | `{multiline:true, rows: props.rows \|\| 4}` |
-| number-input | `@mui/material/TextField` | `{type:'number'}` |
-| email-input | `@mui/material/TextField` | `{type:'email'}` |
-| password-input | `@mui/material/TextField` | `{type:'password'}` |
-| select | `@mui/material/Select` + companion `MenuItem` | options → child `MenuItem` |
-| toggle | `@mui/material/Switch` | — |
-| data-grid | `@mui/x-data-grid/DataGrid` | **COMMUNITY** (server-mode statis); Pro dilarang |
-| status-chip | `@mui/material/Chip` | tone/status → `color: success/error/warning/info/default` |
-| tag | `@mui/material/Chip` | `{size:'small'}` |
-| row-actions | `@mui/material/IconButton` | — |
-| button | `@mui/material/Button` | tone → **semantik**: primary→`{variant:'contained'}`, secondary→`{variant:'outlined'}`, ghost→`{variant:'text'}`, danger→`{color:'error'}`, warning→`{color:'warning'}`, info→`{color:'info'}`, link→`{variant:'text',color:'primary'}` |
-| modal | `@mui/material/Dialog` | — |
-| tabs | `@mui/material/Tabs` + companion `Tab` | — |
-| card | `@mui/material/Card` | — |
-| description-list | `@mui/material/Box` | **fallback**: bukan primitif — emitter merakit label/value via Box+Typography |
-| table | `@mui/material/Table` + companions Head/Body/Row/Cell | — |
-| timeline | `@mui/material/Timeline` + companions Item/Separator/Dot/Content | MUI sudah punya |
-| repeatable-group | `@mui/material/Box` | **fallback**: bukan primitif — emitter pakai `useFieldArray` (react-hook-form) di runtime |
-| typeahead | `@mui/material/Autocomplete` | `{freeSolo:true}` |
-
-### F3 — 4 semantic baru + 1 alias (20 -> 24 total)
-
-| semantic | module / export | propsMap / catatan |
-|---|---|---|
-| date-input | `@mui/material/TextField` | `{type:'date', InputLabelProps:{shrink:true}}` |
-| datetime-input | `@mui/material/TextField` | `{type:'datetime-local', InputLabelProps:{shrink:true}}` — **BUKAN** `@mui/x-date-pickers` (dependency baru, kelas `@mui/x-*` yang sudah dilarang guardrail) |
-| checkbox | `@mui/material/Checkbox` | — |
-| radio-group | `@mui/material/RadioGroup` + companions `Radio`, `FormControlLabel` | — |
-
-`autocomplete` (field type YAML) memetakan ke semantic **`typeahead` yang sudah ada** — bukan
-entri baru. fe-default: `date-input`/`datetime-input`/`checkbox` = primitif native HTML nyata
-(`covered`); `radio-group` juga primitif nyata (`RadioGroup.tsx`).
-
-## 2. `theme(tokens, darkMode)` → objek tema
-
-`tokens` = objek netral dari YAML (`ui.theme.tokens`: `primary, surface, background, text, textMuted, radius, font`). Kembalikan **objek biasa** (bukan `createTheme` ter-instansiasi — consumer yang memanggil `createTheme`). Bila `darkMode` true, tambah `colorSchemes.dark` (nilai turunan shade dari token yang sama: background digelapkan, teks dicerahkan).
-
-```js
-theme({primary:'#2563eb', surface:'#fff', background:'#f8fafc',
-       text:'#0f172a', textMuted:'#64748b', radius:8, font:'Inter'}, true)
-// -> { palette: {...}, shape: {borderRadius:8}, typography:{fontFamily:'Inter'}, colorSchemes:{dark:{palette:{...}}} }
+# khusus TMF (opsional): IR BE -> baseline fe-spec.yaml
+node shared/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --out ../specs/fe-default/frontend-spec-tmf736.yaml
 ```
 
-## 3. `scaffoldDeps()` → daftar dependency
+Contoh nyata: `specs/fe-default/fe-spec-inventory.yaml` (non-TMF lengkap: list+filter, form
+tambah dengan payload transform, detail bertab, dashboard) dan
+`specs/fe-default/frontend-spec-tmf736-fe-default.yaml` (TMF736, fe-default).
 
-Versi terpisah di konstanta file adapter. MUI v1: `@mui/material ^9`, `@mui/x-data-grid` (community), `react-hook-form ^7`, `zod ^3`, `react-router-dom 6.30.1`, `lucide-react`. **TIDAK**: `@mui/x-charts` (tak ada consumer stats v1), `zustand` (state `context|none` di schema), fitur MUI berbayar (Pro/Advanced — dilarang).
+## Kontrak schema (`shared/fe-cra/schema/fe-spec.schema.json`)
 
-## 4. `gateCommand()` → string perintah build
+Skema tunggal, `x-semantic-vocabulary` (26 semantic type) sebagai satu-satunya sumber
+kosakata UI netral-library. Bagian utama:
 
-Konvensi tim CRA5+Craco: `'craco build'`.
+- **`meta`/`api`/`output`/`ui`/`formEngine`/`layout`/`auth`** — wajib, konfigurasi app.
+  `output.type: full-repo | mfe` menentukan mode (§ konvensi CRA5+Craco tim, MFE via
+  Webpack Module Federation).
+- **`pages[]`** — `view: list | form | detail | dashboard`. Tiap view punya blok sesuai
+  namanya (`list`, `form`/`forms`, `detail`, `dashboard`).
+- **`apis[]` + `models{}`** (opsional) — registry API bertipe. `apiDef` punya
+  `request.body`/`response.shape`; `shapeNode` berdiskriminator `kind` (BUKAN `type` —
+  menghindari classifier semantic FE di `buildFEIR.scan()`). Dirujuk lewat `apiRef`
+  (`listView`/`formDef.api`/`detailView`) atau `dashboardSource` (`<apiName>.<path>`).
+  Tanpa `apis[]`, `api.endpoints` (map ringkas `nama -> 'METHOD /path'`) tetap sah.
+- **Field type** (`$defs.fieldType`) — `text, textarea, number, email, password, select,
+  toggle, repeatable, date, datetime, checkbox, radio, autocomplete`. Validasi deklaratif
+  first-class: `required, minLength, maxLength, min, max, pattern`; `validation[]` bebas
+  tetap ada sebagai escape hatch (menang bila rule sama didefinisikan dua kali).
+- **Payload transform** — `field: { source: "form.x" | "fields.x" | "item.x", transform:
+  <verb> }`. 10 verb tertutup: `id, name, value, string, number, boolean, trim, iso-date,
+  array-ids, json`. Diserialisasi jadi `{$src,$tx}` di FEIR, diterapkan runtime oleh
+  `applyTransform()` di `StandardFormModal.tsx`. Field yang memakai transform tidak bisa
+  di-inverse saat edit (dikosongkan, dengan warning eksplisit saat emit).
+- **`dashboard`** — `stats[]` (kartu angka), `charts[]` (placeholder v1 — TIDAK
+  dirender, tanpa dependency chart baru, tetap satu warning per chart), `tables[]`
+  (tabel baca-saja). Sumber data selalu lewat `apis[]` (bukan `api.endpoints`).
 
-## 5. `resolve(semantic, props)` + `coverage()`
+## Validasi (`shared/fe-cra/validateFESpec.mjs`)
 
-- `resolve(semantic, props)` → `{module, export, propsMap?, companions?, status?, note?}`.
-  - Tipe **fallback** (`status:'fallback'`) → **JANGAN throw** — fallback sah, resolver mengembalikan Box + note.
-  - Tipe **tak terdaftar / unsupported** → `throw new Error('adapter <name>: UNSUPPORTED semantic "<X>"')`.
-- `coverage()` → array `{semantic, status: 'covered'|'fallback'|'unsupported'}` — **iterate `SCHEMA['x-semantic-vocabulary']`** (import dari `generator/src/fe/validateFESpec.mjs`, jangan hardcode duplikat). Semua tipe dilaporkan; 0 `'unlisted'`. Dipakai gate `tools/fe-coverage.mjs` (setiap gap wajib tertulis).
+ajv 2020-12 (`verbose: true`) + `pruneAjvErrors()` (buang derau kombinator `oneOf/anyOf/
+allOf/if/then/else` kecuali itu satu-satunya error) + gate tangan:
+`checkUiVersion`, `checkHeaders` (secret WAJIB `{{config.*}}`, dilarang `{{env.*}}`),
+`checkIcons` (whitelist `lucide-icons.json`, termasuk `dashboard.stats[].icon`),
+`checkApiRegistry` (nama `apis[]` unik, `apiRef`/`kind:ref` resolve, deteksi siklus),
+`checkDashboardSources` (`dashboardSource` merujuk `apis[].name` yang ada). Semua error
+melalui **satu** `formatErrors()` — dipakai validator CLI, `fe-ir`, dan `fe-gen
+scaffold/emit` — sehingga formatnya konsisten:
 
----
+```
+Invalid FE Spec: <file>:
 
-### F7 — 2 semantic baru (24 -> 26 total): `stat-card`, `chart`
+pages[0].forms.add.fields[1].type   (line 164)
 
-| semantic | mui | fe-default |
+Unknown field type: "dropdownn"
+
+Supported:
+- text
+- textarea
+- ...
+```
+
+## Emitter (`src/fe/emit/`)
+
+Konvensi: file `<kind>.mjs` mengekspor `emit<Kind>s(feir, appDir) -> {written, summary,
+warnings}`, **didaftarkan** di `EMITTER_KINDS` (`shared/fe-cra/emit/index.mjs`) — meletakkan file
+saja tidak cukup, harus ditambahkan ke array itu juga.
+
+| Kind | Urutan | Fungsi |
 |---|---|---|
-| stat-card | fallback (`Card` — emitter merakit label/value/trend via `UiCard`+`UiTypography`, BUKAN simbol `UiStatCard`) | **covered** (`StatCard.tsx`, sudah ada sejak template awal) |
-| chart | **unsupported** (v1, sengaja — `@mui/x-charts` dilarang guardrail) | **unsupported** (v1, sengaja) |
+| `apitype` | 1 (pertama) | `apis[]`/`models{}` -> `src/gen/api/types.generated.ts` (interface TS, dilewati total bila spec tidak punya registry) |
+| `page` | 2 | List page + `src/gen/api/<resource>.ts`. `apiFile()` pakai tipe registry untuk payload create/update HANYA bila `forms.*.api.ref` resolve — jalur lama (`Record<string, unknown>`) tetap dipakai bila tidak |
+| `form` | 3 | Modal add/edit: `zodSchemas.ts` + `AddForm.tsx`/`EditForm.tsx`. Preflight: setiap field type di-`adapter.resolve()` lebih dulu — field yang UNSUPPORTED untuk library aktif gagal SEBELUM generate, bukan diam-diam jadi input generik |
+| `detail` | 4 | Halaman detail: tab diderivasi dari bentuk API (scalar → tab Overview; tiap array-of-object → satu tab) |
+| `dashboard` | 5 | `view: dashboard` -> `src/pages/<id>/Dashboard.tsx`: stat card, chart placeholder (TIDAK fetch data), tabel baca-saja |
+| `mfe` | 6 | `output.type: mfe`: `craco.config.js` (Module Federation) + `exposes/*.tsx` + `.tmfgen-fe-manifest.json` (idempoten, hash per file) |
 
-`chart` UNSUPPORTED di **setiap** adapter secara sengaja (keputusan user: tanpa dependency
-chart baru). `emit/dashboard.mjs` TIDAK PERNAH memanggil `resolve('chart')` (yang akan
-throw sesuai kontrak) — ia membaca `coverage()` sekali dan menulis placeholder + satu
-warning per chart. `UiStatCard` (barrel symbol) HANYA ditambahkan untuk fe-default, dan
-HANYA saat FEIR punya halaman dashboard (`barrelMembersFor()` di `emit/page.mjs`) — mui
-tidak pernah mendapat simbol ini karena statusnya `fallback`, bukan `covered`;
-`adapter.resolve('stat-card')` untuk mui hanya mengembalikan `Card` MENTAH, bukan komponen
-berprop `label`/`value`/`trend`.
+Semua emitter memakai teknik yang sama untuk import: sentinel di-`push()` dulu
+(`CRUD_IMPORT_SLOT`, `UI_IMPORT_SLOT` di `page.mjs`/`detail.mjs`), diisi SETELAH body
+selesai dibangun dengan menyaring simbol yang benar-benar muncul di teks — bukan dari
+kondisi yang menyusun body. Ini yang menjamin nol unused-import (§21) walau kombinasi
+fitur berubah-ubah antar spec.
 
-## Cara register lib baru
+## Kontrak adapter library (`shared/fe-cra/ADAPTER.md`)
 
-1. Buat `generator/libs/<name>.adapter.js` — ikuti 5 bagian kontrak di atas:
-   - `components`: map semantic → komponen lib; tipe tak punya → `UNSUPPORTED` + gap di `coverage()` (wajib lapor, jangan diam).
-   - `theme(tokens, darkMode)`: tokens IR → objek tema lib (fe-default: CSS var, pola `tokens.css` / `.dark-theme`).
-   - `scaffoldDeps()`: daftar dep app hasil generate (versi di konstanta).
-   - `gateCommand()`: perintah build.
-   - `resolve()` + `coverage()` + `UNSUPPORTED` throw — API sama persis.
-2. Pastikan setiap semantic punya entry ATAU fallback eksplisit ATAU `UNSUPPORTED` — `coverage()` harus 0 `'unlisted'`.
-3. Jalankan gates yang sama (build `gateCommand()`, slice emitter, grep guardrails). Fitur yang tak didukung lib = **warnings terdokumentasi**, bukan failure senyap.
+5 bagian: `components`/`resolve(semantic, props)`, `coverage()`, `theme(tokens,
+darkMode)`, `scaffoldDeps()`, `gateCommand()`, plus `libraryWarnings()`. Dua adapter
+fe-spec live, **keduanya wajib berbentuk sama** (dijaga gate coverage). Adapter neudela
+(Vite) punya pipeline sendiri — lihat "Adapter neudela" di bawah.
+
+| | mui | **fe-default** |
+|---|---|---|
+| Paket | `@mui/material` v9 | **tidak ada** — komponen lokal `src/components/*`, Tailwind + CSS var token |
+| `stat-card` | fallback (rakit Card+Typography) | **covered** (`StatCard.tsx`) |
+| `chart` | unsupported (sengaja, v1) | unsupported (sengaja, v1) |
+| `radio-group` | covered | covered |
+| `typeahead`/`autocomplete` | covered (`Autocomplete`) | unsupported (kombobox sungguhan di luar scope v1) |
+
+Cara register lib baru: bagian "Cara register lib baru" di `shared/fe-cra/ADAPTER.md`. Setiap
+semantic WAJIB punya entri `covered`/`fallback`/`unsupported` **bernote** — gap diam
+(tanpa note, tanpa masuk `libraryWarnings()`) digagalkan gate coverage.
+
+## Template (`templates/fe-{mui,fe-default}/`)
+
+`fe-default` adalah target pengembangan utama saat ini: CRA5+Craco+Tailwind, nol
+dependency UI eksternal, ~35 komponen lokal (`src/components/*`) + runtime `src/gen/*`
+(`useCrudPage`, `StandardList`, `StandardFormModal`, `uiwrappers.tsx`). Server-mode murni
+(pagination/sort/search/filter semua lewat query param, tidak ada re-slice/re-sort
+client-side). `fe-mui` distabilkan lebih dulu (M0-M6 lama) dan saat ini
+**tidak dikembangkan lebih lanjut** kecuali perubahan yang genuinely dibagi lewat emitter
+bersama (`page.mjs`/`form.mjs`/`detail.mjs`) — diketahui gagal `npm install`
+bersih (`typescript ^5.9.0` vs peer `react-scripts@5` yang minta `^3.2.1 || ^4`; belum
+diperbaiki, di luar scope saat ini).
+
+## Gates
+
+- **`shared/fe-cra/tools/fe-coverage.mjs`** — 2 adapter × `x-semantic-vocabulary`: coverage lengkap, 0
+  gap diam, `resolve()` fail-closed untuk semantic tak dikenal, setiap adapter
+  mengekspor kontrak lengkap (termasuk `libraryWarnings`).
+- **`shared/fe-cra/tools/fe-golden.mjs`** — determinism (generate 2x, byte-identik) + golden match.
+  Matrix `golden/fe/` (6 app case, port dipin supaya byte-stable):
+  `mui-indigo-full` (5012), `mui-indigo-mfe` (5013),
+  `fe-default-full` (5015), `fe-default-dashboard` (5016), `fe-default-mfe` (5017).
+  Spec hilang = **FAIL** (bukan `BLOCKED` yang tetap lolos — pernah membuat gate hijau
+  padahal separuh matrix tidak menguji apa pun, lihat §21). `--update` untuk rekam ulang,
+  `--case <nama>` untuk satu case, `--diff` untuk hunk lengkap saat gagal.
+- **`shared/fe-cra/tools/fe-negative.mjs`** — 5 fixture invalid (`shared/fe-cra/golden/invalid/*.yaml`) di-
+  byte-compare ke `.expected.txt`: format error (§20) tidak boleh regresi diam-diam.
+- **`shared/fe-cra/tools/fe-build-verify.mjs`** — **di luar** `check-all` (sengaja): `npm install` ->
+  `tsc --noEmit` -> `craco build` (eslint ikut di build CRA) pada app hasil generate
+  NYATA. Gate akhir tiap milestone, bukan tiap commit (statis+golden sudah cukup cepat
+  untuk itu). `--spec <yaml> --port <n>` atau `--app <dir>` (app yang sudah terinstal).
+- **`shared/tools/check-all.mjs`** (statis, hitungan detik) — golden matrix, schema-validate
+  9 spec, coverage, negative-fixture, grep guardrail (0 hit: `common_remote`,
+  `@mui/x-data-grid-pro`, `@mui/x-charts`, `zustand`, import `.tsx`, secret di
+  `REACT_APP_*`).
+
+## Boundary hybrid
+
+Determinism/golden berlaku pada file *emitted* (`src/pages`, `src/gen/api|ui|routes`,
+zod, craco, fe-spec YAML). Runtime `src/gen/{useCrudPage,StandardList,
+StandardFormModal,uiwrappers}.tsx` adalah lapisan template yang di-scaffold sekali dan
+diuji terpisah (`fe-build-verify`) — perubahan di sana selalu memicu rebaseline golden
+untuk app case yang memakai library itu.
+
+Referensi implementasi: `shared/fe-cra/buildFEIR.mjs`, `shared/fe-cra/scaffoldApp.mjs`,
+`shared/fe-cra/emit/index.mjs` (+ `apitype.mjs`, `page.mjs`, `form.mjs`, `detail.mjs`,
+`dashboard.mjs`, `mfe.mjs`), `shared/fe-cra/allocateFePort.mjs`, `shared/fe-cra/emitFESpec.mjs`
+(jalur IR-TMF -> `frontend-spec.yaml`, opsional).

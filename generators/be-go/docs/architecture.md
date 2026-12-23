@@ -1,16 +1,16 @@
-# go_be_gen_tmfoda: Dokumen Arsitektur Teknis (Stage 1–2)
+# be-go: Dokumen Arsitektur Teknis (Stage 1–2)
 
 **Status:** disetujui (§18) dan diimplementasikan.
 - Bukti per stage, improvement, perubahan dari dokumen ini, dan item yang ditunda: [`progress.md`](progress.md).
 - Struktur di §6–§7 adalah rancangan awal. Struktur yang berlaku saat ini dijelaskan di README generator dan README service hasil generate.
 **Tanggal:** 2026-12-20
-**Lingkup:** hanya generator backend. Generator FE dan generator NestJS (`generator/`) tidak disentuh.
+**Lingkup:** hanya generator backend. Generator FE dan generator NestJS (`generators/be-nest`) tidak disentuh.
 
 **Dokumen pendamping:**
 - [`feature-mapping.md`](feature-mapping.md): pemetaan fitur Nest ke Go, beserta gap dan utang teknis.
 - [`research/tmf-research.md`](research/tmf-research.md): riset standar TMF. Setiap fakta diberi URL, dengan label OFFICIAL, SECONDARY, atau UNVERIFIED.
 - [`research/go-deps.md`](research/go-deps.md): versi dependency yang kompatibel dengan go1.23.3.
-- `../../generator/docs/go-gin/parity.md`: 61 perilaku runtime Nest (B-01..B-61), 30 divergensi (X-01..X-30), dan Q-01. Dokumen ini **melanjutkan** parity sheet tersebut, bukan menggantikannya.
+- `go-gin/parity.md`: 61 perilaku runtime Nest (B-01..B-61), 30 divergensi (X-01..X-30), dan Q-01. Dokumen ini **melanjutkan** parity sheet tersebut, bukan menggantikannya.
 
 **Konvensi label:**
 - **[Fakta]**: dibuktikan dengan sitasi kode atau URL.
@@ -23,12 +23,11 @@
 
 | Area | Lokasi | Catatan |
 |---|---|---|
-| Generator BE NestJS ("tmfgen") | `generator/src/{ingest,ir,emit,scaffold,inject,ctk}`, `generator/templates/` | Node ESM (`.mjs`), Commander CLI, string-concat codegen |
-| Corpus spec TMF | `documents/<tmf>/<ver>/openapi/*.yaml` (+ `userguide/*.md`) | 130 komponen lolos sweep (`tools/check-all.mjs`) |
-| Golden BE | `generator/golden/{tmf736-v5,tmf673-v4,geo-multi,tmf688-v4,tmf688-v4-pg}` | byte-identical + uji determinisme (`tools/golden.mjs`) |
-| Gate runtime | `generator/tools/{smoke,crud-smoke,filter-smoke,event-smoke,validate-dto}.mjs` | hardcoded ke TMF736 |
-| Riwayat keputusan | `TMFGEN-PLAN.md` (§31 go-gin Tahap 0, §33 filter TMF630) | D14 (race tanpa gcc), D17 (RabbitMQ tidak diuji koneksi), D18 (tanpa Docker) |
-| Generator FE | `generator/src/fe`, `generator/libs` | di luar lingkup, tetapi **konsumen kontrak BE** (FE neudela memakai `filter=`, lihat gap G15) |
+| Generator BE NestJS ("tmfgen") | `generators/shared/{ingest,ir}`, `generators/be-nest/{emit,scaffold,inject,ctk,templates}` | Node ESM (`.mjs`), Commander CLI, string-concat codegen |
+| Corpus spec TMF | `documents/<tmf>/<ver>/openapi/*.yaml` (+ `userguide/*.md`) | 130 komponen lolos sweep (`shared/tools/check-all.mjs`) |
+| Golden BE | `generators/be-nest/golden/{tmf736-v5,tmf673-v4,geo-multi,tmf688-v4,tmf688-v4-pg}` | byte-identical + uji determinisme (`be-nest/tools/golden.mjs`) |
+| Gate runtime | `generators/be-nest/tools/{smoke,crud-smoke,filter-smoke,event-smoke,validate-dto}.mjs` | hardcoded ke TMF736 |
+| Generator FE | `generators/fe-*`, `generators/shared/fe-cra` | di luar lingkup, tetapi **konsumen kontrak BE** (FE neudela memakai `filter=`, lihat gap G15) |
 
 **Lingkungan [Fakta]:**
 - Toolchain: go1.23.3 windows/amd64. Tidak ada gcc, jadi `-race` tidak bisa jalan. golangci-lint belum terpasang. Docker tidak tersedia/terjangkau.
@@ -51,20 +50,20 @@ spec OAS2/OAS3 ──loadSpec (SwaggerParser.bundle)──► buildIR ──merg
 **Titik penting yang menentukan desain Go:**
 1. **IR adalah kontrak pusat [Fakta].**
    - Bentuk: `{meta, resources[], hub, listeners[], warnings[]}`.
-   - Setiap properti diklasifikasikan menjadi `infra | scalar | json | flattenedRef | subResource` (`src/ir/nesting.mjs:62`).
+   - Setiap properti diklasifikasikan menjadi `infra | scalar | json | flattenedRef | subResource` (`shared/ir/nesting.mjs:62`).
    - Sub-resource dibatasi 2 level; yang lebih dalam menjadi JSON.
-   - Ref ke resource lain dalam komponen yang sama menjadi `resourceRefs` many-to-one (`src/ir/buildIR.mjs:439-464`).
+   - Ref ke resource lain dalam komponen yang sama menjadi `resourceRefs` many-to-one (`shared/ir/buildIR.mjs:439-464`).
 2. **Emit dua pass [Fakta].**
    - Pass 1 menyusun entity plan dan menyelesaikan nama global: shape yang identik di-merge, batas 63 byte untuk identifier Postgres, deteksi siklus eager, dan peringatan ≥55 join.
    - Pass 2 me-render file.
    - Logika penamaan ini **tidak boleh** diduplikasi secara divergen di Go (lihat D-A).
-3. **Multi-komponen per service [Fakta].** Manifest `.tmfgen-manifest.json` memungkinkan beberapa API TMF berbagi satu service. File wiring dibangun ulang dari semua komponen (`src/emit/wiring.mjs`).
+3. **Multi-komponen per service [Fakta].** Manifest `.tmfgen-manifest.json` memungkinkan beberapa API TMF berbagi satu service. File wiring dibangun ulang dari semua komponen (`be-nest/emit/wiring.mjs`).
 4. **File milik user [Fakta].** `*.hooks.ts` dan `*.seed.local.ts` ditulis sekali dan tidak pernah ditimpa. `*.controller.extra.ts` dideteksi otomatis.
 5. **Filter TMF630 [Fakta].**
    - Grammar `$[?(expr)]` / `list[?(expr)]` dengan operator `== != < <= > >= =~ /lit/i` (contains, **bukan regex**), plus `&& || ! ( )`.
    - Batas: 2000 karakter, 10 parameter, 30 kondisi, kedalaman 10.
-   - Diterjemahkan ke subquery `e.id IN (...)` dengan bind parameter, dan hanya atribut yang ada di allowlist per resource yang bisa difilter (`templates/src/common/filter/*`).
-6. **Codegen berbasis string** tanpa escaping dan tanpa formatter. Prettier hanya ditiru secara manual (`src/emit/spec/index.mjs:30-37`).
+   - Diterjemahkan ke subquery `e.id IN (...)` dengan bind parameter, dan hanya atribut yang ada di allowlist per resource yang bisa difilter (`be-nest/templates/src/common/filter/*`).
+6. **Codegen berbasis string** tanpa escaping dan tanpa formatter. Prettier hanya ditiru secara manual (`be-nest/emit/spec/index.mjs:30-37`).
 
 Inventaris rinci beserta sitasi `file:baris` ada di `feature-mapping.md` §A–§F.
 
@@ -166,7 +165,7 @@ Port **tidak** dibuat untuk DB driver, logger (`log/slog` sudah berupa interface
 ## 6. Struktur folder generator
 
 ```
-go_be_gen_tmfoda/
+be-go/
 ├── go.mod                      # module tmfoda/gen, go 1.23.3
 ├── cmd/tmfoda/main.go          # CLI
 ├── internal/
@@ -339,7 +338,7 @@ query string ──► filter.Parse (AST, batas ukuran) ──► filter.Validat
   - `SET LOCAL statement_timeout` di dalam transaksi read.
   - Jumlah subquery dibatasi, sesuai batas kondisi.
 - **Paket `filter` tidak mengimpor GORM**, sehingga bisa dipakai ulang oleh adapter persistence lain atau untuk evaluasi in-memory (misalnya untuk mencocokkan `query` subscription hub). Ini juga memperbaiki pencocokan *substring* di Nest (B-44).
-- **Vektor uji bersama:** kasus dari `templates/test/common/filter.spec.ts` dan `tools/filter-smoke.mjs` diekspor ke `testdata/filter-vectors.json`. Go menjalankan vektor yang sama, sehingga parity Nest–Go bisa dibuktikan secara mekanis.
+- **Vektor uji bersama:** kasus dari `be-nest/templates/test/common/filter.spec.ts` dan `be-nest/tools/filter-smoke.mjs` diekspor ke `testdata/filter-vectors.json`. Go menjalankan vektor yang sama, sehingga parity Nest–Go bisa dibuktikan secara mekanis.
 
 ## 12. Arsitektur messaging
 
@@ -429,7 +428,7 @@ Rincian per fitur ada di `feature-mapping.md` §G. Gap terbesar:
 | R4 | Tanpa Docker: tidak ada Postgres atau broker untuk gate | Tinggi / Sedang | `TEST_DATABASE_URL` ke Postgres lokal/remote; fake publisher; broker sungguhan menjadi gate manual |
 | R5 | RAM bebas ~2,5 GB: build/test paralel bisa OOM | Sedang / Rendah | `GOFLAGS=-p=2`, golden dibuild bergiliran, testcontainers dimatikan |
 | R6 | Standar TMF630 normatif tidak bisa dibaca (perlu login) | Tinggi / Sedang | Semua aturan yang **UNVERIFIED** dibuat bisa dikonfigurasi dan diberi label; diverifikasi bila Anda punya akses TM Forum |
-| R7 | Divergensi antara IR yang dikonsumsi Go dan versi `buildIR` | Sedang / Sedang | IR diberi `irVersion` + JSON Schema. Go menolak versi yang tidak dikenal. IR selalu dibuat baru (tidak memakai `ir-cache/` yang basi) |
+| R7 | Divergensi antara IR yang dikonsumsi Go dan versi `buildIR` | Sedang / Sedang | IR diberi `irVersion` + JSON Schema. Go menolak versi yang tidak dikenal. IR selalu dibuat baru (tidak memakai `shared/ir-cache/` yang basi) |
 | R8 | Migrasi diff otomatis salah menebak rename | Sedang / Tinggi | Rename dianggap drop+add, diblokir tanpa `--allow-destructive`, dan perlu ditinjau manual |
 | R9 | SSRF lewat callback hub | Sedang / Tinggi | Guard IP saat dial (§9) |
 | R10 | Pemisahan arsitektur berlebihan memperlambat developer | Sedang / Sedang | Port hanya di 5 titik (§5.2) |
@@ -441,7 +440,7 @@ Setiap stage berhenti di gatenya. Stage berikutnya tidak dimulai tanpa bukti bui
 | Stage | Isi | Gate (bukti) |
 |---|---|---|
 | **0** (sudah ada) | parity sheet, versi dependency, spike | parity disetujui; **Q-01..Q-03 dijawab**; spike DB dijalankan dengan `TEST_DATABASE_URL` |
-| **3. Core** | go.mod, CLI cobra, config + schema, loader/validator IR (`irVersion`), profile registry, renderer + go/format, writer + manifest + file milik user | unit test core; `tmfoda emit --dry-run` untuk TMF736 menampilkan rencana file; tidak ada perubahan di `generator/` (`git diff --stat generator/` kosong) |
+| **3. Core** | go.mod, CLI cobra, config + schema, loader/validator IR (`irVersion`), profile registry, renderer + go/format, writer + manifest + file milik user | unit test core; `tmfoda emit --dry-run` untuk TMF736 menampilkan rencana file; tidak ada perubahan di `generators/be-nest` (`git diff --stat generators/be-nest generators/shared` kosong) |
 | **4. Runtime dasar** | platform: config, httpx, apperr, database, middleware, health/ready; resource: model, DTO, mapper, repository, service, handler; migrasi init; seed | output TMF736 lolos `go build` + `go vet` + `gofmt`; unit test lolos; integrasi CRUD dengan `TEST_DATABASE_URL`; golden + determinisme |
 | **5. TMF** | fields/sort/paging penuh, filter JSONPath + vektor bersama, hub/listener, event + outbox (noop publisher), OpenAPI | vektor filter Nest = Go 100%; kin-openapi valid; parity B-01..B-61 lolos per ID; FE neudela-lab lawan BE Go (smoke filter) |
 | **5b. TMF lanjutan** | polimorfisme (IR aditif), json-patch (bila Q-03 = ya), nested routes, multi-komponen | golden Nest tetap identik; golden `geo-multi` Go |
@@ -460,7 +459,7 @@ Jawaban user:
 
 Akibatnya:
 - **Semua rekomendasi di bawah berlaku.**
-- **D-A** diwujudkan sebagai *bridge*: `internal/bridge/export-plan.mjs` di-embed ke binary dan mengimpor `generator/src` secara read-only. Bridge tidak hanya mengembalikan IR, tetapi juga **entity plan + nama tabel yang sudah di-resolve** tmfgen, sehingga Go tidak menduplikasi `resolveEntityNames`.
+- **D-A** diwujudkan sebagai *bridge*: `internal/bridge/export-plan.mjs` di-embed ke binary dan mengimpor `generators/shared` dan `generators/be-nest` secara read-only. Bridge tidak hanya mengembalikan IR, tetapi juga **entity plan + nama tabel yang sudah di-resolve** tmfgen, sehingga Go tidak menduplikasi `resolveEntityNames`.
 - **D-F:** alasan "kompatibel dengan FE neudela" dihapus. Parser filter tetap ditulis sendiri karena alasan keamanan (allowlist, tanpa SQL mentah) dan agar perilakunya setara dengan BE Nest.
 - **Gate:** saya menjalankan `go build`, `go vet`, `gofmt`, dan unit test. Uji integrasi DB, broker, dan CTK disiapkan sebagai skrip/target `make` untuk dijalankan user.
 
@@ -485,8 +484,8 @@ Akibatnya:
 
 | Kriteria | Dibuktikan oleh | Stage | Status |
 |---|---|---|---|
-| Generator Go ada di `go_be_gen_tmfoda/` | struktur §6 + `go build ./...` | 3 | belum |
-| Generator NestJS tidak berubah | `git diff --stat generator/` kosong + golden Nest lolos | semua | dijaga |
+| Generator Go ada di `be-go/` | struktur §6 + `go build ./...` | 3 | belum |
+| Generator NestJS tidak berubah | `git diff --stat generators/be-nest generators/shared` kosong + golden Nest lolos | semua | dijaga |
 | Feature mapping tersedia | `feature-mapping.md` | 2 | **draft** |
 | Service hasil generate bisa di-build | `go build` pada golden | 4 | belum |
 | Service hasil generate bisa dijalankan | smoke `serve` + `/health` | 4 | belum |
