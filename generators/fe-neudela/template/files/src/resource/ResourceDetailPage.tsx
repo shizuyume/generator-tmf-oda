@@ -23,12 +23,13 @@ import ViewToggle from '../components/detail/ViewToggle';
 import type { ViewMode } from '../components/detail/ViewToggle';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { Toast, useToast } from '../components/Toast';
+import StatusBadge from '../components/StatusBadge';
 import { getErrorMessage } from '../service';
 import ResourceFormDialog from './ResourceFormDialog';
 import ResourceListPage from './ResourceListPage';
 import { at, countOf, plural, text } from './expr';
 import { icon, tableColumns } from './render';
-import type { CardFieldConfig, CollectionConfig, NestedConfig, OverviewBlockConfig, ResourceConfig, RuleSideConfig } from './types';
+import type { CardFieldConfig, CollectionConfig, NestedConfig, OverviewBlockConfig, ResourceConfig, RuleSideConfig, StatItemConfig } from './types';
 
 // Record page in the layout of the Neudela Logistics Dashboard shipment detail: header with
 // the copyable id, underlined tabs with counts, an Overview of preview cards + key dates,
@@ -147,6 +148,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     );
   }
 
+  const statusField = config.layout?.statusField;
   const recordTitle = String(at(data, detail.header.title) ?? '');
 
   // a nested record replaces this page; its breadcrumb runs through this record
@@ -162,7 +164,37 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     );
   }
 
-  const goTo = (tab: string) => () => setActiveTab(tab);
+  const layout = config.layout?.detail;
+
+  // form.mode: page — editing takes the place of the record
+  if (editing && canEdit && config.layout?.form?.mode === 'page') {
+    return (
+      <>
+        <ResourceFormDialog
+          config={config}
+          open
+          record={data}
+          onClose={() => setEditing(false)}
+          onSaved={async (message) => {
+            setEditing(false);
+            showToast(message);
+            await loadDetail(true);
+          }}
+          onError={(message) => showToast(message, 'error')}
+        />
+        <Toast toast={toast} onClose={closeToast} />
+      </>
+    );
+  }
+
+  /** Opens a tab; a collection that shares its tab with others is scrolled into view. */
+  const goTo = (tab: string) => () => {
+    const target = layout?.tabOf[tab] ?? tab;
+    setActiveTab(target);
+    if (target !== tab) {
+      requestAnimationFrame(() => document.getElementById(`${detail.idPrefix}-col-${tab}`)?.scrollIntoView({ block: 'nearest' }));
+    }
+  };
 
   // ── Overview ──
   const ruleItems = (side: RuleSideConfig): RuleItem[] => ((data[side.source] as Rec[] | undefined) ?? [])
@@ -175,7 +207,24 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
       ids: side.ids.map((x) => ({ label: x.label, value: at(item, x.path) as string | undefined })),
     }));
 
+  const statStrip = (label: string, items: StatItemConfig[]) => (
+    <StatStrip
+      key={label}
+      label={label}
+      items={items.map((s) => ({
+        key: s.key,
+        label: s.label,
+        icon: icon(s.icon),
+        value: text(s.value, data) ?? '',
+        hint: text(s.hint, data),
+        ...(s.goTo ? { onClick: goTo(s.goTo) } : {}),
+        ...(s.ariaLabel ? { ariaLabel: text(s.ariaLabel, data) } : {}),
+      }))}
+    />
+  );
+
   const block = (b: OverviewBlockConfig): ReactNode => {
+    if (b.block === 'stats') return statStrip(b.title, b.items);
     if (b.block === 'rule-flow') {
       const hidden = [b.when, b.then].reduce((n, side) => n + Math.max(0, countOf(data, side.source) - PREVIEW_ROWS), 0);
       return (
@@ -242,21 +291,12 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
 
   const overview = (
     <div className="dt-overview-stack">
-      <StatStrip
-        label={detail.overview.stats.label}
-        items={detail.overview.stats.items.map((s) => ({
-          key: s.key,
-          label: s.label,
-          icon: icon(s.icon),
-          value: text(s.value, data) ?? '',
-          hint: text(s.hint, data),
-          ...(s.goTo ? { onClick: goTo(s.goTo) } : {}),
-          ...(s.ariaLabel ? { ariaLabel: text(s.ariaLabel, data) } : {}),
-        }))}
-      />
+      {layout?.top
+        ? layout.top.map(block)
+        : statStrip(detail.overview.stats.label, detail.overview.stats.items)}
 
       {/* no main blocks (a record without embedded lists): the side cards share the full width */}
-      <div className={detail.overview.main.length ? 'dt-overview' : 'dt-overview dt-overview--aside-only'}>
+      <div className={`dt-overview dt-overview--${detail.overview.main.length ? layout?.template ?? 'main-aside' : 'aside-only'}`}>
         {detail.overview.main.length > 0 && (
           <div className="dt-overview__main">
             {detail.overview.main.map(block)}
@@ -319,7 +359,23 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     );
   };
 
+  /** Several collections in one tab: those with data stacked, the empty ones named in one line. */
+  const groupTab = (keys: string[]) => {
+    const group = keys.flatMap((k) => detail.collections.filter((c) => c.tab === k));
+    const filled = group.filter((c) => lists[c.tab].length > 0);
+    const empty = group.filter((c) => lists[c.tab].length === 0);
+    return (
+      <div className="dt-overview-stack">
+        {filled.map((c) => <div key={c.tab} id={`${detail.idPrefix}-col-${c.tab}`} className="fl-anchor">{collectionTab(c)}</div>)}
+        {empty.length > 0 && (
+          <p className="fl-empty-line"><span>Nothing recorded for</span> {empty.map((c) => c.title.toLowerCase()).join(', ')}.</p>
+        )}
+      </div>
+    );
+  };
+
   const tabContent = (key: string): ReactNode => {
+    if (layout?.groups?.[key]) return groupTab(layout.groups[key]);
     const nested = nestedConfigs[key];
     if (nested) {
       // the nested collection, live from its own API path (list, search, filters, create / delete)
@@ -339,7 +395,9 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     key: t.key,
     label: t.label,
     icon: icon(t.icon),
-    ...(t.count ? { count: countOf(data, t.count) } : {}),
+    ...(layout?.groups?.[t.key]
+      ? { count: layout.groups[t.key].reduce((n, k) => n + (lists[k]?.length ?? 0), 0) }
+      : t.count ? { count: countOf(data, t.count) } : {}),
     content: tabContent(t.key),
   }));
 
@@ -357,6 +415,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
       <DetailHeader
         breadcrumbs={[...ancestors, { label: recordTitle }]}
         title={recordTitle}
+        badges={statusField && at(data, statusField) ? <StatusBadge status={String(at(data, statusField))} /> : undefined}
         recordId={at(data, detail.header.recordId) as string | undefined}
         description={at(data, detail.header.description) as string | undefined}
         actions={actions}

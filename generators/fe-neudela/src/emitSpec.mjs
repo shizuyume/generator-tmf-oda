@@ -8,12 +8,13 @@
 // NOT given an invented input: it is left out of the form and reported as a warning; lists and
 // record pages still show it as text. Domain copy that needs a human
 // (hero text, special overview blocks, seed data) comes from an overrides file, deep-merged on
-// top: objects merge key by key, arrays and scalars replace, `null` deletes.
+// top: objects merge key by key, arrays and scalars replace, `null` deletes (see mergeOverrides).
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import yaml from 'js-yaml';
+import { pageIcon } from './layout.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
@@ -83,10 +84,21 @@ function seedId(kind, index) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Deep merge: objects key by key, arrays/scalars replace, null deletes. */
+/** What an item of a list in the spec is called: a form field, a tab, a menu page, a mock resource… */
+const itemId = (x) => x?.name ?? x?.key ?? x?.tab ?? x?.page ?? x?.path ?? x?.block;
+
+/**
+ * Deep merge: objects key by key, arrays/scalars replace, null deletes. An object over a list
+ * changes single items by name — `fields: { status: { label: State } }` — and keeps the others.
+ */
 export function mergeOverrides(base, over) {
   if (over === undefined) return base;
   if (over === null) return undefined;
+  if (Array.isArray(base) && typeof over === 'object' && !Array.isArray(over)) {
+    const unknown = Object.keys(over).filter((k) => !base.some((x) => itemId(x) === k));
+    if (unknown.length) throw new Error(`overrides: no item ${unknown.map((k) => `"${k}"`).join(', ')} (known: ${base.map(itemId).join(', ')})`);
+    return base.map((x) => mergeOverrides(x, over[itemId(x)])).filter((x) => x !== undefined);
+  }
   if (Array.isArray(over) || typeof over !== 'object' || base === null || typeof base !== 'object' || Array.isArray(base)) return over;
   const out = { ...base };
   for (const [k, v] of Object.entries(over)) {
@@ -187,7 +199,29 @@ function listConfig(ir, m, opts) {
   for (const f of m.scalars.filter(STRING)) filterFields.push({ key: f.name, label: labelOf(f.name), type: 'text' });
   if (badgeSub?.refLike) filterFields.push({ key: badgeSub.propertyName, label: titleCase(pluralPhrase(lowerWords(badgeSub.propertyName))), type: 'text', list: badgeSub.propertyName, param: 'name', placeholder: `${cap(lowerWords(badgeSub.propertyName))} name` });
   for (const f of m.scalars.filter(DATE)) filterFields.push({ key: f.name, label: titleCase(lowerWords(f.name)), type: 'date' });
-  if (opts.timestamps) filterFields.push({ key: 'lastUpdate', label: 'Last Update', type: 'date' });
+  if (opts.timestamps && !m.has('lastUpdate')) filterFields.push({ key: 'lastUpdate', label: 'Last Update', type: 'date' });
+
+  // not shown unless a layout picks them (spec/layout.yaml of the app)
+  const optionalColumns = [
+    ...m.scalars.filter((f) => !(f.name in rowFrom) && /^[a-z]\w*$/.test(f.name) && f.name !== 'href').map((f) => ({
+      key: f.name,
+      label: labelOf(f.name),
+      sortable: true,
+      ...(DATE(f) ? { width: 190, render: 'datetime-stack', from: { path: f.name } }
+        : BOOL(f) ? { width: 110, render: 'primary-plain', empty: 'em-dash', from: { yesNo: f.name } }
+          : ENUM(f) ? { width: 150, render: 'primary-plain', empty: 'em-dash', from: { path: f.name }, value: { oneOf: f.name, labels: Object.fromEntries(f.enumValues.map((v) => [String(v), enumLabel(v)])) } }
+            : f.name === 'version' || NUMBER(f) ? { width: 110, render: 'mono-plain', empty: 'em-dash', from: { path: f.name } }
+              : { width: 160, render: 'ellipsis', empty: 'em-dash', from: { path: f.name } }),
+    })),
+    ...m.subs.filter((s) => s.refLike).map((s) => ({
+      key: s.propertyName,
+      label: titleCase(pluralPhrase(lowerWords(s.propertyName))),
+      width: 180,
+      render: 'ellipsis',
+      empty: 'em-dash',
+      from: { join: s.propertyName, pick: ['name', 'id'], sep: ', ' },
+    })),
+  ];
 
   const nameKey = m.has('name') ? 'name' : 'id';
   return {
@@ -211,6 +245,7 @@ function listConfig(ir, m, opts) {
     },
     rowFrom,
     columns,
+    ...(optionalColumns.length ? { optionalColumns } : {}),
     sortOptions,
     filterFields,
     rowActions: [
@@ -256,7 +291,7 @@ function editConfig(m, fields, payload) {
   return {
     formId: `edit-${kebab(r.name)}-form`,
     title: `Edit {${nameKey}}`,
-    description: `Fields follow ${r.updateShape.schemaName}. Only the attributes you change are sent; ids and links stay as they are.`,
+    description: 'Only the fields you change are saved.',
     submitLabel: 'Save changes',
     fields: editFields({ fields, payload, edit: { payload: attrs } }),
     payload: attrs,
@@ -492,7 +527,7 @@ function formConfig(ir, m, lookups, warnings) {
     formId: `create-${kebab(r.name)}-form`,
     width: m.subs.length || fields.some((f) => f.kind === 'group') ? 'wide' : 'narrow',
     title: `Create ${label}`,
-    description: `Fields follow ${r.createShape?.schemaName ?? `${r.name}_FVO`}. References are picked from their catalogues; ids and links are set by the server.`,
+    description: 'Fields marked * are required. The id is assigned when you save.',
     submitLabel: `Create ${label}`,
     validateOn: 'submit',
     fields,
@@ -576,7 +611,7 @@ function detailConfig(ir, m, opts) {
         defaultView: 'table',
         card: {
           icon: { icon, size: 18 },
-          title: first ? { pick: [`${first.name}.name`, `${first.name}.id`], empty: `${cap(noun)} {n}` } : { text: `${cap(noun)} {n}` },
+          title: first ? { pick: [`${first.name}.name`, `${first.name}.id`], empty: `${cap(noun)} {n}` } : scal.some((x) => x.name === 'name') ? { pick: ['name'], empty: `${cap(noun)} {n}` } : { text: `${cap(noun)} {n}` },
           subtitle: { text: first ? cap(lowerWords(first.name)) : cap(noun) },
           fields,
         },
@@ -916,7 +951,7 @@ export function emitNeudelaSpec(ir, { overrides, timestamps = true, fieldPolicy 
       lookups: false,
       config,
     };
-    navigation.push({ path: `/${m.r.kebabName}`, label: titleCase(m.plural), icon: 'Database', page: key });
+    navigation.push({ path: `/${m.r.kebabName}`, label: titleCase(m.plural), icon: pageIcon(key), page: key });
     services.push({ name: `${m.r.camelName}Service`, path: m.r.paths.collection, type: m.r.name, create: `${m.r.name}_FVO`, update: `${m.r.name}_MVO` });
   }
   const usesRef = (form) => JSON.stringify(form?.fields ?? []).includes('"kind":"ref"');

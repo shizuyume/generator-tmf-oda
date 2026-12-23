@@ -1,0 +1,13 @@
+# Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
+# Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
+#
+#   shell.navigation   left | top
+#   form.mode          dialog | page
+#   form.navigation    scroll | tabs | steps
+#   form.sections      field per section; span 1-12, tanpa span = lebar penuh
+#   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
+#   detail.template    main-aside | aside-main | stacked
+#   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+shell: { navigation: left }

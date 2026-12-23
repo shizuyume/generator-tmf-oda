@@ -21,10 +21,13 @@
   },
   "devDependencies": {
     "@module-federation/vite": "^1.23.0",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.19.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "ajv": "^8.17.1",
+    "js-yaml": "^4.1.0",
     "typescript": "~6.0.3",
     "vite": "^8.3.1"
   }

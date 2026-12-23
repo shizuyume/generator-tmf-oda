@@ -1,0 +1,369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tmfgen.local/schemas/neudela-layout.schema.json",
+  "title": "neudela-layout/v1",
+  "description": "Susunan tampilan app neudela. Hanya merujuk nama field, kolom, dan tab dari spec neudela-fe/v1; tidak mendefinisikan data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "neudela-layout/v1"
+    },
+    "kind": {
+      "const": "FrontendLayout"
+    },
+    "shell": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "navigation": {
+          "enum": [
+            "left",
+            "top"
+          ],
+          "default": "left"
+        },
+        "menu": {
+          "description": "Kelompok menu. Halaman yang tidak disebut ditambahkan di akhir.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pages"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "pages": {
+                "$ref": "#/$defs/names"
+              }
+            }
+          }
+        }
+      }
+    },
+    "defaults": {
+      "description": "Berlaku untuk semua halaman resource, kecuali ditimpa di pages.",
+      "$ref": "#/$defs/defaults"
+    },
+    "pages": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/page"
+      }
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "span": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "unplaced": {
+      "enum": [
+        "append",
+        "error"
+      ],
+      "default": "append"
+    },
+    "formMode": {
+      "enum": [
+        "dialog",
+        "page"
+      ],
+      "default": "dialog"
+    },
+    "formNavigation": {
+      "enum": [
+        "scroll",
+        "tabs",
+        "steps"
+      ],
+      "default": "scroll"
+    },
+    "detailTemplate": {
+      "enum": [
+        "main-aside",
+        "aside-main",
+        "stacked"
+      ],
+      "default": "main-aside"
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/formMode"
+            },
+            "navigation": {
+              "$ref": "#/$defs/formNavigation"
+            },
+            "unplaced": {
+              "$ref": "#/$defs/unplaced"
+            }
+          }
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template": {
+              "$ref": "#/$defs/detailTemplate"
+            }
+          }
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "statusField": {
+          "description": "Atribut yang tampil sebagai badge status di list dan header detail.",
+          "type": "string"
+        },
+        "list": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "columns": {
+              "description": "Urutan sekaligus pilihan kolom.",
+              "$ref": "#/$defs/names"
+            },
+            "filters": {
+              "description": "Urutan sekaligus pilihan filter.",
+              "$ref": "#/$defs/names"
+            }
+          }
+        },
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sections"
+          ],
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/formMode"
+            },
+            "navigation": {
+              "$ref": "#/$defs/formNavigation"
+            },
+            "unplaced": {
+              "$ref": "#/$defs/unplaced"
+            },
+            "hidden": {
+              "description": "Field yang sengaja tidak ditampilkan. Field wajib tidak boleh di sini.",
+              "$ref": "#/$defs/names"
+            },
+            "sections": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/section"
+              }
+            }
+          }
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template": {
+              "$ref": "#/$defs/detailTemplate"
+            },
+            "areas": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "top": {
+                  "$ref": "#/$defs/blocks"
+                },
+                "main": {
+                  "$ref": "#/$defs/blocks"
+                },
+                "aside": {
+                  "$ref": "#/$defs/blocks"
+                }
+              }
+            },
+            "tabs": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/tab"
+              }
+            }
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "title",
+        "fields"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9-]*$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "collapsed": {
+          "type": "boolean",
+          "default": false
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "description": "Nama field saja = lebar penuh (12).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "span"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "span": {
+                    "$ref": "#/$defs/span"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block"
+      }
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "block"
+          ],
+          "properties": {
+            "block": {
+              "const": "stats"
+            },
+            "items": {
+              "$ref": "#/$defs/names"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "block",
+            "title",
+            "items"
+          ],
+          "properties": {
+            "block": {
+              "const": "key-value"
+            },
+            "title": {
+              "type": "string"
+            },
+            "items": {
+              "$ref": "#/$defs/names"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "block",
+            "source"
+          ],
+          "properties": {
+            "block": {
+              "const": "entity-rows"
+            },
+            "source": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "block"
+          ],
+          "properties": {
+            "block": {
+              "const": "timeline"
+            }
+          }
+        }
+      ]
+    },
+    "tab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "show"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9-]*$"
+        },
+        "label": {
+          "type": "string"
+        },
+        "show": {
+          "description": "Satu atau beberapa koleksi yang ditumpuk di tab ini.",
+          "$ref": "#/$defs/names"
+        }
+      }
+    }
+  }
+}

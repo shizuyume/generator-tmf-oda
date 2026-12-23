@@ -726,7 +726,7 @@ function ResourceFormDialog({
     const step = sections.findIndex((s) => s.key === activeSection);
     return (
       <FormPage
-        breadcrumbRoot={config.list.title}
+        breadcrumbRoot={config.detail?.breadcrumbRoot ?? config.list.title}
         title={title}
         description={edit ? edit.description : form.description}
         formId={edit ? edit.formId : form.formId}

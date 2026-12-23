@@ -159,6 +159,23 @@ export default function ResourceListPage({
     ...(list.mobileCard.meta ? { meta: text(list.mobileCard.meta, r) } : {}),
   }), [list.mobileCard, badgeColumn]);
 
+  // form.mode: page — the form takes the place of the list (whose query and page are kept)
+  if (config.form && config.layout?.form?.mode === 'page' && (openCreate || editRecord)) {
+    return (
+      <>
+        <ResourceFormDialog
+          config={config}
+          open
+          record={editRecord}
+          onClose={() => { setOpenCreate(false); setEditRecord(null); }}
+          onSaved={handleSaved}
+          onError={(message) => showToast(message, 'error')}
+        />
+        <Toast toast={toast} onClose={closeToast} />
+      </>
+    );
+  }
+
   return (
     <div className={embedded ? 'lab-embedded-list' : 'lab-page'}>
       {!embedded && (

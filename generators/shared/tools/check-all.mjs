@@ -199,13 +199,19 @@ const gates = [
     ok: out => /all neudela golden checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'FE neudela layout (starter layouts, checker, ownership, product-catalog-portal == generated)',
+    cmd: ['fe-neudela/tools/neudela-layout-check.mjs'],
+    ok: out => /all neudela layout checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
 ];
 
 // opt-in: generated neudela apps build (tsc + vite) for TMF736 + a sweep, and the TMF736 one
 // passes the lab's E2E pixel-identical. Needs results/fe-neudela/neudela-lab/node_modules installed.
 if (process.argv.includes('--neudela-build')) {
   gates.push({
-    name: 'FE neudela build + E2E (tmf736 golden + tmf673/620/642 sweep, screenshots == lab)',
+    name: 'FE neudela build + E2E (tmf736 golden + tmf673/620/642 sweep + layout, screenshots == lab)',
     cmd: ['fe-neudela/tools/fe-neudela-build.mjs', '--e2e'],
     ok: out => /all neudela build checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',

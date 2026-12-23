@@ -1,6 +1,6 @@
 import type { OverviewBlockConfig } from '../resource/types';
 
-// spec/*.layout.yaml as the app reads it (schema: spec/layout.schema.json).
+// spec/layout.yaml as the app reads it (schema: spec/layout.schema.json).
 
 export type FormNavigation = 'scroll' | 'tabs' | 'steps';
 export type DetailTemplate = 'main-aside' | 'aside-main' | 'stacked';

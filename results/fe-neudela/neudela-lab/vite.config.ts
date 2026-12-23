@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { federation } from '@module-federation/vite';
 import { mockApi } from './mock/mockApi.ts';
 import { MOCK } from './mock/seed.ts';
+import { layoutYaml } from './tools/layoutYaml.ts';
 
 // A full app that is also a Module Federation remote: `neudela_lab` serves remoteEntry.js (and
 // mf-manifest.json) exposing every page of src/exposes; react, react-dom and neudela are shared
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      layoutYaml(),
       federation({
         name: 'neudela_lab',
         filename: 'remoteEntry.js',

@@ -10,7 +10,7 @@
  * the lab is its golden. This gate proves they agree:
  *   1. js-yaml parses it (duplicate keys are an error).
  *   2. every {{path}} resolves inside the document.
- *   3. template.styles == the 6 lab stylesheets, rule by rule (after resolving the knobs),
+ *   3. template.styles == the 7 lab stylesheets, rule by rule (after resolving the knobs),
  *      and the declaration total matches an independent count.
  *   4. every `.class` named by a component `css:` / `className:` exists in the lab CSS.
  *   5. theme palette / colors / typography / spacing / radius / shadow == neudela/dist/style.css.
@@ -43,6 +43,7 @@ export const SHEETS = [
   ['detail', 'src/components/detail/Detail.css', 'Halaman detail: header, tabs, grid overview, card, key-value, entity card, view toggle, skeleton.'],
   ['overview', 'src/components/detail/Overview.css', 'Block overview: stat strip, rule flow (When/Then), entity rows, timeline.'],
   ['form', 'src/components/form/Form.css', 'Form dialog: panel, section, grid, repeatable item, tombol tambah.'],
+  ['layout', 'src/layout/layout.css', 'Yang diatur spec/layout.yaml: kelompok menu, menu atas, halaman form, section, langkah, area detail.'],
 ];
 
 // Literal CSS values that the YAML exposes as knobs: [media, selector, property] → expression.

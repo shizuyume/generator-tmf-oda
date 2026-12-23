@@ -804,6 +804,22 @@
                     "$ref": "#/$defs/column"
                   }
                 },
+                "optionalColumns": {
+                  "description": "Columns a layout (spec/layout.yaml) may pick besides `columns`: a column with a width, plus `from`, which reads its value from the API item.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["key", "label", "render", "width", "from"],
+                    "properties": {
+                      "from": {
+                        "$ref": "#/$defs/expr"
+                      },
+                      "render": {
+                        "$ref": "#/$defs/column/properties/render"
+                      }
+                    }
+                  }
+                },
                 "card": {
                   "type": "object",
                   "required": [

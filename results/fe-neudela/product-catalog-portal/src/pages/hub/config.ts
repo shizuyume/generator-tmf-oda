@@ -67,7 +67,7 @@ export const config: ResourceConfig = {
     formId: 'create-hub-form',
     width: 'narrow',
     title: 'Create event subscription',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'The callback URL receives a POST for every matching TMF620 event.',
     submitLabel: 'Subscribe',
     validateOn: 'touched',
     fields: [

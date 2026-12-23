@@ -74,6 +74,7 @@ generation:
       - src/App.css
       - src/App.tsx
       - src/bootstrap.tsx
+      - src/components/StatusBadge.tsx
       - src/components/Toast.tsx
       - src/components/detail/CopyButton.tsx
       - src/components/detail/Detail.css
@@ -104,6 +105,12 @@ generation:
       - src/hooks/useMediaQuery.ts
       - src/index.css
       - src/index.tsx
+      - src/layout/FormPage.tsx
+      - src/layout/SectionedForm.tsx
+      - src/layout/index.ts
+      - src/layout/layout.css
+      - src/layout/types.ts
+      - src/layout/yaml.d.ts
       - src/pages/overview/index.tsx
       - src/pages/overview/summary.ts
       - src/resource/ResourceDetailPage.tsx
@@ -120,6 +127,10 @@ generation:
       - src/service/lookupService.ts
       - src/service/resource.ts
       - src/vite-env.d.ts
+      - spec/layout.schema.json              # skema spec/layout.yaml (neudela-layout/v1)
+      - tools/checkLayout.d.mts
+      - tools/checkLayout.mjs                # pemeriksa layout; dipakai app dan generator
+      - tools/layoutYaml.ts                  # plugin Vite: spec/layout.yaml → data
       - tsconfig.json
       - tsconfig.node.json
     # File PER-APP: dibangkitkan dari blok `app` oleh generators/fe-neudela/src/emitApp.mjs.
@@ -138,11 +149,13 @@ generation:
       - src/app/summary.ts                   # app.pages.home.summary (Overview)
       - src/app/theme.css                    # override token/layout (kosong = palet neudela + layout template)
       - src/pages/{dir}/config.ts            # app.pages.<key>.config (ResourceConfig)
-      - src/pages/{dir}/index.tsx            # <ResourcePage config />
+      - src/pages/{dir}/index.tsx            # <ResourcePage config /> setelah withLayout()
       - src/exposes/{expose.file}.tsx        # seam MFE (createProtectedPage)
       - src/types/{meta.typesFile}.ts        # app.schemas
       - src/types/index.ts
       - mock/seed.ts                         # app.mock
+      - spec/layout.yaml                     # susunan tampilan, milik developer (emit tidak menimpanya)
+      - spec/layout.names.json               # nama yang boleh dipakai layout, dari app.pages
     # Hanya di lab (tidak dibangkitkan): README.md, neudela-fe-template.yaml, e2e/, package-lock.json.
 
 # -------------------------------------------------------------------------------------
@@ -164,10 +177,13 @@ template:
       react-router-dom: "^6.30.6"
     devDependencies:
       "@module-federation/vite": "^1.23.0"
+      "@types/js-yaml": "^4.0.9"
       "@types/node": "^22.19.0"
       "@types/react": "^19.2.14"
       "@types/react-dom": "^19.2.3"
       "@vitejs/plugin-react": "^6.1.1"
+      ajv: "^8.17.1"
+      js-yaml: "^4.1.0"
       typescript: "~6.0.3"
       vite: "^8.3.1"
     packageJson:
@@ -2978,7 +2994,7 @@ template:
                   text-align: "left"
       - id: form
         file: src/components/form/Form.css
-        importedBy: [src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx]
+        importedBy: [src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx, src/layout/FormPage.tsx]
         note: "Form dialog: panel, section, grid, repeatable item, tombol tambah."
         rules:
           - select: ".fm-dialog"
@@ -3293,6 +3309,243 @@ template:
                 decl:
                   padding-left: "16px"
                   padding-right: "16px"
+      - id: layout
+        file: src/layout/layout.css
+        importedBy: [src/App.tsx, src/federation/createProtectedPage.tsx]
+        note: "Yang diatur spec/layout.yaml: kelompok menu, menu atas, halaman form, section, langkah, area detail."
+        rules:
+          - select: ".fl-nav-group"
+            note: "What spec/*.layout.yaml can arrange, on neudela tokens: menu, form sections, record areas. Menu"
+            decl:
+              display: "flex"
+              flex-direction: "column"
+              gap: "var(--space-1)"
+          - select: ".fl-nav-group + .fl-nav-group"
+            decl:
+              margin-top: "var(--space-4)"
+          - select: ".fl-nav-group__label"
+            decl:
+              padding: "0 var(--space-3) var(--space-1)"
+              font-size: "var(--fs-text-xs)"
+              font-weight: "var(--font-weight-semibold)"
+              color: "var(--color-text-tertiary)"
+          - select: ".lab-shell--nav-top .lab-body"
+            decl:
+              flex-direction: "column"
+          - select: ".lab-shell--nav-top .lab-sidebar"
+            decl:
+              z-index: "40"
+              width: "auto"
+              height: "auto"
+              flex-direction: "row"
+              overflow-x: "auto"
+              padding: "var(--space-2) var(--space-6)"
+              border-right: "0"
+              border-bottom: "1px solid var(--color-border)"
+          - select: ".lab-shell--nav-top .fl-nav-group"
+            decl:
+              flex-direction: "row"
+          - select: ".lab-shell--nav-top .fl-nav-group__label"
+            decl:
+              display: "none"
+          - select: ".lab-shell--nav-top .lab-nav-item"
+            decl:
+              white-space: "nowrap"
+          - select: ".lab-shell--nav-top .lab-nav-item__icon"
+            decl:
+              display: "none"
+          - select: ".lab-shell--nav-top .fl-nav-group + .fl-nav-group"
+            decl:
+              margin: "0 0 0 var(--space-2)"
+              padding-left: "var(--space-2)"
+              border-left: "1px solid var(--color-border)"
+          - select: ".fl-page"
+            note: "Form page"
+            decl:
+              min-height: "calc(100vh - 60px - 2 * var(--space-8))"
+          - select: ".fl-page__title"
+            decl:
+              outline: "none"
+          - select: ".fl-page > .fm-form"
+            decl:
+              flex: "1"
+          - select: ".fl-bar"
+            decl:
+              position: "sticky"
+              bottom: "0"
+              z-index: "30"
+              display: "flex"
+              gap: "var(--space-3)"
+              margin: "0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8))"
+              padding: "var(--space-4) var(--space-8)"
+              background: "var(--color-bg-surface)"
+              border-top: "1px solid var(--color-border)"
+          - select: ".fl-bar__space"
+            decl:
+              flex: "1"
+          - select: ".fl-form"
+            decl:
+              display: "flex"
+              flex-direction: "column"
+              gap: "var(--space-5)"
+          - select: ".fl-section"
+            decl:
+              padding: "var(--space-6)"
+              background: "var(--color-bg-surface)"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-lg)"
+          - select: ".fl-section[hidden]"
+            decl:
+              display: "none"
+          - select: ".fl-section__title"
+            decl:
+              margin: "0 0 var(--space-4)"
+              font-size: "var(--fs-text-md)"
+              font-weight: "var(--font-weight-semibold)"
+          - select: ".fl-section__desc"
+            decl:
+              margin: "0 0 var(--space-4)"
+              font-size: "var(--fs-text-sm)"
+              color: "var(--color-text-secondary)"
+          - select: ".fl-section summary"
+            decl:
+              cursor: "pointer"
+          - select: ".fl-section summary .fl-section__title"
+            decl:
+              display: "inline-block"
+          - select: ".fm-dialog .fl-section"
+            note: "in a dialog the dialog is already the surface"
+            decl:
+              padding: "0"
+              border: "0"
+              background: "none"
+          - select: ".fl-grid"
+            decl:
+              display: "grid"
+              grid-template-columns: "repeat(12, minmax(0, 1fr))"
+              gap: "20px 16px"
+              align-items: "start"
+          - select: ".fl-cell"
+            decl:
+              min-width: "0"
+              grid-column: "span var(--fl-span, 12)"
+          - select: ".fl-cell .fm-date .neuron-datepicker-label"
+            note: "the date picker leaves 4px more under its label than the other fields"
+            decl:
+              margin-bottom: "-4px"
+          - select: ".fl-cell--boxed"
+            note: "a list of entries is a box of its own, as tall as its neighbour"
+            decl:
+              align-self: "stretch"
+              padding: "var(--space-4)"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-md)"
+          - select: ".fl-cell--boolean"
+            decl:
+              align-self: "stretch"
+              padding: "12px 14px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-md)"
+          - select: ".fl-steps"
+            note: "Steps"
+            decl:
+              display: "flex"
+              gap: "var(--space-2)"
+              margin: "0"
+              padding: "0"
+              overflow-x: "auto"
+              list-style: "none"
+          - select: ".fl-step"
+            decl:
+              flex: "1 0 auto"
+          - select: ".fl-step button"
+            decl:
+              display: "flex"
+              align-items: "center"
+              gap: "var(--space-2)"
+              width: "100%"
+              padding: "var(--space-3) 0"
+              border: "0"
+              border-top: "3px solid var(--color-border)"
+              background: "none"
+              color: "var(--color-text-secondary)"
+              font: "inherit"
+              font-size: "var(--fs-text-sm)"
+              font-weight: "var(--font-weight-medium)"
+              white-space: "nowrap"
+          - select: ".fl-step button:not(:disabled)"
+            decl:
+              cursor: "pointer"
+          - select: ".fl-step button:focus-visible"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".fl-step.is-active button, .fl-step.is-done button"
+            decl:
+              border-top-color: "var(--color-primary)"
+          - select: ".fl-step.is-active button"
+            decl:
+              color: "var(--color-text-primary)"
+          - select: ".fl-step__dot"
+            decl:
+              display: "grid"
+              place-items: "center"
+              width: "22px"
+              height: "22px"
+              border-radius: "var(--radius-full)"
+              background: "var(--color-bg-surface-hover)"
+              font-size: "var(--fs-text-xs)"
+          - select: ".fl-step.is-active .fl-step__dot, .fl-step.is-done .fl-step__dot"
+            decl:
+              background: "var(--color-primary)"
+              color: "var(--color-text-on-primary)"
+          - select: ".dt-overview--aside-main"
+            note: "Record page"
+            decl:
+              flex-direction: "row-reverse"
+          - select: ".dt-overview--stacked"
+            decl:
+              flex-direction: "column"
+              align-items: "stretch"
+          - select: ".dt-overview--stacked > *"
+            decl:
+              flex: "none"
+          - select: ".dt-tabs .dt-tab .dt-tab__count--danger.dt-tab__count"
+            decl:
+              background: "var(--color-danger-light)"
+              color: "var(--color-danger)"
+          - select: ".fl-anchor"
+            decl:
+              scroll-margin: "80px"
+          - select: ".fl-empty-line"
+            decl:
+              margin: "0"
+              font-size: "var(--fs-text-sm)"
+              color: "var(--color-text-secondary)"
+          - media: "(max-width: {{template.layout.breakpoints.shellCollapse}})"
+            note: "Responsive"
+            rules:
+              - select: ".fl-nav-group"
+                decl:
+                  flex-direction: "row"
+              - select: ".fl-nav-group + .fl-nav-group"
+                decl:
+                  margin-top: "0"
+              - select: ".fl-nav-group__label"
+                decl:
+                  display: "none"
+              - select: ".fl-bar"
+                decl:
+                  margin: "0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4))"
+                  padding: "var(--space-3) var(--space-4)"
+              - select: ".fl-section"
+                decl:
+                  padding: "var(--space-4)"
+          - media: "(max-width: {{template.layout.breakpoints.formStack}})"
+            rules:
+              - select: ".fl-cell"
+                decl:
+                  grid-column: "1 / -1"
 
 # -------------------------------------------------------------------------------------
 # APP — bagian per-aplikasi. Contoh: TMF736 Revenue Sharing Algorithm Management.
@@ -3613,6 +3866,13 @@ app:
               render: count-badge
               badge: { icon: ScrollText, one: policy, many: policies }
             - { key: lastUpdate, label: Last Update, width: 190, sortable: true, render: datetime-stack }
+          optionalColumns:                          # hanya tampil bila dipilih spec/layout.yaml
+            - key: policy
+              label: Policies
+              width: 180
+              render: ellipsis
+              empty: em-dash
+              from: { join: policy, pick: [name, id], sep: ", " }
           sortOptions:
             - { key: name, label: Name }
             - { key: description, label: Description }
@@ -3791,7 +4051,7 @@ app:
           edit:                                   # same dialog, PATCH; only when the API has update + _MVO
             formId: edit-party-rev-sharing-algorithm-form
             title: "Edit {name}"
-            description: Fields follow PartyRevSharingAlgorithm_MVO. Only the attributes you change are sent; ids and links stay as they are.
+            description: Only the fields you change are saved.
             submitLabel: Save changes
             fields: [name, description, policies, conditionVariables, actionVariables]
             payload: [name, description, policy, conditionVariable, actionVariable]

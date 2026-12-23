@@ -1,0 +1,254 @@
+# Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
+# Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
+#
+#   shell.navigation   left | top
+#   form.mode          dialog | page
+#   form.navigation    scroll | tabs | steps
+#   form.sections      field per section; span 1-12, tanpa span = lebar penuh
+#   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
+#   detail.template    main-aside | aside-main | stacked
+#   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+shell:
+  navigation: left                  # left | top
+  menu:
+    - pages: [home]
+    - group: Catalog
+      pages: [productCatalog, category, productOffering, productOfferingPrice, productSpecification]
+    - group: Jobs
+      pages: [importJob, exportJob]
+    - group: Integration
+      pages: [hub]
+
+defaults:                           # semua halaman resource
+  form: { mode: dialog, navigation: scroll, unplaced: append }
+  detail: { template: main-aside }
+
+pages:
+  productOffering:
+    statusField: lifecycleStatus    # badge di list dan header detail
+
+    list:
+      columns: [name, category, description, version, lifecycleStatus, lastUpdate]   # urutan = posisi
+      filters: [name, lifecycleStatus, version, lastUpdate]
+
+    form:
+      mode: page                    # dialog | page
+      navigation: tabs              # scroll | tabs | steps
+      sections:                     # grid 12 kolom; tanpa span = lebar penuh
+        - key: general
+          title: General
+          fields:
+            - { field: name, span: 6 }
+            - { field: version, span: 3 }
+            - { field: lastUpdate, span: 3 }
+            - { field: lifecycleStatus, span: 4 }
+            - { field: statusReason, span: 8 }
+            - description
+            - { field: isBundle, span: 6 }
+            - { field: isSellable, span: 6 }
+            - validFor
+        - key: catalog
+          title: Catalog
+          fields:
+            - { field: categoryItems, span: 6 }
+            - { field: channelItems, span: 6 }
+            - { field: marketSegmentItems, span: 6 }
+            - { field: placeItems, span: 6 }
+        - key: composition
+          title: Composition
+          fields:
+            - bundledProductOfferingItems
+            - bundledGroupProductOfferingItems
+            - productOfferingRelationshipItems
+        - key: characteristics
+          title: Characteristics
+          fields: [productOfferingCharacteristicItems, prodSpecCharValueUseItems]
+        - key: terms
+          title: Terms and services
+          fields:
+            - { field: serviceLevelAgreement, span: 4 }
+            - { field: serviceCandidate, span: 4 }
+            - { field: resourceCandidate, span: 4 }
+            - productOfferingTermItems
+            - agreementItems
+            - policyItems
+        # allowedActionItems dan externalIdentifierItems sengaja tidak ditempatkan:
+        # unplaced: append menaruhnya di section "Other".
+
+    detail:
+      template: main-aside          # main-aside | aside-main | stacked
+      areas:
+        top:
+          - { block: stats, items: [category, channel, productOfferingPrice, updated] }
+        main:
+          - { block: entity-rows, source: productOfferingPrice }
+          - { block: entity-rows, source: category }
+        aside:
+          - { block: key-value, title: Status, items: [lifecycleStatus, statusReason, version, isBundle, isSellable] }
+          - { block: timeline }
+      tabs:                         # 16 koleksi menjadi 5 tab; tab overview selalu pertama
+        - { key: catalog, label: Catalog, show: [category, channel, marketSegment, place] }
+        - { key: pricing, label: Pricing, show: [productOfferingPrice, productOfferingTerm] }
+        - { key: composition, label: Composition, show: [bundledProductOffering, bundledGroupProductOffering, productOfferingRelationship] }
+        - { key: characteristics, label: Characteristics, show: [productOfferingCharacteristic, prodSpecCharValueUse] }
+        - { key: more, label: More, show: [agreement, policy, allowedAction, attachment, externalIdentifier] }
+
+  # halaman lain: layout awal dari generator
+  category:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    form:
+      mode: page
+      navigation: tabs
+      sections:
+        - key: general
+          title: General
+          fields:
+            - { field: name, span: 4 }
+            - { field: version, span: 4 }
+            - { field: lifecycleStatus, span: 4 }
+            - lastUpdate
+            - description
+            - isRoot
+            - validFor
+        - { key: composition, title: Composition, fields: [parent] }
+        - { key: catalog, title: Catalog, fields: [subCategoryItems] }
+        - { key: related, title: Related, fields: [productOfferingItems] }
+
+  exportJob: { statusField: status, list: { columns: [id, contentType, status, lastUpdate] } }
+
+  importJob: { statusField: status, list: { columns: [id, contentType, status, lastUpdate] } }
+
+  productCatalog:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    form:
+      mode: page
+      navigation: tabs
+      sections:
+        - key: general
+          title: General
+          fields:
+            - { field: name, span: 4 }
+            - { field: version, span: 4 }
+            - { field: lifecycleStatus, span: 4 }
+            - { field: catalogType, span: 6 }
+            - { field: lastUpdate, span: 6 }
+            - description
+            - validFor
+        - { key: parties, title: Parties, fields: [relatedPartyItems] }
+        - { key: catalog, title: Catalog, fields: [categoryItems] }
+
+  productOfferingPrice:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    form:
+      mode: page
+      navigation: tabs
+      sections:
+        - key: general
+          title: General
+          fields:
+            - { field: name, span: 4 }
+            - { field: version, span: 4 }
+            - { field: lifecycleStatus, span: 4 }
+            - { field: recurringChargePeriodType, span: 4 }
+            - { field: recurringChargePeriodLength, span: 4 }
+            - { field: percentage, span: 4 }
+            - { field: priceType, span: 6 }
+            - { field: lastUpdate, span: 6 }
+            - description
+            - isBundle
+            - validFor
+            - unitOfMeasure
+            - price
+        - { key: characteristics, title: Characteristics, fields: [prodSpecCharValueUseItems] }
+        - { key: pricing, title: Pricing, fields: [pricingLogicAlgorithmItems, taxItems] }
+        - key: composition
+          title: Composition
+          fields: [{ field: bundledPopRelationshipItems, span: 6 }, { field: popRelationshipItems, span: 6 }]
+        - { key: terms, title: Terms and services, fields: [policyItems, productOfferingTermItems] }
+        - { key: catalog, title: Catalog, fields: [placeItems] }
+        - { key: records, title: Notes and files, fields: [externalIdentifierItems] }
+    detail:
+      areas:
+        top: [{ block: stats, items: [bundledPopRelationship, popRelationship, place, updated] }]
+        main: [{ block: entity-rows, source: bundledPopRelationship }, { block: entity-rows, source: popRelationship }]
+        aside:
+          - block: key-value
+            title: Details
+            items:
+              - lifecycleStatus
+              - version
+              - recurringChargePeriodType
+              - recurringChargePeriodLength
+              - isBundle
+              - percentage
+              - priceType
+              - lastUpdate
+          - { block: timeline }
+          - { block: key-value, title: Record, items: [id, "@type", "@baseType", "@schemaLocation", href] }
+      tabs:
+        - { key: characteristics, label: Characteristics, show: [prodSpecCharValueUse] }
+        - { key: pricing, label: Pricing, show: [pricingLogicAlgorithm, tax] }
+        - { key: composition, label: Composition, show: [bundledPopRelationship, popRelationship] }
+        - { key: terms, label: Terms and services, show: [productOfferingTerm, policy] }
+        - { key: catalog, label: Catalog, show: [place] }
+        - { key: records, label: Notes and files, show: [externalIdentifier] }
+
+  productSpecification:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, version, lifecycleStatus, lastUpdate] }
+    form:
+      mode: page
+      navigation: tabs
+      sections:
+        - key: general
+          title: General
+          fields:
+            - { field: name, span: 4 }
+            - { field: version, span: 4 }
+            - { field: lifecycleStatus, span: 4 }
+            - { field: brand, span: 4 }
+            - { field: productNumber, span: 4 }
+            - { field: lastUpdate, span: 4 }
+            - description
+            - isBundle
+            - validFor
+        - { key: characteristics, title: Characteristics, fields: [productSpecCharacteristicItems] }
+        - key: composition
+          title: Composition
+          fields: [productSpecificationRelationshipItems, bundledProductSpecificationItems]
+        - { key: terms, title: Terms and services, fields: [policyItems] }
+        - { key: parties, title: Parties, fields: [relatedPartyItems] }
+        - { key: catalog, title: Catalog, fields: [categoryItems] }
+        - { key: records, title: Notes and files, fields: [externalIdentifierItems] }
+        - key: related
+          title: Related
+          fields:
+            - intentSpecification
+            - { field: serviceSpecificationItems, span: 6 }
+            - { field: resourceSpecificationItems, span: 6 }
+    detail:
+      areas:
+        top: [{ block: stats, items: [category, serviceSpecification, productSpecificationRelationship, updated] }]
+        main: [{ block: entity-rows, source: category }, { block: entity-rows, source: serviceSpecification }]
+        aside:
+          - block: key-value
+            title: Details
+            items: [lifecycleStatus, brand, isBundle, productNumber, version, lastUpdate]
+          - { block: timeline }
+          - { block: key-value, title: Record, items: [id, "@type", "@baseType", "@schemaLocation", href] }
+      tabs:
+        - { key: characteristics, label: Characteristics, show: [productSpecCharacteristic] }
+        - key: composition
+          label: Composition
+          show: [bundledProductSpecification, productSpecificationRelationship]
+        - { key: terms, label: Terms and services, show: [policy] }
+        - { key: parties, label: Parties, show: [relatedParty] }
+        - { key: catalog, label: Catalog, show: [category] }
+        - { key: records, label: Notes and files, show: [attachment, externalIdentifier] }
+        - { key: related, label: Related, show: [serviceSpecification, resourceSpecification] }

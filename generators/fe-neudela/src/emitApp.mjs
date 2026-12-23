@@ -3,6 +3,7 @@
 // emitApp(spec) → Map<relativePath, content> for every file of a generated app that depends on
 // the spec's `app` block. The fixed files (runtime, components, styles) are copied verbatim from
 // fe-neudela/template/files by scaffold.mjs. Pure and deterministic: same spec, same bytes.
+import { DEFAULT_LAYOUT, layoutNames } from './layout.mjs';
 import { code, quote, tsLiteral } from './tsLiteral.mjs';
 
 const pascal = (s) => s.replace(/(^|[-_ ])(\w)/g, (_m, _p, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toUpperCase());
@@ -101,6 +102,7 @@ import react from '@vitejs/plugin-react';
 import { federation } from '@module-federation/vite';
 import { mockApi } from './mock/mockApi.ts';
 import { MOCK } from './mock/seed.ts';
+import { layoutYaml } from './tools/layoutYaml.ts';
 
 // A full app that is also a Module Federation remote: \`${name}\` serves ${fed.filename} (and
 // mf-manifest.json) exposing every page of src/exposes; ${fed.shared.join(', ').replace(/, ([^,]+)$/, ' and $1')} are shared
@@ -116,6 +118,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      layoutYaml(),
       federation({
         name: ${quote(name)},
         filename: ${quote(fed.filename)},
@@ -362,9 +365,12 @@ function configTs(spec, page) {
   return `${lines.join('\n')}\n`;
 }
 
-function pageIndexTsx(page) {
+function pageIndexTsx(key, page) {
   return `import ResourcePage from '../../resource/ResourcePage';
-import { config } from './config';
+import { withLayout } from '../../layout';
+import { config as base } from './config';
+
+const config = withLayout(${quote(key)}, base);
 
 // ${page.comment}
 export default function ${page.component}() {
@@ -472,8 +478,8 @@ function themeCss(spec) {
   return `${lines.join('\n')}\n`;
 }
 
-/** Every per-app file of the generated app. */
-export function emitApp(spec) {
+/** Every per-app file of the generated app; `layout` = the text of its spec/layout.yaml. */
+export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   const files = new Map();
   const put = (p, c) => files.set(p, c);
   put('package.json', packageJson(spec));
@@ -489,14 +495,16 @@ export function emitApp(spec) {
   put('src/app/shell.tsx', shellTsx(spec));
   put('src/app/summary.ts', summaryTs(spec));
   put('src/app/theme.css', themeCss(spec));
-  for (const [, page] of resourcePages(spec)) {
+  for (const [key, page] of resourcePages(spec)) {
     put(`src/pages/${page.dir}/config.ts`, configTs(spec, page));
-    put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(page));
+    put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(key, page));
     put(`src/exposes/${page.expose.file}.tsx`, exposeTsx(page));
   }
   put(`src/types/${spec.app.meta.typesFile}.ts`, typesTs(spec));
   put('src/types/index.ts', typesIndex(spec));
   put('mock/seed.ts', seedTs(spec));
+  put('spec/layout.yaml', layout);
+  put('spec/layout.names.json', `${JSON.stringify(layoutNames(spec), null, 2)}\n`);
   return new Map([...files.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 

@@ -102,6 +102,8 @@ export interface ListConfig {
   /** Row field → value read from the API item (raw values; formatting happens in the cell). */
   rowFrom: Record<string, Expr>;
   columns: ColumnConfig[];
+  /** Columns a layout may pick besides `columns`; `from` reads the row value from the API item. */
+  optionalColumns?: (ColumnConfig & { from: Expr })[];
   sortOptions: { key: string; label: string }[];
   filterFields: FilterFieldConfig[];
   rowActions: RowActionConfig[];
@@ -433,6 +435,6 @@ export interface ResourceConfig {
   /** Absent for a resource without a create operation. */
   form?: FormConfig;
   detail?: DetailConfig;
-  /** Arrangement from spec/*.layout.yaml (withLayout); absent = the template's own layout. */
+  /** Arrangement from spec/layout.yaml (withLayout); absent = the template's own layout. */
   layout?: ResolvedLayout;
 }

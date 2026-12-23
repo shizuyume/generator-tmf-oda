@@ -4,7 +4,9 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 're
 import { NeuronToggle } from 'neudela';
 import './App.css';
 import './app/theme.css'; // per-app token / layout overrides (generated), after the template styles
+import './layout/layout.css';
 import { BRAND, NAV_ITEMS, THEME_STORAGE_KEY } from './app/shell';
+import { SHELL } from './layout';
 
 // Full-app shell: topbar + sidebar + routes + dark mode, from src/app/shell.tsx. Pages are
 // mounted through the same createProtectedPage-wrapped exposes a host would consume, so the
@@ -37,11 +39,18 @@ function applyTheme(dark: boolean) {
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
+/** Menu groups of the layout; pages it does not name follow in a last, untitled group. */
+const NAV_GROUPS = (() => {
+  const named = SHELL.menu.map((g) => ({ group: g.group, items: g.paths.flatMap((p) => NAV_ITEMS.filter((n) => n.path === p)) }));
+  const rest = NAV_ITEMS.filter((n) => !SHELL.menu.some((g) => g.paths.includes(n.path)));
+  return rest.length ? [...named, { group: undefined, items: rest }] : named;
+})();
+
 function Shell({ darkMode, onDarkModeChange }: Readonly<{ darkMode: boolean; onDarkModeChange: (dark: boolean) => void }>) {
   const location = useLocation();
 
   return (
-    <div className="lab-shell">
+    <div className={`lab-shell lab-shell--nav-${SHELL.navigation}`}>
       <header className="lab-topbar">
         <div className="lab-topbar__brand">
           <span className="lab-topbar__logo" aria-hidden="true">{BRAND.logoLetter}</span>
@@ -55,16 +64,21 @@ function Shell({ darkMode, onDarkModeChange }: Readonly<{ darkMode: boolean; onD
 
       <div className="lab-body">
         <nav className="lab-sidebar" aria-label="Main">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              end={item.path === '/'}
-              className={({ isActive }) => `lab-nav-item${isActive ? ' is-active' : ''}`}
-            >
-              <span className="lab-nav-item__icon" aria-hidden="true">{item.icon}</span>
-              <span>{item.label}</span>
-            </NavLink>
+          {NAV_GROUPS.map(({ group, items }, i) => (
+            <div key={group ?? `group-${i}`} className="fl-nav-group" role="group" aria-label={group}>
+              {group && <div className="fl-nav-group__label" aria-hidden="true">{group}</div>}
+              {items.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  end={item.path === '/'}
+                  className={({ isActive }) => `lab-nav-item${isActive ? ' is-active' : ''}`}
+                >
+                  <span className="lab-nav-item__icon" aria-hidden="true">{item.icon}</span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 

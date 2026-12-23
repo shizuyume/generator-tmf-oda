@@ -1,0 +1,92 @@
+{
+  "menu": {
+    "home": "/",
+    "partyRevSharingAlgorithm": "/party-rev-sharing-algorithm",
+    "hub": "/hub"
+  },
+  "pages": {
+    "partyRevSharingAlgorithm": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "policyCount": true,
+        "lastUpdate": true,
+        "policy": true
+      },
+      "filters": [
+        "id",
+        "name",
+        "description",
+        "policy",
+        "lastUpdate"
+      ],
+      "fields": {
+        "name": true,
+        "description": false,
+        "policies": true,
+        "conditionVariables": false,
+        "actionVariables": false
+      },
+      "stats": [
+        "policies",
+        "conditions",
+        "actions",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "policies",
+        "conditions",
+        "actions"
+      ]
+    },
+    "hub": {
+      "attributes": [
+        "id",
+        "callback",
+        "query",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "callback": false,
+        "query": true
+      },
+      "filters": [
+        "id",
+        "callback",
+        "query"
+      ],
+      "fields": {
+        "callback": true,
+        "query": false
+      },
+      "stats": [
+        "events",
+        "delivery"
+      ],
+      "details": [
+        "id",
+        "callback",
+        "query",
+        "@type",
+        "href"
+      ],
+      "collections": []
+    }
+  }
+}

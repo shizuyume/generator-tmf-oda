@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NeuronBadge } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { ICONS } from '../app/icons';
+import StatusBadge from '../components/StatusBadge';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { at, evaluate, plural } from './expr';
 import type { ColumnConfig, IconRef, IconName } from './types';
@@ -67,6 +68,8 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
           <span className="lt-cell-stack__sub">{formatRelativeTime(value)}</span>
         </div>
       );
+    case 'status':
+      return value ? <StatusBadge status={String(value)} /> : empty();
     case 'ref-stack':
       return <RefCell refValue={value} />;
     default:

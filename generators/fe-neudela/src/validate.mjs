@@ -75,6 +75,10 @@ export function validateSpec(spec) {
 
     // list
     const columnKeys = new Set(list.columns.map((c) => c.key));
+    for (const [i, c] of (list.optionalColumns ?? []).entries()) {
+      if (columnKeys.has(c.key)) err(`${base}.config.list.optionalColumns[${i}].key`, `"${c.key}" is already a column`);
+      columnKeys.add(c.key);
+    }
     const flexible = list.columns.filter((c) => c.width === undefined);
     if (flexible.length !== 1) err(`${base}.config.list.columns`, `exactly one column without a width (the flexible text column), found ${flexible.length}`);
     for (const [i, c] of list.columns.entries()) {

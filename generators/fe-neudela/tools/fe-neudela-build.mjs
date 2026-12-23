@@ -5,35 +5,57 @@
  *
  *   node fe-neudela/tools/fe-neudela-build.mjs                 build TMF736 (golden spec) + sweep tmf673, tmf620, tmf642
  *   node fe-neudela/tools/fe-neudela-build.mjs --e2e           … and run the lab's E2E against the generated TMF736 app
- *   node fe-neudela/tools/fe-neudela-build.mjs --only tmf736   one case
+ *   node fe-neudela/tools/fe-neudela-build.mjs --only tmf736   one case (tmf736, tmf673, tmf620, tmf642, layout)
+ *
+ * The sweep runs without a layout (the template's own look); the `layout` case is TMF620 with
+ * specs/fe-neudela/tmf620.layout.yaml.
  *
  * Dependencies: the generated apps reuse results/fe-neudela/neudela-lab/node_modules (directory junction)
  * when it exists — same package.json, so the same tree — otherwise `npm install` runs per app.
- * The E2E step starts `vite --mode mock` on port 4910, runs e2e/lab-full.mjs and
+ * The E2E step starts `vite --mode mock` on a free port, runs e2e/lab-full.mjs and
  * e2e/overview-lookups.mjs (then e2e/edit-form.mjs, which PATCHes) from the lab, and byte-compares the screenshots with the lab's
  * baseline (e2e/screenshots/before) when that baseline exists. For TMF642 it runs
  * fe-neudela/tools/neudela-controls-e2e.mjs (date / enum / boolean) and, for TMF620, fe-neudela/tools/neudela-controls2-e2e.mjs
- * (number / JSON / single ref / value object / nested list + edit) on port 4913.
+ * (number / JSON / single ref / value object / nested list + edit) the same way.
  */
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import url from 'node:url';
-import { CLI, DOCUMENTS, FE_NEUDELA, GENERATORS as root, NEUDELA_LAB as LAB } from '../../shared/paths.mjs';
+import { CLI, DOCUMENTS, FE_NEUDELA, GENERATORS as root, NEUDELA_LAB as LAB, SPECS } from '../../shared/paths.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const E2E = args.includes('--e2e');
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
-const E2E_PORT = 4910;
-const CONTROLS_PORT = 4913;
+
+/** Can a dev server listen here? Windows reserves port ranges that move with every restart. */
+const canListen = (port) => new Promise((resolve) => {
+  const server = net.createServer();
+  server.once('error', () => resolve(false));
+  server.listen(port, 'localhost', () => server.close(() => resolve(true)));
+});
+
+/** First port from 4910 with `count` usable ports in a row. */
+async function freePorts(count) {
+  for (let from = 4910; from < 6000; from += 1) {
+    const usable = await Promise.all(Array.from({ length: count }, (_, i) => canListen(from + i)));
+    if (usable.every(Boolean)) return from;
+  }
+  throw new Error('no usable port between 4910 and 6000');
+}
+// the app, the federation host next to it, and the controls runs
+const E2E_PORT = await freePorts(3);
+const CONTROLS_PORT = E2E_PORT + 2;
 
 const CASES = [
   { name: 'tmf736', spec: path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml'), e2e: true },
   { name: 'tmf673', ir: 'tmf673-4.0.0', controls: { script: 'neudela-nested-e2e.mjs', what: 'nested resource: tab, live list, record page, breadcrumbs' } },
   { name: 'tmf620', ir: 'tmf620-5.0.0', controls: { script: 'neudela-controls2-e2e.mjs', what: 'number / JSON / single ref / value object / nested list + edit' } },
   { name: 'tmf642', ir: 'tmf642-5.0.0', controls: { script: 'neudela-controls-e2e.mjs', what: 'date / enum / boolean' } },
+  { name: 'layout', spec: path.join(SPECS, 'fe-neudela', 'tmf620.yaml'), controls: { script: 'neudela-layout-e2e.mjs', what: 'spec/layout.yaml: menu, columns, form page, record tabs, live change' } },
 ].filter((c) => !only || c.name === only);
 
 let failures = 0;
@@ -82,7 +104,7 @@ async function controlsE2e(appDir, c) {
       fail('controls e2e: vite dev:mock did not start');
       return;
     }
-    const r = spawnSync(process.execPath, [path.join(here, c.controls.script), `http://localhost:${CONTROLS_PORT}`], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(here, c.controls.script), `http://localhost:${CONTROLS_PORT}`, appDir], { encoding: 'utf8' });
     const last = r.stdout.trim().split('\n').pop();
     const app = c.name.toUpperCase();
     if (r.status === 0) pass(`controls e2e (${c.controls.what}) on the generated ${app} app: ${last}`);
@@ -144,7 +166,7 @@ try {
     let spec = c.spec;
     if (c.ir) {
       spec = path.join(tmp, `${c.name}.yaml`);
-      const out = cli('fe-spec', '--component', path.join(DOCUMENTS, ...c.ir.split('-')), '--ui', 'neudela', '--out', spec);
+      const out = cli('fe-spec', '--component', path.join(DOCUMENTS, ...c.ir.split('-')), '--ui', 'neudela', '--no-layout', '--out', spec);
       const warnings = out.split('\n').filter((l) => l.trim().startsWith('!')).length;
       console.log(`      ${c.name}: spec generated (${warnings} warning(s) — fields without a template control)`);
     }

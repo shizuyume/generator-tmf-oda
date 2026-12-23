@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | `be-go` | spec TMF, atau domain YAML | `bin/tmfoda emit` | `results/be-go` | [be-go/README.md](be-go/README.md) |
 | `be-nest` | spec TMF | `tmfgen scaffold`, lalu `tmfgen emit` | `results/be-nest` | [be-nest/README.md](be-nest/README.md) |
-| `fe-neudela` | spec TMF → YAML `neudela-fe/v1` | `tmfgen fe-spec --ui neudela`, lalu `tmfgen fe-gen scaffold` | `results/fe-neudela` | [fe-neudela/README.md](fe-neudela/README.md) |
+| `fe-neudela` | spec TMF → YAML `neudela-fe/v1` + `<spec>.layout.yaml` | `tmfgen fe-spec --ui neudela`, lalu `tmfgen fe-gen scaffold` | `results/fe-neudela` | [fe-neudela/README.md](fe-neudela/README.md) |
 | `fe-default` | YAML fe-spec dengan `ui.library: fe-default` | `tmfgen fe-gen scaffold`, lalu `fe-gen emit` | `results/fe-default` | [shared/fe-cra/README.md](shared/fe-cra/README.md) |
 | `fe-lainnya/mui` | YAML fe-spec dengan `ui.library: mui` | sama | `results/fe-lainnya` | sama |
 | `fe-lainnya/mcs-common` | YAML fe-spec mui dengan `output.mfe.federationTemplate: common-remote` | sama | `results/fe-lainnya` | sama |

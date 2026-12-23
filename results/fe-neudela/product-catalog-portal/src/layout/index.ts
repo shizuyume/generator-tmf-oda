@@ -1,21 +1,23 @@
-import raw from '../../spec/product-catalog.layout.yaml';
+import raw from '../../spec/layout.yaml';
 import type { DetailConfig, FormConfig, ListConfig, OverviewBlockConfig, ResourceConfig } from '../resource/types';
 import type { LayoutBlock, PageLayout, ResolvedLayout, ResolvedSection } from './types';
 
-// Applies spec/product-catalog.layout.yaml to the generated page configs. The names in it were
-// checked by tools/layoutYaml.ts, so lookups by name succeed here.
+// Applies spec/layout.yaml to the generated page configs. The names in it were
+// checked by tools/checkLayout.mjs, so lookups by name succeed here.
 
 export const SHELL = raw.shell;
 
 const byKeys = <T extends { key: string }>(items: T[], keys: string[]) => keys.flatMap((k) => items.find((i) => i.key === k) ?? []);
 
 function arrangeList(list: ListConfig, page: PageLayout): ListConfig {
-  const columns = page.list?.columns ? byKeys(list.columns, page.list.columns) : list.columns;
+  const optional = list.optionalColumns ?? [];
+  const columns = page.list?.columns ? byKeys([...list.columns, ...optional], page.list.columns) : list.columns;
   // room for the flexible column (240px) next to the fixed ones, "No" and the row menu (140px)
   const needed = columns.reduce((sum, c) => sum + (c.width ?? 240), 140);
   return {
     ...list,
-    card: { ...list.card, minTableWidth: page.list?.columns ? needed : Math.max(list.card.minTableWidth, needed) },
+    card: { ...list.card, minTableWidth: page.list?.columns ? needed : list.card.minTableWidth },
+    rowFrom: { ...list.rowFrom, ...Object.fromEntries(columns.flatMap((c) => optional.filter((o) => o.key === c.key).map((o) => [o.key, o.from]))) },
     columns: columns.map((c) => (c.key === page.statusField ? { ...c, render: 'status' as const } : c)),
     filterFields: page.list?.filters ? byKeys(list.filterFields, page.list.filters) : list.filterFields,
   };
@@ -98,7 +100,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
   return {
     ...config,
     list: arrangeList(config.list, page),
-    ...(arranged ? { detail: { ...arranged.detail, breadcrumbRoot: config.list.title } } : {}),
+    ...(arranged ? { detail: arranged.detail } : {}),
     layout: {
       statusField: page.statusField,
       form: config.form ? resolveForm(config.form, page) : undefined,

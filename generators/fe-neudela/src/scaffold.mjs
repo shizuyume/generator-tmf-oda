@@ -1,7 +1,8 @@
 // scaffold.mjs — write a neudela (Vite) app from a neudela-fe/v1 spec.
 //
 //   scaffold: fixed files (fe-neudela/template/files, verbatim) + per-app files (emitApp)
-//   emit:     per-app files only, into an existing app (re-generation after a spec change)
+//   emit:     per-app files only, into an existing app (re-generation after a spec change);
+//             the app's spec/layout.yaml belongs to the developer and is kept unless one is given
 // Text is written with LF line endings whatever the checkout's autocrlf did to the template.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { emitApp } from './emitApp.mjs';
 import { NEUDELA_TEMPLATE_DIR } from './loadSpec.mjs';
 
 const FILES_DIR = path.join(NEUDELA_TEMPLATE_DIR, 'files');
+export const LAYOUT_FILE = 'spec/layout.yaml';
 const TEXT = /\.(tsx?|mjs|js|json|css|html|ya?ml|md|svg|txt)$|^\.|\/\.[^/]+$/;
 
 function walk(dir, base = dir, out = []) {
@@ -43,7 +45,7 @@ export function withPort(spec, port) {
   return { ...spec, app: { ...spec.app, environment: { ...spec.app.environment, port: Number(port) } } };
 }
 
-export function scaffoldNeudela(spec, appDir) {
+export function scaffoldNeudela(spec, appDir, { layout } = {}) {
   if (fs.existsSync(appDir) && fs.readdirSync(appDir).length) {
     const err = new Error(`refusing to scaffold: ${appDir} already exists and is non-empty`);
     err.code = 'E_EXISTS';
@@ -51,17 +53,20 @@ export function scaffoldNeudela(spec, appDir) {
   }
   const written = [];
   for (const rel of fixedFiles()) write(appDir, rel, readFixed(rel), written);
-  for (const [rel, content] of emitApp(spec)) write(appDir, rel, content, written);
+  for (const [rel, content] of emitApp(spec, { layout })) write(appDir, rel, content, written);
   return { appDir, written: written.sort(), port: spec.app.environment.port };
 }
 
-export function emitNeudela(spec, appDir) {
+export function emitNeudela(spec, appDir, { layout } = {}) {
   if (!fs.existsSync(path.join(appDir, 'package.json'))) {
     const err = new Error(`${appDir} is not a scaffolded app (no package.json)`);
     err.code = 'E_NOT_APP';
     throw err;
   }
   const written = [];
-  for (const [rel, content] of emitApp(spec)) write(appDir, rel, content, written);
+  const keepLayout = !layout && fs.existsSync(path.join(appDir, LAYOUT_FILE));
+  for (const [rel, content] of emitApp(spec, { layout })) {
+    if (rel !== LAYOUT_FILE || !keepLayout) write(appDir, rel, content, written);
+  }
   return { appDir, written: written.sort() };
 }

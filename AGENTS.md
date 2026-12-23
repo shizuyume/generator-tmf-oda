@@ -42,7 +42,7 @@ make verify
 - **Path:** semua lokasi folder untuk kode Node ada di `generators/shared/paths.mjs`. Jangan menghitung `../..` sendiri. Folder tujuan hasil diatur di `generators/tmfgen.config.json` dan `generators/be-go/tmfoda.yaml`.
 - **Golden:** tiap generator punya `golden/` sendiri. Perubahan pada output harus disengaja: rekam ulang dengan `--update` (Node) atau `make golden-update` (Go), lalu periksa diff-nya.
 - **`results/fe-neudela/neudela-lab` adalah acuan**, bukan contoh biasa. Isinya harus sama persis dengan output generator neudela, dan dijaga oleh gate.
-- **`results/fe-neudela/product-catalog-portal` punya kode layout tulisan tangan.** Jangan jalankan `fe-gen scaffold` ke folder itu.
+- **`results/fe-neudela/product-catalog-portal` adalah hasil generate** dari `specs/fe-neudela/tmf620.*`, dijaga gate. Jangan mengedit isinya; ubah file di `specs/`, lalu jalankan `node generators/fe-neudela/tools/neudela-layout-check.mjs --update`.
 - **Generator Go bergantung pada generator Node:** bridge-nya mengimpor `generators/shared` dan `generators/be-nest`. Setelah mengubah `ingest`, `ir`, `emit/entityPlan`, `emit/nestedRoutes`, atau `ctk`, jalankan juga `make verify` di `be-go`.
 - **Cache FEIR** ada di `generators/.cache/feir` dan dipakai lebih dulu daripada YAML. Setelah mengubah YAML spec FE (fe-default, mui, mcs-common), hapus cache itu atau jalankan `fe-ir` ulang.
 - Go: pakai `GOTOOLCHAIN=local GOFLAGS=-p=2` (Makefile sudah mengaturnya).

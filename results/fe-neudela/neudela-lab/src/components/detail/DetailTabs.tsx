@@ -6,6 +6,8 @@ export interface DetailTab {
   label: string;
   icon?: ReactNode;
   count?: number;
+  /** The count is a number of errors. */
+  danger?: boolean;
 }
 
 interface TabsProps {
@@ -55,7 +57,12 @@ export function DetailTabs({ idPrefix, ariaLabel, tabs, value, onChange }: Reado
           >
             {t.icon && <span className="dt-tab__icon" aria-hidden="true">{t.icon}</span>}
             {t.label}
-            {t.count !== undefined && <span className="dt-tab__count">{t.count}</span>}
+            {t.count !== undefined && (
+              <span className={t.danger ? 'dt-tab__count dt-tab__count--danger' : 'dt-tab__count'}>
+                {t.count}
+                {t.danger && <span className="dt-sr-only"> {t.count === 1 ? 'error' : 'errors'}</span>}
+              </span>
+            )}
           </button>
         );
       })}

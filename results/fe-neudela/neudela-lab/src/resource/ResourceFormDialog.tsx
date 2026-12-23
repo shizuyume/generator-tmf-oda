@@ -13,6 +13,8 @@ import {
   countErrors,
 } from '../components/form/FormDialog';
 import LookupPicker from '../components/form/LookupPicker';
+import { FormPage } from '../layout/FormPage';
+import { SectionPanels, sectionsWith } from '../layout/SectionedForm';
 import { getErrorMessage } from '../service';
 import { at, fill } from './expr';
 import { buildPatch, buildPayload, guardError, valuesFromRecord } from './payload';
@@ -627,7 +629,7 @@ function ResourceFormDialog({
     () => ({ ...emptyValues(fields), ...(record ? valuesFromRecord(form, record) : {}) }),
     [fields, form, record],
   );
-  const { control, handleSubmit, reset, trigger, formState: { errors } } = useForm<Values>({
+  const { control, handleSubmit, reset, trigger, formState: { errors, isDirty } } = useForm<Values>({
     defaultValues: defaults,
     mode: form.validateOn === 'touched' ? 'onTouched' : 'onSubmit',
   });
@@ -675,23 +677,95 @@ function ResourceFormDialog({
     }
   };
 
-  const submit = handleSubmit(save, () => setSubmitAttempt((n) => n + 1));
+  const layout = config.layout?.form;
+  const sections = layout ? sectionsWith(layout.sections, fields.map((f) => f.name)) : [];
+  const [activeSection, setActiveSection] = useState(sections[0]?.key);
+
+  const submit = handleSubmit(save, (invalid) => {
+    setSubmitAttempt((n) => n + 1);
+    // the first section with an error opens, so the outlined field is on screen
+    const first = sections.find((s) => s.fields.some((f) => invalid[f.field]));
+    if (first) setActiveSection(first.key);
+  });
+
+  /** One field with its own heading / box, as it appears in every layout. */
+  const renderField = (field: FieldConfig) => {
+    if (field.kind === 'repeatable') {
+      return (
+        <RepeatableField
+          key={field.name}
+          control={control}
+          field={field}
+          lookups={lookups}
+          rootError={(errors[field.name] as { root?: { message?: string } } | undefined)?.root?.message}
+          revalidate={() => { void trigger(field.name); }}
+        />
+      );
+    }
+    if (field.kind === 'group') return <GroupField key={field.name} control={control} field={field} />;
+    return <TopField key={field.name} control={control} field={field} lookups={lookups} />;
+  };
+
+  const errorCount = submitAttempt > 0 ? countErrors(errors) : 0;
+  const title = edit && record ? fillRow(edit.title, record) : form.title;
+  const panels = layout && (
+    <SectionPanels
+      sections={sections}
+      fields={fields}
+      navigation={layout.navigation}
+      active={activeSection}
+      onActiveChange={setActiveSection}
+      idPrefix={edit ? edit.formId : form.formId}
+      errors={submitAttempt > 0 || layout.navigation === 'steps' ? errors : {}}
+      renderField={renderField}
+    />
+  );
+
+  if (layout?.mode === 'page') {
+    if (!open) return null;
+    const step = sections.findIndex((s) => s.key === activeSection);
+    return (
+      <FormPage
+        breadcrumbRoot={config.detail?.breadcrumbRoot ?? config.list.title}
+        title={title}
+        description={edit ? edit.description : form.description}
+        formId={edit ? edit.formId : form.formId}
+        submitLabel={edit ? edit.submitLabel : form.submitLabel}
+        submitting={saving}
+        dirty={isDirty}
+        onSubmit={submit}
+        onClose={onClose}
+        errorCount={errorCount}
+        submitAttempt={submitAttempt}
+        steps={layout.navigation === 'steps' ? {
+          index: step,
+          count: sections.length,
+          onBack: () => setActiveSection(sections[step - 1].key),
+          onNext: async () => {
+            if (await trigger(sections[step].fields.map((f) => f.field))) setActiveSection(sections[step + 1].key);
+          },
+        } : undefined}
+      >
+        {panels}
+      </FormPage>
+    );
+  }
 
   return (
     <FormDialog
       open={open}
       onClose={onClose}
       width={form.width}
-      title={edit && record ? fillRow(edit.title, record) : form.title}
+      title={title}
       description={edit ? edit.description : form.description}
       formId={edit ? edit.formId : form.formId}
       submitLabel={edit ? edit.submitLabel : form.submitLabel}
       submitting={saving}
       onSubmit={submit}
-      errorCount={submitAttempt > 0 ? countErrors(errors) : 0}
+      errorCount={errorCount}
       submitAttempt={submitAttempt}
     >
-      {groupFields(fields, form.width).map((group) => {
+      {panels || groupFields(fields, form.width).map((group) => {
         if (group.kind === 'checks') {
           return (
             <div key={group.fields[0].name} className="fm-checks">
@@ -706,21 +780,7 @@ function ResourceFormDialog({
             </FormGrid>
           );
         }
-        const field = group.field;
-        if (field.kind === 'repeatable') {
-          return (
-            <RepeatableField
-              key={field.name}
-              control={control}
-              field={field}
-              lookups={lookups}
-              rootError={(errors[field.name] as { root?: { message?: string } } | undefined)?.root?.message}
-              revalidate={() => { void trigger(field.name); }}
-            />
-          );
-        }
-        if (field.kind === 'group') return <GroupField key={field.name} control={control} field={field} />;
-        return <TopField key={field.name} control={control} field={field} lookups={lookups} />;
+        return renderField(group.field);
       })}
     </FormDialog>
   );

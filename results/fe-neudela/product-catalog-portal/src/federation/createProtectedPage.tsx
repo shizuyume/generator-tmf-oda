@@ -6,6 +6,7 @@ import { NeuronAlert } from 'neudela';
 import 'neudela/style.css';
 import '../index.css';
 import '../App.css';
+import '../layout/layout.css';
 
 interface ProtectedPageOptions {
   pageName: string;

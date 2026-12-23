@@ -307,6 +307,13 @@ app:
               render: count-badge
               badge: { icon: ScrollText, one: policy, many: policies }
             - { key: lastUpdate, label: Last Update, width: 190, sortable: true, render: datetime-stack }
+          optionalColumns:
+            - key: policy
+              label: Policies
+              width: 180
+              render: ellipsis
+              empty: em-dash
+              from: { join: policy, pick: [name, id], sep: ", " }
           sortOptions:
             - { key: name, label: Name }
             - { key: description, label: Description }
@@ -485,7 +492,7 @@ app:
           edit:
             formId: edit-party-rev-sharing-algorithm-form
             title: "Edit {name}"
-            description: Fields follow PartyRevSharingAlgorithm_MVO. Only the attributes you change are sent; ids and links stay as they are.
+            description: Only the fields you change are saved.
             submitLabel: Save changes
             fields: [name, description, policies, conditionVariables, actionVariables]
             payload: [name, description, policy, conditionVariable, actionVariable]

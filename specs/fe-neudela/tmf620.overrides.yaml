@@ -1,0 +1,826 @@
+# Penyesuaian spec neudela TMF620 di atas hasil `tmfgen fe-spec --ui neudela`: teks, pilihan status, dan data contoh.
+# Objek di atas daftar mengubah satu item menurut namanya; array mengganti seluruh daftar; null menghapus.
+# Pilihan lifecycleStatus ditetapkan di sini: di OAS atribut ini teks bebas.
+app:
+  meta: { title: Product Catalog }
+  brand: { logoLetter: P, title: Product Catalog, caption: TMF620 Product Catalog Management }
+  pages:
+    productOffering:
+      config:
+        list: { optionalColumns: { lifecycleStatus: { label: Status }, category: { label: Category } } }
+        form:
+          fields:
+            lifecycleStatus:
+              kind: enum
+              label: Status
+              ariaLabel: null
+              placeholder: Select a status
+              required: { message: Select a status. }
+              options:
+                - { value: In study, label: In study }
+                - { value: In design, label: In design }
+                - { value: In test, label: In test }
+                - { value: Active, label: Active }
+                - { value: Launched, label: Launched }
+                - { value: Retired, label: Retired }
+                - { value: Obsolete, label: Obsolete }
+                - { value: Rejected, label: Rejected }
+            isBundle: { label: Bundle, description: This offering combines other offerings. }
+            isSellable: { label: Sold on its own, description: Leave off if it can only be bought inside a bundle. }
+            prodSpecCharValueUseItems:
+              section: { title: Characteristic Value Uses }
+              emptyText: No characteristic value uses.
+              addLabel: Add characteristic value use
+              item: { title: "Characteristic value use {n}", removeLabel: "Remove characteristic value use {n}" }
+        detail:
+          overview:
+            aside: { key-value: { items: { isBundle: { label: Bundle }, isSellable: { label: Sold on its own } } } }
+            stats: { items: { prodSpecCharValueUse: { label: Characteristic value uses } } }
+          collections:
+            prodSpecCharValueUse:
+              title: Characteristic value uses
+              count: { one: characteristic value use, many: characteristic value uses }
+              search: { label: Search characteristic value uses, placeholder: Search characteristic value uses }
+  mock:
+    lookups:
+      category:
+        - { id: category-001, name: Broadband }
+        - { id: category-002, name: Mobile }
+        - { id: category-003, name: Cloud }
+        - { id: category-004, name: Security }
+        - { id: category-005, name: Device }
+      productOffering:
+        - { id: productOffering-001, name: Fiber Home 100 }
+        - { id: productOffering-002, name: Fiber Home 300 }
+        - { id: productOffering-003, name: Business Firewall }
+        - { id: productOffering-004, name: Mobile Unlimited }
+        - { id: productOffering-005, name: Mesh Wi-Fi Add-on }
+      sLA:
+        - { id: sLA-001, name: Silver SLA }
+        - { id: sLA-002, name: Gold SLA }
+        - { id: sLA-003, name: Platinum SLA }
+        - { id: sLA-004, name: Best effort }
+        - { id: sLA-005, name: Business hours }
+      serviceCandidate:
+        - { id: serviceCandidate-001, name: Fiber access }
+        - { id: serviceCandidate-002, name: Managed firewall }
+        - { id: serviceCandidate-003, name: Mobile data }
+        - { id: serviceCandidate-004, name: Static IP }
+        - { id: serviceCandidate-005, name: Wi-Fi management }
+      resourceCandidate:
+        - { id: resourceCandidate-001, name: ONT device }
+        - { id: resourceCandidate-002, name: Firewall appliance }
+        - { id: resourceCandidate-003, name: SIM card }
+        - { id: resourceCandidate-004, name: IPv4 address }
+        - { id: resourceCandidate-005, name: Mesh router }
+      place:
+        - { id: place-001, name: Jakarta }
+        - { id: place-002, name: Bandung }
+        - { id: place-003, name: Surabaya }
+        - { id: place-004, name: Medan }
+        - { id: place-005, name: Makassar }
+      channel:
+        - { id: channel-001, name: Online store }
+        - { id: channel-002, name: Retail outlet }
+        - { id: channel-003, name: Telesales }
+        - { id: channel-004, name: Partner portal }
+        - { id: channel-005, name: Mobile app }
+      agreement:
+        - { id: agreement-001, name: Standard terms 2026 }
+        - { id: agreement-002, name: Enterprise frame agreement }
+        - { id: agreement-003, name: Partner resale agreement }
+        - { id: agreement-004, name: Trial agreement }
+        - { id: agreement-005, name: Education discount }
+      bundledProductOffering:
+        - { id: bundledProductOffering-001, name: Fiber Home 100 }
+        - { id: bundledProductOffering-002, name: Fiber Home 300 }
+        - { id: bundledProductOffering-003, name: Business Firewall }
+        - { id: bundledProductOffering-004, name: Mobile Unlimited }
+        - { id: bundledProductOffering-005, name: Mesh Wi-Fi Add-on }
+      marketSegment:
+        - { id: marketSegment-001, name: Consumer }
+        - { id: marketSegment-002, name: Small business }
+        - { id: marketSegment-003, name: Enterprise }
+        - { id: marketSegment-004, name: Government }
+        - { id: marketSegment-005, name: Education }
+      productOfferingRelationship:
+        - { id: productOfferingRelationship-001, name: Fiber Home 100 }
+        - { id: productOfferingRelationship-002, name: Fiber Home 300 }
+        - { id: productOfferingRelationship-003, name: Business Firewall }
+        - { id: productOfferingRelationship-004, name: Mobile Unlimited }
+        - { id: productOfferingRelationship-005, name: Mesh Wi-Fi Add-on }
+      productSpecification:
+        - { id: productSpecification-001, name: Fiber access }
+        - { id: productSpecification-002, name: Firewall }
+        - { id: productSpecification-003, name: Mobile plan }
+        - { id: productSpecification-004, name: Mesh Wi-Fi }
+        - { id: productSpecification-005, name: Static IP }
+      policy:
+        - { id: policy-001, name: Credit check }
+        - { id: policy-002, name: Minimum age 18 }
+        - { id: policy-003, name: One per household }
+        - { id: policy-004, name: Coverage check }
+        - { id: policy-005, name: Fair usage }
+    resources:
+      /productOffering:
+        items:
+          - name: Fiber Home 100
+            description: Home broadband at 100 Mbps with a managed Wi-Fi router.
+            version: "2.1"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-22T01:30:00.000Z"
+            lifecycleStatus: Active
+            isBundle: false
+            isSellable: true
+            statusReason: Released for sale
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel:
+              - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
+              - { id: ch-2, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }
+              - { id: ch-3, name: Telesales, "@referredType": Channel, "@type": ChannelRef }
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category: [{ id: cat-10, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-01
+                name: Monthly fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+              - id: price-02
+                name: Installation fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-001
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-001
+            createdDate: "2026-01-11T08:00:00.000Z"
+          - name: Fiber Home 300
+            description: Home broadband at 300 Mbps for households with many devices.
+            version: "1.4"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-20T02:30:00.000Z"
+            lifecycleStatus: Active
+            isBundle: false
+            isSellable: true
+            statusReason: Released for sale
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel:
+              - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
+              - { id: ch-2, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category: [{ id: cat-11, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-11
+                name: Monthly fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-002
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-002
+            createdDate: "2026-02-11T08:00:00.000Z"
+          - name: Business Firewall
+            description: Managed firewall deployed at the customer premises.
+            version: "1.0"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-18T03:30:00.000Z"
+            lifecycleStatus: Active
+            isBundle: false
+            isSellable: true
+            statusReason: Released for sale
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel: [{ id: ch-1, name: Partner portal, "@referredType": Channel, "@type": ChannelRef }]
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category:
+              - { id: cat-12, name: Security, "@referredType": Category, "@type": CategoryRef }
+              - { id: cat-22, name: Cloud, "@referredType": Category, "@type": CategoryRef }
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-21
+                name: Monthly fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+              - id: price-22
+                name: Setup fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement:
+              - { id: agr-2, name: Enterprise frame agreement, "@referredType": Agreement, "@type": AgreementRef }
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment:
+              - { id: seg-1, name: Small business, "@referredType": MarketSegment, "@type": MarketSegmentRef }
+              - { id: seg-2, name: Enterprise, "@referredType": MarketSegment, "@type": MarketSegmentRef }
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-003
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-003
+            createdDate: "2026-03-11T08:00:00.000Z"
+          - name: Family Bundle
+            description: Fiber and two mobile lines on one bill.
+            version: "0.9"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-16T04:30:00.000Z"
+            lifecycleStatus: In test
+            isBundle: true
+            isSellable: true
+            statusReason: Pilot in Bandung
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel: [{ id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }]
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category:
+              - { id: cat-13, name: Broadband, "@referredType": Category, "@type": CategoryRef }
+              - { id: cat-23, name: Mobile, "@referredType": Category, "@type": CategoryRef }
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-31
+                name: Monthly bundle fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
+            bundledProductOffering:
+              - id: offer-001
+                name: Fiber Home 100
+                "@referredType": ProductOffering
+                "@type": BundledProductOffering
+              - id: offer-005
+                name: Mobile Unlimited
+                "@referredType": ProductOffering
+                "@type": BundledProductOffering
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-004
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-004
+            createdDate: "2026-04-11T08:00:00.000Z"
+          - name: Mobile Unlimited
+            description: Unlimited data with a fair usage policy.
+            version: "3.0"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-14T05:30:00.000Z"
+            lifecycleStatus: Launched
+            isBundle: false
+            isSellable: true
+            statusReason: Launched 1 November
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel:
+              - { id: ch-1, name: Online store, "@referredType": Channel, "@type": ChannelRef }
+              - { id: ch-2, name: Mobile app, "@referredType": Channel, "@type": ChannelRef }
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category: [{ id: cat-14, name: Mobile, "@referredType": Category, "@type": CategoryRef }]
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-41
+                name: Monthly fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment:
+              - { id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }
+              - { id: seg-2, name: Education, "@referredType": MarketSegment, "@type": MarketSegmentRef }
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-005
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-005
+            createdDate: "2026-05-11T08:00:00.000Z"
+          - name: Mesh Wi-Fi Add-on
+            description: Extra access point for homes over 100 square metres.
+            version: "0.3"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-12T06:30:00.000Z"
+            lifecycleStatus: In design
+            isBundle: false
+            isSellable: true
+            statusReason: Awaiting device selection
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel: [{ id: ch-1, name: Retail outlet, "@referredType": Channel, "@type": ChannelRef }]
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category: [{ id: cat-15, name: Device, "@referredType": Category, "@type": CategoryRef }]
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice: []
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-006
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-006
+            createdDate: "2026-06-11T08:00:00.000Z"
+          - name: ADSL Home 10
+            description: "Copper broadband, closed to new customers."
+            version: "5.2"
+            validFor: { startDateTime: "2026-01-01T00:00:00Z", endDateTime: "2027-12-31T00:00:00Z" }
+            lastUpdate: "2026-12-10T07:30:00.000Z"
+            lifecycleStatus: Retired
+            isBundle: false
+            isSellable: false
+            statusReason: Replaced by Fiber Home 100
+            place:
+              - { id: pl-1, name: Jakarta, "@referredType": GeographicAddress, "@type": PlaceRef }
+              - { id: pl-2, name: Bandung, "@referredType": GeographicAddress, "@type": PlaceRef }
+            serviceLevelAgreement:
+              id: "8082"
+              name: Gold SLA for Business
+              "@referredType": ServiceLevelAgreement
+              "@type": ServiceLevelAgreementRef
+            productSpecification:
+              id: "9881"
+              version: "1.1"
+              name: Robotics999
+              "@referredType": ProductSpecification
+              "@type": ProductSpecificationRef
+            channel: [{ id: ch-1, name: Telesales, "@referredType": Channel, "@type": ChannelRef }]
+            serviceCandidate:
+              id: "8167"
+              version: "1.0"
+              name: Mega Max
+              "@referredType": ServiceCandidate
+              "@type": ServiceCandidateRef
+            category: [{ id: cat-16, name: Broadband, "@referredType": Category, "@type": CategoryRef }]
+            resourceCandidate:
+              id: "8937"
+              name: Mega Band
+              "@referredType": ResourceCandidate
+              "@type": ResourceCandidateRef
+            productOfferingTerm:
+              - name: New Client Condition
+                description: This product offering term is for new client at fix duration of less than a year
+                duration: { amount: 12, units: Month }
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductOfferingTerm
+            productOfferingPrice:
+              - id: price-61
+                name: Monthly fee
+                "@referredType": ProductOfferingPrice
+                "@type": ProductOfferingPriceRef
+            agreement: [{ id: "5537", name: Moon, "@referredType": Agreement, "@type": AgreementRef }]
+            attachment:
+              - description: This attachment gives a block diagram of the firewall.
+                mimeType: image/jpeg
+                id: "22"
+                name: My Attachment
+                url: "https://mycsp.com:7070/docloader?docnum=3534536"
+                "@referredType": Attachment
+                "@type": AttachmentRef
+            marketSegment: [{ id: seg-1, name: Consumer, "@referredType": MarketSegment, "@type": MarketSegmentRef }]
+            bundledProductOffering: []
+            productOfferingRelationship:
+              - id: "331"
+                relationshipType: DependsOn
+                validFor: { startDateTime: "2020-09-23T16:42:23Z" }
+                role: A-Role
+                name: Carrier Grade NAT
+                "@referredType": ProductOffering
+                "@type": ProductOfferingRelationship
+            prodSpecCharValueUse:
+              - name: Number of Ports
+                id: "3331"
+                description: The total Number of Ports for this product
+                valueType: number
+                minCardinality: 1
+                maxCardinality: 1
+                validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                "@type": ProductSpecificationCharacteristicValueUse
+                productSpecCharacteristicValue:
+                  - isDefault: true
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "8"
+                    "@type": NumberCharacteristicValueSpecification
+                  - isDefault: false
+                    valueType: number
+                    validFor: { startDateTime: "2020-09-23T00:00:00Z", endDateTime: "2021-09-23T00:00:00Z" }
+                    value: "16"
+                    "@type": NumberCharacteristicValueSpecification
+                productSpecification:
+                  id: "9881"
+                  version: "1.1"
+                  name: Robotics999
+                  "@referredType": ProductSpecification
+                  "@type": ProductSpecificationRef
+            "@type": ProductOffering
+            id: offer-007
+            href: /tmf-api/productCatalogManagement/v5/productOffering/offer-007
+            createdDate: "2026-07-11T08:00:00.000Z"

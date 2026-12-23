@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      layoutYaml({ spec: 'spec/frontend.yaml', schema: 'spec/layout.schema.json' }),
+      layoutYaml(),
       federation({
         name: 'product_catalog_portal',
         filename: 'remoteEntry.js',

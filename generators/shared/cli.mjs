@@ -18,7 +18,8 @@ import { formatErrors } from './fe-cra/validateFESpec.mjs';
 import { resolveFEIR, scaffoldApp } from './fe-cra/scaffoldApp.mjs';
 import { isNeudelaSpecFile, loadSpecFile as loadNeudelaSpec } from '../fe-neudela/src/loadSpec.mjs';
 import { validateSpec as validateNeudelaSpec, formatValidation as formatNeudelaValidation } from '../fe-neudela/src/validate.mjs';
-import { emitNeudela, scaffoldNeudela, withPort as withNeudelaPort } from '../fe-neudela/src/scaffold.mjs';
+import { LAYOUT_FILE as NEUDELA_LAYOUT_FILE, emitNeudela, scaffoldNeudela, withPort as withNeudelaPort } from '../fe-neudela/src/scaffold.mjs';
+import { checkLayoutText, layoutPathFor, starterLayout } from '../fe-neudela/src/layout.mjs';
 import { emitNeudelaSpec } from '../fe-neudela/src/emitSpec.mjs';
 import { loadSpecText as loadNeudelaSpecText } from '../fe-neudela/src/loadSpec.mjs';
 import yamlLib from 'js-yaml';
@@ -455,6 +456,7 @@ specOptions(program
   .option('-o, --out <path>', 'output path for the frontend-spec yaml (default: ./frontend-spec-tmfNNN-generated.yaml)')
   .option('--ui <library>', 'neudela = emit a neudela-fe/v1 spec (Vite adapter) instead of the fe-spec v1 baseline')
   .option('--overrides <yaml>', 'neudela only: overrides deep-merged on top of the generated app block')
+  .option('--no-layout', 'neudela only: do not write the starter <out>.layout.yaml (an existing one is never overwritten)')
   .option('--field-policy <yaml>', 'neudela only: which ids without a *Ref may be typed by hand (default: fe-neudela/registry/field-policy.yaml)')
   .action(async (target, opts) => {
     applyTarget(target, opts);
@@ -522,6 +524,20 @@ specOptions(program
       console.log(`  output        ${toPosix(path.relative(process.cwd(), outPath))}`);
       console.log(`  pages         ${pages} resource page(s) + overview`);
       console.log(`  validation    OK (neudela-fe.schema.json + LOV/icon/reference gates)`);
+      if (opts.layout) {
+        const layoutPath = layoutPathFor(outPath);
+        const shown = toPosix(path.relative(process.cwd(), layoutPath));
+        const loaded = loadNeudelaSpecText(out.text);
+        if (fs.existsSync(layoutPath)) {
+          // yours: kept, but a spec change may have removed a name it uses
+          const problems = checkLayoutText(fs.readFileSync(layoutPath, 'utf8'), loaded);
+          console.log(`  layout        ${shown} (kept${problems.length ? `, ${problems.length} problem(s)` : ''})`);
+          for (const p of problems) console.log(`  ! layout: ${p}`);
+        } else {
+          fs.writeFileSync(layoutPath, starterLayout(loaded), 'utf8');
+          console.log(`  layout        ${shown} (starter, yours to edit)`);
+        }
+      }
       for (const w of out.warnings) console.log(`  ! ${w}`);
       console.log(`  next: tmfgen fe-gen scaffold --spec ${toPosix(path.relative(process.cwd(), outPath))}`);
       return;
@@ -618,6 +634,24 @@ function loadNeudelaOrExit(specPath) {
   return spec;
 }
 
+/** Layout of an app: --layout, else `<spec>.layout.yaml` next to the spec, else none (the template's own look). Exit 2 on a bad one. */
+function neudelaLayoutOrExit(specPath, spec, option) {
+  const file = option ? path.resolve(option) : layoutPathFor(specPath);
+  if (!fs.existsSync(file)) {
+    if (!option) return {};
+    console.error(`error: --layout ${option}: file not found`);
+    process.exit(2);
+  }
+  const layout = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const problems = checkLayoutText(layout, spec);
+  if (problems.length) {
+    console.error(`error: ${toPosix(path.relative(process.cwd(), file))}: ${problems.length} problem(s)`);
+    for (const p of problems) console.error(`  ${p}`);
+    process.exit(2);
+  }
+  return { layout, file };
+}
+
 function neudelaUnresolvedLookups(spec) {
   return Object.entries(spec.app.lookups.apis).filter(([, a]) => a.unresolved).map(([k, a]) => `${k} (${a.service})`);
 }
@@ -626,6 +660,7 @@ specOptions(feGen
   .command('scaffold')
   .description('Scaffold CRA5+Craco MUI full-repo app: FEIR dari cache (build otomatis bila absent) atau file .feir.json langsung -> results/<generator>/<meta.name>.'))
   .option('-o, --out <dir>', 'override folder tujuan (default: targets.<generator> di tmfgen.config.json); env FE_TARGET_ROOT_OVERRIDE juga dihormati')
+  .option('--layout <yaml>', 'neudela: file neudela-layout/v1 (default: <spec>.layout.yaml di sebelah spec, bila ada)')
   .option('-p, --port <number>', 'port FE dev eksplisit (default: port bebas pertama di fePortRange)', v => Number(v))
   .option('--be-port <number>', 'port BE untuk proxy dev CRA `/tmf-api` (default: 3736, identity TMF736)', v => Number(v))
   .action(async (target, opts) => {
@@ -639,10 +674,11 @@ specOptions(feGen
 
     if (isNeudelaSpecFile(path.resolve(opts.spec))) {
       const spec = withNeudelaPort(loadNeudelaOrExit(path.resolve(opts.spec)), opts.port);
+      const { layout, file: layoutFile } = neudelaLayoutOrExit(path.resolve(opts.spec), spec, opts.layout);
       const appDir = path.join(feTargetRootFor('fe-neudela', config, opts.out), spec.app.meta.name);
       let result;
       try {
-        result = scaffoldNeudela(spec, appDir);
+        result = scaffoldNeudela(spec, appDir, { layout });
       } catch (err) {
         if (err?.code === 'E_EXISTS') {
           console.error(`error: ${err.message}`);
@@ -653,6 +689,7 @@ specOptions(feGen
       }
       console.log(`FE app  ${spec.app.meta.title}  (neudela, Vite, ${spec.app.meta.uiLang})`);
       console.log(`  target        ${toPosix(result.appDir)}`);
+      console.log(`  layout        ${layoutFile ? toPosix(path.relative(process.cwd(), layoutFile)) : 'template default'}  -> spec/layout.yaml`);
       console.log(`  port          ${result.port}   (app.environment.port${opts.port ? ', --port' : ''})`);
       console.log(`  api           ${spec.app.api.basePath} -> ${spec.app.environment.apiProxyTargetDefault} (API_PROXY_TARGET)`);
       for (const u of neudelaUnresolvedLookups(spec)) console.log(`  ! lookup api ${u} is unresolved — its pickers explain the outage until the base URL is set`);
@@ -712,6 +749,7 @@ specOptions(feGen
 specOptions(feGen
   .command('emit')
   .description('Emit list pages + api defs + routes dari FEIR ke app CRA5 yang sudah di-scaffold (M4).'))
+  .option('--layout <yaml>', 'neudela: ganti spec/layout.yaml app dengan file ini (default: file di app dipertahankan)')
   .option('-o, --out <dir>', 'direktori app target (yang berisi package.json). Default: results/<generator>/<meta.name>')
   .action(async (target, opts) => {
     applyTarget(target, opts);
@@ -724,9 +762,11 @@ specOptions(feGen
     if (isNeudelaSpecFile(path.resolve(opts.spec))) {
       const spec = loadNeudelaOrExit(path.resolve(opts.spec));
       const appDir = opts.out ? path.resolve(opts.out) : path.join(feTargetRootFor('fe-neudela', config), spec.app.meta.name);
+      // the app keeps its own spec/layout.yaml: only an explicit --layout replaces it
+      const { layout } = opts.layout ? neudelaLayoutOrExit(path.resolve(opts.spec), spec, opts.layout) : {};
       let result;
       try {
-        result = emitNeudela(spec, appDir);
+        result = emitNeudela(spec, appDir, { layout });
       } catch (err) {
         if (err?.code === 'E_NOT_APP') {
           console.error(`error: ${err.message}`);
@@ -739,6 +779,8 @@ specOptions(feGen
       console.log(`  target        ${toPosix(appDir)}`);
       console.log(`  wrote ${result.written.length} per-app files:`);
       for (const f of result.written) console.log(`    + ${f}`);
+      const appLayout = path.join(appDir, NEUDELA_LAYOUT_FILE);
+      if (!layout) for (const p of checkLayoutText(fs.readFileSync(appLayout, 'utf8'), spec)) console.log(`  ! ${NEUDELA_LAYOUT_FILE}: ${p} (the build fails until it is fixed)`);
       console.log(`  next: cd ${toPosix(appDir)} && npm run build`);
       return;
     }

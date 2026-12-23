@@ -1,0 +1,637 @@
+{
+  "menu": {
+    "home": "/",
+    "category": "/category",
+    "exportJob": "/export-job",
+    "importJob": "/import-job",
+    "productCatalog": "/product-catalog",
+    "productOffering": "/product-offering",
+    "productOfferingPrice": "/product-offering-price",
+    "productSpecification": "/product-specification",
+    "hub": "/hub"
+  },
+  "pages": {
+    "category": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "version",
+        "lifecycleStatus",
+        "isRoot",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "productOfferingCount": true,
+        "lastUpdate": true,
+        "isRoot": true,
+        "version": true,
+        "lifecycleStatus": true,
+        "productOffering": true,
+        "subCategory": true
+      },
+      "filters": [
+        "id",
+        "description",
+        "version",
+        "lifecycleStatus",
+        "name",
+        "productOffering",
+        "lastUpdate"
+      ],
+      "fields": {
+        "version": false,
+        "lastUpdate": false,
+        "lifecycleStatus": false,
+        "name": true,
+        "parent": false,
+        "isRoot": false,
+        "description": false,
+        "validFor": false,
+        "productOfferingItems": false,
+        "subCategoryItems": false
+      },
+      "stats": [
+        "productOffering",
+        "subCategory",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "isRoot",
+        "version",
+        "lastUpdate",
+        "lifecycleStatus",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "productOffering",
+        "subCategory"
+      ]
+    },
+    "exportJob": {
+      "attributes": [
+        "id",
+        "contentType",
+        "lastUpdate",
+        "completionDate",
+        "creationDate",
+        "errorLog",
+        "path",
+        "query",
+        "status",
+        "url",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "contentType": false,
+        "lastUpdate": true,
+        "completionDate": true,
+        "creationDate": true,
+        "errorLog": true,
+        "path": true,
+        "query": true,
+        "status": true,
+        "url": true
+      },
+      "filters": [
+        "id",
+        "contentType",
+        "errorLog",
+        "path",
+        "query",
+        "url",
+        "completionDate",
+        "creationDate",
+        "lastUpdate"
+      ],
+      "fields": {
+        "completionDate": false,
+        "contentType": false,
+        "creationDate": false,
+        "errorLog": false,
+        "path": false,
+        "query": false,
+        "status": false,
+        "url": true
+      },
+      "stats": [
+        "updated"
+      ],
+      "details": [
+        "id",
+        "completionDate",
+        "contentType",
+        "creationDate",
+        "errorLog",
+        "path",
+        "query",
+        "status",
+        "url",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": []
+    },
+    "importJob": {
+      "attributes": [
+        "id",
+        "contentType",
+        "lastUpdate",
+        "completionDate",
+        "creationDate",
+        "errorLog",
+        "path",
+        "status",
+        "url",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "contentType": false,
+        "lastUpdate": true,
+        "completionDate": true,
+        "creationDate": true,
+        "errorLog": true,
+        "path": true,
+        "status": true,
+        "url": true
+      },
+      "filters": [
+        "id",
+        "contentType",
+        "errorLog",
+        "path",
+        "url",
+        "completionDate",
+        "creationDate",
+        "lastUpdate"
+      ],
+      "fields": {
+        "completionDate": false,
+        "contentType": false,
+        "creationDate": false,
+        "errorLog": false,
+        "path": false,
+        "status": false,
+        "url": true
+      },
+      "stats": [
+        "updated"
+      ],
+      "details": [
+        "id",
+        "completionDate",
+        "contentType",
+        "creationDate",
+        "errorLog",
+        "path",
+        "status",
+        "url",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": []
+    },
+    "productCatalog": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "catalogType",
+        "version",
+        "lifecycleStatus",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "categoryCount": true,
+        "lastUpdate": true,
+        "catalogType": true,
+        "version": true,
+        "lifecycleStatus": true,
+        "category": true
+      },
+      "filters": [
+        "id",
+        "description",
+        "catalogType",
+        "version",
+        "lifecycleStatus",
+        "name",
+        "category",
+        "lastUpdate"
+      ],
+      "fields": {
+        "catalogType": false,
+        "version": false,
+        "lastUpdate": false,
+        "lifecycleStatus": false,
+        "name": true,
+        "description": false,
+        "validFor": false,
+        "relatedPartyItems": false,
+        "categoryItems": false
+      },
+      "stats": [
+        "relatedParty",
+        "category",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "catalogType",
+        "version",
+        "lastUpdate",
+        "lifecycleStatus",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "relatedParty",
+        "category"
+      ]
+    },
+    "productOffering": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "statusReason",
+        "version",
+        "lifecycleStatus",
+        "isBundle",
+        "isSellable",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "placeCount": true,
+        "lastUpdate": true,
+        "isBundle": true,
+        "isSellable": true,
+        "statusReason": true,
+        "version": true,
+        "lifecycleStatus": true,
+        "place": true,
+        "channel": true,
+        "category": true,
+        "agreement": true,
+        "bundledProductOffering": true,
+        "marketSegment": true,
+        "productOfferingRelationship": true,
+        "policy": true
+      },
+      "filters": [
+        "id",
+        "description",
+        "statusReason",
+        "version",
+        "lifecycleStatus",
+        "name",
+        "place",
+        "lastUpdate"
+      ],
+      "fields": {
+        "statusReason": false,
+        "version": false,
+        "lastUpdate": true,
+        "lifecycleStatus": true,
+        "name": true,
+        "serviceLevelAgreement": false,
+        "serviceCandidate": false,
+        "resourceCandidate": false,
+        "isBundle": false,
+        "isSellable": false,
+        "description": false,
+        "validFor": false,
+        "placeItems": false,
+        "channelItems": false,
+        "categoryItems": false,
+        "productOfferingTermItems": false,
+        "agreementItems": false,
+        "bundledProductOfferingItems": false,
+        "bundledGroupProductOfferingItems": false,
+        "marketSegmentItems": false,
+        "productOfferingRelationshipItems": false,
+        "productOfferingCharacteristicItems": false,
+        "prodSpecCharValueUseItems": false,
+        "policyItems": false,
+        "allowedActionItems": false,
+        "externalIdentifierItems": false
+      },
+      "stats": [
+        "place",
+        "channel",
+        "category",
+        "productOfferingTerm",
+        "productOfferingPrice",
+        "agreement",
+        "bundledProductOffering",
+        "bundledGroupProductOffering",
+        "attachment",
+        "marketSegment",
+        "productOfferingRelationship",
+        "productOfferingCharacteristic",
+        "prodSpecCharValueUse",
+        "policy",
+        "allowedAction",
+        "externalIdentifier",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "isBundle",
+        "isSellable",
+        "statusReason",
+        "version",
+        "lastUpdate",
+        "lifecycleStatus",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "place",
+        "channel",
+        "category",
+        "productOfferingTerm",
+        "productOfferingPrice",
+        "agreement",
+        "bundledProductOffering",
+        "bundledGroupProductOffering",
+        "attachment",
+        "marketSegment",
+        "productOfferingRelationship",
+        "productOfferingCharacteristic",
+        "prodSpecCharValueUse",
+        "policy",
+        "allowedAction",
+        "externalIdentifier"
+      ]
+    },
+    "productOfferingPrice": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "version",
+        "recurringChargePeriodType",
+        "recurringChargePeriodLength",
+        "percentage",
+        "priceType",
+        "lifecycleStatus",
+        "isBundle",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "bundledPopRelationshipCount": true,
+        "lastUpdate": true,
+        "version": true,
+        "recurringChargePeriodType": true,
+        "recurringChargePeriodLength": true,
+        "isBundle": true,
+        "percentage": true,
+        "priceType": true,
+        "lifecycleStatus": true,
+        "bundledPopRelationship": true,
+        "popRelationship": true,
+        "place": true,
+        "policy": true
+      },
+      "filters": [
+        "id",
+        "description",
+        "version",
+        "recurringChargePeriodType",
+        "name",
+        "priceType",
+        "lifecycleStatus",
+        "bundledPopRelationship",
+        "lastUpdate"
+      ],
+      "fields": {
+        "version": false,
+        "recurringChargePeriodType": false,
+        "recurringChargePeriodLength": false,
+        "percentage": false,
+        "name": true,
+        "priceType": true,
+        "lastUpdate": true,
+        "lifecycleStatus": true,
+        "isBundle": false,
+        "description": false,
+        "validFor": false,
+        "unitOfMeasure": false,
+        "price": false,
+        "bundledPopRelationshipItems": false,
+        "popRelationshipItems": false,
+        "prodSpecCharValueUseItems": false,
+        "productOfferingTermItems": false,
+        "placeItems": false,
+        "policyItems": false,
+        "pricingLogicAlgorithmItems": false,
+        "taxItems": false,
+        "externalIdentifierItems": false
+      },
+      "stats": [
+        "bundledPopRelationship",
+        "popRelationship",
+        "prodSpecCharValueUse",
+        "productOfferingTerm",
+        "place",
+        "policy",
+        "pricingLogicAlgorithm",
+        "tax",
+        "externalIdentifier",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "version",
+        "recurringChargePeriodType",
+        "recurringChargePeriodLength",
+        "isBundle",
+        "percentage",
+        "priceType",
+        "lastUpdate",
+        "lifecycleStatus",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "bundledPopRelationship",
+        "popRelationship",
+        "prodSpecCharValueUse",
+        "productOfferingTerm",
+        "place",
+        "policy",
+        "pricingLogicAlgorithm",
+        "tax",
+        "externalIdentifier"
+      ]
+    },
+    "productSpecification": {
+      "attributes": [
+        "id",
+        "name",
+        "description",
+        "lastUpdate",
+        "brand",
+        "productNumber",
+        "version",
+        "lifecycleStatus",
+        "isBundle",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "name": true,
+        "description": false,
+        "categoryCount": true,
+        "lastUpdate": true,
+        "brand": true,
+        "isBundle": true,
+        "productNumber": true,
+        "version": true,
+        "lifecycleStatus": true,
+        "category": true,
+        "serviceSpecification": true,
+        "productSpecificationRelationship": true,
+        "resourceSpecification": true,
+        "policy": true
+      },
+      "filters": [
+        "id",
+        "brand",
+        "description",
+        "productNumber",
+        "version",
+        "lifecycleStatus",
+        "name",
+        "category",
+        "lastUpdate"
+      ],
+      "fields": {
+        "brand": false,
+        "productNumber": false,
+        "version": false,
+        "lastUpdate": true,
+        "lifecycleStatus": true,
+        "name": true,
+        "intentSpecification": false,
+        "isBundle": false,
+        "description": false,
+        "validFor": false,
+        "categoryItems": false,
+        "relatedPartyItems": false,
+        "productSpecCharacteristicItems": false,
+        "serviceSpecificationItems": false,
+        "bundledProductSpecificationItems": false,
+        "productSpecificationRelationshipItems": false,
+        "resourceSpecificationItems": false,
+        "policyItems": false,
+        "externalIdentifierItems": false
+      },
+      "stats": [
+        "category",
+        "relatedParty",
+        "productSpecCharacteristic",
+        "serviceSpecification",
+        "bundledProductSpecification",
+        "productSpecificationRelationship",
+        "resourceSpecification",
+        "attachment",
+        "policy",
+        "externalIdentifier",
+        "updated"
+      ],
+      "details": [
+        "id",
+        "brand",
+        "isBundle",
+        "productNumber",
+        "version",
+        "lastUpdate",
+        "lifecycleStatus",
+        "@type",
+        "@baseType",
+        "@schemaLocation",
+        "href"
+      ],
+      "collections": [
+        "category",
+        "relatedParty",
+        "productSpecCharacteristic",
+        "serviceSpecification",
+        "bundledProductSpecification",
+        "productSpecificationRelationship",
+        "resourceSpecification",
+        "attachment",
+        "policy",
+        "externalIdentifier"
+      ]
+    },
+    "hub": {
+      "attributes": [
+        "id",
+        "callback",
+        "query",
+        "href"
+      ],
+      "columns": {
+        "id": true,
+        "callback": false,
+        "query": true
+      },
+      "filters": [
+        "id",
+        "callback",
+        "query"
+      ],
+      "fields": {
+        "callback": true,
+        "query": false
+      },
+      "stats": [
+        "events",
+        "delivery"
+      ],
+      "details": [
+        "id",
+        "callback",
+        "query",
+        "@type",
+        "href"
+      ],
+      "collections": []
+    }
+  }
+}
