@@ -2,7 +2,7 @@
  * Emitters for the generated service's OWN test suite.
  *
  * Specs land under `test/`, mirroring `src/`, because jest.config.js scans
- * test/ alone (see templates/jest.config.js): coverage is then measured over
+ * test/ alone (see be-nest/templates/jest.config.js): coverage is then measured over
  * src/ without the suite measuring itself, and a service still carrying
  * hand-written specs under src/ does not run them as a second suite.
  *
@@ -20,7 +20,7 @@
  * spec that is not a TM Forum component must produce the same suite.
  *
  * COVERAGE OF THESE EMITTERS, precisely:
- *   - `tools/sweep-emit.mjs` calls emitSpecs for all 130 corpus components with
+ *   - `be-nest/tools/sweep-emit.mjs` calls emitSpecs for all 130 corpus components with
  *     a counting no-op writeFile, so a shape that CRASHES an emitter fails the
  *     sweep (130/130 OK, 1032 spec files, 0 crashes). It proves text is
  *     produced - nothing about whether that text compiles or passes.

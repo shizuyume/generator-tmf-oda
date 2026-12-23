@@ -5,7 +5,7 @@ import { words } from './naming.mjs';
  *
  * Column shapes are taken from the golden reference
  * (partnership_management/backend/src/partnership/entities/*.entity.ts).
- * id-like scalars were varchar(36), sized for a bare UUID, and SKILL.md gates on
+ * id-like scalars were varchar(36), sized for a bare UUID, and the old hand-written checklist gated on
  * that. TM Forum's OWN examples break it: TMF936 ships a productOffering whose
  * productOfferingTermOrConditionSpecification.id is
  * "ab7792f8-6628-4c4b-a557-699adc26d4ce_terms_1" - 44 characters, a UUID with a

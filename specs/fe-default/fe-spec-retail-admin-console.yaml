@@ -10,9 +10,9 @@
 #     Gudang, Kategori, Log Aktivitas — variasi kolom/filter/render
 #
 # Menjalankan:
-#   tmfgen fe-ir --spec examples/fe-spec-retail-admin-console.yaml
-#   tmfgen fe-gen scaffold --spec examples/fe-spec-retail-admin-console.yaml --port 5020
-#   tmfgen fe-gen emit --spec examples/fe-spec-retail-admin-console.yaml
+#   tmfgen fe-ir --spec specs/fe-default/fe-spec-retail-admin-console.yaml
+#   tmfgen fe-gen scaffold --spec specs/fe-default/fe-spec-retail-admin-console.yaml --port 5020
+#   tmfgen fe-gen emit --spec specs/fe-default/fe-spec-retail-admin-console.yaml
 #
 # CATATAN: tidak ada backend sungguhan di balik endpoint-endpoint ini — tabel/dashboard
 # akan menampilkan empty-state (pola yang sama juga sudah teruji) sampai backend nyata

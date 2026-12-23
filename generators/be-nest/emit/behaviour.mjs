@@ -92,7 +92,7 @@ export function includeAtTypeInFieldSelection(versionMajor) {
  * Newest-first ordering over the subscription store. Three places read it and
  * must agree: the listener controller's "most recent subscription" fallback
  * (emit/wiring.mjs), SubscriptionService.findAll (the static scaffold template
- * templates/src/subscription/subscription.service.ts), and the emitted specs
+ * be-nest/templates/src/subscription/subscription.service.ts), and the emitted specs
  * that assert both.
  */
 export const LATEST_ORDER_COLUMN = 'createdDate';

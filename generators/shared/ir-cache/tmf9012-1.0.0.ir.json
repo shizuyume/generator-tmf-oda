@@ -15,7 +15,7 @@
     "serviceNameSuggestion": "procurement-request-service",
     "sourceSpec": "D:/oh-my-tmf-agent-workspace/external/bsm-c12-procurement-request/1.0.0/openapi/BSM-C12-Procurement_Request_Management-v1.0.0.oas.yaml",
     "generatorVersion": "0.1.0",
-    "markdownSupplement": "external/bsm-c12-procurement-request/1.0.0/userguide/BSM-C12-Procurement_Request_Management-v1.0.0_userguide.md",
+    "markdownSupplement": "specs/be/bsm-c12-procurement-request/1.0.0/userguide/BSM-C12-Procurement_Request_Management-v1.0.0_userguide.md",
     "markdownEnrichments": [
       "ProcurementRequest.name: mandatory",
       "ProcurementRequest.programScope: mandatory",

@@ -4,9 +4,9 @@
 # gudang sederhana — tidak ada satu pun istilah/entity TMF di sini.
 #
 # Menjalankan:
-#   tmfgen fe-ir --spec examples/fe-spec-inventory.yaml
-#   tmfgen fe-gen scaffold --spec examples/fe-spec-inventory.yaml --port 5018
-#   tmfgen fe-gen emit --spec examples/fe-spec-inventory.yaml
+#   tmfgen fe-ir --spec specs/fe-default/fe-spec-inventory.yaml
+#   tmfgen fe-gen scaffold --spec specs/fe-default/fe-spec-inventory.yaml --port 5018
+#   tmfgen fe-gen emit --spec specs/fe-default/fe-spec-inventory.yaml
 # menghasilkan app fe-default lengkap: list+filter, form tambah (dengan payload
 # transform), detail, dan dashboard — seluruh fitur F1-F7 dalam satu spec.
 # ============================================================

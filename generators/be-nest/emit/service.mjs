@@ -420,7 +420,7 @@ export function renderService(resource, plan, ctx) {
 
   /**
    * Host contract. Defaults describe a generator-owned service; a hand-written host
-   * is probed (src/inject/probeHost.mjs) because its dialect differs - the
+   * is probed (be-nest/inject/probeHost.mjs) because its dialect differs - the
    * geographic service takes an OBJECT with a timestamp field and types eventType
    * as a plain string, so no enum import is needed or wanted there.
    */
