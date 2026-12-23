@@ -1,0 +1,167 @@
+{
+  "schemaVersion": "1.0",
+  "source": "frontend-spec-fe-default-mfe-demo",
+  "meta": {
+    "name": "f8-mfe-demo",
+    "label": "F8 MFE Demo",
+    "version": "0.1.0",
+    "lang": "id",
+    "description": "test"
+  },
+  "api": {
+    "basePath": "/api/inventory",
+    "endpoints": {
+      "list": "GET /items",
+      "create": "POST /items",
+      "retrieve": "GET /items/{id}",
+      "update": "PATCH /items/{id}",
+      "delete": "DELETE /items/{id}"
+    }
+  },
+  "output": {
+    "type": "mfe",
+    "mfe": {
+      "hostApp": "business-host",
+      "craco": true,
+      "moduleName": "inventoryItems",
+      "port": 5017,
+      "exposes": [
+        {
+          "key": "./ItemsPage",
+          "target": "src/exposes/ItemsPage.tsx"
+        },
+        {
+          "key": "./routes",
+          "target": "src/exposes/routes.tsx"
+        }
+      ]
+    }
+  },
+  "ui": {
+    "library": "fe-default",
+    "version": "1.0.0",
+    "theme": {
+      "tokens": {
+        "primary": "#000",
+        "surface": "#fff",
+        "background": "#fff",
+        "text": "#000",
+        "textMuted": "#666",
+        "radius": 4,
+        "font": "Inter"
+      }
+    }
+  },
+  "theme": {
+    "darkMode": false,
+    "tokens": {
+      "primary": "#000",
+      "surface": "#fff",
+      "background": "#fff",
+      "text": "#000",
+      "textMuted": "#666",
+      "radius": 4,
+      "font": "Inter"
+    }
+  },
+  "formEngine": {
+    "library": "react-hook-form",
+    "validator": "zod",
+    "defaultMode": "onChange",
+    "defaultReValidateMode": "onChange",
+    "behaviour": {
+      "shouldUnregister": false,
+      "resetOnSubmit": true
+    }
+  },
+  "layout": {
+    "shell": "sidebar",
+    "sidebar": {
+      "collapsible": true,
+      "itemsSource": "from-pages"
+    },
+    "topbar": {
+      "search": false,
+      "themeToggle": false
+    },
+    "footer": false
+  },
+  "auth": {
+    "enabled": false
+  },
+  "bindingSources": {
+    "env": "nilai NON-secret dari build-env. DILARANG untuk header secret (x-api-key/token/...) — wajib {{config.*}}.",
+    "config": "nilai secret/runtime dari gen.config (host injection / login runtime). Tidak pernah di-bundle.",
+    "query": "query param lain dari halaman list.",
+    "pagination": "state pagination server-side: offset|limit|page|perPage.",
+    "perPage": "ukuran halaman (bare {{perPage}}).",
+    "search": "q — debounced server-side search.",
+    "filter": "X — filter toolbar list.",
+    "index": "indeks item repeatable (dipakai itemLabel).",
+    "item": "X — data item repeatable (rekonstruksi itemPayload).",
+    "api": "KEPUTUSAN: {{api.basePath}} di-resolve ke meta.api.basePath (konfigurasi global dokumen), BUKAN runtime registry — path endpoint list/form/detail memakainya.",
+    "pageContext": "<prefix>.* — konteks entitas halaman detail (mis. {{algo.name}}, {{user.email}}). Prefix bebas; SAH hanya di dalam halaman (outside pages → var tak dikenal). Terdaftar per halaman di page.bindingRefs."
+  },
+  "semanticTypes": [],
+  "renderKinds": [],
+  "pages": [
+    {
+      "id": "items",
+      "path": "/items",
+      "title": "Items",
+      "icon": "Percent",
+      "nav": {},
+      "view": "list",
+      "list": {
+        "api": "/api/inventory/items",
+        "method": "GET",
+        "queryParams": {
+          "offset": "{{pagination.offset}}",
+          "limit": "{{pagination.limit}}"
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Name"
+          }
+        ],
+        "pagination": {
+          "mode": "server-side",
+          "scheme": "offset-limit",
+          "perPageOptions": [
+            10
+          ]
+        },
+        "paginationScheme": "offset-limit"
+      },
+      "bindingRefs": [
+        {
+          "var": "pagination.limit",
+          "source": "pagination",
+          "ref": "limit"
+        },
+        {
+          "var": "pagination.offset",
+          "source": "pagination",
+          "ref": "offset"
+        }
+      ]
+    }
+  ],
+  "resolvedBindings": [
+    {
+      "var": "pagination.limit",
+      "source": "pagination",
+      "ref": "limit",
+      "path": "/pages/0/list/queryParams/limit",
+      "occurrences": 1
+    },
+    {
+      "var": "pagination.offset",
+      "source": "pagination",
+      "ref": "offset",
+      "path": "/pages/0/list/queryParams/offset",
+      "occurrences": 1
+    }
+  ]
+}

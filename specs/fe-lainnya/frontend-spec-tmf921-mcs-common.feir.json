@@ -1,0 +1,1929 @@
+{
+  "schemaVersion": "1.0",
+  "source": "frontend-spec-tmf921-mcs-common",
+  "meta": {
+    "name": "intent-portal-mcs-common",
+    "label": "Intent Management",
+    "version": "0.1.0",
+    "lang": "id",
+    "description": "Portal manajemen Intent Management (TMF921)"
+  },
+  "api": {
+    "basePath": "/tmf-api/intentManagement/v5",
+    "headers": {
+      "x-api-key": "{{config.TMF_API_KEY}}"
+    },
+    "endpoints": {
+      "intent.list": "GET   /intent",
+      "intent.create": "POST  /intent",
+      "intent.retrieve": "GET   /intent/{id}",
+      "intent.update": "PATCH /intent/{id}",
+      "intent.delete": "DELETE /intent/{id}",
+      "intentReport.list": "GET   /intent/{intentId}/intentReport",
+      "intentReport.retrieve": "GET   /intent/{intentId}/intentReport/{id}",
+      "intentReport.delete": "DELETE /intent/{intentId}/intentReport/{id}",
+      "intentSpecification.list": "GET   /intentSpecification",
+      "intentSpecification.create": "POST  /intentSpecification",
+      "intentSpecification.retrieve": "GET   /intentSpecification/{id}",
+      "intentSpecification.update": "PATCH /intentSpecification/{id}",
+      "intentSpecification.delete": "DELETE /intentSpecification/{id}"
+    }
+  },
+  "output": {
+    "type": "mfe",
+    "mfe": {
+      "hostApp": "business-host",
+      "craco": true,
+      "moduleName": "intentManagement",
+      "federationTemplate": "common-remote",
+      "remotes": [
+        {
+          "name": "common_remote",
+          "urlEnvVar": "REACT_APP_COMMON_REMOTE_URL",
+          "defaultUrl": "http://localhost:4000",
+          "entryFile": "commonRemoteEntry.js"
+        }
+      ],
+      "hub": true,
+      "exposes": [
+        {
+          "key": "./Intent",
+          "target": "src/exposes/Intent.tsx"
+        },
+        {
+          "key": "./IntentReport",
+          "target": "src/exposes/IntentReport.tsx"
+        },
+        {
+          "key": "./IntentSpecification",
+          "target": "src/exposes/IntentSpecification.tsx"
+        },
+        {
+          "key": "./Hub",
+          "target": "src/exposes/Hub.tsx"
+        }
+      ]
+    }
+  },
+  "ui": {
+    "library": "mui",
+    "version": "^9.0.0",
+    "theme": {
+      "name": "indigo",
+      "darkMode": true,
+      "tokens": {
+        "primary": "#2563eb",
+        "surface": "#ffffff",
+        "background": "#f8fafc",
+        "text": "#0f172a",
+        "textMuted": "#64748b",
+        "radius": 8,
+        "font": "Inter"
+      }
+    }
+  },
+  "theme": {
+    "name": "indigo",
+    "darkMode": true,
+    "tokens": {
+      "primary": "#2563eb",
+      "surface": "#ffffff",
+      "background": "#f8fafc",
+      "text": "#0f172a",
+      "textMuted": "#64748b",
+      "radius": 8,
+      "font": "Inter"
+    }
+  },
+  "formEngine": {
+    "library": "react-hook-form",
+    "version": "^7.0.0",
+    "validator": "zod",
+    "validatorVersion": "^3.0.0",
+    "defaultMode": "onChange",
+    "defaultReValidateMode": "onChange",
+    "behaviour": {
+      "shouldUnregister": true,
+      "resetOnSubmit": false
+    }
+  },
+  "layout": {
+    "shell": "sidebar-topbar",
+    "sidebar": {
+      "collapsible": true,
+      "itemsSource": "from-pages"
+    },
+    "topbar": {
+      "search": false,
+      "themeToggle": true
+    },
+    "footer": false
+  },
+  "auth": {
+    "enabled": false
+  },
+  "bindingSources": {
+    "env": "nilai NON-secret dari build-env. DILARANG untuk header secret (x-api-key/token/...) — wajib {{config.*}}.",
+    "config": "nilai secret/runtime dari gen.config (host injection / login runtime). Tidak pernah di-bundle.",
+    "query": "query param lain dari halaman list.",
+    "pagination": "state pagination server-side: offset|limit|page|perPage.",
+    "perPage": "ukuran halaman (bare {{perPage}}).",
+    "search": "q — debounced server-side search.",
+    "filter": "X — filter toolbar list.",
+    "index": "indeks item repeatable (dipakai itemLabel).",
+    "item": "X — data item repeatable (rekonstruksi itemPayload).",
+    "api": "KEPUTUSAN: {{api.basePath}} di-resolve ke meta.api.basePath (konfigurasi global dokumen), BUKAN runtime registry — path endpoint list/form/detail memakainya.",
+    "pageContext": "<prefix>.* — konteks entitas halaman detail (mis. {{algo.name}}, {{user.email}}). Prefix bebas; SAH hanya di dalam halaman (outside pages → var tak dikenal). Terdaftar per halaman di page.bindingRefs."
+  },
+  "semanticTypes": [
+    "card",
+    "repeatable-group",
+    "row-actions",
+    "table",
+    "tabs",
+    "text-input",
+    "textarea",
+    "toggle",
+    "typeahead"
+  ],
+  "renderKinds": [
+    "link",
+    "tag-count",
+    "truncated"
+  ],
+  "pages": [
+    {
+      "id": "intent",
+      "path": "/intents",
+      "title": "Intent",
+      "icon": "LayoutDashboard",
+      "nav": {
+        "parent": "top"
+      },
+      "view": "list",
+      "list": {
+        "api": "{{api.basePath}}/intent",
+        "method": "GET",
+        "queryParams": {
+          "fields": "",
+          "offset": "{{pagination.offset}}",
+          "limit": "{{pagination.limit}}",
+          "q": "{{search.q}}"
+        },
+        "search": {
+          "enabled": true,
+          "mode": "server-side",
+          "debounceMs": 300,
+          "placeholder": "Cari nama / deskripsi...",
+          "fields": [
+            "description",
+            "name"
+          ]
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Nama",
+            "sortable": true
+          },
+          {
+            "field": "description",
+            "label": "Deskripsi",
+            "render": "truncated"
+          },
+          {
+            "field": "isBundle",
+            "label": "Is Bundle"
+          },
+          {
+            "field": "actions",
+            "label": "",
+            "type": "row-actions",
+            "items": [
+              {
+                "label": "Detail",
+                "icon": "Eye",
+                "action": "open-detail"
+              },
+              {
+                "label": "Edit",
+                "icon": "Pencil",
+                "action": "open-form",
+                "form": "edit"
+              },
+              {
+                "label": "Hapus",
+                "icon": "Trash2",
+                "action": "delete",
+                "confirm": true
+              }
+            ]
+          }
+        ],
+        "pagination": {
+          "mode": "server-side",
+          "scheme": "offset-limit",
+          "perPageOptions": [
+            10,
+            25,
+            50
+          ]
+        },
+        "emptyState": {
+          "title": "Belum ada Intent",
+          "action": {
+            "label": "Tambah Intent",
+            "open": "add"
+          }
+        },
+        "paginationScheme": "offset-limit"
+      },
+      "forms": {
+        "add": {
+          "mode": "modal",
+          "title": "Tambah Intent",
+          "buttons": {
+            "submit": {
+              "label": "Simpan",
+              "position": "footer-right",
+              "variant": "primary"
+            },
+            "cancel": {
+              "label": "Batal",
+              "variant": "ghost"
+            }
+          },
+          "api": {
+            "method": "POST",
+            "path": "{{api.basePath}}/intent",
+            "payload": {
+              "@type": "fields.atType",
+              "description": "fields.description",
+              "isBundle": "fields.isBundle",
+              "priority": "fields.priority",
+              "statusChangeDate": "fields.statusChangeDate",
+              "context": "fields.context",
+              "version": "fields.version",
+              "intentSpecification": {
+                "id": "fields.intentSpecificationId",
+                "href": "fields.intentSpecificationHref"
+              },
+              "intentRelationship": "fields.intentRelationship",
+              "characteristic": "fields.characteristic",
+              "relatedParty": "fields.relatedParty",
+              "attachment": "fields.attachment",
+              "name": "fields.name",
+              "creationDate": "fields.creationDate",
+              "lastUpdate": "fields.lastUpdate",
+              "lifecycleStatus": "fields.lifecycleStatus"
+            }
+          },
+          "fields": [
+            {
+              "name": "atType",
+              "label": "@type",
+              "type": "text-input",
+              "required": true,
+              "defaultValue": "Intent",
+              "readOnly": true,
+              "zodRules": [
+                {
+                  "rule": "required",
+                  "message": "Wajib diisi"
+                }
+              ]
+            },
+            {
+              "name": "description",
+              "label": "Deskripsi",
+              "type": "textarea",
+              "rows": 3,
+              "zodRules": []
+            },
+            {
+              "name": "isBundle",
+              "label": "Is Bundle",
+              "type": "toggle",
+              "zodRules": []
+            },
+            {
+              "name": "priority",
+              "label": "Priority",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "statusChangeDate",
+              "label": "Status Change Date",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "context",
+              "label": "Context",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "version",
+              "label": "Version",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "intentSpecificationId",
+              "label": "Intent Specification ID",
+              "type": "typeahead",
+              "relation": {
+                "resource": "IntentSpecification",
+                "searchEndpoint": "GET /intentSpecification?q={query}",
+                "labelField": "name",
+                "valueField": "id"
+              },
+              "zodRules": []
+            },
+            {
+              "name": "intentSpecificationHref",
+              "label": "Intent Specification Href",
+              "type": "text-input",
+              "readOnly": true,
+              "computedFrom": "intentSpecificationId",
+              "zodRules": []
+            },
+            {
+              "name": "intentRelationship",
+              "label": "Intent Relationship",
+              "type": "repeatable-group",
+              "itemLabel": "Intent Relationship #{{index}}",
+              "addButton": "+ Tambah Intent Relationship",
+              "itemPayload": {
+                "@type": "item.atType",
+                "name": "item.name",
+                "role": "item.role",
+                "relationshipType": "item.relationshipType",
+                "validFor": {
+                  "@type": "TimePeriod"
+                },
+                "associationSpec": {
+                  "@type": "EntityRef",
+                  "href": "item.associationSpecHref",
+                  "id": "item.associationSpecId",
+                  "name": "item.associationSpecName",
+                  "@referredType": "item.associationSpecReferredType"
+                }
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "EntityRelationship",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "role",
+                  "label": "Role",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "relationshipType",
+                  "label": "Relationship Type",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecId",
+                  "label": "Association Spec ID",
+                  "type": "typeahead",
+                  "relation": {
+                    "resource": "AssociationSpecification",
+                    "searchEndpoint": "GET /associationSpecification?q={query}",
+                    "labelField": "name",
+                    "valueField": "id",
+                    "pairedNameField": "associationSpecName"
+                  },
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecName",
+                  "label": "Association Spec",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecReferredType",
+                  "label": "@referredType",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "characteristic",
+              "label": "Characteristic",
+              "type": "repeatable-group",
+              "itemLabel": "Characteristic #{{index}}",
+              "addButton": "+ Tambah Characteristic",
+              "itemPayload": {
+                "@type": "item.atType",
+                "name": "item.name",
+                "valueType": "item.valueType"
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "BooleanCharacteristic",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "valueType",
+                  "label": "Value Type",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "relatedParty",
+              "label": "Related Party",
+              "type": "repeatable-group",
+              "itemLabel": "Related Party #{{index}}",
+              "addButton": "+ Tambah Related Party",
+              "itemPayload": {
+                "@type": "item.atType",
+                "role": "item.role"
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "RelatedPartyRefOrPartyRoleRef",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "role",
+                  "label": "Role",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "attachment",
+              "label": "Attachment",
+              "type": "repeatable-group",
+              "itemLabel": "Attachment #{{index}}",
+              "addButton": "+ Tambah Attachment",
+              "itemPayload": {
+                "@type": "item.atType"
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "AttachmentRefOrValue",
+                  "readOnly": true,
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "name",
+              "label": "Nama",
+              "type": "text-input",
+              "required": true,
+              "zodRules": [
+                {
+                  "rule": "required",
+                  "message": "Wajib diisi"
+                }
+              ]
+            },
+            {
+              "name": "creationDate",
+              "label": "Creation Date",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "lastUpdate",
+              "label": "Last Update",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "lifecycleStatus",
+              "label": "Lifecycle Status",
+              "type": "text-input",
+              "zodRules": []
+            }
+          ]
+        },
+        "edit": {
+          "mode": "modal",
+          "title": "Edit Intent",
+          "prefillFrom": "detail",
+          "buttons": {
+            "submit": {
+              "label": "Simpan",
+              "position": "footer-right",
+              "variant": "primary"
+            },
+            "cancel": {
+              "label": "Batal",
+              "variant": "ghost"
+            }
+          },
+          "api": {
+            "method": "PATCH",
+            "path": "{{api.basePath}}/intent/{id}",
+            "payload": {
+              "description": "fields.description",
+              "isBundle": "fields.isBundle",
+              "priority": "fields.priority",
+              "context": "fields.context",
+              "intentSpecification": {
+                "id": "fields.intentSpecificationId",
+                "href": "fields.intentSpecificationHref"
+              },
+              "intentRelationship": "fields.intentRelationship",
+              "characteristic": "fields.characteristic",
+              "relatedParty": "fields.relatedParty",
+              "attachment": "fields.attachment",
+              "name": "fields.name",
+              "lifecycleStatus": "fields.lifecycleStatus"
+            }
+          },
+          "fields": [
+            {
+              "reuse": "add"
+            }
+          ]
+        }
+      },
+      "detail": {
+        "mode": "page",
+        "path": "/intents/:id",
+        "api": "{{api.basePath}}/intent/{id}",
+        "header": {
+          "title": "{{intent.name}}",
+          "subtitle": "{{intent.id}}",
+          "backButton": true,
+          "actions": [
+            {
+              "label": "Edit",
+              "action": "open-form",
+              "form": "edit"
+            },
+            {
+              "label": "Hapus",
+              "variant": "danger",
+              "action": "delete",
+              "confirm": true
+            }
+          ]
+        },
+        "sections": [
+          {
+            "type": "tabs",
+            "tabs": [
+              {
+                "label": "Ringkasan",
+                "blocks": [
+                  {
+                    "type": "card",
+                    "layout": "description-list",
+                    "fields": [
+                      {
+                        "field": "description",
+                        "label": "Deskripsi"
+                      },
+                      {
+                        "field": "isBundle",
+                        "label": "Is Bundle"
+                      },
+                      {
+                        "field": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "field": "statusChangeDate",
+                        "label": "Status Change Date"
+                      },
+                      {
+                        "field": "context",
+                        "label": "Context"
+                      },
+                      {
+                        "field": "version",
+                        "label": "Version"
+                      },
+                      {
+                        "field": "name",
+                        "label": "Nama"
+                      },
+                      {
+                        "field": "creationDate",
+                        "label": "Creation Date"
+                      },
+                      {
+                        "field": "lastUpdate",
+                        "label": "Last Update"
+                      },
+                      {
+                        "field": "lifecycleStatus",
+                        "label": "Lifecycle Status"
+                      },
+                      {
+                        "field": "@type",
+                        "label": "@type"
+                      },
+                      {
+                        "field": "id",
+                        "label": "ID",
+                        "mono": true
+                      },
+                      {
+                        "field": "href",
+                        "label": "Href",
+                        "render": "link"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "label": "Intent Relationship",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "intentRelationship",
+                    "columns": [
+                      "name",
+                      "role",
+                      "relationshipType"
+                    ],
+                    "renderColumns": [
+                      {
+                        "field": "validFor",
+                        "sub": "name",
+                        "label": "Valid For"
+                      },
+                      {
+                        "field": "associationSpec",
+                        "sub": "name",
+                        "label": "Association Spec"
+                      }
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Intent Relationship"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Characteristic",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "characteristic",
+                    "columns": [
+                      "name",
+                      "valueType"
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Characteristic"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Related Party",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "relatedParty",
+                    "columns": [
+                      "role"
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Related Party"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Attachment",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "attachment",
+                    "columns": [],
+                    "emptyState": {
+                      "title": "Belum ada Attachment"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "label": "Tambah Intent",
+          "variant": "primary",
+          "position": "top-right",
+          "action": "open-form",
+          "form": "add",
+          "icon": "Plus"
+        }
+      ],
+      "bindingRefs": [
+        {
+          "var": "api.basePath",
+          "source": "api",
+          "ref": "basePath"
+        },
+        {
+          "var": "index",
+          "source": "index",
+          "ref": "index"
+        },
+        {
+          "var": "intent.id",
+          "source": "pageContext",
+          "ref": "intent"
+        },
+        {
+          "var": "intent.name",
+          "source": "pageContext",
+          "ref": "intent"
+        },
+        {
+          "var": "pagination.limit",
+          "source": "pagination",
+          "ref": "limit"
+        },
+        {
+          "var": "pagination.offset",
+          "source": "pagination",
+          "ref": "offset"
+        },
+        {
+          "var": "search.q",
+          "source": "search",
+          "ref": "q"
+        }
+      ]
+    },
+    {
+      "id": "intent/intentReport",
+      "path": "/intent/intentReports",
+      "title": "Intent Report",
+      "icon": "LayoutDashboard",
+      "nav": {
+        "parent": "top"
+      },
+      "view": "list",
+      "list": {
+        "api": "{{api.basePath}}/intent/{intentId}/intentReport",
+        "method": "GET",
+        "queryParams": {
+          "fields": "",
+          "offset": "{{pagination.offset}}",
+          "limit": "{{pagination.limit}}",
+          "q": "{{search.q}}"
+        },
+        "search": {
+          "enabled": true,
+          "mode": "server-side",
+          "debounceMs": 300,
+          "placeholder": "Cari nama / deskripsi...",
+          "fields": [
+            "description",
+            "name"
+          ]
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Nama",
+            "sortable": true
+          },
+          {
+            "field": "description",
+            "label": "Deskripsi",
+            "render": "truncated"
+          },
+          {
+            "field": "actions",
+            "label": "",
+            "type": "row-actions",
+            "items": [
+              {
+                "label": "Detail",
+                "icon": "Eye",
+                "action": "open-detail"
+              },
+              {
+                "label": "Hapus",
+                "icon": "Trash2",
+                "action": "delete",
+                "confirm": true
+              }
+            ]
+          }
+        ],
+        "pagination": {
+          "mode": "server-side",
+          "scheme": "offset-limit",
+          "perPageOptions": [
+            10,
+            25,
+            50
+          ]
+        },
+        "emptyState": {
+          "title": "Belum ada Intent Report"
+        },
+        "paginationScheme": "offset-limit"
+      },
+      "detail": {
+        "mode": "page",
+        "path": "/intent/intentReports/:id",
+        "api": "{{api.basePath}}/intent/{intentId}/intentReport/{id}",
+        "header": {
+          "title": "{{intentReport.name}}",
+          "subtitle": "{{intentReport.id}}",
+          "backButton": true,
+          "actions": [
+            {
+              "label": "Hapus",
+              "variant": "danger",
+              "action": "delete",
+              "confirm": true
+            }
+          ]
+        },
+        "sections": [
+          {
+            "type": "tabs",
+            "tabs": [
+              {
+                "label": "Ringkasan",
+                "blocks": [
+                  {
+                    "type": "card",
+                    "layout": "description-list",
+                    "fields": [
+                      {
+                        "field": "description",
+                        "label": "Deskripsi"
+                      },
+                      {
+                        "field": "name",
+                        "label": "Nama"
+                      },
+                      {
+                        "field": "creationDate",
+                        "label": "Creation Date"
+                      },
+                      {
+                        "field": "@type",
+                        "label": "@type"
+                      },
+                      {
+                        "field": "id",
+                        "label": "ID",
+                        "mono": true
+                      },
+                      {
+                        "field": "href",
+                        "label": "Href",
+                        "render": "link"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bindingRefs": [
+        {
+          "var": "api.basePath",
+          "source": "api",
+          "ref": "basePath"
+        },
+        {
+          "var": "intentReport.id",
+          "source": "pageContext",
+          "ref": "intentReport"
+        },
+        {
+          "var": "intentReport.name",
+          "source": "pageContext",
+          "ref": "intentReport"
+        },
+        {
+          "var": "pagination.limit",
+          "source": "pagination",
+          "ref": "limit"
+        },
+        {
+          "var": "pagination.offset",
+          "source": "pagination",
+          "ref": "offset"
+        },
+        {
+          "var": "search.q",
+          "source": "search",
+          "ref": "q"
+        }
+      ]
+    },
+    {
+      "id": "intentSpecification",
+      "path": "/intentSpecifications",
+      "title": "Intent Specification",
+      "icon": "LayoutDashboard",
+      "nav": {
+        "parent": "top"
+      },
+      "view": "list",
+      "list": {
+        "api": "{{api.basePath}}/intentSpecification",
+        "method": "GET",
+        "queryParams": {
+          "fields": "",
+          "offset": "{{pagination.offset}}",
+          "limit": "{{pagination.limit}}",
+          "q": "{{search.q}}"
+        },
+        "search": {
+          "enabled": true,
+          "mode": "server-side",
+          "debounceMs": 300,
+          "placeholder": "Cari nama / deskripsi...",
+          "fields": [
+            "name",
+            "description"
+          ]
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Nama",
+            "sortable": true
+          },
+          {
+            "field": "description",
+            "label": "Deskripsi",
+            "render": "truncated"
+          },
+          {
+            "field": "lifecycleStatus",
+            "label": "Lifecycle Status"
+          },
+          {
+            "field": "constraint",
+            "label": "Constraint",
+            "render": "tag-count"
+          },
+          {
+            "field": "actions",
+            "label": "",
+            "type": "row-actions",
+            "items": [
+              {
+                "label": "Detail",
+                "icon": "Eye",
+                "action": "open-detail"
+              },
+              {
+                "label": "Edit",
+                "icon": "Pencil",
+                "action": "open-form",
+                "form": "edit"
+              },
+              {
+                "label": "Hapus",
+                "icon": "Trash2",
+                "action": "delete",
+                "confirm": true
+              }
+            ]
+          }
+        ],
+        "pagination": {
+          "mode": "server-side",
+          "scheme": "offset-limit",
+          "perPageOptions": [
+            10,
+            25,
+            50
+          ]
+        },
+        "emptyState": {
+          "title": "Belum ada Intent Specification",
+          "action": {
+            "label": "Tambah Intent Specification",
+            "open": "add"
+          }
+        },
+        "paginationScheme": "offset-limit"
+      },
+      "forms": {
+        "add": {
+          "mode": "modal",
+          "title": "Tambah Intent Specification",
+          "buttons": {
+            "submit": {
+              "label": "Simpan",
+              "position": "footer-right",
+              "variant": "primary"
+            },
+            "cancel": {
+              "label": "Batal",
+              "variant": "ghost"
+            }
+          },
+          "api": {
+            "method": "POST",
+            "path": "{{api.basePath}}/intentSpecification",
+            "payload": {
+              "@type": "fields.atType",
+              "name": "fields.name",
+              "description": "fields.description",
+              "lastUpdate": "fields.lastUpdate",
+              "lifecycleStatus": "fields.lifecycleStatus",
+              "isBundle": "fields.isBundle",
+              "version": "fields.version",
+              "attachment": "fields.attachment",
+              "specCharacteristic": "fields.specCharacteristic",
+              "relatedParty": "fields.relatedParty",
+              "constraint": "fields.constraint",
+              "entitySpecRelationship": "fields.entitySpecRelationship",
+              "intentSpecRelationship": "fields.intentSpecRelationship"
+            }
+          },
+          "fields": [
+            {
+              "name": "atType",
+              "label": "@type",
+              "type": "text-input",
+              "required": true,
+              "defaultValue": "IntentSpecification",
+              "readOnly": true,
+              "zodRules": [
+                {
+                  "rule": "required",
+                  "message": "Wajib diisi"
+                }
+              ]
+            },
+            {
+              "name": "name",
+              "label": "Nama",
+              "type": "text-input",
+              "required": true,
+              "zodRules": [
+                {
+                  "rule": "required",
+                  "message": "Wajib diisi"
+                }
+              ]
+            },
+            {
+              "name": "description",
+              "label": "Deskripsi",
+              "type": "textarea",
+              "rows": 3,
+              "zodRules": []
+            },
+            {
+              "name": "lastUpdate",
+              "label": "Last Update",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "lifecycleStatus",
+              "label": "Lifecycle Status",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "isBundle",
+              "label": "Is Bundle",
+              "type": "toggle",
+              "zodRules": []
+            },
+            {
+              "name": "version",
+              "label": "Version",
+              "type": "text-input",
+              "zodRules": []
+            },
+            {
+              "name": "attachment",
+              "label": "Attachment",
+              "type": "repeatable-group",
+              "itemLabel": "Attachment #{{index}}",
+              "addButton": "+ Tambah Attachment",
+              "itemPayload": {
+                "@type": "item.atType"
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "AttachmentRefOrValue",
+                  "readOnly": true,
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "specCharacteristic",
+              "label": "Spec Characteristic",
+              "type": "repeatable-group",
+              "itemLabel": "Spec Characteristic #{{index}}",
+              "addButton": "+ Tambah Spec Characteristic",
+              "itemPayload": {
+                "@type": "item.atType",
+                "name": "item.name",
+                "valueType": "item.valueType",
+                "description": "item.description",
+                "configurable": "item.configurable",
+                "minCardinality": "item.minCardinality",
+                "maxCardinality": "item.maxCardinality",
+                "isUnique": "item.isUnique",
+                "regex": "item.regex",
+                "extensible": "item.extensible",
+                "atValueSchemaLocation": "item.atValueSchemaLocation",
+                "validFor": {
+                  "@type": "TimePeriod"
+                }
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "CharacteristicSpecification",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "valueType",
+                  "label": "Value Type",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "description",
+                  "label": "Deskripsi",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "configurable",
+                  "label": "Configurable",
+                  "type": "toggle",
+                  "zodRules": []
+                },
+                {
+                  "name": "minCardinality",
+                  "label": "Min Cardinality",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "maxCardinality",
+                  "label": "Max Cardinality",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "isUnique",
+                  "label": "Is Unique",
+                  "type": "toggle",
+                  "zodRules": []
+                },
+                {
+                  "name": "regex",
+                  "label": "Regex",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "extensible",
+                  "label": "Extensible",
+                  "type": "toggle",
+                  "zodRules": []
+                },
+                {
+                  "name": "atValueSchemaLocation",
+                  "label": "At Value Schema Location",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "relatedParty",
+              "label": "Related Party",
+              "type": "repeatable-group",
+              "itemLabel": "Related Party #{{index}}",
+              "addButton": "+ Tambah Related Party",
+              "itemPayload": {
+                "@type": "item.atType",
+                "role": "item.role"
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "RelatedPartyRefOrPartyRoleRef",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "role",
+                  "label": "Role",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "constraint",
+              "label": "Constraint",
+              "type": "repeatable-group",
+              "minItems": 1,
+              "itemLabel": "Constraint #{{index}}",
+              "addButton": "+ Tambah Constraint",
+              "itemPayload": {
+                "@type": "item.atType",
+                "@referredType": "item.referredType",
+                "href": "item.href",
+                "id": "item.id",
+                "name": "item.name",
+                "version": "item.version"
+              },
+              "zodRules": [
+                {
+                  "rule": "minItems",
+                  "value": 1,
+                  "message": "Minimal 1 item"
+                }
+              ],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "ConstraintRef",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "referredType",
+                  "label": "@referredType",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "href",
+                  "label": "Href",
+                  "type": "text-input",
+                  "readOnly": true,
+                  "computedFrom": "id",
+                  "zodRules": []
+                },
+                {
+                  "name": "id",
+                  "label": "Constraint ID",
+                  "type": "typeahead",
+                  "required": true,
+                  "relation": {
+                    "resource": "Constraint",
+                    "searchEndpoint": "GET /constraint?q={query}",
+                    "labelField": "name",
+                    "valueField": "id",
+                    "pairedNameField": "name"
+                  },
+                  "zodRules": [
+                    {
+                      "rule": "required",
+                      "message": "Wajib diisi"
+                    }
+                  ]
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "version",
+                  "label": "Version",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "entitySpecRelationship",
+              "label": "Entity Spec Relationship",
+              "type": "repeatable-group",
+              "itemLabel": "Entity Spec Relationship #{{index}}",
+              "addButton": "+ Tambah Entity Spec Relationship",
+              "itemPayload": {
+                "@type": "item.atType",
+                "name": "item.name",
+                "role": "item.role",
+                "relationshipType": "item.relationshipType",
+                "validFor": {
+                  "@type": "TimePeriod"
+                },
+                "associationSpec": {
+                  "@type": "AssociationSpecificationRef",
+                  "href": "item.associationSpecHref",
+                  "id": "item.associationSpecId",
+                  "name": "item.associationSpecName",
+                  "@referredType": "item.associationSpecReferredType"
+                }
+              },
+              "zodRules": [],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "EntitySpecificationRelationship",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "role",
+                  "label": "Role",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "relationshipType",
+                  "label": "Relationship Type",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecId",
+                  "label": "Association Spec ID",
+                  "type": "typeahead",
+                  "relation": {
+                    "resource": "AssociationSpecification",
+                    "searchEndpoint": "GET /associationSpecification?q={query}",
+                    "labelField": "name",
+                    "valueField": "id",
+                    "pairedNameField": "associationSpecName"
+                  },
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecName",
+                  "label": "Association Spec",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "associationSpecReferredType",
+                  "label": "@referredType",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            },
+            {
+              "name": "intentSpecRelationship",
+              "label": "Intent Spec Relationship",
+              "type": "repeatable-group",
+              "minItems": 1,
+              "itemLabel": "Intent Spec Relationship #{{index}}",
+              "addButton": "+ Tambah Intent Spec Relationship",
+              "itemPayload": {
+                "@type": "item.atType",
+                "@referredType": "item.referredType",
+                "href": "item.href",
+                "id": "item.id",
+                "name": "item.name",
+                "role": "item.role",
+                "relationshipType": "item.relationshipType",
+                "validFor": {
+                  "@type": "TimePeriod"
+                }
+              },
+              "zodRules": [
+                {
+                  "rule": "minItems",
+                  "value": 1,
+                  "message": "Minimal 1 item"
+                }
+              ],
+              "itemFields": [
+                {
+                  "name": "atType",
+                  "type": "text-input",
+                  "defaultValue": "IntentSpecificationRelationship",
+                  "readOnly": true,
+                  "zodRules": []
+                },
+                {
+                  "name": "referredType",
+                  "label": "@referredType",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "href",
+                  "label": "Href",
+                  "type": "text-input",
+                  "readOnly": true,
+                  "computedFrom": "id",
+                  "zodRules": []
+                },
+                {
+                  "name": "id",
+                  "label": "Intent Spec Relationship ID",
+                  "type": "typeahead",
+                  "required": true,
+                  "relation": {
+                    "resource": "IntentSpecification",
+                    "searchEndpoint": "GET /intentSpecification?q={query}",
+                    "labelField": "name",
+                    "valueField": "id",
+                    "pairedNameField": "name"
+                  },
+                  "zodRules": [
+                    {
+                      "rule": "required",
+                      "message": "Wajib diisi"
+                    }
+                  ]
+                },
+                {
+                  "name": "name",
+                  "label": "Nama",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "role",
+                  "label": "Role",
+                  "type": "text-input",
+                  "zodRules": []
+                },
+                {
+                  "name": "relationshipType",
+                  "label": "Relationship Type",
+                  "type": "text-input",
+                  "zodRules": []
+                }
+              ]
+            }
+          ]
+        },
+        "edit": {
+          "mode": "modal",
+          "title": "Edit Intent Specification",
+          "prefillFrom": "detail",
+          "buttons": {
+            "submit": {
+              "label": "Simpan",
+              "position": "footer-right",
+              "variant": "primary"
+            },
+            "cancel": {
+              "label": "Batal",
+              "variant": "ghost"
+            }
+          },
+          "api": {
+            "method": "PATCH",
+            "path": "{{api.basePath}}/intentSpecification/{id}",
+            "payload": {
+              "name": "fields.name",
+              "description": "fields.description",
+              "lifecycleStatus": "fields.lifecycleStatus",
+              "isBundle": "fields.isBundle",
+              "version": "fields.version",
+              "attachment": "fields.attachment",
+              "specCharacteristic": "fields.specCharacteristic",
+              "relatedParty": "fields.relatedParty",
+              "constraint": "fields.constraint",
+              "entitySpecRelationship": "fields.entitySpecRelationship",
+              "intentSpecRelationship": "fields.intentSpecRelationship"
+            }
+          },
+          "fields": [
+            {
+              "reuse": "add"
+            }
+          ]
+        }
+      },
+      "detail": {
+        "mode": "page",
+        "path": "/intentSpecifications/:id",
+        "api": "{{api.basePath}}/intentSpecification/{id}",
+        "header": {
+          "title": "{{intentSpecification.name}}",
+          "subtitle": "{{intentSpecification.id}}",
+          "backButton": true,
+          "actions": [
+            {
+              "label": "Edit",
+              "action": "open-form",
+              "form": "edit"
+            },
+            {
+              "label": "Hapus",
+              "variant": "danger",
+              "action": "delete",
+              "confirm": true
+            }
+          ]
+        },
+        "sections": [
+          {
+            "type": "tabs",
+            "tabs": [
+              {
+                "label": "Ringkasan",
+                "blocks": [
+                  {
+                    "type": "card",
+                    "layout": "description-list",
+                    "fields": [
+                      {
+                        "field": "name",
+                        "label": "Nama"
+                      },
+                      {
+                        "field": "description",
+                        "label": "Deskripsi"
+                      },
+                      {
+                        "field": "lastUpdate",
+                        "label": "Last Update"
+                      },
+                      {
+                        "field": "lifecycleStatus",
+                        "label": "Lifecycle Status"
+                      },
+                      {
+                        "field": "isBundle",
+                        "label": "Is Bundle"
+                      },
+                      {
+                        "field": "version",
+                        "label": "Version"
+                      },
+                      {
+                        "field": "@type",
+                        "label": "@type"
+                      },
+                      {
+                        "field": "id",
+                        "label": "ID",
+                        "mono": true
+                      },
+                      {
+                        "field": "href",
+                        "label": "Href",
+                        "render": "link"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "label": "Attachment",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "attachment",
+                    "columns": [],
+                    "emptyState": {
+                      "title": "Belum ada Attachment"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Spec Characteristic",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "specCharacteristic",
+                    "columns": [
+                      "name",
+                      "valueType",
+                      "description",
+                      "configurable",
+                      "minCardinality"
+                    ],
+                    "renderColumns": [
+                      {
+                        "field": "validFor",
+                        "sub": "name",
+                        "label": "Valid For"
+                      }
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Spec Characteristic"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Related Party",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "relatedParty",
+                    "columns": [
+                      "role"
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Related Party"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Constraint",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "constraint",
+                    "columns": [
+                      "@referredType",
+                      "href",
+                      "id",
+                      "name",
+                      "version"
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Constraint"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Entity Spec Relationship",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "entitySpecRelationship",
+                    "columns": [
+                      "name",
+                      "role",
+                      "relationshipType"
+                    ],
+                    "renderColumns": [
+                      {
+                        "field": "validFor",
+                        "sub": "name",
+                        "label": "Valid For"
+                      },
+                      {
+                        "field": "associationSpec",
+                        "sub": "name",
+                        "label": "Association Spec"
+                      }
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Entity Spec Relationship"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              },
+              {
+                "label": "Intent Spec Relationship",
+                "blocks": [
+                  {
+                    "type": "table",
+                    "field": "intentSpecRelationship",
+                    "columns": [
+                      "@referredType",
+                      "href",
+                      "id",
+                      "name",
+                      "role"
+                    ],
+                    "renderColumns": [
+                      {
+                        "field": "validFor",
+                        "sub": "name",
+                        "label": "Valid For"
+                      }
+                    ],
+                    "emptyState": {
+                      "title": "Belum ada Intent Spec Relationship"
+                    },
+                    "viewToggle": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "label": "Tambah Intent Specification",
+          "variant": "primary",
+          "position": "top-right",
+          "action": "open-form",
+          "form": "add",
+          "icon": "Plus"
+        }
+      ],
+      "bindingRefs": [
+        {
+          "var": "api.basePath",
+          "source": "api",
+          "ref": "basePath"
+        },
+        {
+          "var": "index",
+          "source": "index",
+          "ref": "index"
+        },
+        {
+          "var": "intentSpecification.id",
+          "source": "pageContext",
+          "ref": "intentSpecification"
+        },
+        {
+          "var": "intentSpecification.name",
+          "source": "pageContext",
+          "ref": "intentSpecification"
+        },
+        {
+          "var": "pagination.limit",
+          "source": "pagination",
+          "ref": "limit"
+        },
+        {
+          "var": "pagination.offset",
+          "source": "pagination",
+          "ref": "offset"
+        },
+        {
+          "var": "search.q",
+          "source": "search",
+          "ref": "q"
+        }
+      ]
+    }
+  ],
+  "resolvedBindings": [
+    {
+      "var": "api.basePath",
+      "source": "api",
+      "ref": "basePath",
+      "path": "/pages/0/list/api",
+      "occurrences": 10
+    },
+    {
+      "var": "config.TMF_API_KEY",
+      "source": "config",
+      "ref": "TMF_API_KEY",
+      "path": "/api/headers/x-api-key",
+      "occurrences": 1
+    },
+    {
+      "var": "index",
+      "source": "index",
+      "ref": "index",
+      "path": "/pages/0/forms/add/fields/9/itemLabel",
+      "occurrences": 10
+    },
+    {
+      "var": "intent.id",
+      "source": "pageContext",
+      "ref": "intent",
+      "pageId": "intent",
+      "path": "/pages/0/detail/header/subtitle",
+      "occurrences": 1
+    },
+    {
+      "var": "intent.name",
+      "source": "pageContext",
+      "ref": "intent",
+      "pageId": "intent",
+      "path": "/pages/0/detail/header/title",
+      "occurrences": 1
+    },
+    {
+      "var": "intentReport.id",
+      "source": "pageContext",
+      "ref": "intentReport",
+      "pageId": "intent/intentReport",
+      "path": "/pages/1/detail/header/subtitle",
+      "occurrences": 1
+    },
+    {
+      "var": "intentReport.name",
+      "source": "pageContext",
+      "ref": "intentReport",
+      "pageId": "intent/intentReport",
+      "path": "/pages/1/detail/header/title",
+      "occurrences": 1
+    },
+    {
+      "var": "intentSpecification.id",
+      "source": "pageContext",
+      "ref": "intentSpecification",
+      "pageId": "intentSpecification",
+      "path": "/pages/2/detail/header/subtitle",
+      "occurrences": 1
+    },
+    {
+      "var": "intentSpecification.name",
+      "source": "pageContext",
+      "ref": "intentSpecification",
+      "pageId": "intentSpecification",
+      "path": "/pages/2/detail/header/title",
+      "occurrences": 1
+    },
+    {
+      "var": "pagination.limit",
+      "source": "pagination",
+      "ref": "limit",
+      "path": "/pages/0/list/queryParams/limit",
+      "occurrences": 3
+    },
+    {
+      "var": "pagination.offset",
+      "source": "pagination",
+      "ref": "offset",
+      "path": "/pages/0/list/queryParams/offset",
+      "occurrences": 3
+    },
+    {
+      "var": "search.q",
+      "source": "search",
+      "ref": "q",
+      "path": "/pages/0/list/queryParams/q",
+      "occurrences": 3
+    }
+  ]
+}

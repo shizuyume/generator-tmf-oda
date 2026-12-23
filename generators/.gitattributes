@@ -1,0 +1,4 @@
+# neudela adapter: template + goldens are byte-compared, keep LF on every checkout
+fe-neudela/template/** text eol=lf
+fe-neudela/golden/app/neudela-*/** text eol=lf
+fe-neudela/golden/spec/neudela-*.yaml text eol=lf

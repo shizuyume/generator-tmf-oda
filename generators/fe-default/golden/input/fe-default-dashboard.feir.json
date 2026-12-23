@@ -1,0 +1,348 @@
+{
+  "schemaVersion": "1.0",
+  "source": "frontend-spec-fe-default-dashboard-demo",
+  "meta": {
+    "name": "f7-dashboard-demo",
+    "label": "F7 Dashboard Demo",
+    "version": "0.1.0",
+    "lang": "id",
+    "description": "test"
+  },
+  "api": {
+    "basePath": "/api/inventory",
+    "endpoints": {
+      "list": "GET /items",
+      "create": "POST /items",
+      "retrieve": "GET /items/{id}",
+      "update": "PATCH /items/{id}",
+      "delete": "DELETE /items/{id}"
+    }
+  },
+  "output": {
+    "type": "full-repo",
+    "fullRepo": {
+      "router": "react-router",
+      "state": "none",
+      "packageManager": "npm",
+      "port": 5095
+    }
+  },
+  "ui": {
+    "library": "fe-default",
+    "version": "1.0.0",
+    "theme": {
+      "tokens": {
+        "primary": "#000",
+        "surface": "#fff",
+        "background": "#fff",
+        "text": "#000",
+        "textMuted": "#666",
+        "radius": 4,
+        "font": "Inter"
+      }
+    }
+  },
+  "theme": {
+    "darkMode": false,
+    "tokens": {
+      "primary": "#000",
+      "surface": "#fff",
+      "background": "#fff",
+      "text": "#000",
+      "textMuted": "#666",
+      "radius": 4,
+      "font": "Inter"
+    }
+  },
+  "formEngine": {
+    "library": "react-hook-form",
+    "validator": "zod",
+    "defaultMode": "onChange",
+    "defaultReValidateMode": "onChange",
+    "behaviour": {
+      "shouldUnregister": false,
+      "resetOnSubmit": true
+    }
+  },
+  "layout": {
+    "shell": "sidebar",
+    "sidebar": {
+      "collapsible": true,
+      "itemsSource": "from-pages"
+    },
+    "topbar": {
+      "search": false,
+      "themeToggle": false
+    },
+    "footer": false
+  },
+  "auth": {
+    "enabled": false
+  },
+  "bindingSources": {
+    "env": "nilai NON-secret dari build-env. DILARANG untuk header secret (x-api-key/token/...) — wajib {{config.*}}.",
+    "config": "nilai secret/runtime dari gen.config (host injection / login runtime). Tidak pernah di-bundle.",
+    "query": "query param lain dari halaman list.",
+    "pagination": "state pagination server-side: offset|limit|page|perPage.",
+    "perPage": "ukuran halaman (bare {{perPage}}).",
+    "search": "q — debounced server-side search.",
+    "filter": "X — filter toolbar list.",
+    "index": "indeks item repeatable (dipakai itemLabel).",
+    "item": "X — data item repeatable (rekonstruksi itemPayload).",
+    "api": "KEPUTUSAN: {{api.basePath}} di-resolve ke meta.api.basePath (konfigurasi global dokumen), BUKAN runtime registry — path endpoint list/form/detail memakainya.",
+    "pageContext": "<prefix>.* — konteks entitas halaman detail (mis. {{algo.name}}, {{user.email}}). Prefix bebas; SAH hanya di dalam halaman (outside pages → var tak dikenal). Terdaftar per halaman di page.bindingRefs."
+  },
+  "semanticTypes": [
+    "chart",
+    "stat-card",
+    "table",
+    "tag",
+    "text-input"
+  ],
+  "renderKinds": [
+    "tag"
+  ],
+  "pages": [
+    {
+      "id": "items",
+      "path": "/items",
+      "title": "Items",
+      "icon": "Percent",
+      "nav": {},
+      "view": "list",
+      "list": {
+        "api": "/api/inventory/items",
+        "method": "GET",
+        "apiRef": "listItems",
+        "queryParams": {
+          "offset": "{{pagination.offset}}",
+          "limit": "{{pagination.limit}}"
+        },
+        "columns": [
+          {
+            "field": "name",
+            "label": "Name"
+          }
+        ],
+        "pagination": {
+          "mode": "server-side",
+          "scheme": "offset-limit",
+          "perPageOptions": [
+            10
+          ]
+        },
+        "paginationScheme": "offset-limit"
+      },
+      "forms": {
+        "add": {
+          "mode": "modal",
+          "title": "Tambah Item",
+          "api": {
+            "method": "POST",
+            "path": "/api/inventory/items",
+            "payload": {
+              "name": "fields.name"
+            },
+            "ref": "createItem"
+          },
+          "fields": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text-input",
+              "required": true,
+              "zodRules": [
+                {
+                  "rule": "required",
+                  "message": "Wajib diisi"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "label": "Tambah Item",
+          "position": "top-right",
+          "action": "open-form",
+          "form": "add",
+          "icon": "Plus"
+        }
+      ],
+      "bindingRefs": [
+        {
+          "var": "pagination.limit",
+          "source": "pagination",
+          "ref": "limit"
+        },
+        {
+          "var": "pagination.offset",
+          "source": "pagination",
+          "ref": "offset"
+        }
+      ]
+    },
+    {
+      "id": "overview",
+      "path": "/overview",
+      "title": "Overview",
+      "icon": "Percent",
+      "nav": {},
+      "view": "dashboard",
+      "dashboard": {
+        "stats": [
+          {
+            "title": "Total Item",
+            "icon": "Percent",
+            "format": "number",
+            "value": {
+              "source": "statsSummary.total"
+            }
+          },
+          {
+            "title": "Nilai Total",
+            "format": "currency",
+            "value": {
+              "source": "statsSummary.totalValue"
+            }
+          }
+        ],
+        "charts": [
+          {
+            "type": "line",
+            "title": "Tren Item",
+            "source": "statsSummary.trend"
+          }
+        ],
+        "tables": [
+          {
+            "title": "Item Terbaru",
+            "source": "listItems.rows",
+            "limit": 5,
+            "columns": [
+              {
+                "field": "name",
+                "label": "Name"
+              },
+              {
+                "field": "status",
+                "label": "Status",
+                "render": "tag"
+              }
+            ]
+          }
+        ]
+      },
+      "bindingRefs": []
+    }
+  ],
+  "resolvedBindings": [
+    {
+      "var": "pagination.limit",
+      "source": "pagination",
+      "ref": "limit",
+      "path": "/pages/0/list/queryParams/limit",
+      "occurrences": 1
+    },
+    {
+      "var": "pagination.offset",
+      "source": "pagination",
+      "ref": "offset",
+      "path": "/pages/0/list/queryParams/offset",
+      "occurrences": 1
+    }
+  ],
+  "apis": [
+    {
+      "name": "listItems",
+      "method": "GET",
+      "path": "/api/inventory/items",
+      "response": {
+        "shape": {
+          "kind": "object",
+          "properties": {
+            "rows": {
+              "kind": "array",
+              "items": {
+                "kind": "ref",
+                "ref": "Item"
+              }
+            },
+            "total": {
+              "kind": "scalar",
+              "scalar": "integer"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "createItem",
+      "method": "POST",
+      "path": "/api/inventory/items",
+      "request": {
+        "body": {
+          "name": {
+            "kind": "scalar",
+            "scalar": "string"
+          }
+        }
+      },
+      "response": {
+        "shape": {
+          "kind": "ref",
+          "ref": "Item"
+        }
+      }
+    },
+    {
+      "name": "statsSummary",
+      "method": "GET",
+      "path": "/api/inventory/stats/summary",
+      "response": {
+        "shape": {
+          "kind": "object",
+          "properties": {
+            "total": {
+              "kind": "scalar",
+              "scalar": "integer"
+            },
+            "totalValue": {
+              "kind": "scalar",
+              "scalar": "number"
+            },
+            "trend": {
+              "kind": "array",
+              "items": {
+                "kind": "scalar",
+                "scalar": "number"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "models": {
+    "Item": {
+      "kind": "object",
+      "properties": {
+        "id": {
+          "kind": "scalar",
+          "scalar": "string",
+          "optional": true
+        },
+        "name": {
+          "kind": "scalar",
+          "scalar": "string"
+        },
+        "status": {
+          "kind": "scalar",
+          "scalar": "string",
+          "optional": true
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,6 @@
 # Wrapper so tmfgen can be run from the repo root, e.g.:
 #   ./tmfgen ir documents/tmf670/4.0.0
 # instead of:
-#   (cd generator && node src/cli.mjs ir --component ../documents/tmf670/4.0.0)
+#   (cd generators && node shared/cli.mjs ir --component ../documents/tmf670/4.0.0)
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec node "$here/generator/src/cli.mjs" "$@"
+exec node "$here/generators/shared/cli.mjs" "$@"

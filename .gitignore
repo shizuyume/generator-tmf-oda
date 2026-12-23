@@ -1,11 +1,11 @@
 .omo
-.feir
 .claude
+.codegraph
 node_modules/
-/*.md
-/*.yaml
-/neudela/
+generators/.cache/
+generators/.work/
+.feir
 documents
 documents.rar
-oh-my-tmf-agent-workspace.rar
 dont-look-at-this
+*.rar
