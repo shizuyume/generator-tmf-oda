@@ -2,7 +2,7 @@
 //
 // A spec carries the `app` block and may carry its own `template` / `generation` (the lab's
 // neudela-fe-template.yaml carries both). When absent they come from the generator's built-in
-// templates/fe-neudela/template.yaml, so an app spec only needs `apiVersion`, `kind` and `app`.
+// fe-neudela/template/template.yaml, so an app spec only needs `apiVersion`, `kind` and `app`.
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';

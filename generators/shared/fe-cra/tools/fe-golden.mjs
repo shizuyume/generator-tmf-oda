@@ -9,8 +9,8 @@
  *   node shared/fe-cra/tools/fe-golden.mjs --diff     print the full first-diff hunk on failure
  *
  * Snapshot layout:
- *   generator/golden/fe-spec/<case>.yaml   (fe-spec dialect cases, todo 3)
- *   generator/golden/fe/<case>/            (generated CRA app tree, todo 12)
+ *   shared/fe-cra/golden/<case>.yaml   (fe-spec dialect cases, todo 3)
+ *   <generator>/golden/<case>/        (generated CRA app tree, todo 12)
  *
  * The emitters are invoked through the real CLI (`fe-spec --component ...`,
  * `fe-gen scaffold|emit --spec ... --out <tmp>`) so the snapshot covers the exact
@@ -21,7 +21,7 @@
  *
  * Golden matrix (M6 plan, explicit): mode = deployment (full-repo|mfe), not a
  * light/dark toggle — darkMode is a runtime toggle and is NOT a separate case.
- * Ports are pinned per case (pattern: TMFGEN-PLAN §18 / tools/golden.mjs), so
+ * Ports are pinned per case (pattern: be-nest/tools/golden.mjs), so
  * `set PORT=` / craco remote / devServer stay byte-stable.
  */
 import fs from 'node:fs';
@@ -42,7 +42,7 @@ const CASES = [
 /**
  * fe-gen app golden matrix (explicit, M6): mode = deployment full|mfe.
  * Port PINNED per case; darkMode is a runtime toggle, not a case.
- * The neudela adapter (Vite, neudela-fe/v1 spec) has its own gate: tools/fe-neudela-golden.mjs.
+ * The neudela adapter (Vite, neudela-fe/v1 spec) has its own gate: fe-neudela/tools/fe-neudela-golden.mjs.
  */
 const APP_CASES = [
   { name: 'mui-indigo-full', port: 5012, kind: 'mui' },

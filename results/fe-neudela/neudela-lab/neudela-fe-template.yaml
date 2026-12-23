@@ -2,7 +2,7 @@
 # NEUDELA FE TEMPLATE — source of truth frontend (neudela-fe/v1)
 # -------------------------------------------------------------------------------------
 # Satu file ini merepresentasikan kondisi template FE neudela-lab saat ini
-# (design-lab/neudela-lab, neudela@0.2.0, redesign "Neudela Logistics Dashboard").
+# (results/fe-neudela/neudela-lab, neudela@0.2.0, redesign "Neudela Logistics Dashboard").
 # Generator FE membaca file ini dan harus menghasilkan aplikasi yang sama persis
 # dengan template: layout, ukuran, warna, tema light/dark, perilaku, copy,
 # serta request/response API.
@@ -38,7 +38,7 @@ meta:
   status: baseline            # baseline = cermin 1:1 dari neudela-lab, sudah diverifikasi
   lang: id                    # bahasa komentar file ini; copy UI = en (lihat app.meta.uiLang)
   derivedFrom:
-    project: design-lab/neudela-lab
+    project: results/fe-neudela/neudela-lab
     design: "Claude Design — Neudela design system files › Neudela Logistics Dashboard.dc.html"
     designSystem: neudela@0.2.0
   description: >-
@@ -66,8 +66,8 @@ generation:
     trailingNewline: true
     importExtensions: none       # import relatif tanpa ekstensi ('./App', '../../service')
   output:
-    # File TETAP: disalin verbatim dari generator/templates/fe-neudela/files (= salinan file lab ini;
-    # dijaga sama oleh generator/tools/neudela-yaml-sync.mjs). Tidak berisi nama domain apa pun.
+    # File TETAP: disalin verbatim dari generators/fe-neudela/template/files (= salinan file lab ini;
+    # dijaga sama oleh generators/fe-neudela/tools/neudela-yaml-sync.mjs). Tidak berisi nama domain apa pun.
     fixed:
       - mock/mockApi.ts
       - public/favicon.svg
@@ -122,7 +122,7 @@ generation:
       - src/vite-env.d.ts
       - tsconfig.json
       - tsconfig.node.json
-    # File PER-APP: dibangkitkan dari blok `app` oleh generator/src/fe/neudela/emitApp.mjs.
+    # File PER-APP: dibangkitkan dari blok `app` oleh generators/fe-neudela/src/emitApp.mjs.
     perApp:
       - package.json                         # meta + template.stack
       - index.html                           # title, description, font, script tema pra-paint
@@ -848,7 +848,7 @@ template:
         emptyText: { css: .fm-empty }
         optionalMark: { component: OptionalMark, text: Optional, slot: labelAction }
       controls:                                  # kosakata control field (dipakai app.pages.*.form)
-        text:     { component: NeuronInput, props: [label, aria-label, required, aria-required, aria-invalid, placeholder, "state: error|default", "helperText: pesan error ?? field.helperText"], manualId: "id tanpa *Ref yang diizinkan generator/libs/neudela/field-policy.yaml: diketik manual (autoComplete off, spellCheck off) + helper text; tanpa manualId validator menolak nama *Id" }
+        text:     { component: NeuronInput, props: [label, aria-label, required, aria-required, aria-invalid, placeholder, "state: error|default", "helperText: pesan error ?? field.helperText"], manualId: "id tanpa *Ref yang diizinkan generators/fe-neudela/registry/field-policy.yaml: diketik manual (autoComplete off, spellCheck off) + helper text; tanpa manualId validator menolak nama *Id" }
         url:      { component: NeuronInput, props: { type: url }, extends: text }
         textarea: { component: NeuronTextArea, props: [label, "labelAction: OptionalMark", placeholder, "autoResize?", minRows, "maxRows?", "helperText?"] }
         ref:                                     # relasi = LOV, tidak pernah input id
@@ -989,7 +989,7 @@ template:
   # decl = properti → nilai CSS literal. {{template.*}} = knob dari template.layout /
   # template.theme / template.components (ubah di sana, bukan di sini).
   # Warna selalu lewat token var(--color-*) → otomatis ikut light/dark (.dark-theme).
-  # Dibangkitkan oleh generator/tools/neudela-yaml-sync.mjs --write; jangan diedit manual.
+  # Dibangkitkan oleh generators/fe-neudela/tools/neudela-yaml-sync.mjs --write; jangan diedit manual.
   styles:
     emit: rules-in-order
     loadOrder: [neudela/style.css, src/index.css, src/App.css, "stylesheet komponen (diimport oleh komponennya)"]
@@ -3297,7 +3297,7 @@ template:
 # -------------------------------------------------------------------------------------
 # APP — bagian per-aplikasi. Contoh: TMF736 Revenue Sharing Algorithm Management.
 # Untuk domain lain (TMF ODA lain atau non-TMF), ganti seluruh blok ini.
-# Bentuknya = data yang dibaca emitter generator (generator/src/fe/neudela/emitApp.mjs):
+# Bentuknya = data yang dibaca emitter generator (generators/fe-neudela/src/emitApp.mjs):
 #   pages.<key>.config  = ResourceConfig (src/resource/types.ts) apa adanya → src/pages/<dir>/config.ts
 #   pages.home.summary  = data Overview → src/app/summary.ts
 #   services / lookups / navigation / brand / environment → src/app/*, vite.config.ts, .env.*
@@ -3316,7 +3316,7 @@ app:
     uiLang: en
     title: Neudela Lab
     description: Neudela Lab - TMF736 Revenue Sharing Algorithm UI on the neudela design system
-    packageDescription: "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors design-lab/revenue-sharing-algorithm and feeds the fe-gen neudela adapter."
+    packageDescription: "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors results/fe-lainnya/revenue-sharing-algorithm and feeds the fe-gen neudela adapter."
     favicon: { href: /favicon.svg, type: image/svg+xml }
     typesFile: partyRevSharingAlgorithm
   tmf:
@@ -4812,7 +4812,7 @@ knownGaps:
 # VERIFICATION — kriteria "hasil pasti"
 # -------------------------------------------------------------------------------------
 verification:
-  golden: design-lab/neudela-lab
+  golden: results/fe-neudela/neudela-lab
   checks:
     - "Generate app TMF736 dari file ini → setiap file di generation.output identik dengan neudela-lab."
     - "template.styles → setiap selector, deklarasi, dan urutan rule sama dengan 6 file CSS lab (komentar boleh beda)."

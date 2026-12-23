@@ -3,7 +3,7 @@ import { genThemeDark, genThemeLight } from './theme.generated';
 
 /**
  * MUI theme dari tokens FE spec (ui.theme.tokens) — data tema di-generate
- * scaffold-time oleh generator/libs/mui.adapter.js (theme.generated.ts),
+ * scaffold-time oleh generators/fe-lainnya/mui/adapter.js (theme.generated.ts),
  * createTheme di-instansiasi di runtime app. Dark = colorSchemes.dark.
  */
 export function buildTheme(darkMode: boolean): Theme {

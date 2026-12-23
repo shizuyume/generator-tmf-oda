@@ -1,4 +1,4 @@
-// validate.mjs — neudela-fe/v1 spec validator: ajv (src/schema/neudela-fe.schema.json) plus the
+// validate.mjs — neudela-fe/v1 spec validator: ajv (fe-neudela/schema/neudela-fe.schema.json) plus the
 // design rules ajv cannot express (cross references, LOV-only relations, lucide icon names).
 // API: validateSpec(spec) → { ok, errors: [{ path, message }] }
 import fs from 'node:fs';

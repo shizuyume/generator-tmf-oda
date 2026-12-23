@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/fe-smoke.mjs - Playwright E2E gate horizontal slice M4 (todo 9).
+// shared/fe-cra/tools/fe-smoke.mjs - Playwright E2E gate horizontal slice M4 (todo 9).
 //
 // Menjalankan app FE hasil fe-gen (CRA5 dev server) dengan MOCK API via
 // page.route('**/tmf-api/**') - deterministik, tanpa server BE terpisah,

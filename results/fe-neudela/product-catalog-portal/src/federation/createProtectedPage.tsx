@@ -11,7 +11,7 @@ interface ProtectedPageOptions {
   pageName: string;
 }
 
-// Same contract as design-lab/revenue-sharing-algorithm: every page is lazy and
+// Same contract as results/fe-lainnya/revenue-sharing-algorithm: every page is lazy and
 // wrapped in an error boundary, so a page crash (or, once federated, a failed
 // remote load) degrades to a retryable message instead of taking the shell down.
 class ErrorBoundary extends React.Component<

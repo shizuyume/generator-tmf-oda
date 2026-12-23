@@ -149,7 +149,7 @@ export const labels: Record<string, string> = ${JSON.stringify(labelsFromFEIR(ir
     writeFile(
       'src/gen/theme.generated.ts',
       `${GENERATED_BANNER}
-// Tema CSS variables dari FE spec ui.theme.tokens via generator/libs/<lib>.adapter.js theme()
+// Tema CSS variables dari FE spec ui.theme.tokens via theme() di adapter.js generator FE ini
 // (dipanggil scaffold-time — deterministik). buildTheme() di src/gen/theme.ts menyuntikkan <style>.
 export const genThemeLight: Record<string, Record<string, string>> = ${JSON.stringify(lightTheme, null, 2)};
 
@@ -163,7 +163,7 @@ export const genThemeDark: Record<string, Record<string, string>> = ${JSON.strin
       `${GENERATED_BANNER}
 import type { ThemeOptions } from '@mui/material/styles';
 
-// Data tema dari FE spec ui.theme.tokens via generator/libs/<lib>.adapter.js theme()
+// Data tema dari FE spec ui.theme.tokens via theme() di adapter.js generator FE ini
 // (dipanggil scaffold-time — deterministik). createTheme di-instansiasi di src/gen/theme.ts.
 export const genThemeLight: ThemeOptions = ${JSON.stringify(lightTheme, null, 2)};
 

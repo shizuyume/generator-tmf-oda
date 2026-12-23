@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Negative-fixture gate (F2): each YAML under golden/fe-spec/invalid/<name>.yaml MUST fail
+ * Negative-fixture gate (F2): each YAML under shared/fe-cra/golden/invalid/<name>.yaml MUST fail
  * with EXACTLY the recorded `.expected.txt` — byte-compared. Without this, the error
  * pipeline (verbose ajv + pruneAjvErrors + dotted path + formatErrors, F2) can regress
  * silently: noisier output, a wrong pointer, or a missing "Supported:" list would not be

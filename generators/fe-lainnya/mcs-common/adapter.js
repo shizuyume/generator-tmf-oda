@@ -1,13 +1,13 @@
-// mcs-common.adapter.js — semantic vocabulary resolver for the mcs-common template
+// mcs-common/adapter.js — semantic vocabulary resolver for the mcs-common template
 // (MFE that federates `common_remote` from mcs/general/common at runtime, per
-// design-lab/revenue-sharing-algorithm — hand-verified against the real component,
-// see generator/tools/check-all.mjs's positive-assertion gate).
+// results/fe-lainnya/revenue-sharing-algorithm — hand-verified against the real component,
+// see generators/shared/tools/check-all.mjs's positive-assertion gate).
 //
-// NOT registered in libs/adapter.mjs's REGISTRY (that registry is keyed by ui.library,
+// NOT registered in shared/fe-cra/adapter.mjs's REGISTRY (that registry is keyed by ui.library,
 // which stays 'mui' for this template per decision — federationTemplate is the separate
 // axis that selects this adapter). emit/mcs-common/*.mjs imports this module directly.
 //
-// Unlike mui.adapter.js, most `module` values here point at 'common_remote/<X>' (a
+// Unlike mui/adapter.js, most `module` values here point at 'common_remote/<X>' (a
 // runtime Module Federation import, resolved by webpack at build/boot time, NOT a real
 // npm package on disk) rather than '@mui/material/<X>'. A handful of semantics resolve
 // to LOCAL template components (RefAutocompleteField, DetailComponents) instead, exactly
@@ -56,7 +56,7 @@ const components = {
   'radio-group': { module: 'common_remote/RadioGroup', export: 'default' },
   'stat-card': {
     module: 'common_remote/Card', export: 'default', status: 'fallback',
-    note: 'Bukan primitif 1:1 - emitter merakit Card + Typography (label/value/trend/icon), sama pola mui.adapter.js.',
+    note: 'Bukan primitif 1:1 - emitter merakit Card + Typography (label/value/trend/icon), sama pola mui/adapter.js.',
   },
   chart: {
     module: '@mui/material/Box', export: 'Box', status: 'unsupported',

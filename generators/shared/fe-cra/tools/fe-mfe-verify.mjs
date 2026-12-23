@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/fe-mfe-verify.mjs - M5 MFE STANDALONE verification gate (todo 10).
+// shared/fe-cra/tools/fe-mfe-verify.mjs - M5 MFE STANDALONE verification gate (todo 10).
 //
 // Memverifikasi MFE TANPA host (host belum ada - registrasi host = manual, luar scope):
 //   1. remoteEntry.js HTTP 200 di dev server (Module Federation entry termuat)

@@ -1,6 +1,6 @@
 // emit/mcs-common.mjs — aggregator registered in emit/index.mjs's EMITTER_KINDS as
 // 'mcs-common' (-> emitMcsCommons, kebab-aware PascalCase). Combines the full mcs-common
-// emitter suite (generator/src/fe/emit/mcs-common/*.mjs) into the one exported function
+// emitter suite (generators/fe-lainnya/mcs-common/emit/*.mjs) into the one exported function
 // the shared emitAll() loader expects. No-op for every other federationTemplate (the 3
 // self-contained adapters keep going through page/form/detail/mfe.mjs unchanged).
 import { emitTypes } from './types.mjs';

@@ -1,5 +1,5 @@
-// mui.adapter.js — kontrak adapter lib FE untuk semantic vocabulary M0 (M2 skeleton).
-// Kontrak lengkap: generator/libs/README.md. fe-default.adapter.js memakai API yang SAMA.
+// mui/adapter.js — kontrak adapter lib FE untuk semantic vocabulary M0 (M2 skeleton).
+// Kontrak lengkap: generators/shared/fe-cra/ADAPTER.md. fe-default/adapter.js memakai API yang SAMA.
 // Generator-side config murni: TIDAK meng-import @mui apa pun (objek theme dikembalikan,
 // createTheme di-instansiasi oleh consumer/emitter di runtime app).
 import { SCHEMA } from '../../shared/fe-cra/validateFESpec.mjs';
@@ -127,7 +127,7 @@ const components = {
   },
 };
 
-// tipe UNSUPPORTED -> resolve() THROW (kontrak libs/README.md §5). MUI v1 belum punya
+// tipe UNSUPPORTED -> resolve() THROW (kontrak shared/fe-cra/ADAPTER.md §5). MUI v1 belum punya
 // anggota; konstanta ini ada agar ketiga adapter berbentuk SAMA — menambah entri
 // unsupported nanti (mis. `chart`) tinggal mendaftarkannya di sini.
 const THROW_SET = new Set(['chart']);

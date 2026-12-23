@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * E2E of a nested resource (OAS /parent/{id}/child) on a generated TMF673 app served by
- * `vite --mode mock` (run by tools/fe-neudela-build.mjs --e2e): GeographicSubAddress under
+ * `vite --mode mock` (run by fe-neudela/tools/fe-neudela-build.mjs --e2e): GeographicSubAddress under
  * GeographicAddress.
  *
  *   node fe-neudela/tools/neudela-nested-e2e.mjs <baseUrl>

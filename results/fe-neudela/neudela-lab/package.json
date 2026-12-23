@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors design-lab/revenue-sharing-algorithm and feeds the fe-gen neudela adapter.",
+  "description": "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors results/fe-lainnya/revenue-sharing-algorithm and feeds the fe-gen neudela adapter.",
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",

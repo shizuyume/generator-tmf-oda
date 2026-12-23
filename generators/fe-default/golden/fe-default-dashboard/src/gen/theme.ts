@@ -3,7 +3,7 @@ import { genThemeDark, genThemeLight } from './theme.generated';
 
 /**
  * fe-default theme dari tokens FE spec (ui.theme.tokens) — CSS variables di-generate
- * scaffold-time oleh generator/libs/fe-default.adapter.js (theme.generated.ts).
+ * scaffold-time oleh generators/fe-default/adapter.js (theme.generated.ts).
  * Tema diterapkan sebagai <style> blok di document + toggle atribut `data-theme="dark"`
  * di <html> (pola example-component-in-dashboard.html toggleTheme()). Base variables +
  * [data-accent] tetap datang dari src/gen/tokens.css (committed, statis).

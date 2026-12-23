@@ -1,6 +1,6 @@
 # Ref registry of the neudela adapter: which TMF API owns the entity behind a *Ref, so the
 # relation picker (LOV) of a generated form can call it directly. Read by
-# src/fe/neudela/emitSpec.mjs (`tmfgen fe-spec --ui neudela`); the result lands in the spec's
+# fe-neudela/src/emitSpec.mjs (`tmfgen fe-spec --ui neudela`); the result lands in the spec's
 # app.lookups, where it can be overridden per app. No database: this file is the mapping.
 #
 # A Ref missing here is still generated, with `unresolved: true` on its API: the app builds,
@@ -52,7 +52,7 @@ apis:
     verified: false
 
 refs:
-  # TMF736 (design-lab/neudela-lab)
+  # TMF736 (results/fe-neudela/neudela-lab)
   PolicyRef: { api: policyManagement, path: /policy }
   PolicyConditionRef: { api: policyManagement, path: /policyCondition }
   PolicyActionRef: { api: policyManagement, path: /policyAction }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * E2E of the neudela form controls for date, enum and boolean attributes, on a generated
- * TMF642 (Alarm) app served by `vite --mode mock` (run by tools/fe-neudela-build.mjs --e2e).
+ * TMF642 (Alarm) app served by `vite --mode mock` (run by fe-neudela/tools/fe-neudela-build.mjs --e2e).
  *
  *   node fe-neudela/tools/neudela-controls-e2e.mjs <baseUrl>
  *

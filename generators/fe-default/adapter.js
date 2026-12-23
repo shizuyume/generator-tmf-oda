@@ -1,10 +1,10 @@
-// fe-default.adapter.js — adapter lib FE ketiga: Tailwind + komponen lokal (src/components/*),
+// fe-default/adapter.js — adapter lib FE ketiga: Tailwind + komponen lokal (src/components/*),
 // desain 1:1 port dari example-component-in-dashboard.html (DOOR HRIS dashboard, CSS variables).
-// Kontrak lengkap: generator/libs/README.md. API SAMA dengan mui.adapter.js
+// Kontrak lengkap: generators/shared/fe-cra/ADAPTER.md. API SAMA dengan mui/adapter.js
 // (resolve/coverage/theme/scaffoldDeps/gateCommand) + libraryWarnings().
 //
 // fe-default BUKAN paket npm — komponen adalah file lokal di template app
-// (generator/templates/fe-default/src/components/*.tsx). module di bawah adalah PATH SIMBOLIK
+// (generators/fe-default/template/src/components/*.tsx). module di bawah adalah PATH SIMBOLIK
 // (dipakai coverage()/resolve() sesuai kontrak) — TIDAK dipakai literal sebagai import path oleh
 // emitter, karena emit/page.mjs merutekan fe-default lewat barrel src/gen/uiwrappers.tsx
 // (lihat barrelSource() di emit/page.mjs).
@@ -155,7 +155,7 @@ export function libraryWarnings() {
 // menyimpan salinan statis penuh (termasuk [data-accent=blue|green], TIDAK token-driven).
 // ---------------------------------------------------------------------------
 
-// help func: turunkan hex (gelapkan/cerahkan) — reuse pendekatan ringan mui.adapter.js.
+// help func: turunkan hex (gelapkan/cerahkan) — reuse pendekatan ringan mui/adapter.js.
 function shade(hex, factor) {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || ''));
   if (!m) return hex;

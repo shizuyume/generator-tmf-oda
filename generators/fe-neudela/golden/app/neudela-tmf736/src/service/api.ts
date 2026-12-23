@@ -2,7 +2,7 @@
  * Generic API service layer following the product-qualification pattern.
  * Uses TMF630 pagination (offset/limit, X-Total-Count header).
  *
- * Same as design-lab/revenue-sharing-algorithm except env access: Vite exposes
+ * Same as results/fe-lainnya/revenue-sharing-algorithm except env access: Vite exposes
  * VITE_* via import.meta.env (no REACT_APP_* / process.env). API_BASE_URL defaults
  * to same-origin because the Vite dev server proxies /tmf-api (see vite.config.ts).
  * The API base path comes from src/app/env.ts (per app).

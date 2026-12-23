@@ -6,7 +6,7 @@
  *
  * Sebelum gate ini ada, `coverage()` TIDAK PERNAH dipanggil dari check-all. Semantic
  * yang tidak dipetakan mengembalikan {status:'unsupported'} tanpa note, diam-diam —
- * persis yang dilarang libs/README.md §1 ("tidak boleh diam"). Akibatnya klaim
+ * persis yang dilarang shared/fe-cra/ADAPTER.md §1 ("tidak boleh diam"). Akibatnya klaim
  * "menambah entri vocabulary memaksa setiap adapter melaporkannya" hanyalah aspirasi.
  *
  * Gate ini membuatnya nyata. Untuk SETIAP adapter terdaftar:
@@ -33,7 +33,7 @@ for (const lib of LIBRARIES) {
 
   const missingExports = REQUIRED_EXPORTS.filter((k) => typeof adapter[k] !== 'function');
   if (missingExports.length) {
-    fail(lib, `tidak mengekspor: ${missingExports.join(', ')} (kontrak libs/README.md)`);
+    fail(lib, `tidak mengekspor: ${missingExports.join(', ')} (kontrak shared/fe-cra/ADAPTER.md)`);
     continue;
   }
 

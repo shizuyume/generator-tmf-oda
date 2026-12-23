@@ -1,4 +1,4 @@
-# Overrides of the TMF736 neudela spec: what design-lab/neudela-lab sets by hand on top of
+# Overrides of the TMF736 neudela spec: what results/fe-neudela/neudela-lab sets by hand on top of
 # `tmfgen fe-spec --ui neudela` (domain copy, the When/Then rule block, request/response docs,
 # fixed mock seed). Deep-merged: objects key by key, arrays and scalars replace, null deletes.
 #   tmfgen fe-spec --component documents/tmf736/5.0.0 --ui neudela --overrides golden/fe-spec/neudela-tmf736.overrides.yaml
@@ -8,7 +8,7 @@ app:
     packageName: "@mcs/neudela-lab"
     title: Neudela Lab
     description: Neudela Lab - TMF736 Revenue Sharing Algorithm UI on the neudela design system
-    packageDescription: "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors design-lab/revenue-sharing-algorithm and feeds the fe-gen neudela adapter."
+    packageDescription: "design-lab prototype: TMF736 Revenue Sharing Algorithm UI rebuilt on the neudela design system (Vite, full app, MFE-ready structure). Mirrors results/fe-lainnya/revenue-sharing-algorithm and feeds the fe-gen neudela adapter."
   tmf:
     oas: documents/tmf736/5.0.0/openapi/TMF736-Revenue_Sharing_Algorithm_Management-v5.0.0.oas.yaml
     description: Revenue Sharing Algorithm Management API goal is to provide the Algorithm to calculate a revenue share.

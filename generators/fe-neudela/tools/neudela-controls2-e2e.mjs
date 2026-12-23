@@ -2,7 +2,7 @@
 /**
  * E2E of the neudela form controls for numbers, JSON, single references, value objects (TimePeriod)
  * and nested lists, on a generated TMF620 (Product Catalog) app served by `vite --mode mock`
- * (run by tools/fe-neudela-build.mjs --e2e).
+ * (run by fe-neudela/tools/fe-neudela-build.mjs --e2e).
  *
  *   node fe-neudela/tools/neudela-controls2-e2e.mjs <baseUrl>
  *

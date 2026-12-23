@@ -12,7 +12,7 @@
  * The E2E step starts `vite --mode mock` on port 4910, runs e2e/lab-full.mjs and
  * e2e/overview-lookups.mjs (then e2e/edit-form.mjs, which PATCHes) from the lab, and byte-compares the screenshots with the lab's
  * baseline (e2e/screenshots/before) when that baseline exists. For TMF642 it runs
- * tools/neudela-controls-e2e.mjs (date / enum / boolean) and, for TMF620, tools/neudela-controls2-e2e.mjs
+ * fe-neudela/tools/neudela-controls-e2e.mjs (date / enum / boolean) and, for TMF620, fe-neudela/tools/neudela-controls2-e2e.mjs
  * (number / JSON / single ref / value object / nested list + edit) on port 4913.
  */
 import fs from 'node:fs';

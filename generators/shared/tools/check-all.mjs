@@ -251,7 +251,7 @@ if (runtimeBackend) {
     // `--runtime <some-other-backend>` ends at AT LEAST 6 failed gates, not 2,
     // and 4 of those say nothing about the service under test.
     // ('boot + hub smoke' above is not resource-specific, but it gives the boot
-    // 20s (40 x 500ms in tools/smoke.mjs) and a large component - TMF642, ~80
+    // 20s (40 x 500ms in be-nest/tools/smoke.mjs) and a large component - TMF642, ~80
     // entities - can still be running TypeORM synchronize when that runs out,
     // which is a 7th failure and equally not a regression.)
     // Parameterising these four from the backend's own manifest is a separate

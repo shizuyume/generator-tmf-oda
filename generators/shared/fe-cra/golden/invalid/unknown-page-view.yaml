@@ -2,11 +2,11 @@
 # Neudela Frontend Generator — Spec YAML untuk TMF736 concrete
 # ------------------------------------------------------------
 # Sumber fakta API: BE generator output untuk tmf736/5.0.0
-#   - IR  : generator/ir-cache/tmf736-5.0.0.ir.json
+#   - IR  : generators/shared/ir-cache/tmf736-5.0.0.ir.json
 #   - BE  : revenue-sharing-algorithm-service/backend (controller verified)
 # Base path: tmf-api/revenueSharingAlgorithmManagement/v5
 # Ini CONTOH nyata (bukan template), dan sudah lolos validasi schema M0
-# (generator/src/schema/fe-spec.schema.json + validateFESpec.mjs).
+# (generators/shared/fe-cra/schema/fe-spec.schema.json + validateFESpec.mjs).
 # ============================================================
 
 meta:

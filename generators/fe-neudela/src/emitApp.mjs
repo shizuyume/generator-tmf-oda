@@ -2,7 +2,7 @@
 //
 // emitApp(spec) → Map<relativePath, content> for every file of a generated app that depends on
 // the spec's `app` block. The fixed files (runtime, components, styles) are copied verbatim from
-// templates/fe-neudela/files by scaffold.mjs. Pure and deterministic: same spec, same bytes.
+// fe-neudela/template/files by scaffold.mjs. Pure and deterministic: same spec, same bytes.
 import { code, quote, tsLiteral } from './tsLiteral.mjs';
 
 const pascal = (s) => s.replace(/(^|[-_ ])(\w)/g, (_m, _p, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toUpperCase());

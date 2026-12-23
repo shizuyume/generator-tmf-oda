@@ -1,6 +1,6 @@
 // scaffold.mjs — write a neudela (Vite) app from a neudela-fe/v1 spec.
 //
-//   scaffold: fixed files (templates/fe-neudela/files, verbatim) + per-app files (emitApp)
+//   scaffold: fixed files (fe-neudela/template/files, verbatim) + per-app files (emitApp)
 //   emit:     per-app files only, into an existing app (re-generation after a spec change)
 // Text is written with LF line endings whatever the checkout's autocrlf did to the template.
 import fs from 'node:fs';

@@ -8,9 +8,9 @@
  * sortOption, setiap filterField (filter= JSONPath), search, create (buildPayload dengan semua
  * field form terisi), baca ulang (round trip valuesFromRecord), edit (buildPatch: ubah, kosongkan,
  * list kosong), delete, nested, hub — ke backend yang sedang jalan, lalu mencatat setiap selisih.
- * Runtime FE diambil dari design-lab/neudela-lab/src (disalin ke folder temp dengan import .ts),
+ * Runtime FE diambil dari results/fe-neudela/neudela-lab/src (disalin ke folder temp dengan import .ts),
  * jadi probe ini selalu memakai kode FE yang sama dengan app hasil generate.
- * Hasil analisa: docs/neudela-be-gap.md.
+ * Hasil analisa: fe-neudela/docs/neudela-be-gap.md.
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';

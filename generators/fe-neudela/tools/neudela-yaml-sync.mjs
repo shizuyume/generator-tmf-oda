@@ -6,7 +6,7 @@
  *   node fe-neudela/tools/neudela-yaml-sync.mjs --write   # regenerate `template.styles` from the lab CSS, then check
  *   node fe-neudela/tools/neudela-yaml-sync.mjs --lab <dir> --yaml <file>
  *
- * The YAML (design-lab/neudela-lab/neudela-fe-template.yaml) is the frontend source of truth;
+ * The YAML (results/fe-neudela/neudela-lab/neudela-fe-template.yaml) is the frontend source of truth;
  * the lab is its golden. This gate proves they agree:
  *   1. js-yaml parses it (duplicate keys are an error).
  *   2. every {{path}} resolves inside the document.
@@ -14,8 +14,8 @@
  *      and the declaration total matches an independent count.
  *   4. every `.class` named by a component `css:` / `className:` exists in the lab CSS.
  *   5. theme palette / colors / typography / spacing / radius / shadow == neudela/dist/style.css.
- *   6. generator/templates/fe-neudela/files == the lab's fixed files (generation.output.fixed),
- *      and templates/fe-neudela/template.yaml == the YAML's template part.   (--write copies them)
+ *   6. generators/fe-neudela/template/files == the lab's fixed files (generation.output.fixed),
+ *      and fe-neudela/template/template.yaml == the YAML's template part.   (--write copies them)
  *   7. emitApp(the YAML) == the lab's per-app files — the lab is exactly what fe-gen generates.
  */
 import fs from 'node:fs';
@@ -128,7 +128,7 @@ function stylesBlock() {
     '  # decl = properti → nilai CSS literal. {{template.*}} = knob dari template.layout /',
     '  # template.theme / template.components (ubah di sana, bukan di sini).',
     '  # Warna selalu lewat token var(--color-*) → otomatis ikut light/dark (.dark-theme).',
-    '  # Dibangkitkan oleh generator/tools/neudela-yaml-sync.mjs --write; jangan diedit manual.',
+    '  # Dibangkitkan oleh generators/fe-neudela/tools/neudela-yaml-sync.mjs --write; jangan diedit manual.',
     '  styles:',
     '    emit: rules-in-order',
     '    loadOrder: [neudela/style.css, src/index.css, src/App.css, "stylesheet komponen (diimport oleh komponennya)"]',
@@ -291,14 +291,14 @@ const walkRel = (dir, base = dir, out = []) => {
 const inTemplate = new Set(walkRel(filesDir));
 for (const rel of fixedList) {
   if (!fs.existsSync(path.join(LAB, rel))) fails.push(`fixed file missing in lab: ${rel}`);
-  else if (!inTemplate.has(rel)) fails.push(`fixed file missing in templates/fe-neudela/files: ${rel} — run with --write`);
+  else if (!inTemplate.has(rel)) fails.push(`fixed file missing in fe-neudela/template/files: ${rel} — run with --write`);
   else if (lf(fs.readFileSync(path.join(LAB, rel))) !== lf(fs.readFileSync(path.join(filesDir, rel)))) fails.push(`fixed file differs from the lab: ${rel} — run with --write`);
   inTemplate.delete(rel);
 }
-for (const rel of inTemplate) fails.push(`templates/fe-neudela/files/${rel} is not a fixed file of the YAML`);
+for (const rel of inTemplate) fails.push(`fe-neudela/template/files/${rel} is not a fixed file of the YAML`);
 const tplYaml = path.join(NEUDELA_TEMPLATE_DIR, 'template.yaml');
 if (!fs.existsSync(tplYaml) || lf(fs.readFileSync(tplYaml)) !== templatePart(lf(fs.readFileSync(YAML_FILE)))) {
-  fails.push('templates/fe-neudela/template.yaml differs from the YAML template part — run with --write');
+  fails.push('fe-neudela/template/template.yaml differs from the YAML template part — run with --write');
 }
 
 // 7. emitApp(YAML) == lab per-app files

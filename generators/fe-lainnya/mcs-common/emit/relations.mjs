@@ -1,7 +1,7 @@
 // emit/mcs-common/relations.mjs — service/<resource>LookupService.ts, ONE per distinct
 // relation.resource across the whole spec (two fields referencing "Policy" share one
 // generated file - dedup here, not per-page). Same graceful-degradation pattern proven in
-// design-lab/revenue-sharing-algorithm: no base URL env var set -> [] + one console.warn.
+// results/fe-lainnya/revenue-sharing-algorithm: no base URL env var set -> [] + one console.warn.
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildResourceModel, listPages } from './resourceModel.mjs';
