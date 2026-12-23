@@ -31,6 +31,9 @@ cd generators && npm install
 node generators/shared/tools/check-all.mjs
 node generators/shared/tools/check-all.mjs --neudela-build   # plus build + E2E neudela
 
+# frontend neudela terhadap backend Go + PostgreSQL (isi dulu results/be-go/product-catalog-service/.env)
+node generators/fe-neudela/tools/neudela-go-live.mjs
+
 # Go
 cd generators/be-go
 make build && bin/tmfoda emit ../../documents/tmf620/5.0.0 -n product-catalog-service --dry-run
@@ -44,5 +47,6 @@ make verify
 - **`results/fe-neudela/neudela-lab` adalah acuan**, bukan contoh biasa. Isinya harus sama persis dengan output generator neudela, dan dijaga oleh gate.
 - **`results/fe-neudela/product-catalog-portal` adalah hasil generate** dari `specs/fe-neudela/tmf620.*`, dijaga gate. Jangan mengedit isinya; ubah file di `specs/`, lalu jalankan `node generators/fe-neudela/tools/neudela-layout-check.mjs --update`.
 - **Generator Go bergantung pada generator Node:** bridge-nya mengimpor `generators/shared` dan `generators/be-nest`. Setelah mengubah `ingest`, `ir`, `emit/entityPlan`, `emit/nestedRoutes`, atau `ctk`, jalankan juga `make verify` di `be-go`.
+- **Cache IR** (`generators/shared/ir-cache`) harus sama dengan `documents/`, dijaga gate. Setelah mengubah `ingest` atau `ir`, jalankan `node generators/shared/tools/ir-cache.mjs --update`.
 - **Cache FEIR** ada di `generators/.cache/feir` dan dipakai lebih dulu daripada YAML. Setelah mengubah YAML spec FE (fe-default, mui, mcs-common), hapus cache itu atau jalankan `fe-ir` ulang.
 - Go: pakai `GOTOOLCHAIN=local GOFLAGS=-p=2` (Makefile sudah mengaturnya).

@@ -13,7 +13,7 @@
 
 ## Isi `shared/`
 
-- `ingest/`, `ir/`, `ir-cache/`: membaca spec TMF menjadi IR. Dipakai semua generator, termasuk Go lewat bridge.
+- `ingest/`, `ir/`: membaca spec TMF menjadi IR. Dipakai semua generator, termasuk Go lewat bridge. `ir-cache/` adalah salinannya untuk checkout tanpa `documents/`.
 - `fe-cra/`: validasi fe-spec, FEIR, dan emitter untuk fe-default, mui, dan mcs-common.
 - `paths.mjs`: letak semua folder.
 - `tools/check-all.mjs`: menjalankan gate semua generator Node.

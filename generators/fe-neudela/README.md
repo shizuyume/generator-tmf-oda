@@ -8,8 +8,8 @@ sebelum refactor ke runtime generik.
 
 ```bash
 # semua perintah dijalankan dari generators/
-# 1. spec dari IR (TMF mana pun); copy domain + seed lewat --overrides (opsional)
-node shared/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela   --overrides fe-neudela/golden/spec/neudela-tmf736.overrides.yaml --out ../specs/fe-neudela/tmf736.yaml
+# 1. spec dari OpenAPI (TMF mana pun), untuk backend Go; copy domain + seed lewat --overrides (opsional)
+node shared/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela --out ../specs/fe-neudela/tmf736.yaml
 # 2. app Vite (file tetap + per-app), lalu jalankan
 node shared/cli.mjs fe-gen scaffold --spec ../specs/fe-neudela/tmf736.yaml
 cd ../results/fe-neudela/<meta.name> && npm install && npm run dev:mock
@@ -44,6 +44,43 @@ Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → 
 **Overrides per item:** objek di atas sebuah daftar mengubah item menurut namanya, misalnya
 `fields: { status: { label: State } }`. Array tetap mengganti seluruh daftar, dan `null` menghapus.
 
+## Kontrak dengan backend
+
+Spec dibaca langsung dari OpenAPI di `documents/`, sama seperti generator Go. `shared/ir-cache` hanya dipakai bila folder
+itu tidak ada. `fe-spec --backend` menentukan service hasil generate mana yang diikuti:
+
+| | `go` (default) | `nest` |
+|---|---|---|
+| Resource nested (`/parent/{id}/child`) | halaman sendiri, di path datar `/child` | tab di halaman record parent |
+| `createdDate` dan `lastUpdate` yang tidak ada di OAS | tidak dianggap ada | dianggap ada |
+| `npm run dev:mock` | menjawab seperti service Go, termasuk error-nya | menjawab seperti service NestJS |
+
+**Yang dikirim**
+
+- Setiap atribut wajib punya input. Bila ada yang tidak bisa dibuatkan input, tombol create tidak dibuat dan alasannya tampil di output `fe-spec`.
+- Relasi ke resource di API yang sama memakai koneksi dan kunci API milik app. Relasi ke API lain memakai `registry/ref-registry.yaml` dan env-nya sendiri; kunci API milik app tidak pernah dikirim ke sana.
+- `version` tidak diminta karena diatur service, dan `lastUpdate` diisi otomatis setiap kali menyimpan. Keduanya diatur di `registry/field-policy.yaml`.
+- Edit tidak menghilangkan data. Atribut yang tidak dikenal form, subtipe `@type`, dan referensi tanpa `id` dikirim kembali seperti aslinya.
+
+**Yang diterima**
+
+- Penolakan 400 dan 422 tampil di field yang bermasalah (`src/resource/serverErrors.ts`), atau di ringkasan form bila atributnya tidak punya field.
+- Sebelum menyimpan edit, record dibaca ulang. Bila atribut yang sama sudah diubah orang lain, pengguna memilih versi mana yang dipakai.
+- Bila service tidak menyimpan sebagian isian, pengguna diberi tahu field mana yang tidak tersimpan.
+- GET diulang sekali setelah gangguan sementara atau 429. Setelah gangguan, POST, PATCH, dan DELETE tidak diulang, karena permintaan pertama mungkin sudah dijalankan.
+- Halaman detail menampilkan semua atribut response sebagai teks biasa, bukan JSON (`src/resource/summarize.ts`).
+- Kalimat error dan konflik dikumpulkan di `src/text.ts`.
+
+**Menguji dengan service Go dan PostgreSQL.** Di `results/be-go/product-catalog-service`, salin `.env.example` menjadi `.env`,
+lalu isi koneksi database dan `API_KEY`. Pakai database kosong, karena migrasinya membuat banyak tabel. Setelah itu:
+
+```bash
+node fe-neudela/tools/neudela-go-live.mjs           # jalankan ujinya, lalu berhenti
+node fe-neudela/tools/neudela-go-live.mjs --serve   # nyalakan service + portal sampai Ctrl+C
+```
+
+Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs/neudela-be-gap.md).
+
 ## Rincian
 
 - **Runtime generik** (`fe-neudela/template/files/src/resource/`): halaman list, form,
@@ -56,22 +93,23 @@ Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → 
   - `fe-neudela/src/emitSpec.mjs` (IR → spec, plus override deep-merge/diff).
   - `emitApp.mjs` (spec → file per-app), `scaffold.mjs`, `validate.mjs` + `fe-neudela/schema/neudela-fe.schema.json`.
   - Printer deterministik `tsLiteral.mjs` / `yamlLiteral.mjs`.
-- **Relasi = LOV ke API TMF pemiliknya.** Ketentuannya ada di `fe-neudela/registry/ref-registry.yaml`
-  (tanpa database). Ref yang tidak terdaftar tetap di-generate dengan `unresolved: true`.
-  Bila service mati atau belum dikonfigurasi, picker menampilkan pesan ramah dan form tetap terbuka.
+- **Relasi = LOV ke API TMF pemiliknya.** Relasi ke resource di API yang sama dikenali sendiri; record tanpa
+  `name` tampil dengan atribut teks lainnya. API lain diatur di `fe-neudela/registry/ref-registry.yaml`
+  (tanpa database), dan ref yang tidak terdaftar tetap di-generate dengan `unresolved: true`.
+  Bila service mati, tidak menjawab, atau belum dikonfigurasi, picker menampilkan pesan ramah dan form tetap terbuka.
 - **Kontrol form** (create dan edit):
   - teks / textarea / url; tanggal (`NeuronDatePicker`, dikirim ISO 8601); enum (`NeuronDropdown`, nilai OAS); boolean (`NeuronCheckbox` dalam satu grup, bukan toggle);
   - number (`as: number`, integer bila `column.type` int) dan JSON (`as: json`, object/list, divalidasi);
-  - relasi = **LOV async** (`LookupPicker`): ketikan dicari ke API pemilik entity, jadi entity di luar halaman pertama tetap bisa dipilih. Berlaku untuk list ref maupun ref tunggal di level atas (`*Ref` / `*RefOrValue`, mis. `Category.parent`);
-  - value object kecil (≤ 6 atribut skalar: TimePeriod `validFor`, Money, Quantity) menjadi satu **group**;
+  - relasi = **LOV async** (`LookupPicker`): ketikan dicari ke API pemilik entity, jadi entity di luar halaman pertama tetap bisa dipilih. Berlaku untuk list ref maupun ref tunggal (`*Ref` / `*RefOrValue`, mis. `Category.parent`), beserta atribut milik relasinya (mis. `role`, `relationshipType`);
+  - objek (TimePeriod `validFor`, Money, Quantity) menjadi satu **group**, juga di dalam item list. Objek opsional yang punya lebih dari 6 atribut atau berisi JSON tampil terlipat;
   - list entri, dengan **satu level list di dalam item** (mis. characteristic → characteristicValueSpecification). String tunggal sebuah entri wajib diisi; bila ada beberapa, hanya yang diwajibkan OAS.
 
   Field pendek tampil dua kolom. Detail menampilkan label enum, tanggal terformat, dan Yes/No.
 - **Edit (PATCH)**: tombol Edit di header record dan menu baris membuka dialog yang sama.
   - Isinya field `_MVO` saja (`form.edit`), diisi otomatis dari record dengan membalik payload.
-  - PATCH hanya mengirim atribut yang berubah: yang dikosongkan menjadi `null`, list dikirim utuh, dan `@type` tidak pernah dikirim.
+  - PATCH hanya mengirim atribut yang berubah: yang dikosongkan menjadi `null`, centang yang dihapus menjadi `false`, list dikirim utuh beserta atribut asli tiap itemnya, dan `@type` milik record tidak pernah dikirim.
   - Simpan tanpa perubahan tidak mengirim request.
-- **Resource nested** (`/parent/{id}/child`, mis. TMF673 GeographicSubAddress):
+- **Resource nested** (`/parent/{id}/child`, mis. TMF673 GeographicSubAddress) dengan `--backend nest`:
   - Muncul sebagai tab di halaman record parent: list lengkap (`ResourceListPage embedded`) yang live dari path nested-nya.
   - Bila parent meng-embed list yang sama, tab ini menggantikannya.
   - Baris membuka halaman record nested, dengan breadcrumb melewati parent.
@@ -89,19 +127,23 @@ Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → 
   id tanpa tanda itu. `id`/`uuid`/`href` milik resource sendiri tidak pernah diketik.
 - **Batas desain (disengaja).** Generator tidak membuatkan input untuk hal-hal berikut, dan memberi peringatan saat `fe-spec`:
   - list yang bersarang lebih dari satu level;
-  - objek tunggal yang besar (bukan ref dan bukan value object kecil, mis. `targetProductSchema`);
+  - objek atau list yang skemanya kosong di OAS, sehingga tidak diketahui isinya (mis. `ProductSpecification.targetProductSchema` di TMF620, `IotDevice.category` di TMF908);
   - id yang tidak diizinkan field policy.
 
-  Field ini tetap tampil di list dan detail. Resource read-only (tanpa create/delete) mendapat halaman tanpa tombol create/delete.
-- **Gates**:
-  - `fe-neudela/tools/neudela-yaml-sync.mjs` (`--write`: styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab).
-  - `fe-neudela/tools/fe-neudela-golden.mjs` (determinism, golden, golden == lab).
-  - `fe-neudela/tools/neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah, kepemilikan file, dan portal TMF620 == hasil generate.
-  - Ketiganya masuk `check-all`.
-  - `fe-neudela/tools/fe-neudela-build.mjs [--e2e]` hanya lewat `check-all --neudela-build`. Isinya build TMF736 + sweep tmf673/620/642; tiap build juga dicek sebagai remote federation (`remoteEntry.js`, exposes, shared).
-  - Pada app TMF736 hasil generate dijalankan E2E lab, dengan screenshot dibandingkan per byte terhadap baseline lab: `lab-full`, `overview-lookups`, `mfe-host`, `lookup-search`, `hub-detail`, `edit-form`.
-  - E2E per app sweep:
-    - `fe-neudela/tools/neudela-controls-e2e.mjs` di TMF642: tanggal / enum / boolean / ref tunggal wajib;
-    - `fe-neudela/tools/neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
-    - `fe-neudela/tools/neudela-nested-e2e.mjs` di TMF673: resource nested;
-    - `fe-neudela/tools/neudela-layout-e2e.mjs` di TMF620 dengan layout: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan.
+  Field ini tetap tampil di detail, dan nilainya tidak berubah saat record diedit. Resource read-only (tanpa create/delete) mendapat halaman tanpa tombol create/delete.
+- **Gate statis**, semuanya di `fe-neudela/tools/` dan masuk `check-all`:
+  - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
+  - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
+  - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.
+  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, dan error yang kembali ke field-nya.
+  - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah, kepemilikan file, dan portal TMF620 == hasil generate.
+- **Gate build**, lewat `check-all --neudela-build`:
+  - `neudela-typecheck.mjs`: app dari setiap spec TMF lolos kompilasi, sekitar 35 detik. Untuk spec yang ditulis tangan: `--spec <yaml>`.
+  - `fe-neudela-build.mjs [--e2e] [--only tmf620,layout]`: build dan uji browser untuk tmf736, tmf673, tmf620, tmf642, dan `layout` (`specs/fe-neudela/tmf620.*`). Tiap build juga dicek sebagai remote federation (`remoteEntry.js`, exposes, shared).
+  - Pada app TMF736 dijalankan E2E lab: `lab-full`, `overview-lookups`, `mfe-host`, `lookup-search`, `hub-detail`, `edit-form`. Screenshot-nya dibandingkan per piksel terhadap baseline lab, dengan jam yang dibekukan.
+  - E2E per app lainnya:
+    - `neudela-controls-e2e.mjs` di TMF642: tanggal / enum / boolean / ref tunggal wajib;
+    - `neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
+    - `neudela-nested-e2e.mjs` di TMF673: resource nested;
+    - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan;
+    - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service. Uji yang sama dipakai `neudela-go-live.mjs`.
