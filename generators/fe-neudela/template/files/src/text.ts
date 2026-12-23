@@ -31,6 +31,41 @@ export const TEXT = {
     notAccepted: 'The service didn’t accept this:',
     fixFields: 'Fields with errors are outlined in red.',
     notKept: (names: string) => `Saved, but the service didn’t keep: ${names}.`,
+
+    /** A value outside what the field accepts. */
+    url: 'Enter a full http(s) URL, e.g. https://example.com/path.',
+    number: 'Enter a number.',
+    wholeNumber: 'Enter a whole number.',
+    jsonList: 'Enter a JSON list, e.g. ["a", "b"].',
+    jsonObject: 'Enter a JSON object, e.g. { "key": "value" }.',
+    minLength: (min: number) => `Use at least ${min} characters.`,
+    maxLength: (max: number, over: number) => `Use ${max} characters or fewer (${over} too many).`,
+    charactersLeft: (n: number) => (n === 1 ? '1 character left' : `${n} characters left`),
+    min: (min: string) => `Enter ${min} or more.`,
+    max: (max: string) => `Enter ${max} or less.`,
+    between: (min: string, max: string) => `Enter a number from ${min} to ${max}.`,
+    earliest: (day: string) => `Choose ${day} or later.`,
+    latest: (day: string) => `Choose ${day} or earlier.`,
+    today: 'today',
+    notBefore: (label: string) => `This can’t come before “${label}”.`,
+    notBelow: (label: string) => `This can’t be lower than “${label}”.`,
+    atMost: (n: number) => `Keep at most ${n}.`,
+    leastHint: (n: number) => (n === 1 ? 'At least one' : `At least ${n}`),
+    full: (n: number) => (n === 1 ? 'Only one can be added.' : `No more than ${n} can be added.`),
+
+    /** The same thing twice in one list. */
+    alreadyAdded: 'Already added',
+    sameAs: (n: number) => `Same as entry ${n}. Change or remove one of them.`,
+    repeated: 'An entry is listed more than once.',
+  },
+
+  /** Another record has the same value in a field that should tell records apart. */
+  twin: {
+    taken: (noun: string, label: string) => `Another ${noun} already has this ${label}.`,
+    title: (noun: string) => `This ${noun} may already exist`,
+    body: (label: string) => `The same ${label} is already in use:`,
+    back: 'Back to the form',
+    saveAnyway: 'Save anyway',
   },
 
   conflict: {

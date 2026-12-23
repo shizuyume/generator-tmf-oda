@@ -1507,12 +1507,14 @@ app:
               label: Lifecycle status
               ariaLabel: Lifecycle status
               placeholder: Lifecycle status
+              maxLength: 50
             - kind: text
               name: name
               label: Name
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
+              maxLength: 255
             - { kind: ref, name: parent, lookup: category, label: Parent, placeholder: Select a parent }
             - kind: boolean
               name: isRoot
@@ -1531,12 +1533,17 @@ app:
               hint: Optional
               fields:
                 - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                - kind: date
+                  name: endDateTime
+                  label: End date time
+                  placeholder: Select a date
+                  notBefore: { field: startDateTime, message: The end date time can’t be before the start date time. }
             - kind: repeatable
               name: productOfferingItems
               section: { title: Product Offerings, hint: Optional }
               initialItems: 0
               emptyText: No product offerings.
+              uniqueBy: [productOffering.id, bundledProductOfferingOption]
               item:
                 title: "Product offering {n}"
                 removeLabel: "Remove product offering {n}"
@@ -1574,6 +1581,7 @@ app:
               section: { title: Sub Categories, hint: Optional }
               initialItems: 0
               emptyText: No sub categories.
+              uniqueBy: [subCategory.id]
               item:
                 title: "Sub category {n}"
                 removeLabel: "Remove sub category {n}"
@@ -1885,11 +1893,21 @@ app:
           validateOn: submit
           fields:
             - { kind: date, name: completionDate, label: Completion date, placeholder: Select a date }
-            - { kind: text, name: contentType, label: Content type, ariaLabel: Content type, placeholder: Content type }
+            - kind: text
+              name: contentType
+              label: Content type
+              ariaLabel: Content type
+              placeholder: Content type
+              maxLength: 100
             - { kind: date, name: creationDate, label: Creation date, placeholder: Select a date }
-            - { kind: text, name: errorLog, label: Error log, ariaLabel: Error log, placeholder: Error log }
-            - { kind: text, name: path, label: Path, ariaLabel: Path, placeholder: Path }
-            - { kind: text, name: query, label: Query, ariaLabel: Query, placeholder: Query }
+            - kind: text
+              name: errorLog
+              label: Error log
+              ariaLabel: Error log
+              placeholder: Error log
+              maxLength: 255
+            - { kind: text, name: path, label: Path, ariaLabel: Path, placeholder: Path, maxLength: 255 }
+            - { kind: text, name: query, label: Query, ariaLabel: Query, placeholder: Query, maxLength: 255 }
             - kind: enum
               name: status
               label: Status
@@ -1905,6 +1923,7 @@ app:
               ariaLabel: URL
               placeholder: URL
               required: { message: Enter an uRL. }
+              maxLength: 1000
           guard: [{ required: url, message: URL is required }]
           payload:
             "@type": { const: ExportJob }
@@ -2070,10 +2089,20 @@ app:
           validateOn: submit
           fields:
             - { kind: date, name: completionDate, label: Completion date, placeholder: Select a date }
-            - { kind: text, name: contentType, label: Content type, ariaLabel: Content type, placeholder: Content type }
+            - kind: text
+              name: contentType
+              label: Content type
+              ariaLabel: Content type
+              placeholder: Content type
+              maxLength: 100
             - { kind: date, name: creationDate, label: Creation date, placeholder: Select a date }
-            - { kind: text, name: errorLog, label: Error log, ariaLabel: Error log, placeholder: Error log }
-            - { kind: text, name: path, label: Path, ariaLabel: Path, placeholder: Path }
+            - kind: text
+              name: errorLog
+              label: Error log
+              ariaLabel: Error log
+              placeholder: Error log
+              maxLength: 255
+            - { kind: text, name: path, label: Path, ariaLabel: Path, placeholder: Path, maxLength: 255 }
             - kind: enum
               name: status
               label: Status
@@ -2089,6 +2118,7 @@ app:
               ariaLabel: URL
               placeholder: URL
               required: { message: Enter an uRL. }
+              maxLength: 1000
           guard: [{ required: url, message: URL is required }]
           payload:
             "@type": { const: ImportJob }
@@ -2269,18 +2299,25 @@ app:
           submitLabel: Create product catalog
           validateOn: submit
           fields:
-            - { kind: text, name: catalogType, label: Catalog type, ariaLabel: Catalog type, placeholder: Catalog type }
+            - kind: text
+              name: catalogType
+              label: Catalog type
+              ariaLabel: Catalog type
+              placeholder: Catalog type
+              maxLength: 100
             - kind: text
               name: lifecycleStatus
               label: Lifecycle status
               ariaLabel: Lifecycle status
               placeholder: Lifecycle status
+              maxLength: 50
             - kind: text
               name: name
               label: Name
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
+              maxLength: 255
             - kind: textarea
               name: description
               label: Description
@@ -2294,7 +2331,11 @@ app:
               hint: Optional
               fields:
                 - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                - kind: date
+                  name: endDateTime
+                  label: End date time
+                  placeholder: Select a date
+                  notBefore: { field: startDateTime, message: The end date time can’t be before the start date time. }
             - kind: repeatable
               name: relatedPartyItems
               section: { title: Related Parties, hint: Optional }
@@ -2312,6 +2353,7 @@ app:
                     ariaLabel: "Related party {n} role"
                     placeholder: Role
                     required: { message: Enter a role. }
+                    maxLength: 50
                   - kind: json
                     name: partyOrPartyRole
                     label: Party or party role
@@ -2324,6 +2366,7 @@ app:
               section: { title: Categories, hint: Optional }
               initialItems: 0
               emptyText: No categories.
+              uniqueBy: [category.id]
               item:
                 title: "Category {n}"
                 removeLabel: "Remove category {n}"
@@ -2757,6 +2800,7 @@ app:
               label: Status reason
               ariaLabel: Status reason
               placeholder: Status reason
+              maxLength: 255
             - kind: enum
               name: lifecycleStatus
               label: Status
@@ -2777,6 +2821,7 @@ app:
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
+              maxLength: 255
             - kind: ref
               name: serviceLevelAgreement
               lookup: sLA
@@ -2815,12 +2860,17 @@ app:
               hint: Optional
               fields:
                 - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                - kind: date
+                  name: endDateTime
+                  label: End date time
+                  placeholder: Select a date
+                  notBefore: { field: startDateTime, message: The end date time can’t be before the start date time. }
             - kind: repeatable
               name: placeItems
               section: { title: Places, hint: Optional }
               initialItems: 0
               emptyText: No places.
+              uniqueBy: [place.id]
               item:
                 title: "Place {n}"
                 removeLabel: "Remove place {n}"
@@ -2838,6 +2888,7 @@ app:
               section: { title: Channels, hint: Optional }
               initialItems: 0
               emptyText: No channels.
+              uniqueBy: [channel.id]
               item:
                 title: "Channel {n}"
                 removeLabel: "Remove channel {n}"
@@ -2855,6 +2906,7 @@ app:
               section: { title: Categories, hint: Optional }
               initialItems: 0
               emptyText: No categories.
+              uniqueBy: [category.id]
               item:
                 title: "Category {n}"
                 removeLabel: "Remove category {n}"
@@ -2883,27 +2935,34 @@ app:
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: group
                     name: duration
                     label: Duration
                     hint: Optional
                     fields:
                       - { kind: number, name: amount, label: Amount, placeholder: e.g. 1, integer: true }
-                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units }
+                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units, maxLength: 255 }
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add product offering term
             - kind: repeatable
               name: productOfferingPriceItems
               section: { title: Product Offering Prices, hint: Optional }
               initialItems: 0
               emptyText: No product offering prices.
+              uniqueBy: [productOfferingPrice.id]
               item:
                 title: "Product offering price {n}"
                 removeLabel: "Remove product offering price {n}"
@@ -2921,6 +2980,7 @@ app:
               section: { title: Agreements, hint: Optional }
               initialItems: 0
               emptyText: No agreements.
+              uniqueBy: [agreement.id]
               item:
                 title: "Agreement {n}"
                 removeLabel: "Remove agreement {n}"
@@ -2938,6 +2998,7 @@ app:
               section: { title: Bundled Product Offerings, hint: Optional }
               initialItems: 0
               emptyText: No bundled product offerings.
+              uniqueBy: [bundledProductOffering.id, bundledProductOfferingOption]
               item:
                 title: "Bundled product offering {n}"
                 removeLabel: "Remove bundled product offering {n}"
@@ -2986,6 +3047,7 @@ app:
                     ariaLabel: "Bundled group product offering {n} name"
                     placeholder: Name
                     required: { message: Enter a name. }
+                    maxLength: 255
                   - kind: group
                     name: bundledGroupProductOfferingOption
                     label: Bundled group product offering option
@@ -3006,6 +3068,7 @@ app:
                     title: Bundled Product Offerings
                     emptyText: No bundled product offerings.
                     addLabel: Add bundled product offering
+                    uniqueBy: [bundledProductOffering.id, bundledProductOfferingOption]
                     item:
                       title: "Bundled product offering {n}"
                       removeLabel: "Remove bundled product offering {n}"
@@ -3052,6 +3115,7 @@ app:
                           ariaLabel: "Bundled group product offering {n} name"
                           placeholder: Name
                           required: { message: Enter a name. }
+                          maxLength: 255
                         - kind: json
                           name: bundledProductOffering
                           label: Bundled product offering
@@ -3091,40 +3155,58 @@ app:
                 canRemove: always
                 grid: 3
                 fields:
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: url, label: URL, ariaLabel: URL, placeholder: URL }
-                  - { kind: text, name: content, label: Content, ariaLabel: Content, placeholder: Content }
+                  - { kind: text, name: url, label: URL, ariaLabel: URL, placeholder: URL, maxLength: 255 }
+                  - kind: text
+                    name: content
+                    label: Content
+                    ariaLabel: Content
+                    placeholder: Content
+                    maxLength: 255
                   - kind: text
                     name: attachmentType
                     label: Attachment type
                     ariaLabel: Attachment type
                     placeholder: Attachment type
-                  - { kind: text, name: mimeType, label: Mime type, ariaLabel: Mime type, placeholder: Mime type }
+                    maxLength: 100
+                  - kind: text
+                    name: mimeType
+                    label: Mime type
+                    ariaLabel: Mime type
+                    placeholder: Mime type
+                    maxLength: 100
                   - kind: group
                     name: size
                     label: Size
                     hint: Optional
                     fields:
                       - { kind: number, name: amount, label: Amount, placeholder: e.g. 1.5 }
-                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units }
+                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units, maxLength: 255 }
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add attachment
             - kind: repeatable
               name: marketSegmentItems
               section: { title: Market Segments, hint: Optional }
               initialItems: 0
               emptyText: No market segments.
+              uniqueBy: [marketSegment.id]
               item:
                 title: "Market segment {n}"
                 removeLabel: "Remove market segment {n}"
@@ -3142,6 +3224,7 @@ app:
               section: { title: Product Offering Relationships, hint: Optional }
               initialItems: 0
               emptyText: No product offering relationships.
+              uniqueBy: [productOfferingRelationship.id, role, relationshipType, validFor]
               item:
                 title: "Product offering relationship {n}"
                 removeLabel: "Remove product offering relationship {n}"
@@ -3154,19 +3237,26 @@ app:
                     label: Product offering
                     placeholder: Select a product offering
                     required: { message: Select a product offering. }
-                  - { kind: text, name: role, label: Role, ariaLabel: Role, placeholder: Role }
+                  - { kind: text, name: role, label: Role, ariaLabel: Role, placeholder: Role, maxLength: 50 }
                   - kind: text
                     name: relationshipType
                     label: Relationship type
                     ariaLabel: Relationship type
                     placeholder: Relationship type
+                    maxLength: 100
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add product offering relationship
             - kind: repeatable
               name: productOfferingCharacteristicItems
@@ -3179,14 +3269,19 @@ app:
                 canRemove: always
                 grid: 3
                 fields:
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
-                  - { kind: text, name: valueType, label: Value type, ariaLabel: Value type, placeholder: Value type }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
+                  - kind: text
+                    name: valueType
+                    label: Value type
+                    ariaLabel: Value type
+                    placeholder: Value type
+                    maxLength: 100
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
+                  - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex, maxLength: 255 }
                   - { kind: boolean, name: configurable, label: Configurable }
                   - { kind: number, name: minCardinality, label: Min cardinality, placeholder: e.g. 1, integer: true }
                   - { kind: number, name: maxCardinality, label: Max cardinality, placeholder: e.g. 1, integer: true }
@@ -3198,7 +3293,13 @@ app:
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
                   - kind: list
                     name: charSpecRelationshipItems
                     title: Char Spec Relationships
@@ -3214,14 +3315,21 @@ app:
                           label: Relationship type
                           ariaLabel: Relationship type
                           placeholder: Relationship type
-                        - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                          maxLength: 100
+                        - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                         - kind: group
                           name: validFor
                           label: Valid for
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
                   - kind: list
                     name: characteristicValueSpecificationItems
                     title: Characteristic Value Specifications
@@ -3237,18 +3345,31 @@ app:
                           label: Value type
                           ariaLabel: Value type
                           placeholder: Value type
+                          maxLength: 100
                         - kind: text
                           name: unitOfMeasure
                           label: Unit of measure
                           ariaLabel: Unit of measure
                           placeholder: Unit of measure
+                          maxLength: 255
                         - kind: text
                           name: rangeInterval
                           label: Range interval
                           ariaLabel: Range interval
                           placeholder: Range interval
-                        - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
-                        - { kind: text, name: value, label: Value, ariaLabel: Value, placeholder: Value }
+                          maxLength: 255
+                        - kind: text
+                          name: regex
+                          label: Regex
+                          ariaLabel: Regex
+                          placeholder: Regex
+                          maxLength: 255
+                        - kind: text
+                          name: value
+                          label: Value
+                          ariaLabel: Value
+                          placeholder: Value
+                          maxLength: 255
                         - { kind: boolean, name: isDefault, label: Is default }
                         - { kind: number, name: valueFrom, label: Value from, placeholder: e.g. 1, integer: true }
                         - { kind: number, name: valueTo, label: Value to, placeholder: e.g. 1, integer: true }
@@ -3258,7 +3379,13 @@ app:
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
               addLabel: Add product offering characteristic
             - kind: repeatable
               name: prodSpecCharValueUseItems
@@ -3276,13 +3403,18 @@ app:
                     lookup: productSpecification
                     label: Product specification
                     placeholder: Select a specification
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: valueType, label: Value type, ariaLabel: Value type, placeholder: Value type }
+                  - kind: text
+                    name: valueType
+                    label: Value type
+                    ariaLabel: Value type
+                    placeholder: Value type
+                    maxLength: 100
                   - { kind: number, name: minCardinality, label: Min cardinality, placeholder: e.g. 1, integer: true }
                   - { kind: number, name: maxCardinality, label: Max cardinality, placeholder: e.g. 1, integer: true }
                   - kind: group
@@ -3291,7 +3423,13 @@ app:
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
                   - kind: list
                     name: productSpecCharacteristicValueItems
                     title: Product Spec Characteristic Values
@@ -3307,18 +3445,31 @@ app:
                           label: Value type
                           ariaLabel: Value type
                           placeholder: Value type
+                          maxLength: 100
                         - kind: text
                           name: unitOfMeasure
                           label: Unit of measure
                           ariaLabel: Unit of measure
                           placeholder: Unit of measure
+                          maxLength: 255
                         - kind: text
                           name: rangeInterval
                           label: Range interval
                           ariaLabel: Range interval
                           placeholder: Range interval
-                        - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
-                        - { kind: text, name: value, label: Value, ariaLabel: Value, placeholder: Value }
+                          maxLength: 255
+                        - kind: text
+                          name: regex
+                          label: Regex
+                          ariaLabel: Regex
+                          placeholder: Regex
+                          maxLength: 255
+                        - kind: text
+                          name: value
+                          label: Value
+                          ariaLabel: Value
+                          placeholder: Value
+                          maxLength: 255
                         - { kind: boolean, name: isDefault, label: Is default }
                         - { kind: number, name: valueFrom, label: Value from, placeholder: e.g. 1, integer: true }
                         - { kind: number, name: valueTo, label: Value to, placeholder: e.g. 1, integer: true }
@@ -3328,13 +3479,20 @@ app:
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
               addLabel: Add characteristic value use
             - kind: repeatable
               name: policyItems
               section: { title: Policies, hint: Optional }
               initialItems: 0
               emptyText: No policies.
+              uniqueBy: [policy.id]
               item:
                 title: "Policy {n}"
                 removeLabel: "Remove policy {n}"
@@ -3363,18 +3521,26 @@ app:
                     ariaLabel: "Allowed action {n} action"
                     placeholder: Action
                     required: { message: Enter an action. }
+                    maxLength: 255
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
                   - kind: list
                     name: channelItems
                     title: Channels
                     emptyText: No channels.
                     addLabel: Add channel
+                    uniqueBy: [channel.id]
                     item:
                       title: "Channel {n}"
                       removeLabel: "Remove channel {n}"
@@ -3397,12 +3563,13 @@ app:
                 canRemove: always
                 grid: 2
                 fields:
-                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner }
+                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner, maxLength: 255 }
                   - kind: text
                     name: externalIdentifierType
                     label: External identifier type
                     ariaLabel: External identifier type
                     placeholder: External identifier type
+                    maxLength: 100
               addLabel: Add external identifier
           guard:
             - { required: lifecycleStatus, message: Lifecycle status is required }
@@ -4748,6 +4915,7 @@ app:
               label: Recurring charge period type
               ariaLabel: Recurring charge period type
               placeholder: Recurring charge period type
+              maxLength: 100
             - kind: number
               name: recurringChargePeriodLength
               label: Recurring charge period length
@@ -4760,18 +4928,21 @@ app:
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
+              maxLength: 255
             - kind: text
               name: priceType
               label: Price type
               ariaLabel: Price type
               placeholder: Price type
               required: { message: Enter a price type. }
+              maxLength: 100
             - kind: text
               name: lifecycleStatus
               label: Lifecycle status
               ariaLabel: Lifecycle status
               placeholder: Lifecycle status
               required: { message: Enter a lifecycle status. }
+              maxLength: 50
             - kind: boolean
               name: isBundle
               label: Is bundle
@@ -4789,26 +4960,31 @@ app:
               hint: Optional
               fields:
                 - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                - kind: date
+                  name: endDateTime
+                  label: End date time
+                  placeholder: Select a date
+                  notBefore: { field: startDateTime, message: The end date time can’t be before the start date time. }
             - kind: group
               name: unitOfMeasure
               label: Unit of measure
               hint: Optional
               fields:
                 - { kind: number, name: amount, label: Amount, placeholder: e.g. 1.5 }
-                - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units }
+                - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units, maxLength: 255 }
             - kind: group
               name: price
               label: Price
               hint: Optional
               fields:
-                - { kind: text, name: unit, label: Unit, ariaLabel: Unit, placeholder: Unit }
+                - { kind: text, name: unit, label: Unit, ariaLabel: Unit, placeholder: Unit, maxLength: 100 }
                 - { kind: number, name: value, label: Value, placeholder: e.g. 1.5 }
             - kind: repeatable
               name: bundledPopRelationshipItems
               section: { title: Bundled Pop Relationships, hint: Optional }
               initialItems: 0
               emptyText: No bundled pop relationships.
+              uniqueBy: [bundledPopRelationship.id]
               item:
                 title: "Bundled pop relationship {n}"
                 removeLabel: "Remove bundled pop relationship {n}"
@@ -4826,6 +5002,7 @@ app:
               section: { title: Pop Relationships, hint: Optional }
               initialItems: 0
               emptyText: No pop relationships.
+              uniqueBy: [popRelationship.id, role, relationshipType]
               item:
                 title: "Pop relationship {n}"
                 removeLabel: "Remove pop relationship {n}"
@@ -4838,12 +5015,13 @@ app:
                     label: Product offering price
                     placeholder: Select a product offering price
                     required: { message: Select a product offering price. }
-                  - { kind: text, name: role, label: Role, ariaLabel: Role, placeholder: Role }
+                  - { kind: text, name: role, label: Role, ariaLabel: Role, placeholder: Role, maxLength: 50 }
                   - kind: text
                     name: relationshipType
                     label: Relationship type
                     ariaLabel: Relationship type
                     placeholder: Relationship type
+                    maxLength: 100
               addLabel: Add pop relationship
             - kind: repeatable
               name: prodSpecCharValueUseItems
@@ -4861,13 +5039,18 @@ app:
                     lookup: productSpecification
                     label: Product specification
                     placeholder: Select a specification
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: valueType, label: Value type, ariaLabel: Value type, placeholder: Value type }
+                  - kind: text
+                    name: valueType
+                    label: Value type
+                    ariaLabel: Value type
+                    placeholder: Value type
+                    maxLength: 100
                   - { kind: number, name: minCardinality, label: Min cardinality, placeholder: e.g. 1, integer: true }
                   - { kind: number, name: maxCardinality, label: Max cardinality, placeholder: e.g. 1, integer: true }
                   - kind: group
@@ -4876,7 +5059,13 @@ app:
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
                   - kind: list
                     name: productSpecCharacteristicValueItems
                     title: Product Spec Characteristic Values
@@ -4892,18 +5081,31 @@ app:
                           label: Value type
                           ariaLabel: Value type
                           placeholder: Value type
+                          maxLength: 100
                         - kind: text
                           name: unitOfMeasure
                           label: Unit of measure
                           ariaLabel: Unit of measure
                           placeholder: Unit of measure
+                          maxLength: 255
                         - kind: text
                           name: rangeInterval
                           label: Range interval
                           ariaLabel: Range interval
                           placeholder: Range interval
-                        - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
-                        - { kind: text, name: value, label: Value, ariaLabel: Value, placeholder: Value }
+                          maxLength: 255
+                        - kind: text
+                          name: regex
+                          label: Regex
+                          ariaLabel: Regex
+                          placeholder: Regex
+                          maxLength: 255
+                        - kind: text
+                          name: value
+                          label: Value
+                          ariaLabel: Value
+                          placeholder: Value
+                          maxLength: 255
                         - { kind: boolean, name: isDefault, label: Is default }
                         - { kind: number, name: valueFrom, label: Value from, placeholder: e.g. 1, integer: true }
                         - { kind: number, name: valueTo, label: Value to, placeholder: e.g. 1, integer: true }
@@ -4913,7 +5115,13 @@ app:
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
               addLabel: Add prod spec char value use
             - kind: repeatable
               name: productOfferingTermItems
@@ -4931,27 +5139,34 @@ app:
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: group
                     name: duration
                     label: Duration
                     hint: Optional
                     fields:
                       - { kind: number, name: amount, label: Amount, placeholder: e.g. 1, integer: true }
-                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units }
+                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units, maxLength: 255 }
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add product offering term
             - kind: repeatable
               name: placeItems
               section: { title: Places, hint: Optional }
               initialItems: 0
               emptyText: No places.
+              uniqueBy: [place.id]
               item:
                 title: "Place {n}"
                 removeLabel: "Remove place {n}"
@@ -4969,6 +5184,7 @@ app:
               section: { title: Policies, hint: Optional }
               initialItems: 0
               emptyText: No policies.
+              uniqueBy: [policy.id]
               item:
                 title: "Policy {n}"
                 removeLabel: "Remove policy {n}"
@@ -4997,14 +5213,20 @@ app:
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add pricing logic algorithm
             - kind: repeatable
               name: taxItems
@@ -5023,13 +5245,14 @@ app:
                     ariaLabel: "Tax {n} tax category"
                     placeholder: Tax category
                     required: { message: Enter a tax category. }
+                    maxLength: 255
                   - { kind: number, name: taxRate, label: Tax rate, placeholder: e.g. 1.5 }
                   - kind: group
                     name: taxAmount
                     label: Tax amount
                     hint: Optional
                     fields:
-                      - { kind: text, name: unit, label: Unit, ariaLabel: Unit, placeholder: Unit }
+                      - { kind: text, name: unit, label: Unit, ariaLabel: Unit, placeholder: Unit, maxLength: 100 }
                       - { kind: number, name: value, label: Value, placeholder: e.g. 1.5 }
               addLabel: Add tax
             - kind: repeatable
@@ -5043,12 +5266,13 @@ app:
                 canRemove: always
                 grid: 2
                 fields:
-                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner }
+                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner, maxLength: 255 }
                   - kind: text
                     name: externalIdentifierType
                     label: External identifier type
                     ariaLabel: External identifier type
                     placeholder: External identifier type
+                    maxLength: 100
               addLabel: Add external identifier
           guard:
             - { required: name, message: Name is required }
@@ -5874,24 +6098,27 @@ app:
           submitLabel: Create product specification
           validateOn: submit
           fields:
-            - { kind: text, name: brand, label: Brand, ariaLabel: Brand, placeholder: Brand }
+            - { kind: text, name: brand, label: Brand, ariaLabel: Brand, placeholder: Brand, maxLength: 255 }
             - kind: text
               name: productNumber
               label: Product number
               ariaLabel: Product number
               placeholder: Product number
+              maxLength: 255
             - kind: text
               name: lifecycleStatus
               label: Lifecycle status
               ariaLabel: Lifecycle status
               placeholder: Lifecycle status
               required: { message: Enter a lifecycle status. }
+              maxLength: 50
             - kind: text
               name: name
               label: Name
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
+              maxLength: 255
             - kind: ref
               name: intentSpecification
               lookup: intentSpecification
@@ -5914,12 +6141,17 @@ app:
               hint: Optional
               fields:
                 - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                - kind: date
+                  name: endDateTime
+                  label: End date time
+                  placeholder: Select a date
+                  notBefore: { field: startDateTime, message: The end date time can’t be before the start date time. }
             - kind: repeatable
               name: categoryItems
               section: { title: Categories, hint: Optional }
               initialItems: 0
               emptyText: No categories.
+              uniqueBy: [category.id]
               item:
                 title: "Category {n}"
                 removeLabel: "Remove category {n}"
@@ -5949,6 +6181,7 @@ app:
                     ariaLabel: "Related party {n} role"
                     placeholder: Role
                     required: { message: Enter a role. }
+                    maxLength: 50
                   - kind: json
                     name: partyOrPartyRole
                     label: Party or party role
@@ -5967,14 +6200,19 @@ app:
                 canRemove: always
                 grid: 3
                 fields:
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
-                  - { kind: text, name: valueType, label: Value type, ariaLabel: Value type, placeholder: Value type }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
+                  - kind: text
+                    name: valueType
+                    label: Value type
+                    ariaLabel: Value type
+                    placeholder: Value type
+                    maxLength: 100
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
+                  - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex, maxLength: 255 }
                   - { kind: boolean, name: configurable, label: Configurable }
                   - { kind: number, name: minCardinality, label: Min cardinality, placeholder: e.g. 1, integer: true }
                   - { kind: number, name: maxCardinality, label: Max cardinality, placeholder: e.g. 1, integer: true }
@@ -5986,7 +6224,13 @@ app:
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
                   - kind: list
                     name: charSpecRelationshipItems
                     title: Char Spec Relationships
@@ -6002,14 +6246,21 @@ app:
                           label: Relationship type
                           ariaLabel: Relationship type
                           placeholder: Relationship type
-                        - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                          maxLength: 100
+                        - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                         - kind: group
                           name: validFor
                           label: Valid for
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
                   - kind: list
                     name: characteristicValueSpecificationItems
                     title: Characteristic Value Specifications
@@ -6025,18 +6276,31 @@ app:
                           label: Value type
                           ariaLabel: Value type
                           placeholder: Value type
+                          maxLength: 100
                         - kind: text
                           name: unitOfMeasure
                           label: Unit of measure
                           ariaLabel: Unit of measure
                           placeholder: Unit of measure
+                          maxLength: 255
                         - kind: text
                           name: rangeInterval
                           label: Range interval
                           ariaLabel: Range interval
                           placeholder: Range interval
-                        - { kind: text, name: regex, label: Regex, ariaLabel: Regex, placeholder: Regex }
-                        - { kind: text, name: value, label: Value, ariaLabel: Value, placeholder: Value }
+                          maxLength: 255
+                        - kind: text
+                          name: regex
+                          label: Regex
+                          ariaLabel: Regex
+                          placeholder: Regex
+                          maxLength: 255
+                        - kind: text
+                          name: value
+                          label: Value
+                          ariaLabel: Value
+                          placeholder: Value
+                          maxLength: 255
                         - { kind: boolean, name: isDefault, label: Is default }
                         - { kind: number, name: valueFrom, label: Value from, placeholder: e.g. 1, integer: true }
                         - { kind: number, name: valueTo, label: Value to, placeholder: e.g. 1, integer: true }
@@ -6046,13 +6310,20 @@ app:
                           hint: Optional
                           fields:
                             - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                            - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                            - kind: date
+                              name: endDateTime
+                              label: End date time
+                              placeholder: Select a date
+                              notBefore:
+                                field: startDateTime
+                                message: The end date time can’t be before the start date time.
               addLabel: Add product spec characteristic
             - kind: repeatable
               name: serviceSpecificationItems
               section: { title: Service Specifications, hint: Optional }
               initialItems: 0
               emptyText: No service specifications.
+              uniqueBy: [serviceSpecification.id]
               item:
                 title: "Service specification {n}"
                 removeLabel: "Remove service specification {n}"
@@ -6081,13 +6352,15 @@ app:
                     label: Lifecycle status
                     ariaLabel: Lifecycle status
                     placeholder: Lifecycle status
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                    maxLength: 50
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
               addLabel: Add bundled product specification
             - kind: repeatable
               name: productSpecificationRelationshipItems
               section: { title: Product Specification Relationships, hint: Optional }
               initialItems: 0
               emptyText: No product specification relationships.
+              uniqueBy: [productSpecificationRelationship.id, relationshipType, validFor]
               item:
                 title: "Product specification relationship {n}"
                 removeLabel: "Remove product specification relationship {n}"
@@ -6105,19 +6378,27 @@ app:
                     label: Relationship type
                     ariaLabel: Relationship type
                     placeholder: Relationship type
+                    maxLength: 100
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add product specification relationship
             - kind: repeatable
               name: resourceSpecificationItems
               section: { title: Resource Specifications, hint: Optional }
               initialItems: 0
               emptyText: No resource specifications.
+              uniqueBy: [resourceSpecification.id]
               item:
                 title: "Resource specification {n}"
                 removeLabel: "Remove resource specification {n}"
@@ -6141,40 +6422,58 @@ app:
                 canRemove: always
                 grid: 3
                 fields:
-                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name }
+                  - { kind: text, name: name, label: Name, ariaLabel: Name, placeholder: Name, maxLength: 255 }
                   - kind: text
                     name: description
                     label: Description
                     ariaLabel: Description
                     placeholder: Description
-                  - { kind: text, name: url, label: URL, ariaLabel: URL, placeholder: URL }
-                  - { kind: text, name: content, label: Content, ariaLabel: Content, placeholder: Content }
+                  - { kind: text, name: url, label: URL, ariaLabel: URL, placeholder: URL, maxLength: 255 }
+                  - kind: text
+                    name: content
+                    label: Content
+                    ariaLabel: Content
+                    placeholder: Content
+                    maxLength: 255
                   - kind: text
                     name: attachmentType
                     label: Attachment type
                     ariaLabel: Attachment type
                     placeholder: Attachment type
-                  - { kind: text, name: mimeType, label: Mime type, ariaLabel: Mime type, placeholder: Mime type }
+                    maxLength: 100
+                  - kind: text
+                    name: mimeType
+                    label: Mime type
+                    ariaLabel: Mime type
+                    placeholder: Mime type
+                    maxLength: 100
                   - kind: group
                     name: size
                     label: Size
                     hint: Optional
                     fields:
                       - { kind: number, name: amount, label: Amount, placeholder: e.g. 1.5 }
-                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units }
+                      - { kind: text, name: units, label: Units, ariaLabel: Units, placeholder: Units, maxLength: 255 }
                   - kind: group
                     name: validFor
                     label: Valid for
                     hint: Optional
                     fields:
                       - { kind: date, name: startDateTime, label: Start date time, placeholder: Select a date }
-                      - { kind: date, name: endDateTime, label: End date time, placeholder: Select a date }
+                      - kind: date
+                        name: endDateTime
+                        label: End date time
+                        placeholder: Select a date
+                        notBefore:
+                          field: startDateTime
+                          message: The end date time can’t be before the start date time.
               addLabel: Add attachment
             - kind: repeatable
               name: policyItems
               section: { title: Policies, hint: Optional }
               initialItems: 0
               emptyText: No policies.
+              uniqueBy: [policy.id]
               item:
                 title: "Policy {n}"
                 removeLabel: "Remove policy {n}"
@@ -6198,12 +6497,13 @@ app:
                 canRemove: always
                 grid: 2
                 fields:
-                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner }
+                  - { kind: text, name: owner, label: Owner, ariaLabel: Owner, placeholder: Owner, maxLength: 255 }
                   - kind: text
                     name: externalIdentifierType
                     label: External identifier type
                     ariaLabel: External identifier type
                     placeholder: External identifier type
+                    maxLength: 100
               addLabel: Add external identifier
           guard:
             - { required: lifecycleStatus, message: Lifecycle status is required }
@@ -6972,6 +7272,7 @@ app:
               ariaLabel: Callback URL
               placeholder: "https://your-server.com/webhook"
               required: { message: Callback URL is required. }
+              maxLength: 1000
               pattern: { message: "Enter a full http(s) URL, e.g. https://your-server.com/webhook" }
             - kind: textarea
               name: query

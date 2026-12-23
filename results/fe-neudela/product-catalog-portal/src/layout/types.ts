@@ -1,4 +1,5 @@
 import type { OverviewBlockConfig } from '../resource/types';
+import type { FieldRules } from './rules';
 
 // spec/layout.yaml as the app reads it (schema: spec/layout.schema.json).
 
@@ -26,7 +27,10 @@ export interface PageLayout {
     mode?: 'dialog' | 'page';
     navigation?: FormNavigation;
     hidden?: string[];
-    sections: LayoutSection[];
+    /** Absent: the fields flow as the template lays them out. */
+    sections?: LayoutSection[];
+    /** What the fields accept, by the path of each field. */
+    rules?: Record<string, FieldRules>;
   };
   detail?: {
     template?: DetailTemplate;

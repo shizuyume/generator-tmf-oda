@@ -16,6 +16,7 @@ import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import yaml from 'js-yaml';
+import { FIELD_RULES } from '../template/files/tools/checkLayout.mjs';
 import { pageIcon } from './layout.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
@@ -414,11 +415,35 @@ function scalarControl(f, { req, label = labelOf(f.name), owner, text = 'text', 
     };
   }
   if (text === 'textarea' && (f.name === 'description' || f.column?.type === 'text')) {
-    return { field: { kind: 'textarea', name: f.name, label, placeholder: textareaHint ?? label, autoResize: true, minRows: 2, maxRows: 6 }, node: { from: f.name, ...opt } };
+    return { field: { kind: 'textarea', name: f.name, label, placeholder: textareaHint ?? label, autoResize: true, minRows: 2, maxRows: 6, ...enter, ...textLimit(f) }, node: { from: f.name, ...opt }, required: req };
   }
   const manual = RAW_ID.test(f.name) ? { helperText: (POLICY?.externalIds?.helperText ?? '').replace('{label}', label), manualId: true } : {};
-  return { field: { kind: 'text', name: f.name, label, ariaLabel: label, placeholder: label, ...enter, ...manual }, node: { from: f.name, ...opt }, required: req && !!owner };
+  return { field: { kind: 'text', name: f.name, label, ariaLabel: label, placeholder: label, ...enter, ...textLimit(f), ...manual }, node: { from: f.name, ...opt }, required: req && !!owner };
 }
+
+/** What the column of a text attribute holds: the services answer a longer one with a database error (docs/neudela-be-gap.md, G23). */
+const textLimit = (f) => (f.column?.type === 'varchar' && f.column.length ? { maxLength: f.column.length } : {});
+
+/**
+ * Dates that are the start and the end of one thing (startDateTime / endDateTime, requestedStartDate /
+ * requestedCompletionDate): the end is not before the start, and comes after it in the form.
+ */
+function withPeriods(fields) {
+  const dates = new Map(fields.filter((f) => f.kind === 'date').map((f) => [f.name, f]));
+  const out = [...fields];
+  for (const start of dates.values()) {
+    const ends = [['start', 'end'], ['Start', 'End'], ['start', 'completion'], ['Start', 'Completion']].map(([a, b]) => start.name.replace(a, b));
+    const end = ends.filter((n) => n !== start.name).map((n) => dates.get(n)).find(Boolean);
+    if (!end) continue;
+    out[out.findIndex((f) => f.name === end.name)] = { ...end, notBefore: { field: start.name, message: `The ${lowerFirst(end.label)} can’t be before the ${lowerFirst(start.label)}.` } };
+    const at = (n) => out.findIndex((f) => f.name === n);
+    if (at(start.name) > at(end.name)) out.splice(at(end.name), 0, ...out.splice(at(start.name), 1));
+  }
+  return out;
+}
+
+/** The same relation with the same attributes twice says nothing new. */
+const distinct = (fields) => ({ uniqueBy: fields.map((f) => (f.kind === 'ref' ? `${f.name}.id` : f.name)) });
 
 const META = new Set(['@type', '@baseType', '@schemaLocation']);
 /** Up to this many attributes an object is shown open, side by side; a larger one is collapsed. */
@@ -453,7 +478,7 @@ function objectGroup(fr, req) {
       hint: req ? 'Required' : 'Optional',
       ...(req ? { required: { message: `Fill in at least one field of ${an(lowerFirst(label))}.` } } : {}),
       ...(large && !req ? { collapsed: true } : {}),
-      fields,
+      fields: withPeriods(fields),
     },
     node: { object: fr.name, omitEmpty: true, item },
     keep: fields.map((f) => `${fr.name}.${f.name}`),
@@ -530,7 +555,7 @@ function entryItem(s, relations, warnings, owner, depth) {
   const mustFill = new Set((strings.length === 1 ? strings : strings.filter((f) => req.has(f.name))).map((f) => f.name));
   for (const sc of strings) {
     if (mustFill.has(sc.name)) {
-      fields.push({ kind: 'value', name: sc.name, ...(sc.name === 'value' ? {} : { label: labelOf(sc.name) }), ariaLabel: `${Noun} {n} ${lowerFirst(labelOf(sc.name))}`, placeholder: labelOf(sc.name), required: { message: `Enter ${an(lowerFirst(labelOf(sc.name)))}.` }, ...(RAW_ID.test(sc.name) ? { manualId: true } : {}) });
+      fields.push({ kind: 'value', name: sc.name, ...(sc.name === 'value' ? {} : { label: labelOf(sc.name) }), ariaLabel: `${Noun} {n} ${lowerFirst(labelOf(sc.name))}`, placeholder: labelOf(sc.name), required: { message: `Enter ${an(lowerFirst(labelOf(sc.name)))}.` }, ...textLimit(sc), ...(RAW_ID.test(sc.name) ? { manualId: true } : {}) });
     } else {
       fields.push(scalarControl(sc, { req: false }).field);
     }
@@ -553,7 +578,7 @@ function entryItem(s, relations, warnings, owner, depth) {
     let sub;
     if (isRefList(c, relations)) {
       const picked = refItem(c, relations);
-      sub = { fields: picked.fields, node: { array: listName, keepWhen: [`${c.propertyName}.id`], omitEmpty: true, each: picked.each } };
+      sub = { fields: picked.fields, limits: distinct(picked.fields), node: { array: listName, keepWhen: [`${c.propertyName}.id`], omitEmpty: true, each: picked.each } };
     } else {
       const inner = entryItem(c, relations, warnings, `${owner}.${s.propertyName}`, depth + 1);
       if (!inner) continue;
@@ -565,13 +590,14 @@ function entryItem(s, relations, warnings, owner, depth) {
       title: titleCase(pluralPhrase(childNoun)),
       emptyText: `No ${pluralPhrase(childNoun)}.`,
       addLabel: `Add ${childNoun}`,
+      ...sub.limits,
       item: { title: `${cap(childNoun)} {n}`, removeLabel: `Remove ${childNoun} {n}`, ...itemGrid(sub.fields), fields: sub.fields },
     });
     keep.push(listName);
     item[c.propertyName] = sub.node;
   }
   if (!fields.length) return null;
-  return { fields, item, keep };
+  return { fields: withPeriods(fields), item, keep };
 }
 
 function formConfig(ir, m, relations, warnings) {
@@ -637,6 +663,7 @@ function formConfig(ir, m, relations, warnings) {
         ...list,
         section: { ...list.section, hint: min ? `At least one, from the ${noun} catalogue` : 'Optional' },
         ...(min ? { minItems: { path: `${s.propertyName}.id`, message: `Select at least one ${noun}.` } } : { emptyText: `No ${pluralPhrase(noun)}.` }),
+        ...distinct(picked.fields),
         item: { ...itemText, ...itemGrid(picked.fields), fields: picked.fields },
         addLabel: `Add ${noun}`,
       });
@@ -667,7 +694,7 @@ function formConfig(ir, m, relations, warnings) {
     description: 'Fields marked * are required. The id is assigned when you save.',
     submitLabel: `Create ${label}`,
     validateOn: 'submit',
-    fields,
+    fields: withPeriods(fields),
     guard,
     payload,
     toast: `${cap(label)} created successfully`,
@@ -902,7 +929,7 @@ function hubConfig(ir, primary) {
       submitLabel: 'Subscribe',
       validateOn: 'touched',
       fields: [
-        { kind: 'url', name: 'callback', label: 'Callback URL', ariaLabel: 'Callback URL', placeholder: 'https://your-server.com/webhook', required: { message: 'Callback URL is required.' }, pattern: { message: 'Enter a full http(s) URL, e.g. https://your-server.com/webhook' } },
+        { kind: 'url', name: 'callback', label: 'Callback URL', ariaLabel: 'Callback URL', placeholder: 'https://your-server.com/webhook', required: { message: 'Callback URL is required.' }, maxLength: 1000, pattern: { message: 'Enter a full http(s) URL, e.g. https://your-server.com/webhook' } },
         { kind: 'textarea', name: 'query', label: 'Query Filter', placeholder: 'eventType=<EventName>', minRows: 3, helperText: `e.g. eventType=${primary.name}CreateEvent. Empty = all events.` },
       ],
       guard: [],
@@ -1368,10 +1395,12 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   };
 
   const merged = mergeOverrides({ app }, overrides ?? {});
-  // overrides may rename form fields: the edit's field list follows the final form
+  // overrides may rename form fields, or give one another kind: the edit's field list and the
+  // derived limits follow the final form
   for (const page of Object.values(merged.app.pages)) {
     const form = page.config?.form;
     if (form?.edit) form.edit.fields = editFields(form);
+    for (const f of form?.fields ?? []) if (!FIELD_RULES[f.kind]?.includes('maxLength')) delete f.maxLength;
   }
   const spec = { apiVersion: 'neudela-fe/v1', kind: 'FrontendApp', ...merged };
   const header = `# neudela-fe/v1 spec — TMF${n} ${ir.meta.specTitle} (generated by tmfgen fe-spec --ui neudela)\n# Template / generation come from generators/fe-neudela/template/template.yaml.\n`;

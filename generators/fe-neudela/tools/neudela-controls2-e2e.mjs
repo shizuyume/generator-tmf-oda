@@ -98,7 +98,7 @@ await json.fill('[{"id": "bpo-1"}'); // a JSON list (refs nested deeper than one
 await dlg.getByRole('button', { name: 'Create product offering' }).click();
 await page.waitForTimeout(300);
 check('number rule: "Enter a number."', await charItem.getByText('Enter a number.').isVisible());
-check('JSON rule: invalid JSON reported', await innerList.getByText(/Enter valid JSON: a list/).isVisible());
+check('JSON rule: invalid JSON reported', await innerList.getByText(/Enter a JSON list/).isVisible());
 check('no request while invalid', bodies.POST.length === 0);
 
 await charItem.getByLabel('Min cardinality 1', { exact: true }).fill('1');

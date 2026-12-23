@@ -33,6 +33,8 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   form.navigation    scroll | tabs | steps
 #   form.sections      field per section; span 1-12, tanpa span = lebar penuh
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
+#   form.rules         aturan isian per field: required, minLength, maxLength, pattern + message,
+#                      min, max, notBefore, order, uniqueBy, unique (warning | error)
 #   detail.template    main-aside | aside-main | stacked
 #   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
 `;
@@ -45,6 +47,23 @@ shell: { navigation: left }
 
 const resourcePages = (spec) => Object.entries(spec.app.pages).filter(([, p]) => p.kind === 'resource');
 const fieldRequired = (f) => !!(f.required || f.section?.required);
+
+const INPUT_KINDS = { repeatable: 'list', value: 'text' };
+
+/** Every field of a form by its path, those inside objects and lists too. */
+const inputsOf = (fields, prefix = '') => fields.flatMap((f) => {
+  const path = `${prefix}${f.name}`;
+  return [[path, f], ...inputsOf(f.fields ?? f.item?.fields ?? [], `${path}.`)];
+});
+
+function formNames(form) {
+  const inputs = inputsOf(form.fields);
+  return {
+    fields: Object.fromEntries(form.fields.map((f) => [f.name, fieldRequired(f)])),
+    inputs: Object.fromEntries(inputs.map(([path, f]) => [path, INPUT_KINDS[f.kind] ?? f.kind])),
+    limits: Object.fromEntries(inputs.filter(([, f]) => f.maxLength).map(([path, f]) => [path, f.maxLength])),
+  };
+}
 
 export function layoutNames(spec) {
   return {
@@ -62,7 +81,7 @@ export function layoutNames(spec) {
         ])],
         columns: [...list.columns, ...optional].map((c) => c.key),
         filters: list.filterFields.map((f) => f.key),
-        ...(form ? { fields: Object.fromEntries(form.fields.map((f) => [f.name, fieldRequired(f)])) } : {}),
+        ...(form ? formNames(form) : {}),
         stats: detail?.overview.stats.items.map((s) => s.key) ?? [],
         details: [...new Set(facts.map((i) => i.path))],
         collections: detail?.collections.map((c) => c.tab) ?? [],
@@ -75,7 +94,7 @@ export function layoutNames(spec) {
 export function checkLayoutText(text, spec) {
   let layout;
   try {
-    layout = yaml.load(text);
+    layout = yaml.load(text, { schema: yaml.CORE_SCHEMA }); // a day stays the text it is
   } catch (err) {
     return [`not valid YAML: ${err.message}`];
   }
@@ -168,6 +187,12 @@ function starterDetail(detail, status, near) {
   };
 }
 
+/** Names that should tell records apart: one that is in use already is asked about before saving. */
+function starterRules(form) {
+  const named = form.fields.filter((f) => ['text', 'url'].includes(f.kind) && RULES.uniqueFields.includes(f.name));
+  return named.length ? { rules: Object.fromEntries(named.map((f) => [f.name, { unique: 'warning' }])) } : undefined;
+}
+
 function starterList(list, status) {
   if (!status) return undefined;
   const keys = [...list.columns, ...(list.optionalColumns ?? [])].map((c) => c.key);
@@ -206,7 +231,7 @@ export function starterLayout(spec) {
     const page = drop({
       statusField,
       list: starterList(list, statusField),
-      form: form && starterForm(form, statusField),
+      form: form && drop({ ...starterForm(form, statusField), ...starterRules(form) }),
       detail: detail && starterDetail(detail, statusField, ownRelations(form, spec.app.lookups)),
     });
     if (page) pages[key] = page;

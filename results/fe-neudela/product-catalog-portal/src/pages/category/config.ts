@@ -191,6 +191,7 @@ export const config: ResourceConfig = {
         label: 'Lifecycle status',
         ariaLabel: 'Lifecycle status',
         placeholder: 'Lifecycle status',
+        maxLength: 50,
       },
       {
         kind: 'text',
@@ -199,6 +200,7 @@ export const config: ResourceConfig = {
         ariaLabel: 'Name',
         placeholder: 'Name',
         required: { message: 'Enter a name.' },
+        maxLength: 255,
       },
       { kind: 'ref', name: 'parent', lookup: 'category', label: 'Parent', placeholder: 'Select a parent' },
       {
@@ -223,7 +225,13 @@ export const config: ResourceConfig = {
         hint: 'Optional',
         fields: [
           { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-          { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+          {
+            kind: 'date',
+            name: 'endDateTime',
+            label: 'End date time',
+            placeholder: 'Select a date',
+            notBefore: { field: 'startDateTime', message: 'The end date time can’t be before the start date time.' },
+          },
         ],
       },
       {
@@ -232,6 +240,7 @@ export const config: ResourceConfig = {
         section: { title: 'Product Offerings', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No product offerings.',
+        uniqueBy: ['productOffering.id', 'bundledProductOfferingOption'],
         item: {
           title: 'Product offering {n}',
           removeLabel: 'Remove product offering {n}',
@@ -284,6 +293,7 @@ export const config: ResourceConfig = {
         section: { title: 'Sub Categories', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No sub categories.',
+        uniqueBy: ['subCategory.id'],
         item: {
           title: 'Sub category {n}',
           removeLabel: 'Remove sub category {n}',

@@ -792,6 +792,60 @@
         "name": {
           "type": "string",
           "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "max": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "unique": {
+          "enum": [
+            "warning",
+            "error"
+          ]
+        },
+        "notBefore": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field",
+            "message"
+          ],
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "uniqueBy": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

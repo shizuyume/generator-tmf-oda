@@ -130,11 +130,21 @@ export function RepeatableItem({
   title,
   removeLabel,
   canRemove = true,
+  problem,
   onRemove,
   children,
-}: Readonly<{ index: number; title: string; removeLabel: string; canRemove?: boolean; onRemove: () => void; children: ReactNode }>) {
+}: Readonly<{
+  index: number;
+  title: string;
+  removeLabel: string;
+  canRemove?: boolean;
+  /** What is wrong with the entry as a whole, e.g. that it is there twice. */
+  problem?: string;
+  onRemove: () => void;
+  children: ReactNode;
+}>) {
   return (
-    <div className="fm-item" role="group" aria-label={title}>
+    <div className={problem ? 'fm-item fm-item--problem' : 'fm-item'} role="group" aria-label={title}>
       <div className="fm-item__head">
         <span className="fm-item__badge" aria-hidden="true">{index + 1}</span>
         <span className="fm-item__title">{title}</span>
@@ -152,6 +162,7 @@ export function RepeatableItem({
           <Trash2 size={16} />
         </NeuronButton>
       </div>
+      {problem && <p className="fm-error fm-item__problem">{problem}</p>}
       <div className="fm-item__body">{children}</div>
     </div>
   );

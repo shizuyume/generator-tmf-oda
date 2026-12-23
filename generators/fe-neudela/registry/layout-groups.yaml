@@ -19,6 +19,10 @@ fallback: { key: related, title: Related }
 # Atribut yang tampil sebagai badge status; yang pertama ada pada resource yang dipakai.
 statusFields: [lifecycleStatus, status, state]
 
+# Isian yang seharusnya membedakan satu record dari yang lain. Layout awal menanyakan dulu bila
+# nilainya sudah dipakai record lain (`form.rules`, unique: warning).
+uniqueFields: [name, callback]
+
 # Kelompok menu berdasarkan nama halaman; sisanya masuk kelompok utama (judul API).
 menu:
   - { group: Jobs, match: [job] }

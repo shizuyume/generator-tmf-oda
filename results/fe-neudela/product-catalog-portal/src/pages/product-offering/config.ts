@@ -336,6 +336,7 @@ export const config: ResourceConfig = {
         label: 'Status reason',
         ariaLabel: 'Status reason',
         placeholder: 'Status reason',
+        maxLength: 255,
       },
       {
         kind: 'enum',
@@ -361,6 +362,7 @@ export const config: ResourceConfig = {
         ariaLabel: 'Name',
         placeholder: 'Name',
         required: { message: 'Enter a name.' },
+        maxLength: 255,
       },
       {
         kind: 'ref',
@@ -413,7 +415,13 @@ export const config: ResourceConfig = {
         hint: 'Optional',
         fields: [
           { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-          { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+          {
+            kind: 'date',
+            name: 'endDateTime',
+            label: 'End date time',
+            placeholder: 'Select a date',
+            notBefore: { field: 'startDateTime', message: 'The end date time can’t be before the start date time.' },
+          },
         ],
       },
       {
@@ -422,6 +430,7 @@ export const config: ResourceConfig = {
         section: { title: 'Places', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No places.',
+        uniqueBy: ['place.id'],
         item: {
           title: 'Place {n}',
           removeLabel: 'Remove place {n}',
@@ -445,6 +454,7 @@ export const config: ResourceConfig = {
         section: { title: 'Channels', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No channels.',
+        uniqueBy: ['channel.id'],
         item: {
           title: 'Channel {n}',
           removeLabel: 'Remove channel {n}',
@@ -468,6 +478,7 @@ export const config: ResourceConfig = {
         section: { title: 'Categories', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No categories.',
+        uniqueBy: ['category.id'],
         item: {
           title: 'Category {n}',
           removeLabel: 'Remove category {n}',
@@ -504,7 +515,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Description',
               placeholder: 'Description',
             },
-            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name', maxLength: 255 },
             {
               kind: 'group',
               name: 'duration',
@@ -512,7 +523,14 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'number', name: 'amount', label: 'Amount', placeholder: 'e.g. 1', integer: true },
-                { kind: 'text', name: 'units', label: 'Units', ariaLabel: 'Units', placeholder: 'Units' },
+                {
+                  kind: 'text',
+                  name: 'units',
+                  label: 'Units',
+                  ariaLabel: 'Units',
+                  placeholder: 'Units',
+                  maxLength: 255,
+                },
               ],
             },
             {
@@ -522,7 +540,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
           ],
@@ -535,6 +562,7 @@ export const config: ResourceConfig = {
         section: { title: 'Product Offering Prices', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No product offering prices.',
+        uniqueBy: ['productOfferingPrice.id'],
         item: {
           title: 'Product offering price {n}',
           removeLabel: 'Remove product offering price {n}',
@@ -558,6 +586,7 @@ export const config: ResourceConfig = {
         section: { title: 'Agreements', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No agreements.',
+        uniqueBy: ['agreement.id'],
         item: {
           title: 'Agreement {n}',
           removeLabel: 'Remove agreement {n}',
@@ -581,6 +610,7 @@ export const config: ResourceConfig = {
         section: { title: 'Bundled Product Offerings', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No bundled product offerings.',
+        uniqueBy: ['bundledProductOffering.id', 'bundledProductOfferingOption'],
         item: {
           title: 'Bundled product offering {n}',
           removeLabel: 'Remove bundled product offering {n}',
@@ -645,6 +675,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Bundled group product offering {n} name',
               placeholder: 'Name',
               required: { message: 'Enter a name.' },
+              maxLength: 255,
             },
             {
               kind: 'group',
@@ -674,6 +705,7 @@ export const config: ResourceConfig = {
               title: 'Bundled Product Offerings',
               emptyText: 'No bundled product offerings.',
               addLabel: 'Add bundled product offering',
+              uniqueBy: ['bundledProductOffering.id', 'bundledProductOfferingOption'],
               item: {
                 title: 'Bundled product offering {n}',
                 removeLabel: 'Remove bundled product offering {n}',
@@ -736,6 +768,7 @@ export const config: ResourceConfig = {
                     ariaLabel: 'Bundled group product offering {n} name',
                     placeholder: 'Name',
                     required: { message: 'Enter a name.' },
+                    maxLength: 255,
                   },
                   {
                     kind: 'json',
@@ -794,7 +827,7 @@ export const config: ResourceConfig = {
           canRemove: 'always',
           grid: 3,
           fields: [
-            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name', maxLength: 255 },
             {
               kind: 'text',
               name: 'description',
@@ -802,16 +835,31 @@ export const config: ResourceConfig = {
               ariaLabel: 'Description',
               placeholder: 'Description',
             },
-            { kind: 'text', name: 'url', label: 'URL', ariaLabel: 'URL', placeholder: 'URL' },
-            { kind: 'text', name: 'content', label: 'Content', ariaLabel: 'Content', placeholder: 'Content' },
+            { kind: 'text', name: 'url', label: 'URL', ariaLabel: 'URL', placeholder: 'URL', maxLength: 255 },
+            {
+              kind: 'text',
+              name: 'content',
+              label: 'Content',
+              ariaLabel: 'Content',
+              placeholder: 'Content',
+              maxLength: 255,
+            },
             {
               kind: 'text',
               name: 'attachmentType',
               label: 'Attachment type',
               ariaLabel: 'Attachment type',
               placeholder: 'Attachment type',
+              maxLength: 100,
             },
-            { kind: 'text', name: 'mimeType', label: 'Mime type', ariaLabel: 'Mime type', placeholder: 'Mime type' },
+            {
+              kind: 'text',
+              name: 'mimeType',
+              label: 'Mime type',
+              ariaLabel: 'Mime type',
+              placeholder: 'Mime type',
+              maxLength: 100,
+            },
             {
               kind: 'group',
               name: 'size',
@@ -819,7 +867,14 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'number', name: 'amount', label: 'Amount', placeholder: 'e.g. 1.5' },
-                { kind: 'text', name: 'units', label: 'Units', ariaLabel: 'Units', placeholder: 'Units' },
+                {
+                  kind: 'text',
+                  name: 'units',
+                  label: 'Units',
+                  ariaLabel: 'Units',
+                  placeholder: 'Units',
+                  maxLength: 255,
+                },
               ],
             },
             {
@@ -829,7 +884,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
           ],
@@ -842,6 +906,7 @@ export const config: ResourceConfig = {
         section: { title: 'Market Segments', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No market segments.',
+        uniqueBy: ['marketSegment.id'],
         item: {
           title: 'Market segment {n}',
           removeLabel: 'Remove market segment {n}',
@@ -865,6 +930,7 @@ export const config: ResourceConfig = {
         section: { title: 'Product Offering Relationships', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No product offering relationships.',
+        uniqueBy: ['productOfferingRelationship.id', 'role', 'relationshipType', 'validFor'],
         item: {
           title: 'Product offering relationship {n}',
           removeLabel: 'Remove product offering relationship {n}',
@@ -879,13 +945,14 @@ export const config: ResourceConfig = {
               placeholder: 'Select a product offering',
               required: { message: 'Select a product offering.' },
             },
-            { kind: 'text', name: 'role', label: 'Role', ariaLabel: 'Role', placeholder: 'Role' },
+            { kind: 'text', name: 'role', label: 'Role', ariaLabel: 'Role', placeholder: 'Role', maxLength: 50 },
             {
               kind: 'text',
               name: 'relationshipType',
               label: 'Relationship type',
               ariaLabel: 'Relationship type',
               placeholder: 'Relationship type',
+              maxLength: 100,
             },
             {
               kind: 'group',
@@ -894,7 +961,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
           ],
@@ -913,8 +989,15 @@ export const config: ResourceConfig = {
           canRemove: 'always',
           grid: 3,
           fields: [
-            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
-            { kind: 'text', name: 'valueType', label: 'Value type', ariaLabel: 'Value type', placeholder: 'Value type' },
+            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name', maxLength: 255 },
+            {
+              kind: 'text',
+              name: 'valueType',
+              label: 'Value type',
+              ariaLabel: 'Value type',
+              placeholder: 'Value type',
+              maxLength: 100,
+            },
             {
               kind: 'text',
               name: 'description',
@@ -922,7 +1005,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Description',
               placeholder: 'Description',
             },
-            { kind: 'text', name: 'regex', label: 'Regex', ariaLabel: 'Regex', placeholder: 'Regex' },
+            { kind: 'text', name: 'regex', label: 'Regex', ariaLabel: 'Regex', placeholder: 'Regex', maxLength: 255 },
             { kind: 'boolean', name: 'configurable', label: 'Configurable' },
             { kind: 'number', name: 'minCardinality', label: 'Min cardinality', placeholder: 'e.g. 1', integer: true },
             { kind: 'number', name: 'maxCardinality', label: 'Max cardinality', placeholder: 'e.g. 1', integer: true },
@@ -935,7 +1018,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
             {
@@ -955,8 +1047,9 @@ export const config: ResourceConfig = {
                     label: 'Relationship type',
                     ariaLabel: 'Relationship type',
                     placeholder: 'Relationship type',
+                    maxLength: 100,
                   },
-                  { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+                  { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name', maxLength: 255 },
                   {
                     kind: 'group',
                     name: 'validFor',
@@ -964,7 +1057,16 @@ export const config: ResourceConfig = {
                     hint: 'Optional',
                     fields: [
                       { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                      { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                      {
+                        kind: 'date',
+                        name: 'endDateTime',
+                        label: 'End date time',
+                        placeholder: 'Select a date',
+                        notBefore: {
+                          field: 'startDateTime',
+                          message: 'The end date time can’t be before the start date time.',
+                        },
+                      },
                     ],
                   },
                 ],
@@ -987,6 +1089,7 @@ export const config: ResourceConfig = {
                     label: 'Value type',
                     ariaLabel: 'Value type',
                     placeholder: 'Value type',
+                    maxLength: 100,
                   },
                   {
                     kind: 'text',
@@ -994,6 +1097,7 @@ export const config: ResourceConfig = {
                     label: 'Unit of measure',
                     ariaLabel: 'Unit of measure',
                     placeholder: 'Unit of measure',
+                    maxLength: 255,
                   },
                   {
                     kind: 'text',
@@ -1001,9 +1105,24 @@ export const config: ResourceConfig = {
                     label: 'Range interval',
                     ariaLabel: 'Range interval',
                     placeholder: 'Range interval',
+                    maxLength: 255,
                   },
-                  { kind: 'text', name: 'regex', label: 'Regex', ariaLabel: 'Regex', placeholder: 'Regex' },
-                  { kind: 'text', name: 'value', label: 'Value', ariaLabel: 'Value', placeholder: 'Value' },
+                  {
+                    kind: 'text',
+                    name: 'regex',
+                    label: 'Regex',
+                    ariaLabel: 'Regex',
+                    placeholder: 'Regex',
+                    maxLength: 255,
+                  },
+                  {
+                    kind: 'text',
+                    name: 'value',
+                    label: 'Value',
+                    ariaLabel: 'Value',
+                    placeholder: 'Value',
+                    maxLength: 255,
+                  },
                   { kind: 'boolean', name: 'isDefault', label: 'Is default' },
                   { kind: 'number', name: 'valueFrom', label: 'Value from', placeholder: 'e.g. 1', integer: true },
                   { kind: 'number', name: 'valueTo', label: 'Value to', placeholder: 'e.g. 1', integer: true },
@@ -1014,7 +1133,16 @@ export const config: ResourceConfig = {
                     hint: 'Optional',
                     fields: [
                       { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                      { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                      {
+                        kind: 'date',
+                        name: 'endDateTime',
+                        label: 'End date time',
+                        placeholder: 'Select a date',
+                        notBefore: {
+                          field: 'startDateTime',
+                          message: 'The end date time can’t be before the start date time.',
+                        },
+                      },
                     ],
                   },
                 ],
@@ -1043,7 +1171,7 @@ export const config: ResourceConfig = {
               label: 'Product specification',
               placeholder: 'Select a specification',
             },
-            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name' },
+            { kind: 'text', name: 'name', label: 'Name', ariaLabel: 'Name', placeholder: 'Name', maxLength: 255 },
             {
               kind: 'text',
               name: 'description',
@@ -1051,7 +1179,14 @@ export const config: ResourceConfig = {
               ariaLabel: 'Description',
               placeholder: 'Description',
             },
-            { kind: 'text', name: 'valueType', label: 'Value type', ariaLabel: 'Value type', placeholder: 'Value type' },
+            {
+              kind: 'text',
+              name: 'valueType',
+              label: 'Value type',
+              ariaLabel: 'Value type',
+              placeholder: 'Value type',
+              maxLength: 100,
+            },
             { kind: 'number', name: 'minCardinality', label: 'Min cardinality', placeholder: 'e.g. 1', integer: true },
             { kind: 'number', name: 'maxCardinality', label: 'Max cardinality', placeholder: 'e.g. 1', integer: true },
             {
@@ -1061,7 +1196,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
             {
@@ -1081,6 +1225,7 @@ export const config: ResourceConfig = {
                     label: 'Value type',
                     ariaLabel: 'Value type',
                     placeholder: 'Value type',
+                    maxLength: 100,
                   },
                   {
                     kind: 'text',
@@ -1088,6 +1233,7 @@ export const config: ResourceConfig = {
                     label: 'Unit of measure',
                     ariaLabel: 'Unit of measure',
                     placeholder: 'Unit of measure',
+                    maxLength: 255,
                   },
                   {
                     kind: 'text',
@@ -1095,9 +1241,24 @@ export const config: ResourceConfig = {
                     label: 'Range interval',
                     ariaLabel: 'Range interval',
                     placeholder: 'Range interval',
+                    maxLength: 255,
                   },
-                  { kind: 'text', name: 'regex', label: 'Regex', ariaLabel: 'Regex', placeholder: 'Regex' },
-                  { kind: 'text', name: 'value', label: 'Value', ariaLabel: 'Value', placeholder: 'Value' },
+                  {
+                    kind: 'text',
+                    name: 'regex',
+                    label: 'Regex',
+                    ariaLabel: 'Regex',
+                    placeholder: 'Regex',
+                    maxLength: 255,
+                  },
+                  {
+                    kind: 'text',
+                    name: 'value',
+                    label: 'Value',
+                    ariaLabel: 'Value',
+                    placeholder: 'Value',
+                    maxLength: 255,
+                  },
                   { kind: 'boolean', name: 'isDefault', label: 'Is default' },
                   { kind: 'number', name: 'valueFrom', label: 'Value from', placeholder: 'e.g. 1', integer: true },
                   { kind: 'number', name: 'valueTo', label: 'Value to', placeholder: 'e.g. 1', integer: true },
@@ -1108,7 +1269,16 @@ export const config: ResourceConfig = {
                     hint: 'Optional',
                     fields: [
                       { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                      { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                      {
+                        kind: 'date',
+                        name: 'endDateTime',
+                        label: 'End date time',
+                        placeholder: 'Select a date',
+                        notBefore: {
+                          field: 'startDateTime',
+                          message: 'The end date time can’t be before the start date time.',
+                        },
+                      },
                     ],
                   },
                 ],
@@ -1124,6 +1294,7 @@ export const config: ResourceConfig = {
         section: { title: 'Policies', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No policies.',
+        uniqueBy: ['policy.id'],
         item: {
           title: 'Policy {n}',
           removeLabel: 'Remove policy {n}',
@@ -1159,6 +1330,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Allowed action {n} action',
               placeholder: 'Action',
               required: { message: 'Enter an action.' },
+              maxLength: 255,
             },
             {
               kind: 'group',
@@ -1167,7 +1339,16 @@ export const config: ResourceConfig = {
               hint: 'Optional',
               fields: [
                 { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-                { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+                {
+                  kind: 'date',
+                  name: 'endDateTime',
+                  label: 'End date time',
+                  placeholder: 'Select a date',
+                  notBefore: {
+                    field: 'startDateTime',
+                    message: 'The end date time can’t be before the start date time.',
+                  },
+                },
               ],
             },
             {
@@ -1176,6 +1357,7 @@ export const config: ResourceConfig = {
               title: 'Channels',
               emptyText: 'No channels.',
               addLabel: 'Add channel',
+              uniqueBy: ['channel.id'],
               item: {
                 title: 'Channel {n}',
                 removeLabel: 'Remove channel {n}',
@@ -1207,13 +1389,14 @@ export const config: ResourceConfig = {
           canRemove: 'always',
           grid: 2,
           fields: [
-            { kind: 'text', name: 'owner', label: 'Owner', ariaLabel: 'Owner', placeholder: 'Owner' },
+            { kind: 'text', name: 'owner', label: 'Owner', ariaLabel: 'Owner', placeholder: 'Owner', maxLength: 255 },
             {
               kind: 'text',
               name: 'externalIdentifierType',
               label: 'External identifier type',
               ariaLabel: 'External identifier type',
               placeholder: 'External identifier type',
+              maxLength: 100,
             },
           ],
         },

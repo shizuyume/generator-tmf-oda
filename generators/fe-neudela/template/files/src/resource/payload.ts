@@ -185,6 +185,10 @@ export function buildPatch(form: FormConfig, record: Values, initial: Values, va
 
 // ── from an attribute back to the form ──
 
+/** The attribute a one-value field of the form is written to. */
+export const attributeOf = (form: FormConfig, field: string): string | undefined => Object.keys(form.payload)
+  .find((key) => (form.payload[key] as { from?: string }).from === field);
+
 /** The form field a top-level attribute is written from. */
 function fieldOf(form: FormConfig, attribute: string): FieldConfig | undefined {
   const node = form.payload[attribute] as Partial<Record<'from' | 'array' | 'lovRef' | 'object', string>> | undefined;
@@ -277,9 +281,10 @@ export function changedMeanwhile(form: FormConfig, patch: Values, record: Values
   return Object.keys(patch).filter((key) => !('now' in form.payload[key]) && !sameValue(record[key], latest[key]));
 }
 
-/** The config's last check before the request; the message of the first failing rule. */
-export function guardError(form: FormConfig, values: Values): string | null {
+/** The config's last check before the request; the message of the first failing rule. `skip` = fields an edit left as they were. */
+export function guardError(form: FormConfig, values: Values, skip: (path: string) => boolean = () => false): string | null {
   for (const g of form.guard) {
+    if (skip('required' in g ? g.required : g.anyItem)) continue;
     if ('required' in g && !isFilled(values, g.required)) return g.message;
     if ('anyItem' in g) {
       const items = (at(values, g.anyItem) as Values[] | undefined) ?? [];

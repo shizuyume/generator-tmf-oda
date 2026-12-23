@@ -133,6 +133,20 @@ export interface Rule {
   message: string;
 }
 
+/** How many characters a text may have; a broken limit is told in the app's own words (src/text.ts). */
+interface TextLimits {
+  minLength?: number;
+  maxLength?: number;
+}
+
+/** Another record with the same value: told while typing and asked about on save, or not accepted at all. */
+export type Unique = 'warning' | 'error';
+
+/** Not earlier (a number: not lower) than the field of this name next to it. */
+export interface NotBefore extends Rule {
+  field: string;
+}
+
 /** A relation picked from its lookup (LOV): id + name, never typed. */
 export interface RefFieldConfig {
   kind: 'ref';
@@ -147,15 +161,17 @@ export interface RefFieldConfig {
 
 /** One-value controls: usable at the top of a form, inside a group and inside a list item. */
 export type ScalarFieldConfig =
-  | {
+  | (TextLimits & {
       kind: 'text' | 'url';
       name: string;
       label: string;
       ariaLabel: string;
       placeholder: string;
       required?: Rule;
-      /** url: a full http(s) URL. */
-      pattern?: Rule;
+      /** url: a full http(s) URL; text: the regular expression it has to match. */
+      pattern?: Rule & { regex?: string };
+      /** Top level only: compared with the other records of the resource. */
+      unique?: Unique;
       /** Muted line under the field (replaced by the error message when invalid). */
       helperText?: string;
       /**
@@ -163,17 +179,19 @@ export type ScalarFieldConfig =
        * allowed by the generator's field policy. Relations never are: they come from a LOV.
        */
       manualId?: boolean;
-    }
-  | {
+    })
+  | (TextLimits & {
       kind: 'textarea';
       name: string;
       label: string;
       placeholder: string;
+      required?: Rule;
+      pattern?: Rule & { regex: string };
       autoResize?: boolean;
       minRows: number;
       maxRows?: number;
       helperText?: string;
-    }
+    })
   | {
       /** A yes/no attribute: one checkbox (never a toggle — a toggle acts at once, a form submits). */
       kind: 'boolean';
@@ -191,6 +209,10 @@ export type ScalarFieldConfig =
       label: string;
       placeholder: string;
       required?: Rule;
+      /** First and last day accepted: `2026-01-31`, or `today`. */
+      min?: string;
+      max?: string;
+      notBefore?: NotBefore;
       helperText?: string;
     }
   | {
@@ -212,6 +234,9 @@ export type ScalarFieldConfig =
       /** OAS type integer: whole numbers only. */
       integer?: boolean;
       required?: Rule;
+      min?: number;
+      max?: number;
+      notBefore?: NotBefore;
       helperText?: string;
     }
   | {
@@ -239,10 +264,18 @@ export interface GroupFieldConfig {
   fields: ScalarFieldConfig[];
 }
 
+/** What a list accepts. Entries whose first `uniqueBy` path is empty are still being filled in. */
+export interface ListLimits {
+  /** Paths within an entry; two entries with the same values there are one entry twice. */
+  uniqueBy?: string[];
+  /** Most entries. */
+  maxItems?: number;
+}
+
 export type ItemFieldConfig =
   | RefFieldConfig
   | GroupFieldConfig
-  | {
+  | (TextLimits & {
       kind: 'value';
       name: string;
       /** Visible label (default "Value"). */
@@ -253,30 +286,37 @@ export type ItemFieldConfig =
       ariaLabel: string;
       placeholder: string;
       required: Rule;
-    }
+      pattern?: Rule & { regex: string };
+    })
   | ScalarFieldConfig
-  | {
+  | (ListLimits & {
       /** A list inside each item (an entry's own embedded list): one level deep. */
       kind: 'list';
       name: string;
       title: string;
       emptyText: string;
       addLabel: string;
+      minItems?: MinItems;
       item: { title: string; removeLabel: string; grid?: 2 | 3; fields: Exclude<ItemFieldConfig, { kind: 'list' }>[] };
-    };
+    });
+
+/** At least `count` (default one) entries with `path`, any of them, filled in. */
+export interface MinItems extends Rule {
+  path: string | string[];
+  count?: number;
+}
 
 export type FieldConfig =
   | ScalarFieldConfig
   /** A single relation (top-level *Ref / RefOrValue): one LOV picker. */
   | RefFieldConfig
   | GroupFieldConfig
-  | {
+  | (ListLimits & {
       kind: 'repeatable';
       name: string;
       section: { title: string; required?: boolean; hint: string };
       initialItems: number;
-      /** At least one item with `path` (any of them) filled in (array-level rule). */
-      minItems?: { path: string | string[]; message: string };
+      minItems?: MinItems;
       emptyText?: string;
       item: {
         title: string;
@@ -286,7 +326,7 @@ export type FieldConfig =
         fields: ItemFieldConfig[];
       };
       addLabel: string;
-    };
+    });
 
 /** Request body, key order = emit order. */
 export type PayloadNode =

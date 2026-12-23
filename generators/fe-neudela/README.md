@@ -27,7 +27,7 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 | `shell` | menu `left` / `top`, kelompok menu |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
 | `list` | pilihan dan urutan kolom serta filter (termasuk `optionalColumns` di spec) |
-| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; section, urutan, `span` 1-12 |
+| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; section, urutan, `span` 1-12; aturan isian (`rules`) |
 | `detail` | `main-aside` / `aside-main` / `stacked`; blok per area; beberapa koleksi per tab |
 
 Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
@@ -43,6 +43,44 @@ Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → 
 
 **Overrides per item:** objek di atas sebuah daftar mengubah item menurut namanya, misalnya
 `fields: { status: { label: State } }`. Array tetap mengganti seluruh daftar, dan `null` menghapus.
+
+## Aturan isian dan data ganda
+
+Tiga aturan berlaku tanpa menulis apa pun, karena dibaca dari API:
+
+- teks tidak boleh lebih panjang dari kolom databasenya;
+- tanggal akhir sebuah periode tidak boleh sebelum tanggal awalnya (`startDateTime` / `endDateTime`, `requestedStartDate` / `requestedCompletionDate`, dan sejenisnya);
+- relasi yang sama tidak bisa dimasukkan dua kali ke satu daftar. Pilihan yang sudah dipakai tampil nonaktif dengan tulisan "Already added".
+
+Aturan lainnya ditulis di `pages.<halaman>.form.rules`, per nama field. Untuk field di dalam objek atau daftar, pakai titik:
+
+```yaml
+form:
+  rules:
+    name: { maxLength: 100, unique: warning }
+    productSpecCharacteristicItems.maxCardinality: { min: 1 }
+    validFor.startDateTime: { min: today }
+    productNumber: { unique: error, pattern: "^[A-Z0-9-]+$", message: "Use capital letters, digits and dashes." }
+    productSpecCharacteristicItems: { max: 20, uniqueBy: [name] }
+```
+
+| Aturan | Untuk | Arti |
+|---|---|---|
+| `required` | semua kecuali centang | `true`, atau teks pesannya |
+| `minLength`, `maxLength` | teks | jumlah karakter; `maxLength` tidak boleh melebihi yang disimpan service |
+| `pattern` + `message` | teks | ekspresi reguler dan pesan bila tidak cocok |
+| `min`, `max` | angka, tanggal, daftar | nilai, hari (`2026-01-31` atau `today`), atau jumlah entri |
+| `notBefore` | angka, tanggal | tidak boleh sebelum (atau di bawah) field ini, yang ada di sebelahnya |
+| `order` | objek | field di dalamnya, dari yang paling awal |
+| `uniqueBy` | daftar | yang membedakan satu entri dari yang lain; relasi memakai `.id` |
+| `unique` | teks milik record sendiri | nilai yang sudah dipakai record lain: `warning` ditanyakan sebelum menyimpan, `error` ditolak |
+
+- `false` pada `notBefore`, `order`, atau `uniqueBy` mematikan aturan bawaannya.
+- Aturan yang tidak cocok dengan jenis field-nya ditolak saat scaffold, dev, dan build. Jenis setiap field ada di `inputs` pada `spec/layout.names.json`.
+- Layout awal memberi `unique: warning` pada `name`, dan pada `callback` di Event Hub (`uniqueFields` di `registry/layout-groups.yaml`).
+- Nama dibandingkan secara utuh, tanpa membedakan huruf besar/kecil dan spasi ganda. Bila service tidak menjawab dalam 5 detik, penyimpanan tetap berjalan. Dua orang yang menyimpan pada saat yang sama tetap bisa menghasilkan nama kembar; hanya unique constraint di database yang bisa mencegahnya.
+- Saat edit, field yang tidak diubah tidak diperiksa. Data lama yang melanggar aturan baru tidak menghalangi perubahan lain.
+- Logikanya fungsi biasa di `src/resource/rules.ts` dan `src/resource/twins.ts`.
 
 ## Kontrak dengan backend
 
@@ -135,8 +173,8 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
   - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
   - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.
-  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, dan error yang kembali ke field-nya.
-  - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah, kepemilikan file, dan portal TMF620 == hasil generate.
+  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, dan pencarian nama kembar.
+  - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout dan aturan yang salah, kepemilikan file, dan portal TMF620 == hasil generate.
 - **Gate build**, lewat `check-all --neudela-build`:
   - `neudela-typecheck.mjs`: app dari setiap spec TMF lolos kompilasi, sekitar 35 detik. Untuk spec yang ditulis tangan: `--spec <yaml>`.
   - `fe-neudela-build.mjs [--e2e] [--only tmf620,layout]`: build dan uji browser untuk tmf736, tmf673, tmf620, tmf642, dan `layout` (`specs/fe-neudela/tmf620.*`). Tiap build juga dicek sebagai remote federation (`remoteEntry.js`, exposes, shared).
@@ -145,5 +183,6 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
     - `neudela-controls-e2e.mjs` di TMF642: tanggal / enum / boolean / ref tunggal wajib;
     - `neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
     - `neudela-nested-e2e.mjs` di TMF673: resource nested;
-    - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan;
-    - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service. Uji yang sama dipakai `neudela-go-live.mjs`.
+    - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` (termasuk `rules`) saat app berjalan;
+    - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service;
+    - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode. Uji ini dan uji kontrak juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.

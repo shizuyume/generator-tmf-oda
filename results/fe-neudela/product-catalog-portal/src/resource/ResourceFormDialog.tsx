@@ -4,8 +4,10 @@ import type { ToastSeverity } from '../components/Toast';
 import { FormPage } from '../layout/FormPage';
 import { SectionPanels, sectionsWith } from '../layout/SectionedForm';
 import ConflictDialog from './ConflictDialog';
+import TwinDialog from './TwinDialog';
 import { FormField } from './fields';
 import type { Lookups } from './fields';
+import { FormScope } from './formScope';
 import { fillRow } from './render';
 import type { FieldConfig, RefFieldConfig, ResourceConfig, ScalarFieldConfig } from './types';
 import { useLookups } from './useLookups';
@@ -79,7 +81,7 @@ function ResourceFormDialog({
   const layout = config.layout?.form;
   // the first section with an error opens, so the outlined field is on screen
   const [activeSection, setActiveSection] = useState<string>();
-  const { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, conflict, settle } = useRecordForm({
+  const { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin } = useRecordForm({
     config,
     open,
     record,
@@ -96,7 +98,7 @@ function ResourceFormDialog({
   const active = sections.some((s) => s.key === activeSection) ? activeSection! : sections[0]?.key;
 
   const renderField = (field: FieldConfig) => (
-    <FormField key={field.name} control={control} field={field} lookups={lookups} revalidate={(name) => { void trigger(name); }} />
+    <FormField key={field.name} control={control} field={field} lookups={lookups} />
   );
 
   const shared = {
@@ -123,13 +125,18 @@ function ResourceFormDialog({
       renderField={renderField}
     />
   );
-  const conflictDialog = edit && <ConflictDialog form={form} conflict={conflict} onSettle={settle} />;
+  const questions = (
+    <>
+      {edit && <ConflictDialog form={form} conflict={conflict} onSettle={settle} />}
+      <TwinDialog noun={scope.noun} taken={taken} onSettle={settleTwin} />
+    </>
+  );
 
   if (layout?.mode === 'page') {
     if (!open) return null;
     const step = sections.findIndex((s) => s.key === active);
     return (
-      <>
+      <FormScope.Provider value={scope}>
         <FormPage
           {...shared}
           breadcrumbRoot={config.detail?.breadcrumbRoot ?? config.list.title}
@@ -145,13 +152,13 @@ function ResourceFormDialog({
         >
           {panels}
         </FormPage>
-        {conflictDialog}
-      </>
+        {questions}
+      </FormScope.Provider>
     );
   }
 
   return (
-    <>
+    <FormScope.Provider value={scope}>
       <FormDialog {...shared} open={open} width={form.width}>
         {panels || groupFields(fields, form.width).map((group) => {
           if (group.kind === 'single') return renderField(group.field);
@@ -161,8 +168,8 @@ function ResourceFormDialog({
             : <FormGrid key={group.fields[0].name} columns={2}>{inside}</FormGrid>;
         })}
       </FormDialog>
-      {conflictDialog}
-    </>
+      {questions}
+    </FormScope.Provider>
   );
 }
 

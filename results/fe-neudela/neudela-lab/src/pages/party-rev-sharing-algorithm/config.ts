@@ -123,6 +123,7 @@ export const config: ResourceConfig = {
         ariaLabel: 'Name',
         placeholder: 'e.g. Standard 70/30 Split',
         required: { message: 'Enter a name.' },
+        maxLength: 255,
       },
       {
         kind: 'textarea',
@@ -139,6 +140,7 @@ export const config: ResourceConfig = {
         section: { title: 'Policies', required: true, hint: 'At least one, from the policy catalogue' },
         initialItems: 1,
         minItems: { path: 'policy.id', message: 'Select at least one policy.' },
+        uniqueBy: ['policy.id'],
         item: {
           title: 'Policy {n}',
           removeLabel: 'Remove policy {n}',
@@ -191,6 +193,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Condition variable {n} value',
               placeholder: 'e.g. 300',
               required: { message: 'Enter a value.' },
+              maxLength: 255,
             },
           ],
         },
@@ -230,6 +233,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Action variable {n} value',
               placeholder: 'e.g. 30',
               required: { message: 'Enter a value.' },
+              maxLength: 255,
             },
           ],
         },

@@ -8,7 +8,7 @@
  * Menu groups, list columns and status badge; the form page (tabs, errors per tab, discard
  * question, create, PATCH); record tabs that stack several collections; every page opens; no
  * sideways scroll on a phone. Then it rewrites <app dir>/spec/layout.yaml while the server runs:
- * top menu, steps, aside on the left. The file is restored at the end.
+ * top menu, steps, aside on the left, other form.rules. The file is restored at the end.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -54,6 +54,8 @@ const section = async (name, run) => {
 };
 
 const original = fs.readFileSync(LAYOUT, 'utf8');
+/** New in every run: a name that is there already is asked about before saving. */
+const OFFER = `Fiber Home ${process.pid}`;
 try {
   await section('list and form', async () => {
     const page = await open();
@@ -74,7 +76,7 @@ try {
     check('a failed submit opens the tab with the errors', (await page.locator('.fl-form [role=tab][aria-selected=true]').textContent()).startsWith('General'));
     check('fields no section places are under Other', (await tabs.last().textContent()) === 'Other');
 
-    await page.getByLabel('Name').first().fill('Fiber Home 1000');
+    await page.getByLabel('Name').first().fill(OFFER);
     await page.getByRole('group', { name: 'Status (required)' }).locator('button, [tabindex]').first().click();
     await page.getByText('Active', { exact: true }).last().click();
     await shot(page, 'form');
@@ -91,8 +93,8 @@ try {
       page.getByRole('button', { name: 'Create product offering' }).click(),
     ]);
     const body = post.postDataJSON();
-    check('create sends fields of every tab', body.name === 'Fiber Home 1000' && body.lifecycleStatus === 'Active' && body.category?.length === 1, JSON.stringify(body));
-    await page.getByText('Fiber Home 1000').first().waitFor();
+    check('create sends fields of every tab', body.name === OFFER && body.lifecycleStatus === 'Active' && body.category?.length === 1, JSON.stringify(body));
+    await page.getByText(OFFER).first().waitFor();
     await page.close();
   });
 
@@ -163,6 +165,70 @@ try {
     const aside = await page.locator('.dt-overview__aside').boundingBox();
     const main = await page.locator('.dt-overview__main').boundingBox();
     check('aside-main puts the side cards on the left', aside.x < main.x);
+    await page.close();
+  });
+
+  await section('changed rules', async () => {
+    const page = await open();
+    const given = '        name: { maxLength: 100, unique: warning }';
+    if (!original.includes(given)) throw new Error(`layout has no "${given}"`);
+    const withRules = (...lines) => fs.writeFileSync(LAYOUT, original.replace(new RegExp(`^${given.replace(/[{}]/g, '\\$&')}.*$`, 'm'), lines.join('\n')));
+    withRules(
+      given,
+      '        statusReason: { required: "Say why.", minLength: 5 }',
+      '        validFor.startDateTime: { min: today }',
+      '        categoryItems: { min: 2, max: 2 }',
+      '        channelItems: { required: true }',
+      '        placeItems: { max: 1, uniqueBy: false }',
+    );
+    const form = page.locator('.fl-form');
+    // the page takes the new rules over by itself, which closes a form that is open: open it until it has them
+    const create = page.getByRole('button', { name: 'New Product Offering' });
+    const required = page.getByRole('textbox', { name: 'Status reason' }).and(page.locator('[aria-required=true]'));
+    for (const end = Date.now() + 15000; Date.now() < end && !await required.count();) {
+      if (await create.count()) await create.click();
+      await page.waitForTimeout(500);
+    }
+    await required.waitFor();
+    await page.getByLabel('Name', { exact: true }).fill('Ruled');
+    await page.getByRole('button', { name: 'Create product offering' }).click();
+    await page.getByText('4 fields need attention').waitFor();
+    check('a field made required says why', await page.getByText('Say why.').count() === 1);
+    await form.getByRole('tab', { name: /^Catalog/ }).click();
+    const lists = (await form.innerText()).replace(/\s+/g, ' ');
+    check('lists that need entries', ['Add at least 2.', 'At least 2', 'Add at least 1.', 'At least one'].every((m) => lists.includes(m)), lists);
+    for (const [i, category] of ['Broadband', 'Mobile'].entries()) {
+      await page.getByRole('button', { name: 'Add category' }).click();
+      await page.getByRole('group', { name: `Category ${i + 1}`, exact: true }).getByRole('combobox').click();
+      await page.getByRole('option', { name: new RegExp(category) }).click();
+    }
+    check('…and take no more than', await page.getByText('No more than 2 can be added.').count() === 1 && await page.getByRole('button', { name: 'Add category' }).count() === 0);
+    check('…which settles it at once', !(await form.innerText()).includes('Add at least 2.'));
+    await shot(page, 'rules');
+
+    // a record from before the limit: two places where one is allowed
+    await page.goto(`${BASE}/product-offering`);
+    await page.getByRole('cell', { name: 'Fiber Home 100', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await form.getByRole('tab', { name: /^Catalog/ }).click();
+    await page.getByRole('group', { name: 'Place 1', exact: true }).getByRole('combobox').click();
+    await page.getByRole('option', { name: /^Medan/ }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByText('Keep at most 1.').waitFor();
+    await page.getByRole('button', { name: 'Remove place 2' }).click();
+    await page.getByText('Keep at most 1.').waitFor({ state: 'detached' });
+    const [kept] = await Promise.all([
+      page.waitForRequest((r) => r.method() === 'PATCH'),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    check('a list over a new limit is asked about once it is changed', kept.postDataJSON().place?.length === 1, kept.postData());
+    logs.length = 0;
+
+    withRules(given, '        isBundle: { maxLength: 3 }');
+    await page.reload();
+    await page.getByText('maxLength is no rule for a boolean field').first().waitFor({ timeout: 15000 });
+    check('a rule that means nothing there stops the app, with the reason', true);
+    logs.length = 0; // that was the error
     await page.close();
   });
 } finally {

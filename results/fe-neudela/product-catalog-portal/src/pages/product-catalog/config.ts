@@ -167,6 +167,7 @@ export const config: ResourceConfig = {
         label: 'Catalog type',
         ariaLabel: 'Catalog type',
         placeholder: 'Catalog type',
+        maxLength: 100,
       },
       {
         kind: 'text',
@@ -174,6 +175,7 @@ export const config: ResourceConfig = {
         label: 'Lifecycle status',
         ariaLabel: 'Lifecycle status',
         placeholder: 'Lifecycle status',
+        maxLength: 50,
       },
       {
         kind: 'text',
@@ -182,6 +184,7 @@ export const config: ResourceConfig = {
         ariaLabel: 'Name',
         placeholder: 'Name',
         required: { message: 'Enter a name.' },
+        maxLength: 255,
       },
       {
         kind: 'textarea',
@@ -199,7 +202,13 @@ export const config: ResourceConfig = {
         hint: 'Optional',
         fields: [
           { kind: 'date', name: 'startDateTime', label: 'Start date time', placeholder: 'Select a date' },
-          { kind: 'date', name: 'endDateTime', label: 'End date time', placeholder: 'Select a date' },
+          {
+            kind: 'date',
+            name: 'endDateTime',
+            label: 'End date time',
+            placeholder: 'Select a date',
+            notBefore: { field: 'startDateTime', message: 'The end date time can’t be before the start date time.' },
+          },
         ],
       },
       {
@@ -221,6 +230,7 @@ export const config: ResourceConfig = {
               ariaLabel: 'Related party {n} role',
               placeholder: 'Role',
               required: { message: 'Enter a role.' },
+              maxLength: 50,
             },
             {
               kind: 'json',
@@ -240,6 +250,7 @@ export const config: ResourceConfig = {
         section: { title: 'Categories', hint: 'Optional' },
         initialItems: 0,
         emptyText: 'No categories.',
+        uniqueBy: ['category.id'],
         item: {
           title: 'Category {n}',
           removeLabel: 'Remove category {n}',

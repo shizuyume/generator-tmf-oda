@@ -23,6 +23,9 @@ const { fieldFor, serverProblems } = await runtime('resource/serverErrors.ts');
 const { summarize } = await runtime('resource/summarize.ts');
 const { ApiError } = await runtime('service/index.ts');
 const { searchLookup } = await runtime('service/lookupService.ts');
+const { leftAlone, lengthOf, listProblem, problemWith, repeats, tooFew } = await runtime('resource/rules.ts');
+const { findTwin } = await runtime('resource/twins.ts');
+const { withRules } = await runtime('layout/rules.ts');
 
 let passed = 0;
 const failed = [];
@@ -194,6 +197,119 @@ is('lookup: a service that never answers is unavailable', await lookedUp(null, {
 is('lookup: a search the user typed past is no error', await lookedUp(null, { giveUp: 20 }), 'AbortError');
 is('lookup: a refusal is unavailable', await lookedUp(() => new Response('', { status: 503 })), 'unavailable');
 is('lookup: a service nobody set up', await lookedUp(null, { config: { ...policies, baseUrl: undefined } }), 'unconfigured');
+
+// ── 6. what a field accepts ──
+
+const text255 = { kind: 'text', maxLength: 5, minLength: 2, required: { message: 'Name it.' } };
+const verdicts = (field, ...values) => values.map((v) => problemWith(field, v));
+is('rules: a text, at its limits', verdicts(text255, 'ab', 'abcde', ' abcde ', 'a', 'abcdef', ' '), [null, null, null, 'Use at least 2 characters.', 'Use 5 characters or fewer (1 too many).', 'Name it.']);
+is('rules: an emoji is one character, as in the database', [lengthOf('👍🏽'), lengthOf('é'), lengthOf('👍')], [2, 1, 1]);
+is('rules: an optional field may be empty', verdicts({ kind: 'text', minLength: 2, pattern: { regex: '^x', message: 'x' } }, '', '  '), [null, null]);
+is('rules: a pattern, with its message', verdicts({ kind: 'text', pattern: { regex: '^[A-Z0-9-]+$', message: 'Capitals only.' } }, 'FA-100', 'fa-100', 'FA 100'), [null, 'Capitals only.', 'Capitals only.']);
+is('rules: a URL', verdicts({ kind: 'url' }, 'https://a.test/x', 'ftp://a.test', 'a.test').map((x) => !!x), [false, true, true]);
+const percent = { kind: 'number', min: 0, max: 100 };
+is('rules: a number within limits', verdicts(percent, '0', '100', '-0.5', '100.1', '1e1', '1,5'), [null, null, 'Enter a number from 0 to 100.', 'Enter a number from 0 to 100.', null, 'Enter a number.']);
+is('rules: a number with one limit', [problemWith({ kind: 'number', min: 1 }, '0'), problemWith({ kind: 'number', max: 9 }, '10')], ['Enter 1 or more.', 'Enter 9 or less.']);
+is('rules: a whole number', verdicts({ kind: 'number', integer: true }, '3', '3.0', '3.5'), [null, null, 'Enter a whole number.']);
+is('rules: not below the number next to it', [['5', '5'], ['4', '5'], ['4', '']].map(([v, low]) => problemWith({ kind: 'number', notBefore: { field: 'low', message: 'Too low.' } }, v, { low })), [null, 'Too low.', null]);
+const day = (d, t = '00:00:00') => new Date(`${d}T${t}`).toISOString();
+const end = { kind: 'date', notBefore: { field: 'start', message: 'Before the start.' } };
+is('rules: an end on the day of the start, whatever the hour', problemWith(end, day('2026-01-05'), { start: day('2026-01-05', '10:00:00') }), null);
+is('rules: an end before the start', problemWith(end, day('2026-01-04'), { start: day('2026-01-05') }), 'Before the start.');
+is('rules: an end without a start', [problemWith(end, day('2026-01-04'), { start: '' }), problemWith(end, day('2026-01-04'))], [null, null]);
+is('rules: days within limits', verdicts({ kind: 'date', min: '2026-01-10', max: '2026-01-20' }, day('2026-01-10'), day('2026-01-20'), day('2026-01-09'), day('2026-01-21')), [null, null, 'Choose Jan 10, 2026 or later.', 'Choose Jan 20, 2026 or earlier.']);
+const now = new Date();
+const daysAway = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toISOString();
+is('rules: from today on', verdicts({ kind: 'date', min: 'today' }, daysAway(0), daysAway(1), daysAway(-1)), [null, null, 'Choose today or later.']);
+is('rules: JSON of the right shape', [['object', '{}'], ['object', '[]'], ['array', '[1]'], ['array', '{'], ['object', 'null']].map(([jsonType, v]) => !problemWith({ kind: 'json', jsonType }, v)), [true, false, true, false, false]);
+is('rules: a required choice, a box that needs no answer', [problemWith({ kind: 'enum', required: { message: 'Pick one.' } }, ''), problemWith({ kind: 'boolean' }, false)], ['Pick one.', null]);
+
+const pick = (id, more = {}) => ({ category: { id, name: `Category ${id}` }, ...more });
+const twice = (list, uniqueBy) => [...repeats(list, uniqueBy)];
+is('doubles: each later one points at the first', twice([pick('1'), pick('2'), pick('1'), pick('1')], ['category.id']), [[2, 0], [3, 0]]);
+is('doubles: ids are compared as they are, names are not', [twice([pick('a'), pick('A')], ['category.id']), twice([{ name: 'Fiber  Home' }, { name: ' fiber home ' }], ['name'])], [[], [[1, 0]]]);
+is('doubles: an entry still empty is none', twice([pick(''), pick('')].map((x) => ({ ...x, category: { id: '', name: '' } })), ['category.id']), []);
+is('doubles: the same relation in another role is another one', twice([pick('1', { role: 'owner' }), pick('1', { role: 'user' }), pick('1', { role: 'Owner' })], ['category.id', 'role']), [[2, 0]]);
+is('doubles: objects and lists count, their origin does not', twice([{ name: 'x', per: { a: '1', b: '2' }, __source: 1 }, { name: 'x', per: { b: '2', a: '1' }, __source: 2 }, { name: 'x', per: { a: '1', b: '3' } }], ['name', 'per']), [[1, 0]]);
+is('doubles: a value in place of a relation goes by its name', twice([{ category: { id: '', name: 'Setup' } }, { category: { id: '', name: 'Other' } }, { category: { id: '', name: 'Setup' } }], ['category.id']), [[2, 0]]);
+is('doubles: none where nothing tells entries apart', twice([pick('1'), pick('1')], undefined), []);
+is('list: at least and at most', [
+  tooFew({ path: 'category.id', count: 2, message: 'Two, please.' }, [pick('1'), pick('')].map((x, i) => (i ? { category: { id: '', name: '' } } : x))),
+  tooFew({ path: ['a', 'b'], message: 'One.' }, [{ a: '', b: 'x' }]),
+  listProblem({ maxItems: 1 }, [1, 2]),
+  listProblem({ maxItems: 2 }, [1, 2]),
+], ['Two, please.', null, 'Keep at most 1.', null]);
+is('edit: what was left alone is not checked', [
+  leftAlone({ name: 'x', list: [{ a: 1 }] }, { name: 'y', list: [{ a: 1 }] }, 'list.0.a'),
+  leftAlone({ name: 'x', list: [{ a: 1 }] }, { name: 'y', list: [{ a: 1 }] }, 'name'),
+  leftAlone(null, { name: '' }, 'name'),
+  leftAlone({ from: '1', to: '2' }, { from: '3', to: '2' }, 'to', 'from'),
+], [true, false, false, false]);
+
+// every sample record fits the rules derived from its API
+const EXCUSED = [ // examples of the OAS itself
+  /^tmf622 productOrder \S+ requestedCompletionDate/, // done before it starts
+  /^tmf642 unGroupAlarm \S+ correlatedAlarmItems/, // the same alarm twice
+  /^tmf921 intent \S+ characteristicItems\.\d+\.value/, // a boolean where the IR, and so the service, has boolean[]
+];
+const misfits = [];
+for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')).sort()) {
+  const spec = file.startsWith('tmf620') ? { app } : emitNeudelaSpec(JSON.parse(fs.readFileSync(path.join(IR_CACHE, file), 'utf8'))).spec;
+  for (const [key, page] of Object.entries(spec.app.pages)) {
+    const f = page.config?.form;
+    const service = spec.app.services.find((s) => s.name === page.service);
+    for (const record of (f && spec.app.mock.resources.find((r) => r.path === service.path)?.items) ?? []) {
+      const walk = (fields, values, where) => fields.forEach((x) => {
+        const v = values[x.name];
+        const at = `${file.slice(0, 6)} ${key} ${record.name ?? record.id} ${where}${x.name}`;
+        const note = (problem) => { if (problem) misfits.push(`${at}: ${problem}`); };
+        if (x.kind === 'group') walk(x.fields, v, `${where}${x.name}.`);
+        else if (x.item) {
+          note(listProblem(x, v ?? []));
+          (v ?? []).forEach((entry, i) => walk(x.item.fields, entry, `${where}${x.name}.${i}.`));
+        } else if (x.kind !== 'ref' && String(v ?? '') !== '') note(problemWith(x, v, values));
+      });
+      walk(f.fields, opened(f, record), '');
+    }
+  }
+}
+is('rules: every sample record keeps them', misfits.filter((m) => !EXCUSED.some((e) => e.test(m))).slice(0, 5), []);
+is('rules: …and what is excused is still needed', EXCUSED.filter((e) => !misfits.some((m) => e.test(m))).map(String), []);
+
+// ── 7. the rules of spec/layout.yaml ──
+
+const ruled = (rules) => withRules(form, rules).fields;
+const fieldOf = (fields, name) => fields.find((f) => f.name === name);
+is('layout rules: on a text', (({ maxLength, unique, required }) => ({ maxLength, unique, required }))(fieldOf(ruled({ statusReason: { maxLength: 10, unique: 'error', required: 'Say why.' } }), 'statusReason')), { maxLength: 10, unique: 'error', required: { message: 'Say why.' } });
+is('layout rules: the form itself stays as it was', [fieldOf(form.fields, 'name').unique, fieldOf(form.fields, 'name').maxLength], [undefined, 255]);
+is('layout rules: a list needs entries, and takes no more than', (({ minItems, maxItems, section }) => ({ minItems, maxItems, required: section.required, hint: section.hint }))(fieldOf(ruled({ categoryItems: { min: 2, max: 3 } }), 'categoryItems')),
+  { minItems: { path: ['category.id'], count: 2, message: 'Add at least 2.' }, maxItems: 3, required: true, hint: 'At least 2' });
+is('layout rules: a required list', fieldOf(ruled({ categoryItems: { required: true } }), 'categoryItems').minItems.message, 'Add at least 1.');
+is('layout rules: doubles allowed again', [fieldOf(form.fields, 'categoryItems').uniqueBy, fieldOf(ruled({ categoryItems: { uniqueBy: false } }), 'categoryItems').uniqueBy], [['category.id'], undefined]);
+const period = (rules) => fieldOf(fieldOf(ruled(rules), 'validFor').fields, 'endDateTime').notBefore;
+is('layout rules: the order of a period, given and taken away', [period({})?.field, period({ validFor: { order: false } }), period({ validFor: { order: ['startDateTime', 'endDateTime'] } })],
+  ['startDateTime', undefined, { field: 'startDateTime', message: 'This can’t come before “Start date time”.' }]);
+is('layout rules: deep in a list', fieldOf(fieldOf(fieldOf(ruled({ 'productOfferingTermItems.duration.amount': { min: 1 } }), 'productOfferingTermItems').item.fields, 'duration').fields, 'amount').min, 1);
+is('layout rules: a required object opens and says so', (({ required, hint, collapsed }) => ({ required, hint, collapsed }))(fieldOf(ruled({ validFor: { required: true } }), 'validFor')), { required: { message: 'This field is required.' }, hint: 'Required', collapsed: false });
+
+// ── 8. a record of the same name ──
+
+/** A service with these names; it answers `filter` as the generated ones do. */
+const directory = (names, asked = []) => async ({ limit, filter }) => {
+  asked.push(filter);
+  const exact = /==\s*'(.*)'\)\]$/.exec(filter);
+  const near = /=~\/(.*)\/i\)\]$/.exec(filter);
+  const wanted = (exact ?? near)[1].replace(/\\(.)/g, '$1');
+  const found = names.map((name, i) => ({ id: `r-${i}`, name })).filter((r) => (exact ? r.name === wanted : r.name.toLowerCase().includes(wanted.toLowerCase())));
+  return { data: found.slice(0, limit), total: found.length };
+};
+const crowd = Array.from({ length: 80 }, (_, i) => `Fiber ${i}`);
+is('twin: whatever the letters and spaces', await findTwin(directory(['Mobile', 'Fiber Home']), 'name', ' fiber  home '), { id: 'r-1', value: 'Fiber Home' });
+is('twin: a longer name is another one', await findTwin(directory(['Fiber Home 100']), 'name', 'Fiber Home'), null);
+is('twin: not the record itself', await findTwin(directory(['Fiber Home']), 'name', 'Fiber Home', { exceptId: 'r-0' }), null);
+is('twin: behind a full page of longer names', await findTwin(directory([...crowd, 'Fiber']), 'name', 'Fiber'), { id: 'r-80', value: 'Fiber' });
+const asks = [];
+is('twin: characters with a meaning of their own', [await findTwin(directory(["50% (new) it's a/b"], asks), 'name', "50% (new) it's a/b"), asks], [{ id: 'r-0', value: "50% (new) it's a/b" }, ["$[?(@.name=~/50% \\(new\\) it's a\\/b/i)]"]]);
 
 console.log(`${passed} checks passed: ${records} records through their edit form, ${lists} lists`);
 for (const f of failed.slice(0, 20)) console.log(`FAIL  ${f}`);

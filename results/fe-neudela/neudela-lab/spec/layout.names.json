@@ -35,6 +35,25 @@
         "conditionVariables": false,
         "actionVariables": false
       },
+      "inputs": {
+        "name": "text",
+        "description": "textarea",
+        "policies": "list",
+        "policies.policy": "ref",
+        "conditionVariables": "list",
+        "conditionVariables.policyCondition": "ref",
+        "conditionVariables.policyConditionVariable": "ref",
+        "conditionVariables.value": "text",
+        "actionVariables": "list",
+        "actionVariables.policyAction": "ref",
+        "actionVariables.policyActionVariable": "ref",
+        "actionVariables.value": "text"
+      },
+      "limits": {
+        "name": 255,
+        "conditionVariables.value": 255,
+        "actionVariables.value": 255
+      },
       "stats": [
         "policies",
         "conditions",
@@ -74,6 +93,13 @@
       "fields": {
         "callback": true,
         "query": false
+      },
+      "inputs": {
+        "callback": "url",
+        "query": "textarea"
+      },
+      "limits": {
+        "callback": 1000
       },
       "stats": [
         "events",

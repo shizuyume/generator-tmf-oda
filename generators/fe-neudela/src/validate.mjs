@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { FIELD_RULES } from '../template/files/tools/checkLayout.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(here, '..', 'schema', 'neudela-fe.schema.json'), 'utf8'));
@@ -29,6 +30,27 @@ const typedIdError = (f, where) => (OWN_ID.test(f.name) && !(where === 'group' &
   : RAW_REF_FIELD.test(f.name) && !f.manualId
     ? `"${f.name}" is typed by the user — ids, UUIDs and hrefs come from a LOV or the backend (an id with no lookup needs manualId: true, granted by the field policy)`
     : null);
+
+/** Paths of the values within a list entry; a relation is its id. */
+const valuesIn = (fields) => fields.flatMap((x) => (x.kind === 'ref' ? [`${x.name}.id`] : [x.name, ...(x.kind === 'group' ? x.fields.map((g) => `${x.name}.${g.name}`) : [])]));
+
+/** What a field accepts, in the spec itself: the same rules as `form.rules` of a layout (FIELD_RULES), in the words of the config. */
+function limitProblems(f, where, beside) {
+  const kind = { repeatable: 'list', value: 'text' }[f.kind] ?? f.kind;
+  const rules = { minLength: 'minLength', maxLength: 'maxLength', min: 'min', max: 'max', unique: 'unique', notBefore: 'notBefore', uniqueBy: 'uniqueBy', maxItems: 'max' };
+  const out = Object.keys(rules).filter((k) => k in f && !(FIELD_RULES[kind] ?? []).includes(rules[k])).map((k) => `${k} is no rule for a ${f.kind} field`);
+  if (f.unique && where !== 'top') out.push('unique only works at the top of a form');
+  if (f.pattern?.regex) {
+    try {
+      RegExp(f.pattern.regex, 'u');
+    } catch (e) {
+      out.push(`pattern: ${e.message}`);
+    }
+  }
+  if (f.notBefore && beside.find((x) => x.name === f.notBefore.field && x !== f)?.kind !== f.kind) out.push(`notBefore: "${f.notBefore.field}" is not another ${f.kind} field next to it`);
+  for (const p of f.uniqueBy ?? []) if (!valuesIn(f.item?.fields ?? []).includes(p)) out.push(`uniqueBy: "${p}" is not a field of its entries (a relation: its id)`);
+  return out;
+}
 
 export function validateSpec(spec) {
   validateSchema ??= new Ajv2020({ allErrors: true, strict: false }).compile(SCHEMA);
@@ -115,8 +137,10 @@ export function validateSpec(spec) {
     if (list.rowActions.some((a) => a.action === 'confirm-delete') && !list.delete) err(`${base}.config.list.rowActions`, 'a confirm-delete action needs list.delete');
     if (list.card.primaryAction && !form) err(`${base}.config.list.card.primaryAction`, 'the create button needs a form');
     const SCALAR = new Set(['text', 'url', 'textarea', 'boolean', 'date', 'enum', 'number', 'json']);
-    // one field anywhere in the form: relations from a LOV, enum options, JSON shape, no typed ids
-    const checkField = (f, fp, where) => {
+    // one field anywhere in the form: relations from a LOV, enum options, JSON shape, no typed ids.
+    // `beside` = the fields next to it
+    const checkField = (f, fp, where, beside) => {
+      for (const message of limitProblems(f, where, beside)) err(fp, message);
       if (f.kind === 'enum' && !(f.options?.length)) err(`${fp}.options`, 'an enum field needs its options (the OAS enum values)');
       if (f.kind === 'enum' && new Set(f.options.map((o) => o.value)).size !== f.options.length) err(`${fp}.options`, 'duplicate enum values');
       if (f.kind === 'json' && !['object', 'array'].includes(f.jsonType)) err(`${fp}.jsonType`, 'a JSON field parses to an object or an array');
@@ -133,14 +157,14 @@ export function validateSpec(spec) {
     };
     for (const [i, f] of (form?.fields ?? []).entries()) {
       const fp = `${base}.config.form.fields[${i}]`;
-      checkField(f, fp, 'top');
-      if (f.kind === 'group') f.fields.forEach((g, j) => checkField(g, `${fp}.fields[${j}]`, 'group'));
+      checkField(f, fp, 'top', form.fields);
+      if (f.kind === 'group') f.fields.forEach((g, j) => checkField(g, `${fp}.fields[${j}]`, 'group', f.fields));
       if (f.kind !== 'repeatable') continue;
       for (const [j, it] of f.item.fields.entries()) {
         const ip = `${fp}.item.fields[${j}]`;
-        checkField(it, ip, 'item');
-        if (it.kind === 'group') it.fields.forEach((x, k) => checkField(x, `${ip}.fields[${k}]`, 'group'));
-        if (it.kind === 'list') it.item.fields.forEach((x, k) => checkField(x, `${ip}.item.fields[${k}]`, 'list'));
+        checkField(it, ip, 'item', f.item.fields);
+        if (it.kind === 'group') it.fields.forEach((x, k) => checkField(x, `${ip}.fields[${k}]`, 'group', it.fields));
+        if (it.kind === 'list') it.item.fields.forEach((x, k) => checkField(x, `${ip}.item.fields[${k}]`, 'list', it.item.fields));
       }
     }
     walk(form?.payload ?? {}, `${base}.config.form.payload`, (v, p) => {

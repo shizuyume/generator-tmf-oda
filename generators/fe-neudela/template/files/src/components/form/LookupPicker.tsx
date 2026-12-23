@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Loader2, X } from 'lucide-react';
 import type { LookupOption } from '../../service/lookupService';
+import { TEXT } from '../../text';
 import './Form.css';
 
 // A relation picker (LOV) that searches the owning API as the user types — the typed text goes
@@ -28,6 +29,8 @@ interface Props {
   initial: { options: LookupOption[]; loading: boolean; error: string | null };
   /** Validation message (wins over the lookup's own message). */
   error?: string;
+  /** Ids that cannot be picked: another entry of the list has them. They stay in the list, so it is clear why. */
+  unavailable?: ReadonlySet<string>;
   /** Results per request: a full page means there may be more — the list says to type. */
   pageSize?: number;
   debounceMs?: number;
@@ -48,6 +51,7 @@ export default function LookupPicker({
   search,
   initial,
   error,
+  unavailable,
   pageSize = 20,
   debounceMs = 300,
 }: Readonly<Props>) {
@@ -59,13 +63,16 @@ export default function LookupPicker({
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  /** The option the keyboard is on; null = the first one that can be picked. */
+  const [moved, setMoved] = useState<number | null>(null);
   const [found, setFound] = useState<Status | null>(null);
 
   const q = query.trim();
   // the empty query shows the shared first page; a typed query its own server results
   const status: Status = q ? (found ?? { options: [], loading: true, error: null }) : initial;
   const options = status.options;
+  const free = (o?: LookupOption) => !!o && !unavailable?.has(o.id);
+  const active = moved ?? Math.max(0, options.findIndex(free));
 
   useEffect(() => {
     if (!q) {
@@ -85,7 +92,7 @@ export default function LookupPicker({
     return () => { clearTimeout(timer); request.abort(); };
   }, [q, search, debounceMs]);
 
-  useEffect(() => { setActive(0); }, [q, open]);
+  useEffect(() => { setMoved(null); }, [q, open]);
 
   // the list opens inside the form, which may have no room left below the field: scroll as far as
   // the list needs, but never the field itself out of sight
@@ -118,6 +125,7 @@ export default function LookupPicker({
   }, [open, close]);
 
   const pick = (o: LookupOption) => {
+    if (!free(o)) return;
     onChange({ id: o.id, name: o.name });
     close();
     inputRef.current?.focus();
@@ -130,7 +138,15 @@ export default function LookupPicker({
         setOpen(true);
         return;
       }
-      if (options.length) setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+      // on to the next one that can be picked, round the end
+      const step = e.key === 'ArrowDown' ? 1 : options.length - 1;
+      for (let i = 1; i <= options.length; i += 1) {
+        const next = (active + i * step) % options.length;
+        if (free(options[next])) {
+          setMoved(next);
+          break;
+        }
+      }
     } else if (e.key === 'Enter' && open) {
       e.preventDefault();
       if (options[active]) pick(options[active]);
@@ -224,26 +240,29 @@ export default function LookupPicker({
           <div ref={menuRef} className={`neuron-dropdown__menu ${nd('dropdown')} lp-menu`} role="listbox" id={listId} aria-label={label}>
             {options.map((o, i) => {
               const selected = o.id === value.id;
+              const taken = !free(o);
               return (
                 <div
                   key={o.id}
                   id={`${uid}-opt-${i}`}
                   role="option"
                   aria-selected={selected}
+                  aria-disabled={taken || undefined}
                   className={[
                     nd('option'),
+                    taken && 'lp-option--taken',
                     selected && 'neuron-dropdown__option--selected neuron-select__option--selected',
                     i === active && 'neuron-dropdown__option--focused neuron-select__option--focused',
                   ].filter(Boolean).join(' ')}
                   onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setActive(i)}
+                  onMouseEnter={() => { if (!taken) setMoved(i); }}
                   onClick={() => pick(o)}
                 >
                   <div className={nd('option-text')}>
                     <div className={nd('option-header')}>
                       <span className={nd('option-label')}>{o.name || o.id}</span>
                     </div>
-                    <span className={nd('option-desc')}>{o.id}</span>
+                    <span className={nd('option-desc')}>{taken ? TEXT.form.alreadyAdded : o.id}</span>
                   </div>
                 </div>
               );

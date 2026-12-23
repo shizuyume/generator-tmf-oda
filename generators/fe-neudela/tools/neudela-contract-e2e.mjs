@@ -10,106 +10,29 @@
  * BE_API_KEY when there is one, and removes them at the end. Refusals that a correct app cannot
  * provoke (a 409 on create, a broken connection) are answered in the service's place.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { chromium } from 'playwright';
-
-const [BASE] = process.argv.slice(2);
-if (!BASE) {
-  console.error('usage: neudela-contract-e2e.mjs <base url> [--shots <dir>]');
-  process.exit(2);
-}
-const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
-if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-const API = `${BASE}/tmf-api/productCatalogManagement/v5`;
-const KEY = process.env.BE_API_KEY ?? '';
-const TAG = `E2E ${process.pid}`;
-
-const results = [];
-const check = (label, ok, info = '') => {
-  results.push(!!ok);
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok || !info ? '' : ` — ${String(info).slice(0, 400)}`}`);
-};
-const section = async (name, run) => {
-  try {
-    await run();
-  } catch (e) {
-    check(name, false, e.message.split('\n').slice(0, 4).join(' '));
-  }
-};
-
-// ── records of our own ──
-
-const made = [];
-async function api(method, route, body) {
-  const res = await fetch(`${API}${route}`, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(KEY ? { 'X-API-Key': KEY } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${route}: ${res.status} ${text.slice(0, 200)}`);
-  return text ? JSON.parse(text) : null;
-}
-async function make(route, body) {
-  const record = await api('POST', route, { lastUpdate: new Date().toISOString(), lifecycleStatus: 'Active', ...body });
-  made.push(`${route}/${record.id}`);
-  return record;
-}
+import {
+  API, BASE, KEY, TAG, api, calls, check, choose, clear, edit as openEdit, finish, form, list as openList, made, make, openRecord as openRecordIn,
+  openTab, page, pick, refuse, requestOf, save, section, sent, shot, tab, toast,
+} from './e2eKit.mjs';
 
 const spec = await make('/productSpecification', { '@type': 'ProductSpecification', name: `${TAG} Fiber` });
 const shortLived = await make('/productSpecification', { '@type': 'ProductSpecification', name: `${TAG} Short-lived` });
 const categories = [];
 for (const n of ['North', 'South']) categories.push(await make('/category', { '@type': 'Category', name: `${TAG} ${n}` }));
 
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-page.setDefaultTimeout(8000);
-const faults = [];
-page.on('pageerror', (e) => faults.push(e.message));
-const calls = [];
-page.on('request', (r) => { if (/\/tmf-api\/|\/mock-lookup-api\//.test(r.url())) calls.push(r); });
-const sent = (method) => calls.filter((r) => r.method() === method);
-const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
-
-const form = page.locator('.fl-form');
-const tab = (name) => form.getByRole('tab', { name: new RegExp(`^${name}`) });
-const openTab = async (name) => tab(name).click();
-const pick = async (group, name) => {
-  const box = form.getByRole('group', { name: group }).getByRole('combobox');
-  await box.click();
-  await box.fill(name);
-  await page.getByRole('option', { name: new RegExp(name) }).first().click();
-};
 const create = page.getByRole('button', { name: 'Create product offering' });
-const save = page.getByRole('button', { name: 'Save changes' });
-const toast = page.locator('.lab-toast');
-const list = async () => {
-  await page.goto(`${BASE}/product-offering`);
-  await page.locator('.lt-table tbody tr').first().waitFor();
-};
+const list = () => openList('/product-offering');
+const openRecord = (name) => openRecordIn('/product-offering', name);
 const newForm = async (name) => {
   await list();
   await page.getByRole('button', { name: 'New Product Offering' }).click();
   await form.waitFor();
   await page.getByLabel('Name', { exact: true }).fill(name);
-  await form.getByRole('group', { name: 'Status (required)' }).locator('button, [tabindex]').first().click();
-  await page.getByRole('option', { name: 'Active', exact: true }).click();
-};
-const openRecord = async (name) => {
-  await page.goto(`${BASE}/product-offering`);
-  await page.getByRole('textbox', { name: 'Search records in table' }).fill(name);
-  await page.getByRole('cell', { name, exact: true }).click();
-  await page.getByRole('heading', { level: 1, name }).waitFor();
+  await choose('Status (required)', 'Active');
 };
 const edit = async () => {
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await openEdit();
   await form.waitFor();
-};
-/** Runs `act` and returns the body of the request it leads to. */
-const requestOf = async (method, act) => {
-  const [r] = await Promise.all([page.waitForRequest((x) => x.method() === method && x.url().includes('/tmf-api/')), act()]);
-  return r.postDataJSON();
 };
 /** Answers the next request with this method in the service's place. */
 const answerOnce = async (method, answer) => {
@@ -120,12 +43,6 @@ const answerOnce = async (method, answer) => {
     return answer(route);
   });
 };
-const refuse = (status, message, headers = {}) => (route) => route.fulfill({
-  status,
-  headers: { 'Content-Type': 'application/json', ...headers },
-  body: JSON.stringify({ code: String(status), reason: 'x', message, status: String(status), '@type': 'Error' }),
-});
-const clear = () => page.unrouteAll({ behavior: 'ignoreErrors' });
 
 const NAME = `${TAG} Offering`;
 let id;
@@ -142,13 +59,7 @@ try {
     await openTab('Catalog');
     for (const [i, c] of categories.entries()) {
       await form.getByRole('button', { name: 'Add category' }).click();
-      await pick(new RegExp('^Category( \\(required\\))?$'), c.name).catch(async () => {
-        // two pickers share the name: the last one is the new item's
-        const box = form.getByRole('group', { name: `Category ${i + 1}` }).getByRole('combobox');
-        await box.click();
-        await box.fill(c.name);
-        await page.getByRole('option', { name: new RegExp(c.name) }).first().click();
-      });
+      await pick(/^Category/, c.name, form.getByRole('group', { name: `Category ${i + 1}`, exact: true }));
     }
     const channels = sent('GET').filter((r) => /channel/i.test(r.url()));
     check('the key never goes to another API', channels.every((r) => !r.headers()['x-api-key']));
@@ -332,9 +243,5 @@ try {
     await clear();
   });
 } finally {
-  await browser.close();
-  for (const record of made) await api('DELETE', record).catch((e) => console.log(`      could not remove ${record}: ${e.message}`));
+  await finish();
 }
-check('no page errors', faults.length === 0, faults.join(' | '));
-console.log(`${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.every(Boolean) ? 0 : 1);

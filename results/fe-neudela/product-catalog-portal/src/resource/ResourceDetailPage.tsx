@@ -23,6 +23,7 @@ import ViewToggle from '../components/detail/ViewToggle';
 import type { ViewMode } from '../components/detail/ViewToggle';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { Toast, useToast } from '../components/Toast';
+import type { ToastSeverity } from '../components/Toast';
 import StatusBadge from '../components/StatusBadge';
 import { getErrorMessage, isAborted } from '../service';
 import ResourceFormDialog from './ResourceFormDialog';
@@ -106,6 +107,13 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     return () => request.abort();
   }, [loadDetail]);
 
+  // the record first, then the form closes: it never opens again on what was there before the save
+  const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
+    await loadDetail(true);
+    setEditing(false);
+    showToast(message, severity);
+  }, [loadDetail, showToast]);
+
   const lists = useMemo(
     () => Object.fromEntries(detail.collections.map((c) => [c.tab, ((data?.[c.source] as Rec[] | undefined) ?? [])])),
     [data, detail.collections],
@@ -178,11 +186,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
           open
           record={data}
           onClose={() => setEditing(false)}
-          onSaved={async (message, severity) => {
-            setEditing(false);
-            showToast(message, severity);
-            await loadDetail(true);
-          }}
+          onSaved={handleSaved}
           onError={(message) => showToast(message, 'error')}
         />
         <Toast toast={toast} onClose={closeToast} />
@@ -443,11 +447,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
           open={editing}
           record={data}
           onClose={() => setEditing(false)}
-          onSaved={async (message, severity) => {
-            setEditing(false);
-            showToast(message, severity);
-            await loadDetail(true);
-          }}
+          onSaved={handleSaved}
           onError={(message) => showToast(message, 'error')}
         />
       )}

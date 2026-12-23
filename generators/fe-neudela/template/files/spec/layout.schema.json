@@ -158,9 +158,6 @@
         "form": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "sections"
-          ],
           "properties": {
             "mode": {
               "$ref": "#/$defs/formMode"
@@ -180,6 +177,13 @@
               "minItems": 1,
               "items": {
                 "$ref": "#/$defs/section"
+              }
+            },
+            "rules": {
+              "description": "Aturan isian, per path field: `name`, `validFor`, `price.value`, `taxItems.taxRate`. Jenis field menentukan aturan mana yang berlaku.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/rules"
               }
             }
           }
@@ -362,6 +366,113 @@
         "show": {
           "description": "Satu atau beberapa koleksi yang ditumpuk di tab ini.",
           "$ref": "#/$defs/names"
+        }
+      }
+    },
+    "limit": {
+      "description": "Angka; untuk tanggal: 2026-01-31 atau today; untuk list: jumlah entri.",
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "pattern": "^(today|\\d{4}-\\d{2}-\\d{2})$"
+        }
+      ]
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {
+        "pattern": [
+          "message"
+        ],
+        "message": [
+          "pattern"
+        ]
+      },
+      "properties": {
+        "required": {
+          "description": "true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.",
+          "oneOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min": {
+          "$ref": "#/$defs/limit"
+        },
+        "max": {
+          "$ref": "#/$defs/limit"
+        },
+        "pattern": {
+          "description": "Ekspresi reguler; message menjelaskan bentuk yang diminta.",
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unique": {
+          "description": "Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.",
+          "enum": [
+            "warning",
+            "error"
+          ]
+        },
+        "notBefore": {
+          "description": "Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. false = tanpa aturan bawaan.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": false
+            }
+          ]
+        },
+        "order": {
+          "description": "Objek: field di dalamnya dari yang paling awal. false = tanpa aturan bawaan.",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "const": false
+            }
+          ]
+        },
+        "uniqueBy": {
+          "description": "List: yang membedakan entri satu dari yang lain. false = tanpa aturan bawaan.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/names"
+            },
+            {
+              "const": false
+            }
+          ]
         }
       }
     }

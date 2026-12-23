@@ -34,8 +34,9 @@ const WINDOWS = process.platform === 'win32';
 
 const CASES = [
   { name: 'tmf736', spec: path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml'), lab: true },
+  // the first two only touch records of their own and run at once; the last one changes the layout
   { name: 'layout', spec: path.join(SPECS, 'fe-neudela', 'tmf620.yaml'), scripts: [
-    ['neudela-contract-e2e.mjs', 'requests, refusals, conflicts, data the service drops'],
+    [['neudela-contract-e2e.mjs', 'requests, refusals, conflicts, data the service drops'], ['neudela-rules-e2e.mjs', 'names and entries that are there already, limits, periods']],
     ['neudela-layout-e2e.mjs', 'spec/layout.yaml: menu, columns, form page, record tabs, live change'],
   ] },
   { name: 'tmf673', ir: 'tmf673-4.0.0', backend: 'nest', scripts: [['neudela-nested-e2e.mjs', 'nested resource: tab, live list, record page, breadcrumbs']] },
@@ -197,10 +198,12 @@ async function runCase(c, port) {
     if (E2E) {
       await serve(appDir, port, async (base) => {
         if (c.lab) await labE2e(base, port, { pass, fail, note });
-        for (const [script, what] of c.scripts ?? []) {
-          const r = await node(path.join(here, script), [base, appDir], { env: { ...process.env, BE_API_KEY: 'e2e-key' } });
-          if (r.status === 0) pass(`${c.name}: e2e (${what}): ${lastLine(r.stdout)}`);
-          else fail(`${c.name}: e2e (${what}):\n${failures(r)}`);
+        for (const step of c.scripts ?? []) {
+          await Promise.all((Array.isArray(step[0]) ? step : [step]).map(async ([script, what]) => {
+            const r = await node(path.join(here, script), [base, appDir], { env: { ...process.env, BE_API_KEY: 'e2e-key' } });
+            if (r.status === 0) pass(`${c.name}: e2e (${what}): ${lastLine(r.stdout)}`);
+            else fail(`${c.name}: e2e (${what}):\n${failures(r)}`);
+          }));
         }
       });
     }

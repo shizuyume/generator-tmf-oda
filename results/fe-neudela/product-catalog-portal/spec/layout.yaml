@@ -6,6 +6,8 @@
 #   form.navigation    scroll | tabs | steps
 #   form.sections      field per section; span 1-12, tanpa span = lebar penuh
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
+#   form.rules         aturan isian per field: required, minLength, maxLength, pattern + message,
+#                      min, max, notBefore, order, uniqueBy, unique (warning | error)
 #   detail.template    main-aside | aside-main | stacked
 #   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
 apiVersion: neudela-layout/v1
@@ -37,6 +39,8 @@ pages:
     form:
       mode: page                    # dialog | page
       navigation: tabs              # scroll | tabs | steps
+      rules:                        # tambahan di atas batas dari API (field wajib, panjang teks, urutan tanggal)
+        name: { maxLength: 100, unique: warning }     # nama yang sudah dipakai ditanyakan dulu saat menyimpan
       sections:                     # grid 12 kolom; tanpa span = lebar penuh
         - key: general
           title: General
@@ -100,13 +104,19 @@ pages:
         - { key: more, label: More, show: [agreement, policy, allowedAction, attachment, externalIdentifier] }
 
   # halaman lain: layout awal dari generator, kolom list dan isi Details harga disesuaikan
-  category: { statusField: lifecycleStatus, list: { columns: [name, description, lifecycleStatus, lastUpdate] } }
+  category:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, lifecycleStatus, lastUpdate] }
+    form: { rules: { name: { unique: error } } }      # dua kategori tidak boleh bernama sama
 
   exportJob: { statusField: status, list: { columns: [id, contentType, status] } }
 
   importJob: { statusField: status, list: { columns: [id, contentType, status] } }
 
-  productCatalog: { statusField: lifecycleStatus, list: { columns: [name, description, lifecycleStatus, lastUpdate] } }
+  productCatalog:
+    statusField: lifecycleStatus
+    list: { columns: [name, description, lifecycleStatus, lastUpdate] }
+    form: { rules: { name: { unique: warning } } }
 
   productOfferingPrice:
     statusField: lifecycleStatus
@@ -114,6 +124,11 @@ pages:
     form:
       mode: page
       navigation: tabs
+      rules:
+        name: { unique: warning }
+        percentage: { min: 0, max: 100 }
+        recurringChargePeriodLength: { min: 1 }
+        price.value: { min: 0 }                       # field di dalam objek atau list: pakai titik
       sections:
         - key: general
           title: General
@@ -170,6 +185,10 @@ pages:
     form:
       mode: page
       navigation: tabs
+      rules:
+        name: { unique: warning }
+        productNumber: { unique: error, pattern: "^[A-Z0-9-]+$", message: "Use capital letters, digits and dashes, e.g. FA-100." }
+        productSpecCharacteristicItems: { uniqueBy: [name] }
       sections:
         - key: general
           title: General
@@ -225,3 +244,5 @@ pages:
         - { key: catalog, label: Catalog, show: [category] }
         - { key: records, label: Notes and files, show: [attachment, externalIdentifier] }
         - { key: related, label: Related, show: [serviceSpecification, resourceSpecification] }
+
+  hub: { form: { rules: { callback: { unique: warning } } } }

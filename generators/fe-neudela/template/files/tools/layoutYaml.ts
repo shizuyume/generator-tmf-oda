@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { load } from 'js-yaml';
+import { CORE_SCHEMA, load } from 'js-yaml';
 import type { Plugin } from 'vite';
 import { checkLayout } from './checkLayout.mjs';
 import type { LayoutNames } from './checkLayout.mjs';
@@ -25,7 +25,8 @@ export function layoutYaml(): Plugin {
         return JSON.parse(readFileSync(path, 'utf8'));
       };
       const names: LayoutNames = read('layout.names.json');
-      const layout = load(readFileSync(file, 'utf8')) as RawLayout;
+      // CORE_SCHEMA: a day (`min: 2026-01-31`) stays the text it is
+      const layout = load(readFileSync(file, 'utf8'), { schema: CORE_SCHEMA }) as RawLayout;
       const errors = checkLayout(layout, names, read('layout.schema.json'));
       if (errors.length) this.error(`${file}\n${errors.map((e) => `  - ${e}`).join('\n')}`);
 

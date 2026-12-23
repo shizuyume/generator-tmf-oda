@@ -1,5 +1,6 @@
 import raw from '../../spec/layout.yaml';
 import type { DetailConfig, FormConfig, ListConfig, OverviewBlockConfig, ResourceConfig } from '../resource/types';
+import { withRules } from './rules';
 import type { LayoutBlock, PageLayout, ResolvedLayout, ResolvedSection } from './types';
 
 // Applies spec/layout.yaml to the generated page configs. The names in it were
@@ -31,13 +32,14 @@ function resolveForm(form: FormConfig, page: PageLayout): ResolvedLayout['form']
   const mode = page.form?.mode ?? raw.defaults?.form?.mode ?? 'dialog';
   const navigation = page.form?.navigation ?? raw.defaults?.form?.navigation ?? 'scroll';
   // a dialog nobody arranged keeps the template's own field flow
-  if (!page.form && mode === 'dialog') return undefined;
+  const { sections: placed, hidden } = page.form ?? {};
+  if (!placed && !hidden && mode === 'dialog') return undefined;
 
-  const sections: ResolvedSection[] = (page.form?.sections ?? []).map((s) => ({
+  const sections: ResolvedSection[] = (placed ?? []).map((s) => ({
     ...s,
     fields: s.fields.map((f) => (typeof f === 'string' ? { field: f, span: 12 } : f)),
   }));
-  const used = new Set([...sections.flatMap((s) => s.fields.map((f) => f.field)), ...(page.form?.hidden ?? [])]);
+  const used = new Set([...sections.flatMap((s) => s.fields.map((f) => f.field)), ...(hidden ?? [])]);
   const rest = form.fields.filter((f) => !used.has(f.name)).map((f) => ({ field: f.name, span: 12 }));
   if (rest.length) sections.push({ key: 'other', title: sections.length ? 'Other' : 'Details', fields: rest });
   return { mode, navigation, sections };
@@ -103,6 +105,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
   return {
     ...config,
     list: arrangeList(config.list, page),
+    ...(config.form ? { form: withRules(config.form, page.form?.rules) } : {}),
     ...(arranged ? { detail: arranged.detail } : {}),
     layout: {
       statusField: page.statusField,

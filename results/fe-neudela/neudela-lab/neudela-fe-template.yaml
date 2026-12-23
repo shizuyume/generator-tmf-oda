@@ -109,6 +109,7 @@ generation:
       - src/layout/SectionedForm.tsx
       - src/layout/index.ts
       - src/layout/layout.css
+      - src/layout/rules.ts
       - src/layout/types.ts
       - src/layout/yaml.d.ts
       - src/pages/overview/index.tsx
@@ -118,12 +119,17 @@ generation:
       - src/resource/ResourceFormDialog.tsx
       - src/resource/ResourceListPage.tsx
       - src/resource/ResourcePage.tsx
+      - src/resource/TwinDialog.tsx
+      - src/resource/controls.tsx
       - src/resource/expr.ts
       - src/resource/fields.tsx
+      - src/resource/formScope.ts
       - src/resource/payload.ts
       - src/resource/render.tsx
+      - src/resource/rules.ts
       - src/resource/serverErrors.ts
       - src/resource/summarize.ts
+      - src/resource/twins.ts
       - src/resource/types.ts
       - src/resource/useLookups.ts
       - src/resource/useRecordForm.ts
@@ -3263,6 +3269,31 @@ template:
             decl:
               margin: "var(--space-1) 0 0"
               padding-left: "1.25rem"
+          - select: ".fm-item--problem"
+            note: "An entry that is there twice"
+            decl:
+              border-color: "var(--color-danger)"
+          - select: ".fm-item__problem"
+            decl:
+              margin: "-4px 0 10px"
+          - select: ".fm-notice"
+            note: "Worth knowing, but no error: the triangle says so without the colour. Empty, it takes no room."
+            decl:
+              display: "flex"
+              align-items: "flex-start"
+              gap: "var(--space-1)"
+              margin: "0"
+              font-size: "var(--fs-text-xs)"
+              line-height: "1.45"
+              color: "var(--color-text-primary)"
+          - select: ".fm-notice > svg"
+            decl:
+              flex: "none"
+              margin-top: "1px"
+              color: "var(--color-warning)"
+          - select: ".fm-notice:not(:empty)"
+            decl:
+              margin-top: "var(--space-1)"
           - select: ".fm-wide"
             note: "A field that needs the whole row of its grid"
             decl:
@@ -3303,6 +3334,27 @@ template:
               outline: "2px solid var(--color-primary)"
               outline-offset: "2px"
               border-radius: "var(--radius-sm)"
+          - select: ".fm-twin + .fm-twin"
+            note: "A record that may be there already"
+            decl:
+              margin-top: "var(--space-3)"
+          - select: ".fm-twin p"
+            decl:
+              margin: "0"
+          - select: ".fm-twin__record"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              align-items: "baseline"
+              gap: "var(--space-2)"
+              padding: "var(--space-2) var(--space-3)"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-md)"
+              background: "var(--color-bg-subtle)"
+              overflow-wrap: "anywhere"
+          - select: ".fm-twin p + .fm-twin__record"
+            decl:
+              margin-top: "var(--space-2)"
           - select: ".fm-conflict"
             note: "Two versions of one record"
             decl:
@@ -3395,6 +3447,14 @@ template:
             decl:
               outline: "2px solid var(--color-primary)"
               outline-offset: "1px"
+          - select: ".lp-option--taken"
+            note: "another entry has it: still there to read, not to pick"
+            decl:
+              color: "var(--color-text-tertiary)"
+              cursor: "not-allowed"
+          - select: ".lp-option--taken .neuron-dropdown__option-label"
+            decl:
+              color: "inherit"
           - select: ".lp-status--error"
             decl:
               color: "var(--color-danger)"
@@ -4036,6 +4096,7 @@ app:
               ariaLabel: Name
               placeholder: e.g. Standard 70/30 Split
               required: { message: Enter a name. }
+              maxLength: 255
             - kind: textarea
               name: description
               label: Description
@@ -4048,6 +4109,7 @@ app:
               section: { title: Policies, required: true, hint: "At least one, from the policy catalogue" }
               initialItems: 1
               minItems: { path: policy.id, message: Select at least one policy. }
+              uniqueBy: [policy.id]
               item:
                 title: "Policy {n}"
                 removeLabel: "Remove policy {n}"
@@ -4089,6 +4151,7 @@ app:
                     ariaLabel: "Condition variable {n} value"
                     placeholder: e.g. 300
                     required: { message: Enter a value. }
+                    maxLength: 255
               addLabel: Add condition variable
             - kind: repeatable
               name: actionVariables
@@ -4118,6 +4181,7 @@ app:
                     ariaLabel: "Action variable {n} value"
                     placeholder: e.g. 30
                     required: { message: Enter a value. }
+                    maxLength: 255
               addLabel: Add action variable
           guard:
             - { required: name, message: Name is required }
@@ -4415,6 +4479,7 @@ app:
               ariaLabel: Callback URL
               placeholder: "https://your-server.com/webhook"
               required: { message: Callback URL is required. }
+              maxLength: 1000
               pattern: { message: "Enter a full http(s) URL, e.g. https://your-server.com/webhook" }
             - kind: textarea
               name: query

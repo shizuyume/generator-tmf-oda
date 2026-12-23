@@ -1,18 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import type { ToastSeverity } from '../components/Toast';
 import { ApiError, getErrorMessage } from '../service';
 import { TEXT } from '../text';
-import { attributeLabel, buildPatch, buildPayload, changedMeanwhile, fieldPaths, guardError, notKept, valuesFromRecord } from './payload';
+import type { FormScopeValue } from './formScope';
+import { attributeLabel, attributeOf, buildPatch, buildPayload, changedMeanwhile, fieldPaths, guardError, notKept, valuesFromRecord } from './payload';
+import { leftAlone, lowerFirst, plain } from './rules';
 import { fieldFor, serverProblems } from './serverErrors';
+import { findTwin } from './twins';
+import type { Twin } from './twins';
 import type { ResourceConfig } from './types';
 import { emptyGroups, emptyItem } from './values';
 import type { Values } from './values';
 
 // Creating or editing one record: validation, the request, and what the service makes of it.
 // A refusal goes back to the fields it is about. An edit PATCHes only what changed, and asks
-// first when someone else changed the same attributes since the form was opened.
+// first when someone else changed the same attributes since the form was opened. So does a name
+// another record already has.
+
+/** The search for a record of the same name must not hold up saving for longer. */
+const TWIN_TIMEOUT_MS = 5_000;
 
 export interface Conflict {
   patch: Values;
@@ -20,6 +28,13 @@ export interface Conflict {
   latest: Values;
   /** The attributes both sides changed. */
   changed: string[];
+}
+
+/** A value that should be the record's own, and the record that has it already. */
+export interface TakenField {
+  field: string;
+  label: string;
+  twin: Twin;
 }
 
 export function useRecordForm({
@@ -62,8 +77,11 @@ export function useRecordForm({
   const [saving, setSaving] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [taken, setTaken] = useState<TakenField[]>([]);
   const busy = useRef(false);
   const submitted = useRef<Values>({});
+  const isOpen = useRef(open);
+  isOpen.current = open;
 
   // Start every open from a clean form (also after a successful create).
   useEffect(() => {
@@ -72,9 +90,32 @@ export function useRecordForm({
     setAttempt(0);
     setNotes([]);
     setConflict(null);
+    setTaken([]);
     // only on open (or a different record)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, record, reset]);
+
+  const recordId = record ? String(record.id) : undefined;
+  const { list: findRecords } = config.service;
+  const twinOf = useCallback<FormScopeValue['twinOf']>(async (name, value, signal) => {
+    const attribute = attributeOf(form, name);
+    // a service that cannot answer does not keep anyone from saving
+    return attribute ? findTwin(findRecords, attribute, value, { exceptId: recordId, signal }).catch(() => null) : null;
+  }, [findRecords, form, recordId]);
+
+  const opened = edit ? defaults : null;
+  const noun = config.list.card.noun[0];
+  const scope = useMemo<FormScopeValue>(
+    () => ({ opened, noun, twinOf, recheck: (name) => { void trigger(name); }, settled: (name) => clearErrors(name) }),
+    [opened, noun, twinOf, trigger, clearErrors],
+  );
+
+  /** The fields whose value should be the record's own (`rule`), but which another record has. Only what was changed is looked up. */
+  const takenFields = async (values: Values, rule: 'warning' | 'error'): Promise<TakenField[]> => {
+    const asked = fields.flatMap((f) => ('unique' in f && f.unique === rule && plain(values[f.name]) !== plain(opened?.[f.name]) && plain(values[f.name]) ? [f] : []));
+    const found = await Promise.all(asked.map((f) => twinOf(f.name, String(values[f.name]), AbortSignal.timeout(TWIN_TIMEOUT_MS))));
+    return asked.flatMap((f, i) => (found[i] ? [{ field: f.name, label: lowerFirst(f.label), twin: found[i] }] : []));
+  };
 
   const invalid = (names: string[]) => {
     setAttempt((n) => n + 1);
@@ -143,18 +184,7 @@ export function useRecordForm({
     await finish(edit!.toast, patch, saved);
   };
 
-  const save = (values: Values) => once(async () => {
-    submitted.current = values;
-    const empty = emptyGroups(fields, values);
-    if (empty.length > 0) {
-      mark(empty, 'required');
-      return;
-    }
-    const guard = guardError(form, values);
-    if (guard) {
-      onError(guard);
-      return;
-    }
+  const send = async (values: Values) => {
     if (edit) {
       const patch = buildPatch(form, record!, defaults, values);
       if (Object.keys(patch).length === 0) await onSaved(edit.noChanges);
@@ -163,7 +193,38 @@ export function useRecordForm({
     }
     const body = buildPayload(form, values);
     await finish(form.toast, body, await config.service.create!(body));
+  };
+
+  const save = (values: Values) => once(async () => {
+    submitted.current = values;
+    const untouched = (path: string) => leftAlone(opened, values, path);
+    const empty = emptyGroups(fields, values).filter(({ path }) => !untouched(path));
+    if (empty.length > 0) {
+      mark(empty, 'required');
+      return;
+    }
+    const guard = guardError(form, values, untouched);
+    if (guard) {
+      onError(guard);
+      return;
+    }
+    const refusals = await takenFields(values, 'error');
+    if (refusals.length > 0) {
+      mark(refusals.map(({ field, label }) => ({ path: field, message: TEXT.twin.taken(noun, label) })), 'unique');
+      return;
+    }
+    const doubts = await takenFields(values, 'warning');
+    // closed while the service was being asked: nothing is saved
+    if (!isOpen.current) return;
+    if (doubts.length > 0) setTaken(doubts);
+    else await send(values);
   });
+
+  /** The user's answer to "this may already exist". */
+  const settleTwin = (saveAnyway: boolean) => {
+    setTaken([]);
+    if (saveAnyway) void once(() => send(submitted.current));
+  };
 
   const validate = handleSubmit(save, (failed) => invalid(Object.keys(failed)));
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -183,5 +244,5 @@ export function useRecordForm({
     void once(() => (left ? update(rest, { decided: true }) : onSaved(edit!.noChanges)));
   };
 
-  return { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, conflict, settle };
+  return { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin };
 }

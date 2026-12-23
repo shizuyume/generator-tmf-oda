@@ -118,6 +118,9 @@ try {
       const [page] = Object.values(app.pages).filter((p) => JSON.stringify(p.config?.form?.fields ?? []).includes('"lookup"'));
       page.config.form.fields.find((f) => f.item).item.fields.find((f) => f.lookup).lookup = 'nobody';
     })),
+    refused('a limit that means nothing for its field', 'maxLength is no rule for a repeatable field', ...mistake('limit', (app) => {
+      Object.values(app.pages).flatMap((p) => p.config?.form?.fields ?? []).find((f) => f.kind === 'repeatable').maxLength = 5;
+    })),
     refused('a component folder that does not exist', 'does not exist', ['fe-spec', '--ui', 'neudela', '--component', '../documents/tmf000/1.0.0']),
   ]);
 } finally {

@@ -78,6 +78,7 @@ export const config: ResourceConfig = {
         ariaLabel: 'Callback URL',
         placeholder: 'https://your-server.com/webhook',
         required: { message: 'Callback URL is required.' },
+        maxLength: 1000,
         pattern: { message: 'Enter a full http(s) URL, e.g. https://your-server.com/webhook' },
       },
       {

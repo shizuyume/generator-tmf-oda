@@ -271,6 +271,29 @@
   padding-left: 1.25rem;
 }
 
+/* An entry that is there twice */
+.fm-item--problem { border-color: var(--color-danger); }
+.fm-item__problem { margin: -4px 0 10px; }
+
+/* Worth knowing, but no error: the triangle says so without the colour. Empty, it takes no room. */
+.fm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+
+.fm-notice > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warning);
+}
+
+.fm-notice:not(:empty) { margin-top: var(--space-1); }
+
 /* A field that needs the whole row of its grid */
 .fm-wide { grid-column: 1 / -1; }
 
@@ -307,6 +330,25 @@
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
+
+/* ─── A record that may be there already ─────────────────────────────────── */
+
+.fm-twin + .fm-twin { margin-top: var(--space-3); }
+.fm-twin p { margin: 0; }
+
+.fm-twin__record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  overflow-wrap: anywhere;
+}
+
+.fm-twin p + .fm-twin__record { margin-top: var(--space-2); }
 
 /* ─── Two versions of one record ─────────────────────────────────────────── */
 
@@ -413,6 +455,14 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
+
+/* another entry has it: still there to read, not to pick */
+.lp-option--taken {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+}
+
+.lp-option--taken .neuron-dropdown__option-label { color: inherit; }
 
 .lp-status--error {
   color: var(--color-danger);
