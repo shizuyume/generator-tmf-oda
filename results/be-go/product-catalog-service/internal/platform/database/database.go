@@ -5,6 +5,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 )
 
@@ -24,13 +26,14 @@ type Config struct {
 	MaxOpen, MaxIdle int
 	ConnMaxLifetime  time.Duration
 	StatementTimeout time.Duration // server-side limit for every statement (0 = none)
+	LockTimeout      time.Duration // how long a statement waits for a row somebody else holds (0 = no limit)
 	SlowThreshold    time.Duration
 	Logger           *slog.Logger
 }
 
 // Open connects and verifies the connection.
 func Open(ctx context.Context, cfg Config) (*gorm.DB, error) {
-	dsn, err := withStatementTimeout(cfg.URL, cfg.StatementTimeout)
+	dsn, err := withTimeouts(cfg.URL, map[string]time.Duration{"statement_timeout": cfg.StatementTimeout, "lock_timeout": cfg.LockTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -57,27 +60,44 @@ func Open(ctx context.Context, cfg Config) (*gorm.DB, error) {
 	return db, nil
 }
 
-// withStatementTimeout adds statement_timeout as a runtime parameter; pgx sends
-// unknown DSN parameters to the server as session settings.
-func withStatementTimeout(dsn string, d time.Duration) (string, error) {
-	if d <= 0 {
-		return dsn, nil
-	}
+// withTimeouts adds PostgreSQL's limits as runtime parameters; pgx sends unknown
+// DSN parameters to the server as session settings.
+func withTimeouts(dsn string, limits map[string]time.Duration) (string, error) {
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		return "", errors.New("DATABASE_URL must be a postgres:// URL")
 	}
 	q := u.Query()
-	if q.Get("statement_timeout") == "" {
-		q.Set("statement_timeout", strconv.FormatInt(d.Milliseconds(), 10))
+	for name, d := range limits {
+		if d > 0 && q.Get(name) == "" {
+			q.Set(name, strconv.FormatInt(d.Milliseconds(), 10))
+		}
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
 
-// WithTx runs fn in one transaction; any error rolls it back.
+// WithTx runs fn in one transaction; any error rolls it back. When PostgreSQL
+// ends the transaction for another one's sake (deadlock, serialization), it is run
+// again, so fn must not keep anything from a run that failed.
 func WithTx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
-	return db.WithContext(ctx).Transaction(fn)
+	for try := 1; ; try++ {
+		err := db.WithContext(ctx).Transaction(fn)
+		if code := pgCode(err); try == 3 || (code != "40001" && code != "40P01") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(try) * 20 * time.Millisecond):
+		}
+	}
+}
+
+// ReadTx runs the queries of fn on one state of the database: what others commit
+// in between is not seen, so a record never comes back half changed.
+func ReadTx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
+	return db.WithContext(ctx).Transaction(fn, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 }
 
 // Ping checks the connection (readiness probe).
@@ -99,6 +119,15 @@ func IsForeignKeyViolation(err error) bool {
 	return errors.Is(err, gorm.ErrForeignKeyViolated) || pgCode(err) == "23503"
 }
 
+// ConstraintName is the constraint or unique index an error is about.
+func ConstraintName(err error) string {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return pe.ConstraintName
+	}
+	return ""
+}
+
 func pgCode(err error) string {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) {
@@ -107,17 +136,29 @@ func pgCode(err error) string {
 	return ""
 }
 
-// Exists reports whether a live (not soft-deleted) row with id exists in table.
-// table comes from generated code, never from input.
+// Exists reports whether a live (not soft-deleted) row with id exists in table, and
+// keeps it from being changed or deleted until the transaction ends. table comes
+// from generated code, never from input.
 func Exists(tx *gorm.DB, table, id string, softDelete bool) (bool, error) {
-	q := tx.Table(table).Where("id = ?", id)
+	q := tx.Table(table).Select("id").Where("id = ?", id).Clauses(clause.Locking{Strength: "SHARE"})
 	if softDelete {
 		q = q.Where("deleted_at IS NULL")
 	}
-	var n int64
-	err := q.Limit(1).Count(&n).Error
-	return n > 0, err
+	var found []string
+	err := q.Limit(1).Find(&found).Error
+	return len(found) > 0, err
 }
+
+type allowMissing struct{}
+
+// AllowMissing lets a record be created although it refers to others that are not
+// there; such a reference is left out (seeding the examples of a spec).
+func AllowMissing(ctx context.Context) context.Context {
+	return context.WithValue(ctx, allowMissing{}, true)
+}
+
+// MissingAllowed reports whether AllowMissing was asked for.
+func MissingAllowed(ctx context.Context) bool { return ctx.Value(allowMissing{}) != nil }
 
 // slogLogger sends GORM's slow-query and error logs to slog. SQL text is logged,
 // bind values are not (they may hold personal data).

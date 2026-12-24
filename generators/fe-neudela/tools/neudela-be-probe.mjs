@@ -34,10 +34,10 @@ const { app } = yaml.load(fs.readFileSync(specFile, 'utf8'));
 const API = `${BE}${app.api.basePath}`;
 const KEY = process.env.BE_API_KEY ?? '';
 const TAG = `Probe ${process.pid}`;
+let n = 0; // a name may have to be unique
 
 /** What the backend is known to do differently (docs/neudela-be-gap.md §10): label of the check → why. */
 const KNOWN = backend === 'go' ? {
-  'lastUpdate moves with an edit': 'G24: lastUpdate is stored as sent; an MVO without it leaves the old one',
   'a reference says what it refers to': 'G30: a *RefOrValue comes back without @referredType',
 } : {};
 
@@ -96,7 +96,7 @@ async function value(f, required) {
     case 'group': return filled(f.fields, false);
     case 'repeatable':
     case 'list': return [await filled(f.item.fields, required)];
-    default: return f.name === 'name' ? TAG : `Probe ${f.name}`;
+    default: return f.name === 'name' ? `${TAG} ${n += 1}` : `Probe ${f.name}`;
   }
 }
 const needed = (f) => !!(f.required || f.section?.required);

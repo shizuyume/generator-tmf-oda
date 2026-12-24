@@ -68,7 +68,7 @@ func (in *importJobInput) toModel(b *builder) *model.ImportJob {
 // parent's href plus the property path, used to synthesise child hrefs.
 func toImportJobResponse(m *model.ImportJob, hrefPrefix string) ImportJobResponse {
 	_ = hrefPrefix
-	r := ImportJobResponse{}
+	r := ImportJobResponse{Revision: m.RowVersion}
 	r.ID = ptr(m.ID)
 	r.CompletionDate = m.CompletionDate
 	r.ContentType = m.ContentType

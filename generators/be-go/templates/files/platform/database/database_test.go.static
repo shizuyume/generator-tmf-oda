@@ -6,15 +6,13 @@ import (
 	"time"
 )
 
-func TestWithStatementTimeout(t *testing.T) {
-	got, err := withStatementTimeout("postgres://u:p@h:5432/db?sslmode=disable", 10*time.Second)
-	if err != nil || !strings.Contains(got, "statement_timeout=10000") || !strings.Contains(got, "sslmode=disable") {
+func TestWithTimeouts(t *testing.T) {
+	limits := map[string]time.Duration{"statement_timeout": 10 * time.Second, "lock_timeout": 0}
+	got, err := withTimeouts("postgres://u:p@h:5432/db?sslmode=disable", limits)
+	if err != nil || !strings.Contains(got, "statement_timeout=10000") || strings.Contains(got, "lock_timeout") || !strings.Contains(got, "sslmode=disable") {
 		t.Fatalf("got %q err %v", got, err)
 	}
-	if _, err := withStatementTimeout("mysql://x", time.Second); err == nil {
+	if _, err := withTimeouts("mysql://x", limits); err == nil {
 		t.Fatal("non-postgres URL accepted")
-	}
-	if got, _ := withStatementTimeout("anything", 0); got != "anything" {
-		t.Fatal("zero timeout must leave the DSN alone")
 	}
 }

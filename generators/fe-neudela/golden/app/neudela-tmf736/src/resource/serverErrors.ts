@@ -19,6 +19,7 @@ const ATTRIBUTE = new RegExp(`^(${NAME}(?:\\[\\d+\\])*(?:\\.(?:${NAME}|\\d+)(?:\
 /** The complaint in the words of a form; the service's own words when they are none of the usual ones. */
 function inWords(problem: string): string {
   if (/^(is required|must not be null|should not be (empty|null))/.test(problem)) return TEXT.form.required;
+  if (/^is already used by another /.test(problem)) return TEXT.form.taken;
   if (/^references .+ does not exist$/.test(problem)) return TEXT.form.gone;
   const atLeast = /^must contain at least (\d+)/.exec(problem);
   if (atLeast) return TEXT.form.atLeast(Number(atLeast[1]));
@@ -29,8 +30,9 @@ function inWords(problem: string): string {
 
 /** The problems a 400 / 422 names; [] for any other error. */
 export function serverProblems(error: unknown): ServerProblem[] {
-  if (!(error instanceof ApiError) || !['validation', 'missing-reference'].includes(error.kind) || !error.detail) return [];
+  if (!(error instanceof ApiError)) return [];
   if (error.problems) return error.problems.map((p) => ({ attribute: p.path, message: inWords(p.message) }));
+  if (!['validation', 'missing-reference'].includes(error.kind) || !error.detail) return [];
   const detail = error.detail.replace(/^\[(.*)\]$/s, '$1').replace(/(does not exist) (?=\S)/g, '$1; ');
   return detail.split(/;\s+/).filter(Boolean).map((part) => {
     const m = ATTRIBUTE.exec(part);

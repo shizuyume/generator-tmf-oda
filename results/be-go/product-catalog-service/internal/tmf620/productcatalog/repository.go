@@ -3,7 +3,6 @@
 package productcatalog
 
 import (
-	"context"
 	"errors"
 	"slices"
 
@@ -16,14 +15,26 @@ import (
 
 // repository holds the queries of ProductCatalog. Associations are preloaded
 // explicitly, collections in their stored order.
-type repository struct{ db *gorm.DB }
+type repository struct{}
 
 const rootTable = "product_catalog"
 
-func preload(q *gorm.DB) *gorm.DB {
-	q = q.Preload("ValidFor")
-	q = q.Preload("RelatedParty", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("Category", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+// wanted are the top-level attributes a request asks for; empty means all.
+type wanted []string
+
+func (w wanted) has(attribute string) bool { return len(w) == 0 || slices.Contains(w, attribute) }
+
+func preload(q *gorm.DB, want wanted) *gorm.DB {
+	_ = want
+	if want.has("validFor") {
+		q = q.Preload("ValidFor")
+	}
+	if want.has("relatedParty") {
+		q = q.Preload("RelatedParty", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("category") {
+		q = q.Preload("Category", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
 	return q
 }
 
@@ -32,8 +43,8 @@ func live(q *gorm.DB) *gorm.DB {
 	return q.Where(`"` + rootTable + `"."deleted_at" IS NULL`)
 }
 
-func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit int) ([]model.ProductCatalog, int64, error) {
-	q := live(r.db.WithContext(ctx).Model(&model.ProductCatalog{}))
+func (r repository) list(tx *gorm.DB, fq *filter.Query, want wanted, offset, limit int) ([]model.ProductCatalog, int64, error) {
+	q := live(tx.Model(&model.ProductCatalog{}))
 	for _, w := range fq.Where {
 		q = q.Where(w.SQL, w.Args...)
 	}
@@ -49,7 +60,7 @@ func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit in
 		q = q.Order(o)
 	}
 	var rows []model.ProductCatalog
-	if err := preload(q).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
+	if err := preload(q, want).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
@@ -63,7 +74,7 @@ func (r repository) get(tx *gorm.DB, id string, lock bool) (*model.ProductCatalo
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	var m model.ProductCatalog
-	err := preload(q).First(&m).Error
+	err := preload(q, nil).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -87,7 +98,11 @@ func (r repository) state(tx *gorm.DB, id string) (exists, deleted bool, err err
 // ON DELETE CASCADE).
 func (r repository) purge(tx *gorm.DB, id string) error {
 	var m model.ProductCatalog
-	if err := preload(tx.Model(&model.ProductCatalog{})).Where("id = ?", id).First(&m).Error; err != nil {
+	err := preload(tx.Model(&model.ProductCatalog{}), nil).Where("id = ?", id).Clauses(clause.Locking{Strength: "UPDATE"}).First(&m).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // somebody else has just replaced it: the insert that follows says so
+	}
+	if err != nil {
 		return err
 	}
 	acc := map[string][]string{}

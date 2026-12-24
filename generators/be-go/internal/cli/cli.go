@@ -326,7 +326,12 @@ func emitCmd(g *globals) *cobra.Command {
 			if port == 0 {
 				port = defaultPort(doc.IR.Meta.TMFNumber, cfg.PortRange)
 			}
+			unique, err := cfg.Unique(plan.ComponentPackage(doc.IR.Meta))
+			if err != nil {
+				return fail(ExitBadArgs, "layouts: %v", err)
+			}
 			res, err := emit.Run(emit.Options{
+				Unique:     unique,
 				ServiceDir: filepath.Join(targetRoot, name), Service: name, Module: module, Port: port,
 				AuthMode: cfg.Auth.Mode, Broker: cfg.Messaging.Provider, Profile: prof, Templates: templates.FS(),
 				DryRun: dryRun, Force: force, Version: version(),

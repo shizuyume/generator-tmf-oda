@@ -25,6 +25,9 @@ import type { Values } from './values';
 /** The search for a record of the same name must not hold up saving for longer. */
 const TWIN_TIMEOUT_MS = 5_000;
 
+/** A key nobody else uses. (`crypto.randomUUID` is only there on https and localhost.) */
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 export interface Conflict {
   patch: Values;
   /** The record as it is now. */
@@ -84,6 +87,8 @@ export function useRecordForm({
   const [taken, setTaken] = useState<TakenField[]>([]);
   const busy = useRef(false);
   const submitted = useRef<Values>({});
+  /** What was sent to create the record: sent again unchanged, with its key, it cannot create a second one. */
+  const tried = useRef<{ values: string; body: Values; key: string }>(null);
   const isOpen = useRef(open);
   useEffect(() => {
     isOpen.current = open;
@@ -98,6 +103,7 @@ export function useRecordForm({
     setNotes([]);
     setConflict(null);
     setTaken([]);
+    tried.current = null;
     // only on open (or a different record)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, record, reset]);
@@ -171,10 +177,11 @@ export function useRecordForm({
     else await onSaved(message, undefined, saved as Values);
   };
 
-  const update = async (patch: Values, { decided = false, again = false } = {}): Promise<void> => {
+  /** `decided` = the record as it was when the user chose what to keep. */
+  const update = async (patch: Values, decided?: Values, tries = 1): Promise<void> => {
     const id = String(record!.id);
-    if (!decided && config.service.get) {
-      const latest = await config.service.get(id);
+    const latest = decided ?? await config.service.get?.(id);
+    if (latest && !decided) {
       const changed = changedMeanwhile(form, patch, record!, latest);
       if (changed.length > 0) {
         setConflict({ patch, latest, changed });
@@ -183,11 +190,11 @@ export function useRecordForm({
     }
     let saved: unknown;
     try {
-      saved = await config.service.patch!(id, patch);
+      saved = await config.service.patch!(id, patch, latest);
     } catch (err) {
-      // changed in the very moment of saving: compare once more before giving up
-      if (again || !(err instanceof ApiError) || err.kind !== 'modified') throw err;
-      await update(patch, { decided, again: true });
+      // changed in the very moment of saving: look at the record once more
+      if (tries >= 3 || !(err instanceof ApiError) || err.kind !== 'modified') throw err;
+      await update(patch, undefined, tries + 1);
       return;
     }
     await finish(edit!.toast, patch, saved);
@@ -200,8 +207,10 @@ export function useRecordForm({
       else await update(patch);
       return;
     }
-    const body = buildPayload(form, values);
-    await finish(form.toast, body, await config.service.create!(body));
+    const entered = JSON.stringify(values);
+    if (tried.current?.values !== entered) tried.current = { values: entered, body: buildPayload(form, values), key: newKey() };
+    const { body, key } = tried.current;
+    await finish(form.toast, body, await config.service.create!(body, key));
   };
 
   /** What of the form goes to the service: a field that is not on screen stays as the record has it, or empty. */
@@ -224,6 +233,11 @@ export function useRecordForm({
     const guard = guardError(form, values, exempt);
     if (guard) {
       onError(guard);
+      return;
+    }
+    // sent before without an answer: a record of the same name may well be this one
+    if (tried.current?.values === JSON.stringify(values)) {
+      await send(values);
       return;
     }
     const refusals = await takenFields(values, 'error');
@@ -254,12 +268,12 @@ export function useRecordForm({
 
   /** The user's answer to a conflict: overwrite, leave the other version of those attributes, or go back. */
   const settle = (keep: 'mine' | 'theirs' | 'back') => {
-    const { patch, changed } = conflict!;
+    const { patch, changed, latest } = conflict!;
     setConflict(null);
     if (keep === 'back') return;
     const rest = keep === 'mine' ? patch : Object.fromEntries(Object.entries(patch).filter(([key]) => !changed.includes(key)));
     const left = Object.keys(rest).some((key) => !('now' in form.payload[key]));
-    void once(() => (left ? update(rest, { decided: true }) : onSaved(edit!.noChanges)));
+    void once(() => (left ? update(rest, latest) : onSaved(edit!.noChanges)));
   };
 
   return { form, edit, fields, control, errors, isDirty, trigger, clearErrors, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin };

@@ -3,6 +3,7 @@
 package httpsec
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -77,7 +78,7 @@ func CORS(cfg CORSConfig) (gin.HandlerFunc, error) {
 		return nil, errors.New(`httpsec: CORS credentials cannot be combined with origin "*"`)
 	}
 	methods := strings.Join(orDefault(cfg.AllowMethods, "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"), ", ")
-	headers := strings.Join(orDefault(cfg.AllowHeaders, "Accept", "Authorization", "Content-Type", "X-API-Key", "X-Request-ID"), ", ")
+	headers := strings.Join(orDefault(cfg.AllowHeaders, "Accept", "Authorization", "Content-Type", "If-Match", "Idempotency-Key", "X-API-Key", "X-Request-ID"), ", ")
 	expose := strings.Join(cfg.ExposeHeaders, ", ")
 	maxAge := ""
 	if cfg.MaxAge > 0 {
@@ -149,6 +150,17 @@ func BodyLimit(n int64, onErr OnError) gin.HandlerFunc {
 		if c.Request.Body != nil {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)
 		}
+		c.Next()
+	}
+}
+
+// Deadline gives a request d to finish. What it was doing in the database is then
+// rolled back, so a client that waits longer than d knows nothing was stored.
+func Deadline(d time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), d)
+		defer cancel()
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }

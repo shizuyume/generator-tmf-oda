@@ -77,3 +77,19 @@ func TestLoadResolvesDir(t *testing.T) {
 		t.Fatalf("Path = %q, want %q", got, want)
 	}
 }
+
+func TestUnique(t *testing.T) {
+	dir := t.TempDir()
+	layout := "pages:\n  home: { rows: [] }\n  category: { form: { rules: { name: { unique: error }, note: { unique: warning }, validFor: false } } }\n"
+	if err := os.WriteFile(filepath.Join(dir, "l.yaml"), []byte(layout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := Config{Dir: dir, Layouts: map[string]string{"tmf620": "l.yaml"}}
+	got, err := c.Unique("tmf620")
+	if err != nil || len(got) != 1 || len(got["category"]) != 1 || got["category"][0] != "name" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got, err = c.Unique("tmf622"); got != nil || err != nil {
+		t.Fatalf("without a layout: %v %v", got, err)
+	}
+}

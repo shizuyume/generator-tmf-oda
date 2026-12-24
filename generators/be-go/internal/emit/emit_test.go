@@ -100,7 +100,7 @@ func TestDiffReportsDestructiveChanges(t *testing.T) {
 	prev["party_rev_sharing_algorithm"]["legacy"] = "text"
 	prev["old_table"] = map[string]string{"id": "varchar(100) NOT NULL"}
 	prev["party_rev_sharing_algorithm"]["name"] = "text"
-	up, _, notes := Diff(prev, c)
+	up, _, notes := Diff(prev, nil, c)
 	for _, want := range []string{"MANUAL: column party_rev_sharing_algorithm.legacy", "MANUAL: table old_table", "MANUAL: party_rev_sharing_algorithm.name changed"} {
 		if !strings.Contains(up, want) {
 			t.Errorf("up lacks %q:\n%s", want, up)
@@ -108,6 +108,36 @@ func TestDiffReportsDestructiveChanges(t *testing.T) {
 	}
 	if len(notes) != 3 || strings.Contains(up, "DROP") {
 		t.Fatalf("notes = %v", notes)
+	}
+}
+
+func TestUniqueFollowsTheLayout(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Run(opts(t, dir), doc(t)); err != nil {
+		t.Fatal(err)
+	}
+	o := opts(t, dir)
+	o.Unique = map[string][]string{"partyRevSharingAlgorithm": {"name"}}
+	res, err := Run(o, doc(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _ := os.ReadFile(filepath.Join(dir, res.Migration))
+	if want := `CREATE UNIQUE INDEX "uq_party_rev_sharing_algorithm_name" ON "party_rev_sharing_algorithm" (lower(regexp_replace(btrim("name"), '\s+', ' ', 'g'))) WHERE "deleted_at" IS NULL AND "name" <> '';`; !strings.Contains(string(up), want) {
+		t.Fatalf("up = %s", up)
+	}
+	if res, err = Run(o, doc(t)); err != nil || res.Migration != "" {
+		t.Fatalf("the same layout again: %v %q", err, res.Migration)
+	}
+	if res, err = Run(opts(t, dir), doc(t)); err != nil {
+		t.Fatal(err)
+	}
+	if up, _ = os.ReadFile(filepath.Join(dir, res.Migration)); !strings.Contains(string(up), `DROP INDEX IF EXISTS "uq_party_rev_sharing_algorithm_name"`) {
+		t.Fatalf("no longer unique: %s", up)
+	}
+	o.Unique["partyRevSharingAlgorithm"] = []string{"policy"}
+	if _, err = Run(o, doc(t)); err == nil {
+		t.Fatal("a list cannot be unique")
 	}
 }
 

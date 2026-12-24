@@ -69,6 +69,8 @@ type Component struct {
 	// Schema is the table → column → SQL definition snapshot of the last emit;
 	// the next emit diffs against it to write a new migration.
 	Schema map[string]map[string]string `json:"schema"`
+	// Unique is table → columns no two live rows may share, as of the last emit.
+	Unique map[string][]string `json:"unique,omitempty"`
 	// Migrations is the number of the last migration written for the component.
 	Migrations int `json:"migrations"`
 }

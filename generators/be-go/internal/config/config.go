@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -36,6 +37,7 @@ type Config struct {
 	NestedRoutes bool                `json:"nestedRoutes"`
 	PortRange    []int               `json:"portRange"`
 	Overrides    map[string]Override `json:"overrides"`
+	Layouts      map[string]string   `json:"layouts"`
 	Messaging    Messaging           `json:"messaging"`
 	Auth         Auth                `json:"auth"`
 
@@ -129,6 +131,43 @@ func Parse(data []byte) (Config, error) {
 		cfg.Overrides = map[string]Override{}
 	}
 	return cfg, nil
+}
+
+// Unique reads which attributes the frontend layout of an API declares unique
+// (pages.<resource>.form.rules.<attribute>.unique: error), so the database
+// guarantees what the forms promise. `warning` only makes a form ask.
+func (c Config) Unique(component string) (map[string][]string, error) {
+	file := c.Layouts[component]
+	if file == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(c.Path(file))
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Pages map[string]struct {
+			Form struct {
+				Rules map[string]yaml.Node `yaml:"rules"`
+			} `yaml:"form"`
+		} `yaml:"pages"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	out := map[string][]string{}
+	for page, p := range doc.Pages {
+		for attribute, node := range p.Form.Rules {
+			var rule struct {
+				Unique string `yaml:"unique"`
+			}
+			if node.Kind == yaml.MappingNode && node.Decode(&rule) == nil && rule.Unique == "error" {
+				out[page] = append(out[page], attribute)
+			}
+		}
+		slices.Sort(out[page])
+	}
+	return out, nil
 }
 
 // Path resolves a config-relative path.

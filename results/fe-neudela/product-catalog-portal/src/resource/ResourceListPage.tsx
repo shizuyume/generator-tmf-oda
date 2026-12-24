@@ -14,7 +14,7 @@ import type { ListParams } from '../service/api';
 import { problemOf } from '../service/problem';
 import type { Problem } from '../service/problem';
 import { TEXT } from '../text';
-import { at, evaluate, text } from './expr';
+import { at, evaluate, readBy, text } from './expr';
 import { attributeName, valueNames } from './names';
 import { LinksContext, isList, usePlace } from './place';
 import type { ListQuery } from './place';
@@ -119,6 +119,11 @@ export default function ResourceListPage({
   }, [query.search]);
 
   const wanted = JSON.stringify(query);
+  /** Only what the rows show: a service need not load the rest of every record. */
+  const fields = useMemo(() => {
+    const read = Object.values(list.rowFrom).flatMap(readBy);
+    return read.includes('') ? undefined : [...new Set(['id', ...read])].join();
+  }, [list.rowFrom]);
   const [{ rows, total }, setAnswer] = useState<Answer>(() => seen(service).get(wanted) ?? NOTHING);
   /** The query whose answer (or refusal) is on screen; for another one the answer is still to come. */
   const [answered, setAnswered] = useState<string | null>(null);
@@ -140,6 +145,7 @@ export default function ResourceListPage({
       const params: ListParams = {
         offset: page * pageSize,
         limit: pageSize,
+        ...(fields ? { fields } : {}),
       };
       // the search box is one more "contains" condition, on card.searchParam
       const searched: FilterCondition[] = search ? [{ field: card.searchParam, type: 'text', value: search }] : [];
@@ -165,7 +171,7 @@ export default function ResourceListPage({
         setAnswered(wanted);
       }
     }
-  }, [query, wanted, card, list.filterFields, list.rowFrom, service]);
+  }, [query, wanted, fields, card, list.filterFields, list.rowFrom, service]);
 
   useEffect(() => { void loadData(); }, [loadData, changes]);
   useEffect(() => () => running.current?.abort(), []);

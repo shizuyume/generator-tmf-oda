@@ -21,9 +21,9 @@ export interface ResourceService {
   list: (params: ListParams, signal?: AbortSignal) => Promise<{ data: any[]; total: number }>;
   get?: (id: string, signal?: AbortSignal) => Promise<any>;
   /** Absent when the API has no create / delete operation for the resource. */
-  create?: (body: any) => Promise<unknown>;
+  create?: (body: any, key?: string) => Promise<unknown>;
   /** Partial update (TMF PATCH, JSON merge): only the changed attributes are sent. */
-  patch?: (id: string, body: any) => Promise<unknown>;
+  patch?: (id: string, body: any, seen?: object) => Promise<unknown>;
   remove?: (id: string) => Promise<unknown>;
 }
 

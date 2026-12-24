@@ -57,7 +57,7 @@ export interface MockResource {
   lists?: string[];
   /** Attributes the service sets itself: the values of a new record. */
   managed?: Record<string, unknown>;
-  /** Relations to records of this API: an optional one that does not exist is dropped without a word, a required one is a 422. */
+  /** Relations to records of this API: one that does not exist is a 422. */
   references?: { field: string; path: string; required?: boolean }[];
 }
 
@@ -71,6 +71,10 @@ export interface MockSpec {
   lookups: Record<string, { id: string; name: string }[]>;
   resources: MockResource[];
 }
+
+/** Go: how often a record was changed (its ETag), and which request made it. */
+const versions = new WeakMap<Item, number>();
+const etag = (item: Item) => `"${versions.get(item) ?? 0}"`;
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────
 
@@ -416,6 +420,8 @@ export function mockApi(spec: MockSpec): Plugin {
     re: new RegExp(`^${store.path.replace(/\{[^}]+\}/g, '([^/]+)')}(?:/([^/]+))?/?$`),
   }));
 
+  const made = new Map<string, string>();
+
   type Store = (typeof stores)[number];
   const related = (path: string, id: unknown) => stores.find((s) => s.path === path)?.items.find((x) => x.id === id);
 
@@ -445,12 +451,8 @@ export function mockApi(spec: MockSpec): Plugin {
     const known = (creating ? r.create : r.update) ?? [];
     const values = Object.fromEntries(Object.entries(body).filter(([k]) => known.includes(k) && !(k in (r.managed ?? {}))));
     const gone = (r.references ?? []).filter(({ field, path }) => values[field] && !related(path, values[field].id));
-    const refused = gone.filter((x) => x.required).map(({ field }) => `${field} references ${values[field].id}, which does not exist`);
+    const refused = gone.map(({ field }) => `${field} references ${values[field].id}, which does not exist`);
     if (refused.length) return { status: 422, message: refused.join('; ') };
-    for (const { field } of gone) {
-      if (creating) delete values[field];
-      else values[field] = null; // the relation it had is gone too
-    }
     return { values };
   }
 
@@ -466,12 +468,15 @@ export function mockApi(spec: MockSpec): Plugin {
       case 'GET':
         if (id && r.retrieve === false) return refuse(res, 405, 'Method not allowed');
         return id
-          ? send(res, 200, project(visible(r, items[index]), params.get('fields')))
+          ? send(res, 200, project(visible(r, items[index]), params.get('fields')), go ? { ETag: etag(items[index]) } : {})
           : listResponse(res, items.filter(inScope).map((it) => visible(r, it)), params);
       case 'POST': {
         if (id) return refuse(res, 405, 'Method not allowed');
         let body = await readJson(req);
         if (!body) return refuse(res, 400, 'Invalid JSON body');
+        const key = go && req.headers['idempotency-key'];
+        const first = key && items.find((it) => it.id === made.get(`${r.path} ${key}`));
+        if (first) return send(res, 201, visible(r, first), { ETag: etag(first) });
         if (go && r.create) {
           const result = accepted(r, body, true);
           if ('status' in result) return refuse(res, result.status, result.message);
@@ -491,19 +496,23 @@ export function mockApi(spec: MockSpec): Plugin {
               ...(r.type ? { '@type': r.type } : {}),
             }
           : { ...body, id: newId, href, ...(r.timestamps ? { createdDate: now, lastUpdate: now } : {}) };
+        if (key) made.set(`${r.path} ${key}`, newId);
         items.unshift(parentId === undefined ? created : { ...created, __parent: parentId });
-        return send(res, 201, visible(r, created));
+        return send(res, 201, visible(r, created), go ? { ETag: '"0"' } : {});
       }
       case 'PATCH': {
         if (!id || !r.patch) return refuse(res, 405, 'Method not allowed');
         const body = await readJson(req);
         if (!body) return refuse(res, 400, 'Invalid JSON body');
         if (go && r.update) {
+          if (req.headers['if-match'] && req.headers['if-match'] !== etag(items[index])) return refuse(res, 412, `${r.label} ${id} has been changed in the meantime`);
           const result = accepted(r, body, false);
           if ('status' in result) return refuse(res, result.status, result.message);
-          const next = { ...items[index], ...result.values };
+          const next = { ...items[index], ...result.values, ...('lastUpdate' in items[index] ? { lastUpdate: new Date().toISOString() } : {}) };
+          const version = (versions.get(items[index]) ?? 0) + 1;
           items[index] = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null)) as Item;
-          return send(res, 200, visible(r, items[index]));
+          versions.set(items[index], version);
+          return send(res, 200, visible(r, items[index]), { ETag: etag(items[index]) });
         }
         const { id: _ignoredId, href: _ignoredHref, createdDate: _ignoredCreated, ...patch } = body;
         items[index] = { ...items[index], ...patch, ...(r.timestamps ? { lastUpdate: new Date().toISOString() } : {}) };

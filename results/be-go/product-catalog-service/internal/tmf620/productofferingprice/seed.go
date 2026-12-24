@@ -5,6 +5,7 @@ package productofferingprice
 import (
 	"context"
 
+	"example.com/tmf/product-catalog-service/internal/platform/database"
 	"example.com/tmf/product-catalog-service/internal/platform/jsonx"
 	"example.com/tmf/product-catalog-service/internal/platform/runtime"
 	"example.com/tmf/product-catalog-service/internal/tmf620/model"
@@ -30,7 +31,8 @@ func Seed(ctx context.Context, d runtime.Deps, force bool) error {
 	for i, raw := range append(append([]string{}, seedExamples...), localSeeds()...) {
 		body, err := jsonx.ParseObject([]byte(raw))
 		if err == nil {
-			_, err = svc.Create(ctx, body)
+			// what an example refers to need not be there
+			_, err = svc.Create(database.AllowMissing(ctx), body, "")
 		}
 		if err != nil {
 			d.Logger.WarnContext(ctx, "seed row skipped", "resource", Name, "index", i, "error", err)

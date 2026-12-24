@@ -163,6 +163,7 @@ export const TEXT = {
     unavailable: 'The service is temporarily unavailable. Try again in a few minutes.',
     timeout: 'The service took too long to answer. Try again.',
     'timeout-saving': 'The service didn’t answer in time, so it’s unclear whether this was saved. Check the record before trying again.',
+    'timeout-saving-again': 'The service didn’t answer in time. Save again: nothing will be stored twice.',
     network: 'Couldn’t reach the service. Check your connection and try again.',
     unexpected: 'The service ran into a problem. Try again in a moment.',
   },
@@ -190,6 +191,7 @@ export const TEXT = {
 
     /** The API refused a value, in the words of a form. */
     required: 'This field is required.',
+    taken: 'Another record already has this value.',
     gone: 'This record no longer exists. Pick another one.',
     atLeast: (n: number) => `Add at least ${n}.`,
     oneOf: (values: string) => `Choose one of: ${values}.`,

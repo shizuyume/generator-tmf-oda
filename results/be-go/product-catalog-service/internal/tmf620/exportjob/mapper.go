@@ -71,7 +71,7 @@ func (in *exportJobInput) toModel(b *builder) *model.ExportJob {
 // parent's href plus the property path, used to synthesise child hrefs.
 func toExportJobResponse(m *model.ExportJob, hrefPrefix string) ExportJobResponse {
 	_ = hrefPrefix
-	r := ExportJobResponse{}
+	r := ExportJobResponse{Revision: m.RowVersion}
 	r.ID = ptr(m.ID)
 	r.CompletionDate = m.CompletionDate
 	r.ContentType = m.ContentType

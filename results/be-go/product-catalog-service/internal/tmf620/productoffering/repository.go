@@ -3,7 +3,6 @@
 package productoffering
 
 import (
-	"context"
 	"errors"
 	"slices"
 
@@ -16,72 +15,120 @@ import (
 
 // repository holds the queries of ProductOffering. Associations are preloaded
 // explicitly, collections in their stored order.
-type repository struct{ db *gorm.DB }
+type repository struct{}
 
 const rootTable = "product_offering"
 
-func preload(q *gorm.DB) *gorm.DB {
-	q = q.Preload("ValidFor")
-	q = q.Preload("ServiceLevelAgreement")
-	q = q.Preload("ServiceCandidate")
-	q = q.Preload("ResourceCandidate")
-	q = q.Preload("ProductSpecification")
-	q = q.Preload("Place", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("Channel", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("Category", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingTerm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingTerm.Duration")
-	q = q.Preload("ProductOfferingTerm.ValidFor")
-	q = q.Preload("ProductOfferingPrice", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.ValidFor")
-	q = q.Preload("ProductOfferingPrice.UnitOfMeasure")
-	q = q.Preload("ProductOfferingPrice.Price")
-	q = q.Preload("ProductOfferingPrice.BundledPopRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.PopRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse.ValidFor")
-	q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse.ProductSpecification")
-	q = q.Preload("ProductOfferingPrice.ProductOfferingTerm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.ProductOfferingTerm.Duration")
-	q = q.Preload("ProductOfferingPrice.ProductOfferingTerm.ValidFor")
-	q = q.Preload("ProductOfferingPrice.Place", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.Policy", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.PricingLogicAlgorithm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.PricingLogicAlgorithm.ValidFor")
-	q = q.Preload("ProductOfferingPrice.Tax", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingPrice.Tax.TaxAmount")
-	q = q.Preload("ProductOfferingPrice.ExternalIdentifier", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("Agreement", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("BundledProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("BundledProductOffering.BundledProductOfferingOption")
-	q = q.Preload("BundledGroupProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("BundledGroupProductOffering.BundledGroupProductOfferingOption")
-	q = q.Preload("BundledGroupProductOffering.BundledProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("BundledGroupProductOffering.BundledProductOffering.BundledProductOfferingOption")
-	q = q.Preload("BundledGroupProductOffering.BundledGroupProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("BundledGroupProductOffering.BundledGroupProductOffering.BundledGroupProductOfferingOption")
-	q = q.Preload("Attachment", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("Attachment.Size")
-	q = q.Preload("Attachment.ValidFor")
-	q = q.Preload("MarketSegment", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingRelationship.ValidFor")
-	q = q.Preload("ProductOfferingCharacteristic", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingCharacteristic.ValidFor")
-	q = q.Preload("ProductOfferingCharacteristic.CharSpecRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingCharacteristic.CharSpecRelationship.ValidFor")
-	q = q.Preload("ProductOfferingCharacteristic.CharacteristicValueSpecification", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProductOfferingCharacteristic.CharacteristicValueSpecification.ValidFor")
-	q = q.Preload("ProdSpecCharValueUse", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProdSpecCharValueUse.ValidFor")
-	q = q.Preload("ProdSpecCharValueUse.ProductSpecification")
-	q = q.Preload("ProdSpecCharValueUse.ProductSpecCharacteristicValue", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ProdSpecCharValueUse.ProductSpecCharacteristicValue.ValidFor")
-	q = q.Preload("Policy", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("AllowedAction", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("AllowedAction.ValidFor")
-	q = q.Preload("AllowedAction.Channel", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
-	q = q.Preload("ExternalIdentifier", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+// wanted are the top-level attributes a request asks for; empty means all.
+type wanted []string
+
+func (w wanted) has(attribute string) bool { return len(w) == 0 || slices.Contains(w, attribute) }
+
+func preload(q *gorm.DB, want wanted) *gorm.DB {
+	_ = want
+	if want.has("validFor") {
+		q = q.Preload("ValidFor")
+	}
+	if want.has("serviceLevelAgreement") {
+		q = q.Preload("ServiceLevelAgreement")
+	}
+	if want.has("serviceCandidate") {
+		q = q.Preload("ServiceCandidate")
+	}
+	if want.has("resourceCandidate") {
+		q = q.Preload("ResourceCandidate")
+	}
+	if want.has("productSpecification") {
+		q = q.Preload("ProductSpecification")
+	}
+	if want.has("place") {
+		q = q.Preload("Place", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("channel") {
+		q = q.Preload("Channel", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("category") {
+		q = q.Preload("Category", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("productOfferingTerm") {
+		q = q.Preload("ProductOfferingTerm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingTerm.Duration")
+		q = q.Preload("ProductOfferingTerm.ValidFor")
+	}
+	if want.has("productOfferingPrice") {
+		q = q.Preload("ProductOfferingPrice", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.ValidFor")
+		q = q.Preload("ProductOfferingPrice.UnitOfMeasure")
+		q = q.Preload("ProductOfferingPrice.Price")
+		q = q.Preload("ProductOfferingPrice.BundledPopRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.PopRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse.ValidFor")
+		q = q.Preload("ProductOfferingPrice.ProdSpecCharValueUse.ProductSpecification")
+		q = q.Preload("ProductOfferingPrice.ProductOfferingTerm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.ProductOfferingTerm.Duration")
+		q = q.Preload("ProductOfferingPrice.ProductOfferingTerm.ValidFor")
+		q = q.Preload("ProductOfferingPrice.Place", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.Policy", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.PricingLogicAlgorithm", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.PricingLogicAlgorithm.ValidFor")
+		q = q.Preload("ProductOfferingPrice.Tax", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingPrice.Tax.TaxAmount")
+		q = q.Preload("ProductOfferingPrice.ExternalIdentifier", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("agreement") {
+		q = q.Preload("Agreement", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("bundledProductOffering") {
+		q = q.Preload("BundledProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("BundledProductOffering.BundledProductOfferingOption")
+	}
+	if want.has("bundledGroupProductOffering") {
+		q = q.Preload("BundledGroupProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("BundledGroupProductOffering.BundledGroupProductOfferingOption")
+		q = q.Preload("BundledGroupProductOffering.BundledProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("BundledGroupProductOffering.BundledProductOffering.BundledProductOfferingOption")
+		q = q.Preload("BundledGroupProductOffering.BundledGroupProductOffering", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("BundledGroupProductOffering.BundledGroupProductOffering.BundledGroupProductOfferingOption")
+	}
+	if want.has("attachment") {
+		q = q.Preload("Attachment", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("Attachment.Size")
+		q = q.Preload("Attachment.ValidFor")
+	}
+	if want.has("marketSegment") {
+		q = q.Preload("MarketSegment", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("productOfferingRelationship") {
+		q = q.Preload("ProductOfferingRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingRelationship.ValidFor")
+	}
+	if want.has("productOfferingCharacteristic") {
+		q = q.Preload("ProductOfferingCharacteristic", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingCharacteristic.ValidFor")
+		q = q.Preload("ProductOfferingCharacteristic.CharSpecRelationship", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingCharacteristic.CharSpecRelationship.ValidFor")
+		q = q.Preload("ProductOfferingCharacteristic.CharacteristicValueSpecification", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProductOfferingCharacteristic.CharacteristicValueSpecification.ValidFor")
+	}
+	if want.has("prodSpecCharValueUse") {
+		q = q.Preload("ProdSpecCharValueUse", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProdSpecCharValueUse.ValidFor")
+		q = q.Preload("ProdSpecCharValueUse.ProductSpecification")
+		q = q.Preload("ProdSpecCharValueUse.ProductSpecCharacteristicValue", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("ProdSpecCharValueUse.ProductSpecCharacteristicValue.ValidFor")
+	}
+	if want.has("policy") {
+		q = q.Preload("Policy", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("allowedAction") {
+		q = q.Preload("AllowedAction", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+		q = q.Preload("AllowedAction.ValidFor")
+		q = q.Preload("AllowedAction.Channel", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if want.has("externalIdentifier") {
+		q = q.Preload("ExternalIdentifier", func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
 	return q
 }
 
@@ -90,8 +137,8 @@ func live(q *gorm.DB) *gorm.DB {
 	return q.Where(`"` + rootTable + `"."deleted_at" IS NULL`)
 }
 
-func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit int) ([]model.ProductOffering, int64, error) {
-	q := live(r.db.WithContext(ctx).Model(&model.ProductOffering{}))
+func (r repository) list(tx *gorm.DB, fq *filter.Query, want wanted, offset, limit int) ([]model.ProductOffering, int64, error) {
+	q := live(tx.Model(&model.ProductOffering{}))
 	for _, w := range fq.Where {
 		q = q.Where(w.SQL, w.Args...)
 	}
@@ -107,7 +154,7 @@ func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit in
 		q = q.Order(o)
 	}
 	var rows []model.ProductOffering
-	if err := preload(q).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
+	if err := preload(q, want).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
@@ -121,7 +168,7 @@ func (r repository) get(tx *gorm.DB, id string, lock bool) (*model.ProductOfferi
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	var m model.ProductOffering
-	err := preload(q).First(&m).Error
+	err := preload(q, nil).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -145,7 +192,11 @@ func (r repository) state(tx *gorm.DB, id string) (exists, deleted bool, err err
 // ON DELETE CASCADE).
 func (r repository) purge(tx *gorm.DB, id string) error {
 	var m model.ProductOffering
-	if err := preload(tx.Model(&model.ProductOffering{})).Where("id = ?", id).First(&m).Error; err != nil {
+	err := preload(tx.Model(&model.ProductOffering{}), nil).Where("id = ?", id).Clauses(clause.Locking{Strength: "UPDATE"}).First(&m).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // somebody else has just replaced it: the insert that follows says so
+	}
+	if err != nil {
 		return err
 	}
 	acc := map[string][]string{}

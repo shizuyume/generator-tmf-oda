@@ -9,13 +9,17 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 {{- range .Components}}
 	"{{$.Module}}/internal/{{.Package}}"
@@ -32,6 +36,9 @@ import (
 )
 
 var engine *gin.Engine
+
+// queries counts what the engine asked the database.
+var queries atomic.Int64
 
 // setup migrates a fresh schema and builds an engine with every component,
 // once per test binary.
@@ -56,8 +63,11 @@ func setup(t *testing.T) *gin.Engine {
 	if err := migrate.Up(url, migrations.FS, migrations.Dirs); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	db, err := database.Open(context.Background(), database.Config{URL: url, MaxOpen: 5, MaxIdle: 1})
+	db, err := database.Open(context.Background(), database.Config{URL: url, MaxOpen: 10, MaxIdle: 5})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().After("gorm:query").Register("count", func(*gorm.DB) { queries.Add(1) }); err != nil {
 		t.Fatal(err)
 	}
 	rbac, _ := auth.LoadRBAC("")
@@ -78,13 +88,44 @@ func setup(t *testing.T) *gin.Engine {
 }
 
 func call(e *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
+	return callWith(e, method, path, body, "", "")
+}
+
+func callWith(e *gin.Engine, method, path, body, header, value string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if header != "" {
+		req.Header.Set(header, value)
+	}
 	w := httptest.NewRecorder()
 	e.ServeHTTP(w, req)
 	return w
+}
+
+// together runs n requests at the same moment and returns their answers.
+func together(n int, send func(i int) *httptest.ResponseRecorder) []*httptest.ResponseRecorder {
+	out := make([]*httptest.ResponseRecorder, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			out[i] = send(i)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	return out
+}
+
+func idOf(w *httptest.ResponseRecorder) string {
+	var r struct{ ID string }
+	_ = json.Unmarshal(w.Body.Bytes(), &r)
+	return r.ID
 }
 
 // TestCollections: every collection answers a list with the count headers.
@@ -97,6 +138,22 @@ func TestCollections(t *testing.T) {
 		w := call(e, http.MethodGet, r.Path+"?limit=5", "")
 		if w.Code != http.StatusOK || w.Header().Get("X-Total-Count") == "" {
 			t.Errorf("GET %s: %d %s", r.Path, w.Code, w.Body)
+		}
+	}
+}
+
+// TestListLoadsWhatIsAskedFor: a list of ids costs one query for the count and one
+// for the rows, however much hangs on a record.
+func TestListLoadsWhatIsAskedFor(t *testing.T) {
+	e := setup(t)
+	for _, r := range e.Routes() {
+		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access") || strings.HasSuffix(r.Path, "/hub") {
+			continue
+		}
+		before := queries.Load()
+		w := call(e, http.MethodGet, r.Path+"?fields=id", "")
+		if n := queries.Load() - before; w.Code != http.StatusOK || n > 2 {
+			t.Errorf("%s: %d queries (%d)", r.Path, n, w.Code)
 		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 	"example.com/tmf/product-catalog-service/internal/platform/auth"
 	"example.com/tmf/product-catalog-service/internal/platform/database"
 	"example.com/tmf/product-catalog-service/internal/platform/filter"
+	"example.com/tmf/product-catalog-service/internal/platform/idempotency"
 	"example.com/tmf/product-catalog-service/internal/platform/jsonx"
 	"example.com/tmf/product-catalog-service/internal/platform/observability"
 	"example.com/tmf/product-catalog-service/internal/platform/outbox"
@@ -56,11 +58,14 @@ var (
 // Service is the use-case layer of ProductSpecification. The HTTP handler depends on this
 // interface, so it can be tested with a fake.
 type Service interface {
-	List(ctx context.Context, q url.Values, offset, limit int) ([]ProductSpecificationResponse, int64, error)
+	// fields are the attributes asked for; none = all.
+	List(ctx context.Context, q url.Values, fields []string, offset, limit int) ([]ProductSpecificationResponse, int64, error)
 	Get(ctx context.Context, id string) (*ProductSpecificationResponse, error)
-	Create(ctx context.Context, body jsonx.Obj) (*ProductSpecificationResponse, error)
-	Patch(ctx context.Context, id string, body jsonx.Obj) (*ProductSpecificationResponse, error)
-	Delete(ctx context.Context, id string) error
+	// key (may be empty) makes a repeated request return the first one's record.
+	Create(ctx context.Context, body jsonx.Obj, key string) (*ProductSpecificationResponse, error)
+	// match are the revisions the caller has seen; nil = any.
+	Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*ProductSpecificationResponse, error)
+	Delete(ctx context.Context, id string, match []int64) error
 }
 
 type service struct {
@@ -73,10 +78,10 @@ type service struct {
 
 // NewService builds the service from the shared dependencies.
 func NewService(d runtime.Deps) Service {
-	return &service{db: d.DB, repo: repository{db: d.DB}, hooks: newHooks(), limits: d.Filter, log: d.Logger}
+	return &service{db: d.DB, hooks: newHooks(), limits: d.Filter, log: d.Logger}
 }
 
-func (s *service) List(ctx context.Context, q url.Values, offset, limit int) ([]ProductSpecificationResponse, int64, error) {
+func (s *service) List(ctx context.Context, q url.Values, fields []string, offset, limit int) ([]ProductSpecificationResponse, int64, error) {
 	fq, err := filter.Build(&filterSchema, q, s.limits)
 	if err != nil {
 		var fe *filter.Error
@@ -85,7 +90,12 @@ func (s *service) List(ctx context.Context, q url.Values, offset, limit int) ([]
 		}
 		return nil, 0, err
 	}
-	rows, total, err := s.repo.list(ctx, fq, offset, limit)
+	var rows []model.ProductSpecification
+	var total int64
+	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		rows, total, err = s.repo.list(tx, fq, fields, offset, limit)
+		return err
+	})
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -97,7 +107,11 @@ func (s *service) List(ctx context.Context, q url.Values, offset, limit int) ([]
 }
 
 func (s *service) Get(ctx context.Context, id string) (*ProductSpecificationResponse, error) {
-	m, err := s.repo.get(s.db.WithContext(ctx), id, false)
+	var m *model.ProductSpecification
+	err := database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		m, err = s.repo.get(tx, id, false)
+		return err
+	})
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
@@ -112,8 +126,10 @@ func (s *service) Get(ctx context.Context, id string) (*ProductSpecificationResp
 }
 
 // attacher resolves references to other resources inside tx: an existing row is
-// attached, a missing optional one is dropped, a missing required one is a 422.
+// attached and kept until the end, a missing one is a 422 (an optional one is left
+// out while seeding).
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
+	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
@@ -123,14 +139,42 @@ func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path 
 		if ok {
 			return &id
 		}
-		if required {
+		if required || !lenient {
 			errs.Add(path, "references %s, which does not exist", id)
 		}
 		return nil
 	}
 }
 
-func (s *service) Create(ctx context.Context, body jsonx.Obj) (*ProductSpecificationResponse, error) {
+// uniques are the attributes no two live records may share, by unique index.
+var uniques = map[string]string{
+	"uq_product_specification_product_number": "productNumber",
+}
+
+// refused sorts out what the database said to a write: a value another record
+// already has is a 409 that names the attribute.
+func refused(err error, id string) error {
+	if !database.IsUniqueViolation(err) {
+		return apperr.Internal(err)
+	}
+	if attribute := uniques[database.ConstraintName(err)]; attribute != "" {
+		var errs jsonx.Errs
+		errs.Add(attribute, "is already used by another %s", Name)
+		return apperr.Problems(http.StatusConflict, &errs)
+	}
+	return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+}
+
+// matches refuses a change of a record that is no longer as the caller saw it.
+func matches(cur *model.ProductSpecification, match []int64) error {
+	if match == nil || slices.Contains(match, cur.RowVersion) {
+		return nil
+	}
+	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
+}
+
+func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*ProductSpecificationResponse, error) {
+	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
@@ -143,6 +187,19 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*ProductSpecifica
 	}
 	var out ProductSpecificationResponse
 	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
+		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
+			return err
+		} else if again {
+			first, err := s.repo.get(tx, id, false)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			if first == nil {
+				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+			}
+			out = toProductSpecificationResponse(first, "")
+			return nil
+		}
 		var refErrs jsonx.Errs
 		var dbErr error
 		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
@@ -158,6 +215,9 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*ProductSpecifica
 		now := time.Now().UTC()
 		_ = now
 		m.CreatedDate = &now
+		if m.LastUpdate == nil {
+			m.LastUpdate = &now
+		}
 		exists, deleted, err := s.repo.state(tx, m.ID)
 		if err != nil {
 			return apperr.Internal(err)
@@ -172,9 +232,9 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*ProductSpecifica
 			}
 		}
 		if err := tx.Create(m).Error; err != nil {
-			if database.IsUniqueViolation(err) {
-				return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-			}
+			return refused(err, m.ID)
+		}
+		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
 			return apperr.Internal(err)
 		}
 		saved, err := s.repo.get(tx, m.ID, false)
@@ -190,7 +250,7 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*ProductSpecifica
 	return &out, nil
 }
 
-func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*ProductSpecificationResponse, error) {
+func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*ProductSpecificationResponse, error) {
 	var out ProductSpecificationResponse
 	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
 		cur, err := s.repo.get(tx, id, true)
@@ -199,6 +259,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Produc
 		}
 		if cur == nil {
 			return apperr.NotFound(Name, id)
+		}
+		if err := matches(cur, match); err != nil {
+			return err
 		}
 		// The hook runs after the 404 check, with the loaded row (parity X-12).
 		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
@@ -670,12 +733,8 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Produc
 			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
 		}
 		upd["row_version"] = gorm.Expr("row_version + 1")
-		res := tx.Model(&model.ProductSpecification{}).Where("id = ? AND row_version = ?", id, cur.RowVersion).Updates(upd)
-		if res.Error != nil {
-			return apperr.Internal(res.Error)
-		}
-		if res.RowsAffected == 0 {
-			return apperr.Conflict(fmt.Sprintf("%s %s was modified concurrently; retry", Name, id))
+		if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", id).Updates(upd).Error; err != nil {
+			return refused(err, id)
 		}
 		if err := deleteRows(tx, orphans); err != nil {
 			return apperr.Internal(err)
@@ -687,6 +746,11 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Produc
 		out = toProductSpecificationResponse(after, "")
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
+			now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
+			if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", id).Update("last_update", now).Error; err != nil {
+				return apperr.Internal(err)
+			}
+			out.LastUpdate = &now
 			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
 				return err
 			}
@@ -704,7 +768,7 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Produc
 	return &out, nil
 }
 
-func (s *service) Delete(ctx context.Context, id string) error {
+func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
 		cur, err := s.repo.get(tx, id, true)
 		if err != nil {
@@ -712,6 +776,12 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 		if cur == nil {
 			return apperr.NotFound(Name, id)
+		}
+		if err := matches(cur, match); err != nil {
+			return err
+		}
+		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+			return err
 		}
 		by := "system"
 		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {

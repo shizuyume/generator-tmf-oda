@@ -36,6 +36,11 @@
         }
       }
     },
+    "layouts": {
+      "type": "object",
+      "description": "API package (tmf620) → layout YAML of its frontend. Attributes with `unique: error` there become unique indexes.",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
     "messaging": {
       "type": "object",
       "additionalProperties": false,

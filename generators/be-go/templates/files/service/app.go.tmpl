@@ -95,7 +95,7 @@ func runMigrate(cfg *config.Config, args []string) error {
 
 func openDB(ctx context.Context, cfg *config.Config, log *slog.Logger) (*gorm.DB, error) {
 	db, err := database.Open(ctx, database.Config{URL: cfg.DatabaseURL, MaxOpen: cfg.DBMaxOpen, MaxIdle: cfg.DBMaxIdle,
-		ConnMaxLifetime: cfg.DBConnLifetime, StatementTimeout: cfg.DBStatementLimit, SlowThreshold: time.Second, Logger: log})
+		ConnMaxLifetime: cfg.DBConnLifetime, StatementTimeout: cfg.DBStatementLimit, LockTimeout: cfg.DBLockLimit, SlowThreshold: time.Second, Logger: log})
 	if err != nil {
 		return nil, err
 	}
@@ -256,14 +256,14 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		observability.Recover(d.Logger, func(c *gin.Context) { apperr.Write(c, apperr.Internal(errors.New("panic"))) }),
 		httpsec.SecureHeaders())
 	cors, err := httpsec.CORS(httpsec.CORSConfig{Origins: cfg.CORSOrigins, Credentials: cfg.CORSCredentials,
-		ExposeHeaders: []string{"X-Total-Count", "X-Result-Count", "Location", "X-Request-ID"}})
+		ExposeHeaders: []string{"X-Total-Count", "X-Result-Count", "Location", "ETag", "Retry-After", "X-Request-ID"}})
 	if err != nil {
 		return nil, nil, err
 	}
 	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpx.CleanInput())
 	stop := func() {}
 	refused := apperr.OnError
-	var guards []gin.HandlerFunc
+	guards := []gin.HandlerFunc{httpsec.Deadline(cfg.RequestTimeout)}
 	if cfg.RateLimitRPS > 0 {
 		limit := httpsec.NewLimiter(httpsec.RateLimitConfig{RPS: cfg.RateLimitRPS, Burst: cfg.RateLimitBurst}, apperr.OnError)
 		stop = limit.Stop

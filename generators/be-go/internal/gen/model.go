@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"cmp"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -107,6 +108,7 @@ type Model struct {
 	OwnerModel *Model
 	SoftDelete bool
 	Keys       []string // bridge entity keys that resolved to this class
+	Unique     []*Field // texts no two live records may share
 }
 
 // Field returns the field with the given role, or nil.
@@ -187,6 +189,7 @@ type Resource struct {
 // Preload is one GORM preload path, ordered by sort_order for collections.
 type Preload struct {
 	Path    string
+	Wire    string // the top-level attribute it is part of
 	Ordered bool
 }
 
@@ -603,8 +606,8 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 	// is a tree per resource, so the walk terminates; the depth guard only
 	// protects against a malformed document.
 	seen := map[*Model]bool{}
-	var walk func(m *Model, path string, depth int)
-	walk = func(m *Model, path string, depth int) {
+	var walk func(m *Model, path, wire string, depth int)
+	walk = func(m *Model, path, wire string, depth int) {
 		if depth > 8 {
 			return
 		}
@@ -614,18 +617,20 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 		}
 		for _, rf := range m.Refs {
 			p := join(path, rf.Name)
-			res.Preloads = append(res.Preloads, Preload{Path: p})
+			top := cmp.Or(wire, rf.Wire)
+			res.Preloads = append(res.Preloads, Preload{Path: p, Wire: top})
 			if !rf.Resource {
-				walk(rf.Model, p, depth+1)
+				walk(rf.Model, p, top, depth+1)
 			}
 		}
 		for _, ch := range m.Children {
 			p := join(path, ch.Name)
-			res.Preloads = append(res.Preloads, Preload{Path: p, Ordered: ch.Model.FieldByRole(RoleSortOrder) != nil})
-			walk(ch.Model, p, depth+1)
+			top := cmp.Or(wire, ch.Wire)
+			res.Preloads = append(res.Preloads, Preload{Path: p, Wire: top, Ordered: ch.Model.FieldByRole(RoleSortOrder) != nil})
+			walk(ch.Model, p, top, depth+1)
 		}
 	}
-	walk(root, "", 0)
+	walk(root, "", "", 0)
 	for _, rr := range r.ResourceRefs {
 		for _, rf := range root.Refs {
 			if rf.Resource && rf.Wire == rr.Name {

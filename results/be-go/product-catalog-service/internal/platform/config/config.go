@@ -28,12 +28,14 @@ type Config struct {
 	DBMaxIdle        int
 	DBConnLifetime   time.Duration
 	DBStatementLimit time.Duration
+	DBLockLimit      time.Duration
 	AutoMigrate      bool // run embedded migrations on serve (dev convenience; off by default)
 
 	ListDefaultLimit int
 	ListMaxLimit     int
 	ListPartial206   bool
 	BodyLimitBytes   int64
+	RequestTimeout   time.Duration
 
 	FilterMaxLength     int
 	FilterMaxParams     int
@@ -91,12 +93,14 @@ func Load() (*Config, error) {
 		DBMaxIdle:        r.int("DB_MAX_IDLE", 5),
 		DBConnLifetime:   r.dur("DB_CONN_MAX_LIFETIME", 30*time.Minute),
 		DBStatementLimit: r.dur("DB_STATEMENT_TIMEOUT", 10*time.Second),
+		DBLockLimit:      r.dur("DB_LOCK_TIMEOUT", 5*time.Second),
 		AutoMigrate:      r.bool("AUTO_MIGRATE", false),
 
 		ListDefaultLimit: r.int("LIST_DEFAULT_LIMIT", 20),
 		ListMaxLimit:     r.int("LIST_MAX_LIMIT", 1000),
 		ListPartial206:   r.bool("LIST_PARTIAL_206", false),
 		BodyLimitBytes:   int64(r.int("BODY_LIMIT_BYTES", 1<<20)),
+		RequestTimeout:   r.dur("REQUEST_TIMEOUT", 15*time.Second),
 
 		FilterMaxLength:     r.int("FILTER_MAX_LENGTH", 2000),
 		FilterMaxParams:     r.int("FILTER_MAX_PARAMS", 10),
@@ -146,6 +150,7 @@ func Load() (*Config, error) {
 	need(c.DatabaseURL != "", "DATABASE_URL is required")
 	need(c.Port > 0 && c.Port < 65536, "PORT must be 1..65535")
 	need(c.ListDefaultLimit >= 1 && c.ListDefaultLimit <= c.ListMaxLimit, "LIST_DEFAULT_LIMIT must be between 1 and LIST_MAX_LIMIT")
+	need(c.RequestTimeout > 0, "REQUEST_TIMEOUT must be positive")
 	need(c.BodyLimitBytes > 0, "BODY_LIMIT_BYTES must be positive")
 	need(c.AuthMode != "apikey" || c.APIKey != "", "API_KEY is required when AUTH_MODE=apikey (there is no default key)")
 	need(c.AuthMode != "apikey" || c.APIKey == "" || (len(c.APIKey) >= minKey && (c.APIKeyPrevious == "" || len(c.APIKeyPrevious) >= minKey)),

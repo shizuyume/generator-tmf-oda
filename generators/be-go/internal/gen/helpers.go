@@ -2,6 +2,7 @@ package gen
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"tmfoda/internal/naming"
@@ -109,6 +110,53 @@ func (r *Resource) HasResourceRefs() bool {
 		}
 	}
 	return false
+}
+
+// PreloadGroup is what has to be loaded for one top-level attribute.
+type PreloadGroup struct {
+	Wire     string
+	Preloads []Preload
+}
+
+// PreloadGroups groups the preloads by attribute, in their order.
+func (r *Resource) PreloadGroups() []PreloadGroup {
+	var out []PreloadGroup
+	for _, p := range r.Preloads {
+		if n := len(out); n > 0 && out[n-1].Wire == p.Wire {
+			out[n-1].Preloads = append(out[n-1].Preloads, p)
+			continue
+		}
+		out = append(out, PreloadGroup{Wire: p.Wire, Preloads: []Preload{p}})
+	}
+	return out
+}
+
+// LastUpdate is the attribute the server keeps at the time of the last change.
+func (m *Model) LastUpdate() *Field {
+	if f := m.WireField("lastUpdate"); f != nil && f.Base == TTime {
+		return f
+	}
+	return nil
+}
+
+// ApplyUnique marks attributes whose value belongs to one live record only.
+// rules: resource name in camel case → attributes.
+func (c *Component) ApplyUnique(rules map[string][]string) error {
+	for _, r := range c.Resources {
+		for _, wire := range rules[r.Camel()] {
+			f := r.Root.WireField(wire)
+			if f == nil || f.Base != TString {
+				return fmt.Errorf("%s.%s: only a text attribute of the resource itself can be unique", r.Name, wire)
+			}
+			r.Root.Unique = append(r.Root.Unique, f)
+		}
+	}
+	return nil
+}
+
+// TakesID reports whether a client may choose the id of a new record.
+func (r *Resource) TakesID() bool {
+	return r.CreateProps == nil || slices.Contains(r.CreateProps, "id")
 }
 
 // Camel is the resource name in camel case (the key inside a TMF event).

@@ -51,6 +51,7 @@ func Funcs() template.FuncMap {
 		"comment":    Comment,
 		"sqlIdent":   SQLIdent,
 		"constraint": Constraint,
+		"uniqueExpr": UniqueExpr,
 	}
 }
 
@@ -115,6 +116,12 @@ func Comment(s string) string {
 		lines[i] = strings.TrimRight("// "+strings.TrimSpace(l), " ")
 	}
 	return strings.Join(lines, "\n")
+}
+
+// UniqueExpr is what a unique text is compared by: neither case nor extra spaces
+// make a difference, as in the forms of the frontend (plain() in rules.ts).
+func UniqueExpr(column string) string {
+	return `lower(regexp_replace(btrim(` + SQLIdent(column) + `), '\s+', ' ', 'g'))`
 }
 
 func numbered(src []byte) string {

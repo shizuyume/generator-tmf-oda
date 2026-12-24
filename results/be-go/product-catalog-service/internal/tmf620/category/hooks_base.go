@@ -5,6 +5,8 @@ package category
 import (
 	"context"
 
+	"gorm.io/gorm"
+
 	"example.com/tmf/product-catalog-service/internal/platform/jsonx"
 	"example.com/tmf/product-catalog-service/internal/tmf620/model"
 )
@@ -17,6 +19,9 @@ type Hooks interface {
 	BeforeCreate(ctx context.Context, body jsonx.Obj) (jsonx.Obj, error)
 	// BeforeUpdate runs after the row was found and locked, before validation.
 	BeforeUpdate(ctx context.Context, current *model.Category, body jsonx.Obj) (jsonx.Obj, error)
+	// BeforeDelete runs after the row was found and locked, in tx; return
+	// apperr.Conflict(...) to refuse, for example while other records use it.
+	BeforeDelete(ctx context.Context, tx *gorm.DB, current *model.Category) error
 	// AfterFindOne runs on retrieve (not on list), before the response is built.
 	AfterFindOne(ctx context.Context, m *model.Category) error
 }
@@ -28,4 +33,5 @@ func (BaseHooks) BeforeCreate(_ context.Context, body jsonx.Obj) (jsonx.Obj, err
 func (BaseHooks) BeforeUpdate(_ context.Context, _ *model.Category, body jsonx.Obj) (jsonx.Obj, error) {
 	return body, nil
 }
-func (BaseHooks) AfterFindOne(context.Context, *model.Category) error { return nil }
+func (BaseHooks) BeforeDelete(context.Context, *gorm.DB, *model.Category) error { return nil }
+func (BaseHooks) AfterFindOne(context.Context, *model.Category) error           { return nil }

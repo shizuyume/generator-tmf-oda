@@ -157,7 +157,7 @@ on per the spec.
 | X-08 | Create runs in one transaction (refs, aggregate and outbox row) | No orphans; required for the outbox guarantee |
 | X-09 | `referenceError` is the Go error kind (for example `NotFound`, `ValidationError`) instead of a Nest class name | The field is free text; there is no Nest class to name |
 | X-10 | PATCH keeps the request array order (`sortOrder` = index), same as create | Fixes the lost-order bug (B-25) |
-| X-11 | The root gets a `version` column for optimistic locking. A concurrent PATCH loses with 409 | Prevents lost updates; not visible on the wire unless it conflicts |
+| X-11 | Every record has a version (`row_version`, sent as `ETag`). PATCH and DELETE with an `If-Match` that is no longer true → 412; without the header any version is changed, as before | Prevents lost updates. (Until 2026-12-25 the version was compared with one read under the same lock, which could never fail) |
 | X-12 | `beforeUpdate` runs **after** the 404 check, with the loaded entity | A hook should never run for a row that does not exist |
 | X-13 | PATCH accepts `application/json` and `application/merge-patch+json` (same merge semantics). `application/json-patch+json` → 415 | TMF v5 recommends merge-patch; an unparsed body must not become a silent no-op |
 | X-14 | Setting a required field to `null` in PATCH → 400 | Fixes the suspected 500 (B-31) |
@@ -183,6 +183,11 @@ on per the spec.
 | X-34 | Texts, decimals, ids, NUL and broken UTF-8 are checked before the database; what it refuses all the same becomes 400, 409 or 503 (with `Retry-After`) | Wrong input was a 500 |
 | X-35 | Errors carry `errors: [{path, message}]` next to `message` | Clients need not take one text apart |
 | X-36 | `AUTH_MODE=jwt` needs `RBAC_FILE`; API-key callers have the role `api-key`; keys have at least 16 characters | Without a policy every user could do everything |
+| X-37 | `Idempotency-Key` on POST: the same request again returns the record of the first one; another body with the same key → 422 | A client without an answer can repeat a create |
+| X-38 | An optional reference to a missing record → 422 (supersedes B-18; seeding still leaves it out) | It was dropped without a word |
+| X-39 | `lastUpdate` is set by the server with every change | It kept what the client sent |
+| X-40 | Reads run in one REPEATABLE READ transaction; `fields=` on a list loads only those relations (this is what X-03 meant) | A record was read with up to 62 queries, each seeing another state |
+| X-41 | Attributes with `unique: error` in the frontend layout get a unique index; 409 names the attribute | Only the database can tell when two save at once |
 
 ## Open questions (must be answered before the tahap that uses them)
 

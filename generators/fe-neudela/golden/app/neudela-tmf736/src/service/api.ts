@@ -36,7 +36,7 @@ export type ApiErrorKind =
   | 'validation'
   /** 409 on create. */
   | 'exists'
-  /** 409 on update: someone else changed the record at the same moment. */
+  /** 412, or 409 on update: someone else changed the record at the same moment. */
   | 'modified'
   /** 409 on delete. */
   | 'in-use'
@@ -91,11 +91,13 @@ export function getErrorMessage(error: unknown): string {
   return TEXT.errors.unexpected;
 }
 
-function kindOf(status: number, method: string): ApiErrorKind {
+function kindOf(status: number, method: string, named = false): ApiErrorKind {
   if (status === 400) return 'validation';
   if (status === 401) return 'unauthorized';
   if (status === 403) return 'forbidden';
   if (status === 404 || status === 410) return 'not-found';
+  if (status === 412) return 'modified';
+  if (status === 409 && named) return 'exists'; // it says which attribute another record has already
   if (status === 409) return method === 'POST' ? 'exists' : method === 'DELETE' ? 'in-use' : 'modified';
   if (status === 422) return 'missing-reference';
   if (status === 429) return 'rate-limited';
@@ -113,8 +115,8 @@ function parse(text: string): any {
 }
 
 function errorFrom(response: Response, method: string, text: string): ApiError {
-  const kind = kindOf(response.status, method);
   const body = parse(text);
+  const kind = kindOf(response.status, method, Array.isArray(body?.errors));
   const detail = String(body?.message ?? body?.error ?? '');
   const requestId = response.headers.get('X-Request-ID');
   let message: string = TEXT.errors[kind];
@@ -147,7 +149,11 @@ function buildQueryString(params?: QueryParams): string {
   return qs ? `?${qs}` : '';
 }
 
+/** The version of each record as the service sent it (its ETag), by the record itself. */
+const versions = new WeakMap<object, string>();
+
 interface RequestOptions {
+  headers?: Record<string, string>;
   method?: string;
   body?: any;
   params?: QueryParams;
@@ -165,7 +171,7 @@ async function send(url: string, method: string, init: RequestInit, signal?: Abo
   } catch (err) {
     if (signal?.aborted) throw new DOMException('Superseded', 'AbortError');
     if (!timeout.aborted) throw new ApiError('network', TEXT.errors.network, { detail: err instanceof Error ? err.message : '' });
-    throw new ApiError('timeout', method === 'GET' ? TEXT.errors.timeout : TEXT.errors['timeout-saving']);
+    throw new ApiError('timeout', method === 'GET' ? TEXT.errors.timeout : TEXT.errors[ACCESS ? 'timeout-saving-again' : 'timeout-saving']);
   }
   if (response.status === 401) unauthorized.forEach((tell) => tell());
   if (!response.ok) throw errorFrom(response, method, text);
@@ -179,10 +185,10 @@ function secondTryAfter(error: unknown): number | null {
   return error.retryAfterMs !== undefined && error.retryAfterMs <= LONGEST_WAIT_MS ? error.retryAfterMs : null;
 }
 
-async function request<T>(endpoint: string, { method = 'GET', body, params, signal }: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
+async function request<T>(endpoint: string, { method = 'GET', body, params, signal, headers }: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
   const url = `${API_BASE_URL}${TMF_BASE}${endpoint}${buildQueryString(params)}`;
   const init: RequestInit = {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: body ? JSON.stringify(body) : undefined,
   };
 
@@ -205,6 +211,8 @@ async function request<T>(endpoint: string, { method = 'GET', body, params, sign
   // 202 Accepted (an async PATCH) carries no body; anything else is JSON
   const data = parse(text);
   if (text && data === undefined) throw new ApiError('unexpected', TEXT.errors.unexpected, { status: response.status, detail: 'the answer is not JSON' });
+  const version = response.headers.get('ETag');
+  if (version && data && typeof data === 'object') versions.set(data, version);
   return { data, headers: response.headers };
 }
 
@@ -221,13 +229,16 @@ export async function apiGetList<T>(endpoint: string, params?: QueryParams, sign
   return { data, total, resultCount };
 }
 
-export async function apiPost<T>(endpoint: string, body: any): Promise<T> {
-  const { data } = await request<T>(endpoint, { method: 'POST', body });
+/** `key`: sent again with the same key, the request returns the record of the first one instead of making another. */
+export async function apiPost<T>(endpoint: string, body: any, key?: string): Promise<T> {
+  const { data } = await request<T>(endpoint, { method: 'POST', body, headers: key ? { 'Idempotency-Key': key } : undefined });
   return data;
 }
 
-export async function apiPatch<T>(endpoint: string, body: any): Promise<T> {
-  const { data } = await request<T>(endpoint, { method: 'PATCH', body });
+/** `seen`: the record the change is based on; if it has been changed since, the service refuses (kind `modified`). */
+export async function apiPatch<T>(endpoint: string, body: any, seen?: object): Promise<T> {
+  const version = seen && versions.get(seen);
+  const { data } = await request<T>(endpoint, { method: 'PATCH', body, headers: version ? { 'If-Match': version } : undefined });
   return data;
 }
 

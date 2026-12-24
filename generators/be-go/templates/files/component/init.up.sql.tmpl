@@ -19,6 +19,9 @@ ALTER TABLE {{sqlIdent $m.Table}} ADD CONSTRAINT {{sqlIdent (constraint "fk" $m.
     FOREIGN KEY ({{sqlIdent .FK.Column}}) REFERENCES {{sqlIdent .Model.Table}} ("id") ON DELETE SET NULL;
 CREATE INDEX {{sqlIdent (constraint "ix" $m.Table .FK.Column)}} ON {{sqlIdent $m.Table}} ({{sqlIdent .FK.Column}});
 {{- end}}
+{{- range .Unique}}
+CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table .Column)}} ON {{sqlIdent $m.Table}} ({{uniqueExpr .Column}}) WHERE {{if $m.HasRole "deletedAt"}}"deleted_at" IS NULL AND {{end}}{{sqlIdent .Column}} <> '';
+{{- end}}
 {{- if eq .Kind "root"}}
 {{- if .HasRole "deletedAt"}}
 CREATE INDEX {{sqlIdent (constraint "ix" .Table "live")}} ON {{sqlIdent .Table}} ({{if .HasRole "created"}}"created_date", {{end}}"id") WHERE "deleted_at" IS NULL;

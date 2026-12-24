@@ -88,4 +88,6 @@ type ImportJobResponse struct {
 	AtSchemaLocation *string    `json:"@schemaLocation,omitempty"`
 	AtBaseType       *string    `json:"@baseType,omitempty"`
 	Href             string     `json:"href,omitempty"`
+	// Revision counts the changes of the record; it travels as the ETag.
+	Revision int64 `json:"-"`
 }

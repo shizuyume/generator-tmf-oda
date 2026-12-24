@@ -109,6 +109,10 @@ type {{.Class}}Response struct {
 {{- range .Children}}
 	{{.Name}} []{{.Model.Class}}Response `json:"{{.Wire}}"`
 {{- end}}
+{{- if eq .Kind "root"}}
+	// Revision counts the changes of the record; it travels as the ETag.
+	Revision int64 `json:"-"`
+{{- end}}
 }
 {{end}}
 {{- if .R.HasResourceRefs}}

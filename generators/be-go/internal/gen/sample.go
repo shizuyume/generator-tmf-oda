@@ -78,3 +78,27 @@ func sampleValue(f *Field, m *Model) any {
 	}
 	return "sample " + f.Wire
 }
+
+// SampleText is an attribute tests can change at will; nil when there is none.
+func (r *Resource) SampleText() *Field {
+	for _, f := range r.Root.Fields {
+		if f.Patchable() && f.Base == TString && len(f.Enum) == 0 && f != r.StateField && (r.UpdateProps == nil || slices.Contains(r.UpdateProps, f.Wire)) {
+			return f
+		}
+	}
+	return nil
+}
+
+// SampleList is a collection PATCH can replace, with one element for it.
+type SampleList struct{ Wire, Item string }
+
+// SampleList returns the first one; nil when there is none.
+func (r *Resource) SampleList() *SampleList {
+	for _, ch := range r.Root.Children {
+		if r.UpdateProps == nil || slices.Contains(r.UpdateProps, ch.Wire) {
+			data, _ := json.Marshal(sample(ch.Model, nil, 1))
+			return &SampleList{Wire: ch.Wire, Item: string(data)}
+		}
+	}
+	return nil
+}

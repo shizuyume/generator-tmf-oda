@@ -10,24 +10,24 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 |---|---|---|---|---|
 | 1 | Kunci API masuk ke JavaScript portal | Menghalangi rilis | 1 | **selesai** |
 | 2 | Tanpa `RBAC_FILE` semua pemanggil boleh semua hal; dengan `RBAC_FILE` kunci API selalu ditolak | Menghalangi rilis | 1 | **selesai** |
-| 3 | Dua orang yang mengubah record yang sama saling menimpa | Menghalangi rilis | 2 | terbuka |
+| 3 | Dua orang yang mengubah record yang sama saling menimpa | Menghalangi rilis | 2 | **selesai** |
 | 4 | Event hilang permanen bila broker atau penerima mati | Menghalangi rilis | 3 | terbuka |
 | 5 | Go 1.23.3 tidak didukung lagi, dengan celah yang terpakai | Menghalangi rilis | 0 | **selesai** |
 | 6 | Method HTTP karangan menghabiskan memori lewat metrik | Tinggi | 1 | **selesai** |
 | 7 | Input aneh dijawab 500 | Tinggi | 1 | **selesai** |
-| 8 | Record terbaca setengah jadi saat sedang diubah | Tinggi | 2 | terbuka |
-| 9 | Menyimpan ulang membuat data ganda; `unique: error` tidak dijaga database | Tinggi | 2 | terbuka |
+| 8 | Record terbaca setengah jadi saat sedang diubah | Tinggi | 2 | **selesai** |
+| 9 | Menyimpan ulang membuat data ganda; `unique: error` tidak dijaga database | Tinggi | 2 | **selesai** |
 | 10 | Notifikasi dikirim satu per satu di dalam satu transaksi | Tinggi | 3 | terbuka |
 | 11 | Notifikasi ke alamat internal menuntut semua alamat dibuka | Tinggi | 1 | **selesai** |
 | 12 | `/listener/*` tanpa login menulis isi kiriman ke log | Tinggi | 1 | **selesai** |
 | 13 | Rate limit sebelum login, dihitung per IP, dan mati sejak awal | Tinggi | 1 | **selesai** |
 | 14 | `fe-gen emit` tidak memperbarui runtime dan menimpa editan tangan | Tinggi | 4 | terbuka |
 | 15 | FE menampilkan tombol yang akan ditolak; tidak ada login ulang | Sedang | 1 | **selesai** |
-| 16 | `lastUpdate` dan referensi yang hilang (G24, G25); bentuk error (G27) sudah selesai di Fase 1 | Sedang | 2 | sebagian |
-| 17 | Daftar 10 baris bisa menjalankan 63 query | Sedang | 2 | terbuka |
+| 16 | `lastUpdate`, referensi yang hilang, dan bentuk error (G24, G25, G27) | Sedang | 1, 2 | **selesai** |
+| 17 | Daftar 10 baris bisa menjalankan 63 query | Sedang | 2 | **selesai** |
 | 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | terbuka |
 | 19 | FE tanpa konfigurasi web server, header keamanan, lock file, dan sub-path | Sedang | 4 | terbuka |
-| 20 | Tidak ada uji permintaan bersamaan, race detector, atau pipeline | Sedang | 2, 4 | terbuka |
+| 20 | Tidak ada uji permintaan bersamaan, race detector, atau pipeline | Sedang | 2, 4 | sebagian: uji permintaan bersamaan ada, race detector dan pipeline belum |
 | 21 | `react-router` 6 di portal punya celah berstatus tinggi (pengalihan ke situs lain, ReDoS), tanpa perbaikan di versi 6 | Tinggi | 0 | **selesai** |
 
 ## Rincian
@@ -90,6 +90,20 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 | 15 | `GET /<base>/access` memberi tahu hak pengguna; FE menyembunyikan yang tidak boleh. Sesi habis memunculkan dialog, dan isian form tetap ada | `neudela-sso-e2e.mjs`, 20 pemeriksaan |
 
 Ditemukan saat mengerjakan: contoh data dari spec tidak pernah tersimpan oleh `seed` (payload-nya masih terbungkus `value`), pesan error menutupi tombol simpan di halaman form, dan pesan baru ikut hilang bila pesan sebelumnya baru saja ditutup (race). Ketiganya sudah diperbaiki.
+
+## Penyelesaian Fase 2
+
+Uji `TestTmf620AtOnce` berjalan untuk setiap resource di PostgreSQL. Uji itu sudah dibuktikan gagal bila pengamannya dimatikan.
+
+| Temuan | Yang berlaku sekarang | Uji yang menjaganya |
+|---|---|---|
+| 3 | Setiap record punya versi (`ETag`). PATCH dan DELETE dengan `If-Match` lama dijawab 412; FE lalu membaca ulang dan bertanya | 20 orang menyimpan versi yang sama: 1 berhasil, 19 mendapat 412. Tanpa pengaman: 20 berhasil |
+| 8 | Semua query untuk satu record atau daftar melihat satu keadaan database (`REPEATABLE READ`) | Pembaca selama 100 perubahan selalu melihat data yang utuh |
+| 9 | `Idempotency-Key`: kiriman ulang mendapat record yang pertama. `unique: error` di layout menjadi unique index, dan 409-nya menunjuk field | 20 kiriman yang sama menjadi 1 record; 20 nama yang sama menjadi 1 record |
+| 16 | Server memperbarui `lastUpdate`; referensi yang tidak ada dijawab 422 | `neudela-be-probe.mjs` |
+| 17 | `fields=` hanya memuat yang diminta, dan halaman daftar hanya meminta kolomnya | `TestListLoadsWhatIsAskedFor`: 2 query |
+
+Selain itu: permintaan dibatalkan setelah 15 detik (`REQUEST_TIMEOUT`), sebelum FE menyerah di 20 detik; deadlock diulang sampai 3 kali; dan ada hook `BeforeDelete` untuk menolak penghapusan data yang masih dipakai.
 
 ## Yang sudah baik
 

@@ -12,8 +12,8 @@ export function resourceService<T = any, TCreate = any, TUpdate = any>(endpoint:
     path: endpoint,
     list: (params?: ListParams, signal?: AbortSignal) => apiGetList<T>(endpoint, params, signal),
     get: (id: string, signal?: AbortSignal) => apiGet<T>(record(id), undefined, signal),
-    create: (body: TCreate) => apiPost<T>(endpoint, body),
-    patch: (id: string, body: TUpdate) => apiPatch<T>(record(id), body),
+    create: (body: TCreate, key?: string) => apiPost<T>(endpoint, body, key),
+    patch: (id: string, body: TUpdate, seen?: object) => apiPatch<T>(record(id), body, seen),
     remove: (id: string) => apiDelete(record(id)),
   };
 }

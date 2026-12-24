@@ -22,7 +22,7 @@ func sample(id string) {{.R.Root.Class}}Response {
 	return {{.R.Root.Class}}Response{ID: &id{{if .R.Root.SynthHref}}, Href: "/" + BasePath + "/" + Segment + "/" + id{{end}}}
 }
 
-func (f *fakeService) List(context.Context, url.Values, int, int) ([]{{.R.Root.Class}}Response, int64, error) {
+func (f *fakeService) List(context.Context, url.Values, []string, int, int) ([]{{.R.Root.Class}}Response, int64, error) {
 	return []{{.R.Root.Class}}Response{sample("a")}, 3, nil
 }
 func (f *fakeService) Get(_ context.Context, id string) (*{{.R.Root.Class}}Response, error) {
@@ -32,17 +32,17 @@ func (f *fakeService) Get(_ context.Context, id string) (*{{.R.Root.Class}}Respo
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Create(_ context.Context, body jsonx.Obj) (*{{.R.Root.Class}}Response, error) {
+func (f *fakeService) Create(_ context.Context, body jsonx.Obj, _ string) (*{{.R.Root.Class}}Response, error) {
 	f.last = body
 	r := sample("new")
 	return &r, nil
 }
-func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj) (*{{.R.Root.Class}}Response, error) {
+func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj, _ []int64) (*{{.R.Root.Class}}Response, error) {
 	f.last = body
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Delete(context.Context, string) error { return nil }
+func (f *fakeService) Delete(context.Context, string, []int64) error { return nil }
 
 func engine(svc Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)

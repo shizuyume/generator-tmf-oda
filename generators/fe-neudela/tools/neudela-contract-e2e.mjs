@@ -12,7 +12,7 @@
  */
 import {
   API, BASE, KEY, TAG, api, calls, check, choose, clear, edit as openEdit, finish, form, list as openList, made, make, openRecord as openRecordIn,
-  openTab, page, pick, refuse, requestOf, save, section, sent, shot, tab, toast,
+  adopt, openTab, page, pick, refuse, requestOf, save, section, sent, shot, tab, toast,
 } from './e2eKit.mjs';
 
 const spec = await make('/productSpecification', { '@type': 'ProductSpecification', name: `${TAG} Fiber` });
@@ -156,6 +156,55 @@ try {
     await toast.waitFor();
   });
 
+  await section('somebody else saves in the very moment of saving', async () => {
+    await openRecord(NAME);
+    await edit();
+    await page.getByLabel('Description').fill('Written by me');
+    // after the app has looked at the record again, before its change arrives
+    let slipped = false;
+    await page.route(`${API}/productOffering/${id}`, async (route) => {
+      if (route.request().method() === 'PATCH' && !slipped) {
+        slipped = true;
+        await api('PATCH', `/productOffering/${id}`, { description: 'Slipped in' });
+      }
+      await route.fallback();
+    });
+    calls.length = 0;
+    await save.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Someone else changed this record').waitFor();
+    check('it is noticed, not written over', (await dialog.locator('tbody').innerText()).includes('Slipped in') && (await api('GET', `/productOffering/${id}`)).description === 'Slipped in');
+    check('the change named the version it was based on', sent('PATCH').every((r) => /^"\d+"$/.test(r.headers()['if-match'] ?? '')), sent('PATCH').map((r) => r.headers()['if-match']).join());
+    await dialog.getByRole('button', { name: 'Keep mine' }).click();
+    await toast.waitFor();
+    check('…and mine is kept when I say so', (await api('GET', `/productOffering/${id}`)).description === 'Written by me');
+    await clear();
+  });
+
+  await section('no answer to a create, and once more', async () => {
+    const name = `${TAG} Once`;
+    await newForm(name);
+    await page.route(`${API}/productOffering`, async (route) => {
+      await route.fetch(); // it arrives and is carried out …
+      await route.abort('connectionreset'); // … but nobody hears of it
+    }, { times: 1 });
+    calls.length = 0;
+    await create.click();
+    await toast.getByText('Couldn’t reach the service.').waitFor();
+    await create.click();
+    await page.getByRole('heading', { level: 1, name }).waitFor();
+    const [first, second] = sent('POST').map((r) => r.headers()['idempotency-key']);
+    check('the same request goes out again', !!first && first === second && sent('POST')[0].postData() === sent('POST')[1].postData(), `${first} ${second}`);
+    check('there is one record, not two', (await adopt('/productOffering', name)).length === 1);
+  });
+
+  await section('a list asks for what it shows', async () => {
+    calls.length = 0;
+    await list();
+    const asked = new URL(sent('GET').findLast((r) => r.url().includes('/productOffering?')).url()).searchParams.get('fields')?.split(',') ?? [];
+    check('only the attributes of its columns', asked.includes('id') && asked.includes('name') && asked.length < 12, asked.join());
+  });
+
   await section('a relation that disappears', async () => {
     await openRecord(NAME);
     await edit();
@@ -163,8 +212,8 @@ try {
     await api('DELETE', `/productSpecification/${shortLived.id}`);
     made.splice(made.indexOf(`/productSpecification/${shortLived.id}`), 1);
     await save.click();
-    await toast.waitFor();
-    check('the app says what the service did not keep', (await toast.innerText()).includes('Saved, but the service didn’t keep: Product specification.'), await toast.innerText());
+    await form.getByText('This record no longer exists. Pick another one.').waitFor();
+    check('it is refused on its field, and nothing is left out in silence', await form.getByRole('group', { name: 'Product specification' }).getByText('This record no longer exists. Pick another one.').isVisible());
   });
 
   await section('refusals', async () => {

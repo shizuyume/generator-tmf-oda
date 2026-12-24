@@ -24,7 +24,7 @@ func sample(id string) ImportJobResponse {
 	return ImportJobResponse{ID: &id, Href: "/" + BasePath + "/" + Segment + "/" + id}
 }
 
-func (f *fakeService) List(context.Context, url.Values, int, int) ([]ImportJobResponse, int64, error) {
+func (f *fakeService) List(context.Context, url.Values, []string, int, int) ([]ImportJobResponse, int64, error) {
 	return []ImportJobResponse{sample("a")}, 3, nil
 }
 func (f *fakeService) Get(_ context.Context, id string) (*ImportJobResponse, error) {
@@ -34,17 +34,17 @@ func (f *fakeService) Get(_ context.Context, id string) (*ImportJobResponse, err
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Create(_ context.Context, body jsonx.Obj) (*ImportJobResponse, error) {
+func (f *fakeService) Create(_ context.Context, body jsonx.Obj, _ string) (*ImportJobResponse, error) {
 	f.last = body
 	r := sample("new")
 	return &r, nil
 }
-func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj) (*ImportJobResponse, error) {
+func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj, _ []int64) (*ImportJobResponse, error) {
 	f.last = body
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Delete(context.Context, string) error { return nil }
+func (f *fakeService) Delete(context.Context, string, []int64) error { return nil }
 
 func engine(svc Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)

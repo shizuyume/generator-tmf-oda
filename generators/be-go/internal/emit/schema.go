@@ -22,6 +22,27 @@ func Schema(c *gen.Component) map[string]map[string]string {
 	return out
 }
 
+// Uniques snapshots the unique attributes: table → columns.
+func Uniques(c *gen.Component) map[string][]string {
+	out := map[string][]string{}
+	for _, m := range c.Models {
+		for _, f := range m.Unique {
+			out[m.Table] = append(out[m.Table], f.Column)
+		}
+	}
+	return out
+}
+
+func uniqueIndex(m *gen.Model, column string) (create, drop string) {
+	name := render.SQLIdent(render.Constraint("uq", m.Table, column))
+	live := ""
+	if m.HasRole(gen.RoleDeletedAt) {
+		live = `"deleted_at" IS NULL AND `
+	}
+	return fmt.Sprintf("-- Fails while two live rows share a value; look for them first.\nCREATE UNIQUE INDEX %s ON %s (%s) WHERE %s%s <> '';",
+		name, render.SQLIdent(m.Table), render.UniqueExpr(column), live, render.SQLIdent(column)), fmt.Sprintf("DROP INDEX IF EXISTS %s;", name)
+}
+
 func columnDef(f *gen.Field) string {
 	s := f.DBType
 	if f.NotNull {
@@ -37,7 +58,7 @@ func columnDef(f *gen.Field) string {
 // changes (new tables, new columns) become SQL; anything destructive or
 // type-changing is written as a commented MANUAL step and reported, because
 // guessing a rename or a data conversion loses data.
-func Diff(prev map[string]map[string]string, c *gen.Component) (up, down string, notes []string) {
+func Diff(prev map[string]map[string]string, unique map[string][]string, c *gen.Component) (up, down string, notes []string) {
 	cur := Schema(c)
 	var u, d, fks []string // FKs go after every CREATE TABLE, so targets exist
 	byTable := map[string]*gen.Model{}
@@ -90,6 +111,23 @@ func Diff(prev map[string]map[string]string, c *gen.Component) (up, down string,
 			if _, ok := cur[t][col]; !ok {
 				u = append(u, fmt.Sprintf("-- MANUAL: column %s.%s is no longer generated; drop it once its data is migrated.", t, col))
 				notes = append(notes, fmt.Sprintf("%s.%s is no longer generated (not dropped automatically)", t, col))
+			}
+		}
+	}
+	for _, t := range tables {
+		m := byTable[t]
+		for _, f := range m.Unique {
+			if !slices.Contains(unique[t], f.Column) {
+				create, drop := uniqueIndex(m, f.Column)
+				fks = append(fks, create)
+				d = append([]string{drop}, d...)
+			}
+		}
+		for _, col := range unique[t] {
+			if !slices.ContainsFunc(m.Unique, func(f *gen.Field) bool { return f.Column == col }) {
+				create, drop := uniqueIndex(m, col)
+				u = append(u, drop)
+				d = append(d, create)
 			}
 		}
 	}

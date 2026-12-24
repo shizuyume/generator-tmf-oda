@@ -206,12 +206,12 @@ form:
 | `notBefore` | angka, tanggal | tidak boleh sebelum (atau di bawah) field ini, yang ada di sebelahnya |
 | `order` | objek | field di dalamnya, dari yang paling awal |
 | `uniqueBy` | daftar | yang membedakan satu entri dari yang lain; relasi memakai `.id` |
-| `unique` | teks milik record sendiri | nilai yang sudah dipakai record lain: `warning` ditanyakan sebelum menyimpan, `error` ditolak |
+| `unique` | teks milik record sendiri | nilai yang sudah dipakai record lain: `warning` ditanyakan sebelum menyimpan, `error` ditolak dan dijamin database (unique index dari generator Go, lewat `layouts` di `tmfoda.yaml`) |
 
 - `false` pada `notBefore`, `order`, atau `uniqueBy` mematikan aturan bawaannya.
 - Aturan yang tidak cocok dengan jenis field-nya ditolak saat scaffold, dev, dan build. Jenis setiap field ada di `inputs` pada `spec/layout.names.json`.
 - Layout awal memberi `unique: warning` pada `name`, dan pada `callback` di Event Hub (`uniqueFields` di `registry/layout-groups.yaml`).
-- Nama dibandingkan secara utuh, tanpa membedakan huruf besar/kecil dan spasi ganda. Bila service tidak menjawab dalam 5 detik, penyimpanan tetap berjalan. Dua orang yang menyimpan pada saat yang sama tetap bisa menghasilkan nama kembar; hanya unique constraint di database yang bisa mencegahnya.
+- Nama dibandingkan secara utuh, tanpa membedakan huruf besar/kecil dan spasi ganda. Bila service tidak menjawab dalam 5 detik, penyimpanan tetap berjalan. Dua orang yang menyimpan pada saat yang sama tetap bisa menghasilkan nama kembar; dengan `unique: error` dan service Go, database menolak yang kedua dan pesannya muncul di field itu.
 - Saat edit, field yang tidak diubah tidak diperiksa. Data lama yang melanggar aturan baru tidak menghalangi perubahan lain.
 - Logikanya fungsi biasa di `src/resource/rules.ts` dan `src/resource/twins.ts`.
 

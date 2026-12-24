@@ -24,7 +24,7 @@ func sample(id string) ProductSpecificationResponse {
 	return ProductSpecificationResponse{ID: &id, Href: "/" + BasePath + "/" + Segment + "/" + id}
 }
 
-func (f *fakeService) List(context.Context, url.Values, int, int) ([]ProductSpecificationResponse, int64, error) {
+func (f *fakeService) List(context.Context, url.Values, []string, int, int) ([]ProductSpecificationResponse, int64, error) {
 	return []ProductSpecificationResponse{sample("a")}, 3, nil
 }
 func (f *fakeService) Get(_ context.Context, id string) (*ProductSpecificationResponse, error) {
@@ -34,17 +34,17 @@ func (f *fakeService) Get(_ context.Context, id string) (*ProductSpecificationRe
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Create(_ context.Context, body jsonx.Obj) (*ProductSpecificationResponse, error) {
+func (f *fakeService) Create(_ context.Context, body jsonx.Obj, _ string) (*ProductSpecificationResponse, error) {
 	f.last = body
 	r := sample("new")
 	return &r, nil
 }
-func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj) (*ProductSpecificationResponse, error) {
+func (f *fakeService) Patch(_ context.Context, id string, body jsonx.Obj, _ []int64) (*ProductSpecificationResponse, error) {
 	f.last = body
 	r := sample(id)
 	return &r, nil
 }
-func (f *fakeService) Delete(context.Context, string) error { return nil }
+func (f *fakeService) Delete(context.Context, string, []int64) error { return nil }
 
 func engine(svc Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)

@@ -30,7 +30,7 @@ Probes: `/health`, `/live`, `/ready` (database). Metrics: `/metrics` (Prometheus
 | `internal/platform/*` | shared runtime: errors, paging, filters, DB, outbox, hub, auth, security, observability | no |
 | `internal/<component>/model` | GORM row types | no |
 | `internal/<component>/<resource>` | DTOs, mapper, repository, service, handler, routes | no |
-| `internal/<component>/<resource>/hooks.go` | your hooks (`BeforeCreate`, `BeforeUpdate`, `AfterFindOne`) | **yes** |
+| `internal/<component>/<resource>/hooks.go` | your hooks (`BeforeCreate`, `BeforeUpdate`, `BeforeDelete`, `AfterFindOne`) | **yes** |
 | `internal/<component>/<resource>/seed_local.go` | your extra seed rows | **yes** |
 | `migrations/<component>/NNNN_*.sql` | versioned schema; written once, never rewritten | yes (new files) |
 
@@ -48,6 +48,10 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
 - **PATCH:** `application/json` or `application/merge-patch+json`; a present collection
   replaces the stored one; `null` clears; required properties cannot be set to `null`.
   JSON Patch media types answer 415.
+- **Changing at the same time:** a record comes with an `ETag`; send it as `If-Match` with PATCH or
+  DELETE and get 412 if somebody else was faster. Without the header the change is made anyway.
+- **Repeating a create:** send an `Idempotency-Key`; the same request again returns the first record.
+- **Deadline:** a request that takes longer than `REQUEST_TIMEOUT` is rolled back and answered 503.
 - **Errors:** `{code, reason, message, status, @type: "Error"}` for every failure, with
   `errors: [{path, message}]` when properties are refused; 503 has a `Retry-After`; 500
   never carries internal detail (it is logged with the request id).

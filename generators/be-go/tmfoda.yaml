@@ -1,3 +1,6 @@
 # Konfigurasi generator Go. Path relatif terhadap file ini; skema: internal/config/config.schema.json
 targetRoot: ../../results/be-go
 tmfgenRoot: ..
+# `unique: error` di layout FE menjadi unique index di database
+layouts:
+  tmf620: ../../specs/fe-neudela/tmf620.layout.yaml

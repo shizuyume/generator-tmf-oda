@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +66,23 @@ func TestCleanInput(t *testing.T) {
 		e.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != want {
 			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+}
+
+func TestConditions(t *testing.T) {
+	for h, want := range map[string][]int64{"": nil, "*": nil, `"7"`: {7}, `"7", "9"`: {7, 9}, `W/"7"`: {}, "7": {}, "nonsense": {}} {
+		c, _ := ctx("/x", "", "")
+		c.Request.Header.Set("If-Match", h)
+		if got := IfMatch(c); (got == nil) != (want == nil) || !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", h, got, want)
+		}
+	}
+	for h, ok := range map[string]bool{"": true, "a-1": true, "a b": false, "é": false, strings.Repeat("k", 201): false} {
+		c, _ := ctx("/x", "", "")
+		c.Request.Header.Set("Idempotency-Key", h)
+		if _, err := IdempotencyKey(c); ok != (err == nil) {
+			t.Errorf("%.20q: %v", h, err)
 		}
 	}
 }

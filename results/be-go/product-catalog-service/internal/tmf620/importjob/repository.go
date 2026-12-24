@@ -3,7 +3,6 @@
 package importjob
 
 import (
-	"context"
 	"errors"
 	"slices"
 
@@ -16,11 +15,17 @@ import (
 
 // repository holds the queries of ImportJob. Associations are preloaded
 // explicitly, collections in their stored order.
-type repository struct{ db *gorm.DB }
+type repository struct{}
 
 const rootTable = "import_job"
 
-func preload(q *gorm.DB) *gorm.DB {
+// wanted are the top-level attributes a request asks for; empty means all.
+type wanted []string
+
+func (w wanted) has(attribute string) bool { return len(w) == 0 || slices.Contains(w, attribute) }
+
+func preload(q *gorm.DB, want wanted) *gorm.DB {
+	_ = want
 	return q
 }
 
@@ -29,8 +34,8 @@ func live(q *gorm.DB) *gorm.DB {
 	return q.Where(`"` + rootTable + `"."deleted_at" IS NULL`)
 }
 
-func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit int) ([]model.ImportJob, int64, error) {
-	q := live(r.db.WithContext(ctx).Model(&model.ImportJob{}))
+func (r repository) list(tx *gorm.DB, fq *filter.Query, want wanted, offset, limit int) ([]model.ImportJob, int64, error) {
+	q := live(tx.Model(&model.ImportJob{}))
 	for _, w := range fq.Where {
 		q = q.Where(w.SQL, w.Args...)
 	}
@@ -46,7 +51,7 @@ func (r repository) list(ctx context.Context, fq *filter.Query, offset, limit in
 		q = q.Order(o)
 	}
 	var rows []model.ImportJob
-	if err := preload(q).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
+	if err := preload(q, want).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
@@ -60,7 +65,7 @@ func (r repository) get(tx *gorm.DB, id string, lock bool) (*model.ImportJob, er
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
 	var m model.ImportJob
-	err := preload(q).First(&m).Error
+	err := preload(q, nil).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -84,7 +89,11 @@ func (r repository) state(tx *gorm.DB, id string) (exists, deleted bool, err err
 // ON DELETE CASCADE).
 func (r repository) purge(tx *gorm.DB, id string) error {
 	var m model.ImportJob
-	if err := preload(tx.Model(&model.ImportJob{})).Where("id = ?", id).First(&m).Error; err != nil {
+	err := preload(tx.Model(&model.ImportJob{}), nil).Where("id = ?", id).Clauses(clause.Locking{Strength: "UPDATE"}).First(&m).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // somebody else has just replaced it: the insert that follows says so
+	}
+	if err != nil {
 		return err
 	}
 	acc := map[string][]string{}

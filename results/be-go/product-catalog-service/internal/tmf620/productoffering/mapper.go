@@ -164,7 +164,7 @@ func (in *productOfferingInput) toModel(b *builder) *model.ProductOffering {
 // parent's href plus the property path, used to synthesise child hrefs.
 func toProductOfferingResponse(m *model.ProductOffering, hrefPrefix string) ProductOfferingResponse {
 	_ = hrefPrefix
-	r := ProductOfferingResponse{}
+	r := ProductOfferingResponse{Revision: m.RowVersion}
 	r.ID = ptr(m.ID)
 	r.Description = m.Description
 	r.IsBundle = m.IsBundle

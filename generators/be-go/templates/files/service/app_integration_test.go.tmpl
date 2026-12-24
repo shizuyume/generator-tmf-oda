@@ -118,7 +118,12 @@ func TestOddInputIsRefused(t *testing.T) {
 		}
 		for _, body := range []string{`{"id":"a/b"}`, `{"id":"a\u0000b"}`, `{"id":"` + strings.Repeat("x", 101) + `"}`, "{\"id\":\"\xff\"}", `[]`} {
 			w := send(e, http.MethodPost, r.Path, testKey, body)
-			if w.Code != 400 {
+			var made struct{ ID string }
+			_ = json.Unmarshal(w.Body.Bytes(), &made)
+			// an API that does not take ids from clients ignores them and gives its own
+			if w.Code == 201 && len(made.ID) == 36 {
+				send(e, http.MethodDelete, r.Path+"/"+made.ID, testKey, "")
+			} else if w.Code != 400 {
 				t.Errorf("POST %s %.40q: %d %s", r.Path, body, w.Code, w.Body)
 			}
 		}

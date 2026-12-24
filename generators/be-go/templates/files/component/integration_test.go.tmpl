@@ -4,7 +4,12 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 )
 
@@ -13,7 +18,7 @@ import (
 func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 	e := setup(t)
 	base := "/{{.C.BasePath}}"
-	_ = base
+	_, _ = e, base
 {{- range .C.Resources}}
 {{- if and .Ops.Create .Ops.Retrieve}}
 	t.Run({{quote .Name}}, func(t *testing.T) {
@@ -30,9 +35,11 @@ func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 		if id == "" || w.Header().Get("Location") == "" {
 			t.Fatalf("create: no id or Location: %s", w.Body)
 		}
+{{- if .TakesID}}
 		if w := call(e, http.MethodPost, base+"/{{.Segment}}", `{"id":"`+id+`"}`); w.Code != http.StatusConflict && w.Code != http.StatusBadRequest {
 			t.Errorf("duplicate id: %d %s", w.Code, w.Body)
 		}
+{{- end}}
 		if w := call(e, http.MethodGet, base+"/{{.Segment}}/"+id, ""); w.Code != http.StatusOK {
 			t.Fatalf("retrieve: %d %s", w.Code, w.Body)
 		}
@@ -59,6 +66,132 @@ func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 		if w := call(e, http.MethodGet, base+"/{{.Segment}}/"+id, ""); w.Code != http.StatusNotFound {
 			t.Errorf("after delete: %d", w.Code)
 		}
+{{- end}}
+	})
+{{- end}}
+{{- end}}
+}
+
+// Test{{exported .C.Package}}AtOnce: what holds when many change the same record, or send
+// the same request, at the same moment.
+func Test{{exported .C.Package}}AtOnce(t *testing.T) {
+	e := setup(t)
+	base := "/{{.C.BasePath}}"
+	_, _ = e, base
+{{- range .C.Resources}}
+{{- if and .Ops.Create .Ops.Retrieve .Ops.Delete (not .RequiresResourceRefs)}}
+	t.Run({{quote .Name}}, func(t *testing.T) {
+		list := base + "/{{.Segment}}"
+		payload := func(mark string) string {
+			var o map[string]any
+			_ = json.Unmarshal([]byte({{quote .SamplePayload}}), &o)
+{{- range .Root.Unique}}
+			o[{{quote .Wire}}] = "Once " + mark
+{{- end}}
+			_ = mark
+			b, _ := json.Marshal(o)
+			return string(b)
+		}
+		remove := func(id string) { call(e, http.MethodDelete, list+"/"+id, "") }
+
+		// the same request twenty times: one record
+		ids := map[string]bool{}
+		for _, w := range together(20, func(int) *httptest.ResponseRecorder {
+			return callWith(e, http.MethodPost, list, payload("same"), "Idempotency-Key", "k-{{.Segment}}")
+		}) {
+			if w.Code != http.StatusCreated {
+				t.Fatalf("repeated create: %d %s", w.Code, w.Body)
+			}
+			ids[idOf(w)] = true
+		}
+		if len(ids) != 1 {
+			t.Errorf("one request made %d records", len(ids))
+		}
+		if w := callWith(e, http.MethodPost, list, `{"id":"other","x":1}`, "Idempotency-Key", "k-{{.Segment}}"); w.Code != http.StatusBadRequest && w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("another request with the same key: %d", w.Code)
+		}
+		for id := range ids {
+			remove(id)
+		}
+{{- if .Root.Unique}}
+
+		// twenty different requests for one value that must be unique
+		made := 0
+		for _, w := range together(20, func(i int) *httptest.ResponseRecorder {
+			mark := "taken"
+			if i%2 == 1 {
+				mark = "  TAKEN "
+			}
+			return call(e, http.MethodPost, list, payload(mark))
+		}) {
+			switch w.Code {
+			case http.StatusCreated:
+				made++
+				defer remove(idOf(w))
+			case http.StatusConflict:
+				if !strings.Contains(w.Body.String(), `"path":`) {
+					t.Errorf("the conflict names no attribute: %s", w.Body)
+				}
+			default:
+				t.Errorf("unique: %d %s", w.Code, w.Body)
+			}
+		}
+		if made != 1 {
+			t.Errorf("%d records share a unique value", made)
+		}
+{{- end}}
+{{- if and .Ops.Update .SampleText}}
+
+		// twenty people save what they saw: only the first may
+		w := call(e, http.MethodPost, list, payload("edit"))
+		one := list + "/" + idOf(w)
+		defer remove(idOf(w))
+		seen := call(e, http.MethodGet, one, "").Header().Get("ETag")
+		codes := map[int]int{}
+		for _, w := range together(20, func(i int) *httptest.ResponseRecorder {
+			return callWith(e, http.MethodPatch, one, fmt.Sprintf(`{ {{- quote .SampleText.Wire}}:"v%d"}`, i), "If-Match", seen)
+		}) {
+			codes[w.Code]++
+		}
+		if seen == "" || codes[200] != 1 || codes[412] != 19 {
+			t.Errorf("version %s: %v", seen, codes)
+		}
+		if w := callWith(e, http.MethodDelete, one, "", "If-Match", seen); w.Code != http.StatusPreconditionFailed {
+			t.Errorf("delete of a changed record: %d", w.Code)
+		}
+{{- $text := .SampleText}}{{with .SampleList}}
+
+		// a reader never sees half of a change: the text says how long the list is
+		change := func(n int) {
+			body := fmt.Sprintf(`{ {{- quote $text.Wire}}:"%d",{{quote .Wire}}:[%s]}`, n, strings.TrimSuffix(strings.Repeat({{quote .Item}}+",", n), ","))
+			if w := call(e, http.MethodPatch, one, body); w.Code != http.StatusOK {
+				t.Errorf("patch: %d %s", w.Code, w.Body)
+			}
+		}
+		change(1)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for i := range 100 {
+				change(1 + i%3)
+			}
+		}()
+		for reading := true; reading; {
+			select {
+			case <-done:
+				reading = false
+			default:
+			}
+			for _, w := range together(4, func(int) *httptest.ResponseRecorder { return call(e, http.MethodGet, one, "") }) {
+				var got map[string]any
+				_ = json.Unmarshal(w.Body.Bytes(), &got)
+				items, _ := got[{{quote .Wire}}].([]any)
+				if want, _ := got[{{quote $text.Wire}}].(string); w.Code != http.StatusOK || want != strconv.Itoa(len(items)) {
+					t.Fatalf("read %q with %d elements (%d)", want, len(items), w.Code)
+				}
+			}
+		}
+{{- end}}
 {{- end}}
 	})
 {{- end}}

@@ -54,6 +54,19 @@ export function fill(text: string, index?: number, args: string[] = []): string 
     .replace(/\{(\d+)\}/g, (_m, i) => args[Number(i)] ?? '');
 }
 
+/** The attributes of a record an expression reads; '' = the record as a whole. */
+export function readBy(expr: Expr): string[] {
+  const top = (path: string) => path.split('.')[0];
+  return Object.entries(expr).flatMap(([key, value]): string[] => {
+    if (key === 'plural') return readBy(value);
+    if (key === 'args') return (value as Expr[]).flatMap(readBy);
+    if (key === 'parts') return (value as { expr: Expr }[]).flatMap((p) => readBy(p.expr));
+    if (key === 'pick') return 'join' in expr ? [] : (value as string[]).map(top);
+    if (key === 'sumCount') return (value as string[]).map(top);
+    return ['path', 'count', 'join', 'dateTime', 'relativeTime', 'ifAny', 'yesNo', 'summary', 'oneOf'].includes(key) ? [top(value)] : [];
+  });
+}
+
 /** Evaluates an expression; `undefined` when the value is absent (callers decide the fallback). */
 export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
   if ('path' in expr) {

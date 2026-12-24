@@ -115,6 +115,40 @@ func CleanInput() gin.HandlerFunc {
 
 func cleanText(s string) bool { return utf8.ValidString(s) && !strings.Contains(s, "\x00") }
 
+// ETag writes the version of a record, which a client sends back in If-Match.
+func ETag(c *gin.Context, revision int64) { c.Header("ETag", `"`+strconv.FormatInt(revision, 10)+`"`) }
+
+// IfMatch returns the versions the client is willing to change; nil means any.
+// What is not a version of ours matches none.
+func IfMatch(c *gin.Context) []int64 {
+	h := strings.TrimSpace(c.GetHeader("If-Match"))
+	if h == "" || h == "*" {
+		return nil
+	}
+	out := []int64{}
+	for _, tag := range strings.Split(h, ",") {
+		tag = strings.TrimSpace(tag)
+		if n, err := strconv.ParseInt(strings.Trim(tag, `"`), 10, 64); err == nil && strings.HasPrefix(tag, `"`) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// IdempotencyKey returns the key that makes a repeated POST safe; "" without one.
+func IdempotencyKey(c *gin.Context) (string, error) {
+	k := c.GetHeader("Idempotency-Key")
+	for _, r := range k {
+		if r <= ' ' || r > '~' {
+			return "", apperr.BadRequest("Idempotency-Key must be plain text without spaces")
+		}
+	}
+	if len(k) > 200 {
+		return "", apperr.BadRequest("Idempotency-Key must be at most 200 characters long")
+	}
+	return k, nil
+}
+
 // ReadObject reads a JSON object body. application/json and
 // application/merge-patch+json are accepted (same merge semantics);
 // json-patch media types are 415 unless the route supports them. A body without

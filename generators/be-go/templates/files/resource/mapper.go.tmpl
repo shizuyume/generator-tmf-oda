@@ -76,7 +76,7 @@ func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
 // parent's href plus the property path, used to synthesise child hrefs.
 func to{{.Class}}Response(m *model.{{.Class}}, hrefPrefix string) {{.Class}}Response {
 	_ = hrefPrefix
-	r := {{.Class}}Response{}
+	r := {{.Class}}Response{ {{- if eq .Kind "root"}}Revision: m.RowVersion{{end -}} }
 {{- range .WireFields}}
 {{- if eq .Role "pk"}}
 	r.{{.Name}} = ptr(m.ID)
