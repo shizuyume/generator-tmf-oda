@@ -2,10 +2,12 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"example.com/svc/internal/platform/broker"
@@ -50,6 +52,9 @@ func (p *Publisher) Publish(ctx context.Context, topic string, m broker.Message)
 		m.Time = time.Now().UTC()
 	}
 	if err := p.cl.ProduceSync(ctx, toRecord(topic, m)).FirstErr(); err != nil {
+		if errors.Is(err, kerr.MessageTooLarge) || errors.Is(err, kerr.InvalidRecord) || errors.Is(err, kerr.CorruptMessage) {
+			err = fmt.Errorf("%w: %w", broker.ErrRejected, err)
+		}
 		return fmt.Errorf("kafka: produce to %q: %w", topic, err)
 	}
 	return nil

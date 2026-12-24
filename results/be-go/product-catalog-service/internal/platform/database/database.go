@@ -33,7 +33,9 @@ type Config struct {
 
 // Open connects and verifies the connection.
 func Open(ctx context.Context, cfg Config) (*gorm.DB, error) {
-	dsn, err := withTimeouts(cfg.URL, map[string]time.Duration{"statement_timeout": cfg.StatementTimeout, "lock_timeout": cfg.LockTimeout})
+	dsn, err := withTimeouts(cfg.URL, map[string]time.Duration{"statement_timeout": cfg.StatementTimeout, "lock_timeout": cfg.LockTimeout,
+		// a transaction left open keeps rows locked and the database from cleaning up
+		"idle_in_transaction_session_timeout": 30 * time.Second})
 	if err != nil {
 		return nil, err
 	}

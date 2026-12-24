@@ -11,13 +11,13 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 | 1 | Kunci API masuk ke JavaScript portal | Menghalangi rilis | 1 | **selesai** |
 | 2 | Tanpa `RBAC_FILE` semua pemanggil boleh semua hal; dengan `RBAC_FILE` kunci API selalu ditolak | Menghalangi rilis | 1 | **selesai** |
 | 3 | Dua orang yang mengubah record yang sama saling menimpa | Menghalangi rilis | 2 | **selesai** |
-| 4 | Event hilang permanen bila broker atau penerima mati | Menghalangi rilis | 3 | terbuka |
+| 4 | Event hilang permanen bila broker atau penerima mati | Menghalangi rilis | 3 | **selesai** |
 | 5 | Go 1.23.3 tidak didukung lagi, dengan celah yang terpakai | Menghalangi rilis | 0 | **selesai** |
 | 6 | Method HTTP karangan menghabiskan memori lewat metrik | Tinggi | 1 | **selesai** |
 | 7 | Input aneh dijawab 500 | Tinggi | 1 | **selesai** |
 | 8 | Record terbaca setengah jadi saat sedang diubah | Tinggi | 2 | **selesai** |
 | 9 | Menyimpan ulang membuat data ganda; `unique: error` tidak dijaga database | Tinggi | 2 | **selesai** |
-| 10 | Notifikasi dikirim satu per satu di dalam satu transaksi | Tinggi | 3 | terbuka |
+| 10 | Notifikasi dikirim satu per satu di dalam satu transaksi | Tinggi | 3 | **selesai** |
 | 11 | Notifikasi ke alamat internal menuntut semua alamat dibuka | Tinggi | 1 | **selesai** |
 | 12 | `/listener/*` tanpa login menulis isi kiriman ke log | Tinggi | 1 | **selesai** |
 | 13 | Rate limit sebelum login, dihitung per IP, dan mati sejak awal | Tinggi | 1 | **selesai** |
@@ -25,7 +25,7 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 | 15 | FE menampilkan tombol yang akan ditolak; tidak ada login ulang | Sedang | 1 | **selesai** |
 | 16 | `lastUpdate`, referensi yang hilang, dan bentuk error (G24, G25, G27) | Sedang | 1, 2 | **selesai** |
 | 17 | Daftar 10 baris bisa menjalankan 63 query | Sedang | 2 | **selesai** |
-| 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | terbuka |
+| 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | sebagian: tabel event dan start tanpa broker selesai; `migrate down` di Fase 4 |
 | 19 | FE tanpa konfigurasi web server, header keamanan, lock file, dan sub-path | Sedang | 4 | terbuka |
 | 20 | Tidak ada uji permintaan bersamaan, race detector, atau pipeline | Sedang | 2, 4 | sebagian: uji permintaan bersamaan ada, race detector dan pipeline belum |
 | 21 | `react-router` 6 di portal punya celah berstatus tinggi (pengalihan ke situs lain, ReDoS), tanpa perbaikan di versi 6 | Tinggi | 0 | **selesai** |
@@ -104,6 +104,20 @@ Uji `TestTmf620AtOnce` berjalan untuk setiap resource di PostgreSQL. Uji itu sud
 | 17 | `fields=` hanya memuat yang diminta, dan halaman daftar hanya meminta kolomnya | `TestListLoadsWhatIsAskedFor`: 2 query |
 
 Selain itu: permintaan dibatalkan setelah 15 detik (`REQUEST_TIMEOUT`), sebelum FE menyerah di 20 detik; deadlock diulang sampai 3 kali; dan ada hook `BeforeDelete` untuk menolak penghapusan data yang masih dipakai.
+
+## Penyelesaian Fase 3
+
+Uji di `internal/platform/{outbox,webhook}/*_integration_test.go` berjalan di PostgreSQL. Uji untuk broker mati, urutan event, dan penerima lambat sudah dibuktikan gagal bila pengamannya dimatikan.
+
+| Temuan | Yang berlaku sekarang | Uji yang menjaganya |
+|---|---|---|
+| 4 | Selama broker tidak bisa dihubungi, event menunggu tanpa batas waktu. Hanya event yang ditolak broker yang berhenti dicoba (`OUTBOX_MAX_ATTEMPTS`). Notifikasi hub diulang sampai 24 jam (`WEBHOOK_RETRY_FOR`) dan tidak bergantung pada broker | `TestBrokerAway`, `TestRefusedEvent`, `TestGivenUp` |
+| 10 | Event dan notifikasi diambil dengan batas waktu lalu dikirim di luar transaksi. Kiriman berjalan paralel, paling banyak 2 sekaligus per penerima | `TestSubscribersAreIndependent`, `TestProcessDies` |
+| 18 | Event terkirim dihapus setelah `EVENT_RETENTION` (30 hari), kunci `Idempotency-Key` setelah 24 jam. Service menyala tanpa RabbitMQ dan menyambung sendiri | `TestClean`, `TestConstructorsFailWithoutLeaks` |
+
+Selain itu: urutan event per record dijaga walau ada beberapa instance (`TestSeveralInstances`), notifikasi bisa ditandatangani (`WEBHOOK_SECRET`), ada metrik untuk yang menunggu dan yang gagal, dan `events status|requeue` untuk melihat serta mengirim ulang.
+
+Yang perlu diketahui: pengiriman bersifat *at least once*, jadi penerima harus mengabaikan `eventId` yang sama. Event yang dikirim ulang dengan `events requeue` datang setelah event yang lebih baru dari record itu. Sambungan ke RabbitMQ yang sebenarnya belum diuji.
 
 ## Yang sudah baik
 

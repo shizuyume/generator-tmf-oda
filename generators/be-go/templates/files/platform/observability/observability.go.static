@@ -126,8 +126,8 @@ func Recover(log *slog.Logger, onPanic func(*gin.Context)) gin.HandlerFunc {
 type Metrics struct {
 	Registry *prometheus.Registry
 	requests *prometheus.HistogramVec
-	// OutboxPending is set by the outbox dispatcher on each poll.
-	OutboxPending prometheus.Gauge
+	// What waits for delivery and what was given up: alert on the latter.
+	EventsPending, EventsDead, DeliveriesPending, DeliveriesDead prometheus.Gauge
 }
 
 // NewMetrics registers process, Go runtime and HTTP metrics.
@@ -140,12 +140,17 @@ func NewMetrics(service string) *Metrics {
 			Name: "http_request_duration_seconds", Help: "HTTP request latency by route and status.",
 			ConstLabels: prometheus.Labels{"service": service}, Buckets: prometheus.DefBuckets,
 		}, []string{"method", "route", "status"}),
-		OutboxPending: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "outbox_pending_events", Help: "Outbox events waiting for delivery.",
-			ConstLabels: prometheus.Labels{"service": service},
-		}),
 	}
-	reg.MustRegister(m.requests, m.OutboxPending)
+	gauge := func(name, help string) prometheus.Gauge {
+		g := prometheus.NewGauge(prometheus.GaugeOpts{Name: name, Help: help, ConstLabels: prometheus.Labels{"service": service}})
+		reg.MustRegister(g)
+		return g
+	}
+	m.EventsPending = gauge("outbox_pending_events", "Events waiting for the broker.")
+	m.EventsDead = gauge("outbox_dead_events", "Events the broker kept refusing (events requeue).")
+	m.DeliveriesPending = gauge("webhook_pending_deliveries", "Notifications waiting for a hub subscriber.")
+	m.DeliveriesDead = gauge("webhook_dead_deliveries", "Notifications given up because the subscriber stayed away (events requeue).")
+	reg.MustRegister(m.requests)
 	return m
 }
 

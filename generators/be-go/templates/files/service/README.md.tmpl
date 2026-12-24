@@ -62,6 +62,12 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
   routing key / record key = eventType / resource id) and delivered to hub
   subscribers. Delivery is **at least once**; consumers deduplicate on `eventId`
   (use `internal/platform/inbox`).
+  Events of one record are published in order. While the broker is away they wait, and the
+  service starts without it. A hub subscriber may be away for `WEBHOOK_RETRY_FOR`; with
+  `WEBHOOK_SECRET` set it can check `X-Signature-256: sha256=<HMAC-SHA256 of the body>`.
+- **When delivery fails:** alert on `outbox_dead_events` and `webhook_dead_deliveries`;
+  `{{.Service}} events status` shows them and `events requeue` sends them again. Delivered
+  events are deleted after `EVENT_RETENTION`.
 - **Security:** `AUTH_MODE` none / apikey / jwt (JWKS, issuer, audience), RBAC
   permissions `<component>:<resource>:<action>` (see `configs/rbac.example.yaml`),
   rate limit per caller, body limit, CORS allowlist, secure headers; hub callbacks are

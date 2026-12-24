@@ -33,8 +33,9 @@ type Publisher struct {
 
 var _ broker.Publisher = (*Publisher)(nil)
 
-// NewPublisher connects to RabbitMQ and starts the reconnect loop. It fails
-// if the first connection cannot be established; ctx bounds that attempt.
+// NewPublisher connects to RabbitMQ in the background and stays connected. It
+// fails only for a URL that cannot be right: a broker that is down is no reason not
+// to start, events wait for it in the outbox.
 func NewPublisher(ctx context.Context, cfg Config) (*Publisher, error) {
 	if err := cfg.setDefaults(); err != nil {
 		return nil, err
@@ -49,11 +50,10 @@ func NewPublisher(ctx context.Context, cfg Config) (*Publisher, error) {
 		stop:     make(chan struct{}),
 		done:     make(chan struct{}),
 	}
-	connClosed, chClosed, err := p.connect()
-	if err != nil {
-		return nil, err
+	if _, err := amqp.ParseURI(cfg.URL); err != nil {
+		return nil, fmt.Errorf("rabbitmq: URL: %w", err)
 	}
-	go p.supervise(connClosed, chClosed)
+	go p.supervise()
 	return p, nil
 }
 
@@ -92,10 +92,17 @@ func (p *Publisher) teardown() {
 	}
 }
 
-// supervise waits for the connection or channel to close and reconnects
-// every ReconnectDelay until it succeeds or Close is called.
-func (p *Publisher) supervise(connClosed, chClosed chan *amqp.Error) {
+// supervise connects, waits for the connection or channel to close, and connects
+// again every ReconnectDelay until it succeeds or Close is called.
+func (p *Publisher) supervise() {
 	defer close(p.done)
+	connClosed, chClosed, err := p.connect()
+	if err != nil {
+		p.log.Warn("not connected yet", "error", err)
+		first := make(chan *amqp.Error)
+		close(first)
+		connClosed, chClosed = first, nil
+	}
 	for {
 		var cause *amqp.Error
 		select {
@@ -104,7 +111,9 @@ func (p *Publisher) supervise(connClosed, chClosed chan *amqp.Error) {
 		case cause = <-connClosed:
 		case cause = <-chClosed:
 		}
-		p.log.Warn("connection lost, reconnecting", "error", cause)
+		if cause != nil {
+			p.log.Warn("connection lost, reconnecting", "error", cause)
+		}
 		p.teardown()
 		for {
 			t := time.NewTimer(p.cfg.ReconnectDelay)
@@ -116,10 +125,10 @@ func (p *Publisher) supervise(connClosed, chClosed chan *amqp.Error) {
 			}
 			var err error
 			if connClosed, chClosed, err = p.connect(); err == nil {
-				p.log.Info("reconnected")
+				p.log.Info("connected")
 				break
 			}
-			p.log.Warn("reconnect failed", "error", err)
+			p.log.Debug("connect failed", "error", err)
 		}
 	}
 }

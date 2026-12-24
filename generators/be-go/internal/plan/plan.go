@@ -88,6 +88,8 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	tpl("migrations/platform/0001_platform.down.sql", "service/platform.down.sql.tmpl", ScopeService)
 	tpl("migrations/platform/0002_idempotency.up.sql", "service/platform.0002.up.sql.tmpl", ScopeService)
 	tpl("migrations/platform/0002_idempotency.down.sql", "service/platform.0002.down.sql.tmpl", ScopeService)
+	tpl("migrations/platform/0003_delivery.up.sql", "service/platform.0003.up.sql.tmpl", ScopeService)
+	tpl("migrations/platform/0003_delivery.down.sql", "service/platform.0003.down.sql.tmpl", ScopeService)
 	tpl("api/api.go", "service/api.go.tmpl", ScopeService)
 	tpl(".env.example", "service/env.example.tmpl", ScopeService)
 	tpl(".gitignore", "service/gitignore.tmpl", ScopeService)

@@ -210,8 +210,18 @@ func TestConstructorsFailWithoutLeaks(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	// Port 1 on loopback refuses connections immediately.
-	if _, err := NewPublisher(ctx, Config{URL: "amqp://guest:guest@127.0.0.1:1/", Logger: quiet}); err == nil {
-		t.Fatal("want dial error")
+	p, err := NewPublisher(ctx, Config{URL: "amqp://guest:guest@127.0.0.1:1/", Logger: quiet})
+	if err != nil {
+		t.Fatalf("a broker that is down must not keep the service from starting: %v", err)
+	}
+	if err := p.Publish(ctx, "x", broker.Message{}); !errors.Is(err, ErrNotConnected) || errors.Is(err, broker.ErrRejected) {
+		t.Fatalf("publish while the broker is down: %v", err)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewPublisher(ctx, Config{URL: "http://nonsense", Logger: quiet}); err == nil {
+		t.Fatal("want URL error")
 	}
 	if _, err := NewConsumer(ConsumerConfig{URL: "amqp://guest:guest@127.0.0.1:1/", Exchange: "e", Queue: "q", Logger: quiet}); err == nil {
 		t.Fatal("want dial error")

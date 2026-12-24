@@ -221,7 +221,7 @@ func waitConfirm(ctx context.Context, dc *amqp.DeferredConfirmation, timeout tim
 		return fmt.Errorf("rabbitmq: waiting for confirm: %w", err)
 	}
 	if !ok {
-		return errors.New("rabbitmq: message nacked by broker")
+		return fmt.Errorf("rabbitmq: message nacked: %w", broker.ErrRejected)
 	}
 	return nil
 }

@@ -65,7 +65,10 @@ type Config struct {
 	OutboxBatch     int
 	OutboxAttempts  int
 	WebhookTimeout  time.Duration
-	WebhookAttempts int
+	WebhookRetryFor time.Duration
+	WebhookSecret   string
+	WebhookParallel int
+	EventRetention  time.Duration // of delivered events; 0 = for ever
 	WebhookHTTP     bool // allow plain http callbacks (development only)
 	WebhookPrivate  bool // allow private/loopback callback addresses (development only)
 	WebhookHosts    []string
@@ -130,7 +133,10 @@ func Load() (*Config, error) {
 		OutboxBatch:     r.int("OUTBOX_BATCH", 50),
 		OutboxAttempts:  r.int("OUTBOX_MAX_ATTEMPTS", 10),
 		WebhookTimeout:  r.dur("WEBHOOK_TIMEOUT", 10*time.Second),
-		WebhookAttempts: r.int("WEBHOOK_MAX_ATTEMPTS", 5),
+		WebhookRetryFor: r.dur("WEBHOOK_RETRY_FOR", 24*time.Hour),
+		WebhookSecret:   r.str("WEBHOOK_SECRET", ""),
+		WebhookParallel: r.int("WEBHOOK_CONCURRENCY", 10),
+		EventRetention:  r.dur("EVENT_RETENTION", 30*24*time.Hour),
 		WebhookHTTP:     r.bool("WEBHOOK_ALLOW_HTTP", false),
 		WebhookPrivate:  r.bool("WEBHOOK_ALLOW_PRIVATE", false),
 		WebhookHosts:    r.list("WEBHOOK_ALLOWED_HOSTS"),
@@ -161,7 +167,9 @@ func Load() (*Config, error) {
 	need(c.Broker != "rabbitmq" || c.RabbitMQURL != "", "RABBITMQ_URL is required when BROKER=rabbitmq")
 	need(c.Broker != "kafka" || len(c.KafkaBrokers) > 0, "KAFKA_BROKERS is required when BROKER=kafka")
 	need(!(c.CORSCredentials && contains(c.CORSOrigins, "*")), "CORS_CREDENTIALS=true needs an explicit CORS_ORIGINS list, not *")
-	need(c.OutboxBatch > 0 && c.OutboxAttempts > 0 && c.WebhookAttempts > 0, "OUTBOX_BATCH, OUTBOX_MAX_ATTEMPTS and WEBHOOK_MAX_ATTEMPTS must be positive")
+	need(c.OutboxBatch > 0 && c.OutboxAttempts > 0 && c.OutboxInterval > 0 && c.WebhookParallel > 0, "OUTBOX_BATCH, OUTBOX_MAX_ATTEMPTS, OUTBOX_POLL_INTERVAL and WEBHOOK_CONCURRENCY must be positive")
+	need(c.WebhookTimeout > 0 && c.WebhookTimeout <= time.Minute, "WEBHOOK_TIMEOUT must be between 0 and 1m")
+	need(c.WebhookSecret == "" || len(c.WebhookSecret) >= minKey, fmt.Sprintf("WEBHOOK_SECRET must have at least %d characters", minKey))
 	if len(errs) > 0 {
 		return nil, errors.New("invalid configuration:\n  - " + strings.Join(errs, "\n  - "))
 	}

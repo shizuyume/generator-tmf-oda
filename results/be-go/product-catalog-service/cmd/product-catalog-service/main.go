@@ -6,6 +6,7 @@
 //	product-catalog-service migrate up            apply all migrations
 //	product-catalog-service migrate down [steps]  roll back (all, or the given number of steps per directory)
 //	product-catalog-service seed [--force]        create the spec examples
+//	product-catalog-service events status|requeue show, or send again, events that were given up
 package main
 
 import (

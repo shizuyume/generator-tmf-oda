@@ -188,6 +188,11 @@ on per the spec.
 | X-39 | `lastUpdate` is set by the server with every change | It kept what the client sent |
 | X-40 | Reads run in one REPEATABLE READ transaction; `fields=` on a list loads only those relations (this is what X-03 meant) | A record was read with up to 62 queries, each seeing another state |
 | X-41 | Attributes with `unique: error` in the frontend layout get a unique index; 409 names the attribute | Only the database can tell when two save at once |
+| X-42 | An unreachable broker is not a failed attempt: events wait for it. Only refused events end as `dead` (`OUTBOX_MAX_ATTEMPTS`); refines X-20 | Events were lost after about 8 minutes of outage |
+| X-43 | Events of one record are published in order, across instances | A later state could overtake an earlier one |
+| X-44 | Hub deliveries do not wait for the broker, run in parallel, and are retried for `WEBHOOK_RETRY_FOR` (24 h); supersedes the bounded attempts of X-21. `X-Signature-256` with `WEBHOOK_SECRET` | One slow subscriber held up all others; a short outage lost notifications |
+| X-45 | Delivered events are deleted after `EVENT_RETENTION` (30 days, 0 = never); refines X-19 | The table grew for ever |
+| X-46 | The service starts without RabbitMQ and connects when it can | A broker outage kept the API down |
 
 ## Open questions (must be answered before the tahap that uses them)
 

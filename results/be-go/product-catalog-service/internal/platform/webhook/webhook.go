@@ -7,13 +7,17 @@ package webhook
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
-
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -131,7 +135,8 @@ type Fanout struct{}
 
 func (Fanout) Enqueue(tx *gorm.DB, r *outbox.Record) error {
 	var subs []Subscription
-	if err := tx.Where("component = ?", r.Component).Find(&subs).Error; err != nil {
+	// the lock keeps a subscription from being removed before its delivery is in
+	if err := tx.Clauses(clause.Locking{Strength: "KEY SHARE"}).Where("component = ?", r.Component).Find(&subs).Error; err != nil {
 		return err
 	}
 	if len(subs) == 0 {
@@ -150,64 +155,143 @@ func (Fanout) Enqueue(tx *gorm.DB, r *outbox.Record) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return tx.Create(&rows).Error
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
 }
 
-// Worker posts pending deliveries.
+// Worker posts pending deliveries, several at a time. Rows are leased, not locked, so
+// a post holds no transaction, and what a dying process had in hand is taken up again.
 type Worker struct {
 	DB          *gorm.DB
 	Client      *http.Client // from ssrf.NewClient
 	Interval    time.Duration
-	Batch       int
-	MaxAttempts int
+	Concurrency int           // posts at the same time, of which at most perSubscriber to one subscriber
+	RetryFor    time.Duration // how long a subscriber may be away before a delivery is given up
+	Secret      string        // signs the body (X-Signature-256); empty = no signature
+	Lease       time.Duration // default 2 minutes; longer than the client's timeout
 	Logger      *slog.Logger
+
+	mu   sync.Mutex
+	busy map[string]int // posts under way, by subscription
 }
 
-// Run polls until ctx is cancelled.
+const (
+	perSubscriber = 2
+	defaultLease  = 2 * time.Minute
+)
+
+// Run works until ctx is cancelled and the posts under way are finished.
 func (w *Worker) Run(ctx context.Context) error {
-	t := time.NewTicker(w.Interval)
-	defer t.Stop()
+	w.busy = map[string]int{}
+	slots := make(chan struct{}, w.Concurrency)
+	freed := make(chan struct{}, 1)
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
-		if err := w.runBatch(ctx); err != nil && ctx.Err() == nil {
-			w.Logger.ErrorContext(ctx, "webhook delivery failed", "error", err)
+		rows, err := w.lease(ctx, w.Concurrency-len(slots))
+		if err != nil && ctx.Err() == nil {
+			w.Logger.ErrorContext(ctx, "reading hub deliveries failed", "error", err)
+		}
+		for i := range rows {
+			d := &rows[i]
+			slots <- struct{}{}
+			w.count(d.SubscriptionID, 1)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				w.deliver(ctx, d)
+				w.count(d.SubscriptionID, -1)
+				<-slots
+				select {
+				case freed <- struct{}{}:
+				default:
+				}
+			}()
+		}
+		if len(rows) > 0 && len(slots) < w.Concurrency {
+			continue // there may be more
 		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
+		case <-freed:
+		case <-time.After(w.Interval):
 		}
 	}
 }
 
-func (w *Worker) runBatch(ctx context.Context) error {
-	return w.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var rows []Delivery
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("status = ? AND next_attempt_at <= ?", outbox.StatusPending, time.Now().UTC()).
-			Order("created_at, id").Limit(w.Batch).Find(&rows).Error; err != nil {
-			return err
+func (w *Worker) count(subscription string, by int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.busy[subscription] += by; w.busy[subscription] == 0 {
+		delete(w.busy, subscription)
+	}
+}
+
+// taken lists the subscribers that are not to get more at the moment.
+func (w *Worker) taken() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := []string{""}
+	for id := range w.busy {
+		out = append(out, id)
+	}
+	return out
+}
+
+// leaseSQL takes due deliveries, few per subscriber, so one that is slow or has a
+// long queue leaves room for the others.
+const leaseSQL = `UPDATE "webhook_delivery" SET "next_attempt_at" = ? WHERE "status" = 'pending' AND "next_attempt_at" <= ? AND "id" IN (
+	SELECT "id" FROM "webhook_delivery" WHERE "id" IN (
+		SELECT "id" FROM (
+			SELECT "id", "created_at", row_number() OVER (PARTITION BY "subscription_id" ORDER BY "created_at", "id") AS "nth"
+			FROM "webhook_delivery" WHERE "status" = 'pending' AND "next_attempt_at" <= ? AND "subscription_id" NOT IN ?
+		) due WHERE "nth" <= ? ORDER BY "nth", "created_at" LIMIT ?
+	) FOR UPDATE SKIP LOCKED
+) RETURNING *`
+
+func (w *Worker) lease(ctx context.Context, n int) ([]Delivery, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	lease := w.Lease
+	if lease <= 0 {
+		lease = defaultLease
+	}
+	now := time.Now().UTC()
+	var rows []Delivery
+	err := w.DB.WithContext(ctx).Raw(leaseSQL, now.Add(lease), now, now, w.taken(), perSubscriber, n).Scan(&rows).Error
+	return rows, err
+}
+
+func (w *Worker) deliver(ctx context.Context, d *Delivery) {
+	err := w.post(ctx, d)
+	if err != nil && ctx.Err() != nil {
+		return // shutting down: it is sent again after the lease
+	}
+	upd := map[string]any{"status": outbox.StatusSent, "last_error": nil}
+	if err != nil {
+		now := time.Now().UTC()
+		upd = map[string]any{"attempts": d.Attempts + 1, "last_error": outbox.ErrorText(err), "next_attempt_at": now.Add(retryAfter(d.Attempts + 1))}
+		if now.Sub(d.CreatedAt) > w.RetryFor {
+			upd["status"] = outbox.StatusDead
+			w.Logger.WarnContext(ctx, "hub delivery given up", "delivery_id", d.ID, "subscription_id", d.SubscriptionID, "error", err)
 		}
-		for i := range rows {
-			d := &rows[i]
-			if err := w.post(ctx, d); err != nil {
-				d.Attempts++
-				msg := err.Error()
-				upd := map[string]any{"attempts": d.Attempts, "last_error": msg, "next_attempt_at": time.Now().UTC().Add(outbox.Backoff(d.Attempts))}
-				if d.Attempts >= w.MaxAttempts {
-					upd["status"] = outbox.StatusDead
-					w.Logger.WarnContext(ctx, "webhook delivery abandoned", "delivery_id", d.ID, "subscription_id", d.SubscriptionID, "error", msg)
-				}
-				if err := tx.Model(d).Updates(upd).Error; err != nil {
-					return err
-				}
-				continue
-			}
-			if err := tx.Model(d).Updates(map[string]any{"status": outbox.StatusSent, "last_error": nil}).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	if err := w.DB.WithContext(context.WithoutCancel(ctx)).Model(&Delivery{}).Where("id = ?", d.ID).Updates(upd).Error; err != nil {
+		w.Logger.ErrorContext(ctx, "recording a hub delivery failed", "delivery_id", d.ID, "error", err)
+	}
+}
+
+// retryAfter: 5s, 10s, 20s … at most 15 minutes.
+func retryAfter(attempt int) time.Duration {
+	return min(5*time.Second<<min(attempt-1, 8), 15*time.Minute)
+}
+
+// Sign is the value of X-Signature-256 for a body: "sha256=" and the HMAC in hex.
+func Sign(secret string, body []byte) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	m.Write(body)
+	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
 func (w *Worker) post(ctx context.Context, d *Delivery) error {
@@ -217,10 +301,14 @@ func (w *Worker) post(ctx context.Context, d *Delivery) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Event-ID", d.EventID)
+	if w.Secret != "" {
+		req.Header.Set("X-Signature-256", Sign(w.Secret, d.Payload))
+	}
 	resp, err := w.Client.Do(req)
 	if err != nil {
 		return err
 	}
+	_, _ = io.CopyN(io.Discard, resp.Body, 4096) // so the connection can be used again
 	resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("callback answered %d", resp.StatusCode)

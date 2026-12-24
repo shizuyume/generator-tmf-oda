@@ -62,8 +62,10 @@ func Main(args []string) int {
 		err = runMigrate(cfg, args)
 	case "seed":
 		err = runSeed(ctx, cfg, log, len(args) > 0 && args[0] == "--force")
+	case "events":
+		err = runEvents(ctx, cfg, log, args)
 	default:
-		err = fmt.Errorf("unknown command %q (serve | migrate up|down [steps] | seed [--force])", cmd)
+		err = fmt.Errorf("unknown command %q (serve | migrate up|down [steps] | seed [--force] | events status|requeue)", cmd)
 	}
 	if err != nil {
 		log.Error("exit", "command", cmd, "error", err)
@@ -91,6 +93,30 @@ func runMigrate(cfg *config.Config, args []string) error {
 		return migrate.Down(cfg.DatabaseURL, migrations.FS, migrations.Dirs, steps)
 	}
 	return fmt.Errorf("unknown migrate direction %q", args[0])
+}
+
+// runEvents shows what waits for delivery, or gives what was given up another chance.
+func runEvents(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	if len(args) != 1 || (args[0] != "status" && args[0] != "requeue") {
+		return errors.New("usage: events status | events requeue")
+	}
+	db, err := openDB(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	if args[0] == "requeue" {
+		events, deliveries, err := outbox.Requeue(ctx, db)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("requeued: %d events, %d notifications\n", events, deliveries)
+	}
+	s, err := outbox.ReadStats(ctx, db)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("events: %d waiting, %d given up\nnotifications: %d waiting, %d given up\n", s.EventsPending, s.EventsDead, s.DeliveriesPending, s.DeliveriesDead)
+	return nil
 }
 
 func openDB(ctx context.Context, cfg *config.Config, log *slog.Logger) (*gorm.DB, error) {
@@ -217,12 +243,20 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	g.Go(func() error {
 		return (&outbox.Dispatcher{DB: db, Publisher: pub, Fanout: webhook.Fanout{}, Interval: cfg.OutboxInterval,
-			Batch: cfg.OutboxBatch, MaxAttempts: cfg.OutboxAttempts, Logger: log,
-			OnPending: func(n int64) { metrics.OutboxPending.Set(float64(n)) }}).Run(gctx)
+			Batch: cfg.OutboxBatch, MaxAttempts: cfg.OutboxAttempts, Logger: log}).Run(gctx)
 	})
 	g.Go(func() error {
 		return (&webhook.Worker{DB: db, Client: ssrf.NewClient(d.SSRF), Interval: cfg.OutboxInterval,
-			Batch: cfg.OutboxBatch, MaxAttempts: cfg.WebhookAttempts, Logger: log}).Run(gctx)
+			Concurrency: cfg.WebhookParallel, RetryFor: cfg.WebhookRetryFor, Secret: cfg.WebhookSecret,
+			Lease: cfg.WebhookTimeout + 30*time.Second, Logger: log}).Run(gctx)
+	})
+	g.Go(func() error {
+		return (&outbox.Maintainer{DB: db, Retention: cfg.EventRetention, Logger: log, OnStats: func(s outbox.Stats) {
+			metrics.EventsPending.Set(float64(s.EventsPending))
+			metrics.EventsDead.Set(float64(s.EventsDead))
+			metrics.DeliveriesPending.Set(float64(s.DeliveriesPending))
+			metrics.DeliveriesDead.Set(float64(s.DeliveriesDead))
+		}}).Run(gctx)
 	})
 	g.Go(func() error {
 		<-gctx.Done()

@@ -70,6 +70,11 @@ type Consumer interface {
 	Close() error
 }
 
+// ErrRejected marks a message the broker itself refuses, so sending it again is
+// unlikely to help. Any other publish error means the broker could not be reached
+// or did not answer.
+var ErrRejected = errors.New("broker: message rejected")
+
 // ErrPermanent marks a handler error as non-retryable (e.g. malformed payload).
 var ErrPermanent = errors.New("broker: permanent failure")
 
