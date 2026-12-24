@@ -272,7 +272,8 @@ itu tidak ada. `fe-spec --backend` menentukan service hasil generate mana yang d
 - Halaman detail menampilkan semua atribut response sebagai teks biasa, bukan JSON (`src/resource/summarize.ts`).
 
 **Menguji dengan service Go dan PostgreSQL.** Di `results/be-go/product-catalog-service`, salin `.env.example` menjadi `.env`,
-lalu isi koneksi database dan `API_KEY`. Pakai database kosong, karena migrasinya membuat banyak tabel. Setelah itu:
+lalu isi koneksi database dan `API_KEY`. Pakai database kosong, karena migrasinya membuat banyak tabel. Ujinya menghapus lagi
+record buatannya, tetapi service Go hanya menandainya sebagai terhapus (`deleted_at`), jadi barisnya tetap ada di tabel. Setelah itu:
 
 ```bash
 node fe-neudela/tools/neudela-go-live.mjs           # jalankan ujinya, lalu berhenti
@@ -314,7 +315,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - Bila parent meng-embed list yang sama, tab ini menggantikannya.
   - Baris membuka halaman record nested, dengan breadcrumb melewati parent.
   - Service-nya `nestedResourceService(path)`, terikat per parent.
-- **Event Hub**: payload membawa `@type: Hub`, dan baris membuka record (`GET /hub/{id}`) yang dilayani backend hasil generate.
+- **Event Hub**: payload membawa `@type: Hub`. Dengan `--backend nest`, baris membuka record-nya (`GET /hub/{id}`). Service Go hanya menyediakan daftarnya, jadi di sana tidak ada halaman record.
 - **Module Federation**: setiap app adalah remote `@module-federation/vite` (nama = `meta.name` sebagai identifier).
   - Build menghasilkan `remoteEntry.js` + `mf-manifest.json`, dengan setiap halaman `src/exposes` sebagai expose.
   - react / react-dom / neudela dibagi sebagai singleton.

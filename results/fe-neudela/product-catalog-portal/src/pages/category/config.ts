@@ -507,7 +507,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'ProductOffering' },
+          subtitle: { pick: ['@referredType'], empty: 'Product offering' },
           fields: [
             { label: 'Bundled product offering option', value: { summary: 'bundledProductOfferingOption' } },
             { label: 'ID', value: { path: 'id' }, mono: true },

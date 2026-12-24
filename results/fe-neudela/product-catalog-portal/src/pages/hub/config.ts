@@ -20,7 +20,7 @@ export const config: ResourceConfig = {
       emptyBody: 'Add a listener with “New Subscription” to receive TMF620 events.',
       primaryAction: { label: 'New Subscription', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
-      rowClick: 'open-detail',
+      rowClick: 'none',
     },
     rowFrom: { id: { path: 'id' }, callback: { path: 'callback' }, query: { path: 'query' } },
     columns: [
@@ -35,14 +35,6 @@ export const config: ResourceConfig = {
       { key: 'query', label: 'Query Filter', type: 'text', placeholder: 'e.g. CreateEvent' },
     ],
     rowActions: [
-      {
-        key: 'view',
-        label: 'View details',
-        ariaLabel: 'View subscription {callback}',
-        icon: { icon: 'Eye', size: 16 },
-        tone: 'brand',
-        action: 'open-detail',
-      },
       {
         key: 'remove',
         label: 'Remove',
@@ -92,63 +84,5 @@ export const config: ResourceConfig = {
     guard: [],
     payload: { '@type': { const: 'Hub' }, callback: { from: 'callback' }, query: { from: 'query', omitEmpty: true } },
     toast: 'Subscription created',
-  },
-  detail: {
-    idPrefix: 'hub',
-    tabsAriaLabel: 'Subscription sections',
-    breadcrumbRoot: 'Event Hub',
-    header: { title: 'callback', recordId: 'id', description: 'query' },
-    loadingText: 'Loading subscription…',
-    notFound: {
-      title: 'Subscription not found',
-      alertTitle: 'Subscription not found',
-      alertDescription: 'No event subscription with id {id} exists, or it was removed.',
-    },
-    tabs: [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 16 } }],
-    overview: {
-      stats: {
-        label: 'Subscription summary',
-        items: [
-          {
-            key: 'events',
-            label: 'Events',
-            icon: { icon: 'BellRing', size: 14 },
-            value: { ifAny: 'query', then: 'Filtered', else: 'All events' },
-            hint: { path: 'query', empty: 'No query filter' },
-          },
-          {
-            key: 'delivery',
-            label: 'Delivery',
-            icon: { icon: 'Send', size: 14 },
-            value: { text: 'POST' },
-            hint: { path: 'callback' },
-          },
-        ],
-      },
-      main: [
-        {
-          block: 'key-value',
-          title: 'Subscription',
-          items: [
-            { label: 'ID', path: 'id', mono: true },
-            { label: 'Callback URL', path: 'callback', link: true },
-            { label: 'Query filter', path: 'query', mono: true, value: { path: 'query', empty: 'All events' } },
-            { label: 'Type', path: '@type', mono: true },
-          ],
-        },
-      ],
-      aside: [
-        {
-          block: 'key-value',
-          title: 'Notification',
-          items: [
-            { label: 'Method', path: 'callback', value: { text: 'POST to the callback URL' } },
-            { label: 'Body', path: 'callback', value: { text: 'TMF620 event (JSON)' } },
-            { label: 'API href', path: 'href', mono: true, link: true },
-          ],
-        },
-      ],
-    },
-    collections: [],
   },
 };

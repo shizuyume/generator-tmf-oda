@@ -1966,6 +1966,7 @@ export const MOCK: MockSpec = {
       timestamps: false,
       createFields: ['callback', 'query'],
       type: 'Hub',
+      retrieve: false,
     },
   ],
 };

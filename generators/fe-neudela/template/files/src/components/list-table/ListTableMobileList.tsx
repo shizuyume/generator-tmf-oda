@@ -39,6 +39,17 @@ export default function ListTableMobileList<T>({
         const key = getKey(row);
         const card = renderCard(row);
         const selected = selectedKeys.includes(key);
+        const main = (
+          <>
+            <span className="lt-card__top">
+              <span className="lt-card__id" title={card.id}>{card.id}</span>
+              {card.badge}
+            </span>
+            <span className="lt-card__title">{card.title}</span>
+            {card.subtitle && <span className="lt-card__sub">{card.subtitle}</span>}
+            {card.meta && <span className="lt-card__meta">{card.meta}</span>}
+          </>
+        );
         return (
           <li key={key} className={`lt-card${selected ? ' is-selected' : ''}`}>
             {!selectable && rowNumberOffset !== undefined && (
@@ -54,15 +65,9 @@ export default function ListTableMobileList<T>({
               </span>
             )}
             <div className="lt-card__body">
-              <OpenLink className="lt-card__main" href={rowHref?.(row)} onOpen={() => onRowClick?.(row)}>
-                <span className="lt-card__top">
-                  <span className="lt-card__id" title={card.id}>{card.id}</span>
-                  {card.badge}
-                </span>
-                <span className="lt-card__title">{card.title}</span>
-                {card.subtitle && <span className="lt-card__sub">{card.subtitle}</span>}
-                {card.meta && <span className="lt-card__meta">{card.meta}</span>}
-              </OpenLink>
+              {onRowClick
+                ? <OpenLink className="lt-card__main" href={rowHref?.(row)} onOpen={() => onRowClick(row)}>{main}</OpenLink>
+                : <div className="lt-card__main">{main}</div>}
               {rowActions.length > 0 && (
                 <div className="lt-card__actions">
                   {rowActions.map((a) => (

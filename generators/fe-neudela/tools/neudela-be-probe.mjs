@@ -39,6 +39,7 @@ const TAG = `Probe ${process.pid}`;
 const KNOWN = backend === 'go' ? {
   'a text over the column length is refused': 'G23: the service has no length check, PostgreSQL refuses the row (500)',
   'lastUpdate moves with an edit': 'G24: lastUpdate is stored as sent; an MVO without it leaves the old one',
+  'a reference says what it refers to': 'G30: a *RefOrValue comes back without @referredType',
 } : {};
 
 const rows = [];
@@ -122,7 +123,7 @@ const exprPath = (e) => e?.path ?? e?.count ?? e?.dateTime ?? null;
 // ── one resource ──
 
 async function probeResource(area, route, config) {
-  const { list, form } = config;
+  const { list, form, detail } = config;
   const address = `${API}${route}`;
   const l = await call('GET', `${address}?offset=0&limit=10`);
   note(area, 'list with X-Total-Count', l.status === 200 && l.headers.get('x-total-count') !== null, `${l.status}, X-Total-Count=${l.headers.get('x-total-count')}`);
@@ -163,9 +164,12 @@ async function probeResource(area, route, config) {
   const one = `${address}/${encodeURIComponent(id)}`;
   made.unshift(`${route}/${id}`);
   note(area, 'the answer has what was sent', notKept(form, body, c.json).length === 0, notKept(form, body, c.json).join(', '));
-  const record = (await call('GET', one)).json;
-  const gone = lost(body, record).filter((d) => !/@type/.test(d));
+  // what has no page of its own in the app is only read as part of its list
+  const record = detail ? (await call('GET', one)).json : (await call('GET', `${address}?limit=100`)).json.find((r) => r.id === id);
+  const missing = lost(body, record).filter((d) => !/@type/.test(d));
+  const [unnamed, gone] = [missing.filter((d) => /@referredType: /.test(d)), missing.filter((d) => !/@referredType: /.test(d))];
   note(area, 'the record has everything that was sent', gone.length === 0, gone.slice(0, 6).join(' | '));
+  if (/@referredType/.test(JSON.stringify(body))) note(area, 'a reference says what it refers to', unnamed.length === 0, unnamed.slice(0, 6).join(' | '));
   const empty = Object.entries(list.rowFrom).filter(([, e]) => exprPath(e) && [undefined, null, ''].includes(at(record, exprPath(e)))).map(([k]) => k);
   note(area, 'every list column has a value', empty.length === 0, empty.join(', '));
 
@@ -237,7 +241,7 @@ if (args.includes('--json')) {
     const open = xs.filter((x) => !x.ok && !x.known);
     console.log(`${open.length ? 'GAP ' : 'OK  '} ${area}  ${xs.filter((x) => x.ok).length}/${xs.length}`);
     for (const g of open) console.log(`       - ${g.check}: ${g.detail}`);
-    for (const g of xs.filter((x) => x.known)) console.log(`       KNOWN ${g.check}: ${g.known}`);
+    for (const g of xs.filter((x) => x.known)) console.log(`       KNOWN ${g.check}: ${g.known} (${g.detail.slice(0, 160)})`);
   }
   console.log(`\n${rows.filter((r) => r.ok).length}/${rows.length} checks ok, ${rows.filter((r) => r.known).length} known, ${gaps.length} gap(s)`);
 }

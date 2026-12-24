@@ -160,7 +160,6 @@ export const OPERATIONS: OperationSummary[] = [
   { method: 'POST', path: '/hub', operationId: 'createHub', summary: 'Create a subscription (hub) to receive Events', success: ['201'] },
   { method: 'DELETE', path: '/hub/{id}', operationId: 'hubDelete', summary: 'Remove a subscription (hub) to receive Events', success: ['204'] },
   { method: 'GET', path: '/hub', operationId: 'listHub', summary: 'List event subscriptions (Event Hub page)', success: ['200'], notInSpec: true },
-  { method: 'GET', path: '/hub/{id}', operationId: 'retrieveHub', summary: 'Retrieve an event subscription (hub record page)', success: ['200'], notInSpec: true },
 ];
 
 export const EVENTS: EventSummary[] = [

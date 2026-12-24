@@ -267,9 +267,10 @@
   color: var(--color-text-secondary);
 }
 
+/* the name comes before the id: a long one (a UUID) is cut short instead */
 .dt-erow__text {
   flex: 1;
-  min-width: 0;
+  min-width: 55%;
   display: flex;
   flex-direction: column;
 }
@@ -289,7 +290,10 @@
 }
 
 .dt-erow__meta {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--lab-font-mono);
   font-size: var(--fs-text-xs);
   font-weight: var(--font-weight-medium);

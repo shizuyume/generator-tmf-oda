@@ -11,8 +11,8 @@
  * with records of its own.
  */
 import {
-  BASE, TAG, adopt, answer, api, button, calls, check, choose, clear, edit, finish, form, list, make, newVisitor, openRecord, openTab, page, refuse, save,
-  section, sent, shot, toast,
+  BASE, TAG, adopt, answer, api, button, calls, check, choose, clear, edit, finish, form, list, made, make, newVisitor, openRecord, openTab, page, refuse,
+  save, section, sent, shot, toast,
 } from './e2eKit.mjs';
 
 const name = page.getByLabel('Name', { exact: true });
@@ -35,6 +35,8 @@ const focused = () => page.evaluate(() => {
 const shelf = await make('/category', { '@type': 'Category', name: `${TAG} Shelf` });
 const part = await make('/productOffering', { '@type': 'ProductOffering', name: `${TAG} Part`, lifecycleStatus: 'Launched' });
 const spec = await make('/productSpecification', { '@type': 'ProductSpecification', name: `${TAG} Box`, brand: 'Neuron' });
+const book = await make('/productCatalog', { '@type': 'ProductCatalog', name: `${TAG} Catalog` });
+const price = await make('/productOfferingPrice', { '@type': 'ProductOfferingPrice', name: `${TAG} Monthly`, priceType: 'recurring' });
 const offer = await make('/productOffering', {
   '@type': 'ProductOffering',
   name: `${TAG} Offer`,
@@ -42,6 +44,7 @@ const offer = await make('/productOffering', {
   category: [{ '@type': 'CategoryRef', id: shelf.id, name: shelf.name }],
   productSpecification: { '@type': 'ProductSpecificationRef', id: spec.id, name: spec.name },
   bundledProductOffering: [{ '@type': 'BundledProductOffering', id: part.id, name: part.name }],
+  productOfferingPrice: [{ '@type': 'ProductOfferingPriceRef', id: price.id, name: price.name }],
 });
 for (let i = 1; i <= 12; i += 1) await make('/category', { '@type': 'Category', name: `${TAG} Aisle ${String(i).padStart(2, '0')}` });
 
@@ -225,6 +228,23 @@ try {
     await rows.first().waitFor();
     await settled();
     check('Back does not lead into the form again', address() === back && (await texts()).some((t) => t.includes(`${TAG} Fresh`)), address());
+
+    // the service has no GET of a single subscription, so the app has no page for one
+    const callback = `https://example.test/${TAG.replace(' ', '-')}`;
+    await page.goto(`${BASE}/hub`);
+    await settled();
+    await button('New Subscription').click();
+    await page.getByLabel('Callback URL').fill(callback);
+    await button('Subscribe').click();
+    await toast.getByText('Subscription created').waitFor();
+    const row = rows.filter({ hasText: callback });
+    await row.waitFor();
+    const subscription = (await api('GET', '/hub?limit=100')).find((h) => h.callback === callback);
+    made.unshift(`/hub/${subscription.id}`);
+    check('what has no page of its own goes back to its list', address() === '/hub' && await row.getByRole('link').count() === 0, address());
+    await page.goto(`${BASE}/hub/${subscription.id}`);
+    await page.waitForURL(`${BASE}/hub`);
+    check('…and so does an address that says otherwise', await page.getByRole('alert').count() === 0);
   });
 
   await section('from a record to a related one', async () => {
@@ -237,6 +257,12 @@ try {
     await page.locator('.dt-erow', { hasText: shelf.name }).getByRole('link').click();
     await heading(shelf.name).waitFor();
     check('so does an entry of a list', address() === `/category/${encodeURIComponent(shelf.id)}`, address());
+    await page.goBack();
+    await heading(offer.name).waitFor();
+    // a price can also be written into the offering itself; this one is a reference
+    await page.locator('.dt-card').getByRole('cell', { name: price.name }).getByRole('link').click();
+    await heading(price.name).waitFor();
+    check('…and a row of a table', address() === `/product-offering-price/${encodeURIComponent(price.id)}`, address());
     await page.goBack();
     await heading(offer.name).waitFor();
     await page.getByRole('tab', { name: /^Composition/ }).click();
@@ -361,8 +387,8 @@ try {
     await dialog.waitFor({ state: 'detached' });
     check('…and the focus goes back to what opened it', await opener.evaluate((e) => e === document.activeElement), await focused());
 
-    const actions = page.getByRole('button', { name: /^Actions for / }).first();
-    await actions.focus();
+    await page.goto(`${BASE}/product-catalog?q=${encodeURIComponent(book.name)}`);
+    await page.getByRole('button', { name: `Actions for ${book.name}` }).focus();
     await press('Enter');
     await page.getByRole('menu').waitFor();
     await press('End');
@@ -456,7 +482,8 @@ try {
         return d;
       };
       return [...document.querySelectorAll('button, a, input, [role=tab], [role=combobox]')].flatMap((e) => {
-        if (!e.checkVisibility() || e.disabled || e.closest('p, .lab-skip, .dt-sr-only, .dt-kv, .dt-erow__title, .dt-entity')) return []; // a link in a text is as high as the text
+        // the address of the API is text one can follow, and is as high as text
+        if (!e.checkVisibility() || e.disabled || e.closest('p, .lab-skip, .dt-sr-only') || e.matches('.dt-kv a:not(.lab-relation)')) return [];
         e.scrollIntoView({ block: 'center', inline: 'center' });
         const [w, h] = [reach(e, -1, 0) + reach(e, 1, 0), reach(e, 0, -1) + reach(e, 0, 1)];
         return w >= 32 && h >= 32 ? [] : [`${at}: ${(e.getAttribute('aria-label') ?? e.textContent).trim().slice(0, 40) || e.className} ${w}×${h}`];
@@ -468,6 +495,10 @@ try {
       await measure(route);
     }
     check('what is to be touched is large enough', small.length === 0, small.join(' | '));
+    await phone.goto(`${BASE}/product-offering/${offer.id}`);
+    const names = phone.locator('.dt-erow__title');
+    await names.first().waitFor();
+    check('a long id leaves room for the name', offer.id.length < 30 || (await names.evaluateAll((all) => all.every((n) => n.clientWidth >= 120))), (await names.evaluateAll((all) => all.map((n) => n.clientWidth))).join());
     await phone.goto(`${BASE}/product-specification`);
     await phone.locator('.lt-card').first().waitFor();
     const inSight = (selector) => phone.locator(selector).evaluate((e) => { const [b, r] = [e.getBoundingClientRect(), e.parentElement.closest('nav, [role=tablist]').getBoundingClientRect()]; return b.left >= r.left - 1 && b.right <= r.right + 1; });

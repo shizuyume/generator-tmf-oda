@@ -1696,8 +1696,7 @@
       "attributes": [
         "id",
         "callback",
-        "query",
-        "href"
+        "query"
       ],
       "dates": [],
       "columns": [
@@ -1726,17 +1725,8 @@
       "limits": {
         "callback": 1000
       },
-      "stats": [
-        "events",
-        "delivery"
-      ],
-      "details": [
-        "id",
-        "callback",
-        "query",
-        "@type",
-        "href"
-      ],
+      "stats": [],
+      "details": [],
       "collections": {}
     }
   }

@@ -41,6 +41,8 @@ export interface MockResource {
   rules: MockRule[];
   /** PATCH /{path}/{id} supported. */
   patch: boolean;
+  /** false: there is a list, but no GET of a single one (the hub of the Go service). */
+  retrieve?: false;
   /** Set createdDate + lastUpdate on create (lastUpdate on patch). */
   timestamps: boolean;
   /** Only these body fields are kept on create (then @type = `type`); otherwise the whole body. */
@@ -459,6 +461,7 @@ export function mockApi(spec: MockSpec): Plugin {
 
     switch (req.method) {
       case 'GET':
+        if (id && r.retrieve === false) return refuse(res, 405, 'Method not allowed');
         return id
           ? send(res, 200, project(visible(r, items[index]), params.get('fields')))
           : listResponse(res, items.filter(inScope).map((it) => visible(r, it)), params);

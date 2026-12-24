@@ -88,10 +88,10 @@ export const openTab = async (name) => tab(name).click();
 /** A button of the page on screen. */
 export const button = (name) => page.getByRole('button', { name, exact: true });
 
-/** Opens a list and waits for its rows, or its cards. (While it loads, a table has rows as well: empty ones.) */
+/** Opens a list and waits for its rows or cards, or for word that there are none. (A table that is loading has rows as well: empty ones.) */
 export const list = async (route) => {
   await page.goto(`${BASE}${route}`);
-  await page.locator('.lt-table[aria-busy="false"] tbody tr, .lt-tile__title').first().waitFor();
+  await page.locator('.lt-table[aria-busy="false"] tbody tr, .lt-tile__title, .lt-empty').first().waitFor();
 };
 export const openRecord = async (route, name) => {
   await page.goto(`${BASE}${route}`);
@@ -131,6 +131,11 @@ export const clear = () => page.unrouteAll({ behavior: 'ignoreErrors' });
 export async function finish() {
   await browser.close();
   for (const record of made) await api('DELETE', record).catch((e) => console.log(`      could not remove ${record}: ${e.message}`));
+  // what the app made without the test noting it has the tag in its name as well
+  for (const route of ['/productOffering', '/productCatalog', '/category', '/productSpecification', '/productOfferingPrice']) {
+    const left = await api('GET', `${route}?limit=100&name=${encodeURIComponent(TAG)}`).catch(() => []);
+    for (const r of left.filter((x) => x.name.toLowerCase().includes(TAG.toLowerCase()))) await api('DELETE', `${route}/${r.id}`).catch((e) => console.log(`      could not remove ${r.name}: ${e.message}`));
+  }
   check('no page errors', faults.length === 0, faults.join(' | '));
   console.log(`${results.filter(Boolean).length}/${results.length} passed`);
   process.exit(results.every(Boolean) ? 0 : 1);

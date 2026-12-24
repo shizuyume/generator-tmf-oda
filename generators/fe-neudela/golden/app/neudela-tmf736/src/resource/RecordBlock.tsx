@@ -103,22 +103,18 @@ export default function RecordBlock({
           />
         </DetailCard>
       );
-    case 'key-value':
-      return (
-        <DetailCard title={b.title} flush>
-          <KeyValueList
-            wide={b.wide}
-            items={b.items.map((kv) => {
-              const v = (kv.value ? text(kv.value, record) : at(record, kv.path)) as string | undefined;
-              if (!v) return { label: kv.label, value: v };
-              const value = kv.link
-                ? <a href={v} target="_blank" rel="noreferrer">{v}</a>
-                : <RecordLink to={kv} record={at(record, kv.path)}>{v}</RecordLink>;
-              return { label: kv.label, value, mono: kv.mono };
-            })}
-          />
-        </DetailCard>
-      );
+    case 'key-value': {
+      const items = b.items.flatMap((kv) => {
+        const v = (kv.value ? text(kv.value, record) : at(record, kv.path)) as string | number | undefined;
+        if (v === undefined || v === null || v === '') return [];
+        const value = kv.link
+          ? <a href={String(v)} target="_blank" rel="noreferrer">{v}</a>
+          : <RecordLink to={kv} record={at(record, kv.path)}>{v}</RecordLink>;
+        return [{ label: kv.label, value, mono: kv.mono }];
+      });
+      // a heading over nothing says nothing
+      return items.length > 0 && <DetailCard title={b.title} flush><KeyValueList wide={b.wide} items={items} /></DetailCard>;
+    }
     case 'collection': return renderCollection(b.source);
     case 'text': return <TextCard block={b} />;
     case 'custom': return <CustomCard block={b} record={record} />;

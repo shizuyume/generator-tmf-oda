@@ -113,6 +113,7 @@ try {
     await requestOf('POST', () => create.click());
     check('nor does one that never answers, after a few seconds', Date.now() - from < 7000, Date.now() - from);
     await clear();
+    await toast.waitFor();
     await adopt('/productOffering', HOME);
   });
 
@@ -128,6 +129,7 @@ try {
     await name.fill(`${TAG} East`);
     await requestOf('POST', () => create.click());
     check('another one is accepted', true);
+    await toast.waitFor();
     await adopt('/category', `${TAG} East`);
   });
 

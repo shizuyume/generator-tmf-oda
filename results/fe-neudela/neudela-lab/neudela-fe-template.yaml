@@ -1291,10 +1291,10 @@ template:
           - media: "(pointer: coarse)"
             note: "A finger instead of a mouse what looks small keeps its looks, and is large enough to be touched"
             rules:
-              - select: ".dt-copy, .dt-link, .lt-fchip__remove, .lt-toolbar__clear, .neuron-breadcrumb__link, .lab-topbar .neuron-toggle-wrapper"
+              - select: ".dt-copy, .dt-link, .lab-relation, .lt-fchip__remove, .lt-toolbar__clear, .neuron-breadcrumb__link, .lab-topbar .neuron-toggle-wrapper"
                 decl:
                   position: "relative"
-              - select: ".dt-copy::after, .dt-link::after, .lt-fchip__remove::after, .lt-toolbar__clear::after, .neuron-breadcrumb__link::after, .lab-topbar .neuron-toggle-wrapper::after"
+              - select: ".dt-copy::after, .dt-link::after, .lab-relation::after, .lt-fchip__remove::after, .lt-toolbar__clear::after, .neuron-breadcrumb__link::after, .lab-topbar .neuron-toggle-wrapper::after"
                 decl:
                   content: "''"
                   position: "absolute"
@@ -1303,6 +1303,14 @@ template:
                   width: "max(100%, 40px)"
                   height: "40px"
                   transform: "translate(-50%, -50%)"
+              - select: ".lt-cell-primary:has(> .lab-relation), .lt-cell-ellipsis:has(> .lab-relation), .dt-erow__title:has(> .lab-relation)"
+                note: "a name that may be cut short: the room around it is inside what is cut"
+                decl:
+                  margin-block: "-10px"
+                  padding-block: "10px"
+              - select: ".lab-relation::after"
+                decl:
+                  height: "36px"
           - select: ".lab-page"
             note: "Fluid: the page always spans the content area edge to edge — no max-width cap, so a zoomed-out (wide) viewport is filled instead of leaving empty gutters left and right."
             decl:
@@ -2252,7 +2260,6 @@ template:
               color: "inherit"
               font: "inherit"
               text-align: "left"
-              cursor: "pointer"
           - select: ".lt-card__top"
             decl:
               display: "flex"
@@ -3161,9 +3168,10 @@ template:
               background: "var(--color-bg-surface-hover)"
               color: "var(--color-text-secondary)"
           - select: ".dt-erow__text"
+            note: "the name comes before the id: a long one (a UUID) is cut short instead"
             decl:
               flex: "1"
-              min-width: "0"
+              min-width: "55%"
               display: "flex"
               flex-direction: "column"
           - select: ".dt-erow__title"
@@ -3180,7 +3188,10 @@ template:
               color: "var(--color-text-secondary)"
           - select: ".dt-erow__meta"
             decl:
-              flex-shrink: "0"
+              min-width: "0"
+              overflow: "hidden"
+              text-overflow: "ellipsis"
+              white-space: "nowrap"
               font-family: "var(--lab-font-mono)"
               font-size: "var(--fs-text-xs)"
               font-weight: "var(--font-weight-medium)"

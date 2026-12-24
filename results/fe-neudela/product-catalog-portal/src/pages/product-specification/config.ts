@@ -1553,7 +1553,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'ServiceSpecification' },
+          subtitle: { pick: ['@referredType'], empty: 'Service specification' },
           fields: [
             { label: 'ID', value: { path: 'id' }, mono: true },
             { label: 'Version', value: { path: 'version' }, mono: true },
@@ -1615,7 +1615,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'ProductSpecificationRelationship' },
+          subtitle: { pick: ['@referredType'], empty: 'Product specification relationship' },
           fields: [
             { label: 'Relationship type', value: { path: 'relationshipType' } },
             { label: 'Valid for', value: { summary: 'validFor' } },
@@ -1671,7 +1671,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'ResourceSpecification' },
+          subtitle: { pick: ['@referredType'], empty: 'Resource specification' },
           fields: [
             { label: 'ID', value: { path: 'id' }, mono: true },
             { label: 'Version', value: { path: 'version' }, mono: true },

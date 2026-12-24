@@ -129,6 +129,24 @@ if (SERVE) {
 // ── test ──
 
 const childEnv = { ...process.env, BE_API_KEY: env.API_KEY ?? '' };
+/**
+ * Runs one check and passes on what it says, line by line. Never with spawnSync: the service writes its
+ * log to this process, and answers nobody any more once that is not read.
+ */
+const check = (script, ...argv) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [path.join(here, script), ...argv], { env: childEnv });
+  children.push(child);
+  for (const stream of [child.stdout, child.stderr]) {
+    let rest = '';
+    stream.on('data', (d) => {
+      const lines = `${rest}${d}`.split('\n');
+      rest = lines.pop();
+      if (lines.length) console.log(masked(lines.join('\n')));
+    });
+    stream.on('end', () => { if (rest) console.log(masked(rest)); });
+  }
+  child.on('close', resolve);
+});
 let failed = 0;
 for (const [label, argv] of [
   ['requests of the frontend, one by one', ['neudela-be-probe.mjs', SPEC, BASE, '--backend', 'go']],
@@ -138,9 +156,7 @@ for (const [label, argv] of [
   ['the portal in a browser: addresses, unsaved forms, the keyboard', ['neudela-journey-e2e.mjs', APP_URL]],
 ]) {
   console.log(`\n── ${label} ──`);
-  const r = spawnSync(process.execPath, [path.join(here, argv[0]), ...argv.slice(1)], { encoding: 'utf8', env: childEnv });
-  console.log(masked(`${r.stdout}${r.stderr}`).trim());
-  if (r.status !== 0) failed += 1;
+  if (await check(...argv) !== 0) failed += 1;
 }
 if (failed) console.log(`\nlast lines of the service log:\n${serviceLog().split('\n').filter((l) => /level=(ERROR|WARN)/.test(l)).slice(-8).join('\n')}`);
 console.log(failed ? `\n${failed} live check(s) failed` : '\nall live checks passed');

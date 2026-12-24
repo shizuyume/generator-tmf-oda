@@ -189,6 +189,7 @@
 @media (pointer: coarse) {
   .dt-copy,
   .dt-link,
+  .lab-relation,
   .lt-fchip__remove,
   .lt-toolbar__clear,
   .neuron-breadcrumb__link,
@@ -196,6 +197,7 @@
 
   .dt-copy::after,
   .dt-link::after,
+  .lab-relation::after,
   .lt-fchip__remove::after,
   .lt-toolbar__clear::after,
   .neuron-breadcrumb__link::after,
@@ -208,6 +210,16 @@
     height: 40px;
     transform: translate(-50%, -50%);
   }
+
+  /* a name that may be cut short: the room around it is inside what is cut */
+  .lt-cell-primary:has(> .lab-relation),
+  .lt-cell-ellipsis:has(> .lab-relation),
+  .dt-erow__title:has(> .lab-relation) {
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+
+  .lab-relation::after { height: 36px; }
 }
 
 /* Fluid: the page always spans the content area edge to edge — no max-width cap, so a

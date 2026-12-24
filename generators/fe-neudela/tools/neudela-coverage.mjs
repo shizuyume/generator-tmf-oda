@@ -62,8 +62,10 @@ for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')
       if (!!list.card.primaryAction !== !missing.length) problems.push(`${tmf} ${r.name}: the create button does not match what can be entered`);
     }
 
-    const shown = pathsRead({ header: detail.header, overview: detail.overview });
-    [detail.header.title, detail.header.description, detail.header.recordId].forEach((k) => shown.add(k));
+    // a record without a page of its own (the hub of the Go service) is its row in the list
+    const shown = pathsRead(detail ? { header: detail.header, overview: detail.overview } : list.rowFrom);
+    if (detail) [detail.header.title, detail.header.description, detail.header.recordId].forEach((k) => shown.add(k));
+    const technical = (n) => !detail && /^@|^href$/.test(n);
     const see = (names, seen, prefix) => {
       for (const n of names) {
         totals.attributes += 1;
@@ -71,11 +73,11 @@ for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')
         else report(NOT_SHOWN, `${prefix}.${n}`, `${prefix}.${n} is not on the record page`, tmf);
       }
     };
-    see([...r.fields.map(wire), ...(r.flattenedRefs ?? []).map((x) => x.name), ...(r.resourceRefs ?? []).map((x) => x.name)], shown, r.name);
+    see([...r.fields.map(wire), ...(r.flattenedRefs ?? []).map((x) => x.name), ...(r.resourceRefs ?? []).map((x) => x.name)].filter((n) => !technical(n)), shown, r.name);
     for (const s of r.subResources ?? []) {
-      const c = detail.collections.find((x) => x.source === s.propertyName);
+      const c = detail?.collections.find((x) => x.source === s.propertyName);
       if (!c) {
-        if (!(detail.nested ?? []).some((n) => n.tab === s.propertyName)) problems.push(`${tmf} ${r.name}.${s.propertyName} has no tab`);
+        if (!(detail?.nested ?? []).some((n) => n.tab === s.propertyName)) problems.push(`${tmf} ${r.name}.${s.propertyName} has no tab`);
         continue;
       }
       const inCard = pathsRead(c.card);

@@ -169,7 +169,7 @@ export const PAGES: Record<string, PageInfo> = {
     service: hubService,
     title: 'callback',
     create: 'New Subscription',
-    labels: { id: 'ID', callback: 'Callback URL', query: 'Query Filter', href: 'API href' },
+    labels: { id: 'ID', callback: 'Callback URL', query: 'Query Filter' },
     options: {},
   },
 };

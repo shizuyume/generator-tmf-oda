@@ -1280,7 +1280,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'BundledProductOfferingPriceRelationship' },
+          subtitle: { pick: ['@referredType'], empty: 'Bundled product offering price relationship' },
           fields: [
             { label: 'ID', value: { path: 'id' }, mono: true },
             { label: 'Version', value: { path: 'version' }, mono: true },
@@ -1314,7 +1314,7 @@ export const config: ResourceConfig = {
         card: {
           icon: { icon: 'ScrollText', size: 18 },
           title: { pick: ['name', 'id'] },
-          subtitle: { pick: ['@referredType'], empty: 'ProductOfferingPriceRelationship' },
+          subtitle: { pick: ['@referredType'], empty: 'Product offering price relationship' },
           fields: [
             { label: 'Role', value: { path: 'role' } },
             { label: 'Relationship type', value: { path: 'relationshipType' } },

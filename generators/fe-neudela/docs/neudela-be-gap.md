@@ -201,11 +201,11 @@ Semua item di §3 dan §7 berstatus **terbuka** per 2026-10-03. Setiap perbaikan
 
 ---
 
-## 10. Backend Go (dibaca dari kode, 2026-12-23)
+## 10. Backend Go (dibaca dari kode 2026-12-23, dijalankan 2026-12-24)
 
 Selisih perilaku service Go hasil generate yang dirasakan frontend. FE sudah menanganinya; perbaikan di sumbernya ada di
-generator Go. Semua masih berdasarkan pembacaan kode `results/be-go/product-catalog-service`, belum dari service yang berjalan;
-`tools/neudela-go-live.mjs` memeriksanya begitu PostgreSQL tersedia.
+generator Go. `tools/neudela-go-live.mjs` sudah dijalankan terhadap `results/be-go/product-catalog-service` dan PostgreSQL 17:
+G23, G24, G30, dan G31 terbukti di service yang berjalan, dan semua uji browsernya lolos. Yang lain dari pembacaan kode.
 
 | ID | Yang terjadi | Bukti di kode | Yang dilakukan FE sekarang | Perbaikan di BE |
 |---|---|---|---|---|
@@ -216,4 +216,6 @@ generator Go. Semua masih berdasarkan pembacaan kode `results/be-go/product-cata
 | G27 | Semua kesalahan validasi menjadi satu teks dipisah `"; "`; 422 berupa daftar tanpa pemisah | `apperr.Validation`; `fmt.Sprint(refErrs.Messages())` | memecah teksnya kembali per atribut (`src/resource/serverErrors.ts`) | kirim daftar terstruktur, mis. `errors: [{ path, message }]` |
 | G28 | Nama tidak dijamin unik | tidak ada unique constraint di migrasi | mencari nama yang sama sebelum menyimpan (`form.rules`, `unique`), lalu bertanya atau menolak. Dua orang yang menyimpan bersamaan tetap bisa menghasilkan nama kembar | unique constraint bila memang harus unik |
 | G29 | Tidak bisa menanyakan teks yang sama persis tanpa membedakan huruf besar/kecil: `==` membedakan, `=~ /…/i` berarti mengandung | `internal/platform/filter` | meminta yang mengandung teks itu (50 pertama) lalu membandingkannya sendiri; bila lebih dari satu halaman, ditambah pencarian `==` | `=~` yang menerima `^…$`, atau operator sama tanpa beda huruf |
+| G30 | Referensi di atribut `*RefOrValue` (mis. `ProductOffering.productOfferingPrice`) kembali tanpa `@referredType`, dan `href`-nya menunjuk ke path di bawah record induk, yang tidak dilayani (404) | jawaban `GET /productOffering/{id}`: `@type: ProductOfferingPriceRef`, `href: …/productOffering/{id}/productOfferingPrice/{id}` | mengenali referensi dari `@type` yang berakhiran `Ref`; tautannya dibuat dari `id`, bukan `href` | simpan `@referredType`, dan arahkan `href` ke resource aslinya |
+| G31 | `GET /hub/{id}` tidak ada (405); langganan hanya bisa dibaca lewat daftarnya | `internal/platform/webhook/webhook.go`: hanya `POST /hub`, `GET /hub`, `DELETE /hub/:id` | dengan `--backend go`, Event Hub tidak punya halaman record; daftarnya memuat semua isinya | `GET /hub/:id`, seperti di NestJS |
 

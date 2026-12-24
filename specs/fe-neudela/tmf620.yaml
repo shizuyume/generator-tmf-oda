@@ -1290,12 +1290,6 @@ app:
             summary: List event subscriptions (Event Hub page)
             success: ["200"]
             notInSpec: true
-          - method: GET
-            path: "/hub/{id}"
-            operationId: retrieveHub
-            summary: Retrieve an event subscription (hub record page)
-            success: ["200"]
-            notInSpec: true
         events:
           - name: categoryAttributeValueChangeEvent
             kind: Attribute value change
@@ -1738,7 +1732,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ProductOffering }
+                subtitle: { pick: ["@referredType"], empty: Product offering }
                 fields:
                   - { label: Bundled product offering option, value: { summary: bundledProductOfferingOption } }
                   - { label: ID, value: { path: id }, mono: true }
@@ -4559,7 +4553,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: BundledProductOffering }
+                subtitle: { pick: ["@referredType"], empty: Bundled product offering }
                 fields:
                   - { label: Bundled product offering option, value: { summary: bundledProductOfferingOption } }
                   - { label: ID, value: { path: id }, mono: true }
@@ -4676,7 +4670,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: MarketSegment }
+                subtitle: { pick: ["@referredType"], empty: Market segment }
                 fields:
                   - { label: ID, value: { path: id }, mono: true }
                   - { label: Type, value: { path: "@type" }, mono: true }
@@ -4698,7 +4692,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ProductOfferingRelationship }
+                subtitle: { pick: ["@referredType"], empty: Product offering relationship }
                 fields:
                   - { label: Role, value: { path: role } }
                   - { label: Relationship type, value: { path: relationshipType } }
@@ -5911,7 +5905,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: BundledProductOfferingPriceRelationship }
+                subtitle: { pick: ["@referredType"], empty: Bundled product offering price relationship }
                 fields:
                   - { label: ID, value: { path: id }, mono: true }
                   - { label: Version, value: { path: version }, mono: true }
@@ -5934,7 +5928,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ProductOfferingPriceRelationship }
+                subtitle: { pick: ["@referredType"], empty: Product offering price relationship }
                 fields:
                   - { label: Role, value: { path: role } }
                   - { label: Relationship type, value: { path: relationshipType } }
@@ -7332,7 +7326,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ServiceSpecification }
+                subtitle: { pick: ["@referredType"], empty: Service specification }
                 fields:
                   - { label: ID, value: { path: id }, mono: true }
                   - { label: Version, value: { path: version }, mono: true }
@@ -7384,7 +7378,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ProductSpecificationRelationship }
+                subtitle: { pick: ["@referredType"], empty: Product specification relationship }
                 fields:
                   - { label: Relationship type, value: { path: relationshipType } }
                   - { label: Valid for, value: { summary: validFor } }
@@ -7424,7 +7418,7 @@ app:
               card:
                 icon: { icon: ScrollText, size: 18 }
                 title: { pick: [name, id] }
-                subtitle: { pick: ["@referredType"], empty: ResourceSpecification }
+                subtitle: { pick: ["@referredType"], empty: Resource specification }
                 fields:
                   - { label: ID, value: { path: id }, mono: true }
                   - { label: Version, value: { path: version }, mono: true }
@@ -7552,7 +7546,7 @@ app:
             emptyBody: Add a listener with “New Subscription” to receive TMF620 events.
             primaryAction: { label: New Subscription, icon: { icon: Plus, size: 16 } }
             refresh: true
-            rowClick: open-detail
+            rowClick: none
           rowFrom: { id: { path: id }, callback: { path: callback }, query: { path: query } }
           columns:
             - { key: id, label: ID, width: 170, sortable: true, render: mono-muted }
@@ -7564,12 +7558,6 @@ app:
             - { key: callback, label: Callback URL, type: text }
             - { key: query, label: Query Filter, type: text, placeholder: e.g. CreateEvent }
           rowActions:
-            - key: view
-              label: View details
-              ariaLabel: "View subscription {callback}"
-              icon: { icon: Eye, size: 16 }
-              tone: brand
-              action: open-detail
             - key: remove
               label: Remove
               ariaLabel: "Remove subscription {callback}"
@@ -7609,47 +7597,6 @@ app:
           guard: []
           payload: { "@type": { const: Hub }, callback: { from: callback }, query: { from: query, omitEmpty: true } }
           toast: Subscription created
-        detail:
-          idPrefix: hub
-          tabsAriaLabel: Subscription sections
-          breadcrumbRoot: Event Hub
-          header: { title: callback, recordId: id, description: query }
-          loadingText: Loading subscription…
-          notFound:
-            title: Subscription not found
-            alertTitle: Subscription not found
-            alertDescription: "No event subscription with id {id} exists, or it was removed."
-          tabs: [{ key: overview, label: Overview, icon: { icon: FileText, size: 16 } }]
-          overview:
-            stats:
-              label: Subscription summary
-              items:
-                - key: events
-                  label: Events
-                  icon: { icon: BellRing, size: 14 }
-                  value: { ifAny: query, then: Filtered, else: All events }
-                  hint: { path: query, empty: No query filter }
-                - key: delivery
-                  label: Delivery
-                  icon: { icon: Send, size: 14 }
-                  value: { text: POST }
-                  hint: { path: callback }
-            main:
-              - block: key-value
-                title: Subscription
-                items:
-                  - { label: ID, path: id, mono: true }
-                  - { label: Callback URL, path: callback, link: true }
-                  - { label: Query filter, path: query, mono: true, value: { path: query, empty: All events } }
-                  - { label: Type, path: "@type", mono: true }
-            aside:
-              - block: key-value
-                title: Notification
-                items:
-                  - { label: Method, path: callback, value: { text: POST to the callback URL } }
-                  - { label: Body, path: callback, value: { text: TMF620 event (JSON) } }
-                  - { label: API href, path: href, mono: true, link: true }
-          collections: []
   mock:
     backend: go
     latencyMs: 250
@@ -9224,3 +9171,4 @@ app:
         timestamps: false
         createFields: [callback, query]
         type: Hub
+        retrieve: false

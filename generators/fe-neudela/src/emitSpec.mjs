@@ -795,7 +795,7 @@ function detailConfig(ir, m, opts) {
         count: { one: noun, many: nounPlural },
         search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
         defaultView: 'card',
-        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: [...extras, ...refCardFields(hasVersion)], ...(page ? { to: page } : {}) },
+        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: cap(lowerWords(s.itemRef.replace(/Ref$/, ''))) }, fields: [...extras, ...refCardFields(hasVersion)], ...(page ? { to: page } : {}) },
         columns,
         ...moreColumns(s, columns, [
           ...relationAttributes(s).map(factColumn),
@@ -912,8 +912,10 @@ function detailConfig(ir, m, opts) {
   };
 }
 
-function hubConfig(ir, primary) {
+/** The generated NestJS service also answers GET /hub/{id}; the Go one only lists subscriptions, and the list has all there is to them. */
+function hubConfig(ir, primary, opts) {
   const n = ir.meta.tmfNumber;
+  const opens = opts.backend !== 'go';
   return {
     list: {
       breadcrumb: [ir.meta.specTitle, 'Event Hub'],
@@ -932,7 +934,7 @@ function hubConfig(ir, primary) {
         emptyBody: `Add a listener with “New Subscription” to receive TMF${n} events.`,
         primaryAction: { label: 'New Subscription', icon: { icon: 'Plus', size: 16 } },
         refresh: true,
-        rowClick: 'open-detail',
+        rowClick: opens ? 'open-detail' : 'none',
       },
       rowFrom: { id: { path: 'id' }, callback: { path: 'callback' }, query: { path: 'query' } },
       columns: [
@@ -947,7 +949,7 @@ function hubConfig(ir, primary) {
         { key: 'query', label: 'Query Filter', type: 'text', placeholder: 'e.g. CreateEvent' },
       ],
       rowActions: [
-        { key: 'view', label: 'View details', ariaLabel: 'View subscription {callback}', icon: { icon: 'Eye', size: 16 }, tone: 'brand', action: 'open-detail' },
+        ...(opens ? [{ key: 'view', label: 'View details', ariaLabel: 'View subscription {callback}', icon: { icon: 'Eye', size: 16 }, tone: 'brand', action: 'open-detail' }] : []),
         { key: 'remove', label: 'Remove', ariaLabel: 'Remove subscription {callback}', icon: { icon: 'Trash2', size: 16 }, tone: 'danger', action: 'confirm-delete' },
       ],
       mobileCard: { id: 'id', title: 'callback', subtitle: { path: 'query', empty: 'All events' } },
@@ -969,7 +971,7 @@ function hubConfig(ir, primary) {
       payload: { '@type': { const: 'Hub' }, callback: { from: 'callback' }, query: { from: 'query', omitEmpty: true } },
       toast: 'Subscription created',
     },
-    detail: hubDetail(ir),
+    ...(opens ? { detail: hubDetail(ir) } : {}),
   };
 }
 
@@ -1215,7 +1217,7 @@ function mockFrom(ir, models, relations, lookups, opts, nestedModels = []) {
     });
   }
   if (ir.hub?.present) {
-    resources.push({ path: '/hub', label: 'Hub', items: [], rules: [{ field: 'callback', kind: 'string', message: 'callback is required' }], patch: false, timestamps: false, createFields: ['callback', 'query'], type: 'Hub' });
+    resources.push({ path: '/hub', label: 'Hub', items: [], rules: [{ field: 'callback', kind: 'string', message: 'callback is required' }], patch: false, timestamps: false, createFields: ['callback', 'query'], type: 'Hub', ...(opts.backend === 'go' ? { retrieve: false } : {}) });
   }
   const external = Object.keys(lookups.items).filter((k) => !lookups.apis[lookups.items[k].api].own);
   const mockLookups = Object.fromEntries(external.map((k) => [k, Array.from({ length: 5 }, (_, i) => ({ id: `${k}-${String(i + 1).padStart(3, '0')}`, name: `Sample ${lowerWords(k)} ${i + 1}` }))]));
@@ -1341,7 +1343,7 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
       kind: 'resource', dir: 'hub', component: 'HubPage',
       comment: `TMF${n} event hub subscriptions (Hub): list, create dialog, remove — from config.ts.`,
       expose: { key: './Hub', file: 'Hub', pageName: 'Hub' },
-      service: 'hubService', lookups: false, config: hubConfig(ir, primary.r),
+      service: 'hubService', lookups: false, config: hubConfig(ir, primary.r, opts),
     };
     navigation.push({ path: '/hub', label: 'Event Hub', icon: 'BellRing', page: 'hub' });
     services.push({ name: 'hubService', path: '/hub', type: 'Hub', create: 'Hub_FVO' });
@@ -1363,9 +1365,9 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   if (ir.hub?.present) {
     if (ir.hub.specMethods?.post) operations.push({ method: 'POST', path: '/hub', operationId: 'createHub', summary: 'Create a subscription (hub) to receive Events', success: ['201'] });
     if (ir.hub.specMethods?.delete) operations.push({ method: 'DELETE', path: '/hub/{id}', operationId: 'hubDelete', summary: 'Remove a subscription (hub) to receive Events', success: ['204'] });
-    // not in most OAS, but served by the generated backend: the Event Hub page lists and opens them
+    // not in most OAS, but served by the generated backend: the Event Hub page lists them, and opens one where it can
     if (!ir.hub.specMethods?.get) operations.push({ method: 'GET', path: '/hub', operationId: 'listHub', summary: 'List event subscriptions (Event Hub page)', success: ['200'], notInSpec: true });
-    if (!ir.hub.specMethods?.retrieve) operations.push({ method: 'GET', path: '/hub/{id}', operationId: 'retrieveHub', summary: 'Retrieve an event subscription (hub record page)', success: ['200'], notInSpec: true });
+    if (opts.backend !== 'go' && !ir.hub.specMethods?.retrieve) operations.push({ method: 'GET', path: '/hub/{id}', operationId: 'retrieveHub', summary: 'Retrieve an event subscription (hub record page)', success: ['200'], notInSpec: true });
   }
   const listenerOf = (ev) => (ir.listeners ?? []).find((l) => l.eventName === ev.eventName)?.path ?? `/listener/${ev.eventName}`;
   const events = models.flatMap((m) => (m.r.notificationEvents ?? []).map((ev) => ({ name: ev.eventName, kind: HUMAN_EVENT[ev.eventKind] ?? ev.eventKind, listenerPath: listenerOf(ev) })));
