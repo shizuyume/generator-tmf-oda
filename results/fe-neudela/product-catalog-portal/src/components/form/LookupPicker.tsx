@@ -29,6 +29,8 @@ interface Props {
   initial: { options: LookupOption[]; loading: boolean; error: string | null };
   /** Validation message (wins over the lookup's own message). */
   error?: string;
+  /** Muted line under the field, when there is nothing else to say. */
+  helperText?: string;
   /** Ids that cannot be picked: another entry of the list has them. They stay in the list, so it is clear why. */
   unavailable?: ReadonlySet<string>;
   /** Results per request: a full page means there may be more — the list says to type. */
@@ -51,6 +53,7 @@ export default function LookupPicker({
   search,
   initial,
   error,
+  helperText,
   unavailable,
   pageSize = 20,
   debounceMs = 300,
@@ -165,6 +168,7 @@ export default function LookupPicker({
   let helper: string | undefined = initial.error ?? error;
   if (!helper && !open && initial.loading && !picked) helper = 'Loading options…';
   else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !picked) helper = 'No options available from the lookup service.';
+  helper ??= helperText;
 
   const selectedLabel = value.name || value.id;
   const rootClass = [

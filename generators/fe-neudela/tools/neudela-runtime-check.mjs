@@ -9,6 +9,9 @@
  *      nothing, and taking one element out of a list sends the others exactly as the service had them.
  *   3. What the service refuses lands on the right field: Go and NestJS wording, elements of lists.
  *   4. Values in words.
+ *   5. Picking from another service, what a field accepts, records of the same name.
+ *   6. What spec/layout.yaml makes of a page: rows, conditions, controls and starting values; the
+ *      counts of the Overview.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +21,7 @@ import { loadSpecFile } from '../src/loadSpec.mjs';
 import { runtime } from './runtime.mjs';
 
 const { buildPatch, buildPayload, changedMeanwhile, fieldPaths, notKept, valuesFromRecord } = await runtime('resource/payload.ts');
-const { emptyGroups, emptyItem } = await runtime('resource/values.ts');
+const { emptyGroups, emptyItem, newItem, withoutUnused } = await runtime('resource/values.ts');
 const { fieldFor, serverProblems } = await runtime('resource/serverErrors.ts');
 const { summarize } = await runtime('resource/summarize.ts');
 const { ApiError } = await runtime('service/index.ts');
@@ -26,6 +29,13 @@ const { searchLookup } = await runtime('service/lookupService.ts');
 const { leftAlone, lengthOf, listProblem, problemWith, repeats, tooFew } = await runtime('resource/rules.ts');
 const { findTwin } = await runtime('resource/twins.ts');
 const { withRules } = await runtime('layout/rules.ts');
+const { valueLabels, withControls } = await runtime('layout/controls.ts');
+const { itemsOf, only, spansOf } = await runtime('layout/arrange.ts');
+const { hiddenFields, holds } = await runtime('layout/conditions.ts');
+const { arrangeDetail } = await runtime('layout/detail.ts');
+const { arrangeForm } = await runtime('layout/form.ts');
+const { arrangeList } = await runtime('layout/list.ts');
+const { countPerValue, countRecords } = await runtime('pages/overview/records.ts');
 
 let passed = 0;
 const failed = [];
@@ -310,6 +320,113 @@ is('twin: not the record itself', await findTwin(directory(['Fiber Home']), 'nam
 is('twin: behind a full page of longer names', await findTwin(directory([...crowd, 'Fiber']), 'name', 'Fiber'), { id: 'r-80', value: 'Fiber' });
 const asks = [];
 is('twin: characters with a meaning of their own', [await findTwin(directory(["50% (new) it's a/b"], asks), 'name', "50% (new) it's a/b"), asks], [{ id: 'r-0', value: "50% (new) it's a/b" }, ["$[?(@.name=~/50% \\(new\\) it's a\\/b/i)]"]]);
+
+// ── 9. the controls of spec/layout.yaml ──
+
+const looking = (controls, name) => fieldOf(withControls(form, controls).fields, name);
+const pickKeys = (o, ...keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+is('controls: a text becomes a choice', pickKeys(looking({ statusReason: { options: ['a', { value: 'b', label: 'B', hint: 'Second' }], control: 'radio-cards', default: 'a' } }, 'statusReason'), 'kind', 'control', 'options', 'default'),
+  { kind: 'enum', control: 'radio-cards', options: [{ value: 'a', label: 'a' }, { value: 'b', label: 'B', description: 'Second' }], default: 'a' });
+is('controls: a choice keeps the names of the API, in the order that was asked for', looking({ lifecycleStatus: { options: ['Retired', 'Active'] } }, 'lifecycleStatus').options, [{ value: 'Retired', label: 'Retired' }, { value: 'Active', label: 'Active' }]);
+is('controls: a dropdown says nothing, it is what a choice looks like', 'control' in looking({ lifecycleStatus: { control: 'dropdown' } }, 'lifecycleStatus'), false);
+is('controls: a text as a text area keeps its limit', pickKeys(looking({ statusReason: { control: 'textarea', rows: 5, hint: 'Why?' } }, 'statusReason'), 'kind', 'minRows', 'maxLength', 'helperText'), { kind: 'textarea', minRows: 5, maxLength: 255, helperText: 'Why?' });
+is('controls: a text area as a text', pickKeys(looking({ description: { control: 'input' } }, 'description'), 'kind', 'ariaLabel'), { kind: 'text', ariaLabel: 'Description' });
+is('controls: a message that named the old label is neutral', looking({ name: { label: 'Offer' } }, 'name').required, { message: 'This field is required.' });
+is('controls: …unless a rule has one', fieldOf(withRules(withControls(form, { name: { label: 'Offer' } }), { name: { required: 'Name your offer.' } }).fields, 'name').required, { message: 'Name your offer.' });
+is('controls: a period in other words', fieldOf(looking({ 'validFor.startDateTime': { label: 'From' }, 'validFor.endDateTime': { label: 'Until' } }, 'validFor').fields, 'endDateTime').notBefore.message, 'This can’t come before “From”.');
+is('controls: yes or no, false is an answer', pickKeys(looking({ isBundle: { control: 'yes-no', default: false, hint: 'x' } }, 'isBundle'), 'control', 'default', 'description'), { control: 'yes-no', default: false, description: 'x' });
+is('controls: a list and an object', [looking({ categoryItems: { label: 'Shelves', hint: 'Where it is found.' } }, 'categoryItems'), looking({ validFor: { collapsed: true } }, 'validFor')].map((f) => [f.section?.title, f.helperText, f.collapsed]), [['Shelves', 'Where it is found.', undefined], [undefined, undefined, true]]);
+is('controls: the names of values, for the pages around the form', valueLabels({ priceType: { options: ['recurring', { value: 'oneTime', label: 'One-time' }] }, 'price.unit': { options: [{ value: 'IDR', label: 'Rupiah' }] } }), { priceType: { oneTime: 'One-time' } });
+const yesNo = { kind: 'boolean', control: 'yes-no', required: { message: 'Say it.' } };
+is('controls: a question that needs an answer', [verdicts(yesNo, '', true, false), verdicts({ ...yesNo, required: true }, ''), verdicts({ kind: 'boolean', required: true }, '')], [['Say it.', null, null], ['This field is required.'], [null]]);
+
+const started = (controls) => withControls(form, controls).fields;
+const today = new Date();
+const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
+is('defaults: a text, a box, a day, a list left alone', pickKeys(newItem(started({ lifecycleStatus: { default: 'In design' }, isSellable: { default: true }, 'validFor.startDateTime': { default: 'today' } })), 'lifecycleStatus', 'isSellable', 'validFor', 'isBundle', 'categoryItems'),
+  { lifecycleStatus: 'In design', isSellable: true, validFor: { startDateTime: midnight, endDateTime: '' }, isBundle: '', categoryItems: [] });
+const sendsNew = (controls, values = {}) => {
+  const f = withControls(form, controls);
+  return without(buildPayload(f, withoutUnused(f.fields, { ...newItem(f.fields), ...values }, () => true)), '@type', 'lastUpdate', 'name', 'lifecycleStatus');
+};
+is('defaults: an object with nothing but the defaults of its fields was not used', sendsNew({ 'validFor.startDateTime': { default: 'today' } }), {});
+is('defaults: …with something else in it they go along', sendsNew({ 'validFor.startDateTime': { default: 'today' } }, { validFor: { startDateTime: midnight, endDateTime: midnight } }), { validFor: { startDateTime: midnight, endDateTime: midnight } });
+is('defaults: …with a default of its own it is always there', sendsNew({ validFor: { default: { startDateTime: '2026-01-31' } } }), { validFor: { startDateTime: new Date(2026, 0, 31).toISOString() } });
+const withTerm = started({ 'productOfferingTermItems.duration.units': { default: 'month' } });
+const term = (more) => ({ ...newItem(fieldOf(withTerm, 'productOfferingTermItems').item.fields), ...more });
+is('defaults: the same in a new entry of a list, an old one stays as it is', withoutUnused(withTerm, { ...emptyItem(withTerm), productOfferingTermItems: [term({ name: 'New' }), { ...term({ name: 'Old' }), __source: {} }] }, (v) => 'duration' in v && !('__source' in v))
+  .productOfferingTermItems.map((t) => t.duration.units), ['', 'month']);
+
+// ── 10. rows and conditions of spec/layout.yaml ──
+
+is('widths: a number, from where it counts', [spansOf(6, 'md'), spansOf(6, 'lg'), spansOf(undefined, 'lg')], [{ base: 12, md: 6, lg: 6 }, { base: 12, md: 12, lg: 6 }, { base: 12, md: 12, lg: 12 }]);
+is('widths: a size that is not given takes the one below', [spansOf({ base: 6, lg: 3 }, 'lg'), spansOf({ md: 4 }, 'lg')], [{ base: 6, md: 6, lg: 3 }, { base: 12, md: 4, lg: 4 }]);
+
+const met = (condition, ...values) => values.map((v) => holds({ field: 'x', ...condition }, v));
+is('condition: a box, an untouched one says no', [met({ equals: true }, true, false, '', undefined), met({ equals: false }, true, false, '', undefined)], [[true, false, false, false], [false, true, true, true]]);
+is('condition: a value, or any of several', [met({ equals: 'a' }, 'a', ' a ', 'A', ''), met({ equals: ['a', 'b'] }, 'b', 'c'), met({ equals: 5 }, 5, '5', '50')], [[true, true, false, false], [true, false], [true, true, false]]);
+is('condition: not this one', [met({ not: 'a' }, 'a', 'b', ''), met({ not: ['a', 'b'] }, 'b', 'c')], [[false, true, true], [false, true]]);
+is('condition: something in it, at any depth', met({ filled: true }, '', 'x', { id: '', name: '' }, { id: '1', name: '' }, [], [{ a: '' }], [{ a: 'x' }], false), [false, true, false, true, false, false, true, true]);
+is('condition: nothing in it', met({ filled: false }, '', 'x'), [true, false]);
+
+const isBundle = { field: 'isBundle', equals: true };
+const arrangedForm = (sections, more = {}) => arrangeForm(form, { form: { sections, ...more } });
+const three = arrangedForm([
+  { key: 'a', title: 'A', fields: ['name', 'isBundle', { field: 'statusReason', span: 6, showWhen: { field: 'lifecycleStatus', equals: 'Retired' } }] },
+  { key: 'b', title: 'B', showWhen: isBundle, fields: ['bundledProductOfferingItems', 'description'] },
+  { key: 'c', title: 'C', fields: [{ field: 'policyItems', showWhen: { field: 'description', filled: true } }] },
+], { hidden: ['placeItems'] });
+const gone = (values) => [...hiddenFields(itemsOf(three.rows), { ...untouched, ...values })];
+is('hidden: a field, a section', [gone({}), gone({ isBundle: true, lifecycleStatus: 'Retired', description: 'x' })], [['statusReason', 'bundledProductOfferingItems', 'description', 'policyItems'], []]);
+is('hidden: one that is hidden itself counts as empty', gone({ description: 'x', lifecycleStatus: 'Retired' }), ['bundledProductOfferingItems', 'description', 'policyItems']);
+is('form: fields nobody placed come last, hidden ones not at all', (({ key, fields }) => [key, fields.some((f) => f.field === 'placeItems'), fields.some((f) => f.field === 'channelItems')])(itemsOf(three.rows).at(-1)), ['other', false, true]);
+is('form: a dialog nobody arranged stays as it is', arrangeForm(form, {}), undefined);
+const twoColumns = arrangeForm(form, { form: { rows: [[{ span: 8, sections: [{ key: 'a', title: 'A', fields: ['name'] }] }, { span: 4, sticky: true, sections: [{ key: 'b', title: 'B', fields: ['description'] }] }]] } });
+is('form: sections in columns', twoColumns.rows[0].columns.map((c) => [c.spans.lg, c.spans.md, !!c.sticky, c.items.map((s) => s.key)]), [[8, 12, false, ['a']], [4, 12, true, ['b']]]);
+is('rows: what is left empty is gone, the others keep their place', only([{ columns: [{ items: [3] }] }, { columns: [{ items: [3] }, { items: [1, 2] }] }], (n) => n < 2), [{ key: 1, columns: [{ key: 1, items: [1] }] }]);
+
+const { list: listConfig, detail: detailConfig } = app.pages.productOffering.config;
+const record = (detail, template = 'main-aside', more = {}) => arrangeDetail(detailConfig, { ...more, detail }, template);
+is('record: the template is two rows', record(undefined).layout.rows.map((r) => [r.template, r.columns.map((c) => [c.area, c.items.map((b) => b.block)])]),
+  [[undefined, [[undefined, ['stats']]]], ['main-aside', [['main', ['key-value', 'entity-rows']], ['aside', ['timeline', 'key-value']]]]]);
+is('record: areas are the same rows', record({ areas: { main: [{ block: 'entity-rows', source: 'category' }] } }, 'stacked').layout.rows.map((r) => [r.template, r.columns.map((c) => c.items.length)]), [[undefined, [0]], ['stacked', [1, 0]]]);
+const inRows = record({
+  rows: [[{ span: 7, blocks: [{ block: 'collection', source: 'productOfferingPrice' }, { block: 'key-value', title: 'X', items: ['version'], showWhen: isBundle }] }, { span: 5, blocks: [{ block: 'key-value', title: 'Y', items: ['id'] }, { block: 'text', text: 'Hi' }] }]],
+  tabs: [{ key: 'all', label: 'All', show: ['category', 'channel'] }],
+  collections: { productOfferingPrice: { view: 'table', columns: ['priceType', 'name'] } },
+});
+is('record: blocks in columns; a wide one shows its values next to each other', itemsOf(inRows.layout.rows).map((b) => [b.block, b.wide, b.showWhen]), [['collection', undefined, undefined], ['key-value', true, isBundle], ['key-value', false, undefined], ['text', undefined, undefined]]);
+is('record: a list that is there as a whole has no tab, links to it lead to the page', [inRows.detail.tabs.some((t) => t.key === 'productOfferingPrice'), inRows.layout.tabOf.productOfferingPrice, inRows.layout.tabOf.channel], [false, 'overview', 'all']);
+is('record: its table has the columns that were asked for, one of them flexible', (({ defaultView, columns }) => [defaultView, columns.map((c) => [c.key, c.width === undefined])])(inRows.detail.collections.find((c) => c.tab === 'productOfferingPrice')), ['table', [['priceType', true], ['name', false]]]);
+is('record: everything on one page needs no tabs', [record({ rows: [[{ blocks: detailConfig.collections.map((c) => ({ block: 'collection', source: c.tab })) }]] }).layout.onePage, inRows.layout.onePage], [true, undefined]);
+is('record: values by the names of the layout', record({ rows: [[{ blocks: [{ block: 'key-value', title: 'S', items: ['lifecycleStatus'] }] }]] }, 'main-aside', { form: { controls: { lifecycleStatus: { options: [{ value: 'Active', label: 'On sale' }] } } } }).layout.rows[0].columns[0].items[0].items[0].value, { oneOf: 'lifecycleStatus', labels: { Active: 'On sale' } });
+
+const asList = (list) => arrangeList(listConfig, { list });
+is('list: how it opens', pickKeys(asList({ view: 'cards', pageSize: 25, sort: '-lastUpdate' }), 'view', 'pageSize', 'sort'), { view: 'cards', pageSize: 25, sort: { columnKey: 'lastUpdate', direction: 'desc' } });
+is('list: sorted by a column the menu did not have, it has now', [listConfig, asList({ sort: 'version' })].map((l) => l.sortOptions.some((o) => o.key === 'version')), [false, true]);
+is('list: nothing asked for, nothing changed', without(asList(undefined), 'columns', 'card'), without(listConfig, 'columns', 'card'));
+
+// ── 11. the counts of the Overview ──
+
+const catalogue = (statuses, log = []) => async (params) => {
+  log.push(params);
+  const wanted = [...(params.filter ?? '').matchAll(/@\.status=='([^']*)'/g)].map((m) => m[1]);
+  const found = statuses.map((status, id) => ({ id, ...(status ? { status } : {}) })).filter((r) => !wanted.length || wanted.includes(r.status));
+  return { data: found.slice(0, params.limit), total: found.length };
+};
+const shares = async (statuses, wanted = [], log) => {
+  const { total, counts, rest, restIsEmpty } = await countPerValue(catalogue(statuses, log), 'status', wanted);
+  return [total, Object.fromEntries(counts), rest, restIsEmpty];
+};
+const log = [];
+is('count: all, or those with one of these values', [await countRecords(catalogue(['a', 'b', 'a'], log)), await countRecords(catalogue(['a', 'b', 'c'], log), { status: ['a', 'b'] })], [3, 2]);
+is('count: …asking for no records', log, [{ limit: 1, fields: 'id' }, { limit: 1, fields: 'id', filter: "$[?((@.status=='a' || @.status=='b'))]" }]);
+is('per value: a few records are counted from one answer', [await shares(['a', 'b', 'a', ''], ['a', 'c'], log), log.length], [[4, { a: 2, c: 0, b: 1 }, 1, true], 3]);
+const many = [...Array(150).fill('a'), ...Array(30).fill('b'), ...Array(5).fill('z')];
+is('per value: many are counted by the service, value by value', await shares(many, ['a', 'b']), [185, { a: 150, b: 30 }, 5, false]);
+const questions = [];
+const [, common, uncounted] = await shares(Array.from({ length: 300 }, (_, i) => `v${i % 60}`), [], questions);
+is('per value: with many values only the most common are asked about', [questions.length, Object.keys(common).length, uncounted], [13, 12, 240]);
 
 console.log(`${passed} checks passed: ${records} records through their edit form, ${lists} lists`);
 for (const f of failed.slice(0, 20)) console.log(`FAIL  ${f}`);

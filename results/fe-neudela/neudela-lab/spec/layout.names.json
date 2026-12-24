@@ -10,8 +10,10 @@
         "id",
         "name",
         "description",
-        "lastUpdate",
         "href"
+      ],
+      "dates": [
+        "lastUpdate"
       ],
       "columns": [
         "id",
@@ -27,6 +29,13 @@
         "description",
         "policy",
         "lastUpdate"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "description",
+        "lastUpdate",
+        "id"
       ],
       "fields": {
         "name": true,
@@ -67,11 +76,23 @@
         "@schemaLocation",
         "href"
       ],
-      "collections": [
-        "policies",
-        "conditions",
-        "actions"
-      ]
+      "collections": {
+        "policies": [
+          "name",
+          "id",
+          "version"
+        ],
+        "conditions": [
+          "value",
+          "policyCondition",
+          "policyConditionVariable"
+        ],
+        "actions": [
+          "value",
+          "policyAction",
+          "policyActionVariable"
+        ]
+      }
     },
     "hub": {
       "attributes": [
@@ -80,6 +101,7 @@
         "query",
         "href"
       ],
+      "dates": [],
       "columns": [
         "id",
         "callback",
@@ -89,6 +111,11 @@
         "id",
         "callback",
         "query"
+      ],
+      "create": true,
+      "sorts": [
+        "callback",
+        "id"
       ],
       "fields": {
         "callback": true,
@@ -112,7 +139,7 @@
         "@type",
         "href"
       ],
-      "collections": []
+      "collections": {}
     }
   }
 }

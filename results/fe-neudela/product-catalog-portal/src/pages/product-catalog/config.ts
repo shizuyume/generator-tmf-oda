@@ -163,6 +163,15 @@ export const config: ResourceConfig = {
     fields: [
       {
         kind: 'text',
+        name: 'name',
+        label: 'Name',
+        ariaLabel: 'Name',
+        placeholder: 'Name',
+        required: { message: 'Enter a name.' },
+        maxLength: 255,
+      },
+      {
+        kind: 'text',
         name: 'catalogType',
         label: 'Catalog type',
         ariaLabel: 'Catalog type',
@@ -176,15 +185,6 @@ export const config: ResourceConfig = {
         ariaLabel: 'Lifecycle status',
         placeholder: 'Lifecycle status',
         maxLength: 50,
-      },
-      {
-        kind: 'text',
-        name: 'name',
-        label: 'Name',
-        ariaLabel: 'Name',
-        placeholder: 'Name',
-        required: { message: 'Enter a name.' },
-        maxLength: 255,
       },
       {
         kind: 'textarea',
@@ -309,9 +309,9 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
+        'name',
         'catalogType',
         'lifecycleStatus',
-        'name',
         'description',
         'validFor',
         'relatedPartyItems',
@@ -465,6 +465,10 @@ export const config: ResourceConfig = {
             value: { summary: 'partyOrPartyRole' },
           },
         ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'category',
@@ -491,6 +495,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
     ],
   },

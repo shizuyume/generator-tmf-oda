@@ -85,11 +85,13 @@ generation:
       - src/components/detail/Overview.css
       - src/components/detail/OverviewBlocks.tsx
       - src/components/detail/ViewToggle.tsx
+      - src/components/form/ChoiceGroup.tsx
       - src/components/form/Form.css
       - src/components/form/FormDialog.tsx
       - src/components/form/LookupPicker.tsx
       - src/components/list-table/ListTable.css
       - src/components/list-table/ListTable.tsx
+      - src/components/list-table/ListTableCards.tsx
       - src/components/list-table/ListTableFilterChips.tsx
       - src/components/list-table/ListTableFilterPanel.tsx
       - src/components/list-table/ListTableMobileList.tsx
@@ -106,15 +108,32 @@ generation:
       - src/index.css
       - src/index.tsx
       - src/layout/FormPage.tsx
+      - src/layout/Rows.tsx
       - src/layout/SectionedForm.tsx
+      - src/layout/SharedBlocks.tsx
+      - src/layout/arrange.ts
+      - src/layout/conditions.ts
+      - src/layout/controls.ts
+      - src/layout/custom.tsx
+      - src/layout/detail.ts
+      - src/layout/fields.ts
+      - src/layout/form.ts
       - src/layout/index.ts
       - src/layout/layout.css
+      - src/layout/list.ts
       - src/layout/rules.ts
       - src/layout/types.ts
+      - src/layout/useShown.ts
       - src/layout/yaml.d.ts
+      - src/pages/overview/ApiOverview.tsx
+      - src/pages/overview/HomeBlocks.tsx
+      - src/pages/overview/HomePage.tsx
       - src/pages/overview/index.tsx
+      - src/pages/overview/records.ts
       - src/pages/overview/summary.ts
+      - src/resource/CollectionCard.tsx
       - src/resource/ConflictDialog.tsx
+      - src/resource/RecordBlock.tsx
       - src/resource/ResourceDetailPage.tsx
       - src/resource/ResourceFormDialog.tsx
       - src/resource/ResourceListPage.tsx
@@ -124,6 +143,7 @@ generation:
       - src/resource/expr.ts
       - src/resource/fields.tsx
       - src/resource/formScope.ts
+      - src/resource/pageStart.ts
       - src/resource/payload.ts
       - src/resource/render.tsx
       - src/resource/rules.ts
@@ -141,9 +161,10 @@ generation:
       - src/service/resource.ts
       - src/text.ts
       - src/vite-env.d.ts
-      - spec/layout.schema.json              # skema spec/layout.yaml (neudela-layout/v1)
       - tools/checkLayout.d.mts
       - tools/checkLayout.mjs                # pemeriksa layout; dipakai app dan generator
+      - tools/layoutRegistry.mjs             # daftar blok, kontrol, dan aturan yang bisa dipakai layout
+      - tools/layoutSchema.mjs               # skema spec/layout.yaml (neudela-layout/v1), dari daftar itu
       - tools/layoutYaml.ts                  # plugin Vite: spec/layout.yaml → data
       - tsconfig.json
       - tsconfig.node.json
@@ -161,6 +182,7 @@ generation:
       - src/app/icons.ts                     # ikon lucide yang dipakai config halaman
       - src/app/shell.tsx                    # app.brand + app.navigation
       - src/app/summary.ts                   # app.pages.home.summary (Overview)
+      - src/app/pages.ts                     # halaman resource untuk blok Overview (pages.home di layout)
       - src/app/theme.css                    # override token/layout (kosong = palet neudela + layout template)
       - src/pages/{dir}/config.ts            # app.pages.<key>.config (ResourceConfig)
       - src/pages/{dir}/index.tsx            # <ResourcePage config /> setelah withLayout()
@@ -170,6 +192,7 @@ generation:
       - mock/seed.ts                         # app.mock
       - spec/layout.yaml                     # susunan tampilan, milik developer (emit tidak menimpanya)
       - spec/layout.names.json               # nama yang boleh dipakai layout, dari app.pages
+      - spec/layout.schema.json              # skema layout dengan nama milik app, untuk editor
     # Hanya di lab (tidak dibangkitkan): README.md, neudela-fe-template.yaml, e2e/, package-lock.json.
 
 # -------------------------------------------------------------------------------------
@@ -1687,7 +1710,7 @@ template:
             decl:
               min-width: "0"
               transition: "opacity .15s"
-          - select: ".lt-table.is-refreshing, .is-refreshing .lt-cards"
+          - select: ".lt-table.is-refreshing, .is-refreshing .lt-cards, .is-refreshing .lt-tiles"
             decl:
               opacity: ".55"
           - select: ".lt-table .neuron-table-container"
@@ -2169,6 +2192,101 @@ template:
           - select: ".lt-card__action--danger.neuron-btn"
             decl:
               color: "var(--color-danger)"
+          - select: ".lt-tiles"
+            note: "Cards on a wide screen (view=\"cards\")"
+            decl:
+              display: "grid"
+              grid-template-columns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))"
+              gap: "16px"
+              margin: "0"
+              padding: "18px"
+              list-style: "none"
+          - select: ".lt-tile"
+            decl:
+              position: "relative"
+              min-width: "0"
+              padding: "14px 16px 16px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-lg)"
+              background: "var(--color-bg-surface)"
+          - select: ".lt-tile--loading"
+            decl:
+              height: "150px"
+              background: "var(--color-bg-subtle)"
+          - select: ".lt-tile:has(.lt-tile__title button):hover"
+            decl:
+              border-color: "var(--color-border-hover)"
+          - select: ".lt-tile__head"
+            decl:
+              display: "flex"
+              align-items: "center"
+              gap: "var(--space-2)"
+              min-height: "32px"
+          - select: ".lt-tile__title"
+            decl:
+              flex: "1"
+              min-width: "0"
+              margin: "0"
+              font-size: "15px"
+              line-height: "22px"
+              font-weight: "var(--font-weight-semibold)"
+              color: "var(--color-text-primary)"
+              overflow-wrap: "anywhere"
+          - select: ".lt-tile__title button"
+            decl:
+              padding: "0"
+              border: "0"
+              background: "none"
+              color: "inherit"
+              font: "inherit"
+              text-align: "left"
+              cursor: "pointer"
+          - select: ".lt-tile__title button::after"
+            note: "the whole card opens the record; the row menu lies above this"
+            decl:
+              content: "\"\""
+              position: "absolute"
+              inset: "0"
+              border-radius: "inherit"
+          - select: ".lt-tile__title button:focus-visible"
+            decl:
+              outline: "none"
+          - select: ".lt-tile:has(.lt-tile__title button:focus-visible)"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".lt-tile__head .lt-action.neuron-btn"
+            decl:
+              position: "relative"
+              z-index: "1"
+          - select: ".lt-tile__fields"
+            decl:
+              display: "grid"
+              gap: "8px"
+              margin: "8px 0 0"
+          - select: ".lt-tile__field"
+            decl:
+              display: "grid"
+              grid-template-columns: "104px minmax(0, 1fr)"
+              gap: "12px"
+              align-items: "baseline"
+          - select: ".lt-tile__field dt"
+            decl:
+              font-size: "var(--fs-text-xs)"
+              color: "var(--color-text-secondary)"
+          - select: ".lt-tile__field dd"
+            decl:
+              margin: "0"
+              min-width: "0"
+              font-size: "13px"
+              color: "var(--color-text-primary)"
+          - select: ".lt-tile__field .lt-cell-ellipsis"
+            note: "a card has room for more than the one line of a table cell"
+            decl:
+              display: "-webkit-box"
+              "-webkit-box-orient": "vertical"
+              "-webkit-line-clamp": "3"
+              white-space: "normal"
           - media: "(max-width: {{template.layout.breakpoints.mobile}})"
             rules:
               - select: ".lt-toolbar__right"
@@ -2465,6 +2583,7 @@ template:
               font: "inherit"
               font-size: "13px"
               font-weight: "var(--font-weight-semibold)"
+              text-decoration: "none"
               cursor: "pointer"
           - select: ".dt-link:hover"
             decl:
@@ -2698,6 +2817,9 @@ template:
               - select: ".dt-kv"
                 decl:
                   padding: "4px 16px 8px"
+              - select: ".dt-kv--wide"
+                decl:
+                  padding: "14px 16px 16px"
               - select: ".dt-card__body"
                 decl:
                   padding: "14px 16px"
@@ -2710,7 +2832,7 @@ template:
         note: "Block overview: stat strip, rule flow (When/Then), entity rows, timeline."
         rules:
           - select: ".dt-overview-stack"
-            note: "Overview blocks (OverviewBlocks.tsx) — design: shipment detail Overview, on neudela tokens. stat strip on top, then the two-column overview"
+            note: "Overview blocks (OverviewBlocks.tsx) — design: shipment detail Overview, on neudela tokens. several embedded lists in one tab"
             decl:
               display: "flex"
               flex-direction: "column"
@@ -3032,7 +3154,7 @@ template:
                   text-align: "left"
       - id: form
         file: src/components/form/Form.css
-        importedBy: [src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx]
+        importedBy: [src/components/form/ChoiceGroup.tsx, src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx]
         note: "Form dialog: panel, section, grid, repeatable item, tombol tambah."
         rules:
           - select: ".fm-dialog"
@@ -3184,6 +3306,156 @@ template:
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
               background: "var(--color-bg-subtle)"
+          - select: ".fm-choice"
+            note: "A choice with every option in sight (ChoiceGroup)"
+            decl:
+              display: "flex"
+              flex-direction: "column"
+              gap: "4px"
+              min-width: "0"
+          - select: ".fm-choice__head"
+            decl:
+              display: "flex"
+              align-items: "baseline"
+              gap: "10px"
+          - select: ".fm-choice__clear"
+            decl:
+              padding: "0"
+              border: "0"
+              background: "none"
+              color: "var(--color-nav-active-text)"
+              font: "inherit"
+              font-size: "var(--fs-text-xs)"
+              font-weight: "var(--font-weight-medium)"
+              cursor: "pointer"
+          - select: ".fm-choice__clear:hover"
+            decl:
+              text-decoration: "underline"
+          - select: ".fm-choice__option"
+            decl:
+              display: "inline-flex"
+              align-items: "flex-start"
+              gap: "10px"
+              min-width: "0"
+              font-size: "var(--fs-text-sm)"
+              line-height: "20px"
+              color: "var(--color-text-primary)"
+              cursor: "pointer"
+          - select: ".fm-choice__option input"
+            note: "neudela's radio on a native one: a white dot in a brand circle"
+            decl:
+              appearance: "none"
+              flex: "none"
+              width: "20px"
+              height: "20px"
+              margin: "0"
+              border: "1px solid var(--color-border-hover)"
+              border-radius: "var(--radius-full)"
+              background: "var(--color-bg-surface)"
+              cursor: "inherit"
+          - select: ".fm-choice__option input:checked"
+            decl:
+              border: "6px solid var(--color-primary)"
+              background: "#ffffff"
+          - select: ".fm-choice__option input:focus-visible"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".fm-choice__text"
+            decl:
+              min-width: "0"
+              font-weight: "var(--font-weight-medium)"
+              overflow-wrap: "anywhere"
+          - select: ".fm-choice__desc"
+            decl:
+              display: "block"
+              font-size: "var(--fs-text-xs)"
+              font-weight: "var(--font-weight-regular)"
+              line-height: "1.45"
+              color: "var(--color-text-secondary)"
+          - select: ".fm-choice__options--radio"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              gap: "10px 20px"
+              padding: "8px 0"
+          - select: ".fm-choice__options--radio-cards"
+            decl:
+              display: "grid"
+              grid-template-columns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))"
+              gap: "10px"
+          - select: ".fm-choice__options--radio-cards .fm-choice__option"
+            decl:
+              padding: "12px 14px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-md)"
+              background: "var(--color-bg-surface)"
+          - select: ".fm-choice__options--radio-cards .fm-choice__option:hover"
+            decl:
+              border-color: "var(--color-border-hover)"
+          - select: ".fm-choice__options--radio-cards .fm-choice__option:has(input:checked)"
+            decl:
+              border-color: "var(--color-primary)"
+              background: "var(--color-primary-light)"
+          - select: ".fm-choice__options--segmented"
+            note: "buttons side by side; the radio itself is out of sight but still what the keyboard works on"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              width: "fit-content"
+              max-width: "100%"
+              overflow: "hidden"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--radius-md)"
+              background: "var(--color-bg-surface)"
+          - select: ".fm-choice__options--segmented .fm-choice__option"
+            decl:
+              position: "relative"
+              flex: "1 0 auto"
+              align-items: "center"
+              justify-content: "center"
+              min-height: "34px"
+              padding: "0 14px"
+              box-shadow: "1px 1px 0 0 var(--color-border)"
+          - select: ".fm-choice__options--segmented .fm-choice__option:hover"
+            decl:
+              background: "var(--color-bg-surface-hover)"
+          - select: ".fm-choice__options--segmented .fm-choice__option:has(input:checked)"
+            decl:
+              background: "var(--color-nav-active-bg)"
+              color: "var(--color-nav-active-text)"
+          - select: ".fm-choice__options--segmented .fm-choice__option:has(input:checked) .fm-choice__text"
+            decl:
+              font-weight: "var(--font-weight-semibold)"
+          - select: ".fm-choice__options--segmented input"
+            decl:
+              position: "absolute"
+              inset: "0"
+              width: "100%"
+              height: "100%"
+              opacity: "0"
+          - select: ".fm-choice__options--segmented .fm-choice__option:has(input:focus-visible)"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "-2px"
+          - select: ".fm-choice__options--radio.is-invalid input, .fm-choice__options--radio-cards.is-invalid .fm-choice__option, .fm-choice__options--segmented.is-invalid"
+            decl:
+              border-color: "var(--color-danger)"
+          - media: "(pointer: coarse)"
+            note: "a finger needs more room than a mouse"
+            rules:
+              - select: ".fm-choice__options--segmented .fm-choice__option"
+                decl:
+                  min-height: "44px"
+              - select: ".fm-choice__options--radio"
+                decl:
+                  gap: "18px 24px"
+          - select: ".fm-note"
+            note: "What a list or an object is for, under its heading"
+            decl:
+              margin: "0"
+              font-size: "var(--fs-text-xs)"
+              color: "var(--color-text-secondary)"
           - select: ".fm-item"
             note: "Repeatable item (design: \"Stop 1\", \"Item 1\")"
             decl:
@@ -3482,7 +3754,7 @@ template:
         note: "Yang diatur spec/layout.yaml: kelompok menu, menu atas, halaman form, section, langkah, area detail."
         rules:
           - select: ".fl-nav-group"
-            note: "What spec/*.layout.yaml can arrange, on neudela tokens: menu, form sections, record areas. Menu"
+            note: "What spec/layout.yaml can arrange, on neudela tokens: menu, rows and columns, form sections, blocks. Menu"
             decl:
               display: "flex"
               flex-direction: "column"
@@ -3526,6 +3798,51 @@ template:
               margin: "0 0 0 var(--space-2)"
               padding-left: "var(--space-2)"
               border-left: "1px solid var(--color-border)"
+          - select: ".fl-rows"
+            note: "Rows and columns The room a page has depends on what is next to it (a menu, another app, a dialog), so the widths go by the page and not by the window: md from 440px (a dialog, a tablet), lg from 900px (a desktop). --base, --md and --lg are the columns out of 12 that Rows.tsx sets."
+            decl:
+              container-type: "inline-size"
+              display: "flex"
+              flex-direction: "column"
+              gap: "20px"
+          - select: ".fl-row"
+            decl:
+              display: "grid"
+              grid-template-columns: "repeat(12, minmax(0, 1fr))"
+              gap: "20px"
+              align-items: "start"
+          - select: ".fl-col"
+            decl:
+              grid-column: "span var(--base, 12)"
+              min-width: "0"
+              display: "flex"
+              flex-direction: "column"
+              gap: "20px"
+          - select: ".fl-row:not(:has(> .fl-col > :nth-child(2)))"
+            note: "cards next to each other, one per column, are as tall as the tallest"
+            decl:
+              align-items: "stretch"
+          - select: ".fl-row:not(:has(> .fl-col > :nth-child(2))) > .fl-col > .dt-card"
+            decl:
+              flex: "1"
+          - select: ".fl-row > .fl-col--sticky"
+            decl:
+              align-self: "start"
+          - media: "@container (min-width: 440px)"
+            rules:
+              - select: ".fl-col"
+                decl:
+                  grid-column: "span var(--md, 12)"
+          - media: "@container (min-width: 900px)"
+            rules:
+              - select: ".fl-col"
+                decl:
+                  grid-column: "span var(--lg, 12)"
+              - select: ".fl-col--sticky"
+                note: "below the top bar; what is taller than the window still scrolls into view with its row"
+                decl:
+                  position: "sticky"
+                  top: "80px"
           - select: ".fl-page"
             note: "Form page"
             decl:
@@ -3592,14 +3909,37 @@ template:
               background: "none"
           - select: ".fl-grid"
             decl:
+              container-type: "inline-size"
               display: "grid"
               grid-template-columns: "repeat(12, minmax(0, 1fr))"
               gap: "20px 16px"
               align-items: "start"
           - select: ".fl-cell"
             decl:
+              container-type: "inline-size"
               min-width: "0"
-              grid-column: "span var(--fl-span, 12)"
+              grid-column: "span var(--base, 12)"
+          - media: "@container (min-width: 440px)"
+            rules:
+              - select: ".fl-cell"
+                decl:
+                  grid-column: "span var(--md, 12)"
+          - media: "@container (min-width: 900px)"
+            rules:
+              - select: ".fl-cell"
+                decl:
+                  grid-column: "span var(--lg, 12)"
+          - media: "@container (max-width: 540px)"
+            note: "in a narrow cell the fields of an object or an entry go under each other"
+            rules:
+              - select: ".fl-cell .fm-grid--3"
+                decl:
+                  grid-template-columns: "repeat(2, minmax(0, 1fr))"
+          - media: "@container (max-width: 360px)"
+            rules:
+              - select: ".fl-cell .fm-grid--2, .fl-cell .fm-grid--3"
+                decl:
+                  grid-template-columns: "1fr"
           - select: ".fl-cell--boxed"
             note: "a list of entries is a box of its own, as tall as its neighbour"
             decl:
@@ -3684,11 +4024,189 @@ template:
           - select: ".fl-anchor"
             decl:
               scroll-margin: "80px"
+          - select: ".fl-text > p"
+            decl:
+              margin: "0"
+              max-width: "80ch"
+              font-size: "var(--fs-text-sm)"
+              line-height: "var(--lh-text-sm)"
+              color: "var(--color-text-secondary)"
+              white-space: "pre-line"
+          - select: ".fl-text > p + p"
+            decl:
+              margin-top: "var(--space-3)"
           - select: ".fl-empty-line"
             decl:
               margin: "0"
               font-size: "var(--fs-text-sm)"
               color: "var(--color-text-secondary)"
+          - select: ".hm-metric"
+            note: "Overview blocks"
+            decl:
+              position: "relative"
+              padding: "16px 20px"
+          - select: ".hm-metric:hover"
+            decl:
+              border-color: "var(--color-border-hover)"
+          - select: ".hm-metric__title"
+            decl:
+              margin: "0"
+              font-size: "13px"
+              line-height: "20px"
+              font-weight: "var(--font-weight-medium)"
+              color: "var(--color-text-secondary)"
+          - select: ".hm-metric__title a"
+            decl:
+              color: "inherit"
+              text-decoration: "none"
+          - select: ".hm-metric__title a::after"
+            note: "the whole card leads to the page"
+            decl:
+              content: "\"\""
+              position: "absolute"
+              inset: "0"
+              border-radius: "var(--radius-lg)"
+          - select: ".hm-metric__title a:focus-visible"
+            decl:
+              outline: "none"
+          - select: ".hm-metric__title a:focus-visible::after"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".hm-metric__value"
+            decl:
+              margin: "4px 0 0"
+              font-size: "var(--fs-display-sm)"
+              line-height: "var(--lh-display-sm)"
+              font-weight: "var(--font-weight-semibold)"
+              color: "var(--color-text-primary)"
+          - select: ".hm-metric__waiting"
+            decl:
+              display: "inline-block"
+              width: "56px"
+              height: "24px"
+          - select: ".hm-metric__note"
+            decl:
+              margin: "2px 0 0"
+              font-size: "var(--fs-text-xs)"
+              line-height: "var(--lh-text-xs)"
+              color: "var(--color-text-secondary)"
+          - select: ".hm-metric__note .dt-link"
+            decl:
+              position: "relative"
+              z-index: "1"
+          - select: ".hm-bars, .hm-records, .hm-links"
+            decl:
+              margin: "0"
+              padding: "6px 0"
+              list-style: "none"
+          - select: ".hm-bar, .hm-record, .hm-link"
+            decl:
+              color: "var(--color-text-primary)"
+              font-size: "var(--fs-text-sm)"
+              text-decoration: "none"
+          - select: "a.hm-bar:hover, .hm-record:hover, .hm-link:hover"
+            decl:
+              background: "var(--color-bg-surface-hover)"
+          - select: "a.hm-bar:focus-visible, .hm-record:focus-visible, .hm-link:focus-visible"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "-2px"
+          - select: ".hm-bar"
+            note: "name, bar and number of one value; every bar starts on the same line and has the same colour"
+            decl:
+              display: "grid"
+              grid-template-columns: "minmax(104px, 28%) minmax(0, 1fr) minmax(28px, auto)"
+              align-items: "center"
+              gap: "12px"
+              padding: "9px 20px"
+          - select: ".hm-bar__label"
+            decl:
+              overflow-wrap: "break-word"
+          - select: ".hm-bar__fill"
+            decl:
+              display: "block"
+              height: "8px"
+              border-radius: "0 4px 4px 0"
+              background: "var(--color-primary-hover)"
+          - select: ".hm-bar--rest .hm-bar__label"
+            decl:
+              color: "var(--color-text-secondary)"
+          - select: ".hm-bar--rest .hm-bar__fill"
+            decl:
+              background: "var(--color-text-tertiary)"
+          - select: ".hm-bar__count"
+            decl:
+              text-align: "right"
+              font-weight: "var(--font-weight-medium)"
+              font-variant-numeric: "tabular-nums"
+          - select: ".hm-record"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              align-items: "center"
+              gap: "4px 12px"
+              padding: "11px 20px"
+          - select: ".hm-record__title"
+            decl:
+              flex: "1 1 140px"
+              min-width: "0"
+              overflow: "hidden"
+              text-overflow: "ellipsis"
+              white-space: "nowrap"
+              font-weight: "var(--font-weight-medium)"
+          - select: ".hm-record__time"
+            decl:
+              min-width: "92px"
+              text-align: "right"
+              font-size: "var(--fs-text-xs)"
+              color: "var(--color-text-secondary)"
+          - select: ".hm-link"
+            decl:
+              display: "flex"
+              align-items: "center"
+              gap: "12px"
+              padding: "9px 20px"
+          - select: ".hm-link__icon"
+            decl:
+              flex: "none"
+              display: "grid"
+              place-items: "center"
+              width: "32px"
+              height: "32px"
+              border-radius: "var(--radius-md)"
+              background: "var(--color-bg-surface-hover)"
+              color: "var(--color-text-secondary)"
+          - select: ".hm-link:hover .hm-link__icon"
+            decl:
+              color: "var(--color-primary-hover)"
+          - select: ".hm-link__text"
+            decl:
+              display: "flex"
+              flex-direction: "column"
+              min-width: "0"
+          - select: ".hm-link__label"
+            decl:
+              font-weight: "var(--font-weight-medium)"
+          - select: ".hm-link__note"
+            decl:
+              font-size: "var(--fs-text-xs)"
+              color: "var(--color-text-secondary)"
+          - select: ".hm-waiting"
+            decl:
+              display: "grid"
+              gap: "14px"
+              padding: "18px 20px"
+          - select: ".hm-failed"
+            decl:
+              padding: "16px 20px"
+          - media: "@container (max-width: 440px)"
+            note: "the time on a line of its own for every record, not only for those with a long name"
+            rules:
+              - select: ".hm-record__time"
+                decl:
+                  flex-basis: "100%"
+                  text-align: "left"
           - media: "(max-width: {{template.layout.breakpoints.shellCollapse}})"
             note: "Responsive"
             rules:
@@ -3708,8 +4226,7 @@ template:
               - select: ".fl-section"
                 decl:
                   padding: "var(--space-4)"
-          - media: "(max-width: {{template.layout.breakpoints.formStack}})"
-            rules:
-              - select: ".fl-cell"
+              - select: ".hm-metric, .hm-bar, .hm-record, .hm-link"
                 decl:
-                  grid-column: "1 / -1"
+                  padding-left: "16px"
+                  padding-right: "16px"

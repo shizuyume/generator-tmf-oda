@@ -1,8 +1,10 @@
 import { memo, useState } from 'react';
 import { FormDialog, FormGrid, countErrors } from '../components/form/FormDialog';
 import type { ToastSeverity } from '../components/Toast';
+import { itemsOf } from '../layout/arrange';
 import { FormPage } from '../layout/FormPage';
-import { SectionPanels, sectionsWith } from '../layout/SectionedForm';
+import { SectionPanels } from '../layout/SectionedForm';
+import { useShown } from '../layout/useShown';
 import ConflictDialog from './ConflictDialog';
 import TwinDialog from './TwinDialog';
 import { FormField } from './fields';
@@ -44,7 +46,8 @@ function groupFields(fields: FieldConfig[], width: 'wide' | 'narrow'): FieldGrou
     runKind = null;
   };
   for (const f of fields) {
-    const kind = f.kind === 'boolean' ? 'checks' : SHORT.has(f.kind) && width === 'wide' ? 'grid' : null;
+    const box = f.kind === 'boolean' && !f.control;
+    const kind = box ? 'checks' : (SHORT.has(f.kind) || f.kind === 'boolean') && width === 'wide' ? 'grid' : null;
     if (kind && kind === runKind) {
       run.push(f as TopFieldConfig);
       continue;
@@ -81,7 +84,7 @@ function ResourceFormDialog({
   const layout = config.layout?.form;
   // the first section with an error opens, so the outlined field is on screen
   const [activeSection, setActiveSection] = useState<string>();
-  const { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin } = useRecordForm({
+  const { form, edit, fields: all, control, errors, isDirty, trigger, clearErrors, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin } = useRecordForm({
     config,
     open,
     record,
@@ -93,8 +96,9 @@ function ResourceFormDialog({
     onSaved,
     onError,
   });
+  const { fields, rows } = useShown(control, clearErrors, all, layout?.rows);
+  const sections = itemsOf(rows);
   const lookups: Lookups = { state: useLookups(config.lookups, lookupsIn(fields), open), fns: config.lookups };
-  const sections = layout ? sectionsWith(layout.sections, fields.map((f) => f.name)) : [];
   const active = sections.some((s) => s.key === activeSection) ? activeSection! : sections[0]?.key;
 
   const renderField = (field: FieldConfig) => (
@@ -115,7 +119,7 @@ function ResourceFormDialog({
   };
   const panels = layout && (
     <SectionPanels
-      sections={sections}
+      rows={rows}
       fields={fields}
       navigation={layout.navigation}
       active={active}

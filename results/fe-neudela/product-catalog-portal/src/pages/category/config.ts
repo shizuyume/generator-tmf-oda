@@ -187,20 +187,20 @@ export const config: ResourceConfig = {
     fields: [
       {
         kind: 'text',
-        name: 'lifecycleStatus',
-        label: 'Lifecycle status',
-        ariaLabel: 'Lifecycle status',
-        placeholder: 'Lifecycle status',
-        maxLength: 50,
-      },
-      {
-        kind: 'text',
         name: 'name',
         label: 'Name',
         ariaLabel: 'Name',
         placeholder: 'Name',
         required: { message: 'Enter a name.' },
         maxLength: 255,
+      },
+      {
+        kind: 'text',
+        name: 'lifecycleStatus',
+        label: 'Lifecycle status',
+        ariaLabel: 'Lifecycle status',
+        placeholder: 'Lifecycle status',
+        maxLength: 50,
       },
       { kind: 'ref', name: 'parent', lookup: 'category', label: 'Parent', placeholder: 'Select a parent' },
       {
@@ -365,8 +365,8 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
-        'lifecycleStatus',
         'name',
+        'lifecycleStatus',
         'parent',
         'isRoot',
         'description',
@@ -523,6 +523,17 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [
+          {
+            key: 'bundledProductOfferingOption',
+            label: 'Bundled product offering option',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'bundledProductOfferingOption' },
+          },
+          { key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'subCategory',
@@ -549,6 +560,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
     ],
   },

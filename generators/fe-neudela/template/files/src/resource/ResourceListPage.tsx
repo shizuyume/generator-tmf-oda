@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { Trash2 } from 'lucide-react';
 import ListTable from '../components/list-table/ListTable';
 import { appendFilterParams, toSortParam } from '../components/list-table/filters';
-import type { FilterCondition, ListTableMobileCard, ListTableRowAction, SortModel } from '../components/list-table/types';
+import type { FilterCondition, ListTableCard, ListTableMobileCard, ListTableRowAction, SortModel } from '../components/list-table/types';
 import { Toast, useToast } from '../components/Toast';
 import type { ToastSeverity } from '../components/Toast';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -12,6 +12,7 @@ import { getErrorMessage, isAborted } from '../service';
 import type { ListParams } from '../service/api';
 import ResourceFormDialog from './ResourceFormDialog';
 import { at, evaluate, text } from './expr';
+import { NO_START, PageStartContext } from './pageStart';
 import { fillRow, icon, renderCell, tableColumns } from './render';
 import type { ResourceConfig } from './types';
 
@@ -40,6 +41,8 @@ export default function ResourceListPage({
 }>) {
   const { list, service } = config;
   const { card } = list;
+  const here = useContext(PageStartContext);
+  const start = embedded ? NO_START : here;
   const [rows, setRows] = useState<Row[]>([]);
   const [totalRows, setTotalRows] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -49,7 +52,13 @@ export default function ResourceListPage({
   // The search box updates on every keystroke and is committed (debounced) into `query`;
   // filters are committed by "Apply filters" / chip removal. Only `query` triggers a request.
   const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState<ListQuery>({ page: 0, pageSize: 10, search: '', filters: [], sort: null });
+  const [query, setQuery] = useState<ListQuery>(() => ({
+    page: 0,
+    pageSize: list.pageSize ?? 10,
+    search: '',
+    filters: (start.where ?? []).map((w) => ({ field: w.attribute, type: 'is', values: w.values, label: w.label, text: w.text })),
+    sort: list.sort ?? null,
+  }));
   const running = useRef<AbortController | null>(null);
 
   const debouncedSearch = useDebouncedValue(searchInput.trim());
@@ -58,7 +67,7 @@ export default function ResourceListPage({
     setQuery((q) => (q.search === debouncedSearch ? q : { ...q, search: debouncedSearch, page: 0 }));
   }, [debouncedSearch]);
 
-  const [openCreate, setOpenCreate] = useState(false);
+  const [openCreate, setOpenCreate] = useState(!!(start.create && card.primaryAction && config.form));
   /** The record being edited (fetched in full when its row action is used). */
   const [editRecord, setEditRecord] = useState<Row | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
@@ -98,12 +107,17 @@ export default function ResourceListPage({
   useEffect(() => { void loadData(); }, [loadData]);
   useEffect(() => () => running.current?.abort(), []);
 
-  const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
-    showToast(message, severity);
+  const closeForm = useCallback(() => {
+    start.moveOn?.();
     setOpenCreate(false);
     setEditRecord(null);
+  }, [start]);
+
+  const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
+    showToast(message, severity);
+    closeForm();
     await loadData();
-  }, [loadData, showToast]);
+  }, [closeForm, loadData, showToast]);
 
   const canEdit = !!(config.form?.edit && service.patch && service.get);
   const openEdit = useCallback(async (r: Row) => {
@@ -164,6 +178,15 @@ export default function ResourceListPage({
     ...(list.mobileCard.meta ? { meta: text(list.mobileCard.meta, r) } : {}),
   }), [list.mobileCard, badgeColumn]);
 
+  /** The card view: the first text as the title, the status beside it, the other columns under it. */
+  const titleColumn = list.columns.find((c) => c.render === 'primary') ?? list.columns[0];
+  const statusColumn = list.columns.find((c) => c.render === 'status');
+  const renderCard = useCallback((r: Row): ListTableCard => ({
+    title: String(at(r, titleColumn.key) ?? at(r, 'id')),
+    ...(statusColumn ? { badge: renderCell(statusColumn, r) } : {}),
+    fields: list.columns.filter((c) => c !== titleColumn && c !== statusColumn).map((c) => ({ key: c.key, label: c.label, value: renderCell(c, r) })),
+  }), [list.columns, titleColumn, statusColumn]);
+
   // form.mode: page — the form takes the place of the list (whose query and page are kept)
   if (config.form && config.layout?.form?.mode === 'page' && (openCreate || editRecord)) {
     return (
@@ -172,7 +195,7 @@ export default function ResourceListPage({
           config={config}
           open
           record={editRecord}
-          onClose={() => { setOpenCreate(false); setEditRecord(null); }}
+          onClose={closeForm}
           onSaved={handleSaved}
           onError={(message) => showToast(message, 'error')}
         />
@@ -214,6 +237,7 @@ export default function ResourceListPage({
         buttonActionVariant={card.buttonActionVariant}
         rowLabel={(r) => String(at(r, card.rowLabel))}
         renderMobileCard={renderMobileCard}
+        renderCard={list.view === 'cards' ? renderCard : undefined}
         search={searchInput}
         onSearchChange={setSearchInput}
         searchPlaceholder={card.searchPlaceholder}
@@ -222,7 +246,7 @@ export default function ResourceListPage({
         onSortChange={(sort) => setQuery((q) => ({ ...q, sort, page: 0 }))}
         filterFields={list.filterFields}
         filters={query.filters}
-        onFiltersChange={(filters) => setQuery((q) => ({ ...q, filters, page: 0 }))}
+        onFiltersChange={(filters) => { start.moveOn?.(); setQuery((q) => ({ ...q, filters, page: 0 })); }}
         primaryAction={card.primaryAction && config.form
           ? { label: card.primaryAction.label, icon: icon(card.primaryAction.icon), onClick: () => setOpenCreate(true) }
           : undefined}
@@ -238,7 +262,7 @@ export default function ResourceListPage({
         <ResourceFormDialog
           config={config}
           open={openCreate}
-          onClose={() => setOpenCreate(false)}
+          onClose={closeForm}
           onSaved={handleSaved}
           onError={(message) => showToast(message, 'error')}
         />
@@ -249,7 +273,7 @@ export default function ResourceListPage({
           config={config}
           open={!!editRecord}
           record={editRecord}
-          onClose={() => setEditRecord(null)}
+          onClose={closeForm}
           onSaved={handleSaved}
           onError={(message) => showToast(message, 'error')}
         />

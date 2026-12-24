@@ -1,15 +1,22 @@
+# yaml-language-server: $schema=./layout.schema.json
 # Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
 # Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
 #
 #   shell.navigation   left | top
+#   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
+#   list               columns, filters, view (table | cards), pageSize, sort
 #   form.mode          dialog | page
 #   form.navigation    scroll | tabs | steps
-#   form.sections      field per section; span 1-12, tanpa span = lebar penuh
+#   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
+#   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
-#   form.rules         aturan isian per field: required, minLength, maxLength, pattern + message,
-#                      min, max, notBefore, order, uniqueBy, unique (warning | error)
-#   detail.template    main-aside | aside-main | stacked
-#   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
+#   form.controls      per field: control, label, hint, placeholder, default, options
+#   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
+#                      notBefore, order, uniqueBy, unique (warning | error)
+#   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
+#   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
+#                      entity-rows, collection, timeline, text, custom
+#   showWhen           syarat tampil untuk section, field, dan blok detail
 apiVersion: neudela-layout/v1
 kind: FrontendLayout
 
@@ -29,16 +36,39 @@ defaults:                           # semua halaman resource
   detail: { template: main-aside }
 
 pages:
+  home:                             # halaman Overview; tanpa ini app menampilkan ringkasan API
+    title: Product Catalog
+    description: What is on sale, what is still being prepared, and what changed last.
+    rows:                           # tiap baris berisi kolom; span dari 12, bisa per lebar halaman
+      - - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: productOffering, title: Offerings }] }
+        - span: { base: 6, lg: 3 }
+          blocks: [{ block: metric, page: productOffering, title: On sale, where: { lifecycleStatus: [Active, Launched] } }]
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: productSpecification, title: Specifications }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: productOfferingPrice, title: Prices }] }
+      - - { span: 7, blocks: [{ block: recent, page: productOffering, limit: 6 }] }
+        - span: 5
+          blocks:
+            - { block: breakdown, page: productOffering, by: lifecycleStatus, title: Offerings by status }
+            - block: links
+              items:
+                - { page: productOffering, create: true }
+                - { page: productSpecification, create: true }
+                - { page: exportJob, label: Export the catalog }
+
   productOffering:
     statusField: lifecycleStatus    # badge di list dan header detail
 
     list:
       columns: [name, category, productSpecification, lifecycleStatus, lastUpdate]   # urutan = posisi
       filters: [name, lifecycleStatus, category, productSpecification, lastUpdate]
+      sort: -lastUpdate             # yang terakhir diubah lebih dulu
 
     form:
       mode: page                    # dialog | page
       navigation: tabs              # scroll | tabs | steps
+      controls:                     # bentuk, teks, dan nilai awal per field
+        lifecycleStatus: { default: In design }
+        statusReason: { hint: Why the offering has this status. }
       rules:                        # tambahan di atas batas dari API (field wajib, panjang teks, urutan tanggal)
         name: { maxLength: 100, unique: warning }     # nama yang sudah dipakai ditanyakan dulu saat menyimpan
       sections:                     # grid 12 kolom; tanpa span = lebar penuh
@@ -65,9 +95,9 @@ pages:
           fields: [productOfferingPriceItems, productOfferingTermItems]
         - key: composition
           title: Composition
-          fields:
-            - bundledProductOfferingItems
-            - bundledGroupProductOfferingItems
+          fields:                   # isi paket hanya ditanyakan bila "Bundle" dicentang
+            - { field: bundledProductOfferingItems, showWhen: { field: isBundle, equals: true } }
+            - { field: bundledGroupProductOfferingItems, showWhen: { field: isBundle, equals: true } }
             - productOfferingRelationshipItems
         - key: characteristics
           title: Characteristics
@@ -84,30 +114,49 @@ pages:
         # unplaced: append menaruhnya di section "Other".
 
     detail:
-      template: main-aside          # main-aside | aside-main | stacked
-      areas:
-        top:
-          - { block: stats, items: [category, channel, productOfferingPrice, updated] }
-        main:
-          - { block: entity-rows, source: productOfferingPrice }
-          - { block: entity-rows, source: category }
-        aside:
-          - { block: key-value, title: Status, items: [lifecycleStatus, statusReason, validFor, isBundle, isSellable] }
-          - { block: key-value, title: Delivery, items: [productSpecification, serviceLevelAgreement, serviceCandidate, resourceCandidate] }
-          - { block: timeline }
-          - { block: key-value, title: Record, items: [id, version, href] }
-      tabs:                         # 16 koleksi menjadi 5 tab; tab overview selalu pertama
+      rows:                         # atau template + areas, seperti di productOfferingPrice
+        - - blocks: [{ block: stats, items: [category, channel, productOfferingPrice, updated] }]
+        - - span: 8
+            blocks:
+              - { block: collection, source: productOfferingPrice }    # seluruh koleksi, jadi tidak perlu tab
+              - { block: entity-rows, source: bundledProductOffering, showWhen: { field: isBundle, equals: true } }
+              - { block: entity-rows, source: category }
+          - span: 4
+            blocks:
+              - { block: key-value, title: Status, items: [lifecycleStatus, statusReason, validFor, isBundle, isSellable] }
+              - { block: key-value, title: Delivery, items: [productSpecification, serviceLevelAgreement, serviceCandidate, resourceCandidate] }
+              - { block: timeline }
+              - { block: key-value, title: Record, items: [id, version, href] }
+      collections:
+        productOfferingPrice: { columns: [name, id] }                  # table | cards, dan kolom tabelnya
+      tabs:                         # 15 koleksi menjadi 5 tab; tab overview selalu pertama
         - { key: catalog, label: Catalog, show: [category, channel, marketSegment, place] }
-        - { key: pricing, label: Pricing, show: [productOfferingPrice, productOfferingTerm] }
         - { key: composition, label: Composition, show: [bundledProductOffering, bundledGroupProductOffering, productOfferingRelationship] }
         - { key: characteristics, label: Characteristics, show: [productOfferingCharacteristic, prodSpecCharValueUse] }
-        - { key: more, label: More, show: [agreement, policy, allowedAction, attachment, externalIdentifier] }
+        - { key: terms, label: Terms, show: [productOfferingTerm, agreement, policy] }
+        - { key: more, label: More, show: [allowedAction, attachment, externalIdentifier] }
 
-  # halaman lain: layout awal dari generator, kolom list dan isi Details harga disesuaikan
   category:
     statusField: lifecycleStatus
     list: { columns: [name, description, lifecycleStatus, lastUpdate] }
-    form: { rules: { name: { unique: error } } }      # dua kategori tidak boleh bernama sama
+    form:
+      mode: page
+      controls:
+        lifecycleStatus: { label: Status, control: radio, options: [In design, Active, Retired], default: Active }
+        isRoot: { label: Top level, hint: A top-level category has no parent. }
+        parent: { label: Parent category }
+      rules: { name: { unique: error } }              # dua kategori tidak boleh bernama sama
+      rows:                         # dua kolom; yang kanan tetap terlihat saat halaman digulir
+        - - span: 8
+            sections:
+              - key: category
+                title: Category
+                fields: [name, description, { field: parent, showWhen: { field: isRoot, equals: false } }]
+              - { key: contents, title: Contents, fields: [productOfferingItems, subCategoryItems] }
+          - span: 4
+            sticky: true
+            sections:
+              - { key: availability, title: Availability, fields: [lifecycleStatus, isRoot, validFor] }
 
   exportJob: { statusField: status, list: { columns: [id, contentType, status] } }
 
@@ -115,7 +164,7 @@ pages:
 
   productCatalog:
     statusField: lifecycleStatus
-    list: { columns: [name, description, lifecycleStatus, lastUpdate] }
+    list: { view: cards, columns: [name, description, category, lifecycleStatus, lastUpdate] }
     form: { rules: { name: { unique: warning } } }
 
   productOfferingPrice:
@@ -124,6 +173,13 @@ pages:
     form:
       mode: page
       navigation: tabs
+      controls:
+        priceType:                  # teks bebas di API, di sini pilihan
+          control: segmented
+          options: [{ value: recurring, label: Recurring }, { value: oneTime, label: One-time }, { value: usage, label: Usage }]
+        recurringChargePeriodType: { label: Charged every, options: [day, week, month, year] }
+        recurringChargePeriodLength: { label: Number of periods }
+        price.unit: { default: IDR }                  # hanya terkirim bila jumlahnya diisi
       rules:
         name: { unique: warning }
         percentage: { min: 0, max: 100 }
@@ -133,12 +189,12 @@ pages:
         - key: general
           title: General
           fields:
-            - { field: name, span: 4 }
+            - { field: name, span: 8 }
             - { field: lifecycleStatus, span: 4 }
-            - { field: recurringChargePeriodType, span: 4 }
-            - { field: recurringChargePeriodLength, span: 4 }
+            - { field: priceType, span: { md: 12, lg: 4 } }
+            - { field: recurringChargePeriodType, span: 4, showWhen: { field: priceType, equals: recurring } }
+            - { field: recurringChargePeriodLength, span: 4, showWhen: { field: priceType, equals: recurring } }
             - { field: percentage, span: 4 }
-            - { field: priceType, span: 4 }
             - description
             - isBundle
             - validFor

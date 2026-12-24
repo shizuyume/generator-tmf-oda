@@ -25,17 +25,20 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 | Bagian | Pilihan |
 |---|---|
 | `shell` | menu `left` / `top`, kelompok menu |
+| `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
-| `list` | pilihan dan urutan kolom serta filter (termasuk `optionalColumns` di spec) |
-| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; section, urutan, `span` 1-12; aturan isian (`rules`) |
-| `detail` | `main-aside` / `aside-main` / `stacked`; blok per area; beberapa koleksi per tab |
+| `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
+| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`) |
+| `detail` | `rows`, atau `template` (`main-aside` / `aside-main` / `stacked`) dengan blok per area; tab; tampilan tiap koleksi |
 
 Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 
 - **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form dengan 9 field atau lebih menjadi halaman bertab, dan 5 koleksi atau lebih dikelompokkan per tab. `fe-spec --no-layout` melewatinya.
 - **File layout milik developer.** `fe-spec` tidak menimpanya, dan `fe-gen emit` mempertahankan `spec/layout.yaml` di app kecuali diberi `--layout <yaml>`.
 - **Mengubah tampilan app:** ubah `spec/layout.yaml` saat `npm run dev:mock` berjalan; halaman dimuat ulang sendiri. Salin perubahannya ke `<spec>.layout.yaml` bila app akan di-scaffold ulang.
-- **Pemeriksaan:** nama yang tidak ada, field ganda, atau field wajib yang disembunyikan ditolak oleh `fe-gen scaffold`, `vite dev`, dan `vite build`. Pemeriksanya satu file: `template/files/tools/checkLayout.mjs`. Daftar nama yang sah ada di `spec/layout.names.json` di app.
+- **Saran nama di editor:** `spec/layout.schema.json` dibuat khusus untuk tiap app. Di VS Code dengan ekstensi YAML, `spec/layout.yaml` melengkapi nama halaman, field, kolom, dan blok saat diketik.
+- **Pemeriksaan:** nama yang tidak ada, field ganda, atau field wajib yang disembunyikan ditolak oleh `fe-gen scaffold`, `vite dev`, dan `vite build`. Pemeriksanya `template/files/tools/checkLayout.mjs`. Daftar nama yang sah ada di `spec/layout.names.json` di app.
+- **Satu daftar untuk semua pilihan:** blok, kontrol, dan aturan ditulis di `template/files/tools/layoutRegistry.mjs`. Skema dan pemeriksa dibuat darinya. Blok baru = satu entri di sana, ditambah komponennya di `src/`.
 - **Field baru dari spec tidak hilang:** yang belum ditempatkan masuk ke section "Other" (`form.unplaced: append`), atau menggagalkan build (`error`).
 - **Tanpa file layout**, app memakai tampilan bawaan template (`neudela-lab` dijalankan dengan cara ini).
 
@@ -43,6 +46,102 @@ Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → 
 
 **Overrides per item:** objek di atas sebuah daftar mengubah item menurut namanya, misalnya
 `fields: { status: { label: State } }`. Array tetap mengganti seluruh daftar, dan `null` menghapus.
+
+### Baris dan kolom
+
+Halaman record, form, dan Overview disusun dengan cara yang sama: baris berisi kolom, kolom berisi blok (di form: section).
+
+```yaml
+detail:
+  rows:
+    - - { blocks: [{ block: stats }] }                          # satu kolom selebar halaman
+    - - { span: 8, blocks: [{ block: collection, source: productOfferingPrice }] }
+      - { span: 4, sticky: true, blocks: [{ block: timeline }] }
+form:
+  rows:
+    - - { span: 8, sections: [{ key: general, title: General, fields: [name, description] }] }
+      - { span: 4, sections: [{ key: status, title: Status, fields: [lifecycleStatus] }] }
+```
+
+`span` dihitung dari 12: satu angka, atau per lebar halaman seperti `{ base: 6, lg: 3 }`.
+
+| Ukuran | Mulai dari | Biasanya |
+|---|---|---|
+| `base` | 0 | ponsel |
+| `md` | 440 px | tablet, dialog |
+| `lg` | 900 px | layar lebar |
+
+- Yang dihitung lebar halamannya, bukan jendela browser. Hasilnya tetap benar di sebelah menu, di dalam dialog, atau di dalam aplikasi lain.
+- Ukuran yang tidak disebut mengikuti ukuran di bawahnya. Satu angka berlaku mulai `lg` untuk kolom dan mulai `md` untuk field; di bawah itu lebarnya penuh.
+- `sticky: true` membuat kolom tetap terlihat saat halaman digulir.
+- `template` + `areas` dan `sections` tetap bisa dipakai. App mengubahnya menjadi baris, jadi semua halaman ditampilkan dengan cara yang sama.
+- `form.rows` hanya untuk `navigation: scroll`, karena `tabs` dan `steps` menampilkan satu section sekaligus.
+
+### Blok
+
+| Blok | Di | Isi |
+|---|---|---|
+| `stats` | record | angka ringkas: `items` |
+| `key-value` | record | atribut dan nilainya: `title`, `items`, `display` (`rows` / `grid`) |
+| `entity-rows` | record | beberapa entri pertama sebuah koleksi: `source`, `limit` |
+| `collection` | record | seluruh koleksi, dengan pencarian: `source`. Koleksinya tidak lagi punya tab sendiri |
+| `timeline` | record | tanggal-tanggal penting |
+| `metric` | Overview | jumlah record: `page`, `where`, `title`, `note` |
+| `breakdown` | Overview | jumlah record per nilai sebuah atribut: `page`, `by`, `values`, `title` |
+| `recent` | Overview | record terbaru: `page`, `limit`, `title`; `by` untuk tanggal selain `lastUpdate` |
+| `links` | Overview | jalan pintas: `items` berisi `page` (dengan `create: true` untuk form baru) atau `url` |
+| `text` | keduanya | teks biasa: `title`, `text` |
+| `custom` | keduanya | komponen Anda sendiri: `component`, `title`, `props` |
+
+- Angka dan batang di Overview membuka halamannya, sudah tersaring sesuai nilainya. Record di `recent` langsung terbuka.
+- Jumlah di `breakdown` tepat, juga bila record-nya banyak, karena service yang menghitung tiap nilai. Tanpa `values`, tampil paling banyak 8 nilai; sisanya dijumlahkan sebagai "Other", dan yang kosong sebagai "Not set".
+- Tanpa `pages.home`, Overview menampilkan ringkasan API seperti sebelumnya.
+
+**Komponen sendiri.** Tulis `src/custom/<Nama>.tsx` dengan komponen sebagai default export, lalu pakai `{ block: custom, component: <Nama> }`.
+Komponen itu menerima `props` dari YAML, dan `record` bila berada di halaman record (tipe `CustomProps` di `src/layout/custom.tsx`).
+Generator tidak pernah menulis ke `src/custom/`. Bila komponennya gagal, hanya blok itu yang menampilkan pesan kesalahan.
+
+### Tampil bila perlu
+
+`showWhen` bisa diberikan pada section, field, dan blok halaman record:
+
+```yaml
+fields:
+  - isBundle
+  - { field: bundledProductOfferingItems, showWhen: { field: isBundle, equals: true } }
+```
+
+- Syaratnya satu dari `equals` (nilai, atau daftar nilai), `not`, atau `filled: true / false`. Field pilihan hanya menerima nilai yang memang ada.
+- Field yang tersembunyi tidak diperiksa dan tidak dikirim. Saat edit, nilainya di record tidak berubah. Isiannya kembali bila field-nya tampil lagi.
+- Field yang tersembunyi dianggap kosong oleh syarat field lain.
+- Field yang diwajibkan API tidak boleh diberi `showWhen`. Yang diwajibkan lewat `form.rules` boleh, dan hanya wajib saat tampil.
+
+### Bentuk isian
+
+`form.controls` mengatur tiap field, per nama; untuk field di dalam objek atau daftar, pakai titik:
+
+```yaml
+form:
+  controls:
+    priceType:
+      control: segmented
+      options: [{ value: recurring, label: Recurring }, { value: oneTime, label: One-time }]
+    lifecycleStatus: { control: radio, default: In design }
+    price.unit: { default: IDR }
+```
+
+| Jenis field | `control` |
+|---|---|
+| teks | `input`, `textarea`; dengan `options` juga `dropdown`, `radio`, `radio-cards`, `segmented` |
+| teks panjang | `textarea`, `input` |
+| pilihan (enum) | `dropdown`, `radio`, `radio-cards`, `segmented` |
+| ya/tidak | `checkbox`, `yes-no` |
+| angka, tanggal, URL, JSON, relasi | satu bentuk saja |
+
+- **Teks:** `label`, `hint` (penjelasan di dekat field), dan `placeholder`. `label` hanya berlaku di form; untuk mengganti nama atribut di semua halaman, pakai overrides.
+- **`options`:** membatasi field teks ke pilihan tertentu, atau menyaring dan mengurutkan pilihan dari API. Labelnya juga tampil di list, halaman record, dan Overview. Nilai lama yang tidak ada di daftar tetap tampil dan tidak berubah.
+- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
+- **`rows`** untuk tinggi textarea, **`collapsed`** untuk objek yang tertutup sampai dibuka.
 
 ## Aturan isian dan data ganda
 
@@ -173,8 +272,8 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
   - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
   - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.
-  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, dan pencarian nama kembar.
-  - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout dan aturan yang salah, kepemilikan file, dan portal TMF620 == hasil generate.
+  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, pencarian nama kembar, serta baris, syarat tampil, kontrol, dan hitungan Overview.
+  - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah (susunan, syarat, kontrol, aturan), skema untuk editor, kepemilikan file, dan portal TMF620 == hasil generate.
 - **Gate build**, lewat `check-all --neudela-build`:
   - `neudela-typecheck.mjs`: app dari setiap spec TMF lolos kompilasi, sekitar 35 detik. Untuk spec yang ditulis tangan: `--spec <yaml>`.
   - `fe-neudela-build.mjs [--e2e] [--only tmf620,layout]`: build dan uji browser untuk tmf736, tmf673, tmf620, tmf642, dan `layout` (`specs/fe-neudela/tmf620.*`). Tiap build juga dicek sebagai remote federation (`remoteEntry.js`, exposes, shared).
@@ -183,6 +282,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
     - `neudela-controls-e2e.mjs` di TMF642: tanggal / enum / boolean / ref tunggal wajib;
     - `neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
     - `neudela-nested-e2e.mjs` di TMF673: resource nested;
-    - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` (termasuk `rules`) saat app berjalan;
+    - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan (termasuk `rules`, `controls`, `showWhen`, record tanpa tab, dan `src/custom`);
     - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service;
-    - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode. Uji ini dan uji kontrak juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.
+    - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode;
+    - `neudela-arrange-e2e.mjs` di `layout`: Overview dan tujuannya, kolom di tiap lebar, field yang bergantung pada field lain, kontrol dan nilai awal, serta kartu. Tiga uji terakhir juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.

@@ -12,18 +12,24 @@ interface Props {
   onCancel: () => void;
 }
 
+type Draft = Exclude<FilterCondition, { type: 'is' }>;
+
 // Advanced filter builder: one row per condition (field → operator → value), any number
 // of rows, one condition per field. Edits stay in a draft until "Apply filters" (or Enter),
 // so several conditions go out as one request and the chips always mean "applied".
 export default function ListTableFilterPanel({ fields, applied, onApply, onCancel }: Readonly<Props>) {
-  const [drafts, setDrafts] = useState<FilterCondition[]>(() =>
-    applied.length > 0 ? applied.map((c) => ({ ...c })) : [emptyCondition(fields[0])],
-  );
+  // what the page was opened with is no row here: its chip takes it away
+  const given = applied.filter((c) => c.type === 'is');
+  const usable = fields.filter((f) => !given.some((c) => c.field === f.key));
+  const [drafts, setDrafts] = useState<Draft[]>(() => {
+    const made = applied.filter((c) => c.type !== 'is');
+    return made.length > 0 ? made.map((c) => ({ ...c })) : usable.slice(0, 1).map(emptyCondition);
+  });
 
-  const fieldOf = (key: string) => fields.find((f) => f.key === key) ?? fields[0];
-  const unused = fields.filter((f) => !drafts.some((d) => d.field === f.key));
+  const fieldOf = (key: string) => usable.find((f) => f.key === key) ?? usable[0];
+  const unused = usable.filter((f) => !drafts.some((d) => d.field === f.key));
 
-  const update = (index: number, next: FilterCondition) =>
+  const update = (index: number, next: Draft) =>
     setDrafts((ds) => ds.map((d, i) => (i === index ? next : d)));
 
   const changeField = (index: number, key: string) => {
@@ -39,7 +45,7 @@ export default function ListTableFilterPanel({ fields, applied, onApply, onCance
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onApply(drafts.filter(isComplete));
+    onApply([...given, ...drafts.filter(isComplete)]);
   };
 
   return (
@@ -47,7 +53,7 @@ export default function ListTableFilterPanel({ fields, applied, onApply, onCance
       <div className="lt-filters__rows">
         {drafts.map((d, i) => {
           const field = fieldOf(d.field);
-          const options = fields
+          const options = usable
             .filter((f) => f.key === d.field || !drafts.some((o) => o.field === f.key))
             .map((f) => ({ value: f.key, label: f.label }));
           return (

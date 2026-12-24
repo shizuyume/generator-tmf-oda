@@ -1,23 +1,80 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { countErrors } from '../components/form/FormDialog';
 import { DetailTabs } from '../components/detail/DetailTabs';
 import type { FieldConfig } from '../resource/types';
-import type { FormNavigation, ResolvedSection } from './types';
+import { itemsOf } from './arrange';
+import { Rows, spanStyle } from './Rows';
+import type { ArrangedRow, ArrangedSection, FormNavigation } from './types';
 
-/** The sections that still hold a field (the edit form has fewer fields than create). */
-export const sectionsWith = (sections: ResolvedSection[], names: string[]): ResolvedSection[] => sections
-  .map((s) => ({ ...s, fields: s.fields.filter((f) => names.includes(f.field)) }))
-  .filter((s) => s.fields.length > 0);
+/** A list and a checkbox sit in a box of their own; yes / no is a field like the others. */
+function cellClass(field: FieldConfig): string {
+  if (field.kind === 'repeatable') return 'fl-cell fl-cell--boxed';
+  return field.kind === 'boolean' && !field.control ? 'fl-cell fl-cell--boolean' : 'fl-cell';
+}
 
-const BOXED = new Set<FieldConfig['kind']>(['repeatable']);
+interface SectionProps {
+  section: ArrangedSection;
+  fields: FieldConfig[];
+  navigation: FormNavigation;
+  active: string;
+  idPrefix: string;
+  /** Fields of the section in error. */
+  errors: number;
+  renderField: (field: FieldConfig) => ReactNode;
+}
+
+function Section({ section: s, fields, navigation, active, idPrefix, errors, renderField }: Readonly<SectionProps>) {
+  const tab = navigation === 'tabs';
+  const body = (
+    <div className="fl-grid">
+      {s.fields.map(({ field, spans }) => {
+        const config = fields.find((f) => f.name === field)!;
+        return (
+          <div key={field} className={cellClass(config)} style={spanStyle(spans)}>
+            {renderField(config)}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const heading = (
+    <>
+      <h2 className="fl-section__title" id={`${idPrefix}-title-${s.key}`}>{s.title}</h2>
+      {s.description && <p className="fl-section__desc">{s.description}</p>}
+    </>
+  );
+  return (
+    <section
+      className="fl-section"
+      hidden={navigation !== 'scroll' && s.key !== active}
+      {...(tab
+        ? { role: 'tabpanel', id: `${idPrefix}-panel-${s.key}`, 'aria-labelledby': `${idPrefix}-tab-${s.key}` }
+        : { 'aria-labelledby': `${idPrefix}-title-${s.key}` })}
+    >
+      {/* a tab already names its section */}
+      {navigation === 'scroll' && s.collapsed ? (
+        <details open={errors > 0 || undefined}>
+          <summary>{heading}</summary>
+          {body}
+        </details>
+      ) : (
+        <>
+          {tab ? s.description && <p className="fl-section__desc">{s.description}</p> : heading}
+          {body}
+        </>
+      )}
+    </section>
+  );
+}
 
 /**
- * The form body as laid out in the YAML: sections on a 12-column grid, reached by scrolling, tabs
- * or steps. Every section stays mounted (only hidden), so values and validation cover them all.
+ * The form body as laid out in the YAML: sections in rows and columns, or one at a time behind tabs
+ * or steps. There every section stays mounted (only hidden), so validation covers them all; what
+ * `showWhen` leaves out is not here at all.
  */
 export function SectionPanels({
-  sections,
+  rows,
   fields,
   navigation,
   active,
@@ -26,7 +83,7 @@ export function SectionPanels({
   errors,
   renderField,
 }: Readonly<{
-  sections: ResolvedSection[];
+  rows: ArrangedRow<ArrangedSection>[];
   fields: FieldConfig[];
   navigation: FormNavigation;
   active: string;
@@ -35,8 +92,12 @@ export function SectionPanels({
   errors: Record<string, unknown>;
   renderField: (field: FieldConfig) => ReactNode;
 }>) {
-  const errorsIn = (s: ResolvedSection) => s.fields.reduce((n, f) => n + countErrors(errors[f.field]), 0);
+  const sections = itemsOf(rows);
+  const errorsIn = (s: ArrangedSection) => s.fields.reduce((n, f) => n + countErrors(errors[f.field]), 0);
   const current = sections.findIndex((s) => s.key === active);
+  const panel = (s: ArrangedSection) => (
+    <Section key={s.key} section={s} fields={fields} navigation={navigation} active={active} idPrefix={idPrefix} errors={errorsIn(s)} renderField={renderField} />
+  );
 
   return (
     <div className="fl-form">
@@ -64,54 +125,7 @@ export function SectionPanels({
         </ol>
       )}
 
-      {sections.map((s) => {
-        const tab = navigation === 'tabs';
-        const body = (
-          <div className="fl-grid">
-            {s.fields.map(({ field, span }) => {
-              const config = fields.find((f) => f.name === field)!;
-              return (
-                <div
-                  key={field}
-                  className={`fl-cell fl-cell--${config.kind}${BOXED.has(config.kind) ? ' fl-cell--boxed' : ''}`}
-                  style={{ '--fl-span': span } as CSSProperties}
-                >
-                  {renderField(config)}
-                </div>
-              );
-            })}
-          </div>
-        );
-        const heading = (
-          <>
-            <h2 className="fl-section__title" id={`${idPrefix}-title-${s.key}`}>{s.title}</h2>
-            {s.description && <p className="fl-section__desc">{s.description}</p>}
-          </>
-        );
-        return (
-          <section
-            key={s.key}
-            className="fl-section"
-            hidden={navigation !== 'scroll' && s.key !== active}
-            {...(tab
-              ? { role: 'tabpanel', id: `${idPrefix}-panel-${s.key}`, 'aria-labelledby': `${idPrefix}-tab-${s.key}` }
-              : { 'aria-labelledby': `${idPrefix}-title-${s.key}` })}
-          >
-            {/* a tab already names its section */}
-            {navigation === 'scroll' && s.collapsed ? (
-              <details open={errorsIn(s) > 0 || undefined}>
-                <summary>{heading}</summary>
-                {body}
-              </details>
-            ) : (
-              <>
-                {tab ? s.description && <p className="fl-section__desc">{s.description}</p> : heading}
-                {body}
-              </>
-            )}
-          </section>
-        );
-      })}
+      {navigation === 'scroll' ? <Rows rows={rows} render={panel} /> : sections.map(panel)}
     </div>
   );
 }

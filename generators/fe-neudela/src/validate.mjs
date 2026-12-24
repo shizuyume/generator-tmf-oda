@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { FIELD_RULES } from '../template/files/tools/checkLayout.mjs';
+import { FIELDS } from '../template/files/tools/layoutRegistry.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(here, '..', 'schema', 'neudela-fe.schema.json'), 'utf8'));
@@ -34,11 +34,11 @@ const typedIdError = (f, where) => (OWN_ID.test(f.name) && !(where === 'group' &
 /** Paths of the values within a list entry; a relation is its id. */
 const valuesIn = (fields) => fields.flatMap((x) => (x.kind === 'ref' ? [`${x.name}.id`] : [x.name, ...(x.kind === 'group' ? x.fields.map((g) => `${x.name}.${g.name}`) : [])]));
 
-/** What a field accepts, in the spec itself: the same rules as `form.rules` of a layout (FIELD_RULES), in the words of the config. */
+/** What a field accepts, in the spec itself: the same rules as `form.rules` of a layout (FIELDS), in the words of the config. */
 function limitProblems(f, where, beside) {
   const kind = { repeatable: 'list', value: 'text' }[f.kind] ?? f.kind;
   const rules = { minLength: 'minLength', maxLength: 'maxLength', min: 'min', max: 'max', unique: 'unique', notBefore: 'notBefore', uniqueBy: 'uniqueBy', maxItems: 'max' };
-  const out = Object.keys(rules).filter((k) => k in f && !(FIELD_RULES[kind] ?? []).includes(rules[k])).map((k) => `${k} is no rule for a ${f.kind} field`);
+  const out = Object.keys(rules).filter((k) => k in f && !FIELDS[kind]?.rules.includes(rules[k])).map((k) => `${k} is no rule for a ${f.kind} field`);
   if (f.unique && where !== 'top') out.push('unique only works at the top of a form');
   if (f.pattern?.regex) {
     try {

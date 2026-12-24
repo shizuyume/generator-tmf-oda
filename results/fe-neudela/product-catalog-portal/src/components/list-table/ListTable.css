@@ -320,7 +320,8 @@
 }
 
 .lt-table.is-refreshing,
-.is-refreshing .lt-cards {
+.is-refreshing .lt-cards,
+.is-refreshing .lt-tiles {
   opacity: .55;
 }
 
@@ -903,6 +904,114 @@
 
 .lt-card__action--danger.neuron-btn {
   color: var(--color-danger);
+}
+
+/* ─── Cards on a wide screen (view="cards") ──────────────────────────────── */
+
+.lt-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 18px;
+  list-style: none;
+}
+
+.lt-tile {
+  position: relative;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+
+.lt-tile--loading {
+  height: 150px;
+  background: var(--color-bg-subtle);
+}
+
+.lt-tile:has(.lt-tile__title button):hover { border-color: var(--color-border-hover); }
+
+.lt-tile__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.lt-tile__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.lt-tile__title button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* the whole card opens the record; the row menu lies above this */
+.lt-tile__title button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.lt-tile__title button:focus-visible { outline: none; }
+
+.lt-tile:has(.lt-tile__title button:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.lt-tile__head .lt-action.neuron-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.lt-tile__fields {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.lt-tile__field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.lt-tile__field dt {
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
+.lt-tile__field dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+/* a card has room for more than the one line of a table cell */
+.lt-tile__field .lt-cell-ellipsis {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
 }
 
 @media (max-width: 767px) {

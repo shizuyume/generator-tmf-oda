@@ -53,10 +53,38 @@ export const TEXT = {
     leastHint: (n: number) => (n === 1 ? 'At least one' : `At least ${n}`),
     full: (n: number) => (n === 1 ? 'Only one can be added.' : `No more than ${n} can be added.`),
 
+    /** Choosing one of a few. */
+    choose: 'Choose one',
+    clear: 'Clear',
+    yes: 'Yes',
+    no: 'No',
+
     /** The same thing twice in one list. */
     alreadyAdded: 'Already added',
     sameAs: (n: number) => `Same as entry ${n}. Change or remove one of them.`,
     repeated: 'An entry is listed more than once.',
+  },
+
+  /** The Overview arranged in spec/layout.yaml, where a block has no title of its own. */
+  home: {
+    by: (records: string, attribute: string) => `${records} by ${attribute}`,
+    recent: (records: string) => `Recently changed ${records}`,
+    latest: (records: string) => `Latest ${records}`,
+    links: 'Shortcuts',
+    notSet: 'Not set',
+    other: 'Other',
+    /** Read out for one bar: "Active: 12 of 17 product offerings". */
+    share: (value: string, count: string, total: string, records: string) => `${value}: ${count} of ${total} ${records}`,
+    percent: (percent: string, total: string) => `${percent} of ${total}`,
+    noRecords: (records: string) => `No ${records} yet.`,
+    uncounted: 'Couldn’t be counted',
+    retry: 'Try again',
+  },
+
+  /** A component of src/custom broke. */
+  custom: {
+    failed: 'This part of the page could not be shown.',
+    retry: 'Try again',
   },
 
   /** Another record has the same value in a field that should tell records apart. */

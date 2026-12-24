@@ -1,22 +1,24 @@
-import { contains, quoted } from '../../service/jsonpath';
+import { contains, isOneOf, quoted } from '../../service/jsonpath';
 import { formatDateRangeLabel } from './format';
 import type { FilterCondition, ListTableFilterField } from './types';
 
 // Filter conditions → TMF630 JSONPath `filter=` params (the generated backend's common/filter):
 //   text  → @.attr=~/value/i                  (contains, any case — as the search box)
 //   date  → @.attr>='start of day' && @.attr<='end of day'   (ISO, local calendar days)
+//   is    → (@.attr=='a' || @.attr=='b')
 // Conditions on the resource itself share one `$[?( … && … )]`; a condition on an embedded
 // list is its own `list[?( … )]`, so each chip matches on any element. All params are ANDed.
 
 export type QueryValue = string | string[];
 
-export function emptyCondition(field: ListTableFilterField): FilterCondition {
+export function emptyCondition(field: ListTableFilterField): Exclude<FilterCondition, { type: 'is' }> {
   return field.type === 'date'
     ? { field: field.key, type: 'date', from: null, to: null }
     : { field: field.key, type: 'text', value: '' };
 }
 
 export function isComplete(c: FilterCondition): boolean {
+  if (c.type === 'is') return c.values.length > 0;
   return c.type === 'date' ? Boolean(c.from || c.to) : c.value.trim() !== '';
 }
 
@@ -47,6 +49,7 @@ function endOfDayIso(ymd: string): string {
 function predicates(c: FilterCondition, attr: string): string[] {
   const at = `@.${attr}`;
   if (c.type === 'text') return [contains(attr, c.value.trim())];
+  if (c.type === 'is') return [isOneOf(attr, c.values)];
   const out: string[] = [];
   if (c.from) out.push(`${at}>=${quoted(startOfDayIso(c.from))}`);
   if (c.to) out.push(`${at}<=${quoted(endOfDayIso(c.to))}`);
@@ -88,5 +91,6 @@ export function toSortParam(columnKey: string, direction: 'asc' | 'desc'): strin
 export function describeFilter(c: FilterCondition, field?: ListTableFilterField): { label: string; value: string } {
   const name = field?.label ?? c.field;
   if (c.type === 'text') return { label: `${name} contains`, value: `“${c.value.trim()}”` };
+  if (c.type === 'is') return { label: `${c.label} is`, value: c.text };
   return { label: name, value: formatDateRangeLabel(fromYmd(c.from), fromYmd(c.to)) };
 }

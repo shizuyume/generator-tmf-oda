@@ -122,8 +122,8 @@ try {
     calls.length = 0;
     await name.fill(north.name.toUpperCase());
     await create.click(); // before the look-up while typing has begun
-    await dialog.getByText('1 field needs attention').waitFor();
-    check('is refused on the field', (await dialog.innerText()).includes('Another category already has this name.') && sent('POST').length === 0, await dialog.innerText());
+    await page.getByText('1 field needs attention').waitFor();
+    check('is refused on the field', (await form.innerText()).includes('Another category already has this name.') && sent('POST').length === 0, await form.innerText());
     await shot('must-be-unique');
     await name.fill(`${TAG} East`);
     await requestOf('POST', () => create.click());
@@ -276,7 +276,8 @@ try {
     await list('/product-offering-price');
     await button('New Product Offering Price').click();
     await page.getByLabel('Percentage').fill('101');
-    await page.getByLabel('Recurring charge period length').fill('0');
+    await page.getByRole('radio', { name: 'Recurring' }).check();
+    await page.getByLabel('Number of periods').fill('0');
     await openTab('Pricing');
     await page.getByLabel('Price value').fill('-1');
     await create.click();

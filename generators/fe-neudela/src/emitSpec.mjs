@@ -16,7 +16,7 @@ import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import yaml from 'js-yaml';
-import { FIELD_RULES } from '../template/files/tools/checkLayout.mjs';
+import { FIELDS } from '../template/files/tools/layoutRegistry.mjs';
 import { pageIcon } from './layout.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
@@ -84,9 +84,10 @@ const labelOf = (name) => cap(lowerWords(name).replace(/\b(id|url|uri|uuid)\b/g,
 const enumLabel = (v) => cap(lowerWords(String(v)));
 /** "a policy", "an alarm type" */
 const an = (phrase) => `${/^[aeiou]/i.test(phrase) ? 'an' : 'a'} ${phrase}`;
-// dialog layout: short fields first (they pair up in two columns), then checkboxes, then text areas;
-// repeatable lists stay last. The payload keeps the OAS order.
+// dialog layout: what the record is called, then short fields (they pair up in two columns), then
+// checkboxes, then text areas; repeatable lists stay last. The payload keeps the OAS order.
 const FIELD_RANK = { text: 0, url: 0, enum: 0, date: 0, number: 0, ref: 0, boolean: 1, textarea: 2, json: 2, group: 2, repeatable: 3 };
+const formRank = (f) => (f.name === 'name' ? -1 : FIELD_RANK[f.kind]);
 const REF_COLS = (fr) => fr.columns.map((c) => c.sourceProp);
 
 /** Stable UUID-shaped id (same as the template's mock). */
@@ -686,7 +687,7 @@ function formConfig(ir, m, relations, warnings) {
   if (m.missing.length) {
     warnings.push(`${r.name}: no create button — the API requires ${m.missing.join(', ')}, which no form control can enter`);
   }
-  fields.sort((a, b) => FIELD_RANK[a.kind] - FIELD_RANK[b.kind]);
+  fields.sort((a, b) => formRank(a) - formRank(b));
   return {
     formId: `create-${kebab(r.name)}-form`,
     width: m.subs.length || fields.some((f) => f.kind === 'group') ? 'wide' : 'narrow',
@@ -730,6 +731,17 @@ const factColumn = (f) => {
   const value = shownAs(f);
   return { key: wire(f), label: labelOf(wire(f)), render: JSONF(f) ? 'ellipsis' : 'primary-plain', empty: 'em-dash', ...('path' in value ? {} : { value }) };
 };
+const summaryColumn = (name, label) => ({ key: name, label, render: 'ellipsis', empty: 'em-dash', value: { summary: name } });
+/** Columns a layout may pick for the table of an embedded list, besides the ones it has by itself. */
+const moreColumns = (s, columns, all) => {
+  const more = [
+    ...all,
+    ...(s.children ?? []).map((c) => summaryColumn(c.propertyName, cap(pluralPhrase(lowerWords(c.propertyName))))),
+    { key: 'id', label: 'ID', render: 'mono', empty: 'em-dash' },
+    { key: s.refLike ? '@referredType' : '@type', label: 'Type', render: 'mono', empty: 'em-dash' },
+  ].filter((c) => !columns.some((x) => x.key === c.key)).map(({ key, label, ...c }) => ({ key, label, width: 180, ...c }));
+  return more.length ? { optionalColumns: more } : {};
+};
 
 function detailConfig(ir, m, opts) {
   const { r, label } = m;
@@ -763,6 +775,12 @@ function detailConfig(ir, m, opts) {
         ...plainObjects(s).map(objectFact),
         ...listFacts(s),
       ];
+      const columns = [
+        { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+        { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
+        ...(hasVersion ? [{ key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' }] : []),
+        ...relationAttributes(s).slice(0, 2).map((f) => ({ ...factColumn(f), width: 160 })),
+      ];
       collections.push({
         tab: s.propertyName,
         source: s.propertyName,
@@ -771,12 +789,12 @@ function detailConfig(ir, m, opts) {
         search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
         defaultView: 'card',
         card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: [...extras, ...refCardFields(hasVersion)] },
-        columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
-          { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
-          ...(hasVersion ? [{ key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' }] : []),
-          ...relationAttributes(s).slice(0, 2).map((f) => ({ ...factColumn(f), width: 160 })),
-        ],
+        columns,
+        ...moreColumns(s, columns, [
+          ...relationAttributes(s).map(factColumn),
+          ...refObjects(s).map((fr) => ({ key: fr.name, label: labelOf(fr.name), render: 'ref-stack' })),
+          ...plainObjects(s).map((fr) => summaryColumn(fr.name, labelOf(fr.name))),
+        ]),
       });
     } else {
       const refs = refObjects(s);
@@ -804,7 +822,7 @@ function detailConfig(ir, m, opts) {
       const all = [
         ...scal.map((sc) => ({ key: sc.name, label: cap(lowerWords(sc.name)), render: 'primary-plain', empty: 'em-dash' })),
         ...others.map(factColumn),
-        ...objects.map((fr) => ({ key: fr.name, label: labelOf(fr.name), render: 'ellipsis', empty: 'em-dash', value: { summary: fr.name } })),
+        ...objects.map((fr) => summaryColumn(fr.name, labelOf(fr.name))),
         ...refs.map((fr) => ({ key: fr.name, label: titleCase(lowerWords(fr.name)), render: 'ref-stack' })),
       ];
       const shown = [...all.filter((c) => c.key === 'name'), ...all.filter((c) => c.key !== 'name')].slice(0, TABLE_COLUMNS);
@@ -827,6 +845,7 @@ function detailConfig(ir, m, opts) {
         columns: columns.length
           ? columns.map((c, i) => (i === 0 && scal.length ? { key: c.key, label: c.label, width: 140, ...c } : c))
           : [{ key: 'id', label: 'ID', render: 'mono' }],
+        ...moreColumns(s, columns.length ? columns : [{ key: 'id' }], all),
       });
     }
   }
@@ -1400,7 +1419,7 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   for (const page of Object.values(merged.app.pages)) {
     const form = page.config?.form;
     if (form?.edit) form.edit.fields = editFields(form);
-    for (const f of form?.fields ?? []) if (!FIELD_RULES[f.kind]?.includes('maxLength')) delete f.maxLength;
+    for (const f of form?.fields ?? []) if (!FIELDS[f.kind]?.rules.includes('maxLength')) delete f.maxLength;
   }
   const spec = { apiVersion: 'neudela-fe/v1', kind: 'FrontendApp', ...merged };
   const header = `# neudela-fe/v1 spec — TMF${n} ${ir.meta.specTitle} (generated by tmfgen fe-spec --ui neudela)\n# Template / generation come from generators/fe-neudela/template/template.yaml.\n`;

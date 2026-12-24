@@ -4,6 +4,7 @@ import { useController, useWatch } from 'react-hook-form';
 import type { Control } from 'react-hook-form';
 import { TriangleAlert } from 'lucide-react';
 import { NeuronCheckbox, NeuronDatePicker, NeuronDropdown, NeuronInput, NeuronTextArea } from 'neudela';
+import ChoiceGroup from '../components/form/ChoiceGroup';
 import { OptionalMark } from '../components/form/FormDialog';
 import LookupPicker from '../components/form/LookupPicker';
 import { TEXT } from '../text';
@@ -12,6 +13,7 @@ import { FormScope } from './formScope';
 import { leftAlone, lengthOf, lowerFirst, plain, problemWith, tooLong } from './rules';
 import type { ItemFieldConfig, LookupFn, NotBefore, ScalarFieldConfig } from './types';
 import type { LookupState } from './useLookups';
+import { toIsoDay } from './values';
 import type { Values } from './values';
 
 // One control per kind of value, on neudela's inputs. Values live in react-hook-form; what a value
@@ -148,8 +150,26 @@ function TextAreaControl({ control, field, name }: ControlProps<'textarea'>) {
   );
 }
 
-function BooleanControl({ control, field, name }: ControlProps<'boolean'>) {
-  const { field: f } = useField(control, name, () => null);
+const YES_NO = [{ value: 'true', label: TEXT.form.yes }, { value: 'false', label: TEXT.form.no }];
+
+function BooleanControl({ control, field, name, ariaLabel }: ControlProps<'boolean'>) {
+  const { field: f, fieldState } = useField(control, name, (v) => problemWith(field, v));
+  if (field.control === 'yes-no') {
+    return (
+      <ChoiceGroup
+        look="radio"
+        label={field.label}
+        ariaLabel={ariaLabel}
+        required={!!field.required}
+        options={YES_NO}
+        value={String(f.value ?? '')}
+        onChange={(v) => f.onChange(v === '' ? '' : v === 'true')}
+        onBlur={f.onBlur}
+        error={fieldState.error?.message}
+        helperText={field.description}
+      />
+    );
+  }
   return (
     <NeuronCheckbox
       label={field.label}
@@ -160,8 +180,6 @@ function BooleanControl({ control, field, name }: ControlProps<'boolean'>) {
   );
 }
 
-/** ISO 8601 (start of the local day) ⇄ the picker's Date. */
-const toIsoDay = (d: Date | null) => (d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString() : '');
 const fromIso = (v: unknown) => {
   const d = typeof v === 'string' && v ? new Date(v) : null;
   return d && !Number.isNaN(d.getTime()) ? d : null;
@@ -213,14 +231,34 @@ function DateControl({ control, field, name, ariaLabel }: ControlProps<'date'>) 
 }
 
 function EnumControl({ control, field, name, ariaLabel }: ControlProps<'enum'>) {
+  const { opened } = useContext(FormScope);
   const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside));
+  // what the record has stays a choice, also when it is none of the options
+  const others = [...new Set([at(opened, name), f.value].map((v) => String(v ?? '')))].filter((v) => v && !field.options.some((o) => o.value === v));
+  const options = [...field.options, ...others.map((v) => ({ value: v, label: v }))];
+  if (field.control) {
+    return (
+      <ChoiceGroup
+        look={field.control}
+        label={field.label}
+        ariaLabel={ariaLabel}
+        required={!!field.required}
+        options={options}
+        value={String(f.value ?? '')}
+        onChange={f.onChange}
+        onBlur={f.onBlur}
+        error={fieldState.error?.message}
+        helperText={field.helperText}
+      />
+    );
+  }
   return (
     <div role="group" aria-label={field.required ? `${ariaLabel ?? field.label} (required)` : ariaLabel ?? field.label}>
       <NeuronDropdown
         label={field.label}
         placeholder={field.placeholder}
         required={!!field.required}
-        options={field.options}
+        options={options}
         value={f.value || undefined}
         state={fieldState.error ? 'error' : 'default'}
         helperText={fieldState.error?.message ?? field.helperText}
@@ -335,6 +373,7 @@ export function RelationControl({
       initial={lookup}
       unavailable={unavailable}
       error={fieldState.error?.message ?? listRule?.error}
+      helperText={field.helperText}
     />
   );
 }

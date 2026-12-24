@@ -1,8 +1,9 @@
 import type { ListParams } from '../service/api';
 import type { Expr } from './expr';
 import type { ICONS } from '../app/icons';
+import type { SortModel } from '../components/list-table/types';
 import type { LookupOption } from '../service/lookupService';
-import type { ResolvedLayout } from '../layout/types';
+import type { ArrangedPage, Scalar } from '../layout/types';
 
 // A resource page described as data. The runtime in src/resource renders it; the generator
 // writes one config per page (src/pages/<page>/config.ts) from the neudela-fe/v1 spec.
@@ -107,6 +108,10 @@ export interface ListConfig {
   sortOptions: { key: string; label: string }[];
   filterFields: FilterFieldConfig[];
   rowActions: RowActionConfig[];
+  /** How it opens (layout `list.view`, `pageSize`, `sort`); absent = a table of 10 in the order of the service. */
+  view?: 'table' | 'cards';
+  pageSize?: number;
+  sort?: SortModel;
   mobileCard: {
     id: string;
     title: string;
@@ -147,6 +152,16 @@ export interface NotBefore extends Rule {
   field: string;
 }
 
+/** All options in sight, for a choice of a few. */
+export type ChoiceLook = 'radio' | 'radio-cards' | 'segmented';
+
+/** One of a fixed list of values. */
+export interface Choice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
 /** A relation picked from its lookup (LOV): id + name, never typed. */
 export interface RefFieldConfig {
   kind: 'ref';
@@ -155,11 +170,12 @@ export interface RefFieldConfig {
   label: string;
   placeholder: string;
   required?: Rule;
+  helperText?: string;
   /** The first item carries the group's "select at least one" error instead of its own rule. */
   groupRuleOnFirst?: boolean;
 }
 
-/** One-value controls: usable at the top of a form, inside a group and inside a list item. */
+/** One-value controls: usable at the top of a form, inside a group and inside a list item. `default` = what a new one starts with. */
 export type ScalarFieldConfig =
   | (TextLimits & {
       kind: 'text' | 'url';
@@ -172,6 +188,7 @@ export type ScalarFieldConfig =
       pattern?: Rule & { regex?: string };
       /** Top level only: compared with the other records of the resource. */
       unique?: Unique;
+      default?: string;
       /** Muted line under the field (replaced by the error message when invalid). */
       helperText?: string;
       /**
@@ -190,6 +207,7 @@ export type ScalarFieldConfig =
       autoResize?: boolean;
       minRows: number;
       maxRows?: number;
+      default?: string;
       helperText?: string;
     })
   | {
@@ -197,8 +215,11 @@ export type ScalarFieldConfig =
       kind: 'boolean';
       name: string;
       label: string;
+      /** yes-no: two answers to choose from, so that "no" and "not answered" look different. */
+      control?: 'yes-no';
       /** The API wants an answer: unticked is sent as false (an optional one nobody touched is not sent). */
-      required?: boolean;
+      required?: boolean | Rule;
+      default?: boolean;
       /** Muted line under the label. */
       description?: string;
     }
@@ -213,16 +234,20 @@ export type ScalarFieldConfig =
       min?: string;
       max?: string;
       notBefore?: NotBefore;
+      /** `2026-01-31`, or `today`. */
+      default?: string;
       helperText?: string;
     }
   | {
-      /** A value from a fixed list (OAS enum): single-select dropdown. */
+      /** A value from a fixed list (OAS enum, or `options` of the layout): a dropdown, unless `control` says otherwise. */
       kind: 'enum';
       name: string;
       label: string;
       placeholder: string;
-      options: { value: string; label: string }[];
+      control?: ChoiceLook;
+      options: Choice[];
       required?: Rule;
+      default?: string;
       helperText?: string;
     }
   | {
@@ -237,6 +262,7 @@ export type ScalarFieldConfig =
       min?: number;
       max?: number;
       notBefore?: NotBefore;
+      default?: number;
       helperText?: string;
     }
   | {
@@ -261,11 +287,17 @@ export interface GroupFieldConfig {
   required?: Rule;
   /** A large optional object starts closed. */
   collapsed?: boolean;
+  /** A line under the heading. */
+  helperText?: string;
+  /** The object a new record starts with. The `default` of a field inside only counts once something else in the object is filled in. */
+  default?: Record<string, Scalar>;
   fields: ScalarFieldConfig[];
 }
 
-/** What a list accepts. Entries whose first `uniqueBy` path is empty are still being filled in. */
+/** What a list accepts, and says. Entries whose first `uniqueBy` path is empty are still being filled in. */
 export interface ListLimits {
+  /** A line under the heading. */
+  helperText?: string;
   /** Paths within an entry; two entries with the same values there are one entry twice. */
   uniqueBy?: string[];
   /** Most entries. */
@@ -287,6 +319,8 @@ export type ItemFieldConfig =
       placeholder: string;
       required: Rule;
       pattern?: Rule & { regex: string };
+      default?: string;
+      helperText?: string;
     })
   | ScalarFieldConfig
   | (ListLimits & {
@@ -421,6 +455,8 @@ export type OverviewBlockConfig =
       itemTitle: Expr;
       subtitle: Expr;
       meta: string;
+      /** Entries shown; the rest is behind "View all". */
+      limit?: number;
     }
   | {
       block: 'timeline';
@@ -432,9 +468,17 @@ export type OverviewBlockConfig =
       title: string;
       /** In the main column: the value under its label, several next to each other. */
       wide?: boolean;
-      /** `value` (an Expr) formats the attribute, e.g. { yesNo } for a boolean or { dateTime } for a date. */
-      items: { label: string; path: string; mono?: boolean; link?: boolean; value?: Expr }[];
+      items: KeyValueItemConfig[];
     };
+
+/** One attribute; `value` (an Expr) formats it, e.g. { yesNo } for a boolean or { dateTime } for a date. */
+export interface KeyValueItemConfig {
+  label: string;
+  path: string;
+  mono?: boolean;
+  link?: boolean;
+  value?: Expr;
+}
 
 /** One line of an entity card; `refOf` expands into every attribute of a TMF *Ref. */
 export type CardFieldConfig =
@@ -450,6 +494,8 @@ export interface CollectionConfig {
   defaultView: 'card' | 'table';
   card: { icon: IconRef; title: Expr; subtitle: Expr; fields: CardFieldConfig[] };
   columns: ColumnConfig[];
+  /** Columns a layout may pick besides `columns`. */
+  optionalColumns?: ColumnConfig[];
 }
 
 /**
@@ -494,5 +540,5 @@ export interface ResourceConfig {
   form?: FormConfig;
   detail?: DetailConfig;
   /** Arrangement from spec/layout.yaml (withLayout); absent = the template's own layout. */
-  layout?: ResolvedLayout;
+  layout?: ArrangedPage;
 }

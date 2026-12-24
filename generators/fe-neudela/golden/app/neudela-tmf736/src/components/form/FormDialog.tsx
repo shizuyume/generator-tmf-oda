@@ -99,13 +99,14 @@ export function FormDialog({
   );
 }
 
-/** A labelled block of the form; `hint` sits on the right of the label line. */
+/** A labelled block of the form; `hint` sits on the right of the label line, `note` under it. */
 export function FormSection({
   title,
   required,
   hint,
+  note,
   children,
-}: Readonly<{ title: string; required?: boolean; hint?: ReactNode; children: ReactNode }>) {
+}: Readonly<{ title: string; required?: boolean; hint?: ReactNode; note?: string; children: ReactNode }>) {
   return (
     <section className="fm-section">
       <div className="fm-section__head">
@@ -115,6 +116,7 @@ export function FormSection({
         </h3>
         {hint && <span className="fm-hint">{hint}</span>}
       </div>
+      {note && <p className="fm-note">{note}</p>}
       {children}
     </section>
   );

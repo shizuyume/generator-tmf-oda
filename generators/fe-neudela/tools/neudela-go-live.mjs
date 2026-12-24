@@ -11,7 +11,8 @@
  * The service does not read .env itself and this repo does not assume `make`, so this tool loads
  * <service>/.env, builds the binary (Go 1.23, no toolchain download), applies the migrations and
  * serves. The test sends what the frontend sends (neudela-be-probe.mjs) and then drives the portal
- * in a browser (neudela-contract-e2e.mjs, neudela-rules-e2e.mjs). It only deletes records it created itself.
+ * in a browser (neudela-contract-e2e.mjs, neudela-rules-e2e.mjs, neudela-arrange-e2e.mjs). It only
+ * deletes records it created itself.
  *
  * Values of .env are never printed: the password and the API key are masked in all output.
  */
@@ -133,6 +134,7 @@ for (const [label, argv] of [
   ['requests of the frontend, one by one', ['neudela-be-probe.mjs', SPEC, BASE, '--backend', 'go']],
   ['the portal in a browser: requests and answers', ['neudela-contract-e2e.mjs', APP_URL]],
   ['the portal in a browser: what a form accepts', ['neudela-rules-e2e.mjs', APP_URL]],
+  ['the portal in a browser: the Overview, positions and controls', ['neudela-arrange-e2e.mjs', APP_URL]],
 ]) {
   console.log(`\n── ${label} ──`);
   const r = spawnSync(process.execPath, [path.join(here, argv[0]), ...argv.slice(1)], { encoding: 'utf8', env: childEnv });

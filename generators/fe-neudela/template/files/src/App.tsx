@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { NeuronToggle } from 'neudela';
@@ -7,6 +7,8 @@ import './app/theme.css'; // per-app token / layout overrides (generated), after
 import './layout/layout.css';
 import { BRAND, NAV_ITEMS, THEME_STORAGE_KEY } from './app/shell';
 import { SHELL } from './layout';
+import { NO_START, PageStartContext } from './resource/pageStart';
+import type { PageStart } from './resource/pageStart';
 
 // Full-app shell: topbar + sidebar + routes + dark mode, from src/app/shell.tsx. Pages are
 // mounted through the same createProtectedPage-wrapped exposes a host would consume, so the
@@ -46,8 +48,12 @@ const NAV_GROUPS = (() => {
   return rest.length ? [...named, { group: undefined, items: rest }] : named;
 })();
 
+/** Takes away what react-router keeps in the browser history for a refresh, without going anywhere. */
+const forgetStart = () => window.history.replaceState({ ...window.history.state, usr: null }, '');
+
 function Shell({ darkMode, onDarkModeChange }: Readonly<{ darkMode: boolean; onDarkModeChange: (dark: boolean) => void }>) {
   const location = useLocation();
+  const start = useMemo<PageStart>(() => (location.state ? { ...location.state, moveOn: forgetStart } : NO_START), [location]);
 
   return (
     <div className={`lab-shell lab-shell--nav-${SHELL.navigation}`}>
@@ -83,13 +89,15 @@ function Shell({ darkMode, onDarkModeChange }: Readonly<{ darkMode: boolean; onD
         </nav>
 
         <main className="lab-content">
-          <Routes>
-            {NAV_ITEMS.map(({ path, page: Page, remountOnNav }) => (
-              // key: re-clicking the nav item returns from the detail view to the list
-              <Route key={path} path={path} element={remountOnNav ? <Page key={location.key} /> : <Page />} />
-            ))}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <PageStartContext.Provider value={start}>
+            <Routes>
+              {NAV_ITEMS.map(({ path, page: Page, remountOnNav }) => (
+                // key: re-clicking the nav item returns from the detail view to the list
+                <Route key={path} path={path} element={remountOnNav ? <Page key={location.key} /> : <Page />} />
+              ))}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </PageStartContext.Provider>
         </main>
       </div>
     </div>

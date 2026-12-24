@@ -3,6 +3,7 @@
 // spec can be regenerated without touching it.
 //
 //   layoutNames(spec)      the names a layout may use (spec/layout.names.json of the app)
+//   layoutFile(text)       the text as spec/layout.yaml of an app
 //   starterLayout(spec)    a first layout from fe-neudela/registry/layout-groups.yaml
 //   checkLayoutText(...)   schema + names, with the checker the app itself runs
 import fs from 'node:fs';
@@ -10,12 +11,10 @@ import path from 'node:path';
 import url from 'node:url';
 import yaml from 'js-yaml';
 import { checkLayout } from '../template/files/tools/checkLayout.mjs';
-import { NEUDELA_TEMPLATE_DIR } from './loadSpec.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const RULES = yaml.load(fs.readFileSync(path.join(here, '..', 'registry', 'layout-groups.yaml'), 'utf8'));
-const SCHEMA = JSON.parse(fs.readFileSync(path.join(NEUDELA_TEMPLATE_DIR, 'files', 'spec', 'layout.schema.json'), 'utf8'));
 
 const matches = (rule, name) => rule.match.some((m) => name.toLowerCase().includes(m));
 
@@ -25,18 +24,28 @@ export const pageIcon = (name) => (RULES.icons.rules.find((r) => matches(r, name
 /** `<spec>.yaml` → `<spec>.layout.yaml`, the layout fe-gen picks up next to a spec. */
 export const layoutPathFor = (specPath) => specPath.replace(/\.ya?ml$/i, '') + '.layout.yaml';
 
+/** In an app the layout sits next to its schema, which an editor uses to complete and check it. */
+const SCHEMA_LINE = '# yaml-language-server: $schema=./layout.schema.json\n';
+export const layoutFile = (text) => (text.startsWith(SCHEMA_LINE.trimEnd()) ? text : `${SCHEMA_LINE}${text}`);
+
 const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
 # Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
 #
 #   shell.navigation   left | top
+#   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
+#   list               columns, filters, view (table | cards), pageSize, sort
 #   form.mode          dialog | page
 #   form.navigation    scroll | tabs | steps
-#   form.sections      field per section; span 1-12, tanpa span = lebar penuh
+#   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
+#   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
-#   form.rules         aturan isian per field: required, minLength, maxLength, pattern + message,
-#                      min, max, notBefore, order, uniqueBy, unique (warning | error)
-#   detail.template    main-aside | aside-main | stacked
-#   detail.areas       top / main / aside: stats, entity-rows, key-value, timeline
+#   form.controls      per field: control, label, hint, placeholder, default, options
+#   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
+#                      notBefore, order, uniqueBy, unique (warning | error)
+#   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
+#   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
+#                      entity-rows, collection, timeline, text, custom
+#   showWhen           syarat tampil untuk section, field, dan blok detail
 `;
 
 /** The layout of an app nobody arranged: the template's own look. */
@@ -65,26 +74,59 @@ function formNames(form) {
   };
 }
 
+const columnsOf = ({ columns, optionalColumns = [] }) => [...columns, ...optionalColumns];
+/** The attributes the record page can show. */
+const factsOf = (detail) => (detail ? [...detail.overview.main, ...detail.overview.aside] : []).flatMap((b) => (b.block === 'key-value' ? b.items : []));
+
+/** The dates of a page, those it was given and those the service sets. */
+const datesOf = ({ list, form, detail }) => [...new Set([
+  ...columnsOf(list).filter((c) => c.render === 'datetime-stack').map((c) => c.key),
+  ...(form?.fields ?? []).filter((f) => f.kind === 'date').map((f) => f.name),
+  ...factsOf(detail).filter((i) => i.value && 'dateTime' in i.value).map((i) => i.path),
+])];
+
+/** What the attributes of a page are called, and the values of those that have a fixed list of them. */
+export function attributesOf(config) {
+  const { list, form, detail } = config;
+  const facts = factsOf(detail).filter((i) => /^[a-z]\w*$/.test(i.path));
+  const columns = columnsOf(list);
+  const others = new Set([...datesOf(config), ...(form?.fields ?? []).filter((f) => f.kind === 'number').map((f) => f.name)]);
+  // one text or enum value each: not an object, a relation, a date or a number
+  const names = [...new Set([
+    ...Object.entries(list.rowFrom).filter(([k, e]) => e.path === k).map(([k]) => k),
+    ...columns.filter((c) => c.from?.path === c.key).map((c) => c.key),
+    ...facts.filter((i) => !i.value || 'oneOf' in i.value).map((i) => i.path),
+  ])].filter((n) => !others.has(n));
+  const labels = Object.fromEntries(names.map((n) => [n, (columns.find((c) => c.key === n) ?? facts.find((i) => i.path === n))?.label ?? n]));
+  const options = {
+    ...Object.fromEntries([...columns, ...facts].flatMap(({ value }) => (value && 'oneOf' in value ? [[value.oneOf, Object.entries(value.labels).map(([v, label]) => ({ value: v, label }))]] : []))),
+    ...Object.fromEntries((form?.fields ?? []).filter((f) => f.kind === 'enum').map((f) => [f.name, f.options.map(({ value, label }) => ({ value, label }))])),
+  };
+  return { labels, options };
+}
+
 export function layoutNames(spec) {
   return {
     menu: Object.fromEntries(spec.app.navigation.map((n) => [n.page, n.path])),
-    pages: Object.fromEntries(resourcePages(spec).map(([key, { config: { list, form, detail } }]) => {
-      const optional = list.optionalColumns ?? [];
-      const blocks = detail ? [...detail.overview.main, ...detail.overview.aside] : [];
-      const facts = blocks.filter((b) => b.block === 'key-value').flatMap((b) => b.items);
+    pages: Object.fromEntries(resourcePages(spec).map(([key, { config }]) => {
+      const { list, form, detail } = config;
+      const { labels, options } = attributesOf(config);
+      const choices = [
+        ...Object.entries(options),
+        ...(form ? inputsOf(form.fields).filter(([, f]) => f.kind === 'enum').map(([path, f]) => [path, f.options]) : []),
+      ];
       return [key, {
-        attributes: [...new Set([
-          ...Object.entries(list.rowFrom).filter(([k, e]) => e.path === k).map(([k]) => k),
-          ...optional.filter((c) => c.from.path === c.key).map((c) => c.key),
-          // one text or enum value each: not an object, a relation or a date
-          ...facts.filter((i) => /^[a-z]\w*$/.test(i.path) && (!i.value || 'oneOf' in i.value)).map((i) => i.path),
-        ])],
-        columns: [...list.columns, ...optional].map((c) => c.key),
+        attributes: Object.keys(labels),
+        dates: datesOf(config),
+        columns: columnsOf(list).map((c) => c.key),
         filters: list.filterFields.map((f) => f.key),
+        create: !!(form && list.card.primaryAction),
+        sorts: [...new Set([...list.sortOptions.map((o) => o.key), ...columnsOf(list).filter((c) => c.sortable).map((c) => c.key)])],
         ...(form ? formNames(form) : {}),
+        ...(choices.length ? { options: Object.fromEntries(choices.map(([path, list]) => [path, list.map((o) => o.value)])) } : {}),
         stats: detail?.overview.stats.items.map((s) => s.key) ?? [],
-        details: [...new Set(facts.map((i) => i.path))],
-        collections: detail?.collections.map((c) => c.tab) ?? [],
+        details: [...new Set(factsOf(detail).map((i) => i.path))],
+        collections: Object.fromEntries((detail?.collections ?? []).map((c) => [c.tab, columnsOf(c).map((x) => x.key)])),
       }];
     })),
   };
@@ -98,7 +140,19 @@ export function checkLayoutText(text, spec) {
   } catch (err) {
     return [`not valid YAML: ${err.message}`];
   }
-  return checkLayout(layout, layoutNames(spec), SCHEMA);
+  return checkLayout(layout, layoutNames(spec));
+}
+
+/** The components of src/custom that a layout uses: without them the app does not start. */
+export function customComponents(text) {
+  const found = new Set();
+  const walk = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (value.block === 'custom') found.add(value.component);
+    Object.values(value).forEach(walk);
+  };
+  walk(yaml.load(text));
+  return [...found];
 }
 
 // ── starter layout ──

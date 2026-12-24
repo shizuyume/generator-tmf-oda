@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Scalar } from '../../layout/types';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -25,7 +26,9 @@ export interface ListTableFilterField {
 /** One applied (or draft) condition. Dates are local calendar days, 'YYYY-MM-DD'. */
 export type FilterCondition =
   | { field: string; type: 'text'; value: string }
-  | { field: string; type: 'date'; from: string | null; to: string | null };
+  | { field: string; type: 'date'; from: string | null; to: string | null }
+  /** Exactly one of these values: what a page was opened with (pageStart.ts), not made in the panel. */
+  | { field: string; type: 'is'; values: Scalar[]; label: string; text: string };
 
 export interface ListTableOption {
   key: string;
@@ -52,6 +55,13 @@ export interface ListTableMobileCard {
   subtitle?: ReactNode;
   meta?: ReactNode;
   badge?: ReactNode;
+}
+
+/** What a row shows in the card view (ListTableCards). */
+export interface ListTableCard {
+  title: ReactNode;
+  badge?: ReactNode;
+  fields: { key: string; label: string; value: ReactNode }[];
 }
 
 export interface ListTableBulkAction {

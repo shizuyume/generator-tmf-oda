@@ -70,7 +70,7 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
         </div>
       );
     case 'status':
-      return value ? <StatusBadge status={String(value)} /> : empty();
+      return value ? <StatusBadge status={String(at(row, col.key) ?? value)} label={String(value)} /> : empty();
     case 'ref-stack':
       return <RefCell refValue={value} />;
     default:

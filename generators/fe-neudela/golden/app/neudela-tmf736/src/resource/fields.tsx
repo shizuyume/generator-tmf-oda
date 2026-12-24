@@ -10,7 +10,7 @@ import { FormScope } from './formScope';
 import { leftAlone, listProblem, repeats, tooFew } from './rules';
 import type { useLookups } from './useLookups';
 import type { FieldConfig, GroupFieldConfig, ItemFieldConfig, ListLimits, LookupFn, MinItems } from './types';
-import { emptyItem, hasContent } from './values';
+import { hasContent, newItem } from './values';
 import type { Values } from './values';
 
 // The fields of a form, from its config: single values and relations (controls.tsx), objects with
@@ -46,13 +46,14 @@ function GroupField({
       </FormGrid>
     </div>
   );
-  if (!field.collapsed) return <FormSection title={field.label} required={!!field.required} hint={field.hint}>{fields}</FormSection>;
+  if (!field.collapsed) return <FormSection title={field.label} required={!!field.required} hint={field.hint} note={field.helperText}>{fields}</FormSection>;
   return (
     <details className="fm-details" open={open || !!at(errors, path)} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <span className="fm-section__title">{field.label}</span>
         <span className="fm-hint">{field.hint}</span>
       </summary>
+      {field.helperText && <p className="fm-note">{field.helperText}</p>}
       {fields}
     </details>
   );
@@ -186,7 +187,7 @@ function ItemFields({
 /** The button under a list; at the most entries it takes, that instead. */
 function AddEntry({ list, field }: Readonly<{ list: Entries; field: { addLabel: string; maxItems?: number; item: { fields: ItemFieldConfig[] } } }>) {
   if (list.full) return <p className="fm-empty">{TEXT.form.full(field.maxItems!)}</p>;
-  return <AddItemButton label={field.addLabel} onClick={() => list.append(emptyItem(field.item.fields))} />;
+  return <AddItemButton label={field.addLabel} onClick={() => list.append(newItem(field.item.fields))} />;
 }
 
 /** A list inside a list item (an entry's own embedded list), e.g. a characteristic's values. */
@@ -204,6 +205,7 @@ function NestedListField({
         <span className="fm-sublist__title">{field.title}</span>
         <span className="fm-hint">{field.minItems ? TEXT.form.leastHint(field.minItems.count ?? 1) : 'Optional'}</span>
       </div>
+      {field.helperText && <p className="fm-note">{field.helperText}</p>}
       {list.error && <p className="fm-error">{list.error.message}</p>}
       {list.entries.length === 0 && <p className="fm-empty">{field.emptyText}</p>}
       {list.entries.map((it, j) => (
@@ -234,7 +236,7 @@ function RepeatableField({
   const onFirst = error?.tooFew && entries.length > 0 && field.item.fields.some((f) => f.kind === 'ref' && f.groupRuleOnFirst);
 
   return (
-    <FormSection title={field.section.title} required={field.section.required} hint={field.section.hint}>
+    <FormSection title={field.section.title} required={field.section.required} hint={field.section.hint} note={field.helperText}>
       {error && !onFirst && <p className="fm-error">{error.message}</p>}
       {field.emptyText && entries.length === 0 && <p className="fm-empty">{field.emptyText}</p>}
       {entries.map((it, i) => (

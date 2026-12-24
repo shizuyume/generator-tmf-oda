@@ -243,6 +243,15 @@ export const config: ResourceConfig = {
     fields: [
       {
         kind: 'text',
+        name: 'name',
+        label: 'Name',
+        ariaLabel: 'Name',
+        placeholder: 'Name',
+        required: { message: 'Enter a name.' },
+        maxLength: 255,
+      },
+      {
+        kind: 'text',
         name: 'recurringChargePeriodType',
         label: 'Recurring charge period type',
         ariaLabel: 'Recurring charge period type',
@@ -257,15 +266,6 @@ export const config: ResourceConfig = {
         integer: true,
       },
       { kind: 'number', name: 'percentage', label: 'Percentage', placeholder: 'e.g. 1.5' },
-      {
-        kind: 'text',
-        name: 'name',
-        label: 'Name',
-        ariaLabel: 'Name',
-        placeholder: 'Name',
-        required: { message: 'Enter a name.' },
-        maxLength: 255,
-      },
       {
         kind: 'text',
         name: 'priceType',
@@ -967,10 +967,10 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
+        'name',
         'recurringChargePeriodType',
         'recurringChargePeriodLength',
         'percentage',
-        'name',
         'priceType',
         'lifecycleStatus',
         'isBundle',
@@ -1295,6 +1295,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'popRelationship',
@@ -1325,6 +1326,7 @@ export const config: ResourceConfig = {
           { key: 'role', label: 'Role', render: 'primary-plain', empty: 'em-dash', width: 160 },
           { key: 'relationshipType', label: 'Relationship type', render: 'primary-plain', empty: 'em-dash', width: 160 },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'prodSpecCharValueUse',
@@ -1361,6 +1363,19 @@ export const config: ResourceConfig = {
           { key: 'maxCardinality', label: 'Max cardinality', render: 'primary-plain', empty: 'em-dash' },
           { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
+        optionalColumns: [
+          { key: 'productSpecification', label: 'Product Specification', width: 180, render: 'ref-stack' },
+          {
+            key: 'productSpecCharacteristicValue',
+            label: 'Product spec characteristic values',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'productSpecCharacteristicValue' },
+          },
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'productOfferingTerm',
@@ -1391,6 +1406,10 @@ export const config: ResourceConfig = {
           { key: 'duration', label: 'Duration', render: 'ellipsis', empty: 'em-dash', value: { summary: 'duration' } },
           { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'place',
@@ -1415,6 +1434,7 @@ export const config: ResourceConfig = {
           { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'policy',
@@ -1441,6 +1461,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'pricingLogicAlgorithm',
@@ -1470,6 +1491,10 @@ export const config: ResourceConfig = {
           { key: 'name', label: 'Name', render: 'primary-plain', empty: 'em-dash' },
           { key: 'plaSpecId', label: 'Pla spec ID', render: 'primary-plain', empty: 'em-dash' },
           { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
+        ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
         ],
       },
       {
@@ -1505,6 +1530,10 @@ export const config: ResourceConfig = {
             value: { summary: 'taxAmount' },
           },
         ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'externalIdentifier',
@@ -1535,6 +1564,10 @@ export const config: ResourceConfig = {
             render: 'primary-plain',
             empty: 'em-dash',
           },
+        ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
         ],
       },
     ],

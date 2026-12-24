@@ -20,7 +20,7 @@ import { resolveFEIR, scaffoldApp } from './fe-cra/scaffoldApp.mjs';
 import { isNeudelaSpecFile, loadSpecFile as loadNeudelaSpec } from '../fe-neudela/src/loadSpec.mjs';
 import { validateSpec as validateNeudelaSpec, formatValidation as formatNeudelaValidation } from '../fe-neudela/src/validate.mjs';
 import { LAYOUT_FILE as NEUDELA_LAYOUT_FILE, emitNeudela, scaffoldNeudela, withPort as withNeudelaPort } from '../fe-neudela/src/scaffold.mjs';
-import { checkLayoutText, layoutPathFor, starterLayout } from '../fe-neudela/src/layout.mjs';
+import { checkLayoutText, customComponents, layoutPathFor, starterLayout } from '../fe-neudela/src/layout.mjs';
 import { emitNeudelaSpec } from '../fe-neudela/src/emitSpec.mjs';
 import { loadSpecText as loadNeudelaSpecText } from '../fe-neudela/src/loadSpec.mjs';
 import yamlLib from 'js-yaml';
@@ -688,6 +688,7 @@ specOptions(feGen
       console.log(`  port          ${result.port}   (app.environment.port${opts.port ? ', --port' : ''})`);
       console.log(`  api           ${spec.app.api.basePath} -> ${spec.app.environment.apiProxyTargetDefault} (API_PROXY_TARGET)`);
       for (const u of neudelaUnresolvedLookups(spec)) console.log(`  ! lookup api ${u} is unresolved — its pickers explain the outage until the base URL is set`);
+      for (const c of layout ? customComponents(layout) : []) console.log(`  ! layout: write src/custom/${c}.tsx before you start the app`);
       console.log(`  wrote ${result.written.length} files (template + per-app)`);
       console.log(`  next: cd ${toPosix(result.appDir)} && npm install && npm run dev:mock`);
       return;

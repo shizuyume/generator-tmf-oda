@@ -4,10 +4,10 @@
 // `template.styles.sheets[].rules` in a neudela-fe/v1 spec; `cssFromRules(rules)` turns that list
 // back into a stylesheet. Rule shapes (same as the YAML):
 //   { select, decl: {prop: value}, note? }
-//   { media, rules: [...], note? }
+//   { media, rules: [...], note? }      media = "(max-width: …)", or "@container (min-width: …)"
 //   { keyframes, frames: [{ select, decl }], note? }
 // Comments are kept only as `note` on the node that follows them; declaration values are
-// whitespace-normalised. Supports exactly what the neudela-lab sheets use: rules, @media, @keyframes.
+// whitespace-normalised. Supports exactly what the neudela-lab sheets use: rules, @media, @container, @keyframes.
 
 const ws = (s) => s.replace(/\s+/g, ' ').trim();
 
@@ -64,8 +64,8 @@ export function parseCss(text) {
         const head = ws(buf);
         buf = '';
         pos += 1;
-        if (head.startsWith('@media')) {
-          nodes.push({ kind: 'media', query: head.slice('@media'.length).trim(), rules: block(), note });
+        if (head.startsWith('@media') || head.startsWith('@container')) {
+          nodes.push({ kind: 'media', query: head.replace(/^@media\s*/, ''), rules: block(), note });
         } else if (head.startsWith('@keyframes')) {
           const frames = block().map((f) => [f.select, f.decl]);
           nodes.push({ kind: 'keyframes', name: head.split(' ')[1], frames, note });
@@ -128,7 +128,7 @@ export function cssFromRules(rules, indent = '') {
   const declBlock = (decl, ind) => Object.entries(decl).map(([p, v]) => `${ind}  ${p}: ${v};`).join('\n');
   for (const r of rules) {
     if (r.media !== undefined) {
-      out.push(`${comment(r.note, indent)}${indent}@media ${r.media} {\n${cssFromRules(r.rules, `${indent}  `)}${indent}}\n`);
+      out.push(`${comment(r.note, indent)}${indent}${r.media.startsWith('@') ? '' : '@media '}${r.media} {\n${cssFromRules(r.rules, `${indent}  `)}${indent}}\n`);
     } else if (r.keyframes !== undefined) {
       const frames = r.frames.map((f) => `${indent}  ${f.select} {\n${declBlock(f.decl, `${indent}  `)}\n${indent}  }`).join('\n');
       out.push(`${comment(r.note, indent)}${indent}@keyframes ${r.keyframes} {\n${frames}\n${indent}}\n`);

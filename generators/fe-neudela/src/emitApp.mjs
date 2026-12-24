@@ -3,7 +3,8 @@
 // emitApp(spec) → Map<relativePath, content> for every file of a generated app that depends on
 // the spec's `app` block. The fixed files (runtime, components, styles) are copied verbatim from
 // fe-neudela/template/files by scaffold.mjs. Pure and deterministic: same spec, same bytes.
-import { DEFAULT_LAYOUT, layoutNames } from './layout.mjs';
+import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
+import { DEFAULT_LAYOUT, attributesOf, layoutFile, layoutNames } from './layout.mjs';
 import { code, quote, tsLiteral } from './tsLiteral.mjs';
 
 const pascal = (s) => s.replace(/(^|[-_ ])(\w)/g, (_m, _p, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toUpperCase());
@@ -344,6 +345,34 @@ export const PRIMARY_RESOURCE_NOUN = ${quote(s.primaryResourceNoun)};
 `;
 }
 
+/** The resource pages as the blocks of the Overview use them (`pages.home` of the layout). */
+function pagesTs(spec) {
+  const pages = resourcePages(spec).flatMap(([key, page]) => {
+    const nav = spec.app.navigation.find((n) => n.page === key);
+    return nav ? [[key, page, nav]] : [];
+  });
+  const value = Object.fromEntries(pages.map(([key, { service, config }, nav]) => {
+    const { list, form, detail } = config;
+    return [key, {
+      path: nav.path,
+      label: nav.label,
+      noun: list.card.noun,
+      service: code(service),
+      title: detail?.header.title ?? list.card.rowLabel,
+      ...(list.rowFrom.lastUpdate?.path === 'lastUpdate' ? { changed: 'lastUpdate' } : {}),
+      ...(form && list.card.primaryAction ? { create: list.card.primaryAction.label } : {}),
+      ...attributesOf(config),
+    }];
+  }));
+  return `// The pages of this app as the Overview uses them: where each one is, what its records are called and
+// where to read them.
+import { ${sorted(new Set(pages.map(([, p]) => p.service))).join(', ')} } from './services';
+import type { PageInfo } from '../pages/overview/records';
+
+export const PAGES: Record<string, PageInfo> = ${tsLiteral(value, 0, 'export const PAGES: Record<string, PageInfo> = '.length)};
+`;
+}
+
 // ── pages + exposes ──
 
 function configTs(spec, page) {
@@ -487,6 +516,12 @@ function themeCss(spec) {
   return `${lines.join('\n')}\n`;
 }
 
+/** The schema for an editor: one line per definition, so a change shows where it is. */
+function schemaText({ $defs, ...schema }) {
+  const definitions = Object.entries($defs).map(([name, d]) => `    ${JSON.stringify(name)}: ${JSON.stringify(d)}`).join(',\n');
+  return `${JSON.stringify(schema, null, 2).replace(/\n\}$/, '')},\n  "$defs": {\n${definitions}\n  }\n}\n`;
+}
+
 /** Every per-app file of the generated app; `layout` = the text of its spec/layout.yaml. */
 export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   const files = new Map();
@@ -503,6 +538,7 @@ export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   put('src/app/icons.ts', iconsTs(spec));
   put('src/app/shell.tsx', shellTsx(spec));
   put('src/app/summary.ts', summaryTs(spec));
+  put('src/app/pages.ts', pagesTs(spec));
   put('src/app/theme.css', themeCss(spec));
   for (const [key, page] of resourcePages(spec)) {
     put(`src/pages/${page.dir}/config.ts`, configTs(spec, page));
@@ -512,8 +548,10 @@ export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   put(`src/types/${spec.app.meta.typesFile}.ts`, typesTs(spec));
   put('src/types/index.ts', typesIndex(spec));
   put('mock/seed.ts', seedTs(spec));
-  put('spec/layout.yaml', layout);
-  put('spec/layout.names.json', `${JSON.stringify(layoutNames(spec), null, 2)}\n`);
+  const names = layoutNames(spec);
+  put('spec/layout.yaml', layoutFile(layout));
+  put('spec/layout.names.json', `${JSON.stringify(names, null, 2)}\n`);
+  put('spec/layout.schema.json', schemaText(layoutSchema(names)));
   return new Map([...files.entries()].sort(([a], [b]) => a.localeCompare(b)));
 }
 

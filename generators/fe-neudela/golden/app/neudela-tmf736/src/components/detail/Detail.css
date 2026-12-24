@@ -292,6 +292,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: var(--font-weight-semibold);
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -552,6 +553,10 @@
 
   .dt-kv {
     padding: 4px 16px 8px;
+  }
+
+  .dt-kv--wide {
+    padding: 14px 16px 16px;
   }
 
   .dt-card__body {

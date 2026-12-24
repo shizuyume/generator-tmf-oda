@@ -1,6 +1,6 @@
 /* Overview blocks (OverviewBlocks.tsx) — design: shipment detail Overview, on neudela tokens. */
 
-/* stat strip on top, then the two-column overview */
+/* several embedded lists in one tab */
 .dt-overview-stack {
   display: flex;
   flex-direction: column;

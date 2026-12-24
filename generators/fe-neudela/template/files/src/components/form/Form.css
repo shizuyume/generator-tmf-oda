@@ -172,6 +172,170 @@
   background: var(--color-bg-subtle);
 }
 
+/* ─── A choice with every option in sight (ChoiceGroup) ──────────────────── */
+
+.fm-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fm-choice__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fm-choice__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-nav-active-text);
+  font: inherit;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fm-choice__clear:hover { text-decoration: underline; }
+
+.fm-choice__option {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--fs-text-sm);
+  line-height: 20px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+/* neudela's radio on a native one: a white dot in a brand circle */
+.fm-choice__option input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  cursor: inherit;
+}
+
+.fm-choice__option input:checked {
+  border: 6px solid var(--color-primary);
+  background: #ffffff;
+}
+
+.fm-choice__option input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fm-choice__text {
+  min-width: 0;
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.fm-choice__desc {
+  display: block;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.fm-choice__options--radio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 8px 0;
+}
+
+.fm-choice__options--radio-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+}
+
+.fm-choice__options--radio-cards .fm-choice__option {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.fm-choice__options--radio-cards .fm-choice__option:hover { border-color: var(--color-border-hover); }
+
+.fm-choice__options--radio-cards .fm-choice__option:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+/* buttons side by side; the radio itself is out of sight but still what the keyboard works on */
+.fm-choice__options--segmented {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.fm-choice__options--segmented .fm-choice__option {
+  position: relative;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  box-shadow: 1px 1px 0 0 var(--color-border);
+}
+
+.fm-choice__options--segmented .fm-choice__option:hover { background: var(--color-bg-surface-hover); }
+
+.fm-choice__options--segmented .fm-choice__option:has(input:checked) {
+  background: var(--color-nav-active-bg);
+  color: var(--color-nav-active-text);
+}
+
+.fm-choice__options--segmented .fm-choice__option:has(input:checked) .fm-choice__text { font-weight: var(--font-weight-semibold); }
+
+.fm-choice__options--segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.fm-choice__options--segmented .fm-choice__option:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.fm-choice__options--radio.is-invalid input,
+.fm-choice__options--radio-cards.is-invalid .fm-choice__option,
+.fm-choice__options--segmented.is-invalid { border-color: var(--color-danger); }
+
+/* a finger needs more room than a mouse */
+@media (pointer: coarse) {
+  .fm-choice__options--segmented .fm-choice__option { min-height: 44px; }
+  .fm-choice__options--radio { gap: 18px 24px; }
+}
+
+/* What a list or an object is for, under its heading */
+.fm-note {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
 /* ─── Repeatable item (design: "Stop 1", "Item 1") ───────────────────────── */
 
 .fm-item {

@@ -5,6 +5,7 @@ import { NeuronAlert, NeuronButton, NeuronTable } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import ListTableToolbar from './ListTableToolbar';
+import ListTableCards from './ListTableCards';
 import ListTablePagination from './ListTablePagination';
 import ListTableMobileList from './ListTableMobileList';
 import ListTableFilterPanel from './ListTableFilterPanel';
@@ -13,6 +14,7 @@ import ListTableRowMenu from './ListTableRowMenu';
 import type {
   FilterCondition,
   ListTableBulkAction,
+  ListTableCard,
   ListTableFilterField,
   ListTableMobileCard,
   ListTableOption,
@@ -52,6 +54,8 @@ export interface ListTableProps<T extends Record<string, any>> {
   /** Names the row for the "⋯" trigger ("Actions for <label>"). Defaults to the row key. */
   rowLabel?: (row: T) => string;
   renderMobileCard: (row: T) => ListTableMobileCard;
+  /** Cards instead of the table on a wide screen too; a phone has a card list either way. */
+  renderCard?: (row: T) => ListTableCard;
 
   // ── toolbar (values are immediate; the page debounces what it sends to the API) ──
   search: string;
@@ -111,6 +115,7 @@ export default function ListTable<T extends Record<string, any>>({
   buttonActionVariant = 'inline',
   rowLabel,
   renderMobileCard,
+  renderCard,
   search,
   onSearchChange,
   searchPlaceholder,
@@ -143,6 +148,7 @@ export default function ListTable<T extends Record<string, any>>({
   const searching = search.trim() !== '';
   const narrowed = searching || filterActive;
   const getKey = (row: T) => String(row[rowKey]);
+  const labelOf = rowLabel ?? getKey;
 
   const rowNumberOffset = page * pageSize;
 
@@ -283,6 +289,20 @@ export default function ListTable<T extends Record<string, any>>({
               onToggle={(key, checked) => onSelectedKeysChange(
                 checked ? [...selectedKeys, key] : selectedKeys.filter((k) => k !== key),
               )}
+              onRowClick={onRowClick}
+              ariaLabel={title}
+            />
+          </div>
+        ) : renderCard && !hasRows ? (
+          <div className="lt-tiles" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="lt-tile lt-tile--loading" />)}</div>
+        ) : renderCard ? (
+          <div className={loading ? 'is-refreshing' : undefined} aria-busy={loading}>
+            <ListTableCards
+              rows={rows}
+              getKey={getKey}
+              renderCard={renderCard}
+              rowActions={rowActions}
+              rowLabel={labelOf}
               onRowClick={onRowClick}
               ariaLabel={title}
             />

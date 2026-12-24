@@ -88,9 +88,11 @@ function jsonProblem(field: Extract<OneValue, { kind: 'json' }>, value: string):
 
 /** What is wrong with a value, in words for the user; null = nothing. `beside` = the values next to it: of the form, its object or its list entry. */
 export function problemWith(field: OneValue, value: unknown, beside: Values = {}): string | null {
-  if (field.kind === 'boolean') return null;
   const text = String(value ?? '').trim();
-  if (text === '') return field.required ? field.required.message : null;
+  // a checkbox always has an answer, two options to choose from do not
+  if (field.kind === 'boolean' && field.control !== 'yes-no') return null;
+  if (text === '') return field.required ? (field.required === true ? TEXT.form.required : field.required.message) : null;
+  if (field.kind === 'boolean') return null;
   if (field.kind === 'number') return numberProblem(field, text, beside);
   if (field.kind === 'date') return dateProblem(field, text, beside);
   if (field.kind === 'json') return jsonProblem(field, text);

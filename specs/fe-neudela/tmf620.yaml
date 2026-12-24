@@ -1503,18 +1503,18 @@ app:
           validateOn: submit
           fields:
             - kind: text
-              name: lifecycleStatus
-              label: Lifecycle status
-              ariaLabel: Lifecycle status
-              placeholder: Lifecycle status
-              maxLength: 50
-            - kind: text
               name: name
               label: Name
               ariaLabel: Name
               placeholder: Name
               required: { message: Enter a name. }
               maxLength: 255
+            - kind: text
+              name: lifecycleStatus
+              label: Lifecycle status
+              ariaLabel: Lifecycle status
+              placeholder: Lifecycle status
+              maxLength: 50
             - { kind: ref, name: parent, lookup: category, label: Parent, placeholder: Select a parent }
             - kind: boolean
               name: isRoot
@@ -1638,8 +1638,8 @@ app:
             description: Only the fields you change are saved.
             submitLabel: Save changes
             fields:
-              - lifecycleStatus
               - name
+              - lifecycleStatus
               - parent
               - isRoot
               - description
@@ -1751,6 +1751,14 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns:
+                - key: bundledProductOfferingOption
+                  label: Bundled product offering option
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: bundledProductOfferingOption }
+                - { key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: subCategory
               source: subCategory
               title: Sub Categories
@@ -1772,6 +1780,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
     exportJob:
       kind: resource
       dir: export-job
@@ -2300,6 +2309,13 @@ app:
           validateOn: submit
           fields:
             - kind: text
+              name: name
+              label: Name
+              ariaLabel: Name
+              placeholder: Name
+              required: { message: Enter a name. }
+              maxLength: 255
+            - kind: text
               name: catalogType
               label: Catalog type
               ariaLabel: Catalog type
@@ -2311,13 +2327,6 @@ app:
               ariaLabel: Lifecycle status
               placeholder: Lifecycle status
               maxLength: 50
-            - kind: text
-              name: name
-              label: Name
-              ariaLabel: Name
-              placeholder: Name
-              required: { message: Enter a name. }
-              maxLength: 255
             - kind: textarea
               name: description
               label: Description
@@ -2412,7 +2421,7 @@ app:
             title: "Edit {name}"
             description: Only the fields you change are saved.
             submitLabel: Save changes
-            fields: [catalogType, lifecycleStatus, name, description, validFor, relatedPartyItems, categoryItems]
+            fields: [name, catalogType, lifecycleStatus, description, validFor, relatedPartyItems, categoryItems]
             payload: [description, catalogType, lastUpdate, lifecycleStatus, name, validFor, relatedParty, category]
             toast: Product catalog updated successfully
             noChanges: No changes to save.
@@ -2517,6 +2526,9 @@ app:
                   render: ellipsis
                   empty: em-dash
                   value: { summary: partyOrPartyRole }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: category
               source: category
               title: Categories
@@ -2538,6 +2550,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
     productOffering:
       kind: resource
       dir: product-offering
@@ -2796,6 +2809,13 @@ app:
           validateOn: submit
           fields:
             - kind: text
+              name: name
+              label: Name
+              ariaLabel: Name
+              placeholder: Name
+              required: { message: Enter a name. }
+              maxLength: 255
+            - kind: text
               name: statusReason
               label: Status reason
               ariaLabel: Status reason
@@ -2815,13 +2835,6 @@ app:
                 - { value: Retired, label: Retired }
                 - { value: Obsolete, label: Obsolete }
                 - { value: Rejected, label: Rejected }
-            - kind: text
-              name: name
-              label: Name
-              ariaLabel: Name
-              placeholder: Name
-              required: { message: Enter a name. }
-              maxLength: 255
             - kind: ref
               name: serviceLevelAgreement
               lookup: sLA
@@ -3956,9 +3969,9 @@ app:
             description: Only the fields you change are saved.
             submitLabel: Save changes
             fields:
+              - name
               - statusReason
               - lifecycleStatus
-              - name
               - serviceLevelAgreement
               - serviceCandidate
               - resourceCandidate
@@ -4311,6 +4324,7 @@ app:
               columns:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: channel
               source: channel
               title: Channels
@@ -4330,6 +4344,7 @@ app:
               columns:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: category
               source: category
               title: Categories
@@ -4351,6 +4366,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: productOfferingTerm
               source: productOfferingTerm
               title: Product offering terms
@@ -4376,6 +4392,9 @@ app:
                 - { key: name, label: Name, render: primary-plain, empty: em-dash }
                 - { key: duration, label: Duration, render: ellipsis, empty: em-dash, value: { summary: duration } }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: productOfferingPrice
               source: productOfferingPrice
               title: Product offering prices
@@ -4424,6 +4443,84 @@ app:
                 - { key: priceType, label: Price type, render: primary-plain, empty: em-dash }
                 - { key: lifecycleStatus, label: Lifecycle status, render: primary-plain, empty: em-dash }
                 - { key: version, label: Version, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - key: recurringChargePeriodLength
+                  label: Recurring charge period length
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                - key: isBundle
+                  label: Is bundle
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { yesNo: isBundle }
+                - { key: percentage, label: Percentage, width: 180, render: primary-plain, empty: em-dash }
+                - key: lastUpdate
+                  label: Last update
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { dateTime: lastUpdate }
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - key: unitOfMeasure
+                  label: Unit of measure
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: unitOfMeasure }
+                - { key: price, label: Price, width: 180, render: ellipsis, empty: em-dash, value: { summary: price } }
+                - key: bundledPopRelationship
+                  label: Bundled pop relationships
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: bundledPopRelationship }
+                - key: popRelationship
+                  label: Pop relationships
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: popRelationship }
+                - key: prodSpecCharValueUse
+                  label: Prod spec char value uses
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: prodSpecCharValueUse }
+                - key: productOfferingTerm
+                  label: Product offering terms
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: productOfferingTerm }
+                - { key: place, label: Places, width: 180, render: ellipsis, empty: em-dash, value: { summary: place } }
+                - key: policy
+                  label: Policies
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: policy }
+                - key: pricingLogicAlgorithm
+                  label: Pricing logic algorithms
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: pricingLogicAlgorithm }
+                - { key: tax, label: Taxes, width: 180, render: ellipsis, empty: em-dash, value: { summary: tax } }
+                - key: externalIdentifier
+                  label: External identifiers
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: externalIdentifier }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: agreement
               source: agreement
               title: Agreements
@@ -4443,6 +4540,7 @@ app:
               columns:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: bundledProductOffering
               source: bundledProductOffering
               title: Bundled Product Offerings
@@ -4465,6 +4563,14 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns:
+                - key: bundledProductOfferingOption
+                  label: Bundled product offering option
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: bundledProductOfferingOption }
+                - { key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: bundledGroupProductOffering
               source: bundledGroupProductOffering
               title: Bundled group product offerings
@@ -4495,6 +4601,21 @@ app:
                   render: ellipsis
                   empty: em-dash
                   value: { summary: bundledGroupProductOfferingOption }
+              optionalColumns:
+                - key: bundledProductOffering
+                  label: Bundled product offerings
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: bundledProductOffering }
+                - key: bundledGroupProductOffering
+                  label: Bundled group product offerings
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: bundledGroupProductOffering }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: attachment
               source: attachment
               title: Attachments
@@ -4526,6 +4647,16 @@ app:
                 - { key: content, label: Content, render: primary-plain, empty: em-dash }
                 - { key: attachmentType, label: Attachment type, render: primary-plain, empty: em-dash }
                 - { key: mimeType, label: Mime type, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - { key: size, label: Size, width: 180, render: ellipsis, empty: em-dash, value: { summary: size } }
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: marketSegment
               source: marketSegment
               title: Market Segments
@@ -4545,6 +4676,7 @@ app:
               columns:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: productOfferingRelationship
               source: productOfferingRelationship
               title: Product Offering Relationships
@@ -4573,6 +4705,14 @@ app:
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: role, label: Role, render: primary-plain, empty: em-dash, width: 160 }
                 - { key: relationshipType, label: Relationship type, render: primary-plain, empty: em-dash, width: 160 }
+              optionalColumns:
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - { key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: productOfferingCharacteristic
               source: productOfferingCharacteristic
               title: Product offering characteristics
@@ -4615,6 +4755,45 @@ app:
                   empty: em-dash
                   value: { yesNo: configurable }
                 - { key: minCardinality, label: Min cardinality, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - { key: maxCardinality, label: Max cardinality, width: 180, render: primary-plain, empty: em-dash }
+                - key: isUnique
+                  label: Is unique
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { yesNo: isUnique }
+                - key: extensible
+                  label: Extensible
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { yesNo: extensible }
+                - key: "@valueSchemaLocation"
+                  label: Value schema location
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - key: charSpecRelationship
+                  label: Char spec relationships
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: charSpecRelationship }
+                - key: characteristicValueSpecification
+                  label: Characteristic value specifications
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: characteristicValueSpecification }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: prodSpecCharValueUse
               source: prodSpecCharValueUse
               title: Characteristic value uses
@@ -4646,6 +4825,16 @@ app:
                 - { key: minCardinality, label: Min cardinality, render: primary-plain, empty: em-dash }
                 - { key: maxCardinality, label: Max cardinality, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - { key: productSpecification, label: Product Specification, width: 180, render: ref-stack }
+                - key: productSpecCharacteristicValue
+                  label: Product spec characteristic values
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: productSpecCharacteristicValue }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: policy
               source: policy
               title: Policies
@@ -4667,6 +4856,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: allowedAction
               source: allowedAction
               title: Allowed actions
@@ -4689,6 +4879,15 @@ app:
               columns:
                 - { key: action, label: Action, width: 140, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - key: channel
+                  label: Channels
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: channel }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: externalIdentifier
               source: externalIdentifier
               title: External identifiers
@@ -4713,6 +4912,9 @@ app:
                   label: External identifier type
                   render: primary-plain
                   empty: em-dash
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
     productOfferingPrice:
       kind: resource
       dir: product-offering-price
@@ -4911,6 +5113,13 @@ app:
           validateOn: submit
           fields:
             - kind: text
+              name: name
+              label: Name
+              ariaLabel: Name
+              placeholder: Name
+              required: { message: Enter a name. }
+              maxLength: 255
+            - kind: text
               name: recurringChargePeriodType
               label: Recurring charge period type
               ariaLabel: Recurring charge period type
@@ -4922,13 +5131,6 @@ app:
               placeholder: e.g. 1
               integer: true
             - { kind: number, name: percentage, label: Percentage, placeholder: e.g. 1.5 }
-            - kind: text
-              name: name
-              label: Name
-              ariaLabel: Name
-              placeholder: Name
-              required: { message: Enter a name. }
-              maxLength: 255
             - kind: text
               name: priceType
               label: Price type
@@ -5459,10 +5661,10 @@ app:
             description: Only the fields you change are saved.
             submitLabel: Save changes
             fields:
+              - name
               - recurringChargePeriodType
               - recurringChargePeriodLength
               - percentage
-              - name
               - priceType
               - lifecycleStatus
               - isBundle
@@ -5706,6 +5908,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: popRelationship
               source: popRelationship
               title: Pop Relationships
@@ -5731,6 +5934,7 @@ app:
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: role, label: Role, render: primary-plain, empty: em-dash, width: 160 }
                 - { key: relationshipType, label: Relationship type, render: primary-plain, empty: em-dash, width: 160 }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: prodSpecCharValueUse
               source: prodSpecCharValueUse
               title: Prod spec char value uses
@@ -5762,6 +5966,16 @@ app:
                 - { key: minCardinality, label: Min cardinality, render: primary-plain, empty: em-dash }
                 - { key: maxCardinality, label: Max cardinality, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - { key: productSpecification, label: Product Specification, width: 180, render: ref-stack }
+                - key: productSpecCharacteristicValue
+                  label: Product spec characteristic values
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: productSpecCharacteristicValue }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: productOfferingTerm
               source: productOfferingTerm
               title: Product offering terms
@@ -5787,6 +6001,9 @@ app:
                 - { key: name, label: Name, render: primary-plain, empty: em-dash }
                 - { key: duration, label: Duration, render: ellipsis, empty: em-dash, value: { summary: duration } }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: place
               source: place
               title: Places
@@ -5806,6 +6023,7 @@ app:
               columns:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: policy
               source: policy
               title: Policies
@@ -5827,6 +6045,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: pricingLogicAlgorithm
               source: pricingLogicAlgorithm
               title: Pricing logic algorithms
@@ -5852,6 +6071,9 @@ app:
                 - { key: name, label: Name, render: primary-plain, empty: em-dash }
                 - { key: plaSpecId, label: Pla spec ID, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: tax
               source: tax
               title: Taxes
@@ -5875,6 +6097,9 @@ app:
                 - { key: taxCategory, label: Tax category, width: 140, render: primary-plain, empty: em-dash }
                 - { key: taxRate, label: Tax rate, render: primary-plain, empty: em-dash }
                 - { key: taxAmount, label: Tax amount, render: ellipsis, empty: em-dash, value: { summary: taxAmount } }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: externalIdentifier
               source: externalIdentifier
               title: External identifiers
@@ -5899,6 +6124,9 @@ app:
                   label: External identifier type
                   render: primary-plain
                   empty: em-dash
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
     productSpecification:
       kind: resource
       dir: product-specification
@@ -6098,6 +6326,13 @@ app:
           submitLabel: Create product specification
           validateOn: submit
           fields:
+            - kind: text
+              name: name
+              label: Name
+              ariaLabel: Name
+              placeholder: Name
+              required: { message: Enter a name. }
+              maxLength: 255
             - { kind: text, name: brand, label: Brand, ariaLabel: Brand, placeholder: Brand, maxLength: 255 }
             - kind: text
               name: productNumber
@@ -6112,13 +6347,6 @@ app:
               placeholder: Lifecycle status
               required: { message: Enter a lifecycle status. }
               maxLength: 50
-            - kind: text
-              name: name
-              label: Name
-              ariaLabel: Name
-              placeholder: Name
-              required: { message: Enter a name. }
-              maxLength: 255
             - kind: ref
               name: intentSpecification
               lookup: intentSpecification
@@ -6709,10 +6937,10 @@ app:
             description: Only the fields you change are saved.
             submitLabel: Save changes
             fields:
+              - name
               - brand
               - productNumber
               - lifecycleStatus
-              - name
               - intentSpecification
               - isBundle
               - description
@@ -6965,6 +7193,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: relatedParty
               source: relatedParty
               title: Related parties
@@ -6990,6 +7219,9 @@ app:
                   render: ellipsis
                   empty: em-dash
                   value: { summary: partyOrPartyRole }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: productSpecCharacteristic
               source: productSpecCharacteristic
               title: Product spec characteristics
@@ -7030,6 +7262,45 @@ app:
                   empty: em-dash
                   value: { yesNo: configurable }
                 - { key: minCardinality, label: Min cardinality, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - { key: maxCardinality, label: Max cardinality, width: 180, render: primary-plain, empty: em-dash }
+                - key: isUnique
+                  label: Is unique
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { yesNo: isUnique }
+                - key: extensible
+                  label: Extensible
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                  value: { yesNo: extensible }
+                - key: "@valueSchemaLocation"
+                  label: Value schema location
+                  width: 180
+                  render: primary-plain
+                  empty: em-dash
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - key: charSpecRelationship
+                  label: Char spec relationships
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: charSpecRelationship }
+                - key: characteristicValueSpecification
+                  label: Characteristic value specifications
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: characteristicValueSpecification }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: serviceSpecification
               source: serviceSpecification
               title: Service Specifications
@@ -7051,6 +7322,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: bundledProductSpecification
               source: bundledProductSpecification
               title: Bundled product specifications
@@ -7076,6 +7348,9 @@ app:
                 - { key: lifecycleStatus, label: Lifecycle status, width: 140, render: primary-plain, empty: em-dash }
                 - { key: name, label: Name, render: primary-plain, empty: em-dash }
                 - { key: version, label: Version, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: productSpecificationRelationship
               source: productSpecificationRelationship
               title: Product Specification Relationships
@@ -7103,6 +7378,20 @@ app:
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: relationshipType, label: Relationship type, render: primary-plain, empty: em-dash, width: 160 }
+              optionalColumns:
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - key: characteristic
+                  label: Characteristics
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: characteristic }
+                - { key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: resourceSpecification
               source: resourceSpecification
               title: Resource Specifications
@@ -7124,6 +7413,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: attachment
               source: attachment
               title: Attachments
@@ -7155,6 +7445,16 @@ app:
                 - { key: content, label: Content, render: primary-plain, empty: em-dash }
                 - { key: attachmentType, label: Attachment type, render: primary-plain, empty: em-dash }
                 - { key: mimeType, label: Mime type, render: primary-plain, empty: em-dash }
+              optionalColumns:
+                - { key: size, label: Size, width: 180, render: ellipsis, empty: em-dash, value: { summary: size } }
+                - key: validFor
+                  label: Valid for
+                  width: 180
+                  render: ellipsis
+                  empty: em-dash
+                  value: { summary: validFor }
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
             - tab: policy
               source: policy
               title: Policies
@@ -7176,6 +7476,7 @@ app:
                 - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
+              optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
             - tab: externalIdentifier
               source: externalIdentifier
               title: External identifiers
@@ -7200,6 +7501,9 @@ app:
                   label: External identifier type
                   render: primary-plain
                   empty: em-dash
+              optionalColumns:
+                - { key: id, label: ID, width: 180, render: mono, empty: em-dash }
+                - { key: "@type", label: Type, width: 180, render: mono, empty: em-dash }
     hub:
       kind: resource
       dir: hub

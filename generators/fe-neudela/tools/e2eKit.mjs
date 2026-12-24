@@ -81,10 +81,10 @@ export const openTab = async (name) => tab(name).click();
 /** A button of the page on screen. */
 export const button = (name) => page.getByRole('button', { name, exact: true });
 
-/** Opens a list and waits for its rows. */
+/** Opens a list and waits for its rows, or its cards. */
 export const list = async (route) => {
   await page.goto(`${BASE}${route}`);
-  await page.locator('.lt-table tbody tr').first().waitFor();
+  await page.locator('.lt-table tbody tr, .lt-tile__title').first().waitFor();
 };
 export const openRecord = async (route, name) => {
   await page.goto(`${BASE}${route}`);

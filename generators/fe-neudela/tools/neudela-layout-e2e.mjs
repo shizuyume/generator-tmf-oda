@@ -8,10 +8,12 @@
  * Menu groups, list columns and status badge; the form page (tabs, errors per tab, discard
  * question, create, PATCH); record tabs that stack several collections; every page opens; no
  * sideways scroll on a phone. Then it rewrites <app dir>/spec/layout.yaml while the server runs:
- * top menu, steps, aside on the left, other form.rules. The file is restored at the end.
+ * top menu, steps, aside on the left, other form.rules, other controls and conditions, a record on
+ * one page, a component of src/custom. The files are restored at the end.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import yaml from 'js-yaml';
 import { chromium } from 'playwright';
 
 const [BASE, APP] = process.argv.slice(2);
@@ -22,6 +24,10 @@ if (!BASE || !APP) {
 const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const LAYOUT = path.join(APP, 'spec', 'layout.yaml');
+const CUSTOM = path.join(APP, 'src', 'custom');
+const HELLO = path.join(CUSTOM, 'Hello.tsx');
+if (fs.existsSync(HELLO)) throw new Error(`${HELLO} is not ours to replace`);
+const hadCustom = fs.existsSync(CUSTOM);
 
 const results = [];
 const logs = [];
@@ -149,7 +155,7 @@ try {
     };
     let text = change(original, 'navigation: left ', 'navigation: top ');
     text = change(text, 'navigation: tabs ', 'navigation: steps ');
-    text = change(text, 'template: main-aside  ', 'template: aside-main  ');
+    text = change(text, 'detail: { template: main-aside }', 'detail: { template: aside-main }');
     fs.writeFileSync(LAYOUT, text);
     await page.locator('.lab-shell--nav-top').waitFor({ timeout: 15000 });
     check('saving layout.yaml updates the open page', true);
@@ -160,8 +166,9 @@ try {
     await page.getByText('Enter a name.').waitFor();
     check('a step with errors holds Next', (await page.locator('.fl-step.is-active').textContent()).includes('General'));
     await shot(page, 'steps');
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await openRecord(page);
+    await page.goto(`${BASE}/product-offering-price`);
+    await page.getByRole('cell', { name: 'Fiber installation', exact: true }).click();
+    await page.getByRole('heading', { level: 1, name: 'Fiber installation' }).waitFor();
     const aside = await page.locator('.dt-overview__aside').boundingBox();
     const main = await page.locator('.dt-overview__main').boundingBox();
     check('aside-main puts the side cards on the left', aside.x < main.x);
@@ -192,7 +199,7 @@ try {
     await required.waitFor();
     await page.getByLabel('Name', { exact: true }).fill('Ruled');
     await page.getByRole('button', { name: 'Create product offering' }).click();
-    await page.getByText('4 fields need attention').waitFor();
+    await page.getByText('3 fields need attention').waitFor();
     check('a field made required says why', await page.getByText('Say why.').count() === 1);
     await form.getByRole('tab', { name: /^Catalog/ }).click();
     const lists = (await form.innerText()).replace(/\s+/g, ' ');
@@ -231,8 +238,115 @@ try {
     logs.length = 0; // that was the error
     await page.close();
   });
+
+  /** Changes the layout as data, and opens a page that has it. */
+  const arranged = async (route, change, ready) => {
+    const layout = yaml.load(original, { schema: yaml.CORE_SCHEMA });
+    change(layout.pages);
+    fs.writeFileSync(LAYOUT, yaml.dump(layout));
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => logs.push(e.message));
+    // the server reads the file again a moment after it was written
+    for (const end = Date.now() + 15000; Date.now() < end;) {
+      await page.goto(`${BASE}${route}`);
+      if (await page.locator(ready).first().waitFor({ timeout: 2500 }).then(() => true, () => false)) return page;
+    }
+    throw new Error(`${route} never showed ${ready}`);
+  };
+
+  await section('other controls and conditions', async () => {
+    const page = await arranged('/import-job', (pages) => {
+      pages.importJob.list.pageSize = 5;
+      pages.importJob.form = {
+        mode: 'dialog',
+        controls: {
+          status: { control: 'radio-cards', options: [{ value: 'Succeeded', label: 'Done', hint: 'Nothing left to do.' }, 'Failed', 'Running'] },
+          errorLog: { control: 'textarea', rows: 5, label: 'What went wrong', hint: 'Copied from the log.' },
+          completionDate: { default: 'today' },
+        },
+        rules: { errorLog: { required: 'Say what went wrong.' } },
+        sections: [
+          { key: 'job', title: 'Job', fields: ['url', 'status', { field: 'contentType', showWhen: { field: 'url', filled: true } }] },
+          { key: 'end', title: 'How it ended', showWhen: { field: 'status', equals: ['Succeeded', 'Failed'] }, fields: ['completionDate', { field: 'errorLog', showWhen: { field: 'status', equals: 'Failed' } }] },
+        ],
+        hidden: ['path', 'creationDate'],
+      };
+    }, '.lt-table tbody tr');
+    check('rows per page', (await page.locator('.lt-psize__value').innerText()) === '5');
+    await page.getByRole('button', { name: 'New Import Job' }).click();
+    const dialog = page.getByRole('dialog');
+    const ended = dialog.getByRole('heading', { name: 'How it ended' });
+    check('a section waits for its answer, a field for something typed', await ended.count() === 0 && await dialog.getByLabel('Content type').count() === 0);
+    await dialog.getByLabel('URL').fill('https://example.com/import.json');
+    await dialog.getByLabel('Content type').waitFor();
+    await dialog.getByRole('radio', { name: /^Failed/ }).check();
+    await ended.waitFor();
+    check('options as cards, each with its hint', (await dialog.getByRole('radiogroup', { name: 'Status' }).innerText()).includes('Nothing left to do.'));
+    const log = dialog.getByRole('textbox', { name: 'What went wrong' });
+    check('a text as a text area with another name', await log.evaluate((e) => e.tagName) === 'TEXTAREA' && await dialog.getByText('Copied from the log.').count() === 1);
+    await shot(page, 'conditions');
+    await dialog.getByRole('button', { name: 'Create import job' }).click();
+    await dialog.getByText('Say what went wrong.').waitFor();
+    check('what is on screen is required', true);
+    await dialog.getByRole('radio', { name: /^Done/ }).check();
+    check('…what is not, is not', await log.count() === 0 && await dialog.getByText('Say what went wrong.').count() === 0);
+    const [post] = await Promise.all([page.waitForRequest((r) => r.method() === 'POST'), dialog.getByRole('button', { name: 'Create import job' }).click()]);
+    const { status, completionDate, errorLog } = post.postDataJSON();
+    check('sent: the value behind the name, today, and nothing hidden', status === 'Succeeded' && Math.abs(Date.now() - Date.parse(completionDate)) < 2 * 864e5 && errorLog === undefined, post.postData());
+    await page.close();
+  });
+
+  await section('a record on one page', async () => {
+    const collections = ['relatedParty', 'category'];
+    const page = await arranged('/product-catalog', (pages) => {
+      delete pages.productCatalog.list.view;
+      pages.productCatalog.detail = { rows: [
+        [{ blocks: [{ block: 'text', title: 'Note', text: 'First line.\n\nSecond paragraph.' }] }],
+        [{ span: 6, blocks: [{ block: 'collection', source: collections[0] }] }, { span: 6, blocks: [{ block: 'collection', source: collections[1] }, { block: 'text', text: 'Never', showWhen: { field: 'name', equals: 'Nobody' } }] }],
+      ] };
+    }, '.lt-table tbody tr');
+    await page.getByRole('cell', { name: 'Consumer catalog', exact: true }).click();
+    await page.getByRole('heading', { level: 2, name: 'Note' }).waitFor();
+    check('everything in place, so no tabs', await page.getByRole('tab').count() === 0 && await page.locator('.dt-card').count() === 3, await page.locator('.dt-card').count());
+    check('a text in paragraphs', await page.locator('.fl-text p').count() === 2);
+    const [left, right] = await page.locator('.fl-row').nth(1).locator('.fl-col').evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().width)));
+    check('two equal columns', left === right && left > 400, `${left} ${right}`);
+    const searches = await page.locator('.fl-row').nth(1).locator('.fl-col').evaluateAll((all) => all.map((c) => c.querySelectorAll('input').length));
+    check('with nothing in it there is nothing to search', searches.join() === '0,1', searches.join());
+    await page.close();
+  });
+
+  await section('a component of your own', async () => {
+    const page = await arranged('/', (pages) => {
+      pages.home.rows = [[{ blocks: [{ block: 'text', text: 'Before' }, { block: 'custom', component: 'Hello', title: 'Mine', props: { to: 'you' } }, { block: 'breakdown', page: 'productOffering', by: 'lifecycleStatus', values: ['Rejected', 'Active'] }] }]];
+      pages.productOffering.detail.rows[0][0].blocks = [{ block: 'custom', component: 'Hello', props: { to: 'the record' } }];
+    }, 'vite-error-overlay');
+    check('one that is not there stops the app, with its name', await page.getByText('there is no src/custom/Hello.tsx').count() > 0);
+    fs.mkdirSync(CUSTOM, { recursive: true });
+    fs.writeFileSync(HELLO, `import type { CustomProps } from '../layout/custom';\n\nexport default function Hello({ to, record }: CustomProps) {\n  if (record?.name === 'Business Firewall') throw new Error('broken');\n  return <p className="mine">Hello {String(to)} {record?.name}</p>;\n}\n`);
+    await page.locator('.mine').waitFor({ timeout: 15000 });
+    check('it appears as soon as its file does, with its props', (await page.locator('.mine').innerText()).trim() === 'Hello you' && await page.getByRole('heading', { name: 'Mine' }).count() === 1);
+    const bars = page.locator('.hm-bar');
+    await bars.first().waitFor();
+    const lines = (await bars.allInnerTexts()).map((t) => t.replace(/\s+/g, ' '));
+    check('values in the order that was asked for, the others together', /^Rejected 0,Active \d+,Other \d+$/.test(lines.join()), lines.join());
+    logs.length = 0; // the overlay before the file was there
+    await page.goto(`${BASE}/product-offering`);
+    await openRecord(page);
+    await page.locator('.mine').waitFor();
+    check('on a record it gets the record', (await page.locator('.mine').innerText()).trim() === 'Hello the record Family Bundle');
+    await page.getByRole('button', { name: 'Back to list' }).click();
+    await page.getByRole('cell', { name: 'Business Firewall', exact: true }).click();
+    await page.getByText('This part of the page could not be shown.').waitFor();
+    check('when it breaks, the rest of the page stays', await page.getByRole('heading', { name: 'Product offering prices' }).count() === 1);
+    logs.length = 0; // that was its error
+    await page.close();
+  });
 } finally {
   fs.writeFileSync(LAYOUT, original);
+  fs.rmSync(HELLO, { force: true });
+  if (!hadCustom && fs.existsSync(CUSTOM)) fs.rmdirSync(CUSTOM);
   await browser.close();
 }
 check('console clean', logs.length === 0, [...new Set(logs)].join(' | '));

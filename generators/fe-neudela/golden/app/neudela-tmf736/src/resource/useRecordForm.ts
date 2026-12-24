@@ -2,16 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import type { ToastSeverity } from '../components/Toast';
+import { itemsOf } from '../layout/arrange';
+import { hiddenFields } from '../layout/conditions';
 import { ApiError, getErrorMessage } from '../service';
 import { TEXT } from '../text';
 import type { FormScopeValue } from './formScope';
-import { attributeLabel, attributeOf, buildPatch, buildPayload, changedMeanwhile, fieldPaths, guardError, notKept, valuesFromRecord } from './payload';
+import { SOURCE, attributeLabel, attributeOf, buildPatch, buildPayload, changedMeanwhile, fieldPaths, guardError, notKept, valuesFromRecord } from './payload';
 import { leftAlone, lowerFirst, plain } from './rules';
 import { fieldFor, serverProblems } from './serverErrors';
 import { findTwin } from './twins';
 import type { Twin } from './twins';
 import type { ResourceConfig } from './types';
-import { emptyGroups, emptyItem } from './values';
+import { emptyGroups, emptyItem, newItem, withoutUnused } from './values';
 import type { Values } from './values';
 
 // Creating or editing one record: validation, the request, and what the service makes of it.
@@ -65,8 +67,9 @@ export function useRecordForm({
     () => (edit ? form.fields.filter((f) => edit.fields.includes(f.name)) : form.fields),
     [edit, form.fields],
   );
+  const sections = useMemo(() => itemsOf(config.layout?.form?.rows ?? []), [config.layout]);
   const defaults = useMemo(
-    () => ({ ...emptyItem(fields), ...(record ? valuesFromRecord(form, record) : {}) }),
+    () => (record ? { ...emptyItem(fields), ...valuesFromRecord(form, record) } : newItem(fields)),
     [fields, form, record],
   );
   const { control, handleSubmit, reset, trigger, setError, clearErrors, formState: { errors, isDirty } } = useForm<Values>({
@@ -86,7 +89,7 @@ export function useRecordForm({
   // Start every open from a clean form (also after a successful create).
   useEffect(() => {
     if (!open) return;
-    reset(defaults);
+    reset(record ? defaults : newItem(fields)); // a default may be today
     setAttempt(0);
     setNotes([]);
     setConflict(null);
@@ -195,15 +198,24 @@ export function useRecordForm({
     await finish(form.toast, body, await config.service.create!(body));
   };
 
-  const save = (values: Values) => once(async () => {
+  /** What of the form goes to the service: a field that is not on screen stays as the record has it, or empty. */
+  const sendable = (entered: Values, hidden: Set<string>): Values => {
+    const before = opened ?? emptyItem(fields);
+    const values = { ...entered, ...Object.fromEntries([...hidden].map((name) => [name, before[name]])) };
+    return withoutUnused(fields, values, (v) => !edit || (v !== values && v[SOURCE] === undefined));
+  };
+
+  const save = (entered: Values) => once(async () => {
+    const hidden = hiddenFields(sections, entered);
+    const values = sendable(entered, hidden);
     submitted.current = values;
-    const untouched = (path: string) => leftAlone(opened, values, path);
-    const empty = emptyGroups(fields, values).filter(({ path }) => !untouched(path));
+    const exempt = (path: string) => hidden.has(path.split('.')[0]) || leftAlone(opened, values, path);
+    const empty = emptyGroups(fields, values).filter(({ path }) => !exempt(path));
     if (empty.length > 0) {
       mark(empty, 'required');
       return;
     }
-    const guard = guardError(form, values, untouched);
+    const guard = guardError(form, values, exempt);
     if (guard) {
       onError(guard);
       return;
@@ -244,5 +256,5 @@ export function useRecordForm({
     void once(() => (left ? update(rest, { decided: true }) : onSaved(edit!.noChanges)));
   };
 
-  return { form, edit, fields, control, errors, isDirty, trigger, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin };
+  return { form, edit, fields, control, errors, isDirty, trigger, clearErrors, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin };
 }

@@ -1,0 +1,204 @@
+// What spec/layout.yaml can arrange, in tables: the blocks of a page, how a field of a form can look,
+// and what it accepts. The schema (layoutSchema.mjs) and the checker (checkLayout.mjs) are made from
+// them, so a new block is an entry in BLOCKS plus its component in src/.
+//
+// A property:  schema  what YAML may hold (JSON Schema)
+//              names   the value is a name from this list of the app (`many`: several, each once)
+//              keys    an object whose keys are names from this list
+//              each    a list of objects with these `props`
+//              about   the hint an editor shows
+
+const text = { schema: { type: 'string', minLength: 1 } };
+const flag = { schema: { type: 'boolean' } };
+const oneOf = (...values) => ({ schema: { enum: values } });
+const upTo = (maximum) => ({ schema: { type: 'integer', minimum: 1, maximum } });
+const name = (names) => ({ names });
+const names = (list) => ({ names: list, many: true });
+const about = (hint, property) => ({ ...property, about: hint });
+
+const value = { type: ['string', 'number', 'boolean'] };
+const values = { oneOf: [value, { type: 'array', minItems: 1, items: value }] };
+
+// ── pages ──
+
+/** Widths of a page (not of the window), smallest first: src/layout/layout.css says from how many pixels. */
+export const SIZES = ['base', 'md', 'lg'];
+export const PAGE_SIZES = [5, 10, 25, 50];
+
+/** `showWhen`: exactly one test on another field (in a form) or on an attribute (on a record page). */
+export const CONDITION = {
+  required: ['field'],
+  props: {
+    field: name('subjects'),
+    equals: about('Nilainya ini, atau salah satu dari daftar ini.', { schema: values }),
+    not: about('Nilainya bukan ini, atau bukan salah satu dari daftar ini.', { schema: values }),
+    filled: about('true = terisi, false = kosong.', flag),
+  },
+};
+export const TESTS = ['equals', 'not', 'filled'];
+
+/** The blocks, and where each can be: on a record page, on the Overview (`home`), or on both. */
+export const BLOCKS = {
+  stats: {
+    on: ['record'],
+    about: 'Angka ringkas record dalam satu baris. Tanpa items: semuanya.',
+    props: { items: names('stats') },
+  },
+  'key-value': {
+    on: ['record'],
+    about: 'Atribut record beserta labelnya.',
+    required: ['title', 'items'],
+    props: {
+      title: text,
+      items: names('details'),
+      display: about('rows = label di kiri, nilai di kanan. grid = nilai di bawah label, beberapa per baris. Bawaan: mengikuti lebar kolom.', oneOf('rows', 'grid')),
+    },
+  },
+  'entity-rows': {
+    on: ['record'],
+    about: 'Beberapa entri pertama sebuah koleksi, dengan tautan ke semuanya.',
+    required: ['source'],
+    props: { source: name('collections'), limit: about('Jumlah entri; bawaan 5.', upTo(20)) },
+  },
+  collection: {
+    on: ['record'],
+    about: 'Seluruh koleksi, dengan pencarian dan pilihan tabel atau kartu. Koleksinya tidak lagi punya tab sendiri, kecuali disebut di tabs.',
+    required: ['source'],
+    props: { source: name('collections') },
+  },
+  timeline: { on: ['record'], about: 'Tanggal-tanggal penting record.', props: {} },
+  metric: {
+    on: ['home'],
+    about: 'Jumlah record sebuah halaman. Diklik: membuka halamannya.',
+    required: ['page'],
+    props: {
+      page: name('pages'),
+      title: text,
+      where: about('Hanya record dengan nilai ini, misalnya { lifecycleStatus: Active }.', { keys: 'attributes', schema: values }),
+      note: text,
+    },
+  },
+  breakdown: {
+    on: ['home'],
+    about: 'Jumlah record per nilai sebuah atribut, sebagai batang.',
+    required: ['page', 'by'],
+    props: {
+      page: name('pages'),
+      by: name('attributes'),
+      title: text,
+      values: about('Nilai yang ditampilkan beserta urutannya, termasuk yang jumlahnya nol. Bawaan: semua nilai yang ada.', { schema: { type: 'array', minItems: 1, uniqueItems: true, items: value } }),
+    },
+  },
+  recent: {
+    on: ['home'],
+    about: 'Record terbaru.',
+    required: ['page'],
+    props: {
+      page: name('pages'),
+      by: about('Tanggal yang menentukan mana yang terbaru. Bawaan: lastUpdate, bila record punya.', name('dates')),
+      title: text,
+      limit: about('Jumlah record; bawaan 5.', upTo(20)),
+    },
+  },
+  links: {
+    on: ['home'],
+    about: 'Jalan pintas ke halaman, form baru, atau alamat lain.',
+    required: ['items'],
+    props: {
+      title: text,
+      items: {
+        each: {
+          props: {
+            page: name('pages'),
+            create: about('true = langsung membuka form baru.', flag),
+            url: { schema: { type: 'string', pattern: '^https?://' } },
+            label: text,
+            note: text,
+          },
+        },
+      },
+    },
+  },
+  text: {
+    on: ['record', 'home'],
+    about: 'Teks biasa; baris kosong memulai paragraf baru.',
+    required: ['text'],
+    props: { title: text, text },
+  },
+  custom: {
+    on: ['record', 'home'],
+    about: 'Komponen React milik Anda: src/custom/<component>.tsx.',
+    required: ['component'],
+    props: { component: name('custom'), title: text, props: about('Diteruskan ke komponennya.', { schema: { type: 'object' } }) },
+  },
+};
+
+// ── fields of a form ──
+
+/** `form.controls.<field>`: how the field looks, what it says and what it starts with. */
+export const SETTINGS = {
+  control: about('Bentuk isian; pilihannya tergantung jenis field.', oneOf('input', 'textarea', 'dropdown', 'radio', 'radio-cards', 'segmented', 'checkbox', 'yes-no', 'date-picker', 'picker')),
+  label: text,
+  hint: about('Penjelasan singkat di dekat field.', text),
+  placeholder: text,
+  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
+  options: about('Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.', {
+    schema: {
+      type: 'array',
+      minItems: 1,
+      items: {
+        oneOf: [
+          { type: 'string', minLength: 1 },
+          { type: 'object', additionalProperties: false, required: ['value'], properties: { value: { type: 'string', minLength: 1 }, label: text.schema, hint: text.schema } },
+        ],
+      },
+    },
+  }),
+  rows: about('Tinggi textarea dalam baris.', upTo(30)),
+  collapsed: about('Objek: tertutup sampai dibuka.', flag),
+};
+
+const limit = about('Angka; untuk tanggal: 2026-01-31 atau today; untuk list: jumlah entri.', { schema: { oneOf: [{ type: 'number' }, { type: 'string', pattern: '^(today|\\d{4}-\\d{2}-\\d{2})$' }] } });
+const characters = { schema: { type: 'integer', minimum: 1 } };
+
+/** `form.rules.<field>`: what the field accepts. */
+export const RULES = {
+  required: about('true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.', { schema: { oneOf: [{ const: true }, text.schema] } }),
+  minLength: characters,
+  maxLength: characters,
+  min: limit,
+  max: limit,
+  pattern: about('Ekspresi reguler; message menjelaskan bentuk yang diminta.', text),
+  message: text,
+  unique: about('Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.', oneOf('warning', 'error')),
+  notBefore: about('Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'string' }, { const: false }] } }),
+  order: about('Objek: field di dalamnya dari yang paling awal. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'array', minItems: 2, uniqueItems: true, items: { type: 'string' } }, { const: false }] } }),
+  uniqueBy: about('List: yang membedakan entri satu dari yang lain. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string' } }, { const: false }] } }),
+};
+
+/** The controls to choose one value from a list. */
+export const CHOICES = ['dropdown', 'radio', 'radio-cards', 'segmented'];
+const WORDS = ['label', 'hint', 'placeholder'];
+
+/** By the kind of a field: its controls (the first is what it gets by itself), and which settings and rules mean something for it. */
+export const FIELDS = {
+  text: { controls: ['input', 'textarea'], settings: [...WORDS, 'default', 'options', 'rows'], rules: ['required', 'minLength', 'maxLength', 'pattern', 'message', 'unique'] },
+  url: { controls: ['input'], settings: [...WORDS, 'default'], rules: ['required', 'minLength', 'maxLength', 'unique'] },
+  textarea: { controls: ['textarea', 'input'], settings: [...WORDS, 'default', 'rows'], rules: ['required', 'minLength', 'maxLength', 'pattern', 'message'] },
+  number: { controls: ['input'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
+  date: { controls: ['date-picker'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
+  enum: { controls: CHOICES, settings: [...WORDS, 'default', 'options'], rules: ['required'] },
+  json: { controls: ['textarea'], settings: WORDS, rules: ['required'] },
+  boolean: { controls: ['checkbox', 'yes-no'], settings: ['label', 'hint', 'default'], rules: [] },
+  ref: { controls: ['picker'], settings: WORDS, rules: ['required'] },
+  group: { controls: [], settings: ['label', 'hint', 'default', 'collapsed'], rules: ['required', 'order'] },
+  list: { controls: [], settings: ['label', 'hint'], rules: ['required', 'min', 'max', 'uniqueBy'] },
+};
+
+/** What a field is once its control is chosen: a text with options is a choice, and takes the rules of one. */
+export function kindWith(kind, { control, options } = {}) {
+  if (kind === 'text' && options) return 'enum';
+  if (kind === 'text' && control === 'textarea') return 'textarea';
+  if (kind === 'textarea' && control === 'input') return 'text';
+  return control === 'yes-no' ? 'enum' : kind;
+}

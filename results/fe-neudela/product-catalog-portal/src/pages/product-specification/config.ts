@@ -252,6 +252,15 @@ export const config: ResourceConfig = {
     submitLabel: 'Create product specification',
     validateOn: 'submit',
     fields: [
+      {
+        kind: 'text',
+        name: 'name',
+        label: 'Name',
+        ariaLabel: 'Name',
+        placeholder: 'Name',
+        required: { message: 'Enter a name.' },
+        maxLength: 255,
+      },
       { kind: 'text', name: 'brand', label: 'Brand', ariaLabel: 'Brand', placeholder: 'Brand', maxLength: 255 },
       {
         kind: 'text',
@@ -269,15 +278,6 @@ export const config: ResourceConfig = {
         placeholder: 'Lifecycle status',
         required: { message: 'Enter a lifecycle status.' },
         maxLength: 50,
-      },
-      {
-        kind: 'text',
-        name: 'name',
-        label: 'Name',
-        ariaLabel: 'Name',
-        placeholder: 'Name',
-        required: { message: 'Enter a name.' },
-        maxLength: 255,
       },
       {
         kind: 'ref',
@@ -1055,10 +1055,10 @@ export const config: ResourceConfig = {
       description: 'Only the fields you change are saved.',
       submitLabel: 'Save changes',
       fields: [
+        'name',
         'brand',
         'productNumber',
         'lifecycleStatus',
-        'name',
         'intentSpecification',
         'isBundle',
         'description',
@@ -1405,6 +1405,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'relatedParty',
@@ -1436,6 +1437,10 @@ export const config: ResourceConfig = {
             empty: 'em-dash',
             value: { summary: 'partyOrPartyRole' },
           },
+        ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
         ],
       },
       {
@@ -1484,6 +1489,58 @@ export const config: ResourceConfig = {
           },
           { key: 'minCardinality', label: 'Min cardinality', render: 'primary-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [
+          { key: 'maxCardinality', label: 'Max cardinality', width: 180, render: 'primary-plain', empty: 'em-dash' },
+          {
+            key: 'isUnique',
+            label: 'Is unique',
+            width: 180,
+            render: 'primary-plain',
+            empty: 'em-dash',
+            value: { yesNo: 'isUnique' },
+          },
+          {
+            key: 'extensible',
+            label: 'Extensible',
+            width: 180,
+            render: 'primary-plain',
+            empty: 'em-dash',
+            value: { yesNo: 'extensible' },
+          },
+          {
+            key: '@valueSchemaLocation',
+            label: 'Value schema location',
+            width: 180,
+            render: 'primary-plain',
+            empty: 'em-dash',
+          },
+          {
+            key: 'validFor',
+            label: 'Valid for',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'validFor' },
+          },
+          {
+            key: 'charSpecRelationship',
+            label: 'Char spec relationships',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'charSpecRelationship' },
+          },
+          {
+            key: 'characteristicValueSpecification',
+            label: 'Characteristic value specifications',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'characteristicValueSpecification' },
+          },
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'serviceSpecification',
@@ -1510,6 +1567,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'bundledProductSpecification',
@@ -1537,6 +1595,10 @@ export const config: ResourceConfig = {
           { key: 'lifecycleStatus', label: 'Lifecycle status', width: 140, render: 'primary-plain', empty: 'em-dash' },
           { key: 'name', label: 'Name', render: 'primary-plain', empty: 'em-dash' },
           { key: 'version', label: 'Version', render: 'primary-plain', empty: 'em-dash' },
+        ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
         ],
       },
       {
@@ -1571,6 +1633,25 @@ export const config: ResourceConfig = {
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
           { key: 'relationshipType', label: 'Relationship type', render: 'primary-plain', empty: 'em-dash', width: 160 },
         ],
+        optionalColumns: [
+          {
+            key: 'validFor',
+            label: 'Valid for',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'validFor' },
+          },
+          {
+            key: 'characteristic',
+            label: 'Characteristics',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'characteristic' },
+          },
+          { key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'resourceSpecification',
@@ -1597,6 +1678,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'attachment',
@@ -1633,6 +1715,19 @@ export const config: ResourceConfig = {
           { key: 'attachmentType', label: 'Attachment type', render: 'primary-plain', empty: 'em-dash' },
           { key: 'mimeType', label: 'Mime type', render: 'primary-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [
+          { key: 'size', label: 'Size', width: 180, render: 'ellipsis', empty: 'em-dash', value: { summary: 'size' } },
+          {
+            key: 'validFor',
+            label: 'Valid for',
+            width: 180,
+            render: 'ellipsis',
+            empty: 'em-dash',
+            value: { summary: 'validFor' },
+          },
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
+        ],
       },
       {
         tab: 'policy',
@@ -1659,6 +1754,7 @@ export const config: ResourceConfig = {
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
+        optionalColumns: [{ key: '@referredType', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' }],
       },
       {
         tab: 'externalIdentifier',
@@ -1689,6 +1785,10 @@ export const config: ResourceConfig = {
             render: 'primary-plain',
             empty: 'em-dash',
           },
+        ],
+        optionalColumns: [
+          { key: 'id', label: 'ID', width: 180, render: 'mono', empty: 'em-dash' },
+          { key: '@type', label: 'Type', width: 180, render: 'mono', empty: 'em-dash' },
         ],
       },
     ],
