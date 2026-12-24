@@ -59,7 +59,7 @@ func stack(t *testing.T, env map[string]string) *gin.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, stop, err := router(cfg, deps(cfg, conn, log, rbac), ver, observability.NewMetrics("test"))
+	e, stop, err := router(cfg, deps(cfg, conn, log, rbac), ver, observability.NewMetrics("test"), func() bool { return false })
 	if err != nil {
 		t.Fatal(err)
 	}

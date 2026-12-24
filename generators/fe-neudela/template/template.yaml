@@ -70,7 +70,17 @@ generation:
     # dijaga sama oleh generators/fe-neudela/tools/neudela-yaml-sync.mjs). Tidak berisi nama domain apa pun.
     fixed:
       - mock/mockApi.ts
+      - .dockerignore
+      - deploy/Dockerfile
+      - deploy/README.md                     # panduan produksi: gateway, setelan, versi baru
+      - deploy/nginx.conf                    # alamat halaman, cache, header keamanan (CSP)
       - public/favicon.svg
+      - public/fonts/OFL.txt
+      - public/fonts/fonts.css
+      - public/fonts/inter-v21-latin-ext.woff2
+      - public/fonts/inter-v21-latin.woff2
+      - public/fonts/jetbrains-mono-v24-latin-ext.woff2
+      - public/fonts/jetbrains-mono-v24-latin.woff2
       - src/App.css
       - src/App.tsx
       - src/RoutedPlace.tsx                  # tempat pengguna berada = alamat URL
@@ -110,6 +120,7 @@ generation:
       - src/components/list-table/format.ts
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
+      - src/fresh.ts                         # memuat ulang sekali setelah versi baru dipasang
       - src/hooks/useCentered.ts
       - src/hooks/useDebouncedValue.ts
       - src/hooks/useMediaQuery.ts
@@ -192,7 +203,9 @@ generation:
     # File PER-APP: dibangkitkan dari blok `app` oleh generators/fe-neudela/src/emitApp.mjs.
     perApp:
       - package.json                         # meta + template.stack
-      - index.html                           # title, description, font, script tema pra-paint
+      - package-lock.json                    # template/package-lock.json, dengan nama app
+      - public/theme.js                      # tema tersimpan / OS sebelum gambar pertama
+      - index.html                           # title, description, font, script tema
       - vite.config.ts                       # port, proxy target, plugin mock
       - .env.example                         # app.environment.variables
       - .env.mock                            # app.environment.mock
@@ -301,11 +314,9 @@ template:
         - '<meta name="viewport" content="width=device-width, initial-scale=1" />'
         - '<meta name="description" content="{{app.meta.description}}" />'
         - '<link rel="icon" type="{{app.meta.favicon.type}}" href="{{app.meta.favicon.href}}" />'
-        - '<link rel="preconnect" href="https://fonts.googleapis.com" />'
-        - '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />'
         - '<link href="{{template.theme.fonts.stylesheet}}" rel="stylesheet" />'
         - '<title>{{app.meta.title}}</title>'
-        - "<script> theme pre-paint: baca localStorage[{{template.theme.darkMode.storage.key}}] ('dark' | 'light'), fallback prefers-color-scheme: dark → document.documentElement.classList.add('dark-theme') </script>"
+        - '<script src="/theme.js"></script>'   # file sendiri, supaya CSP tidak perlu mengizinkan script inline
       body:
         - '<noscript>You need to enable JavaScript to run this app.</noscript>'
         - '<div id="root"></div>'
@@ -377,8 +388,7 @@ template:
         token: --lab-font-mono       # token milik template (neudela tidak punya token mono)
         stack: "'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace"
         load: { family: JetBrains Mono, weights: [400, 500] }
-      stylesheet: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      preconnect: ["https://fonts.googleapis.com", "https://fonts.gstatic.com (crossorigin)"]
+      stylesheet: /fonts/fonts.css   # disajikan app sendiri (public/fonts)
     palette:                         # skala warna neudela (referensi untuk token semantik)
       brand:   { 25: "#fffcf7", 50: "#fdf7ed", 100: "#f8ebcd", 200: "#f1ce96", 300: "#eab05f", 400: "#e5963a", 500: "#df7e30", 600: "#c3571c", 700: "#a23c1b", 800: "#84301c", 900: "#6d291a", 950: "#3e130a" }
       slate:   { 25: "#fcfcfd", 50: "#f9fafb", 100: "#f2f4f7", 200: "#e4e7ec", 300: "#d0d5dd", 400: "#98a2b3", 500: "#667085", 600: "#475467", 700: "#344054", 800: "#182230", 900: "#101828", 950: "#0c111d" }

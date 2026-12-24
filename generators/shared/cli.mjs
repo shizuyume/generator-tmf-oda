@@ -19,7 +19,7 @@ import { formatErrors } from './fe-cra/validateFESpec.mjs';
 import { resolveFEIR, scaffoldApp } from './fe-cra/scaffoldApp.mjs';
 import { isNeudelaSpecFile, loadSpecFile as loadNeudelaSpec } from '../fe-neudela/src/loadSpec.mjs';
 import { validateSpec as validateNeudelaSpec, formatValidation as formatNeudelaValidation } from '../fe-neudela/src/validate.mjs';
-import { LAYOUT_FILE as NEUDELA_LAYOUT_FILE, emitNeudela, scaffoldNeudela, withPort as withNeudelaPort } from '../fe-neudela/src/scaffold.mjs';
+import { LAYOUT_FILE as NEUDELA_LAYOUT_FILE, emitNeudela, scaffoldNeudela } from '../fe-neudela/src/scaffold.mjs';
 import { checkLayoutText, customComponents, layoutPathFor, starterLayout } from '../fe-neudela/src/layout.mjs';
 import { emitNeudelaSpec } from '../fe-neudela/src/emitSpec.mjs';
 import { loadSpecText as loadNeudelaSpecText } from '../fe-neudela/src/loadSpec.mjs';
@@ -668,12 +668,12 @@ specOptions(feGen
     const bePort = opts.bePort ?? config.bePort ?? 3736;
 
     if (isNeudelaSpecFile(path.resolve(opts.spec))) {
-      const spec = withNeudelaPort(loadNeudelaOrExit(path.resolve(opts.spec)), opts.port);
+      const spec = loadNeudelaOrExit(path.resolve(opts.spec));
       const { layout, file: layoutFile } = neudelaLayoutOrExit(path.resolve(opts.spec), spec, opts.layout);
       const appDir = path.join(feTargetRootFor('fe-neudela', config, opts.out), spec.app.meta.name);
       let result;
       try {
-        result = scaffoldNeudela(spec, appDir, { layout });
+        result = scaffoldNeudela(spec, appDir, { layout, port: opts.port });
       } catch (err) {
         if (err?.code === 'E_EXISTS') {
           console.error(`error: ${err.message}`);
@@ -690,7 +690,7 @@ specOptions(feGen
       for (const u of neudelaUnresolvedLookups(spec)) console.log(`  ! lookup api ${u} is unresolved — its pickers explain the outage until the base URL is set`);
       for (const c of layout ? customComponents(layout) : []) console.log(`  ! layout: write src/custom/${c}.tsx before you start the app`);
       console.log(`  wrote ${result.written.length} files (template + per-app)`);
-      console.log(`  next: cd ${toPosix(result.appDir)} && npm install && npm run dev:mock`);
+      console.log(`  next: cd ${toPosix(result.appDir)} && npm ci && npm run dev:mock`);
       return;
     }
 
@@ -747,6 +747,7 @@ specOptions(feGen
   .description('Emit list pages + api defs + routes dari FEIR ke app CRA5 yang sudah di-scaffold (M4).'))
   .option('--layout <yaml>', 'neudela: ganti spec/layout.yaml app dengan file ini (default: file di app dipertahankan)')
   .option('-o, --out <dir>', 'direktori app target (yang berisi package.json). Default: results/<generator>/<meta.name>')
+  .option('--force', 'neudela: timpa juga file hasil generate yang sudah diedit tangan (commit dulu)')
   .action(async (target, opts) => {
     applyTarget(target, opts);
     if (!opts.spec) {
@@ -762,7 +763,7 @@ specOptions(feGen
       const { layout } = opts.layout ? neudelaLayoutOrExit(path.resolve(opts.spec), spec, opts.layout) : {};
       let result;
       try {
-        result = emitNeudela(spec, appDir, { layout });
+        result = emitNeudela(spec, appDir, { layout, force: opts.force });
       } catch (err) {
         if (err?.code === 'E_NOT_APP') {
           console.error(`error: ${err.message}`);
@@ -773,11 +774,21 @@ specOptions(feGen
       }
       console.log(`FE emit  ${spec.app.meta.title}  (neudela, Vite)`);
       console.log(`  target        ${toPosix(appDir)}`);
-      console.log(`  wrote ${result.written.length} per-app files:`);
+      console.log(`  written ${result.written.length}, unchanged ${result.unchanged.length}, removed ${result.removed.length}, edited by hand ${result.conflicts.length}`);
       for (const f of result.written) console.log(`    + ${f}`);
+      for (const f of result.removed) console.log(`    - ${f}  (no longer generated)`);
+      for (const f of result.kept) console.log(`    = ${f}  (yours, kept)`);
       const appLayout = path.join(appDir, NEUDELA_LAYOUT_FILE);
       if (!layout) for (const p of checkLayoutText(fs.readFileSync(appLayout, 'utf8'), spec)) console.log(`  ! ${NEUDELA_LAYOUT_FILE}: ${p} (the build fails until it is fixed)`);
-      console.log(`  next: cd ${toPosix(appDir)} && npm run build`);
+      if (result.conflicts.length) {
+        console.error(result.known
+          ? '  ! generated files edited by hand, left as they are (they may not fit the new ones):'
+          : '  ! this app does not say what the generator wrote (it is from before .neudela-manifest.json), so these files are left as they are:');
+        for (const f of result.conflicts) console.error(`    ! ${f}`);
+        console.error('  commit the app, run again with --force, and take back your edits from the diff');
+        process.exit(7);
+      }
+      console.log(`  next: cd ${toPosix(appDir)} && ${result.install ? 'npm install' : 'npm ci'} && npm run build`);
       return;
     }
 

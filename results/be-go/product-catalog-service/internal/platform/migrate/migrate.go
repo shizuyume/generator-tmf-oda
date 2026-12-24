@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"path"
+	"strconv"
 	"strings"
 
 	gomigrate "github.com/golang-migrate/migrate/v4"
@@ -31,23 +33,76 @@ func Up(databaseURL string, fsys fs.FS, dirs []string) error {
 	return nil
 }
 
-// Down rolls back steps migrations of every directory, in reverse order. steps
-// <= 0 rolls back everything.
+// All, as the number of steps of Down, rolls back everything.
+const All = 0
+
+// Down rolls back steps migrations of every directory (as many as it has), in
+// reverse order.
 func Down(databaseURL string, fsys fs.FS, dirs []string, steps int) error {
 	for i := len(dirs) - 1; i >= 0; i-- {
 		m, err := open(databaseURL, fsys, dirs[i])
 		if err != nil {
 			return err
 		}
-		if steps > 0 {
-			err = m.Steps(-steps)
-		} else {
+		if steps == All {
 			err = m.Down()
+		} else {
+			err = m.Steps(-steps)
 		}
 		closeAll(m)
-		if err != nil && !errors.Is(err, gomigrate.ErrNoChange) && !errors.Is(err, fs.ErrNotExist) {
+		var short gomigrate.ErrShortLimit
+		if err != nil && !errors.Is(err, gomigrate.ErrNoChange) && !errors.Is(err, fs.ErrNotExist) && !errors.As(err, &short) {
 			return fmt.Errorf("migrate %s down: %w", dirs[i], err)
 		}
+	}
+	return nil
+}
+
+// State is how far the migrations of a directory have come.
+type State struct {
+	Dir             string
+	Version, Latest uint
+	Dirty           bool // a migration stopped half way: repair by hand, then Force
+}
+
+// Status reads the state of every directory.
+func Status(databaseURL string, fsys fs.FS, dirs []string) ([]State, error) {
+	var out []State
+	for _, dir := range dirs {
+		s := State{Dir: dir}
+		files, err := fs.Glob(fsys, dir+"/*.up.sql")
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			n, _, _ := strings.Cut(path.Base(f), "_")
+			if v, err := strconv.ParseUint(n, 10, 32); err == nil {
+				s.Latest = max(s.Latest, uint(v))
+			}
+		}
+		m, err := open(databaseURL, fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		s.Version, s.Dirty, err = m.Version()
+		closeAll(m)
+		if err != nil && !errors.Is(err, gomigrate.ErrNilVersion) {
+			return nil, fmt.Errorf("migrate %s status: %w", dir, err)
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// Force says that a directory is at version, without running anything.
+func Force(databaseURL string, fsys fs.FS, dir string, version int) error {
+	m, err := open(databaseURL, fsys, dir)
+	if err != nil {
+		return err
+	}
+	defer closeAll(m)
+	if err := m.Force(version); err != nil {
+		return fmt.Errorf("migrate %s force: %w", dir, err)
 	}
 	return nil
 }

@@ -10,7 +10,7 @@
  *      and equals golden/spec/neudela-tmf736.yaml.
  *   2. `fe-gen scaffold` of that spec is deterministic and equals golden/app/neudela-tmf736/.
  *   3. the golden app == results/fe-neudela/neudela-lab, file for file (the lab is the design reference;
- *      only lab-only files — README, the template YAML, e2e scripts, the lockfile — may differ).
+ *      only lab-only files — README, the template YAML, e2e scripts — and what the generator notes for itself (.neudela-manifest.json) may differ).
  *   4. a mistake in the input is refused with its place named, and nothing is written.
  */
 import fs from 'node:fs';
@@ -19,12 +19,13 @@ import path from 'node:path';
 import { CLI, DOCUMENTS, FE_NEUDELA, GENERATORS as root, NEUDELA_LAB as LAB } from '../../shared/paths.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import yaml from 'js-yaml';
+import { readFile, writeFile } from '../src/scaffold.mjs';
 
 const UPDATE = process.argv.includes('--update');
 const GOLDEN_SPEC = path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml');
 const OVERRIDES = path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.overrides.yaml');
 const GOLDEN_APP = path.join(FE_NEUDELA, 'golden', 'app', 'neudela-tmf736');
-const LAB_ONLY = [/^README\.md$/, /^neudela-fe-template\.yaml$/, /^package-lock\.json$/, /^e2e\//, /^node_modules\//, /^dist\//];
+const LAB_ONLY = [/^README\.md$/, /^neudela-fe-template\.yaml$/, /^e2e\//, /^node_modules\//, /^dist\//];
 const SKIP = new Set(['node_modules', 'dist', '.git']);
 
 let failures = 0;
@@ -40,7 +41,7 @@ function tree(dir, base = dir, out = new Map()) {
     if (SKIP.has(e.name)) continue;
     const abs = path.join(dir, e.name);
     if (e.isDirectory()) tree(abs, base, out);
-    else out.set(path.relative(base, abs).split(path.sep).join('/'), lf(fs.readFileSync(abs)));
+    else out.set(path.relative(base, abs).split(path.sep).join('/'), readFile(abs));
   }
   return out;
 }
@@ -82,15 +83,14 @@ try {
   if (UPDATE) {
     fs.rmSync(GOLDEN_APP, { recursive: true, force: true });
     for (const [f, c] of apps[0]) {
-      fs.mkdirSync(path.dirname(path.join(GOLDEN_APP, f)), { recursive: true });
-      fs.writeFileSync(path.join(GOLDEN_APP, f), c);
+      writeFile(path.join(GOLDEN_APP, f), c);
     }
     console.log(`      recorded golden/app/neudela-tmf736 (${apps[0].size} files)`);
   }
   compare('fe-gen scaffold == golden/app/neudela-tmf736', apps[0], tree(GOLDEN_APP));
 
   // 3. golden == lab
-  if (fs.existsSync(LAB)) compare('golden/app/neudela-tmf736 == results/fe-neudela/neudela-lab', tree(GOLDEN_APP), tree(LAB), { ignoreB: LAB_ONLY });
+  if (fs.existsSync(LAB)) compare('golden/app/neudela-tmf736 == results/fe-neudela/neudela-lab', tree(GOLDEN_APP), tree(LAB), { ignoreA: [/^\.neudela-manifest\.json$/], ignoreB: LAB_ONLY });
   else console.log('SKIP  results/fe-neudela/neudela-lab not present — golden vs lab not checked');
 
   // 4. mistakes

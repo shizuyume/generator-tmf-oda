@@ -4,7 +4,7 @@
 //
 //	product-catalog-service [serve]               start the HTTP server, outbox dispatcher and webhook worker
 //	product-catalog-service migrate up            apply all migrations
-//	product-catalog-service migrate down [steps]  roll back (all, or the given number of steps per directory)
+//	product-catalog-service migrate status|down|force   see `migrate` without arguments
 //	product-catalog-service seed [--force]        create the spec examples
 //	product-catalog-service events status|requeue show, or send again, events that were given up
 package main

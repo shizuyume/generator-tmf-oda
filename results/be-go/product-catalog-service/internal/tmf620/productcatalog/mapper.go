@@ -37,7 +37,11 @@ func (in *productCatalogInput) toModel(b *builder) *model.ProductCatalog {
 	if in.CatalogType.Has() {
 		m.CatalogType = ptr(in.CatalogType.V)
 	}
-	m.Version = ptr("1.0") // server-managed (parity B-17)
+	if in.Version.Has() {
+		m.Version = ptr(in.Version.V)
+	} else {
+		m.Version = ptr("1.0")
+	}
 	if in.LastUpdate.Has() {
 		m.LastUpdate = ptr(in.LastUpdate.V)
 	}

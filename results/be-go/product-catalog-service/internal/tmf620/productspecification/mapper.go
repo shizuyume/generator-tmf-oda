@@ -43,7 +43,11 @@ func (in *productSpecificationInput) toModel(b *builder) *model.ProductSpecifica
 	if in.ProductNumber.Has() {
 		m.ProductNumber = ptr(in.ProductNumber.V)
 	}
-	m.Version = ptr("1.0") // server-managed (parity B-17)
+	if in.Version.Has() {
+		m.Version = ptr(in.Version.V)
+	} else {
+		m.Version = ptr("1.0")
+	}
 	if in.LastUpdate.Has() {
 		m.LastUpdate = ptr(in.LastUpdate.V)
 	}

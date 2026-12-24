@@ -43,7 +43,7 @@ export const SHADOWS = { none: 'none', sm: 'var(--shadow-sm)', md: 'var(--shadow
 /** Distances against the normal ones, and the height of a field in px. */
 export const DENSITIES = { compact: { scale: 0.75, field: 32 }, normal: null, roomy: { scale: 1.25, field: 42 } };
 
-/** Fonts with the four weights neudela uses, from Google Fonts as Inter is; `system` loads nothing. */
+/** Fonts with the four weights neudela uses: Inter comes with the app, the others from Google Fonts; `system` loads nothing. */
 export const FONTS = ['Inter', 'IBM Plex Sans', 'Noto Sans', 'Nunito Sans', 'Open Sans', 'Plus Jakarta Sans', 'Poppins', 'Public Sans', 'Roboto', 'Source Sans 3', 'system'];
 
 const WHITE = '#ffffff';
@@ -338,9 +338,9 @@ export function themedPage(html, theme, icon = '') {
   const family = fontOf(font);
   let page = html;
   if (family) {
-    const google = family.name && !family.stylesheet ? `family=${family.name.replaceAll(' ', '+')}:wght@400;500;600;700&` : '';
-    page = page.replace('family=Inter:wght@400;500;600;700&', google);
-    if (family.stylesheet) page = page.replace('</head>', `  <link rel="stylesheet" href="${family.stylesheet}" />\n  </head>`);
+    // Inter itself is in public/fonts; its files are only fetched where it is used
+    const stylesheet = family.stylesheet ?? (family.name && `https://fonts.googleapis.com/css2?family=${family.name.replaceAll(' ', '+')}:wght@400;500;600;700&amp;display=swap`);
+    if (stylesheet) page = page.replace('</head>', `  <link rel="stylesheet" href="${stylesheet}" />\n  </head>`);
   }
   if (primary && icon.includes(NEUDELA.brand[500])) {
     const { fill, on } = paletteOf({ primary, neutral }).light;

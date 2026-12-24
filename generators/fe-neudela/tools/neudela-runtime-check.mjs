@@ -39,7 +39,7 @@ const { arrangeDetail } = await runtime('layout/detail.ts');
 const { arrangeForm } = await runtime('layout/form.ts');
 const { arrangeList } = await runtime('layout/list.ts');
 const { countPerValue, countRecords } = await runtime('pages/overview/records.ts');
-const { fromAddress, fromQuery, isUnder, toAddress, toQuery } = await runtime('resource/address.ts');
+const { fromAddress, fromQuery, isUnder, isWebAddress, toAddress, toQuery } = await runtime('resource/address.ts');
 
 let passed = 0;
 const failed = [];
@@ -482,7 +482,7 @@ const written = '.a{color:#df7e30;box-shadow:0 0 0 3px #df7e3033!important}.b{ba
 is('theme: neudela keeps its orange without another colour', recoloured(written, { radius: 'lg' }), written);
 is('theme: colours written out become tokens', recoloured(written, { primary: '#2563eb' }), '.a{color:var(--brand-500);box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-500) 20%, transparent)!important}.b{background:#0b111e;color:var(--brand-600)}:root{--orange-500:#ea580c}');
 is('theme: greys too, when they change', recoloured('.b{background:#0b111e}', { neutral: 'warm' }), '.b{background:var(--slate-950)}');
-const page = '<head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" /></head>';
+const page = '<head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link href="/fonts/fonts.css" rel="stylesheet" /></head>';
 is('theme: index.html stays as it is without one', themedPage(page, { radius: 'lg' }, '<svg fill="#df7e30"/>'), page);
 is('theme: an icon somebody replaced stays', themedPage(page, { primary: '#2563eb' }, '<svg fill="#123456"/>'), page);
 
@@ -502,6 +502,7 @@ const list = {
     { field: 'code', type: 'is', values: ['true', '1', 1, '"x"', ''] },
   ],
 };
+is('address: what may become a link', ['https://x.y/z', '/tmf-api/a/1', 'http://x', 'javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,x', 'mailto:a@b.c'].map(isWebAddress), [true, true, true, false, false, false, false]);
 is('address: a list as it was left', fromQuery(toQuery(list)), list);
 is('address: a list in words', toQuery({ page: 1, search: 'fiber', sort: { columnKey: 'name', direction: 'asc' }, filters: [list.filters[1], list.filters[3]] }),
   '?q=fiber&page=2&sort=name&filter.lastUpdate=2026-12-01..&is.lifecycleStatus=In+design&is.lifecycleStatus=Active');

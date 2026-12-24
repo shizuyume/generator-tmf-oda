@@ -21,13 +21,13 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 | 11 | Notifikasi ke alamat internal menuntut semua alamat dibuka | Tinggi | 1 | **selesai** |
 | 12 | `/listener/*` tanpa login menulis isi kiriman ke log | Tinggi | 1 | **selesai** |
 | 13 | Rate limit sebelum login, dihitung per IP, dan mati sejak awal | Tinggi | 1 | **selesai** |
-| 14 | `fe-gen emit` tidak memperbarui runtime dan menimpa editan tangan | Tinggi | 4 | terbuka |
+| 14 | `fe-gen emit` tidak memperbarui runtime dan menimpa editan tangan | Tinggi | 4 | **selesai** |
 | 15 | FE menampilkan tombol yang akan ditolak; tidak ada login ulang | Sedang | 1 | **selesai** |
 | 16 | `lastUpdate`, referensi yang hilang, dan bentuk error (G24, G25, G27) | Sedang | 1, 2 | **selesai** |
 | 17 | Daftar 10 baris bisa menjalankan 63 query | Sedang | 2 | **selesai** |
-| 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | sebagian: tabel event dan start tanpa broker selesai; `migrate down` di Fase 4 |
-| 19 | FE tanpa konfigurasi web server, header keamanan, lock file, dan sub-path | Sedang | 4 | terbuka |
-| 20 | Tidak ada uji permintaan bersamaan, race detector, atau pipeline | Sedang | 2, 4 | sebagian: uji permintaan bersamaan ada, race detector dan pipeline belum |
+| 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | **selesai** |
+| 19 | FE tanpa konfigurasi web server, header keamanan, lock file, dan sub-path | Sedang | 4 | **selesai** |
+| 20 | Tidak ada uji permintaan bersamaan, race detector, atau pipeline | Sedang | 2, 4 | **selesai**; pipeline belum pernah berjalan di GitHub |
 | 21 | `react-router` 6 di portal punya celah berstatus tinggi (pengalihan ke situs lain, ReDoS), tanpa perbaikan di versi 6 | Tinggi | 0 | **selesai** |
 
 ## Rincian
@@ -118,6 +118,36 @@ Uji di `internal/platform/{outbox,webhook}/*_integration_test.go` berjalan di Po
 Selain itu: urutan event per record dijaga walau ada beberapa instance (`TestSeveralInstances`), notifikasi bisa ditandatangani (`WEBHOOK_SECRET`), ada metrik untuk yang menunggu dan yang gagal, dan `events status|requeue` untuk melihat serta mengirim ulang.
 
 Yang perlu diketahui: pengiriman bersifat *at least once*, jadi penerima harus mengabaikan `eventId` yang sama. Event yang dikirim ulang dengan `events requeue` datang setelah event yang lebih baru dari record itu. Sambungan ke RabbitMQ yang sebenarnya belum diuji.
+
+## Penyelesaian Fase 4
+
+| Temuan | Yang berlaku sekarang | Uji yang menjaganya |
+|---|---|---|
+| 14 | `fe-gen emit` memperbarui seluruh app. `.neudela-manifest.json` mencatat apa yang ditulis generator, sehingga editan tangan dikenali, disebutkan, dan tidak ditimpa tanpa `--force`. App dari sebelum catatan ini ada tidak diubah tanpa `--force` | `neudela-upgrade-check.mjs` |
+| 18 | `migrate down` wajib menyebut jumlah langkah atau `--all`. Ada `migrate status` dan `migrate force` | dijalankan satu per satu |
+| 19 | `deploy/nginx.conf` (CSP, header keamanan, cache), `deploy/Dockerfile`, font disajikan app sendiri, `BASE_PATH` untuk sub-path, lock file ikut dihasilkan, dan app memuat ulang sekali setelah versi baru dipasang | `neudela-nginx-e2e.mjs`, di nginx sungguhan pada `/` dan `/catalog/` |
+| 20 | `.github/workflows/ci.yml`: semua gate, race detector, PostgreSQL, `govulncheck`, `npm audit`, dan uji browser | race detector sudah dijalankan di Linux (WSL) dengan database: tidak ada temuan |
+
+Selain itu:
+
+- **Berhenti mulus:** `/ready` menolak lebih dulu selama `SHUTDOWN_DELAY`. `TestRollingRestart` mengganti dua salinan service di bawah 20 klien tanpa satu pun permintaan gagal; tanpa jeda itu ada yang gagal.
+- **Log dan metrik:** pengguna, id record, stack trace saat panic, dan koneksi database.
+- **Kubernetes:** probe, hak minimum, PodDisruptionBudget, dan akun database terpisah untuk migrasi (`MIGRATE_DATABASE_URL`).
+- **Teks dari spec** di-escape di `index.html`, dan nama file divalidasi. Tautan dari data hanya aktif untuk http(s).
+
+### Hasil CTK dan uji beban (2026-12-25)
+
+- **Kit bawaan (newman): 126 dari 126**, dengan payload generator maupun payload resmi TM Forum. Ini bukan sertifikasi: kit resmi TM Forum hanya berjalan lewat Docker, dan belum dijalankan.
+- **Uji beban** `generators/be-go/scripts/load-test.mjs`, 50 pengguna selama 60 detik di komputer pengembangan: 143.101 permintaan (2.385 per detik), 95% dijawab dalam 52 ms, tanpa jawaban yang salah.
+- CTK menemukan dua kesalahan yang sudah diperbaiki: kit bawaan tidak mengirim `Content-Type`, dan `version` milik record diabaikan (G26).
+
+## Yang masih terbuka
+
+- **CTK resmi** perlu Docker. Payload-nya merujuk record yang tidak ada, jadi jalankan service dengan `MISSING_REFERENCES=omit`.
+- **`version` di dalam referensi** (misalnya `category[].version`) tetap diatur server dan selalu mulai dari `1.0`, sama dengan generator NestJS. Nilai yang dikirim klien tidak disimpan.
+- **Atribut di luar skema** dan `href` milik entri di dalam record tidak disimpan seperti yang dikirim (lihat G30).
+- **Form portal** belum menawarkan `version`, walau service sekarang menerimanya.
+- **Belum diuji:** RabbitMQ sungguhan, SSO sungguhan, kedua Dockerfile, manifest Kubernetes, dan pipeline di GitHub.
 
 ## Yang sudah baik
 

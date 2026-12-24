@@ -6,6 +6,7 @@ import type { RuleItem } from '../components/detail/OverviewBlocks';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { CustomCard, TextCard } from '../layout/SharedBlocks';
 import type { ArrangedBlock } from '../layout/types';
+import { isWebAddress } from './address';
 import { at, countOf, text } from './expr';
 import { icon } from './render';
 import type { RuleSideConfig } from './types';
@@ -107,7 +108,7 @@ export default function RecordBlock({
       const items = b.items.flatMap((kv) => {
         const v = (kv.value ? text(kv.value, record) : at(record, kv.path)) as string | number | undefined;
         if (v === undefined || v === null || v === '') return [];
-        const value = kv.link
+        const value = kv.link && isWebAddress(String(v))
           ? <a href={String(v)} target="_blank" rel="noreferrer">{v}</a>
           : <RecordLink to={kv} record={at(record, kv.path)}>{v}</RecordLink>;
         return [{ label: kv.label, value, mono: kv.mono }];

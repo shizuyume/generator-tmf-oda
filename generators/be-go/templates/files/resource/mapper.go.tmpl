@@ -24,7 +24,7 @@ var _ = json.Valid
 // toModel maps a validated payload to a new {{.Class}} row tree.
 func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
 	m := &model.{{.Class}}{}
-{{- range .Fields}}
+{{- range $f := .Fields}}
 {{- if eq .Role "pk"}}
 {{- if .OnWire}}
 	if in.ID.Has() && in.ID.V != "" {
@@ -45,7 +45,9 @@ func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
 {{- else}}
 	if in.{{.Name}}.Has() {
 		m.{{.Name}} = ptr(in.{{.Name}}.V)
-	}
+	}{{with .Initial}} else {
+		m.{{$f.Name}} = ptr({{quote .}})
+	}{{end}}
 {{- end}}
 {{- end}}
 {{- end}}

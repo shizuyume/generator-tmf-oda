@@ -6,6 +6,7 @@
  *   node fe-neudela/tools/fe-neudela-build.mjs                 build every case
  *   node fe-neudela/tools/fe-neudela-build.mjs --e2e           … and drive each in a browser
  *   node fe-neudela/tools/fe-neudela-build.mjs --only tmf736   one case (or several: tmf736,layout)
+ *   node fe-neudela/tools/fe-neudela-build.mjs --no-pixels     no comparison of screenshots (another system than Windows)
  *   node fe-neudela/tools/fe-neudela-build.mjs --serial        one case at a time
  *
  * Cases: tmf736 is the golden spec, with the lab's E2E scripts and its screenshots
@@ -147,7 +148,9 @@ async function labE2e(base, port, { pass, fail, note }) {
   };
   await lab('lab-full.mjs', 'lab-full', '--shots', shots);
   const baseline = path.join(LAB, 'e2e', 'screenshots', 'before');
-  if (fs.existsSync(baseline)) {
+  if (args.includes('--no-pixels')) {
+    note('SKIP  screenshots not compared (--no-pixels): the baseline is from Windows, whose fonts are drawn differently');
+  } else if (fs.existsSync(baseline)) {
     const r = await node(path.join(LAB, 'e2e', 'lab-full.mjs'), ['--compare', baseline, shots]);
     if (r.status === 0) pass(`screenshots of the generated app == lab baseline: ${lastLine(r.stdout)}`);
     else fail(`screenshots differ from the lab baseline:\n${r.stdout.split('\n').filter((l) => l.startsWith('DIFF')).join('\n')}${r.stderr}`);

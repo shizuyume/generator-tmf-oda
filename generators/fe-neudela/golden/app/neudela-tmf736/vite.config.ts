@@ -17,6 +17,8 @@ export default defineConfig(({ mode }) => {
   const useMock = mode === 'mock';
 
   return {
+    // where the app lives on its host, with a slash at both ends (deploy/README.md)
+    base: env.BASE_PATH || '/',
     plugins: [
       react(),
       layoutYaml(),

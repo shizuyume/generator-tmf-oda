@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { NavLink, Route, Routes, ScrollRestoration, createBrowserRouter, useLocation, useNavigate } from 'react-router';
+import { NavLink, Route, Routes, ScrollRestoration, createBrowserRouter, useHref, useLocation, useNavigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Info } from 'lucide-react';
 import { NeuronToggle } from 'neudela';
@@ -69,10 +69,11 @@ const ABOUT_API = HOME && SHELL.aboutApi ? '/about-api' : null;
 function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const root = useHref('/');
   const links = useMemo<Links>(() => ({
     recordOf: (page, id) => `${PAGES[page].path}${toAddress({ id, list: {} })}`,
-    home: { href: '/', onClick: () => navigate('/') },
-  }), [navigate]);
+    home: { href: root, onClick: () => navigate('/') },
+  }), [navigate, root]);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
   const { known, may, name } = useAccess();
   const menu = menuOf(NAV_ITEMS.filter(({ path }) => !serviceAt.has(path) || (known && may(serviceAt.get(path)!, 'list'))));
@@ -175,7 +176,8 @@ function Titled({ title, children }: Readonly<{ title: string; children: ReactNo
   return children;
 }
 
-const router = createBrowserRouter([{ path: '*', element: <Shell /> }]);
+// BASE_PATH of the build: the app may live at /catalog/
+const router = createBrowserRouter([{ path: '*', element: <Shell /> }], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });
 
 export default function App() {
   // no transition: a click on a sort order shows at once

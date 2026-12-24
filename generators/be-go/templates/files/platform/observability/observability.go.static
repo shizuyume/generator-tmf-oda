@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"gorm.io/gorm"
 )
 
 // NewLogger builds the process logger.
@@ -95,8 +97,9 @@ func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
 func (h contextHandler) WithAttrs(a []slog.Attr) slog.Handler { return contextHandler{h.Handler.WithAttrs(a)} }
 func (h contextHandler) WithGroup(n string) slog.Handler      { return contextHandler{h.Handler.WithGroup(n)} }
 
-// AccessLog logs one line per request: method, route template, status, latency.
-func AccessLog(log *slog.Logger) gin.HandlerFunc {
+// AccessLog logs one line per request: method, route template, status, latency, who
+// (as user says) and which record. Probes are logged at debug level only.
+func AccessLog(log *slog.Logger, user func(context.Context) string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
@@ -104,17 +107,42 @@ func AccessLog(log *slog.Logger) gin.HandlerFunc {
 		if route == "" {
 			route = "unmatched"
 		}
-		log.InfoContext(c.Request.Context(), "http request", "method", c.Request.Method, "route", route,
-			"status", c.Writer.Status(), "latency_ms", time.Since(start).Milliseconds())
+		level := slog.LevelInfo
+		switch route {
+		case "/live", "/ready", "/health", "/metrics":
+			level = slog.LevelDebug
+		}
+		attrs := []any{"method", c.Request.Method, "route", route,
+			"status", c.Writer.Status(), "latency_ms", time.Since(start).Milliseconds()}
+		ctx := c.Request.Context()
+		if u := user(ctx); u != "" {
+			attrs = append(attrs, "user", u)
+		}
+		if id := recordID(c); id != "" {
+			attrs = append(attrs, "record_id", id)
+		}
+		log.Log(ctx, level, "http request", attrs...)
 	}
 }
 
-// Recover turns a panic into a 500 rendered by onPanic and logs the value.
+// recordID is the record a request was about; that of a new one is in its Location.
+func recordID(c *gin.Context) string {
+	id := c.Param("id")
+	if c.Writer.Status() == http.StatusCreated {
+		if l := c.Writer.Header().Get("Location"); l != "" {
+			id = l[strings.LastIndex(l, "/")+1:]
+		}
+	}
+	return id[:min(len(id), 100)]
+}
+
+// Recover turns a panic into a 500 rendered by onPanic and logs the value and where
+// it came from.
 func Recover(log *slog.Logger, onPanic func(*gin.Context)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if v := recover(); v != nil {
-				log.ErrorContext(c.Request.Context(), "panic", "value", v, "route", c.FullPath())
+				log.ErrorContext(c.Request.Context(), "panic", "value", v, "route", c.FullPath(), "stack", string(debug.Stack()))
 				onPanic(c)
 			}
 		}()
@@ -152,6 +180,15 @@ func NewMetrics(service string) *Metrics {
 	m.DeliveriesDead = gauge("webhook_dead_deliveries", "Notifications given up because the subscriber stayed away (events requeue).")
 	reg.MustRegister(m.requests)
 	return m
+}
+
+// WatchDB adds the state of the connection pool.
+func (m *Metrics) WatchDB(db *gorm.DB, name string) error {
+	pool, err := db.DB()
+	if err != nil {
+		return err
+	}
+	return m.Registry.Register(collectors.NewDBStatsCollector(pool, name))
 }
 
 // Middleware records request latency; the route label is the route template so

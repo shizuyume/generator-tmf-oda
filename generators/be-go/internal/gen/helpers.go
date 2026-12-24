@@ -159,6 +159,16 @@ func (r *Resource) TakesID() bool {
 	return r.CreateProps == nil || slices.Contains(r.CreateProps, "id")
 }
 
+// VersionAttribute is the wire name of the version a client may change, or "".
+func (r *Resource) VersionAttribute() string {
+	for _, f := range r.Root.Fields {
+		if f.Initial != "" && f.Base == TString && f.Patchable() && (r.UpdateProps == nil || slices.Contains(r.UpdateProps, f.Wire)) {
+			return f.Wire
+		}
+	}
+	return ""
+}
+
 // Camel is the resource name in camel case (the key inside a TMF event).
 func (r *Resource) Camel() string {
 	if r.Name == "" {

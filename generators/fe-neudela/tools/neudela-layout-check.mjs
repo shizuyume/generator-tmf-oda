@@ -24,6 +24,7 @@ import { emitNeudelaSpec } from '../src/emitSpec.mjs';
 import { checkLayoutText, layoutFile, layoutNames, starterLayout } from '../src/layout.mjs';
 import { loadSpecFile } from '../src/loadSpec.mjs';
 import { BLOCKS, FIELDS, RULES, SETTINGS } from '../template/files/tools/layoutRegistry.mjs';
+import { readFile, writeFile } from '../src/scaffold.mjs';
 import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
 
 const UPDATE = process.argv.includes('--update');
@@ -31,7 +32,7 @@ const SPEC = path.join(SPECS, 'fe-neudela', 'tmf620.yaml');
 const OVERRIDES = path.join(SPECS, 'fe-neudela', 'tmf620.overrides.yaml');
 const LAYOUT = path.join(SPECS, 'fe-neudela', 'tmf620.layout.yaml');
 const PORTAL = path.join(RESULTS, 'fe-neudela', 'product-catalog-portal');
-const KEEP = new Set(['node_modules', 'dist', 'package-lock.json', 'README.md', '.env.local']);
+const KEEP = new Set(['node_modules', 'dist', 'README.md', '.env.local']);
 
 let failures = 0;
 const check = (label, problems) => {
@@ -48,7 +49,7 @@ function tree(dir, base = dir, out = new Map()) {
     const abs = path.join(dir, e.name);
     if (abs === path.join(base, 'src', 'custom')) continue; // the developer's
     if (e.isDirectory()) tree(abs, base, out);
-    else out.set(path.relative(base, abs).split(path.sep).join('/'), lf(abs));
+    else out.set(path.relative(base, abs).split(path.sep).join('/'), readFile(abs));
   }
   return out;
 }
@@ -299,8 +300,7 @@ try {
     // only what differs: a dev server running there restarts on a new vite.config.ts
     const changed = [...generated].filter(([rel, content]) => before.get(rel) !== content);
     for (const [rel, content] of changed) {
-      fs.mkdirSync(path.dirname(path.join(PORTAL, rel)), { recursive: true });
-      fs.writeFileSync(path.join(PORTAL, rel), content);
+      writeFile(path.join(PORTAL, rel), content);
     }
     console.log(`      wrote ${path.basename(PORTAL)} (${changed.length} of ${generated.size} files changed)`);
   }

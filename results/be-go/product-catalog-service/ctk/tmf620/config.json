@@ -1,6 +1,6 @@
 {
   "url": "http://127.0.0.1:3620/tmf-api/productCatalogManagement/v5/",
-  "headers": { "x-api-key": "${API_KEY}" },
+  "headers": { "Content-Type": "application/json", "Accept": "application/json", "x-api-key": "${API_KEY}" },
   "payloads": {
     "Category": { "POST": { "payload": {"@type":"Category","name":"sample name"} } },
     "ExportJob": { "POST": { "payload": {"@type":"ExportJob","url":"sample url"} } },

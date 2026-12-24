@@ -10,7 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLI, FE_CRA, FE_CRA_KINDS, FE_NEUDELA, GENERATORS as root, REPO as ws, SPECS, WORK } from '../paths.mjs';
+import { CLI, DOCUMENTS, FE_CRA, FE_CRA_KINDS, FE_NEUDELA, GENERATORS as root, REPO as ws, SPECS, WORK } from '../paths.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 
@@ -87,6 +87,7 @@ const gates = [
   {
     name: 'corpus sweep (every component emits without crashing)',
     cmd: ['be-nest/tools/sweep-emit.mjs'],
+    documents: true,
     // the 3 over-limit table names are known and reported, not a regression
     ok: out => /emit crashes\s*:\s*0/.test(out) && /components emitted OK\s*:\s*130/.test(out),
     summary: out => (out.match(/components emitted OK.*|entities rendered.*|spec files emitted.*|table collisions.*|emit crashes.*/g) ?? []).join(' | '),
@@ -94,6 +95,7 @@ const gates = [
   {
     name: 'golden snapshots + double-run determinism',
     cmd: ['be-nest/tools/golden.mjs'],
+    documents: true,
     ok: out => /all golden checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
@@ -218,6 +220,12 @@ const gates = [
     summary: out => out.split('\n').find((l) => /checks passed/.test(l)) ?? '',
   },
   {
+    name: 'FE neudela upgrade (fe-gen emit into an app that is there: new runtime in, own edits kept)',
+    cmd: ['fe-neudela/tools/neudela-upgrade-check.mjs'],
+    ok: out => /all neudela upgrade checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
+  {
     name: 'FE neudela layout (starter layouts, checker, ownership, product-catalog-portal == generated)',
     cmd: ['fe-neudela/tools/neudela-layout-check.mjs'],
     ok: out => /all neudela layout checks passed/.test(out),
@@ -233,6 +241,12 @@ if (process.argv.includes('--neudela-build')) {
     cmd: ['fe-neudela/tools/neudela-typecheck.mjs'],
     ok: out => /all \d+ apps compile/.test(out),
     summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
+  });
+  gates.push({
+    name: 'FE neudela on nginx (security policy, own fonts, sub-path, a new version while the app is open)',
+    cmd: ['fe-neudela/tools/neudela-nginx-e2e.mjs'],
+    ok: out => /all neudela nginx checks passed|^SKIP/m.test(out),
+    summary: out => out.match(/^SKIP.*$/m)?.[0] ?? (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   });
   gates.push({
     name: 'FE neudela build + E2E (tmf736 golden + tmf673/620/642 sweep + layout, screenshots == lab)',
@@ -396,8 +410,14 @@ if (runtimeBackend) {
 }
 
 let failed = 0;
+let skipped = 0;
 for (const g of gates) {
   process.stdout.write(`\n── ${g.name}\n`);
+  if (g.documents && !fs.existsSync(DOCUMENTS)) { // the specs of TM Forum are not in git
+    skipped++;
+    console.log('   SKIP  needs documents/');
+    continue;
+  }
   let out = '';
   let threw = false;
   try {
@@ -416,5 +436,5 @@ for (const g of gates) {
   if (!pass) console.log(out.split('\n').slice(-14).map(l => `      ${l}`).join('\n'));
 }
 
-console.log(failed ? `\n${failed} gate(s) failed` : '\nall gates passed');
+console.log(failed ? `\n${failed} gate(s) failed` : `\nall gates passed${skipped ? ` (${skipped} skipped: no documents/)` : ''}`);
 process.exit(failed ? 1 : 0);

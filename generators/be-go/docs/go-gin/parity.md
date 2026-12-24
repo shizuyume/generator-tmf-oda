@@ -193,6 +193,10 @@ on per the spec.
 | X-44 | Hub deliveries do not wait for the broker, run in parallel, and are retried for `WEBHOOK_RETRY_FOR` (24 h); supersedes the bounded attempts of X-21. `X-Signature-256` with `WEBHOOK_SECRET` | One slow subscriber held up all others; a short outage lost notifications |
 | X-45 | Delivered events are deleted after `EVENT_RETENTION` (30 days, 0 = never); refines X-19 | The table grew for ever |
 | X-46 | The service starts without RabbitMQ and connects when it can | A broker outage kept the API down |
+| X-47 | `version` of a root resource is an ordinary attribute; `1.0` only when a create has none (narrows B-17 to refs and entries) | It is in FVO and MVO of the spec, and the CTK of TM Forum changes it with PATCH |
+| X-48 | `MISSING_REFERENCES=omit` leaves out references to missing records instead of X-38 | Payloads of the official CTK refer to records that do not exist |
+| X-49 | `/ready` says no for `SHUTDOWN_DELAY` before the service stops | A restart dropped requests |
+| X-50 | `migrate down` needs a number or `--all`; `migrate status`, `migrate force` | Leaving the number out deleted every table |
 
 ## Open questions (must be answered before the tahap that uses them)
 

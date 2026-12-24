@@ -79,4 +79,5 @@ make verify                 # gofmt + vet + semua unit test, termasuk golden has
 make golden-update          # setelah perubahan template yang disengaja; review diff golden/
 make render-sweep           # render semua komponen di ../../documents (dry run)
 make build-sweep OUT=<dir>  # generate + build + vet + test 12 service contoh
+API_KEY=… node scripts/load-test.mjs <url API> <resource>   # 50 pengguna, 60 detik; pakai database uji
 ```

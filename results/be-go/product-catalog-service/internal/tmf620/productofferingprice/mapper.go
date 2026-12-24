@@ -34,7 +34,11 @@ func (in *productOfferingPriceInput) toModel(b *builder) *model.ProductOfferingP
 	if in.Description.Has() {
 		m.Description = ptr(in.Description.V)
 	}
-	m.Version = ptr("1.0") // server-managed (parity B-17)
+	if in.Version.Has() {
+		m.Version = ptr(in.Version.V)
+	} else {
+		m.Version = ptr("1.0")
+	}
 	if in.RecurringChargePeriodType.Has() {
 		m.RecurringChargePeriodType = ptr(in.RecurringChargePeriodType.V)
 	}

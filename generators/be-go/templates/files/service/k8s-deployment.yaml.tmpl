@@ -1,5 +1,8 @@
-# Minimal Kubernetes manifests. Secrets (DATABASE_URL, API_KEY, broker URLs) come
-# from a Secret named {{.Service}}-env that you create; nothing secret is here.
+# Kubernetes manifests. Nothing secret is here; create two Secrets yourself:
+#   {{.Service}}-env      DATABASE_URL, API_KEY or JWT_*, RABBITMQ_URL, WEBHOOK_SECRET
+#   {{.Service}}-migrate  MIGRATE_DATABASE_URL: an account that may change tables. The one in
+#                         DATABASE_URL then only needs SELECT, INSERT, UPDATE and DELETE.
+# Replace the image tag with the version you roll out, never `latest`.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,26 +10,43 @@ metadata:
   labels: { app: {{.Service}} }
 spec:
   replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
   selector:
     matchLabels: { app: {{.Service}} }
   template:
     metadata:
       labels: { app: {{.Service}} }
     spec:
-      securityContext: { runAsNonRoot: true }
+      automountServiceAccountToken: false
+      # SHUTDOWN_DELAY + SHUTDOWN_TIMEOUT and a little more
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: {{.Service}} } }
       containers:
         - name: {{.Service}}
-          image: {{.Service}}:latest
+          image: {{.Service}}:VERSION
           args: ["serve"]
           ports: [{ name: http, containerPort: {{.Port}} }, { name: metrics, containerPort: 9090 }]
           env: [{ name: METRICS_PORT, value: "9090" }]   # not part of the Service below
           envFrom: [{ secretRef: { name: {{.Service}}-env } }]
-          readinessProbe: { httpGet: { path: /ready, port: {{.Port}} }, periodSeconds: 10 }
-          livenessProbe: { httpGet: { path: /live, port: {{.Port}} }, periodSeconds: 20 }
+          startupProbe: { httpGet: { path: /live, port: http }, periodSeconds: 2, failureThreshold: 30 }
+          # often enough to notice within SHUTDOWN_DELAY that this copy is about to stop
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 2, timeoutSeconds: 3, failureThreshold: 1 }
+          livenessProbe: { httpGet: { path: /live, port: http }, periodSeconds: 20, timeoutSeconds: 5 }
           resources:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { memory: 512Mi }
-          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
 ---
 apiVersion: v1
 kind: Service
@@ -34,19 +54,42 @@ metadata:
   name: {{.Service}}
 spec:
   selector: { app: {{.Service}} }
-  ports: [{ port: 80, targetPort: {{.Port}} }]
+  ports: [{ name: http, port: 80, targetPort: http }]
 ---
-# Run migrations before rolling out a new version.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{.Service}}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: {{.Service}} }
+---
+# Run migrations before rolling out a new version. A Job cannot be changed: delete the
+# last one first, or give each version a name of its own.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{.Service}}-migrate
 spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
   template:
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: migrate
-          image: {{.Service}}:latest
+          image: {{.Service}}:VERSION
           args: ["migrate", "up"]
-          envFrom: [{ secretRef: { name: {{.Service}}-env } }]
+          envFrom: [{ secretRef: { name: {{.Service}}-env } }, { secretRef: { name: {{.Service}}-migrate, optional: true } }]
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

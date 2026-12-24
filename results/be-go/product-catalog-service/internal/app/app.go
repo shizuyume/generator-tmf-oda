@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -56,6 +58,7 @@ func Main(args []string) int {
 	apperr.Logger = log
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second signal ends the process at once
 
 	switch cmd {
 	case "serve":
@@ -67,7 +70,11 @@ func Main(args []string) int {
 	case "events":
 		err = runEvents(ctx, cfg, log, args)
 	default:
-		err = fmt.Errorf("unknown command %q (serve | migrate up|down [steps] | seed [--force] | events status|requeue)", cmd)
+		err = fmt.Errorf("unknown command %q (serve | migrate up|status|down|force | seed [--force] | events status|requeue)", cmd)
+	}
+	if errors.Is(err, errMigrateUsage) {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
 	}
 	if err != nil {
 		log.Error("exit", "command", cmd, "error", err)
@@ -76,25 +83,56 @@ func Main(args []string) int {
 	return 0
 }
 
+var errMigrateUsage = errors.New(`usage:
+  migrate up                    apply what is pending
+  migrate status                show the version of every directory
+  migrate down <steps>          roll back that many migrations of every directory
+  migrate down --all            roll back everything: this deletes all data
+  migrate force <dir> <version> after repairing a failed migration by hand`)
+
 func runMigrate(cfg *config.Config, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: migrate up | migrate down [steps]")
+		return errMigrateUsage
 	}
 	switch args[0] {
 	case "up":
-		return migrate.Up(cfg.DatabaseURL, migrations.FS, migrations.Dirs)
-	case "down":
-		steps := 0
-		if len(args) > 1 {
-			n, err := strconv.Atoi(args[1])
-			if err != nil || n < 1 {
-				return errors.New("steps must be a positive integer")
+		return migrate.Up(cfg.MigrateURL, migrations.FS, migrations.Dirs)
+	case "status":
+		states, err := migrate.Status(cfg.MigrateURL, migrations.FS, migrations.Dirs)
+		for _, s := range states {
+			note := "up to date"
+			if s.Dirty {
+				note = "FAILED half way: repair it, then migrate force"
+			} else if s.Version < s.Latest {
+				note = fmt.Sprintf("%d pending", s.Latest-s.Version)
 			}
-			steps = n
+			fmt.Printf("%-20s version %d of %d  %s\n", s.Dir, s.Version, s.Latest, note)
 		}
-		return migrate.Down(cfg.DatabaseURL, migrations.FS, migrations.Dirs, steps)
+		return err
+	case "down":
+		// no default: it would be easy to delete everything by leaving something out
+		if len(args) != 2 {
+			return errMigrateUsage
+		}
+		if args[1] == "--all" {
+			return migrate.Down(cfg.MigrateURL, migrations.FS, migrations.Dirs, migrate.All)
+		}
+		n, err := strconv.Atoi(args[1])
+		if err != nil || n < 1 {
+			return errMigrateUsage
+		}
+		return migrate.Down(cfg.MigrateURL, migrations.FS, migrations.Dirs, n)
+	case "force":
+		if len(args) != 3 || !slices.Contains(migrations.Dirs, args[1]) {
+			return errMigrateUsage
+		}
+		n, err := strconv.Atoi(args[2])
+		if err != nil || n < 0 {
+			return errMigrateUsage
+		}
+		return migrate.Force(cfg.MigrateURL, migrations.FS, args[1], n)
 	}
-	return fmt.Errorf("unknown migrate direction %q", args[0])
+	return errMigrateUsage
 }
 
 // runEvents shows what waits for delivery, or gives what was given up another chance.
@@ -189,7 +227,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 	if cfg.AutoMigrate {
-		if err := migrate.Up(cfg.DatabaseURL, migrations.FS, migrations.Dirs); err != nil {
+		if err := migrate.Up(cfg.MigrateURL, migrations.FS, migrations.Dirs); err != nil {
 			return err
 		}
 	}
@@ -212,7 +250,11 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	d := deps(cfg, db, log, rbac)
 	metrics := observability.NewMetrics(cfg.ServiceName)
-	engine, stopRate, err := router(cfg, d, ver, metrics)
+	if err := metrics.WatchDB(db, cfg.ServiceName); err != nil {
+		return err
+	}
+	var stopping atomic.Bool
+	engine, stopRate, err := router(cfg, d, ver, metrics, stopping.Load)
 	if err != nil {
 		return err
 	}
@@ -262,6 +304,11 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	})
 	g.Go(func() error {
 		<-gctx.Done()
+		stopping.Store(true)
+		if ctx.Err() != nil { // asked to stop; if something failed there is nothing to wait for
+			log.Info("stopping: not ready for new requests", "delay", cfg.ShutdownDelay.String())
+			time.Sleep(cfg.ShutdownDelay)
+		}
 		sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
 		log.Info("shutting down")
@@ -270,10 +317,18 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return g.Wait()
 }
 
+// userOf names the caller in the log.
+func userOf(ctx context.Context) string {
+	if p, ok := auth.FromContext(ctx); ok {
+		return p.Subject
+	}
+	return ""
+}
+
 // router builds the HTTP stack. Order: ids, tracing, metrics, access log,
 // recover, security headers, CORS, body limit, input check; then the routes, those of
 // an API behind authentication and the rate limit of the caller.
-func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *observability.Metrics) (*gin.Engine, func(), error) {
+func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *observability.Metrics, stopping func() bool) (*gin.Engine, func(), error) {
 	gin.SetMode(gin.ReleaseMode)
 	e := gin.New()
 	e.HandleMethodNotAllowed = true
@@ -287,8 +342,12 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 
 	// Metrics and the access log wrap Recover, so a panic is still measured and
 	// logged with its 500.
-	e.Use(observability.RequestID(), observability.TraceMiddleware(cfg.ServiceName), metrics.Middleware(),
-		observability.AccessLog(d.Logger),
+	e.Use(func(c *gin.Context) {
+		if stopping() {
+			c.Header("Connection", "close") // the next request goes elsewhere
+		}
+	}, observability.RequestID(), observability.TraceMiddleware(cfg.ServiceName), metrics.Middleware(),
+		observability.AccessLog(d.Logger, userOf),
 		observability.Recover(d.Logger, func(c *gin.Context) { apperr.Write(c, apperr.Internal(errors.New("panic"))) }),
 		httpsec.SecureHeaders())
 	cors, err := httpsec.CORS(httpsec.CORSConfig{Origins: cfg.CORSOrigins, Credentials: cfg.CORSCredentials,
@@ -297,6 +356,9 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		return nil, nil, err
 	}
 	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpx.CleanInput())
+	if cfg.OmitMissing {
+		e.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(database.AllowMissing(c.Request.Context())) })
+	}
 	stop := func() {}
 	refused := apperr.OnError
 	guards := []gin.HandlerFunc{httpsec.Deadline(cfg.RequestTimeout)}
@@ -313,7 +375,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	}
 	guards = append([]gin.HandlerFunc{auth.Middleware(ver, refused)}, guards...)
 
-	health.Register(e, d.DB, cfg.ServiceName)
+	health.Register(e, d.DB, cfg.ServiceName, stopping)
 	if cfg.MetricsEnabled && cfg.MetricsPort == 0 {
 		e.GET("/metrics", metrics.Handler())
 	}

@@ -278,6 +278,13 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 				upd["description"] = in.Description.V
 			}
 		}
+		if in.Version.Set {
+			if in.Version.Null {
+				upd["version"] = nil
+			} else {
+				upd["version"] = in.Version.V
+			}
+		}
 		if in.RecurringChargePeriodType.Set {
 			if in.RecurringChargePeriodType.Null {
 				upd["recurring_charge_period_type"] = nil

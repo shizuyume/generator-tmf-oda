@@ -69,7 +69,8 @@
               "pattern": "^[a-z0-9][a-z0-9-]*$"
             },
             "packageName": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$"
             },
             "version": {
               "type": "string"
@@ -920,7 +921,8 @@
               "pattern": "^\\./"
             },
             "file": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[A-Z][A-Za-z0-9]*$"
             },
             "pageName": {
               "type": "string"

@@ -19,7 +19,7 @@ func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 	e := setup(t)
 	base := "/{{.C.BasePath}}"
 	_, _ = e, base
-{{- range .C.Resources}}
+{{- range $r := .C.Resources}}
 {{- if and .Ops.Create .Ops.Retrieve}}
 	t.Run({{quote .Name}}, func(t *testing.T) {
 {{- if .RequiresResourceRefs}}
@@ -58,6 +58,13 @@ func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 		if w := call(e, http.MethodPatch, base+"/{{.Segment}}/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
 		}
+{{- with .VersionAttribute}}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/{{$r.Segment}}/"+id, `{"{{.}}":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["{{.}}"] != "1.0" || changed["{{.}}"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["{{.}}"], w.Code, changed["{{.}}"])
+		}
+{{- end}}
 {{- end}}
 {{- if .Ops.Delete}}
 		if w := call(e, http.MethodDelete, base+"/{{.Segment}}/"+id, ""); w.Code != http.StatusNoContent {

@@ -43,7 +43,11 @@ func (in *productOfferingInput) toModel(b *builder) *model.ProductOffering {
 	if in.StatusReason.Has() {
 		m.StatusReason = ptr(in.StatusReason.V)
 	}
-	m.Version = ptr("1.0") // server-managed (parity B-17)
+	if in.Version.Has() {
+		m.Version = ptr(in.Version.V)
+	} else {
+		m.Version = ptr("1.0")
+	}
 	if in.LastUpdate.Has() {
 		m.LastUpdate = ptr(in.LastUpdate.V)
 	}

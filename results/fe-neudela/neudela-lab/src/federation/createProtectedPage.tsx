@@ -7,6 +7,7 @@ import 'neudela/style.css';
 import '../index.css';
 import '../App.css';
 import '../layout/layout.css';
+import { loadAgain, tryAgain } from '../fresh';
 import { useAccess } from '../service/access';
 import { TEXT } from '../text';
 
@@ -18,7 +19,7 @@ interface ProtectedPageOptions {
 // wrapped in an error boundary, so a page crash (or, once federated, a failed
 // remote load) degrades to a retryable message instead of taking the shell down.
 class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  { children: React.ReactNode; onRetry: () => void },
   { hasError: boolean }
 > {
   state = { hasError: false };
@@ -36,7 +37,7 @@ class ErrorBoundary extends React.Component<
             variant="danger"
             title={TEXT.page.failed}
             description={TEXT.page.help}
-            actions={[{ label: TEXT.problems.retry, onClick: () => this.setState({ hasError: false }) }]}
+            actions={[{ label: TEXT.problems.retry, onClick: () => { this.props.onRetry(); this.setState({ hasError: false }); } }]}
           />
         </div>
       );
@@ -54,10 +55,13 @@ export function createProtectedPage(
   factory: () => Promise<{ default: ComponentType<any> }>,
   options: ProtectedPageOptions,
 ): ComponentType<any> {
-  const LazyComponent = React.lazy(factory);
+  const load = () => React.lazy(() => factory().catch(loadAgain));
+  let LazyComponent = load();
+  // React remembers that a page could not be loaded: trying again takes a new one
+  const retry = () => { LazyComponent = load(); tryAgain(); };
 
   const ProtectedPage: React.FC = (props) => (
-    <ErrorBoundary>
+    <ErrorBoundary onRetry={retry}>
       <Suspense fallback={<div className="lab-page lab-muted">{TEXT.page.loading}</div>}>
         <Known><LazyComponent {...props} /></Known>
       </Suspense>

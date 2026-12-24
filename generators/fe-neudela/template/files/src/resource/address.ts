@@ -100,3 +100,8 @@ function decoded(text: string): string {
 
 /** Does `to` belong right under `from`? Then the way up is the way back. */
 export const isUnder = (to: Place, from: Place) => toAddress(above(to)) === toAddress(from);
+
+/** Whether a value from the data may become a link: a page or a path, never `javascript:` and the like. */
+export function isWebAddress(value: string): boolean {
+  return URL.canParse(value, 'https://here') && /^https?:$/.test(new URL(value, 'https://here').protocol);
+}

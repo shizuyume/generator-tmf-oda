@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useBlocker, useLocation, useNavigate } from 'react-router';
+import { useBlocker, useHref, useLocation, useNavigate } from 'react-router';
 import type { BlockerFunction, Location } from 'react-router';
 import { BRAND } from './app/shell';
 import LeaveQuestion from './resource/LeaveQuestion';
@@ -27,6 +27,7 @@ const spotOf = ({ pathname, search }: Location) => `${pathname}?${new URLSearchP
 export default function RoutedPlace({ base, title, children }: Readonly<{ base: string; title: string; children: ReactNode }>) {
   const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
+  const address = useHref(base); // with the path the app lives at; navigate() adds that itself
   const trail = (state ?? {}) as Trail;
   const { behind, fromList, back } = trail;
   const place = useMemo(() => fromAddress(pathname.slice(base.length), search, { behind, fromList }), [base, pathname, search, behind, fromList]);
@@ -55,11 +56,11 @@ export default function RoutedPlace({ base, title, children }: Readonly<{ base: 
       },
       unsaved,
       question: blocker.state === 'blocked' ? { stay: () => blocker.reset(), leave: () => { unsaved.current = false; blocker.proceed(); } } : null,
-      hrefOf: (id) => `${base}${toAddress({ id, list: {} })}`,
-      listHref: `${base}${toQuery(place.list)}`,
+      hrefOf: (id) => `${address}${toAddress({ id, list: {} })}`,
+      listHref: `${address}${toQuery(place.list)}`,
       name: setOpen,
     };
-  }, [base, place, back, navigate, blocker]);
+  }, [base, address, place, back, navigate, blocker]);
 
   return (
     <PlaceContext.Provider value={keeper}>

@@ -299,6 +299,13 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 				upd["status_reason"] = in.StatusReason.V
 			}
 		}
+		if in.Version.Set {
+			if in.Version.Null {
+				upd["version"] = nil
+			} else {
+				upd["version"] = in.Version.V
+			}
+		}
 		if in.LastUpdate.Set {
 			if in.LastUpdate.Null {
 				upd["last_update"] = nil

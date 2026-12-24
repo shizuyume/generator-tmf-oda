@@ -151,7 +151,7 @@ export const THEME = {
     neutral: about('Nada abu-abu: slate = bawaan neudela (agak biru), gray = tanpa warna, warm = hangat, brand = sedikit warna utama.', oneOfThese(NEUTRALS)),
     radius: about('Sudut semua komponen: 0, 4, 8 (bawaan), 12, atau 16 px.', oneOfThese(RADII)),
     density: about('Jarak antar isi dan tinggi komponen.', oneOfThese(DENSITIES)),
-    font: about('Font dari Google Fonts, system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).', {
+    font: about('Inter (disajikan app), font lain dari Google Fonts (izinkan di CSP, lihat deploy/README.md), system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).', {
       schema: {
         oneOf: [
           { enum: FONTS },

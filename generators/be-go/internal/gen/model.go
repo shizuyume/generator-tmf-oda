@@ -50,19 +50,21 @@ const (
 
 // Field is one column of a model.
 type Field struct {
-	Name        string // Go field name
-	Column      string // SQL column
-	Wire        string // JSON name; empty when the field is not on the wire
-	Base        string // one of the T* constants
-	GoType      string // Go type in the model, e.g. *string
-	DBType      string // SQL type
-	NotNull     bool
-	Default     string // SQL default literal, empty for none
-	Enum        []string
-	JSONArray   bool // TJSON: the wire value must be an array (else an object)
-	Required    bool // required in a create payload
-	Role        string
-	IsVersion   bool // a TMF ref "version" managed by the server
+	Name      string // Go field name
+	Column    string // SQL column
+	Wire      string // JSON name; empty when the field is not on the wire
+	Base      string // one of the T* constants
+	GoType    string // Go type in the model, e.g. *string
+	DBType    string // SQL type
+	NotNull   bool
+	Default   string // SQL default literal, empty for none
+	Enum      []string
+	JSONArray bool // TJSON: the wire value must be an array (else an object)
+	Required  bool // required in a create payload
+	Role      string
+	IsVersion bool // the "version" of a ref or an entry, managed by the server
+	// Initial is the value of a new record when the client sends none.
+	Initial     string
 	Description string
 }
 
@@ -334,6 +336,13 @@ func buildModel(e ir.Entity, n ir.Name) (*Model, error) {
 		mdl.Fields = append(mdl.Fields, f)
 	}
 	if e.Kind == ir.KindRoot {
+		// The version of the record itself is an ordinary attribute of the API (it is in the
+		// request bodies of the spec, and the CTK changes it): only a first value is ours.
+		for _, f := range mdl.Fields {
+			if f.IsVersion {
+				f.IsVersion, f.Initial = false, "1.0"
+			}
+		}
 		// Optimistic lock (parity sheet X-11). Not named "version": TMF resources
 		// often have a spec field called version.
 		mdl.Fields = append(mdl.Fields, &Field{Name: "RowVersion", Column: "row_version", Base: TInt, GoType: "int64",

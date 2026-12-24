@@ -23,6 +23,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { parseCss, toYamlRules } from '../src/cssRules.mjs';
 import { emitApp } from '../src/emitApp.mjs';
+import { readFile } from '../src/scaffold.mjs';
 import { NEUDELA_TEMPLATE_DIR } from '../src/loadSpec.mjs';
 import { NEUDELA_LAB } from '../../shared/paths.mjs';
 
@@ -163,6 +164,7 @@ if (WRITE) {
   const fixed = yaml.load(fs.readFileSync(YAML_FILE, 'utf8')).generation.output.fixed;
   const filesDir = path.join(NEUDELA_TEMPLATE_DIR, 'files');
   fs.rmSync(filesDir, { recursive: true, force: true });
+  fs.copyFileSync(path.join(LAB, 'package-lock.json'), path.join(NEUDELA_TEMPLATE_DIR, 'package-lock.json'));
   for (const rel of fixed) {
     const dst = path.join(filesDir, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -293,7 +295,7 @@ const inTemplate = new Set(walkRel(filesDir));
 for (const rel of fixedList) {
   if (!fs.existsSync(path.join(LAB, rel))) fails.push(`fixed file missing in lab: ${rel}`);
   else if (!inTemplate.has(rel)) fails.push(`fixed file missing in fe-neudela/template/files: ${rel} — run with --write`);
-  else if (lf(fs.readFileSync(path.join(LAB, rel))) !== lf(fs.readFileSync(path.join(filesDir, rel)))) fails.push(`fixed file differs from the lab: ${rel} — run with --write`);
+  else if (readFile(path.join(LAB, rel)) !== readFile(path.join(filesDir, rel))) fails.push(`fixed file differs from the lab: ${rel} — run with --write`);
   inTemplate.delete(rel);
 }
 for (const rel of inTemplate) fails.push(`fe-neudela/template/files/${rel} is not a fixed file of the YAML`);

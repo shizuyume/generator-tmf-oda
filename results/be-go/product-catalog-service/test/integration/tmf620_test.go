@@ -50,6 +50,11 @@ func TestTmf620Lifecycle(t *testing.T) {
 		if w := call(e, http.MethodPatch, base+"/category/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
 		}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/category/"+id, `{"version":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["version"] != "1.0" || changed["version"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["version"], w.Code, changed["version"])
+		}
 		if w := call(e, http.MethodDelete, base+"/category/"+id, ""); w.Code != http.StatusNoContent {
 			t.Errorf("delete: %d %s", w.Code, w.Body)
 		}
@@ -152,6 +157,11 @@ func TestTmf620Lifecycle(t *testing.T) {
 		if w := call(e, http.MethodPatch, base+"/productCatalog/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
 		}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/productCatalog/"+id, `{"version":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["version"] != "1.0" || changed["version"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["version"], w.Code, changed["version"])
+		}
 		if w := call(e, http.MethodDelete, base+"/productCatalog/"+id, ""); w.Code != http.StatusNoContent {
 			t.Errorf("delete: %d %s", w.Code, w.Body)
 		}
@@ -187,6 +197,11 @@ func TestTmf620Lifecycle(t *testing.T) {
 		}
 		if w := call(e, http.MethodPatch, base+"/productOffering/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
+		}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/productOffering/"+id, `{"version":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["version"] != "1.0" || changed["version"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["version"], w.Code, changed["version"])
 		}
 		if w := call(e, http.MethodDelete, base+"/productOffering/"+id, ""); w.Code != http.StatusNoContent {
 			t.Errorf("delete: %d %s", w.Code, w.Body)
@@ -224,6 +239,11 @@ func TestTmf620Lifecycle(t *testing.T) {
 		if w := call(e, http.MethodPatch, base+"/productOfferingPrice/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
 		}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/productOfferingPrice/"+id, `{"version":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["version"] != "1.0" || changed["version"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["version"], w.Code, changed["version"])
+		}
 		if w := call(e, http.MethodDelete, base+"/productOfferingPrice/"+id, ""); w.Code != http.StatusNoContent {
 			t.Errorf("delete: %d %s", w.Code, w.Body)
 		}
@@ -259,6 +279,11 @@ func TestTmf620Lifecycle(t *testing.T) {
 		}
 		if w := call(e, http.MethodPatch, base+"/productSpecification/"+id, `{}`); w.Code != http.StatusOK {
 			t.Errorf("patch: %d %s", w.Code, w.Body)
+		}
+		var changed map[string]any
+		w = call(e, http.MethodPatch, base+"/productSpecification/"+id, `{"version":"7.1"}`)
+		if _ = json.Unmarshal(w.Body.Bytes(), &changed); w.Code != http.StatusOK || created["version"] != "1.0" || changed["version"] != "7.1" {
+			t.Errorf("version: %v, then %d %v", created["version"], w.Code, changed["version"])
 		}
 		if w := call(e, http.MethodDelete, base+"/productSpecification/"+id, ""); w.Code != http.StatusNoContent {
 			t.Errorf("delete: %d %s", w.Code, w.Body)

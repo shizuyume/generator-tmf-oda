@@ -37,7 +37,11 @@ func (in *categoryInput) toModel(b *builder) *model.Category {
 	if in.IsRoot.Has() {
 		m.IsRoot = ptr(in.IsRoot.V)
 	}
-	m.Version = ptr("1.0") // server-managed (parity B-17)
+	if in.Version.Has() {
+		m.Version = ptr(in.Version.V)
+	} else {
+		m.Version = ptr("1.0")
+	}
 	if in.LastUpdate.Has() {
 		m.LastUpdate = ptr(in.LastUpdate.V)
 	}

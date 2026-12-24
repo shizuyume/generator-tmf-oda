@@ -128,7 +128,7 @@
           ]
         },
         "font": {
-          "description": "Font dari Google Fonts, system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).",
+          "description": "Inter (disajikan app), font lain dari Google Fonts (izinkan di CSP, lihat deploy/README.md), system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).",
           "oneOf": [
             {
               "enum": [

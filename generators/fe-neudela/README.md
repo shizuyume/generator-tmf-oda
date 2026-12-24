@@ -12,7 +12,7 @@ sebelum refactor ke runtime generik.
 node shared/cli.mjs fe-spec --component ../documents/tmf736/5.0.0 --ui neudela --out ../specs/fe-neudela/tmf736.yaml
 # 2. app Vite (file tetap + per-app), lalu jalankan
 node shared/cli.mjs fe-gen scaffold --spec ../specs/fe-neudela/tmf736.yaml
-cd ../results/fe-neudela/<meta.name> && npm install && npm run dev:mock
+cd ../results/fe-neudela/<meta.name> && npm ci && npm run dev:mock
 # re-generate bagian per-app setelah spec berubah
 node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 ```
@@ -36,6 +36,11 @@ Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 
 - **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form dengan 9 field atau lebih menjadi halaman bertab, dan 5 koleksi atau lebih dikelompokkan per tab. Overview-nya menghitung sampai empat resource utama, dan untuk yang terbesar menampilkan record terbaru serta jumlah per status. `fe-spec --no-layout` melewatinya.
 - **File layout milik developer.** `fe-spec` tidak menimpanya, dan `fe-gen emit` mempertahankan `spec/layout.yaml` di app kecuali diberi `--layout <yaml>`.
+- **Memperbarui app yang sudah ada:** `fe-gen emit` membawa runtime, per-app file, dan lock file ke versi generator sekarang.
+  - `.neudela-manifest.json` (ikut di-commit) mencatat apa yang ditulis generator. File yang diedit tangan disebutkan dan tidak ditimpa, dan perintahnya selesai dengan kode 7. `--force` menimpanya; commit dulu, lalu ambil kembali editan Anda dari diff.
+  - `spec/layout.yaml`, `src/custom/`, `README.md`, `.env.local`, serta paket dan script tambahan di `package.json` selalu aman.
+  - App dari sebelum catatan ini ada tidak bisa dibedakan editannya. Jalankan sekali dengan `--force` setelah di-commit.
+- **Produksi:** `deploy/README.md` di setiap app memuat syarat gateway, `BASE_PATH`, dan cara memasang versi baru.
 - **Mengubah tampilan app:** ubah `spec/layout.yaml` saat `npm run dev:mock` berjalan; halaman dimuat ulang sendiri. Salin perubahannya ke `<spec>.layout.yaml` bila app akan di-scaffold ulang.
 - **Saran nama di editor:** `spec/layout.schema.json` dibuat khusus untuk tiap app. Di VS Code dengan ekstensi YAML, `spec/layout.yaml` melengkapi nama halaman, field, kolom, dan blok saat diketik.
 - **Pemeriksaan:** nama yang tidak ada, field ganda, atau field wajib yang disembunyikan ditolak oleh `fe-gen scaffold`, `vite dev`, dan `vite build`. Pemeriksanya `template/files/tools/checkLayout.mjs`. Daftar nama yang sah ada di `spec/layout.names.json` di app.
@@ -341,6 +346,8 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
 
   Field ini tetap tampil di detail, dan nilainya tidak berubah saat record diedit. Resource read-only (tanpa create/delete) mendapat halaman tanpa tombol create/delete.
 - **Gate statis**, semuanya di `fe-neudela/tools/` dan masuk `check-all`:
+  - `neudela-upgrade-check.mjs`: `fe-gen emit` ke app yang sudah ada, dan teks spec yang tidak bisa keluar dari tempatnya.
+  - `neudela-nginx-e2e.mjs`: portal di nginx sungguhan, di `/` dan `/catalog/`; pelanggaran CSP dan permintaan ke situs lain dianggap gagal.
   - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
   - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
   - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.

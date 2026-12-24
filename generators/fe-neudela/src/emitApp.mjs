@@ -3,8 +3,11 @@
 // emitApp(spec) → Map<relativePath, content> for every file of a generated app that depends on
 // the spec's `app` block. The fixed files (runtime, components, styles) are copied verbatim from
 // fe-neudela/template/files by scaffold.mjs. Pure and deterministic: same spec, same bytes.
+import fs from 'node:fs';
+import path from 'node:path';
 import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
 import { DEFAULT_LAYOUT, attributesOf, layoutFile, layoutNames } from './layout.mjs';
+import { NEUDELA_TEMPLATE_DIR } from './loadSpec.mjs';
 import { code, quote, tsLiteral } from './tsLiteral.mjs';
 
 const pascal = (s) => s.replace(/(^|[-_ ])(\w)/g, (_m, _p, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toUpperCase());
@@ -41,35 +44,42 @@ function packageJson(spec) {
   }, null, 2)}\n`;
 }
 
+/** Text of the spec inside HTML, in an attribute or between tags. */
+const html = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\s+/g, ' ');
+/** Text of the spec inside a comment: one line, and not the end of the comment. */
+const remark = (text) => String(text).replace(/\s+/g, ' ').replaceAll('*/', '* /');
+
+/** The versions every app is built with, so two builds of one app are the same. */
+const LOCK = JSON.parse(fs.readFileSync(path.join(NEUDELA_TEMPLATE_DIR, 'package-lock.json'), 'utf8'));
+
+function packageLock(spec) {
+  const { packageName: name, version } = spec.app.meta;
+  const { stack } = spec.template;
+  const { packages: { '': own, ...packages }, ...lock } = LOCK;
+  return `${JSON.stringify({
+    ...lock,
+    name,
+    version,
+    packages: { '': { ...own, name, version, dependencies: stack.dependencies, devDependencies: stack.devDependencies }, ...packages },
+  }, null, 2)}\n`;
+}
+
 function indexHtml(spec) {
   const { meta } = spec.app;
-  const { fonts, darkMode } = spec.template.theme;
   return `<!DOCTYPE html>
 <html lang="${meta.uiLang}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="${meta.description}" />
-    <link rel="icon" type="${meta.favicon.type}" href="${meta.favicon.href}" />
-    <!-- neudela's --font-family is Inter but the package ships no @font-face; load it here,
-         plus JetBrains Mono for record ids (--lab-font-mono, as in the Neudela dashboard designs). -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="${fonts.stylesheet}" rel="stylesheet" />
-    <title>${meta.title}</title>
-    <!-- Apply the saved / OS theme before first paint (no light flash when dark). Same key and
-         logic as readInitialDarkMode in src/App.tsx. -->
-    <script>
-      (function () {
-        var dark;
-        try {
-          var saved = localStorage.getItem('${themeKey(spec)}');
-          if (saved) dark = saved === '${darkMode.storage.values.dark}';
-        } catch (e) {}
-        if (dark === undefined) dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (dark) document.documentElement.classList.add('${spec.template.theme.darkClass}');
-      })();
-    </script>
+    <meta name="description" content="${html(meta.description)}" />
+    <link rel="icon" type="${html(meta.favicon.type)}" href="${html(meta.favicon.href)}" />
+    <!-- Inter (--font-family of neudela, which ships no @font-face) and JetBrains Mono for record
+         ids (--lab-font-mono), from public/fonts. -->
+    <link href="${html(spec.template.theme.fonts.stylesheet)}" rel="stylesheet" />
+    <title>${html(meta.title)}</title>
+    <!-- The saved / OS theme before first paint. A file of its own: the security policy of
+         deploy/nginx.conf allows no script inside the page. -->
+    <script src="/theme.js"></script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
@@ -77,6 +87,22 @@ function indexHtml(spec) {
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>
+`;
+}
+
+function themeJs(spec) {
+  const { darkMode, darkClass } = spec.template.theme;
+  return `// Applies the saved / OS theme before first paint (no light flash when dark). Same key and logic
+// as readInitialDarkMode in src/App.tsx.
+(function () {
+  var dark;
+  try {
+    var saved = localStorage.getItem(${quote(themeKey(spec))});
+    if (saved) dark = saved === ${quote(darkMode.storage.values.dark)};
+  } catch (e) {}
+  if (dark === undefined) dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (dark) document.documentElement.classList.add(${quote(darkClass)});
+})();
 `;
 }
 
@@ -117,6 +143,8 @@ export default defineConfig(({ mode }) => {
   const useMock = mode === 'mock';
 
   return {
+    // where the app lives on its host, with a slash at both ends (deploy/README.md)
+    base: env.BASE_PATH || '/',
     plugins: [
       react(),
       layoutYaml(),
@@ -145,7 +173,7 @@ ${shared}
         ? undefined
         : {
             '/tmf-api': {
-              target: env.API_PROXY_TARGET || '${environment.apiProxyTargetDefault}',
+              target: env.API_PROXY_TARGET || ${quote(environment.apiProxyTargetDefault)},
               changeOrigin: true,
               // the key of the backend stays here: only names starting with VITE_ reach the browser
               headers: env.API_KEY ? { ${quote(spec.app.api.authHeader)}: env.API_KEY } : undefined,
@@ -183,7 +211,7 @@ const gitignore = (spec) => `${spec.template.stack.gitignore.join('\n')}\n`;
 
 function envTs(spec) {
   const { tmf } = spec.app;
-  const what = tmf ? `TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]}` : spec.app.meta.title;
+  const what = tmf ? remark(`TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]}`) : remark(spec.app.meta.title);
   return `// API base path of this app's TMF component (${what}).
 export const TMF_BASE = ${quote(spec.app.api.basePath)};
 /** Where the service says who the user is and what they may do; null = it does not. */
@@ -408,7 +436,7 @@ import { config as base } from './config';
 
 const config = withLayout(${quote(key)}, base);
 
-// ${page.comment}
+// ${remark(page.comment)}
 export default function ${page.component}() {
   return <ResourcePage config={config} />;
 }
@@ -444,8 +472,8 @@ function typesTs(spec) {
   const out = [];
   out.push('/**');
   out.push(tmf
-    ? ` * TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion} — TypeScript types, from the neudela-fe/v1 spec`
-    : ` * ${spec.app.meta.title} — TypeScript types, from the neudela-fe/v1 spec`);
+    ? ` * TMF${tmf.number} ${remark(tmf.specTitle)} v${tmf.specVersion} — TypeScript types, from the neudela-fe/v1 spec`
+    : ` * ${remark(spec.app.meta.title)} — TypeScript types, from the neudela-fe/v1 spec`);
   out.push(' * (`app.schemas`, aligned with the OAS). Optional unless the OAS / backend requires it.');
   out.push(' */');
   for (const [name, schema] of Object.entries(schemas)) {
@@ -529,7 +557,9 @@ export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   const files = new Map();
   const put = (p, c) => files.set(p, c);
   put('package.json', packageJson(spec));
+  put('package-lock.json', packageLock(spec));
   put('index.html', indexHtml(spec));
+  put('public/theme.js', themeJs(spec));
   put('vite.config.ts', viteConfig(spec));
   put('.env.example', envExample(spec));
   put('.env.mock', envMock(spec));

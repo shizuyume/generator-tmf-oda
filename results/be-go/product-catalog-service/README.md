@@ -90,6 +90,33 @@ METRICS_PORT=9090              # keeps /metrics off the public port
 The gateway has to send `Authorization: Bearer <token>` with every request and to answer
 `/tmf-api` with 401, not with a sign-in page, once a session has ended.
 
+## In production
+
+1. **Database accounts.** `migrate` needs an account that may change tables
+   (`MIGRATE_DATABASE_URL`); the service itself only needs to read and write rows. As the owner:
+
+   ```sql
+   GRANT USAGE ON SCHEMA public TO app;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app;
+   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app;
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app;
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO app;
+   ```
+2. **A new version.** Back up, `migrate up`, `migrate status`, then replace the copies one by one.
+   A copy that is asked to stop says so at `/ready`, answers for `SHUTDOWN_DELAY` more, and
+   finishes what it has begun; the load balancer has to ask `/ready` more often than that.
+   `migrate down` deletes data: it wants a number of steps, or `--all`.
+3. **A migration that failed half way** is reported as such by `migrate status`. Repair the
+   tables by hand, then `migrate force <dir> <version>`.
+4. **Several copies** may run at once. `DB_MAX_OPEN` counts for each of them: their sum has to stay
+   below `max_connections` of PostgreSQL. The rate limit counts per copy, too.
+5. **Watch** `/metrics`: `outbox_dead_events`, `webhook_dead_deliveries`, `outbox_pending_events`
+   that only grows, `http_request_duration_seconds` with status 5xx, `go_sql_wait_duration_seconds_total`.
+6. **Never here:** `AUTH_MODE=none`, `AUTO_MIGRATE=true`, `WEBHOOK_ALLOW_HTTP`, `WEBHOOK_ALLOW_PRIVATE`.
+7. **Logs** name the user (`user`) and the record (`record_id`) of each request, never its content.
+
+`deploy/` has a Dockerfile and Kubernetes manifests to start from.
+
 ## Tests
 
 ```bash
@@ -100,5 +127,7 @@ make lint vuln                                     # needs golangci-lint / govul
 ```
 
 `ctk/<component>/config.json` holds the base URL and a minimal valid POST payload
-per resource for a TM Forum Open API CTK run. Conformance is only established by
+per resource for a TM Forum Open API CTK run. The payloads of the official kit refer to
+records that do not exist: start the service with `MISSING_REFERENCES=omit` for it.
+Conformance is only established by
 running the CTK; nothing in this repository claims it.

@@ -1,0 +1,127 @@
+# Every check of the Go and the neudela generator, and of what they generate. The specs of TM Forum
+# (documents/) are not in git: the gates that need them say SKIP and run on the computers that have them.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  GO_VERSION: '1.27.5'
+  NODE_VERSION: '22'
+  SERVICE: results/be-go/product-catalog-service
+  PORTAL: results/fe-neudela/product-catalog-portal
+  LAB: results/fe-neudela/neudela-lab
+
+jobs:
+  go:
+    name: Go generator and service, race detector, PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: generators/package-lock.json
+      - run: npm ci
+        working-directory: generators
+      - name: Generator
+        working-directory: generators/be-go
+        run: |
+          test -z "$(gofmt -l internal cmd templates/*.go)"
+          go vet ./...
+          go test -count=1 -race ./...
+      - name: PostgreSQL of the runner
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci' CREATEDB" -c "CREATE DATABASE product_catalog_test OWNER ci"
+      - name: Service
+        working-directory: ${{ env.SERVICE }}
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/product_catalog_test?sslmode=disable
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet -tags integration ./...
+          go test -count=1 -p 1 -race -tags integration ./...
+      - name: Known vulnerabilities
+        working-directory: ${{ env.SERVICE }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  frontend:
+    name: Frontend generators, gates and packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            generators/package-lock.json
+            ${{ env.LAB }}/package-lock.json
+      - run: npm ci --prefix generators && npm ci --prefix "$LAB"
+      - run: node generators/shared/tools/check-all.mjs
+      - run: node generators/fe-neudela/tools/neudela-typecheck.mjs
+      - name: Known vulnerabilities
+        run: npm audit --prefix "$LAB" --audit-level=moderate
+
+  browser:
+    name: Generated apps in a browser, on nginx, and against the Go service
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            generators/package-lock.json
+            ${{ env.LAB }}/package-lock.json
+            ${{ env.PORTAL }}/package-lock.json
+      - run: npm ci --prefix generators && npm ci --prefix "$LAB" && npm ci --prefix "$PORTAL"
+      - run: npx playwright install --with-deps chromium
+        working-directory: generators
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx-light && sudo systemctl stop nginx
+      - name: Generated apps
+        run: node generators/fe-neudela/tools/fe-neudela-build.mjs --e2e --no-pixels
+      - name: On nginx
+        run: NGINX=/usr/sbin/nginx node generators/fe-neudela/tools/neudela-nginx-e2e.mjs
+      - name: Database and settings for this run only
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c "CREATE DATABASE product_catalog OWNER ci"
+          cat > "$SERVICE/.env" <<END
+          DATABASE_URL=postgres://ci:ci@localhost:5432/product_catalog?sslmode=disable
+          PORT=3620
+          AUTH_MODE=apikey
+          API_KEY=$(openssl rand -hex 16)
+          BROKER=none
+          END
+      - name: Portal, Go service and PostgreSQL
+        run: node generators/fe-neudela/tools/neudela-go-live.mjs
+      - name: The same behind a gateway that signs people in
+        run: node generators/fe-neudela/tools/neudela-go-live.mjs --sso

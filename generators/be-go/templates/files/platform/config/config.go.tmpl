@@ -17,11 +17,13 @@ import (
 type Config struct {
 	ServiceName     string
 	Port            int
+	ShutdownDelay   time.Duration // not ready, but still answering, before the service stops
 	ShutdownTimeout time.Duration
 	LogLevel        string
 	LogFormat       string
 
 	DatabaseURL      string
+	MigrateURL       string // for migrations, which may need an account of their own
 	DBMaxOpen        int
 	DBMaxIdle        int
 	DBConnLifetime   time.Duration
@@ -34,6 +36,7 @@ type Config struct {
 	ListPartial206   bool
 	BodyLimitBytes   int64
 	RequestTimeout   time.Duration
+	OmitMissing      bool // leave out references to records that do not exist instead of answering 422
 
 	FilterMaxLength     int
 	FilterMaxParams     int
@@ -85,11 +88,13 @@ func Load() (*Config, error) {
 	c := &Config{
 		ServiceName:     r.str("SERVICE_NAME", {{quote .Service}}),
 		Port:            r.int("PORT", {{.Port}}),
+		ShutdownDelay:   r.dur("SHUTDOWN_DELAY", 5*time.Second),
 		ShutdownTimeout: r.dur("SHUTDOWN_TIMEOUT", 20*time.Second),
 		LogLevel:        r.oneOf("LOG_LEVEL", "info", "debug", "info", "warn", "error"),
 		LogFormat:       r.oneOf("LOG_FORMAT", "json", "json", "text"),
 
 		DatabaseURL:      r.str("DATABASE_URL", ""),
+		MigrateURL:       r.str("MIGRATE_DATABASE_URL", r.str("DATABASE_URL", "")),
 		DBMaxOpen:        r.int("DB_MAX_OPEN", 20),
 		DBMaxIdle:        r.int("DB_MAX_IDLE", 5),
 		DBConnLifetime:   r.dur("DB_CONN_MAX_LIFETIME", 30*time.Minute),
@@ -102,6 +107,7 @@ func Load() (*Config, error) {
 		ListPartial206:   r.bool("LIST_PARTIAL_206", false),
 		BodyLimitBytes:   int64(r.int("BODY_LIMIT_BYTES", 1<<20)),
 		RequestTimeout:   r.dur("REQUEST_TIMEOUT", 15*time.Second),
+		OmitMissing:      r.oneOf("MISSING_REFERENCES", "refuse", "refuse", "omit") == "omit",
 
 		FilterMaxLength:     r.int("FILTER_MAX_LENGTH", 2000),
 		FilterMaxParams:     r.int("FILTER_MAX_PARAMS", 10),
@@ -154,6 +160,7 @@ func Load() (*Config, error) {
 	need(c.DatabaseURL != "", "DATABASE_URL is required")
 	need(c.Port > 0 && c.Port < 65536, "PORT must be 1..65535")
 	need(c.ListDefaultLimit >= 1 && c.ListDefaultLimit <= c.ListMaxLimit, "LIST_DEFAULT_LIMIT must be between 1 and LIST_MAX_LIMIT")
+	need(c.ShutdownDelay >= 0, "SHUTDOWN_DELAY must not be negative")
 	need(c.RequestTimeout > 0, "REQUEST_TIMEOUT must be positive")
 	need(c.BodyLimitBytes > 0, "BODY_LIMIT_BYTES must be positive")
 	need(c.AuthMode != "apikey" || c.APIKey != "", "API_KEY is required when AUTH_MODE=apikey (there is no default key)")

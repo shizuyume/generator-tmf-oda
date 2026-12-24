@@ -277,7 +277,7 @@ try {
     const loaded = () => page.locator('link[rel=stylesheet]').evaluateAll((all) => all.map((l) => l.getAttribute('href')).join(' '));
     const family = () => style(page.locator('body'), 'fontFamily');
     await wear({ font: 'Plus Jakarta Sans' })(page);
-    check('another font is loaded and used', (await loaded()).includes('family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono') && (await family()).startsWith('"Plus Jakarta Sans"'), await family());
+    check('another font is loaded and used', (await loaded()).includes('family=Plus+Jakarta+Sans:wght@400;500;600;700') && (await family()).startsWith('"Plus Jakarta Sans"'), await family());
     await wear({ font: 'system' })(page);
     check('the font of the device loads nothing', !/Inter|Jakarta/.test(await loaded()) && (await family()).startsWith('system-ui'), await loaded());
     await wear({ font: { name: 'Acme Sans', stylesheet: '/acme/fonts.css' } })(page);

@@ -2,7 +2,7 @@
 //
 //	{{.Service}} [serve]               start the HTTP server, outbox dispatcher and webhook worker
 //	{{.Service}} migrate up            apply all migrations
-//	{{.Service}} migrate down [steps]  roll back (all, or the given number of steps per directory)
+//	{{.Service}} migrate status|down|force   see `migrate` without arguments
 //	{{.Service}} seed [--force]        create the spec examples
 //	{{.Service}} events status|requeue show, or send again, events that were given up
 package main
