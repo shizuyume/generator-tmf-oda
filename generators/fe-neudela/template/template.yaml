@@ -163,9 +163,12 @@ generation:
       - src/vite-env.d.ts
       - tools/checkLayout.d.mts
       - tools/checkLayout.mjs                # pemeriksa layout; dipakai app dan generator
-      - tools/layoutRegistry.mjs             # daftar blok, kontrol, dan aturan yang bisa dipakai layout
+      - tools/colour.mjs                     # hitungan warna dan kontras
+      - tools/layoutRegistry.mjs             # daftar blok, kontrol, aturan, dan gaya yang bisa dipakai layout
       - tools/layoutSchema.mjs               # skema spec/layout.yaml (neudela-layout/v1), dari daftar itu
-      - tools/layoutYaml.ts                  # plugin Vite: spec/layout.yaml → data
+      - tools/layoutYaml.ts                  # plugin Vite: spec/layout.yaml → data dan CSS temanya
+      - tools/theme.d.mts
+      - tools/theme.mjs                      # `theme` di spec/layout.yaml → CSS
       - tsconfig.json
       - tsconfig.node.json
     # File PER-APP: dibangkitkan dari blok `app` oleh generators/fe-neudela/src/emitApp.mjs.
@@ -1057,6 +1060,13 @@ template:
             decl:
               "--lab-font-mono": "{{template.theme.fonts.mono.stack}}"
               color-scheme: "light"
+              "--lab-field": "36px"
+              "--lab-density": "1"
+              "--lab-radius-button": "var(--radius-md)"
+              "--lab-radius-field": "var(--radius-md)"
+              "--lab-radius-card": "var(--radius-lg)"
+              "--lab-radius-badge": "var(--radius-full)"
+              "--lab-card-shadow": "var(--shadow-sm)"
           - select: ":root.dark-theme"
             decl:
               color-scheme: "dark"
@@ -1139,7 +1149,7 @@ template:
               display: "grid"
               place-items: "center"
               border-radius: "var(--radius-md)"
-              background: "var(--color-primary)"
+              background: "var(--lab-fill, var(--color-primary))"
               color: "var(--color-text-on-primary)"
               font-weight: "var(--font-weight-bold)"
           - select: ".lab-topbar__title"
@@ -1455,9 +1465,9 @@ template:
               flex-direction: "column"
               min-width: "0"
               background: "var(--color-bg-surface)"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
-              box-shadow: "var(--shadow-sm)"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
+              box-shadow: "var(--lab-card-shadow)"
           - select: ".lt > :first-child"
             decl:
               border-top-left-radius: "inherit"
@@ -1469,7 +1479,7 @@ template:
           - select: ".lt-head"
             note: "Header"
             decl:
-              padding: "16px 18px 14px"
+              padding: "calc(16px * var(--lab-density)) 18px calc(14px * var(--lab-density))"
           - select: ".lt-head__title-row"
             decl:
               display: "flex"
@@ -1489,7 +1499,7 @@ template:
               align-items: "center"
               height: "22px"
               padding: "0 8px"
-              border-radius: "var(--radius-full)"
+              border-radius: "var(--lab-radius-badge)"
               border: "1px solid var(--color-primary-border)"
               background: "var(--color-primary-light)"
               color: "var(--color-nav-active-text)"
@@ -1510,8 +1520,8 @@ template:
               align-items: "center"
               justify-content: "space-between"
               flex-wrap: "wrap"
-              gap: "12px 16px"
-              padding: "14px 18px"
+              gap: "calc(12px * var(--lab-density)) 16px"
+              padding: "calc(14px * var(--lab-density)) 18px"
               border-top: "1px solid var(--color-border)"
               border-bottom: "1px solid var(--color-border)"
           - select: ".lt-toolbar__left, .lt-toolbar__right"
@@ -1588,15 +1598,15 @@ template:
               z-index: "6"
               display: "flex"
               flex-direction: "column"
-              gap: "12px"
-              padding: "14px 18px"
+              gap: "calc(12px * var(--lab-density))"
+              padding: "calc(14px * var(--lab-density)) 18px"
               background: "var(--color-bg-subtle)"
               border-bottom: "1px solid var(--color-border)"
           - select: ".lt-filters__rows"
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "10px"
+              gap: "calc(10px * var(--lab-density))"
           - select: ".lt-filters__row"
             decl:
               display: "grid"
@@ -1645,7 +1655,7 @@ template:
               align-items: "center"
               flex-wrap: "wrap"
               gap: "8px 10px"
-              padding: "10px 18px"
+              padding: "calc(10px * var(--lab-density)) 18px"
               border-bottom: "1px solid var(--color-border)"
           - select: ".lt-fchips__label"
             decl:
@@ -1668,7 +1678,7 @@ template:
               height: "28px"
               padding: "0 4px 0 10px"
               border: "1px solid var(--color-primary-border)"
-              border-radius: "var(--radius-full)"
+              border-radius: "var(--lab-radius-badge)"
               background: "var(--color-primary-light)"
               color: "var(--color-nav-active-text)"
               font-size: "var(--fs-text-xs)"
@@ -1730,6 +1740,9 @@ template:
               font-size: "var(--fs-text-xs)"
               background: "var(--color-bg-subtle)"
               color: "var(--color-text-secondary)"
+          - select: ".lt-table .neuron-table--md .neuron-table__th, .lt-table .neuron-table--md .neuron-table__td"
+            decl:
+              padding-block: "calc(14px * var(--lab-density))"
           - select: ".lt-table .neuron-table__tr:last-child .neuron-table__td"
             decl:
               border-bottom: "0"
@@ -1805,8 +1818,8 @@ template:
               gap: "4px"
           - select: ".lt-action.neuron-btn"
             decl:
-              width: "32px"
-              height: "32px"
+              width: "calc(var(--lab-field) - 4px)"
+              height: "calc(var(--lab-field) - 4px)"
               border: "1px solid transparent"
               border-radius: "var(--radius-md)"
               color: "var(--color-text-secondary)"
@@ -1838,7 +1851,7 @@ template:
               flex-direction: "column"
               padding: "4px"
               border: "1px solid var(--color-border)"
-              border-radius: "10px"
+              border-radius: "calc(var(--radius-lg) - 2px)"
               background: "var(--color-bg-surface)"
               box-shadow: "0 12px 24px -4px rgba(16, 24, 40, .14), 0 4px 8px -2px rgba(16, 24, 40, .06)"
           - select: ".lt-rowmenu__item"
@@ -1846,10 +1859,10 @@ template:
               display: "flex"
               align-items: "center"
               gap: "10px"
-              height: "36px"
+              height: "var(--lab-field)"
               padding: "0 10px"
               border: "0"
-              border-radius: "6px"
+              border-radius: "var(--radius-sm)"
               background: "transparent"
               color: "var(--color-text-primary)"
               font: "inherit"
@@ -1888,7 +1901,7 @@ template:
               justify-content: "space-between"
               flex-wrap: "wrap"
               gap: "16px"
-              padding: "14px 18px"
+              padding: "calc(14px * var(--lab-density)) 18px"
               border-top: "1px solid var(--color-border)"
           - select: ".lt-footer__size"
             decl:
@@ -1921,11 +1934,11 @@ template:
               display: "inline-flex"
               align-items: "center"
               gap: "var(--space-2)"
-              height: "34px"
+              height: "calc(var(--lab-field) - 2px)"
               min-width: "68px"
               padding: "0 10px 0 12px"
               border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-md)"
+              border-radius: "var(--lab-radius-field)"
               background: "var(--color-bg-surface)"
               color: "var(--color-text-primary)"
               font: "inherit"
@@ -1964,7 +1977,7 @@ template:
               width: "max-content"
               padding: "4px"
               border: "1px solid var(--color-border)"
-              border-radius: "10px"
+              border-radius: "calc(var(--radius-lg) - 2px)"
               background: "var(--color-bg-surface)"
               box-shadow: "0 12px 24px -4px rgba(16, 24, 40, .14), 0 4px 8px -2px rgba(16, 24, 40, .06)"
           - select: ".lt-psize__caption"
@@ -1988,9 +2001,9 @@ template:
               align-items: "center"
               justify-content: "space-between"
               gap: "var(--space-4)"
-              height: "34px"
+              height: "calc(var(--lab-field) - 2px)"
               padding: "0 10px"
-              border-radius: "6px"
+              border-radius: "var(--radius-sm)"
               color: "var(--color-text-primary)"
               font-size: "13px"
               font-weight: "var(--font-weight-medium)"
@@ -2019,10 +2032,10 @@ template:
           - select: ".lt-page"
             decl:
               min-width: "34px"
-              height: "34px"
+              height: "calc(var(--lab-field) - 2px)"
               padding: "0 8px"
               border: "1px solid transparent"
-              border-radius: "var(--radius-md)"
+              border-radius: "var(--lab-radius-button)"
               background: "transparent"
               color: "var(--color-text-secondary)"
               font: "inherit"
@@ -2069,7 +2082,7 @@ template:
               flex-direction: "column"
               align-items: "center"
               justify-content: "center"
-              padding: "48px 24px"
+              padding: "calc(48px * var(--lab-density)) 24px"
               text-align: "center"
           - select: ".lt-empty__icon"
             decl:
@@ -2104,7 +2117,7 @@ template:
             decl:
               display: "flex"
               gap: "12px"
-              padding: "14px 16px"
+              padding: "calc(14px * var(--lab-density)) 16px"
               border-bottom: "1px solid var(--color-border)"
           - select: ".lt-card:last-child"
             decl:
@@ -2197,17 +2210,17 @@ template:
             decl:
               display: "grid"
               grid-template-columns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))"
-              gap: "16px"
+              gap: "calc(16px * var(--lab-density))"
               margin: "0"
-              padding: "18px"
+              padding: "calc(18px * var(--lab-density)) 18px"
               list-style: "none"
           - select: ".lt-tile"
             decl:
               position: "relative"
               min-width: "0"
-              padding: "14px 16px 16px"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
+              padding: "calc(14px * var(--lab-density)) 16px calc(16px * var(--lab-density))"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
               background: "var(--color-bg-surface)"
           - select: ".lt-tile--loading"
             decl:
@@ -2262,7 +2275,7 @@ template:
           - select: ".lt-tile__fields"
             decl:
               display: "grid"
-              gap: "8px"
+              gap: "calc(8px * var(--lab-density))"
               margin: "8px 0 0"
           - select: ".lt-tile__field"
             decl:
@@ -2334,7 +2347,7 @@ template:
           - select: ".dt-page"
             note: "Record page — Neudela Logistics Dashboard shipment detail, on neudela tokens (same hex → token mapping as list-table/ListTable.css)."
             decl:
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".dt-sr-only"
             decl:
               position: "absolute"
@@ -2351,7 +2364,7 @@ template:
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "8px"
+              gap: "calc(8px * var(--lab-density))"
           - select: ".dt-header__row"
             decl:
               display: "flex"
@@ -2405,7 +2418,7 @@ template:
               height: "24px"
               padding: "0"
               border: "0"
-              border-radius: "6px"
+              border-radius: "var(--radius-sm)"
               background: "transparent"
               color: "var(--color-text-tertiary)"
               cursor: "pointer"
@@ -2445,7 +2458,7 @@ template:
               align-items: "center"
               gap: "var(--space-2)"
               flex-shrink: "0"
-              height: "40px"
+              height: "calc(var(--lab-field) + 4px)"
               padding: "0 12px"
               margin-bottom: "-1px"
               border: "0"
@@ -2468,14 +2481,14 @@ template:
             decl:
               outline: "2px solid var(--color-primary)"
               outline-offset: "-2px"
-              border-radius: "6px 6px 0 0"
+              border-radius: "var(--radius-sm) var(--radius-sm) 0 0"
           - select: ".dt-tab__icon"
             decl:
               display: "inline-flex"
           - select: ".dt-tab__count"
             decl:
               padding: "0 7px"
-              border-radius: "var(--radius-full)"
+              border-radius: "var(--lab-radius-badge)"
               background: "var(--color-bg-surface-hover)"
               color: "var(--color-text-secondary)"
               font-size: "var(--fs-text-xs)"
@@ -2493,28 +2506,28 @@ template:
             decl:
               outline: "2px solid var(--color-primary)"
               outline-offset: "4px"
-              border-radius: "var(--radius-lg)"
+              border-radius: "var(--lab-radius-card)"
           - select: ".dt-overview"
             note: "Overview grid"
             decl:
               display: "flex"
               flex-wrap: "wrap"
               align-items: "flex-start"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".dt-overview__main"
             decl:
               flex: "2 1 560px"
               min-width: "0"
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".dt-overview__aside"
             decl:
               flex: "1 1 320px"
               min-width: "0"
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".dt-overview--aside-only .dt-overview__aside"
             note: "only side cards: they sit side by side across the full width"
             decl:
@@ -2526,9 +2539,9 @@ template:
             decl:
               min-width: "0"
               background: "var(--color-bg-surface)"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
-              box-shadow: "var(--shadow-sm)"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
+              box-shadow: "var(--lab-card-shadow)"
           - select: ".dt-card__head"
             decl:
               display: "flex"
@@ -2536,7 +2549,7 @@ template:
               justify-content: "space-between"
               flex-wrap: "wrap"
               gap: "12px"
-              padding: "14px 20px"
+              padding: "calc(14px * var(--lab-density)) 20px"
               border-bottom: "1px solid var(--color-border)"
           - select: ".dt-card__title-row"
             decl:
@@ -2560,7 +2573,7 @@ template:
               gap: "var(--space-2)"
           - select: ".dt-card__body"
             decl:
-              padding: "16px 20px"
+              padding: "calc(16px * var(--lab-density)) 20px"
           - select: ".dt-card__body--flush"
             note: "Flush body (tables): clip the square cell backgrounds to the card's inner corners. Safe for the rows-per-page popover — it only appears past 10 rows, inside the body."
             decl:
@@ -2592,7 +2605,7 @@ template:
             decl:
               outline: "2px solid var(--color-primary)"
               outline-offset: "2px"
-              border-radius: "4px"
+              border-radius: "var(--radius-xs)"
           - select: ".dt-search"
             decl:
               width: "260px"
@@ -2601,7 +2614,7 @@ template:
           - select: ".dt-empty"
             decl:
               margin: "0"
-              padding: "28px 20px"
+              padding: "calc(28px * var(--lab-density)) 20px"
               font-size: "var(--fs-text-sm)"
               color: "var(--color-text-tertiary)"
               text-align: "center"
@@ -2609,7 +2622,7 @@ template:
             note: "Key / value list"
             decl:
               margin: "0"
-              padding: "6px 20px 10px"
+              padding: "calc(6px * var(--lab-density)) 20px calc(10px * var(--lab-density))"
           - select: ".dt-card__body:has(> .dt-kv)"
             decl:
               padding: "0"
@@ -2619,7 +2632,7 @@ template:
               justify-content: "space-between"
               align-items: "baseline"
               gap: "12px"
-              padding: "9px 0"
+              padding: "calc(9px * var(--lab-density)) 0"
               border-bottom: "1px solid color-mix(in srgb, var(--color-border) 55%, transparent)"
           - select: ".dt-kv__row:last-child"
             decl:
@@ -2662,8 +2675,8 @@ template:
             decl:
               display: "grid"
               grid-template-columns: "repeat(auto-fill, minmax(min(100%, 190px), 1fr))"
-              gap: "18px 24px"
-              padding: "16px 20px 20px"
+              gap: "calc(18px * var(--lab-density)) 24px"
+              padding: "calc(16px * var(--lab-density)) 20px calc(20px * var(--lab-density))"
           - select: ".dt-kv--wide .dt-kv__row"
             decl:
               display: "block"
@@ -2682,20 +2695,20 @@ template:
             decl:
               display: "grid"
               grid-template-columns: "repeat(auto-fill, minmax(280px, 1fr))"
-              gap: "16px"
+              gap: "calc(16px * var(--lab-density))"
           - select: ".dt-entity"
             decl:
               min-width: "0"
-              padding: "16px 18px"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
+              padding: "calc(16px * var(--lab-density)) 18px"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
               background: "var(--color-bg-surface)"
           - select: ".dt-entity__head"
             decl:
               display: "flex"
               align-items: "flex-start"
               gap: "12px"
-              margin-bottom: "12px"
+              margin-bottom: "calc(12px * var(--lab-density))"
           - select: ".dt-entity__icon"
             decl:
               flex-shrink: "0"
@@ -2727,7 +2740,7 @@ template:
             decl:
               display: "grid"
               grid-template-columns: "fit-content(45%) minmax(0, 1fr)"
-              gap: "6px 12px"
+              gap: "calc(6px * var(--lab-density)) 12px"
               margin: "0"
           - select: ".dt-entity__field"
             decl:
@@ -2782,7 +2795,7 @@ template:
           - select: ".dt-skel--card"
             decl:
               height: "220px"
-              border-radius: "var(--radius-lg)"
+              border-radius: "var(--lab-radius-card)"
           - keyframes: dt-shimmer
             frames:
               - select: "0%"
@@ -2804,7 +2817,7 @@ template:
                   width: "100%"
               - select: ".dt-card__head"
                 decl:
-                  padding: "12px 16px"
+                  padding: "calc(12px * var(--lab-density)) 16px"
               - select: ".dt-card__actions"
                 note: "search takes its own line; \"View all\" / the view toggle stay inline on the right"
                 decl:
@@ -2816,13 +2829,13 @@ template:
                   width: "100%"
               - select: ".dt-kv"
                 decl:
-                  padding: "4px 16px 8px"
+                  padding: "calc(4px * var(--lab-density)) 16px calc(8px * var(--lab-density))"
               - select: ".dt-kv--wide"
                 decl:
-                  padding: "14px 16px 16px"
+                  padding: "calc(14px * var(--lab-density)) 16px calc(16px * var(--lab-density))"
               - select: ".dt-card__body"
                 decl:
-                  padding: "14px 16px"
+                  padding: "calc(14px * var(--lab-density)) 16px"
               - select: ".dt-card__body--flush"
                 decl:
                   padding: "0"
@@ -2836,16 +2849,16 @@ template:
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".dt-stats"
             note: "Stat strip (design \"Shipment flow\")"
             decl:
               display: "grid"
               grid-template-columns: "repeat(auto-fit, minmax(170px, 1fr))"
               background: "var(--color-bg-surface)"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
-              box-shadow: "var(--shadow-sm)"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
+              box-shadow: "var(--lab-card-shadow)"
               overflow: "hidden"
           - select: ".dt-stat"
             decl:
@@ -2853,7 +2866,7 @@ template:
               flex-direction: "column"
               gap: "4px"
               min-width: "0"
-              padding: "16px 20px"
+              padding: "calc(16px * var(--lab-density)) 20px"
               border: "0"
               border-right: "1px solid var(--color-border)"
               background: "transparent"
@@ -2900,7 +2913,7 @@ template:
           - select: ".dt-rules"
             note: "Sharing rule (When / Then)"
             decl:
-              padding: "18px 20px"
+              padding: "calc(18px * var(--lab-density)) 20px"
           - select: ".dt-rule"
             decl:
               display: "flex"
@@ -2937,7 +2950,7 @@ template:
             decl:
               flex: "1"
               min-width: "0"
-              padding-bottom: "16px"
+              padding-bottom: "calc(16px * var(--lab-density))"
           - select: ".dt-rule--then .dt-rule__body"
             decl:
               padding-bottom: "0"
@@ -2958,7 +2971,7 @@ template:
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "10px"
+              gap: "calc(10px * var(--lab-density))"
               margin: "0"
               padding: "0"
               list-style: "none"
@@ -2969,7 +2982,7 @@ template:
               align-items: "center"
               justify-content: "space-between"
               gap: "10px 20px"
-              padding: "12px 14px"
+              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
               background: "var(--color-bg-subtle)"
@@ -3006,7 +3019,7 @@ template:
           - select: ".dt-rule__value"
             decl:
               padding: "2px 10px"
-              border-radius: "var(--radius-full)"
+              border-radius: "var(--lab-radius-badge)"
               background: "var(--color-primary-light)"
               color: "var(--color-nav-active-text)"
               font-size: "var(--fs-text-sm)"
@@ -3042,7 +3055,7 @@ template:
               display: "flex"
               align-items: "center"
               gap: "12px"
-              padding: "10px 20px"
+              padding: "calc(10px * var(--lab-density)) 20px"
               border-bottom: "1px solid color-mix(in srgb, var(--color-border) 55%, transparent)"
           - select: ".dt-erow:last-child"
             decl:
@@ -3087,7 +3100,7 @@ template:
             note: "Timeline (design \"Tracking\")"
             decl:
               margin: "0"
-              padding: "16px 20px 4px"
+              padding: "calc(16px * var(--lab-density)) 20px 4px"
               list-style: "none"
           - select: ".dt-timeline__item"
             decl:
@@ -3125,7 +3138,7 @@ template:
               display: "flex"
               flex-direction: "column"
               min-width: "0"
-              padding-bottom: "16px"
+              padding-bottom: "calc(16px * var(--lab-density))"
           - select: ".dt-timeline__title"
             decl:
               font-size: "var(--fs-text-sm)"
@@ -3182,7 +3195,7 @@ template:
           - select: ".fm-dialog .neuron-modal__content"
             decl:
               margin: "0"
-              padding: "24px 24px 4px"
+              padding: "calc(24px * var(--lab-density)) 24px 4px"
           - select: ".fm-dialog .neuron-modal__title"
             decl:
               font-size: "var(--fs-text-md)"
@@ -3199,14 +3212,14 @@ template:
               flex: "1"
               min-height: "0"
               margin: "0"
-              padding: "16px 24px 20px"
+              padding: "calc(16px * var(--lab-density)) 24px calc(20px * var(--lab-density))"
               overflow-y: "auto"
               font-size: "var(--fs-text-sm)"
               color: "var(--color-text-primary)"
           - select: ".fm-dialog .neuron-modal__footer"
             decl:
               margin: "0"
-              padding: "16px 24px 20px"
+              padding: "calc(16px * var(--lab-density)) 24px calc(20px * var(--lab-density))"
               border-top: "1px solid var(--color-border)"
           - select: ".fm-actions"
             decl:
@@ -3222,7 +3235,7 @@ template:
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".fm-summary"
             decl:
               outline: "none"
@@ -3234,7 +3247,7 @@ template:
             decl:
               display: "flex"
               flex-direction: "column"
-              gap: "10px"
+              gap: "calc(10px * var(--lab-density))"
           - select: ".fm-section__head"
             decl:
               display: "flex"
@@ -3258,7 +3271,7 @@ template:
           - select: ".fm-grid"
             decl:
               display: "grid"
-              gap: "16px"
+              gap: "calc(16px * var(--lab-density)) 16px"
               align-items: "start"
           - select: ".fm-grid--2"
             decl:
@@ -3291,7 +3304,7 @@ template:
             decl:
               width: "100%"
               min-width: "0"
-              height: "36px"
+              height: "var(--lab-field)"
           - select: ".fm-date .neuron-datepicker-error-msg, .fm-date .neuron-datepicker-helper-msg"
             note: "the picker's message sits 8px (wrap gap) + 2px below; the other fields use ~4px"
             decl:
@@ -3301,8 +3314,8 @@ template:
             decl:
               display: "grid"
               grid-template-columns: "repeat(auto-fill, minmax(200px, 1fr))"
-              gap: "12px 16px"
-              padding: "12px 14px"
+              gap: "calc(12px * var(--lab-density)) 16px"
+              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
               background: "var(--color-bg-subtle)"
@@ -3356,7 +3369,7 @@ template:
           - select: ".fm-choice__option input:checked"
             decl:
               border: "6px solid var(--color-primary)"
-              background: "#ffffff"
+              background: "var(--color-bg-surface)"
           - select: ".fm-choice__option input:focus-visible"
             decl:
               outline: "2px solid var(--color-primary)"
@@ -3386,7 +3399,7 @@ template:
               gap: "10px"
           - select: ".fm-choice__options--radio-cards .fm-choice__option"
             decl:
-              padding: "12px 14px"
+              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
               background: "var(--color-bg-surface)"
@@ -3406,7 +3419,7 @@ template:
               max-width: "100%"
               overflow: "hidden"
               border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-md)"
+              border-radius: "var(--lab-radius-field)"
               background: "var(--color-bg-surface)"
           - select: ".fm-choice__options--segmented .fm-choice__option"
             decl:
@@ -3414,7 +3427,7 @@ template:
               flex: "1 0 auto"
               align-items: "center"
               justify-content: "center"
-              min-height: "34px"
+              min-height: "calc(var(--lab-field) - 2px)"
               padding: "0 14px"
               box-shadow: "1px 1px 0 0 var(--color-border)"
           - select: ".fm-choice__options--segmented .fm-choice__option:hover"
@@ -3459,7 +3472,7 @@ template:
           - select: ".fm-item"
             note: "Repeatable item (design: \"Stop 1\", \"Item 1\")"
             decl:
-              padding: "12px 14px 14px"
+              padding: "calc(12px * var(--lab-density)) 14px calc(14px * var(--lab-density))"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
               background: "var(--color-bg-subtle)"
@@ -3468,7 +3481,7 @@ template:
               display: "flex"
               align-items: "center"
               gap: "8px"
-              margin-bottom: "10px"
+              margin-bottom: "calc(10px * var(--lab-density))"
           - select: ".fm-item__badge"
             decl:
               display: "flex"
@@ -3478,7 +3491,7 @@ template:
               height: "22px"
               padding: "0 6px"
               border: "1px solid var(--color-primary-border)"
-              border-radius: "var(--radius-full)"
+              border-radius: "var(--lab-radius-badge)"
               background: "var(--color-primary-light)"
               color: "var(--color-nav-active-text)"
               font-size: "var(--fs-text-xs)"
@@ -3509,9 +3522,9 @@ template:
               align-items: "center"
               justify-content: "center"
               gap: "8px"
-              height: "40px"
+              height: "calc(var(--lab-field) + 4px)"
               border: "1px dashed var(--color-border)"
-              border-radius: "var(--radius-md)"
+              border-radius: "var(--lab-radius-button)"
               background: "var(--color-bg-surface)"
               color: "var(--color-nav-active-text)"
               font: "inherit"
@@ -3577,7 +3590,7 @@ template:
           - select: ".fm-details"
             note: "A large optional object: closed until it is needed"
             decl:
-              padding: "12px 14px"
+              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
           - select: ".fm-details > summary"
@@ -3804,12 +3817,12 @@ template:
               container-type: "inline-size"
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".fl-row"
             decl:
               display: "grid"
               grid-template-columns: "repeat(12, minmax(0, 1fr))"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density)) 20px"
               align-items: "start"
           - select: ".fl-col"
             decl:
@@ -3817,7 +3830,7 @@ template:
               min-width: "0"
               display: "flex"
               flex-direction: "column"
-              gap: "20px"
+              gap: "calc(20px * var(--lab-density))"
           - select: ".fl-row:not(:has(> .fl-col > :nth-child(2)))"
             note: "cards next to each other, one per column, are as tall as the tallest"
             decl:
@@ -3880,8 +3893,8 @@ template:
             decl:
               padding: "var(--space-6)"
               background: "var(--color-bg-surface)"
-              border: "1px solid var(--color-border)"
-              border-radius: "var(--radius-lg)"
+              border: "1px solid var(--lab-card-line, var(--color-border))"
+              border-radius: "var(--lab-radius-card)"
           - select: ".fl-section[hidden]"
             decl:
               display: "none"
@@ -3912,7 +3925,7 @@ template:
               container-type: "inline-size"
               display: "grid"
               grid-template-columns: "repeat(12, minmax(0, 1fr))"
-              gap: "20px 16px"
+              gap: "calc(20px * var(--lab-density)) 16px"
               align-items: "start"
           - select: ".fl-cell"
             decl:
@@ -3950,7 +3963,7 @@ template:
           - select: ".fl-cell--boolean"
             decl:
               align-self: "stretch"
-              padding: "12px 14px"
+              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
           - select: ".fl-steps"
@@ -4004,7 +4017,7 @@ template:
               font-size: "var(--fs-text-xs)"
           - select: ".fl-step.is-active .fl-step__dot, .fl-step.is-done .fl-step__dot"
             decl:
-              background: "var(--color-primary)"
+              background: "var(--lab-fill, var(--color-primary))"
               color: "var(--color-text-on-primary)"
           - select: ".dt-overview--aside-main"
             note: "Record page"
@@ -4044,7 +4057,7 @@ template:
             note: "Overview blocks"
             decl:
               position: "relative"
-              padding: "16px 20px"
+              padding: "calc(16px * var(--lab-density)) 20px"
           - select: ".hm-metric:hover"
             decl:
               border-color: "var(--color-border-hover)"
@@ -4065,7 +4078,7 @@ template:
               content: "\"\""
               position: "absolute"
               inset: "0"
-              border-radius: "var(--radius-lg)"
+              border-radius: "var(--lab-radius-card)"
           - select: ".hm-metric__title a:focus-visible"
             decl:
               outline: "none"
@@ -4098,7 +4111,7 @@ template:
           - select: ".hm-bars, .hm-records, .hm-links"
             decl:
               margin: "0"
-              padding: "6px 0"
+              padding: "calc(6px * var(--lab-density)) 0"
               list-style: "none"
           - select: ".hm-bar, .hm-record, .hm-link"
             decl:
@@ -4119,7 +4132,7 @@ template:
               grid-template-columns: "minmax(104px, 28%) minmax(0, 1fr) minmax(28px, auto)"
               align-items: "center"
               gap: "12px"
-              padding: "9px 20px"
+              padding: "calc(9px * var(--lab-density)) 20px"
           - select: ".hm-bar__label"
             decl:
               overflow-wrap: "break-word"
@@ -4127,7 +4140,7 @@ template:
             decl:
               display: "block"
               height: "8px"
-              border-radius: "0 4px 4px 0"
+              border-radius: "0 var(--radius-xs) var(--radius-xs) 0"
               background: "var(--color-primary-hover)"
           - select: ".hm-bar--rest .hm-bar__label"
             decl:
@@ -4146,7 +4159,7 @@ template:
               flex-wrap: "wrap"
               align-items: "center"
               gap: "4px 12px"
-              padding: "11px 20px"
+              padding: "calc(11px * var(--lab-density)) 20px"
           - select: ".hm-record__title"
             decl:
               flex: "1 1 140px"
@@ -4166,7 +4179,7 @@ template:
               display: "flex"
               align-items: "center"
               gap: "12px"
-              padding: "9px 20px"
+              padding: "calc(9px * var(--lab-density)) 20px"
           - select: ".hm-link__icon"
             decl:
               flex: "none"
@@ -4195,8 +4208,8 @@ template:
           - select: ".hm-waiting"
             decl:
               display: "grid"
-              gap: "14px"
-              padding: "18px 20px"
+              gap: "calc(14px * var(--lab-density))"
+              padding: "calc(18px * var(--lab-density)) 20px"
           - select: ".hm-failed"
             decl:
               padding: "16px 20px"

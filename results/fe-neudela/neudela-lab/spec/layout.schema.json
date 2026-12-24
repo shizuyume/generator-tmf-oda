@@ -56,6 +56,267 @@
         }
       }
     },
+    "theme": {
+      "description": "Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": {
+          "description": "Tampilan siap pakai. Pilihan lain di sini menimpa isinya.",
+          "enum": [
+            "neudela",
+            "ocean",
+            "forest",
+            "mono"
+          ]
+        },
+        "primary": {
+          "description": "Warna utama, misalnya \"#2563eb\". Turunannya dibuat sendiri, dan teksnya selalu terbaca di mode terang dan gelap.",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "neutral": {
+          "description": "Nada abu-abu: slate = bawaan neudela (agak biru), gray = tanpa warna, warm = hangat, brand = sedikit warna utama.",
+          "enum": [
+            "slate",
+            "gray",
+            "warm",
+            "brand"
+          ]
+        },
+        "radius": {
+          "description": "Sudut semua komponen: 0, 4, 8 (bawaan), 12, atau 16 px.",
+          "enum": [
+            "none",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ]
+        },
+        "density": {
+          "description": "Jarak antar isi dan tinggi komponen.",
+          "enum": [
+            "compact",
+            "normal",
+            "roomy"
+          ]
+        },
+        "font": {
+          "description": "Font dari Google Fonts, system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).",
+          "oneOf": [
+            {
+              "enum": [
+                "Inter",
+                "IBM Plex Sans",
+                "Noto Sans",
+                "Nunito Sans",
+                "Open Sans",
+                "Plus Jakarta Sans",
+                "Poppins",
+                "Public Sans",
+                "Roboto",
+                "Source Sans 3",
+                "system"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "stylesheet"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9 -]+$"
+                },
+                "stylesheet": {
+                  "type": "string",
+                  "pattern": "^(https://|/)[^\\s\"<>]+$"
+                }
+              }
+            }
+          ]
+        },
+        "components": {
+          "description": "Satu jenis komponen saja.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "button": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "field": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "card": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut kartu.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl"
+                  ]
+                },
+                "shadow": {
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg"
+                  ]
+                },
+                "border": {
+                  "description": "false = tanpa garis tepi.",
+                  "type": "boolean"
+                }
+              },
+              "minProperties": 1
+            },
+            "badge": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "table": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "striped": {
+                  "description": "true = baris berselang-seling.",
+                  "type": "boolean"
+                },
+                "lines": {
+                  "description": "Garis antar baris, antar baris dan kolom, atau tanpa garis.",
+                  "enum": [
+                    "rows",
+                    "grid",
+                    "none"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "topbar": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tone": {
+                  "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                  "enum": [
+                    "surface",
+                    "tint",
+                    "dark",
+                    "brand"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "sidebar": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tone": {
+                  "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                  "enum": [
+                    "surface",
+                    "tint",
+                    "dark",
+                    "brand"
+                  ]
+                }
+              },
+              "minProperties": 1
+            }
+          },
+          "minProperties": 1
+        },
+        "tokens": {
+          "description": "Token neudela tertentu, bila pilihan di atas tidak cukup. light juga berlaku di mode gelap untuk token yang tidak punya nilai gelap.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "light": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/token"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+              }
+            },
+            "dark": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/token"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      },
+      "minProperties": 1
+    },
     "defaults": {
       "description": "Berlaku untuk semua halaman resource, kecuali ditimpa di pages.",
       "type": "object",
@@ -124,6 +385,7 @@
   },
   "$defs": {
     "home": {"type":"object","additionalProperties":false,"required":["rows"],"properties":{"title":{"type":"string"},"description":{"type":"string"},"rows":{"description":"Baris dari atas ke bawah; tiap baris berisi kolom dari kiri ke kanan.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["blocks"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"blocks":{"type":"array","minItems":1,"items":{"type":"object","required":["block"],"discriminator":{"propertyName":"block"},"oneOf":[{"description":"Jumlah record sebuah halaman. Diklik: membuka halamannya.","type":"object","additionalProperties":false,"required":["block","page"],"properties":{"block":{"const":"metric"},"page":{"enum":["partyRevSharingAlgorithm","hub"]},"title":{"type":"string","minLength":1},"where":{"description":"Hanya record dengan nilai ini, misalnya { lifecycleStatus: Active }.","type":"object","minProperties":1,"propertyNames":{"type":"string"},"additionalProperties":{"oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]}},"note":{"type":"string","minLength":1}}},{"description":"Jumlah record per nilai sebuah atribut, sebagai batang.","type":"object","additionalProperties":false,"required":["block","page","by"],"properties":{"block":{"const":"breakdown"},"page":{"enum":["partyRevSharingAlgorithm","hub"]},"by":{"type":"string"},"title":{"type":"string","minLength":1},"values":{"description":"Nilai yang ditampilkan beserta urutannya, termasuk yang jumlahnya nol. Bawaan: semua nilai yang ada.","type":"array","minItems":1,"uniqueItems":true,"items":{"type":["string","number","boolean"]}}}},{"description":"Record terbaru.","type":"object","additionalProperties":false,"required":["block","page"],"properties":{"block":{"const":"recent"},"page":{"enum":["partyRevSharingAlgorithm","hub"]},"by":{"description":"Tanggal yang menentukan mana yang terbaru. Bawaan: lastUpdate, bila record punya.","type":"string"},"title":{"type":"string","minLength":1},"limit":{"description":"Jumlah record; bawaan 5.","type":"integer","minimum":1,"maximum":20}}},{"description":"Jalan pintas ke halaman, form baru, atau alamat lain.","type":"object","additionalProperties":false,"required":["block","items"],"properties":{"block":{"const":"links"},"title":{"type":"string","minLength":1},"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"properties":{"page":{"enum":["partyRevSharingAlgorithm","hub"]},"create":{"description":"true = langsung membuka form baru.","type":"boolean"},"url":{"type":"string","pattern":"^https?://"},"label":{"type":"string","minLength":1},"note":{"type":"string","minLength":1}}}}}},{"description":"Teks biasa; baris kosong memulai paragraf baru.","type":"object","additionalProperties":false,"required":["block","text"],"properties":{"block":{"const":"text"},"title":{"type":"string","minLength":1},"text":{"type":"string","minLength":1}}},{"description":"Komponen React milik Anda: src/custom/<component>.tsx.","type":"object","additionalProperties":false,"required":["block","component"],"properties":{"block":{"const":"custom"},"component":{"type":"string"},"title":{"type":"string","minLength":1},"props":{"description":"Diteruskan ke komponennya.","type":"object"}}}]}}}}}}}},
+    "token": {"enum":["--color-primary","--color-primary-hover","--color-primary-active","--color-primary-light","--color-primary-border","--color-success","--color-success-hover","--color-success-light","--color-success-border","--color-warning","--color-warning-hover","--color-warning-light","--color-warning-border","--color-danger","--color-danger-hover","--color-danger-light","--color-danger-border","--color-info","--color-info-hover","--color-info-light","--color-info-border","--color-bg","--color-bg-canvas","--color-bg-subtle","--color-bg-surface","--color-bg-surface-hover","--color-bg-sidebar","--color-border","--color-border-hover","--color-text-primary","--color-text-secondary","--color-text-tertiary","--color-text-on-primary","--color-nav-active-bg","--color-nav-active-text","--color-nav-active-border","--color-hero-bg","--brand-25","--brand-50","--brand-100","--brand-200","--brand-300","--brand-400","--brand-500","--brand-600","--brand-700","--brand-800","--brand-900","--brand-950","--slate-25","--slate-50","--slate-100","--slate-200","--slate-300","--slate-400","--slate-500","--slate-600","--slate-700","--slate-800","--slate-900","--slate-950","--gray-25","--gray-50","--gray-100","--gray-200","--gray-300","--gray-400","--gray-500","--gray-600","--gray-700","--gray-800","--gray-900","--gray-950","--emerald-50","--emerald-100","--emerald-200","--emerald-300","--emerald-400","--emerald-500","--emerald-600","--emerald-700","--emerald-800","--emerald-900","--emerald-950","--amber-50","--amber-100","--amber-200","--amber-300","--amber-400","--amber-500","--amber-600","--amber-700","--amber-800","--amber-900","--amber-950","--red-50","--red-100","--red-200","--red-300","--red-400","--red-500","--red-600","--red-700","--red-800","--red-900","--red-950","--sky-50","--sky-100","--sky-200","--sky-300","--sky-400","--sky-500","--sky-600","--sky-700","--sky-800","--sky-900","--sky-950","--blue-50","--blue-100","--blue-200","--blue-300","--blue-400","--blue-500","--blue-600","--blue-700","--blue-800","--blue-900","--blue-950","--purple-50","--purple-100","--purple-200","--purple-300","--purple-400","--purple-500","--purple-600","--purple-700","--purple-800","--purple-900","--purple-950","--pink-50","--pink-100","--pink-200","--pink-300","--pink-400","--pink-500","--pink-600","--pink-700","--pink-800","--pink-900","--pink-950","--orange-50","--orange-100","--orange-200","--orange-300","--orange-400","--orange-500","--orange-600","--orange-700","--orange-800","--orange-900","--orange-950","--radius-xs","--radius-sm","--radius-md","--radius-lg","--radius-xl","--radius-full","--shadow-sm","--shadow-md","--shadow-lg","--shadow-xl","--space-1","--space-2","--space-3","--space-4","--space-5","--space-6","--space-8","--space-10","--space-12","--space-16","--space-20","--space-24","--fs-display-2xl","--fs-display-xl","--fs-display-lg","--fs-display-md","--fs-display-sm","--fs-display-xs","--fs-text-xl","--fs-text-lg","--fs-text-md","--fs-text-sm","--fs-text-xs","--lh-display-2xl","--lh-display-xl","--lh-display-lg","--lh-display-md","--lh-display-sm","--lh-display-xs","--lh-text-xl","--lh-text-lg","--lh-text-md","--lh-text-sm","--lh-text-xs","--font-weight-regular","--font-weight-medium","--font-weight-semibold","--font-weight-bold","--lab-font-mono"]},
     "partyRevSharingAlgorithm.fieldShown": {"description":"Tampil hanya bila syarat ini terpenuhi. Yang tersembunyi tidak diperiksa dan tidak dikirim.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["name","description","policies","conditionVariables","actionVariables"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
     "partyRevSharingAlgorithm.blockShown": {"description":"Tampil hanya bila record memenuhi syarat ini.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["id","name","description","href","@type","@baseType","@schemaLocation"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
     "partyRevSharingAlgorithm.section": {"type":"object","additionalProperties":false,"required":["key","title","fields"],"properties":{"key":{"type":"string","pattern":"^[a-z][A-Za-z0-9-]*$"},"title":{"type":"string"},"description":{"type":"string"},"collapsed":{"type":"boolean","default":false},"showWhen":{"$ref":"#/$defs/partyRevSharingAlgorithm.fieldShown"},"fields":{"type":"array","minItems":1,"items":{"description":"Nama field saja = lebar penuh.","oneOf":[{"enum":["name","description","policies","conditionVariables","actionVariables"]},{"type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["name","description","policies","conditionVariables","actionVariables"]},"span":{"$ref":"#/$defs/span"},"showWhen":{"$ref":"#/$defs/partyRevSharingAlgorithm.fieldShown"}}}]}}}},

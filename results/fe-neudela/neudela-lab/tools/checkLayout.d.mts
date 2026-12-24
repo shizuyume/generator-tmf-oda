@@ -1,4 +1,6 @@
 export interface LayoutNames {
+  /** The tokens of neudela, which `theme.tokens` can give another value. */
+  tokens: string[];
   /** Menu pages in navigation order: page key → route. */
   menu: Record<string, string>;
   pages: Record<string, {

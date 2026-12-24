@@ -11,6 +11,7 @@ import path from 'node:path';
 import url from 'node:url';
 import yaml from 'js-yaml';
 import { checkLayout } from '../template/files/tools/checkLayout.mjs';
+import { builtinTemplate } from './loadSpec.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
@@ -31,6 +32,8 @@ export const layoutFile = (text) => (text.startsWith(SCHEMA_LINE.trimEnd()) ? te
 const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
 # Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
 #
+#   theme              preset (neudela | ocean | forest | mono), primary (warna, "#2563eb"), neutral,
+#                      radius, density, font, components, tokens
 #   shell.navigation   left | top
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
@@ -105,8 +108,21 @@ export function attributesOf(config) {
   return { labels, options };
 }
 
+/** The tokens of neudela, and the template's own font for codes. */
+const tokenNames = ({ colors, palette, typography, radius, shadow, spacing, fonts }) => {
+  const steps = (prefix, values) => Object.keys(values).map((k) => `--${prefix}-${k}`);
+  return [
+    ...Object.keys(colors),
+    ...Object.entries(palette).flatMap(([scale, shades]) => steps(scale, shades)),
+    ...steps('radius', radius), ...steps('shadow', shadow).filter((t) => t !== '--shadow-popover'), ...steps('space', spacing),
+    ...steps('fs', typography.scale), ...steps('lh', typography.scale), ...steps('font-weight', typography.weights),
+    fonts.mono.token,
+  ];
+};
+
 export function layoutNames(spec) {
   return {
+    tokens: tokenNames((spec.template ?? builtinTemplate().template).theme),
     menu: Object.fromEntries(spec.app.navigation.map((n) => [n.page, n.path])),
     pages: Object.fromEntries(resourcePages(spec).map(([key, { config }]) => {
       const { list, form, detail } = config;
@@ -290,7 +306,7 @@ export function starterLayout(spec) {
     });
     if (page) pages[key] = page;
   }
-  const head = { apiVersion: 'neudela-layout/v1', kind: 'FrontendLayout', shell: drop({ navigation: 'left', menu: starterMenu(spec) }) };
+  const head = { apiVersion: 'neudela-layout/v1', kind: 'FrontendLayout', theme: { preset: 'neudela' }, shell: drop({ navigation: 'left', menu: starterMenu(spec) }) };
   const defaults = { form: { mode: 'dialog', navigation: 'scroll', unplaced: 'append' }, detail: { template: 'main-aside' } };
   const blocks = Object.entries(pages).map(([k, v]) => yamlLiteral({ [k]: v }, { indent: 2 }));
   return `${HEADER}${yamlLiteral(head)}

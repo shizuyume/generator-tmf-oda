@@ -1,12 +1,14 @@
 // What spec/layout.yaml can arrange, in tables: the blocks of a page, how a field of a form can look,
-// and what it accepts. The schema (layoutSchema.mjs) and the checker (checkLayout.mjs) are made from
-// them, so a new block is an entry in BLOCKS plus its component in src/.
+// what it accepts, and the style of the app. The schema (layoutSchema.mjs) and the checker
+// (checkLayout.mjs) are made from them, so a new block is an entry in BLOCKS plus its component in src/.
 //
 // A property:  schema  what YAML may hold (JSON Schema)
 //              names   the value is a name from this list of the app (`many`: several, each once)
 //              keys    an object whose keys are names from this list
 //              each    a list of objects with these `props`
+//              props   an object with these properties
 //              about   the hint an editor shows
+import { DENSITIES, FONTS, NEUTRALS, PRESETS, RADII, SHADOWS, TONES } from './theme.mjs';
 
 const text = { schema: { type: 'string', minLength: 1 } };
 const flag = { schema: { type: 'boolean' } };
@@ -130,6 +132,45 @@ export const BLOCKS = {
     about: 'Komponen React milik Anda: src/custom/<component>.tsx.',
     required: ['component'],
     props: { component: name('custom'), title: text, props: about('Diteruskan ke komponennya.', { schema: { type: 'object' } }) },
+  },
+};
+
+// ── style ──
+
+const oneOfThese = (options) => oneOf(...Object.keys(options));
+const corners = about('Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.', oneOf(...Object.keys(RADII), 'full'));
+const tone = about('Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.', oneOfThese(TONES));
+// one value: no end of the declaration, no other rule, nothing to load
+const tokens = { keys: 'tokens', schema: { type: 'string', minLength: 1, pattern: '^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$' } };
+
+/** `theme`: the look of the whole app. theme.mjs turns it into CSS. */
+export const THEME = {
+  props: {
+    preset: about('Tampilan siap pakai. Pilihan lain di sini menimpa isinya.', oneOfThese(PRESETS)),
+    primary: about('Warna utama, misalnya "#2563eb". Turunannya dibuat sendiri, dan teksnya selalu terbaca di mode terang dan gelap.', { schema: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),
+    neutral: about('Nada abu-abu: slate = bawaan neudela (agak biru), gray = tanpa warna, warm = hangat, brand = sedikit warna utama.', oneOfThese(NEUTRALS)),
+    radius: about('Sudut semua komponen: 0, 4, 8 (bawaan), 12, atau 16 px.', oneOfThese(RADII)),
+    density: about('Jarak antar isi dan tinggi komponen.', oneOfThese(DENSITIES)),
+    font: about('Font dari Google Fonts, system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).', {
+      schema: {
+        oneOf: [
+          { enum: FONTS },
+          { type: 'object', additionalProperties: false, required: ['name', 'stylesheet'], properties: { name: { type: 'string', pattern: '^[A-Za-z0-9 -]+$' }, stylesheet: { type: 'string', pattern: '^(https://|/)[^\\s"<>]+$' } } },
+        ],
+      },
+    }),
+    components: about('Satu jenis komponen saja.', {
+      props: {
+        button: { props: { radius: corners } },
+        field: { props: { radius: corners } },
+        card: { props: { radius: about('Sudut kartu.', oneOfThese(RADII)), shadow: oneOfThese(SHADOWS), border: about('false = tanpa garis tepi.', flag) } },
+        badge: { props: { radius: corners } },
+        table: { props: { striped: about('true = baris berselang-seling.', flag), lines: about('Garis antar baris, antar baris dan kolom, atau tanpa garis.', oneOf('rows', 'grid', 'none')) } },
+        topbar: { props: { tone } },
+        sidebar: { props: { tone } },
+      },
+    }),
+    tokens: about('Token neudela tertentu, bila pilihan di atas tidak cukup. light juga berlaku di mode gelap untuk token yang tidak punya nilai gelap.', { props: { light: tokens, dark: tokens } }),
   },
 };
 

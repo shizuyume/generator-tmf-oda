@@ -2,6 +2,8 @@
 # Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
 # Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
 #
+#   theme              preset (neudela | ocean | forest | mono), primary (warna, "#2563eb"), neutral,
+#                      radius, density, font, components, tokens
 #   shell.navigation   left | top
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
@@ -19,6 +21,19 @@
 #   showWhen           syarat tampil untuk section, field, dan blok detail
 apiVersion: neudela-layout/v1
 kind: FrontendLayout
+
+theme:                              # gaya seluruh app; hapus tanda # untuk mencoba
+  preset: neudela                   # neudela | ocean | forest | mono; pilihan di bawahnya menimpa isinya
+  # primary: "#2563eb"              # warna utama sendiri; turunannya dibuat otomatis dan selalu terbaca
+  # neutral: slate                  # abu-abu: slate | gray | warm | brand
+  # radius: md                      # sudut: none | sm | md | lg | xl
+  # density: normal                 # jarak dan tinggi: compact | normal | roomy
+  # font: Inter                     # atau { name: Acme Sans, stylesheet: /fonts/acme.css }
+  # components:
+  #   button: { radius: full }
+  #   table: { striped: true, lines: grid }
+  #   topbar: { tone: brand }       # surface | tint | brand | dark
+  #   sidebar: { tone: dark }
 
 shell:
   navigation: left                  # left | top

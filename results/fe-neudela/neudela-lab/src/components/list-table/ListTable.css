@@ -9,9 +9,9 @@
   flex-direction: column;
   min-width: 0;
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  box-shadow: var(--lab-card-shadow);
   /* No overflow:hidden — neudela renders popovers inline (no portal), so the date
      picker / dropdowns in the filter panel must be able to overhang the card.
      Edge children with a background round their own corners instead. */
@@ -30,7 +30,7 @@
 /* ─── Header ─────────────────────────────────────────────────────────────── */
 
 .lt-head {
-  padding: 16px 18px 14px;
+  padding: calc(16px * var(--lab-density)) 18px calc(14px * var(--lab-density));
 }
 
 .lt-head__title-row {
@@ -53,7 +53,7 @@
   align-items: center;
   height: 22px;
   padding: 0 8px;
-  border-radius: var(--radius-full);
+  border-radius: var(--lab-radius-badge);
   border: 1px solid var(--color-primary-border);
   background: var(--color-primary-light);
   color: var(--color-nav-active-text);
@@ -77,8 +77,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px 16px;
-  padding: 14px 18px;
+  gap: calc(12px * var(--lab-density)) 16px;
+  padding: calc(14px * var(--lab-density)) 18px;
   border-top: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
 }
@@ -171,8 +171,8 @@
   z-index: 6; /* its popovers sit above the sticky table cells (z 2–3) */
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: calc(12px * var(--lab-density));
+  padding: calc(14px * var(--lab-density)) 18px;
   background: var(--color-bg-subtle);
   border-bottom: 1px solid var(--color-border);
 }
@@ -180,7 +180,7 @@
 .lt-filters__rows {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--lab-density));
 }
 
 .lt-filters__row {
@@ -241,7 +241,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 10px;
-  padding: 10px 18px;
+  padding: calc(10px * var(--lab-density)) 18px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -267,7 +267,7 @@
   height: 28px;
   padding: 0 4px 0 10px;
   border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--lab-radius-badge);
   background: var(--color-primary-light);
   color: var(--color-nav-active-text);
   font-size: var(--fs-text-xs);
@@ -346,6 +346,11 @@
   font-size: var(--fs-text-xs);
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
+}
+
+.lt-table .neuron-table--md .neuron-table__th,
+.lt-table .neuron-table--md .neuron-table__td {
+  padding-block: calc(14px * var(--lab-density));
 }
 
 .lt-table .neuron-table__tr:last-child .neuron-table__td {
@@ -441,8 +446,8 @@
 }
 
 .lt-action.neuron-btn {
-  width: 32px;
-  height: 32px;
+  width: calc(var(--lab-field) - 4px);
+  height: calc(var(--lab-field) - 4px);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
@@ -479,7 +484,7 @@
   flex-direction: column;
   padding: 4px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: calc(var(--radius-lg) - 2px);
   background: var(--color-bg-surface);
   box-shadow: 0 12px 24px -4px rgba(16, 24, 40, .14), 0 4px 8px -2px rgba(16, 24, 40, .06);
 }
@@ -488,10 +493,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 36px;
+  height: var(--lab-field);
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
@@ -541,7 +546,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
-  padding: 14px 18px;
+  padding: calc(14px * var(--lab-density)) 18px;
   border-top: 1px solid var(--color-border);
 }
 
@@ -582,11 +587,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 34px;
+  height: calc(var(--lab-field) - 2px);
   min-width: 68px;
   padding: 0 10px 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--lab-radius-field);
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font: inherit;
@@ -632,7 +637,7 @@
   width: max-content;
   padding: 4px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: calc(var(--radius-lg) - 2px);
   background: var(--color-bg-surface);
   box-shadow: 0 12px 24px -4px rgba(16, 24, 40, .14), 0 4px 8px -2px rgba(16, 24, 40, .06);
 }
@@ -659,9 +664,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  height: 34px;
+  height: calc(var(--lab-field) - 2px);
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--color-text-primary);
   font-size: 13px;
   font-weight: var(--font-weight-medium);
@@ -696,10 +701,10 @@
 
 .lt-page {
   min-width: 34px;
-  height: 34px;
+  height: calc(var(--lab-field) - 2px);
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--lab-radius-button);
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
@@ -756,7 +761,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
+  padding: calc(48px * var(--lab-density)) 24px;
   text-align: center;
 }
 
@@ -797,7 +802,7 @@
 .lt-card {
   display: flex;
   gap: 12px;
-  padding: 14px 16px;
+  padding: calc(14px * var(--lab-density)) 16px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -911,18 +916,18 @@
 .lt-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 16px;
+  gap: calc(16px * var(--lab-density));
   margin: 0;
-  padding: 18px;
+  padding: calc(18px * var(--lab-density)) 18px;
   list-style: none;
 }
 
 .lt-tile {
   position: relative;
   min-width: 0;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  padding: calc(14px * var(--lab-density)) 16px calc(16px * var(--lab-density));
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
   background: var(--color-bg-surface);
 }
 
@@ -983,7 +988,7 @@
 
 .lt-tile__fields {
   display: grid;
-  gap: 8px;
+  gap: calc(8px * var(--lab-density));
   margin: 8px 0 0;
 }
 

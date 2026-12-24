@@ -34,10 +34,11 @@ const WINDOWS = process.platform === 'win32';
 
 const CASES = [
   { name: 'tmf736', spec: path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml'), lab: true },
-  // the first three only touch records of their own and run at once; the last one changes the layout
+  // the first three only touch records of their own and run at once; the last two change the layout
   { name: 'layout', spec: path.join(SPECS, 'fe-neudela', 'tmf620.yaml'), scripts: [
     [['neudela-contract-e2e.mjs', 'requests, refusals, conflicts, data the service drops'], ['neudela-rules-e2e.mjs', 'names and entries that are there already, limits, periods'], ['neudela-arrange-e2e.mjs', 'the Overview, rows and columns, conditions, controls, cards']],
     ['neudela-layout-e2e.mjs', 'spec/layout.yaml: menu, columns, form page, record tabs, live change, own components'],
+    ['neudela-theme-e2e.mjs', 'theme: every text can be read in every preset, corners, density, font, tokens'],
   ] },
   { name: 'tmf673', ir: 'tmf673-4.0.0', backend: 'nest', scripts: [['neudela-nested-e2e.mjs', 'nested resource: tab, live list, record page, breadcrumbs']] },
   { name: 'tmf620', ir: 'tmf620-5.0.0', scripts: [['neudela-controls2-e2e.mjs', 'number / JSON / single ref / value object / nested list + edit']] },

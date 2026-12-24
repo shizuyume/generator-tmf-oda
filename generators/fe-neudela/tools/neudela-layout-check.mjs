@@ -215,6 +215,21 @@ rejectsHome('a link to nowhere', 'a page or a url is needed', { block: 'links', 
 rejectsHome('an address without a name', 'a url needs a label', { block: 'links', items: [{ url: 'https://example.com' }] });
 rejectsHome('an address that is none', 'must match pattern', { block: 'links', items: [{ url: 'example.com', label: 'x' }] });
 
+const rejectsTheme = (label, expected, theme) => rejects(`a theme: ${label}`, expected, (_p, l) => { l.theme = theme; });
+rejectsTheme('nobody knows', 'must be equal to one of the allowed values (neudela, ocean, forest, mono)', { preset: 'sunset' });
+rejectsTheme('without anything', 'must NOT have fewer than 1 properties', {});
+rejectsTheme('a colour by its name', 'must match pattern', { primary: 'blue' });
+rejectsTheme('a button nobody sees', '#ffffff is almost white', { primary: '#ffffff' });
+rejectsTheme('corners in px', 'must be equal to one of the allowed values (none, sm, md, lg, xl)', { radius: '10px' });
+rejectsTheme('a card that is a circle', 'must be equal to one of the allowed values (none, sm, md, lg, xl)', { components: { card: { radius: 'full' } } });
+rejectsTheme('a component nobody knows', 'must NOT have additional properties (tabs)', { components: { tabs: { radius: 'sm' } } });
+rejectsTheme('a font that is not in the list', 'must be equal to one of the allowed values', { font: 'Comic Sans MS' });
+rejectsTheme('a font without its stylesheet', "must have required property 'stylesheet'", { font: { name: 'Acme Sans' } });
+rejectsTheme('a stylesheet over http', 'must match pattern', { font: { name: 'Acme Sans', stylesheet: 'http://example.com/a.css' } });
+rejectsTheme('a token neudela does not have', 'neudela has no token "--color-canvas"', { tokens: { light: { '--color-canvas': '#fff' } } });
+rejectsTheme('more than one value in a token', 'must match pattern', { tokens: { light: { '--color-bg': '#fff; } body { display: none' } } });
+rejectsTheme('a token that loads something', 'must match pattern', { tokens: { light: { '--color-bg': 'url(https://example.com/a.png)' } } });
+
 const acceptsLayout = (label, change) => {
   const layout = yaml.load(base);
   change(layout.pages.productOffering, layout);
@@ -232,6 +247,14 @@ acceptsLayout('every block the Overview can have', (_p, l) => {
     { block: 'links', items: [{ page: OFFER, create: true }, { url: 'https://example.com', label: 'x', note: 'y' }] }, { block: 'text', text: 'y' }, { block: 'custom', component: 'Anything' },
   ] }]] };
 });
+acceptsLayout('every part of a theme', (_p, l) => {
+  l.theme = {
+    preset: 'ocean', primary: '#2563EB', neutral: 'brand', radius: 'none', density: 'roomy', font: 'Plus Jakarta Sans',
+    components: { button: { radius: 'full' }, field: { radius: 'sm' }, card: { radius: 'xl', shadow: 'lg', border: false }, badge: { radius: 'md' }, table: { striped: true, lines: 'none' }, topbar: { tone: 'brand' }, sidebar: { tone: 'tint' } },
+    tokens: { light: { '--color-bg-canvas': '#f6f8fb', '--shadow-sm': '0 1px 3px rgba(16, 24, 40, .1)' }, dark: { '--color-border': 'var(--slate-700)' } },
+  };
+});
+acceptsLayout('a font of your own', (_p, l) => { l.theme = { font: { name: 'Acme Sans', stylesheet: '/fonts/acme.css' } }; });
 acceptsLayout('a control for every kind of field', (p, l) => {
   p.form.controls = {
     name: { label: 'x', hint: 'x', placeholder: 'x', default: 'x' }, statusReason: { control: 'segmented', options: ['a', { value: 'b', label: 'B', hint: 'x' }], default: 'b' }, lifecycleStatus: { control: 'radio-cards', options: ['Active'], default: 'Active' },

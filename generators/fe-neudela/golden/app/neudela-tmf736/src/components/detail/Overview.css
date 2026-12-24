@@ -4,7 +4,7 @@
 .dt-overview-stack {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: calc(20px * var(--lab-density));
 }
 
 /* ─── Stat strip (design "Shipment flow") ────────────────────────────────── */
@@ -13,9 +13,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  box-shadow: var(--lab-card-shadow);
   overflow: hidden;
 }
 
@@ -24,7 +24,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 16px 20px;
+  padding: calc(16px * var(--lab-density)) 20px;
   border: 0;
   border-right: 1px solid var(--color-border);
   background: transparent;
@@ -81,7 +81,7 @@
 /* ─── Sharing rule (When / Then) ─────────────────────────────────────────── */
 
 .dt-rules {
-  padding: 18px 20px;
+  padding: calc(18px * var(--lab-density)) 20px;
 }
 
 .dt-rule {
@@ -124,7 +124,7 @@
 .dt-rule__body {
   flex: 1;
   min-width: 0;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px * var(--lab-density));
 }
 
 .dt-rule--then .dt-rule__body {
@@ -149,7 +149,7 @@
 .dt-rule__list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--lab-density));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -161,7 +161,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 20px;
-  padding: 12px 14px;
+  padding: calc(12px * var(--lab-density)) 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg-subtle);
@@ -204,7 +204,7 @@
 
 .dt-rule__value {
   padding: 2px 10px;
-  border-radius: var(--radius-full);
+  border-radius: var(--lab-radius-badge);
   background: var(--color-primary-light);
   color: var(--color-nav-active-text);
   font-size: var(--fs-text-sm);
@@ -247,7 +247,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 20px;
+  padding: calc(10px * var(--lab-density)) 20px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
 }
 
@@ -300,7 +300,7 @@
 
 .dt-timeline {
   margin: 0;
-  padding: 16px 20px 4px;
+  padding: calc(16px * var(--lab-density)) 20px 4px;
   list-style: none;
 }
 
@@ -344,7 +344,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-bottom: 16px;
+  padding-bottom: calc(16px * var(--lab-density));
 }
 
 .dt-timeline__title {

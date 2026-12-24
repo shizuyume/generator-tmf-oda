@@ -3,7 +3,7 @@
 //   layoutSchema()        any app: what the checker validates with; it looks the names up itself
 //   layoutSchema(names)   one app (spec/layout.names.json): the pages, columns and fields it has, so
 //                         that an editor completes them (spec/layout.schema.json)
-import { BLOCKS, CHOICES, CONDITION, FIELDS, PAGE_SIZES, RULES, SETTINGS, SIZES, kindWith } from './layoutRegistry.mjs';
+import { BLOCKS, CHOICES, CONDITION, FIELDS, PAGE_SIZES, RULES, SETTINGS, SIZES, THEME, kindWith } from './layoutRegistry.mjs';
 
 const string = { type: 'string' };
 const about = (description, schema) => ({ description, ...schema });
@@ -11,8 +11,8 @@ const object = (properties, required = [], more = {}) => ({ type: 'object', addi
 const list = (items, more = {}) => ({ type: 'array', minItems: 1, ...more, items });
 const mapValues = (o, change) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, change(v, k)]));
 
-/** One name of the app: any text, or one of the names it has. */
-const named = (known) => (known?.length ? { enum: known } : string);
+/** One name of the app: any text, or one of the names it has (a list, or where that is defined). */
+const named = (known) => (known?.$ref ? known : known?.length ? { enum: known } : string);
 const eachOnce = (known) => list(named(known), { uniqueItems: true });
 
 const nothing = () => undefined;
@@ -24,6 +24,7 @@ function property(p, known = nothing) {
   if (p.names) schema = p.many ? eachOnce(known(p.names)) : named(known(p.names));
   else if (p.keys) schema = { type: 'object', minProperties: 1, propertyNames: named(known(p.keys)), additionalProperties: p.schema };
   else if (p.each) schema = list(shape(p.each, known));
+  else if (p.props) schema = { ...shape(p, known), minProperties: 1 };
   return p.about ? about(p.about, schema) : schema;
 }
 function shape({ props, required }, known, first = {}) {
@@ -166,6 +167,7 @@ export function layoutSchema(names) {
           items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
         }),
       }),
+      theme: about('Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.', { ...shape(THEME, () => names && reference('token')), minProperties: 1 }),
       defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
         form: object({ mode, navigation, unplaced }),
         detail: object({ template }),
@@ -178,6 +180,7 @@ export function layoutSchema(names) {
     }, ['apiVersion', 'kind']),
     $defs: {
       home: home(app),
+      ...(names ? { token: { enum: names.tokens } } : {}),
       ...(names ? Object.assign({}, ...pages.map(([page, own]) => definePage(page, own, app))) : definePage('page')),
       span: SPAN,
       ...FIELD_DEFS,

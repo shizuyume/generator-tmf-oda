@@ -24,6 +24,7 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 
 | Bagian | Pilihan |
 |---|---|
+| `theme` | warna, sudut, kepadatan, font, dan gaya komponen |
 | `shell` | menu `left` / `top`, kelompok menu |
 | `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
@@ -38,7 +39,7 @@ Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 - **Mengubah tampilan app:** ubah `spec/layout.yaml` saat `npm run dev:mock` berjalan; halaman dimuat ulang sendiri. Salin perubahannya ke `<spec>.layout.yaml` bila app akan di-scaffold ulang.
 - **Saran nama di editor:** `spec/layout.schema.json` dibuat khusus untuk tiap app. Di VS Code dengan ekstensi YAML, `spec/layout.yaml` melengkapi nama halaman, field, kolom, dan blok saat diketik.
 - **Pemeriksaan:** nama yang tidak ada, field ganda, atau field wajib yang disembunyikan ditolak oleh `fe-gen scaffold`, `vite dev`, dan `vite build`. Pemeriksanya `template/files/tools/checkLayout.mjs`. Daftar nama yang sah ada di `spec/layout.names.json` di app.
-- **Satu daftar untuk semua pilihan:** blok, kontrol, dan aturan ditulis di `template/files/tools/layoutRegistry.mjs`. Skema dan pemeriksa dibuat darinya. Blok baru = satu entri di sana, ditambah komponennya di `src/`.
+- **Satu daftar untuk semua pilihan:** blok, kontrol, aturan, dan gaya ditulis di `template/files/tools/layoutRegistry.mjs`. Skema dan pemeriksa dibuat darinya. Blok baru = satu entri di sana, ditambah komponennya di `src/`.
 - **Field baru dari spec tidak hilang:** yang belum ditempatkan masuk ke section "Other" (`form.unplaced: append`), atau menggagalkan build (`error`).
 - **Tanpa file layout**, app memakai tampilan bawaan template (`neudela-lab` dijalankan dengan cara ini).
 
@@ -142,6 +143,39 @@ form:
 - **`options`:** membatasi field teks ke pilihan tertentu, atau menyaring dan mengurutkan pilihan dari API. Labelnya juga tampil di list, halaman record, dan Overview. Nilai lama yang tidak ada di daftar tetap tampil dan tidak berubah.
 - **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
 - **`rows`** untuk tinggi textarea, **`collapsed`** untuk objek yang tertutup sampai dibuka.
+
+### Gaya
+
+`theme` mengubah tampilan seluruh app. Tanpa `theme`, atau dengan `preset: neudela` saja, tampilannya persis seperti neudela.
+
+```yaml
+theme:
+  preset: ocean              # neudela | ocean | forest | mono
+  primary: "#2563eb"         # pilihan di bawah preset menimpa isinya
+  density: compact
+  components:
+    button: { radius: full }
+    topbar: { tone: brand }
+```
+
+| Bagian | Pilihan |
+|---|---|
+| `preset` | `neudela`; `ocean` biru dengan menu gelap; `forest` hijau dengan abu-abu hangat; `mono` hitam putih |
+| `primary` | satu warna, ditulis `"#2563eb"` |
+| `neutral` | nada abu-abu: `slate` (bawaan, agak biru), `gray`, `warm`, `brand` (sedikit warna utama) |
+| `radius` | sudut tombol dan field: `none`, `sm`, `md` (bawaan, 8 px), `lg`, `xl`; sudut kartu mengikuti, satu setengah kalinya |
+| `density` | `compact`, `normal`, `roomy` |
+| `font` | sepuluh font Google, `system` (font perangkat), atau `{ name, stylesheet }` untuk font sendiri; file-nya bisa di `public/` |
+| `components` | `button`, `field`, `badge`: `radius` · `card`: `radius`, `shadow`, `border` · `table`: `striped`, `lines` (`rows` / `grid` / `none`) · `topbar`, `sidebar`: `tone` (`surface` / `tint` / `brand` / `dark`) |
+| `tokens` | token neudela tertentu, per mode: `{ light: { --color-bg-canvas: "#f6f8fb" }, dark: { … } }` |
+
+- **Satu warna cukup.** Warna sorotan, tautan, garis fokus, latar lembut, mode gelap, dan ikon tab dibuat dari `primary`. Warna oranye yang tertulis langsung di CSS neudela ikut diganti.
+- **Tombol memakai persis warna Anda** di mode terang; di mode gelap warnanya dibuat lebih terang bila perlu. Teks di atasnya dipilih putih atau hitam, mana yang terbaca. Agar putih, pilih warna yang cukup gelap: `#2563eb` putih, `#3b82f6` hitam.
+- **Semua teks terbaca** (WCAG AA, kontras 4,5) di mode terang dan gelap, begitu `primary` atau preset selain `neudela` dipakai. Warna bawaan neudela sendiri tidak memenuhinya: teks putih di tombol oranye hanya 2,9. Itu sengaja dibiarkan.
+- **Token yang Anda timpa sendiri** tidak dijamin. Bila teksnya menjadi sulit dibaca, `npm run dev` dan `npm run build` memberi peringatan.
+- **Kepadatan** tidak mengecilkan field dan tombol di layar sentuh.
+- **Halaman yang dimuat aplikasi lain** lewat federation mengikuti tema aplikasi itu.
+- Hitungannya di `template/files/tools/theme.mjs` dan `colour.mjs`. Preset baru = satu entri di `PRESETS`.
 
 ## Aturan isian dan data ganda
 
@@ -272,7 +306,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
   - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
   - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.
-  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, pencarian nama kembar, serta baris, syarat tampil, kontrol, dan hitungan Overview.
+  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, pencarian nama kembar, serta baris, syarat tampil, kontrol, dan hitungan Overview. Tema diuji dengan 336 warna utama di mode terang dan gelap.
   - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah (susunan, syarat, kontrol, aturan), skema untuk editor, kepemilikan file, dan portal TMF620 == hasil generate.
 - **Gate build**, lewat `check-all --neudela-build`:
   - `neudela-typecheck.mjs`: app dari setiap spec TMF lolos kompilasi, sekitar 35 detik. Untuk spec yang ditulis tangan: `--spec <yaml>`.
@@ -283,6 +317,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
     - `neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
     - `neudela-nested-e2e.mjs` di TMF673: resource nested;
     - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan (termasuk `rules`, `controls`, `showWhen`, record tanpa tab, dan `src/custom`);
+    - `neudela-theme-e2e.mjs` di `layout`: kontras semua teks di layar untuk lima tema, terang dan gelap, lalu sudut, kepadatan, font, komponen, token, dan pesan kesalahannya;
     - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service;
     - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode;
     - `neudela-arrange-e2e.mjs` di `layout`: Overview dan tujuannya, kolom di tiap lebar, field yang bergantung pada field lain, kontrol dan nilai awal, serta kartu. Tiga uji terakhir juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.

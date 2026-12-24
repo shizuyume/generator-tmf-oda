@@ -6,6 +6,15 @@
   --lab-font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   /* scrollbars, form controls and the canvas follow the theme */
   color-scheme: light;
+  /* What `theme` of spec/layout.yaml can change besides neudela's tokens (tools/theme.mjs): the height
+     of a field, distances, corners by kind and the shadow of a card. */
+  --lab-field: 36px;
+  --lab-density: 1;
+  --lab-radius-button: var(--radius-md);
+  --lab-radius-field: var(--radius-md);
+  --lab-radius-card: var(--radius-lg);
+  --lab-radius-badge: var(--radius-full);
+  --lab-card-shadow: var(--shadow-sm);
 }
 
 :root.dark-theme {

@@ -1,4 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { luminance } from './colour.mjs';
 import { BLOCKS, CHOICES, FIELDS, TESTS, kindWith } from './layoutRegistry.mjs';
 import { layoutSchema } from './layoutSchema.mjs';
 
@@ -122,6 +123,17 @@ function checkRules(rules, { inputs, limits = {}, fields }, controls, where) {
   return errors;
 }
 
+// ── theme ──
+
+function checkTheme({ primary, tokens = {} }, names) {
+  const errors = [];
+  if (primary && luminance(primary) > 0.9) errors.push(`theme.primary: ${primary} is almost white; a button of that colour is not seen`);
+  for (const [mode, given] of Object.entries(tokens)) {
+    for (const name of Object.keys(given)) if (!names.tokens.includes(name)) errors.push(`theme.tokens.${mode}: neudela has no token "${name}" (see tokens in spec/layout.names.json)`);
+  }
+  return errors;
+}
+
 // ── showWhen ──
 
 /** Problems of one condition; `kinds` = the kind of what it can be about, `options` its values where they are known. */
@@ -209,6 +221,8 @@ export function checkLayout(layout, names) {
       errors.push(...conditionProblems(b.showWhen, kinds, (a) => own.options?.[a]).map((p) => `${where}.showWhen: ${p}`));
     }
   };
+
+  errors.push(...checkTheme(layout.theme ?? {}, names));
 
   const menu = (layout.shell?.menu ?? []).flatMap((g) => g.pages);
   known(Object.keys(names.menu), menu, 'shell.menu');

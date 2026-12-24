@@ -12,12 +12,14 @@
  *   5. Picking from another service, what a field accepts, records of the same name.
  *   6. What spec/layout.yaml makes of a page: rows, conditions, controls and starting values; the
  *      counts of the Overview.
+ *   7. The theme: text made from any main colour can be read, in light and dark.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { IR_CACHE, SPECS } from '../../shared/paths.mjs';
+import url from 'node:url';
+import { IR_CACHE, NEUDELA_LAB, SPECS } from '../../shared/paths.mjs';
 import { emitNeudelaSpec } from '../src/emitSpec.mjs';
-import { loadSpecFile } from '../src/loadSpec.mjs';
+import { builtinTemplate, loadSpecFile } from '../src/loadSpec.mjs';
 import { runtime } from './runtime.mjs';
 
 const { buildPatch, buildPayload, changedMeanwhile, fieldPaths, notKept, valuesFromRecord } = await runtime('resource/payload.ts');
@@ -427,6 +429,55 @@ is('per value: many are counted by the service, value by value', await shares(ma
 const questions = [];
 const [, common, uncounted] = await shares(Array.from({ length: 300 }, (_, i) => `v${i % 60}`), [], questions);
 is('per value: with many values only the most common are asked about', [questions.length, Object.keys(common).length, uncounted], [13, 12, 240]);
+
+// ── 12. the theme of spec/layout.yaml ──
+
+const tool = (file) => import(url.pathToFileURL(path.join(NEUDELA_LAB, 'tools', file)).href);
+const { NEUDELA, PRESETS, TONES, contrastProblems, paletteOf, recoloured, themeCss, themedPage, tokensOf } = await tool('theme.mjs');
+const { contrast, fromLch } = await tool('colour.mjs');
+const { palette, colors } = builtinTemplate().template.theme;
+const { brand, slate, gray, emerald, amber, red, sky } = palette;
+const parts = (scale) => [scale[50], scale[600], scale[500]];
+is('theme: it starts from the colours neudela has', NEUDELA, { brand, slate, gray, status: { success: parts(emerald), warning: parts(amber), danger: parts(red), info: parts(sky) } });
+is('theme: none, no stylesheet', [undefined, {}, { preset: 'neudela' }].map((t) => themeCss(t)), ['', '', '']);
+
+// neudela's tokens as a stylesheet, from the spec (neudela-yaml-sync.mjs keeps the two the same)
+const sheet = (selector, tokens) => `${selector} {${tokens.map(([name, value]) => `${name}: ${value};`).join('')}}`;
+const neudela = [
+  sheet(':root', [...Object.entries(palette).flatMap(([name, shades]) => Object.entries(shades).map(([step, hex]) => [`--${name}-${step}`, hex])), ...Object.entries(colors).map(([name, [light]]) => [name, light])]),
+  sheet('.dark-theme', Object.entries(colors).map(([name, [, dark]]) => [name, dark])),
+].join('\n');
+const unreadable = (theme) => contrastProblems([neudela, themeCss(theme)]);
+is('theme: the measure finds what neudela writes too faint', unreadable({}).filter((p) => /tertiary on --color-bg-surface has/.test(p)), ['light: --color-text-tertiary on --color-bg-surface has a contrast of 2.6, text needs 4.5', 'dark: --color-text-tertiary on --color-bg-surface has a contrast of 3.6, text needs 4.5']);
+for (const preset of Object.keys(PRESETS).filter((p) => p !== 'neudela')) is(`theme: ${preset} can be read`, unreadable({ preset }), []);
+
+const mainColours = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].flatMap((h) => [0.12, 0.3, 0.45, 0.6, 0.7, 0.8, 0.93].flatMap((l) => [0, 0.06, 0.15, 0.3].map((c) => fromLch({ l, c, h }))));
+const faint = [];
+for (const [i, primary] of mainColours.entries()) {
+  const theme = { primary, neutral: ['slate', 'gray', 'warm', 'brand'][i % 4] };
+  faint.push(...unreadable(theme).map((p) => `${primary}: ${p}`));
+  if (tokensOf([neudela, themeCss(theme)]).light['--lab-fill'] !== primary) faint.push(`${primary} is not the colour of the button`);
+  const whole = paletteOf(theme);
+  for (const [tone, make] of Object.entries(TONES).filter(([, m]) => m)) {
+    const bars = make(whole);
+    if (Object.keys(bars.light).some((name) => !(name in bars.dark))) faint.push(`${tone}: something light stays in the dark`);
+    for (const [mode, t] of Object.entries(bars)) {
+      for (const [ink, ...grounds] of [['--color-text-primary', '--color-bg-surface', '--color-bg-surface-hover'], ['--color-text-secondary', '--color-bg-surface', '--color-bg-surface-hover'], ['--color-text-tertiary', '--color-bg-surface'], ['--color-nav-active-text', '--color-nav-active-bg'], ['--color-text-on-primary', '--lab-fill']]) {
+        for (const ground of grounds) if (t[ink] && t[ground] && contrast(t[ink], t[ground]) < 4.5) faint.push(`${primary}, ${tone} ${mode}: ${ink} on ${ground}`);
+      }
+    }
+  }
+}
+is(`theme: ${mainColours.length} main colours, on pages and bars`, faint, []);
+is('theme: a token of your own that cannot be read is told', unreadable({ primary: '#2563eb', tokens: { dark: { '--color-text-secondary': '#444444' } } }).length > 3, true);
+
+const written = '.a{color:#df7e30;box-shadow:0 0 0 3px #df7e3033!important}.b{background:#0b111e;color:#c3571c}:root{--orange-500:#ea580c}';
+is('theme: neudela keeps its orange without another colour', recoloured(written, { radius: 'lg' }), written);
+is('theme: colours written out become tokens', recoloured(written, { primary: '#2563eb' }), '.a{color:var(--brand-500);box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-500) 20%, transparent)!important}.b{background:#0b111e;color:var(--brand-600)}:root{--orange-500:#ea580c}');
+is('theme: greys too, when they change', recoloured('.b{background:#0b111e}', { neutral: 'warm' }), '.b{background:var(--slate-950)}');
+const page = '<head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" /></head>';
+is('theme: index.html stays as it is without one', themedPage(page, { radius: 'lg' }, '<svg fill="#df7e30"/>'), page);
+is('theme: an icon somebody replaced stays', themedPage(page, { primary: '#2563eb' }, '<svg fill="#123456"/>'), page);
 
 console.log(`${passed} checks passed: ${records} records through their edit form, ${lists} lists`);
 for (const f of failed.slice(0, 20)) console.log(`FAIL  ${f}`);

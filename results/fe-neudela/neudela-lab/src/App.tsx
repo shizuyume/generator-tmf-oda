@@ -5,6 +5,7 @@ import { NeuronToggle } from 'neudela';
 import './App.css';
 import './app/theme.css'; // per-app token / layout overrides (generated), after the template styles
 import './layout/layout.css';
+import '../spec/layout.yaml?theme.css'; // `theme` of the layout, on top of all of them (tools/theme.mjs)
 import { BRAND, NAV_ITEMS, THEME_STORAGE_KEY } from './app/shell';
 import { SHELL } from './layout';
 import { NO_START, PageStartContext } from './resource/pageStart';
