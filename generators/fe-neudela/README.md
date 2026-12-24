@@ -25,7 +25,7 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 | Bagian | Pilihan |
 |---|---|
 | `theme` | warna, sudut, kepadatan, font, dan gaya komponen |
-| `shell` | menu `left` / `top`, kelompok menu; `aboutApi: false` meniadakan halaman info API |
+| `shell` | menu `left` / `top`, kelompok menu; `aboutApi: false` meniadakan halaman info API; `account: { signOut: /oauth2/sign_out }` menampilkan nama pengguna dan tautan keluar |
 | `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
 | `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
@@ -245,6 +245,13 @@ Semua teks app ada di `src/text.ts`, kecuali teks milik resource (di spec) dan h
 
 Kodenya: `src/resource/place.ts` (di mana pengguna berada), `address.ts` (tempat ⇄ alamat), `src/RoutedPlace.tsx`, dan `src/resource/MemoryPlace.tsx`.
 
+## Login dan hak akses
+
+- **Browser tidak memegang kunci.** Di produksi pengguna masuk lewat SSO di gateway, dan gateway meneruskan token ke service Go. Saat development, `API_KEY` di `.env.local` ditambahkan oleh dev server Vite; nama tanpa awalan `VITE_` tidak pernah masuk ke hasil build.
+- **Hak akses datang dari service.** Dengan `--backend go`, aplikasi bertanya ke `GET /access` (`api.access` di spec), lalu menyembunyikan menu, tombol, dan blok Overview yang tidak diizinkan (`src/service/access.ts`, `src/resource/permitted.ts`). Service tetap memeriksa setiap permintaan. Backend tanpa endpoint itu dianggap mengizinkan semua.
+- **Sesi habis (401)** memunculkan dialog login ulang di tab baru (`src/components/SessionDialog.tsx`). Isian form tetap ada, dan aplikasi lanjut sendiri saat pengguna kembali.
+- **Syarat untuk gateway:** meneruskan `Authorization: Bearer`, dan menjawab 401 untuk `/tmf-api` saat sesi habis, bukan mengalihkan ke halaman login.
+
 ## Kontrak dengan backend
 
 Spec dibaca langsung dari OpenAPI di `documents/`, sama seperti generator Go. `shared/ir-cache` hanya dipakai bila folder
@@ -278,6 +285,7 @@ record buatannya, tetapi service Go hanya menandainya sebagai terhapus (`deleted
 ```bash
 node fe-neudela/tools/neudela-go-live.mjs           # jalankan ujinya, lalu berhenti
 node fe-neudela/tools/neudela-go-live.mjs --serve   # nyalakan service + portal sampai Ctrl+C
+node fe-neudela/tools/neudela-go-live.mjs --sso     # portal hasil build di belakang gateway SSO tiruan, dengan peran
 ```
 
 Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs/neudela-be-gap.md).

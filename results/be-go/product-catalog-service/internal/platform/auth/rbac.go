@@ -13,6 +13,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+// NoPolicy as the policy path says that no policy is wanted.
+const NoPolicy = "none"
+
 // RBAC maps roles to permission patterns of the form
 // "component:resource:action", where any segment may be "*" and a lone "*"
 // grants everything.
@@ -27,10 +30,10 @@ type RBAC struct {
 //	  admin: ["*"]
 //	  reader: ["tmf736:*:read", "tmf736:*:list"]
 //
-// An empty path returns an RBAC that allows every authenticated principal
-// (documented default for deployments without fine-grained authorization).
+// An empty path, or NoPolicy, returns an RBAC that allows every authenticated
+// principal. With JWT the configuration asks for one of the two explicitly.
 func LoadRBAC(path string) (*RBAC, error) {
-	if path == "" {
+	if path == "" || path == NoPolicy {
 		return &RBAC{open: true}, nil
 	}
 	data, err := os.ReadFile(path)

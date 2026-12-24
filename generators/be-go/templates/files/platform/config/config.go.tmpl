@@ -6,6 +6,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -42,6 +43,7 @@ type Config struct {
 
 	AuthMode            string // none | apikey | jwt
 	APIKey              string
+	APIKeyPrevious      string // still accepted while callers move to APIKey
 	JWTJWKSURL          string
 	JWTIssuer           string
 	JWTAudience         []string
@@ -50,6 +52,7 @@ type Config struct {
 	JWTPermissionsClaim string
 	RBACFile            string
 
+	TrustedProxies []string // addresses or networks whose X-Forwarded-For is believed
 	RateLimitRPS   float64
 	RateLimitBurst int
 
@@ -64,8 +67,10 @@ type Config struct {
 	WebhookHTTP     bool // allow plain http callbacks (development only)
 	WebhookPrivate  bool // allow private/loopback callback addresses (development only)
 	WebhookHosts    []string
+	WebhookNets     []netip.Prefix // private networks callbacks may go to
 
 	MetricsEnabled bool
+	MetricsPort    int // 0 = served on Port
 }
 
 // Load reads and validates the configuration.
@@ -101,6 +106,7 @@ func Load() (*Config, error) {
 
 		AuthMode:            r.oneOf("AUTH_MODE", {{quote .AuthMode}}, "none", "apikey", "jwt"),
 		APIKey:              r.str("API_KEY", ""),
+		APIKeyPrevious:      r.str("API_KEY_PREVIOUS", ""),
 		JWTJWKSURL:          r.str("JWT_JWKS_URL", ""),
 		JWTIssuer:           r.str("JWT_ISSUER", ""),
 		JWTAudience:         r.list("JWT_AUDIENCE"),
@@ -109,8 +115,9 @@ func Load() (*Config, error) {
 		JWTPermissionsClaim: r.str("JWT_PERMISSIONS_CLAIM", "permissions"),
 		RBACFile:            r.str("RBAC_FILE", ""),
 
-		RateLimitRPS:   r.float("RATE_LIMIT_RPS", 0),
-		RateLimitBurst: r.int("RATE_LIMIT_BURST", 50),
+		TrustedProxies: r.nets("TRUSTED_PROXIES"),
+		RateLimitRPS:   r.float("RATE_LIMIT_RPS", 50),
+		RateLimitBurst: r.int("RATE_LIMIT_BURST", 200),
 
 		Broker:          r.oneOf("BROKER", {{quote .Broker}}, "none", "rabbitmq", "kafka"),
 		RabbitMQURL:     r.str("RABBITMQ_URL", ""),
@@ -123,8 +130,10 @@ func Load() (*Config, error) {
 		WebhookHTTP:     r.bool("WEBHOOK_ALLOW_HTTP", false),
 		WebhookPrivate:  r.bool("WEBHOOK_ALLOW_PRIVATE", false),
 		WebhookHosts:    r.list("WEBHOOK_ALLOWED_HOSTS"),
+		WebhookNets:     prefixes(r.nets("WEBHOOK_ALLOWED_CIDRS")),
 
 		MetricsEnabled: r.bool("METRICS_ENABLED", true),
+		MetricsPort:    r.int("METRICS_PORT", 0),
 	}
 
 	need := func(ok bool, msg string) {
@@ -137,6 +146,11 @@ func Load() (*Config, error) {
 	need(c.ListDefaultLimit >= 1 && c.ListDefaultLimit <= c.ListMaxLimit, "LIST_DEFAULT_LIMIT must be between 1 and LIST_MAX_LIMIT")
 	need(c.BodyLimitBytes > 0, "BODY_LIMIT_BYTES must be positive")
 	need(c.AuthMode != "apikey" || c.APIKey != "", "API_KEY is required when AUTH_MODE=apikey (there is no default key)")
+	need(c.AuthMode != "apikey" || c.APIKey == "" || (len(c.APIKey) >= minKey && (c.APIKeyPrevious == "" || len(c.APIKeyPrevious) >= minKey)),
+		fmt.Sprintf("API_KEY and API_KEY_PREVIOUS must have at least %d characters", minKey))
+	need(c.AuthMode != "jwt" || c.RBACFile != "",
+		"RBAC_FILE is required when AUTH_MODE=jwt: without a policy every user could do everything (RBAC_FILE=none if that is wanted)")
+	need(c.MetricsPort >= 0 && c.MetricsPort < 65536 && c.MetricsPort != c.Port, "METRICS_PORT must be 0 or a port other than PORT")
 	need(c.AuthMode != "jwt" || (c.JWTJWKSURL != "" && c.JWTIssuer != "" && len(c.JWTAudience) > 0),
 		"JWT_JWKS_URL, JWT_ISSUER and JWT_AUDIENCE are required when AUTH_MODE=jwt")
 	need(c.Broker != "rabbitmq" || c.RabbitMQURL != "", "RABBITMQ_URL is required when BROKER=rabbitmq")
@@ -147,6 +161,34 @@ func Load() (*Config, error) {
 		return nil, errors.New("invalid configuration:\n  - " + strings.Join(errs, "\n  - "))
 	}
 	return c, nil
+}
+
+// minKey is the shortest API key accepted: a shorter one can be guessed.
+const minKey = 16
+
+// nets reads addresses ("10.0.0.7") and networks ("10.0.0.0/8").
+func (r reader) nets(key string) []string {
+	list := r.list(key)
+	for _, v := range list {
+		if _, err := netip.ParsePrefix(v); err != nil {
+			if _, err := netip.ParseAddr(v); err != nil {
+				*r.errs = append(*r.errs, fmt.Sprintf("%s: %q is not an address or network such as 10.0.0.0/8", key, v))
+			}
+		}
+	}
+	return list
+}
+
+func prefixes(list []string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, v := range list {
+		if p, err := netip.ParsePrefix(v); err == nil {
+			out = append(out, p.Masked())
+		} else if a, err := netip.ParseAddr(v); err == nil {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	return out
 }
 
 type reader struct{ errs *[]string }

@@ -42,7 +42,7 @@ export const made = [];
 export async function api(method, route, body) {
   const res = await fetch(`${API}${route}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(KEY ? { 'X-API-Key': KEY } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(KEY ? { 'X-API-Key': KEY } : {}), ...(process.env.E2E_COOKIE ? { Cookie: process.env.E2E_COOKIE } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();

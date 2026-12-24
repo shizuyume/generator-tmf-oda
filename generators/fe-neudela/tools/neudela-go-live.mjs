@@ -4,6 +4,8 @@
  *
  *   node generators/fe-neudela/tools/neudela-go-live.mjs            test, then stop
  *   node generators/fe-neudela/tools/neudela-go-live.mjs --serve    service + portal, until Ctrl+C
+ *   node generators/fe-neudela/tools/neudela-go-live.mjs --sso      the built portal behind a stand-in for the
+ *                                                              company's SSO gateway; the service checks its tokens
  *        --service <dir>   default results/be-go/product-catalog-service
  *        --app <dir>       default results/fe-neudela/product-catalog-portal
  *        --spec <yaml>     default specs/fe-neudela/tmf620.yaml
@@ -21,11 +23,13 @@ import path from 'node:path';
 import url from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { RESULTS, SPECS, WORK } from '../../shared/paths.mjs';
+import { AUDIENCE, ISSUER, startGateway } from './ssoGateway.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? path.resolve(args[args.indexOf(name) + 1]) : def);
 const SERVE = args.includes('--serve');
+const SSO = args.includes('--sso');
 const SERVICE = opt('--service', path.join(RESULTS, 'be-go', 'product-catalog-service'));
 const APP = opt('--app', path.join(RESULTS, 'fe-neudela', 'product-catalog-portal'));
 const SPEC = opt('--spec', path.join(SPECS, 'fe-neudela', 'tmf620.yaml'));
@@ -104,37 +108,12 @@ async function start(label, command, argv, options, address) {
   return () => masked(log);
 }
 
-const goEnv = { ...process.env, ...env, GOTOOLCHAIN: 'local', GOFLAGS: '-p=2' };
-const name = path.basename(SERVICE);
-const binary = path.join(WORK, 'go-live', `${name}${process.platform === 'win32' ? '.exe' : ''}`);
-fs.mkdirSync(path.dirname(binary), { recursive: true });
-run('go build', 'go', ['build', '-o', binary, `./cmd/${name}`], { cwd: SERVICE, env: goEnv });
-run('migrate up', binary, ['migrate', 'up'], { cwd: SERVICE, env: goEnv });
-const serviceLog = await start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);
-
-if (!fs.existsSync(path.join(APP, 'node_modules'))) fail(`run npm install in ${APP} first`);
-const viteConfig = fs.readFileSync(path.join(APP, 'vite.config.ts'), 'utf8');
-const appPort = SERVE ? /port: (\d+)/.exec(viteConfig)[1] : '4690';
-const APP_URL = `http://localhost:${appPort}`;
-await start('portal', process.execPath, [path.join(APP, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', appPort, '--strictPort'], {
-  cwd: APP,
-  env: { ...process.env, API_PROXY_TARGET: BASE, VITE_API_KEY: env.API_KEY ?? '' },
-}, `${APP_URL}/`);
-
-if (SERVE) {
-  console.log('\nThe portal now reads and writes your PostgreSQL. Ctrl+C stops both.');
-  await new Promise(() => {});
-}
-
-// ── test ──
-
-const childEnv = { ...process.env, BE_API_KEY: env.API_KEY ?? '' };
 /**
  * Runs one check and passes on what it says, line by line. Never with spawnSync: the service writes its
  * log to this process, and answers nobody any more once that is not read.
  */
 const check = (script, ...argv) => new Promise((resolve) => {
-  const child = spawn(process.execPath, [path.join(here, script), ...argv], { env: childEnv });
+  const child = spawn(process.execPath, [path.join(here, script), ...argv], { env: { ...process.env, ...(SSO ? { E2E_COOKIE: 'sso=budi' } : { BE_API_KEY: env.API_KEY ?? '' }) } });
   children.push(child);
   for (const stream of [child.stdout, child.stderr]) {
     let rest = '';
@@ -147,6 +126,53 @@ const check = (script, ...argv) => new Promise((resolve) => {
   }
   child.on('close', resolve);
 });
+
+const GATEWAY = 4691;
+const goEnv = {
+  ...process.env,
+  ...env,
+  GOTOOLCHAIN: 'local',
+  GOFLAGS: '-p=2',
+  ...(SSO ? { AUTH_MODE: 'jwt', JWT_JWKS_URL: `http://localhost:${GATEWAY}/jwks`, JWT_ISSUER: ISSUER, JWT_AUDIENCE: AUDIENCE, RBAC_FILE: 'configs/rbac.example.yaml' } : {}),
+};
+const name = path.basename(SERVICE);
+const binary = path.join(WORK, 'go-live', `${name}${process.platform === 'win32' ? '.exe' : ''}`);
+fs.mkdirSync(path.dirname(binary), { recursive: true });
+run('go build', 'go', ['build', '-o', binary, `./cmd/${name}`], { cwd: SERVICE, env: goEnv });
+run('migrate up', binary, ['migrate', 'up'], { cwd: SERVICE, env: goEnv });
+const dist = path.join(WORK, 'go-live', 'dist');
+if (SSO) await startGateway({ port: GATEWAY, service: BASE, dist });
+const serviceLog = await start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);
+
+if (!fs.existsSync(path.join(APP, 'node_modules'))) fail(`run npm install in ${APP} first`);
+const vite = path.join(APP, 'node_modules', 'vite', 'bin', 'vite.js');
+
+if (SSO) {
+  // built with a key under both names it could be given: it must be nowhere in what the browser gets
+  const canary = `canary-${process.pid}-key`;
+  run('vite build', process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir'], { cwd: APP, env: { ...process.env, API_KEY: canary, VITE_API_KEY: canary } });
+  const leaks = fs.readdirSync(dist, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && fs.readFileSync(path.join(f.parentPath, f.name), 'utf8').includes(canary));
+  console.log(leaks.length ? `FAIL  the key is in ${leaks.map((f) => f.name).join(', ')}` : 'PASS  no key in the built app');
+  const code = await check('neudela-sso-e2e.mjs', `http://localhost:${GATEWAY}`, ...(args.includes('--shots') ? ['--shots', opt('--shots')] : []));
+  if (code !== 0) console.log(`\nlast lines of the service log:\n${serviceLog().split('\n').slice(-8).join('\n')}`);
+  process.exit(code || leaks.length ? 1 : 0);
+}
+
+const viteConfig = fs.readFileSync(path.join(APP, 'vite.config.ts'), 'utf8');
+const appPort = SERVE ? /port: (\d+)/.exec(viteConfig)[1] : '4690';
+const APP_URL = `http://localhost:${appPort}`;
+await start('portal', process.execPath, [vite, '--port', appPort, '--strictPort'], {
+  cwd: APP,
+  env: { ...process.env, API_PROXY_TARGET: BASE, API_KEY: env.API_KEY ?? '' },
+}, `${APP_URL}/`);
+
+if (SERVE) {
+  console.log('\nThe portal now reads and writes your PostgreSQL. Ctrl+C stops both.');
+  await new Promise(() => {});
+}
+
+// ── test ──
+
 let failed = 0;
 for (const [label, argv] of [
   ['requests of the frontend, one by one', ['neudela-be-probe.mjs', SPEC, BASE, '--backend', 'go']],

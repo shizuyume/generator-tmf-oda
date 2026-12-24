@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
+import { ACCESS } from '../app/env';
 import type { ToastSeverity } from '../components/Toast';
 import { itemsOf } from '../layout/arrange';
 import { hiddenFields } from '../layout/conditions';
@@ -135,6 +136,8 @@ export function useRecordForm({
 
   /** The service said no: its complaints go to their fields, the rest to the summary or a toast. */
   const refused = (err: unknown) => {
+    // signed out: the app asks to sign in again, and there is nothing else to say
+    if (ACCESS && err instanceof ApiError && err.kind === 'unauthorized') return;
     const problems = serverProblems(err);
     if (problems.length === 0) {
       onError(getErrorMessage(err));

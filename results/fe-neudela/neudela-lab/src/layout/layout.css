@@ -91,6 +91,8 @@
 
 .fl-page { min-height: calc(100vh - 60px - 2 * var(--space-8)); }
 .fl-page > .fm-form { flex: 1; }
+/* a message must not lie on the buttons of the bar */
+body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
 
 .fl-bar {
   position: sticky;

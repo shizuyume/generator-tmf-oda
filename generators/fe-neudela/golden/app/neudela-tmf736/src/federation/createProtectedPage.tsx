@@ -7,6 +7,7 @@ import 'neudela/style.css';
 import '../index.css';
 import '../App.css';
 import '../layout/layout.css';
+import { useAccess } from '../service/access';
 import { TEXT } from '../text';
 
 interface ProtectedPageOptions {
@@ -44,6 +45,11 @@ class ErrorBoundary extends React.Component<
   }
 }
 
+/** A page waits until it is known what the user may do there. */
+function Known({ children }: Readonly<{ children: React.ReactNode }>) {
+  return useAccess().known ? children : <div className="lab-page lab-muted">{TEXT.page.loading}</div>;
+}
+
 export function createProtectedPage(
   factory: () => Promise<{ default: ComponentType<any> }>,
   options: ProtectedPageOptions,
@@ -53,7 +59,7 @@ export function createProtectedPage(
   const ProtectedPage: React.FC = (props) => (
     <ErrorBoundary>
       <Suspense fallback={<div className="lab-page lab-muted">{TEXT.page.loading}</div>}>
-        <LazyComponent {...props} />
+        <Known><LazyComponent {...props} /></Known>
       </Suspense>
     </ErrorBoundary>
   );

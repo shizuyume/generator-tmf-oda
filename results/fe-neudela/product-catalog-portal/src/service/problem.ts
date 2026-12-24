@@ -1,3 +1,4 @@
+import { ACCESS } from '../app/env';
 import { TEXT } from '../text';
 import { ApiError, getErrorMessage } from './api';
 import type { ApiErrorKind } from './api';
@@ -12,7 +13,7 @@ export interface Problem {
 }
 
 /** Asking again gives the same answer. */
-const FINAL: ApiErrorKind[] = ['unauthorized', 'forbidden', 'not-found', 'validation'];
+const FINAL: ApiErrorKind[] = [...(ACCESS ? [] : ['unauthorized' as const]), 'forbidden', 'not-found', 'validation'];
 
 /** `what` = the records that were to be read, for a list ("product offerings"). */
 export function problemOf(error: unknown, what?: string): Problem {

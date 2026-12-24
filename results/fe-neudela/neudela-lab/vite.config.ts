@@ -50,6 +50,8 @@ export default defineConfig(({ mode }) => {
             '/tmf-api': {
               target: env.API_PROXY_TARGET || 'http://localhost:3736',
               changeOrigin: true,
+              // the key of the backend stays here: only names starting with VITE_ reach the browser
+              headers: env.API_KEY ? { 'X-API-Key': env.API_KEY } : undefined,
             },
           },
     },

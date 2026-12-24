@@ -160,6 +160,11 @@
             },
             "authHeader": {
               "type": "string"
+            },
+            "access": {
+              "type": "string",
+              "pattern": "^/",
+              "description": "Endpoint yang menjawab hak pemanggil (backend Go)"
             }
           }
         },

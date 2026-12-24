@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -138,7 +139,7 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*CategoryResponse
 	in := decodeCategory(jsonx.Keep(body, createProps), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
-		return nil, apperr.Validation(errs.Messages())
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
 	var out CategoryResponse
 	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
@@ -149,7 +150,7 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj) (*CategoryResponse
 			return apperr.Internal(dbErr)
 		}
 		if !refErrs.Empty() {
-			return apperr.Unprocessable(fmt.Sprint(refErrs.Messages()))
+			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
 		}
 		if m.AtType == nil || *m.AtType == "" {
 			m.AtType = ptr(Name) // parity B-14
@@ -208,7 +209,7 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Catego
 		in := decodeCategory(jsonx.Keep(body, updateProps), "", &errs)
 		in.validate("", false, &errs)
 		if !errs.Empty() {
-			return apperr.Validation(errs.Messages())
+			return apperr.Problems(http.StatusBadRequest, &errs)
 		}
 		var refErrs jsonx.Errs
 		var dbErr error
@@ -374,7 +375,7 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj) (*Catego
 			return apperr.Internal(dbErr)
 		}
 		if !refErrs.Empty() {
-			return apperr.Unprocessable(fmt.Sprint(refErrs.Messages()))
+			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
 		}
 		upd["row_version"] = gorm.Expr("row_version + 1")
 		res := tx.Model(&model.Category{}).Where("id = ? AND row_version = ?", id, cur.RowVersion).Updates(upd)

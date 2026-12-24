@@ -8,22 +8,22 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 
 | # | Temuan | Tingkat | Fase | Status |
 |---|---|---|---|---|
-| 1 | Kunci API masuk ke JavaScript portal | Menghalangi rilis | 1 | terbuka |
-| 2 | Tanpa `RBAC_FILE` semua pemanggil boleh semua hal; dengan `RBAC_FILE` kunci API selalu ditolak | Menghalangi rilis | 1 | terbuka |
+| 1 | Kunci API masuk ke JavaScript portal | Menghalangi rilis | 1 | **selesai** |
+| 2 | Tanpa `RBAC_FILE` semua pemanggil boleh semua hal; dengan `RBAC_FILE` kunci API selalu ditolak | Menghalangi rilis | 1 | **selesai** |
 | 3 | Dua orang yang mengubah record yang sama saling menimpa | Menghalangi rilis | 2 | terbuka |
 | 4 | Event hilang permanen bila broker atau penerima mati | Menghalangi rilis | 3 | terbuka |
 | 5 | Go 1.23.3 tidak didukung lagi, dengan celah yang terpakai | Menghalangi rilis | 0 | **selesai** |
-| 6 | Method HTTP karangan menghabiskan memori lewat metrik | Tinggi | 1 | terbuka |
-| 7 | Input aneh dijawab 500 | Tinggi | 1 | terbuka |
+| 6 | Method HTTP karangan menghabiskan memori lewat metrik | Tinggi | 1 | **selesai** |
+| 7 | Input aneh dijawab 500 | Tinggi | 1 | **selesai** |
 | 8 | Record terbaca setengah jadi saat sedang diubah | Tinggi | 2 | terbuka |
 | 9 | Menyimpan ulang membuat data ganda; `unique: error` tidak dijaga database | Tinggi | 2 | terbuka |
 | 10 | Notifikasi dikirim satu per satu di dalam satu transaksi | Tinggi | 3 | terbuka |
-| 11 | Notifikasi ke alamat internal menuntut semua alamat dibuka | Tinggi | 1 | terbuka |
-| 12 | `/listener/*` tanpa login menulis isi kiriman ke log | Tinggi | 1 | terbuka |
-| 13 | Rate limit sebelum login, dihitung per IP, dan mati sejak awal | Tinggi | 1 | terbuka |
+| 11 | Notifikasi ke alamat internal menuntut semua alamat dibuka | Tinggi | 1 | **selesai** |
+| 12 | `/listener/*` tanpa login menulis isi kiriman ke log | Tinggi | 1 | **selesai** |
+| 13 | Rate limit sebelum login, dihitung per IP, dan mati sejak awal | Tinggi | 1 | **selesai** |
 | 14 | `fe-gen emit` tidak memperbarui runtime dan menimpa editan tangan | Tinggi | 4 | terbuka |
-| 15 | FE menampilkan tombol yang akan ditolak; tidak ada login ulang | Sedang | 1 | terbuka |
-| 16 | `lastUpdate`, referensi yang hilang, dan bentuk error (G24, G25, G27) | Sedang | 2 | terbuka |
+| 15 | FE menampilkan tombol yang akan ditolak; tidak ada login ulang | Sedang | 1 | **selesai** |
+| 16 | `lastUpdate` dan referensi yang hilang (G24, G25); bentuk error (G27) sudah selesai di Fase 1 | Sedang | 2 | sebagian |
 | 17 | Daftar 10 baris bisa menjalankan 63 query | Sedang | 2 | terbuka |
 | 18 | Tabel event tumbuh terus; `migrate down` menghapus semua; start gagal tanpa broker | Sedang | 3, 4 | terbuka |
 | 19 | FE tanpa konfigurasi web server, header keamanan, lock file, dan sub-path | Sedang | 4 | terbuka |
@@ -75,6 +75,21 @@ Pemeriksaan 2026-12-24 terhadap `generators/be-go`, `generators/fe-neudela`, dan
 **18.** `outbox` menyimpan semua event terkirim (510 baris setelah satu putaran uji). `T/service/app.go.tmpl:83`: tanpa angka, `migrate down` membatalkan semua migrasi. `T/platform/broker/rabbitmq/publisher.go.static:52`: service menolak menyala bila RabbitMQ tidak bisa dihubungi.
 **19.** `generators/fe-neudela/src/emitApp.mjs:44`: skrip di dalam `index.html` dan font dari Google menghalangi CSP yang ketat.
 **20.** Tidak satu pun uji menjalankan dua permintaan bersamaan. Race detector Go butuh gcc, yang tidak ada di komputer ini.
+
+## Penyelesaian Fase 1
+
+| Temuan | Yang berlaku sekarang | Uji yang menjaganya |
+|---|---|---|
+| 1 | FE tidak punya kunci. Saat development, dev server menambahkan `API_KEY` dari `.env.local` | `neudela-go-live.mjs --sso`: portal dibangun dengan kunci tiruan, dan kunci itu tidak ada di `dist` |
+| 2 | `AUTH_MODE=jwt` menolak menyala tanpa `RBAC_FILE` (`none` untuk sengaja tanpa peran). Kunci API punya peran `api-key`, minimal 16 karakter, dan `API_KEY_PREVIOUS` untuk masa pergantian | `config_test.go`, `auth_test.go`, `TestRolesAndAccess` |
+| 6 | Method yang tidak dikenal dihitung sebagai `other`; `METRICS_PORT` memindahkan `/metrics` ke port sendiri | 10.000 method karangan di `observability_test.go` |
+| 7 | Panjang teks, desimal, jumlah item (1000), NUL, UTF-8, dan bentuk `id` diperiksa; error database dipetakan ke 400, 409, atau 503 | `TestOddInputIsRefused` di setiap resource, dengan PostgreSQL |
+| 11 | `WEBHOOK_ALLOWED_CIDRS` membuka jaringan tertentu; localhost dan link-local tetap tertutup | `TestAllowedNets` |
+| 12 | `/listener/*` butuh login dan izin `<api>:listener:create` | `TestEveryRouteWantsCredentials` memeriksa semua rute |
+| 13 | Dihitung per pengguna setelah login (50/detik, lonjakan 200); kunci yang salah dihitung per alamat; `TRUSTED_PROXIES` untuk gateway | `TestGuessingKeysIsLimited` |
+| 15 | `GET /<base>/access` memberi tahu hak pengguna; FE menyembunyikan yang tidak boleh. Sesi habis memunculkan dialog, dan isian form tetap ada | `neudela-sso-e2e.mjs`, 20 pemeriksaan |
+
+Ditemukan saat mengerjakan: contoh data dari spec tidak pernah tersimpan oleh `seed` (payload-nya masih terbungkus `value`), pesan error menutupi tombol simpan di halaman form, dan pesan baru ikut hilang bila pesan sebelumnya baru saja ditutup (race). Ketiganya sudah diperbaiki.
 
 ## Yang sudah baik
 

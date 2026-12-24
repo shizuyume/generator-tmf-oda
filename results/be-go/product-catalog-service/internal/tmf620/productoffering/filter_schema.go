@@ -104,7 +104,7 @@ var filterSchema = filter.Schema{
 			"@baseType":       {Column: "at_base_type", Type: filter.String},
 		}, Refs: map[string]filter.Ref{
 			"duration": {Table: "duration", FKColumn: "duration_id", Attrs: map[string]filter.Attr{
-				"amount":          {Column: "amount", Type: filter.Number},
+				"amount":          {Column: "amount", Type: filter.Integer},
 				"units":           {Column: "units", Type: filter.String},
 				"@type":           {Column: "at_type", Type: filter.String},
 				"@schemaLocation": {Column: "at_schema_location", Type: filter.String},
@@ -123,7 +123,7 @@ var filterSchema = filter.Schema{
 			"description":                 {Column: "description", Type: filter.String},
 			"version":                     {Column: "version", Type: filter.String},
 			"recurringChargePeriodType":   {Column: "recurring_charge_period_type", Type: filter.String},
-			"recurringChargePeriodLength": {Column: "recurring_charge_period_length", Type: filter.Number},
+			"recurringChargePeriodLength": {Column: "recurring_charge_period_length", Type: filter.Integer},
 			"isBundle":                    {Column: "is_bundle", Type: filter.Boolean},
 			"percentage":                  {Column: "percentage", Type: filter.Number},
 			"name":                        {Column: "name", Type: filter.String},
@@ -176,9 +176,9 @@ var filterSchema = filter.Schema{
 			"@baseType":       {Column: "at_base_type", Type: filter.String},
 		}, Refs: map[string]filter.Ref{
 			"bundledProductOfferingOption": {Table: "bundled_product_offering_option", FKColumn: "bundled_product_offering_option_id", Attrs: map[string]filter.Attr{
-				"numberRelOfferDefault":    {Column: "number_rel_offer_default", Type: filter.Number},
-				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Number},
-				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Number},
+				"numberRelOfferDefault":    {Column: "number_rel_offer_default", Type: filter.Integer},
+				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Integer},
+				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Integer},
 				"@type":                    {Column: "at_type", Type: filter.String},
 				"@schemaLocation":          {Column: "at_schema_location", Type: filter.String},
 				"@baseType":                {Column: "at_base_type", Type: filter.String},
@@ -192,8 +192,8 @@ var filterSchema = filter.Schema{
 			"@baseType":       {Column: "at_base_type", Type: filter.String},
 		}, Refs: map[string]filter.Ref{
 			"bundledGroupProductOfferingOption": {Table: "bundled_group_product_offering_option", FKColumn: "bundled_group_product_offering_option_id", Attrs: map[string]filter.Attr{
-				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Number},
-				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Number},
+				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Integer},
+				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Integer},
 				"@type":                    {Column: "at_type", Type: filter.String},
 				"@schemaLocation":          {Column: "at_schema_location", Type: filter.String},
 				"@baseType":                {Column: "at_base_type", Type: filter.String},
@@ -261,8 +261,8 @@ var filterSchema = filter.Schema{
 			"valueType":            {Column: "value_type", Type: filter.String},
 			"description":          {Column: "description", Type: filter.String},
 			"configurable":         {Column: "configurable", Type: filter.Boolean},
-			"minCardinality":       {Column: "min_cardinality", Type: filter.Number},
-			"maxCardinality":       {Column: "max_cardinality", Type: filter.Number},
+			"minCardinality":       {Column: "min_cardinality", Type: filter.Integer},
+			"maxCardinality":       {Column: "max_cardinality", Type: filter.Integer},
 			"isUnique":             {Column: "is_unique", Type: filter.Boolean},
 			"regex":                {Column: "regex", Type: filter.String},
 			"extensible":           {Column: "extensible", Type: filter.Boolean},
@@ -284,8 +284,8 @@ var filterSchema = filter.Schema{
 			"name":            {Column: "name", Type: filter.String},
 			"description":     {Column: "description", Type: filter.String},
 			"valueType":       {Column: "value_type", Type: filter.String},
-			"minCardinality":  {Column: "min_cardinality", Type: filter.Number},
-			"maxCardinality":  {Column: "max_cardinality", Type: filter.Number},
+			"minCardinality":  {Column: "min_cardinality", Type: filter.Integer},
+			"maxCardinality":  {Column: "max_cardinality", Type: filter.Integer},
 			"@type":           {Column: "at_type", Type: filter.String},
 			"@schemaLocation": {Column: "at_schema_location", Type: filter.String},
 			"@baseType":       {Column: "at_base_type", Type: filter.String},

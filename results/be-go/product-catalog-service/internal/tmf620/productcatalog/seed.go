@@ -12,7 +12,7 @@ import (
 
 // seedExamples are the request/response examples of the spec.
 var seedExamples = []string{
-	"{\"label\":\"ProductCatalog_Create_example\",\"value\":{\"@type\":\"Catalog\",\"catalogType\":\"ProductCatalog\",\"description\":\"This catalog describes Product Offerings and technical specifications intended to address the wholesale business segment.\",\"lifecycleStatus\":\"Active\",\"name\":\"Catalog Wholesale Business\",\"relatedParty\":[{\"@type\":\"RelatedPartyRefOrPartyRoleRef\",\"partyOrPartyRole\":{\"@referredType\":\"Organization\",\"@type\":\"PartyRef\",\"href\":\"https://mycsp.com:8080/tmf-api/partyManagement/v5/organization/3426\",\"id\":\"3426\",\"name\":\"Broadly Broad Ltd\"},\"role\":\"vendor\"}],\"validFor\":{\"endDateTime\":\"2024-03-25T00:00:00Z\",\"startDateTime\":\"2020-08-29T00:00:00Z\"},\"version\":\"1.0\"}}",
+	"{\"@type\":\"Catalog\",\"catalogType\":\"ProductCatalog\",\"description\":\"This catalog describes Product Offerings and technical specifications intended to address the wholesale business segment.\",\"lifecycleStatus\":\"Active\",\"name\":\"Catalog Wholesale Business\",\"relatedParty\":[{\"@type\":\"RelatedPartyRefOrPartyRoleRef\",\"partyOrPartyRole\":{\"@referredType\":\"Organization\",\"@type\":\"PartyRef\",\"href\":\"https://mycsp.com:8080/tmf-api/partyManagement/v5/organization/3426\",\"id\":\"3426\",\"name\":\"Broadly Broad Ltd\"},\"role\":\"vendor\"}],\"validFor\":{\"endDateTime\":\"2024-03-25T00:00:00Z\",\"startDateTime\":\"2020-08-29T00:00:00Z\"},\"version\":\"1.0\"}",
 }
 
 // Seed creates the example rows through the service, so they pass the same

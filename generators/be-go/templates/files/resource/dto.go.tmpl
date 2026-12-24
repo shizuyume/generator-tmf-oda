@@ -53,6 +53,18 @@ func (in *{{.InputName}}) validate(p string, create bool, errs *jsonx.Errs) {
 		jsonx.NotNull(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
 	}
 {{- end}}
+{{- if and (eq .Base "string") (eq .Role "pk")}}
+	jsonx.ID(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
+{{- else if and (eq .Base "string") .MaxLength}}
+	jsonx.MaxLength(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
+{{- end}}
+{{- if eq .Base "decimal"}}
+	if in.{{.Name}}.Has() {
+		if why := in.{{.Name}}.V.Problem({{.Precision}}, {{.Scale}}); why != "" {
+			errs.Add(jsonx.Path(p, {{quote .Wire}}), "%s", why)
+		}
+	}
+{{- end}}
 {{- if and .Enum (eq .Base "string")}}
 	jsonx.OneOf(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), []string{ {{- range $i, $e := .Enum}}{{if $i}}, {{end}}{{quote $e}}{{end -}} }, errs)
 {{- end}}

@@ -57,16 +57,23 @@ func decodeCategory(o jsonx.Obj, p string, errs *jsonx.Errs) *categoryInput {
 // validate checks a Category payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *categoryInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.ID(in.ID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
+	jsonx.MaxLength(in.LifecycleStatus, jsonx.Path(p, "lifecycleStatus"), 50, errs)
 	if create {
 		jsonx.Required(in.Name, jsonx.Path(p, "name"), errs)
 	} else {
 		jsonx.NotNull(in.Name, jsonx.Path(p, "name"), errs)
 	}
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.Parent.Has() {
 		in.Parent.V.validate(jsonx.Path(p, "parent"), true, errs)
 	}
@@ -130,6 +137,14 @@ func decodeCategoryRef(o jsonx.Obj, p string, errs *jsonx.Errs) *categoryRefInpu
 // validate checks a CategoryRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *categoryRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // CategoryRefResponse is the JSON representation of CategoryRef. Null properties
@@ -168,6 +183,9 @@ func decodeTimePeriod(o jsonx.Obj, p string, errs *jsonx.Errs) *timePeriodInput 
 // validate checks a TimePeriod payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *timePeriodInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // TimePeriodResponse is the JSON representation of TimePeriod. Null properties
@@ -211,16 +229,24 @@ func decodeProductOfferingRef(o jsonx.Obj, p string, errs *jsonx.Errs) *productO
 // validate checks a ProductOfferingRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productOfferingRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.BundledProductOfferingOption.Has() {
 		in.BundledProductOfferingOption.V.validate(jsonx.Path(p, "bundledProductOfferingOption"), true, errs)
 	}
@@ -265,6 +291,9 @@ func decodeBundledProductOfferingOption(o jsonx.Obj, p string, errs *jsonx.Errs)
 // validate checks a BundledProductOfferingOption payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *bundledProductOfferingOptionInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // BundledProductOfferingOptionResponse is the JSON representation of BundledProductOfferingOption. Null properties
@@ -307,16 +336,24 @@ func decodeCategorySubCategoryRef(o jsonx.Obj, p string, errs *jsonx.Errs) *cate
 // validate checks a CategorySubCategoryRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *categorySubCategoryRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // CategorySubCategoryRefResponse is the JSON representation of CategorySubCategoryRef. Null properties

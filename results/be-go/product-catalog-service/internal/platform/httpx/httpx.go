@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -93,20 +94,41 @@ func WriteList(c *gin.Context, cfg ListConfig, items any, total int64, count, of
 	c.JSON(status, items)
 }
 
+// CleanInput refuses ids and query values no database text can hold (NUL,
+// broken UTF-8) with a 400, on every route.
+func CleanInput() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		bad := !cleanText(c.Request.URL.Path)
+		for k, vs := range c.Request.URL.Query() {
+			bad = bad || !cleanText(k)
+			for _, v := range vs {
+				bad = bad || !cleanText(v)
+			}
+		}
+		if bad {
+			apperr.Write(c, apperr.BadRequest("the address contains characters that are not text"))
+			return
+		}
+		c.Next()
+	}
+}
+
+func cleanText(s string) bool { return utf8.ValidString(s) && !strings.Contains(s, "\x00") }
+
 // ReadObject reads a JSON object body. application/json and
 // application/merge-patch+json are accepted (same merge semantics);
-// json-patch media types are 415 unless the route supports them.
+// json-patch media types are 415 unless the route supports them. A body without
+// a Content-Type is refused too: a browser would send one from any other site
+// with the user's session, without asking this service first.
 func ReadObject(c *gin.Context) (jsonx.Obj, error) {
-	if ct := c.GetHeader("Content-Type"); ct != "" {
-		mt, _, err := mime.ParseMediaType(ct)
-		if err != nil {
-			return nil, apperr.New(http.StatusUnsupportedMediaType, "Invalid Content-Type")
-		}
-		switch mt {
-		case "application/json", "application/merge-patch+json":
-		default:
-			return nil, apperr.New(http.StatusUnsupportedMediaType, "Unsupported Content-Type "+mt+"; use application/json or application/merge-patch+json")
-		}
+	mt, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+	if err != nil {
+		return nil, apperr.New(http.StatusUnsupportedMediaType, "Missing or invalid Content-Type; use application/json")
+	}
+	switch mt {
+	case "application/json", "application/merge-patch+json":
+	default:
+		return nil, apperr.New(http.StatusUnsupportedMediaType, "Unsupported Content-Type "+mt+"; use application/json or application/merge-patch+json")
 	}
 	data, err := io.ReadAll(c.Request.Body)
 	if err != nil {

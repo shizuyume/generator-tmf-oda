@@ -32,7 +32,9 @@ app:
       - name: API_PROXY_TARGET
         value: "http://localhost:3736"
         comment: "Where `npm run dev` proxies /tmf-api (the TMF736 backend). Read by vite.config.ts only."
-      - { name: VITE_API_KEY, value: "", comment: Sent as X-API-Key when set. }
+      - name: API_KEY
+        value: ""
+        comment: "Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. In production people sign in at the gateway and there is no key here."
       - name: VITE_POLICY_API_BASE_URL
         value: ""
         comment: Policy Management service backing the relation pickers. Unset = pickers explain that it is not connected.
@@ -1247,7 +1249,7 @@ app:
       request:
         method: GET
         path: /partyRevSharingAlgorithm
-        headers: { Content-Type: application/json, X-API-Key: "{VITE_API_KEY} (bila di-set)" }
+        headers: { Content-Type: application/json }
         query:
           offset: { type: integer, from: page × pageSize }
           limit: { type: integer, from: pageSize, default: 10 }

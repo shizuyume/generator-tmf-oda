@@ -36,6 +36,7 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #                      radius, density, font, components, tokens
 #   shell.navigation   left | top
 #   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
+#   shell.account      signOut: alamat keluar milik gateway SSO; menampilkan nama pengguna di kanan atas
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
 #   form.mode          dialog | page

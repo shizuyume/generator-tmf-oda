@@ -96,6 +96,7 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	tpl("configs/rbac.example.yaml", "service/rbac.example.yaml.tmpl", ScopeService)
 	tpl("deploy/Dockerfile", "service/Dockerfile.tmpl", ScopeService)
 	tpl("deploy/k8s/deployment.yaml", "service/k8s-deployment.yaml.tmpl", ScopeService)
+	tpl("internal/app/app_integration_test.go", "service/app_integration_test.go.tmpl", ScopeService)
 	tpl("test/integration/api_test.go", "service/integration_test.go.tmpl", ScopeService)
 	if svc.Profile.Has("odaComponent") {
 		tpl("deploy/oda/component.yaml", "service/oda-component.yaml.tmpl", ScopeService)

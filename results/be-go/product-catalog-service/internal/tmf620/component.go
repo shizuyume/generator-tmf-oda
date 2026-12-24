@@ -7,6 +7,8 @@ package tmf620
 import (
 	"context"
 
+	"example.com/tmf/product-catalog-service/internal/platform/apperr"
+	"example.com/tmf/product-catalog-service/internal/platform/auth"
 	"example.com/tmf/product-catalog-service/internal/platform/runtime"
 	"example.com/tmf/product-catalog-service/internal/platform/webhook"
 	"example.com/tmf/product-catalog-service/internal/tmf620/category"
@@ -26,6 +28,18 @@ const (
 	Exchange = "productCatalog.events"
 )
 
+// resources are the collections of the API and what can be done with them.
+var resources = []auth.Resource{
+	{Name: "category", Actions: []string{"list", "read", "create", "update", "delete"}},
+	{Name: "exportJob", Actions: []string{"list", "read", "create", "delete"}},
+	{Name: "importJob", Actions: []string{"list", "read", "create", "delete"}},
+	{Name: "productCatalog", Actions: []string{"list", "read", "create", "update", "delete"}},
+	{Name: "productOffering", Actions: []string{"list", "read", "create", "update", "delete"}},
+	{Name: "productOfferingPrice", Actions: []string{"list", "read", "create", "update", "delete"}},
+	{Name: "productSpecification", Actions: []string{"list", "read", "create", "update", "delete"}},
+	{Name: "hub", Actions: []string{"list", "create", "delete"}},
+}
+
 // Register adds the API routes. guarded runs authentication before them.
 func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 	rg := e.Group("/"+BasePath, guarded...)
@@ -38,9 +52,10 @@ func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 	productspecification.Register(rg, d)
 	webhook.RegisterHub(rg, d.DB, webhook.HubConfig{Component: Name, BasePath: BasePath, SSRF: d.SSRF, List: d.List, TMFType: true},
 		func(action string) gin.HandlerFunc { return d.Guard(Name + ":hub:" + action) })
-	// Listener endpoints are not behind authentication (parity B-49): they
-	// receive notifications from other APIs. Answer 204, as the spec declares.
-	webhook.RegisterListener(e.Group("/"+BasePath), []string{
+	// what the caller may do here (a house addition, for frontends)
+	rg.GET("/access", auth.AccessHandler(d.RBAC, Name, resources, apperr.OnError))
+	// Notifications from other APIs. Answer 204, as the spec declares.
+	webhook.RegisterListener(rg.Group("", d.Guard(Name+":listener:create")), []string{
 		"categoryAttributeValueChangeEvent",
 		"categoryCreateEvent",
 		"categoryDeleteEvent",

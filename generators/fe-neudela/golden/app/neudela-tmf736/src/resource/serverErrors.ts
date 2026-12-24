@@ -1,8 +1,8 @@
 import { ApiError } from '../service';
 import { TEXT } from '../text';
 
-// What the service refused, back on the fields the user can correct. The generated services answer
-// 400 with every problem in one message, each naming its attribute:
+// What the service refused, back on the fields the user can correct. The generated Go services list the
+// problems one by one (`errors`); others answer 400 with all of them in one message, each naming its attribute:
 //   "name is required; policy[1].id must be a string"
 // and 422 with the relations that no longer exist:
 //   "[productSpecification references spec-9, which does not exist]"
@@ -30,6 +30,7 @@ function inWords(problem: string): string {
 /** The problems a 400 / 422 names; [] for any other error. */
 export function serverProblems(error: unknown): ServerProblem[] {
   if (!(error instanceof ApiError) || !['validation', 'missing-reference'].includes(error.kind) || !error.detail) return [];
+  if (error.problems) return error.problems.map((p) => ({ attribute: p.path, message: inWords(p.message) }));
   const detail = error.detail.replace(/^\[(.*)\]$/s, '$1').replace(/(does not exist) (?=\S)/g, '$1; ');
   return detail.split(/;\s+/).filter(Boolean).map((part) => {
     const m = ATTRIBUTE.exec(part);

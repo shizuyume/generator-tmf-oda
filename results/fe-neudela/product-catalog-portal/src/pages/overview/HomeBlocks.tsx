@@ -12,6 +12,7 @@ import { at } from '../../resource/expr';
 import type { Place } from '../../resource/place';
 import { toAddress } from '../../resource/address';
 import { lowerFirst } from '../../resource/rules';
+import { useAccess } from '../../service/access';
 import { TEXT } from '../../text';
 import { countPerValue, countRecords, useLoaded } from './records';
 import type { PageInfo, Where } from './records';
@@ -159,9 +160,14 @@ function Shortcut({ link: { page: key, create, url, label, note } }: Readonly<{ 
     : <Link className="hm-link" to={addressOf(key!, create ? { form: 'new' } : {})}>{inside}</Link>;
 }
 
+export const mayFollow = ({ page, create }: HomeLink, may: ReturnType<typeof useAccess>['may']) => !page || may(PAGES[page].service, create ? 'create' : 'list');
+
 /** Ways to a page, an empty form or another address. */
-export const Links = ({ block: { title, items } }: Readonly<{ block: Block<'links'> }>) => (
-  <DetailCard title={title ?? TEXT.home.links} flush>
-    <ul className="hm-links">{items.map((link, i) => <li key={i}><Shortcut link={link} /></li>)}</ul>
-  </DetailCard>
-);
+export function Links({ block: { title, items } }: Readonly<{ block: Block<'links'> }>) {
+  const { may } = useAccess();
+  return (
+    <DetailCard title={title ?? TEXT.home.links} flush>
+      <ul className="hm-links">{items.filter((link) => mayFollow(link, may)).map((link, i) => <li key={i}><Shortcut link={link} /></li>)}</ul>
+    </DetailCard>
+  );
+}

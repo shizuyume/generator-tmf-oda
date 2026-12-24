@@ -11,7 +11,7 @@ export interface PageInfo {
   path: string;
   label: string;
   noun: [string, string];
-  service: Pick<ResourceService, 'list'>;
+  service: Pick<ResourceService, 'list' | 'path'>;
   /** The attribute that names a record. */
   title: string;
   /** The attribute with the time of the last change, if records have one. */

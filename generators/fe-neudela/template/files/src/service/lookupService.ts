@@ -81,7 +81,6 @@ async function searchExternal(config: ExternalLookup, query: string, signal?: Ab
   if (query) params.set(config.queryParam, query);
   const unavailable = new LookupError('unavailable', TEXT.lookup.unavailable(config.noun, config.service));
 
-  // no X-API-Key here: this app's key is for its own API, not for another host
   let data: unknown;
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   try {

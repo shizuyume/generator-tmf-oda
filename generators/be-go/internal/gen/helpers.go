@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"fmt"
 	"strings"
 
 	"tmfoda/internal/naming"
@@ -32,6 +33,22 @@ func (f *Field) RespType() string {
 		return "*string"
 	}
 	return f.GoType
+}
+
+// MaxLength is the number of characters the column holds, 0 when unlimited.
+func (f *Field) MaxLength() int {
+	n := 0
+	_, _ = fmt.Sscanf(f.DBType, "varchar(%d)", &n)
+	return n
+}
+
+// Precision and Scale of a decimal column.
+func (f *Field) Precision() int { p, _ := f.numeric(); return p }
+func (f *Field) Scale() int     { _, s := f.numeric(); return s }
+
+func (f *Field) numeric() (p, s int) {
+	_, _ = fmt.Sscanf(f.DBType, "numeric(%d,%d)", &p, &s)
+	return p, s
 }
 
 // Immutable fields are accepted on PATCH but ignored (parity B-23).
@@ -162,6 +179,9 @@ func (f *Field) FilterKey() string {
 func (f *Field) FilterType() string {
 	switch f.Base {
 	case TInt, TFloat, TDecimal:
+		if f.Base == TInt {
+			return "filter.Integer"
+		}
 		return "filter.Number"
 	case TBool:
 		return "filter.Boolean"

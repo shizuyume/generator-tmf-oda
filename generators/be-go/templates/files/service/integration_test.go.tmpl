@@ -91,7 +91,7 @@ func call(e *gin.Engine, method, path, body string) *httptest.ResponseRecorder {
 func TestCollections(t *testing.T) {
 	e := setup(t)
 	for _, r := range e.Routes() {
-		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") {
+		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access") {
 			continue
 		}
 		w := call(e, http.MethodGet, r.Path+"?limit=5", "")

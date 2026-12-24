@@ -19,7 +19,7 @@ app:
     specVersion: "5.0.0"
     description: Product Catalog Management API (TMF620 v5.0.0).
   brand: { logoLetter: P, title: Product Catalog, caption: TMF620 Product Catalog Management }
-  api: { basePath: /tmf-api/productCatalogManagement/v5, authHeader: X-API-Key }
+  api: { basePath: /tmf-api/productCatalogManagement/v5, authHeader: X-API-Key, access: /access }
   environment:
     port: 4620
     apiProxyTargetDefault: "http://localhost:3620"
@@ -31,7 +31,9 @@ app:
       - name: API_PROXY_TARGET
         value: "http://localhost:3620"
         comment: "Where `npm run dev` proxies /tmf-api (the TMF620 backend). Read by vite.config.ts only."
-      - { name: VITE_API_KEY, value: "", comment: Sent as X-API-Key when set. }
+      - name: API_KEY
+        value: ""
+        comment: "Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. In production people sign in at the gateway and there is no key here."
       - name: VITE_S_LA_API_BASE_URL
         value: ""
         comment: Sla API service backing the relation pickers. Unset = pickers explain that it is not connected.

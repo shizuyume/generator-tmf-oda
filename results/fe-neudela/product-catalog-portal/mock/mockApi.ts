@@ -432,7 +432,10 @@ export function mockApi(spec: MockSpec): Plugin {
 
   function refuse(res: ServerResponse, status: number, message: string) {
     const code = String(status);
-    return send(res, status, go ? { code, reason: STATUS_CODES[status], message, status: code, '@type': 'Error' } : { message });
+    // "name is required; policy[1].id must be a string", and once more attribute by attribute
+    const listed = [...message.matchAll(/(?:^|; )(@?\w[\w@.[\]]*) ((?:is|must|references) .+?)(?=; |$)/g)].map(([, path, problem]) => ({ path, message: problem }));
+    const errors = (status === 400 || status === 422) && listed.length ? { errors: listed } : {};
+    return send(res, status, go ? { code, reason: STATUS_CODES[status], message, status: code, '@type': 'Error', ...errors } : { message });
   }
 
   /** The attributes of a request the Go service would store, or the answer it refuses the request with. */
@@ -443,7 +446,7 @@ export function mockApi(spec: MockSpec): Plugin {
     const values = Object.fromEntries(Object.entries(body).filter(([k]) => known.includes(k) && !(k in (r.managed ?? {}))));
     const gone = (r.references ?? []).filter(({ field, path }) => values[field] && !related(path, values[field].id));
     const refused = gone.filter((x) => x.required).map(({ field }) => `${field} references ${values[field].id}, which does not exist`);
-    if (refused.length) return { status: 422, message: `[${refused.join(' ')}]` };
+    if (refused.length) return { status: 422, message: refused.join('; ') };
     for (const { field } of gone) {
       if (creating) delete values[field];
       else values[field] = null; // the relation it had is gone too
@@ -534,6 +537,8 @@ export function mockApi(spec: MockSpec): Plugin {
         if (!url.pathname.startsWith(spec.apiBase)) return next();
 
         const rel = url.pathname.slice(spec.apiBase.length);
+        // the generated Go services say what the caller may do; here that is everything
+        if (rel === '/access' && spec.backend === 'go') return send(res, 200, { subject: 'demo', name: 'Demo User', permissions: {} });
         await new Promise((r) => setTimeout(r, spec.latencyMs));
         for (const route of routes) {
           const m = route.re.exec(rel);

@@ -112,6 +112,7 @@ rejects('a tab key of a collection that keeps its own tab', '"policy" is placed 
 rejects('an unknown page', '"produk" is not a resource page', (_p, l) => { l.pages.produk = {}; });
 rejects('another place to go after a create', 'must be equal to one of the allowed values (record, list)', (p) => { p.form.afterCreate = 'home'; });
 rejects('a page about the API that is neither there nor not', 'must be boolean', (_p, l) => { l.shell.aboutApi = 'no'; });
+rejects('a way to sign out that is no address', 'must match pattern', (_p, l) => { l.shell.account = { signOut: 'javascript:alert(1)' }; });
 rejects('an unknown menu page', '"produk" does not exist', (_p, l) => { l.shell.menu[0].pages.push('produk'); });
 
 // form.rules: every rule on a field it cannot mean anything for, and every limit that contradicts

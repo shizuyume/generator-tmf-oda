@@ -56,6 +56,30 @@
   color: var(--color-text-secondary);
 }
 
+/* who is signed in, and the way out (shell.account) */
+.lab-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-left: auto;
+  font-size: var(--fs-text-sm);
+}
+
+.lab-account__name {
+  overflow: hidden;
+  max-width: 200px;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-account__out {
+  flex-shrink: 0;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
 .lab-body {
   flex: 1;
   display: flex;
@@ -190,6 +214,7 @@
   .dt-copy,
   .dt-link,
   .lab-relation,
+  .lab-account__out,
   .lt-fchip__remove,
   .lt-toolbar__clear,
   .neuron-breadcrumb__link,
@@ -198,6 +223,7 @@
   .dt-copy::after,
   .dt-link::after,
   .lab-relation::after,
+  .lab-account__out::after,
   .lt-fchip__remove::after,
   .lt-toolbar__clear::after,
   .neuron-breadcrumb__link::after,

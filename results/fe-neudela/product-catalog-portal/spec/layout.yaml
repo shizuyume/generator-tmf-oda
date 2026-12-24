@@ -40,6 +40,7 @@ theme:                              # gaya seluruh app; hapus tanda # untuk menc
 shell:
   navigation: left                  # left | top
   aboutApi: true                    # halaman info API untuk developer, di akhir menu
+  account: { signOut: /oauth2/sign_out }   # nama pengguna dan tautan keluar (alamat milik gateway SSO)
   menu:
     - pages: [home]
     - group: Catalog

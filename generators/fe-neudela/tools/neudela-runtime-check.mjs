@@ -157,6 +157,7 @@ is('refused: an attribute without a field of its own goes to what holds it', pla
 is('refused: relations that are gone (422)', placed(422, '[productSpecification references s 1, which does not exist serviceCandidate references c-1, which does not exist]'),
   [['productSpecification.id', 'This record no longer exists. Pick another one.'], ['serviceCandidate.id', 'This record no longer exists. Pick another one.']]);
 is('refused: NestJS wording', placed(400, 'name should not be empty; category.0.id must be a string'), [['name', 'This field is required.'], ['categoryItems.1.category.id', 'Must be a string.']]);
+is('refused: problems listed one by one, whatever is in their text', serverProblems(new ApiError('validation', '', { status: 400, detail: 'x', problems: [{ path: 'policy[1].id', message: 'must be one of: a; b' }] })), [{ attribute: 'policy[1].id', message: 'Choose one of: a; b.' }]);
 is('refused: a message about no attribute', placed(400, 'request body has trailing data'), [[null, 'Has trailing data.']].map(([f]) => [f, serverProblems(refused(400, 'request body has trailing data'))[0].message]));
 is('refused: anything else is not about fields', serverProblems(new ApiError('exists', '', { status: 409, detail: 'x already exists' })), []);
 

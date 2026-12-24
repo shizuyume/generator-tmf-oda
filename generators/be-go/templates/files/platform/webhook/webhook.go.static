@@ -24,6 +24,7 @@ import (
 	"example.com/svc/internal/platform/apperr"
 	"example.com/svc/internal/platform/filter"
 	"example.com/svc/internal/platform/httpx"
+	"example.com/svc/internal/platform/jsonx"
 	"example.com/svc/internal/platform/outbox"
 	"example.com/svc/internal/platform/ssrf"
 )
@@ -257,17 +258,30 @@ func RegisterHub(rg *gin.RouterGroup, db *gorm.DB, cfg HubConfig, guard func(act
 		return r
 	}
 	rg.POST("/hub", guard("create"), func(c *gin.Context) {
-		var in struct {
-			Callback string  `json:"callback"`
-			Query    *string `json:"query"`
-		}
-		if err := json.NewDecoder(c.Request.Body).Decode(&in); err != nil {
-			apperr.Write(c, apperr.BadRequest("request body must be a JSON object"))
+		body, err := httpx.ReadObject(c)
+		if err != nil {
+			apperr.Write(c, err)
 			return
 		}
-		if strings.TrimSpace(in.Callback) == "" {
-			apperr.Write(c, apperr.BadRequest("callback is required"))
+		var errs jsonx.Errs
+		callback, query := jsonx.Get[string](body, "callback", "", &errs), jsonx.Get[string](body, "query", "", &errs)
+		callback.V = strings.TrimSpace(callback.V)
+		callback.Null = callback.Null || callback.V == ""
+		if errs.Empty() {
+			jsonx.Required(callback, "callback", &errs)
+		}
+		jsonx.MaxLength(callback, "callback", 1000, &errs)
+		jsonx.MaxLength(query, "query", 2000, &errs)
+		if !errs.Empty() {
+			apperr.Write(c, apperr.Problems(http.StatusBadRequest, &errs))
 			return
+		}
+		in := struct {
+			Callback string
+			Query    *string
+		}{Callback: callback.V}
+		if query.Has() {
+			in.Query = &query.V
 		}
 		if err := ssrf.ValidateURL(in.Callback, cfg.SSRF); err != nil {
 			apperr.Write(c, apperr.BadRequest("callback is not an allowed URL"))
@@ -322,6 +336,15 @@ func RegisterHub(rg *gin.RouterGroup, db *gorm.DB, cfg HubConfig, guard func(act
 	})
 }
 
+// eventID is what the log keeps of a notification: its id, if it looks like one.
+func eventID(body map[string]any) string {
+	id, _ := body["eventId"].(string)
+	if len(id) > 100 {
+		return "too long"
+	}
+	return id
+}
+
 // RegisterListener adds POST /listener/<event> for each event name. The default
 // listener acknowledges (204) and logs; wire real handling in the component's
 // listener hooks.
@@ -329,10 +352,16 @@ func RegisterListener(rg *gin.RouterGroup, events []string, log *slog.Logger, ha
 	for _, ev := range events {
 		name := ev
 		rg.POST("/listener/"+name, func(c *gin.Context) {
-			var body map[string]any
-			if err := json.NewDecoder(c.Request.Body).Decode(&body); err != nil {
-				apperr.Write(c, apperr.BadRequest("request body must be a JSON object"))
+			obj, err := httpx.ReadObject(c)
+			if err != nil {
+				apperr.Write(c, err)
 				return
+			}
+			body := make(map[string]any, len(obj))
+			for k, raw := range obj {
+				var v any
+				_ = json.Unmarshal(raw, &v) // valid JSON: ReadObject has read it
+				body[k] = v
 			}
 			if handle != nil {
 				if err := handle(c, name, body); err != nil {
@@ -340,7 +369,7 @@ func RegisterListener(rg *gin.RouterGroup, events []string, log *slog.Logger, ha
 					return
 				}
 			}
-			log.InfoContext(c.Request.Context(), "listener notification received", "event", name, "event_id", fmt.Sprint(body["eventId"]))
+			log.InfoContext(c.Request.Context(), "listener notification received", "event", name, "event_id", eventID(body))
 			c.Status(http.StatusNoContent)
 		})
 	}

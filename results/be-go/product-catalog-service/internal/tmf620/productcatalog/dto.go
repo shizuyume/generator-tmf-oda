@@ -55,16 +55,24 @@ func decodeProductCatalog(o jsonx.Obj, p string, errs *jsonx.Errs) *productCatal
 // validate checks a ProductCatalog payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productCatalogInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.ID(in.ID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.CatalogType, jsonx.Path(p, "catalogType"), 100, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
+	jsonx.MaxLength(in.LifecycleStatus, jsonx.Path(p, "lifecycleStatus"), 50, errs)
 	if create {
 		jsonx.Required(in.Name, jsonx.Path(p, "name"), errs)
 	} else {
 		jsonx.NotNull(in.Name, jsonx.Path(p, "name"), errs)
 	}
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -118,6 +126,9 @@ func decodeTimePeriod(o jsonx.Obj, p string, errs *jsonx.Errs) *timePeriodInput 
 // validate checks a TimePeriod payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *timePeriodInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // TimePeriodResponse is the JSON representation of TimePeriod. Null properties
@@ -155,12 +166,17 @@ func decodeRelatedPartyRefOrPartyRoleRef(o jsonx.Obj, p string, errs *jsonx.Errs
 // validate checks a RelatedPartyRefOrPartyRoleRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *relatedPartyRefOrPartyRoleRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Role, jsonx.Path(p, "role"), 50, errs)
 	jsonx.JSONKind(in.PartyOrPartyRole, jsonx.Path(p, "partyOrPartyRole"), false, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // RelatedPartyRefOrPartyRoleRefResponse is the JSON representation of RelatedPartyRefOrPartyRoleRef. Null properties
@@ -204,16 +220,24 @@ func decodeProductCatalogCategoryRef(o jsonx.Obj, p string, errs *jsonx.Errs) *p
 // validate checks a ProductCatalogCategoryRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productCatalogCategoryRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ProductCatalogCategoryRefResponse is the JSON representation of ProductCatalogCategoryRef. Null properties

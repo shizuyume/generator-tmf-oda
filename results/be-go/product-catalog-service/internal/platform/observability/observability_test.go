@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,5 +49,13 @@ func TestMetricsAndRecover(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if !strings.Contains(w.Body.String(), `route="/boom"`) {
 		t.Fatal("request metric missing")
+	}
+	for i := range 10000 {
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(fmt.Sprintf("M%d", i), "/nowhere", nil))
+	}
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if n := strings.Count(w.Body.String(), `http_request_duration_seconds_count{`); n != 3 {
+		t.Fatalf("made-up methods became %d series", n)
 	}
 }

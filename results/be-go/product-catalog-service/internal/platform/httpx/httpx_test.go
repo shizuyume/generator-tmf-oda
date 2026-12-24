@@ -56,6 +56,19 @@ func TestWriteList(t *testing.T) {
 	}
 }
 
+func TestCleanInput(t *testing.T) {
+	e := gin.New()
+	e.Use(CleanInput())
+	e.GET("/x/:id", func(c *gin.Context) { c.Status(200) })
+	for path, want := range map[string]int{"/x/a?name=b%C3%A9": 200, "/x/a%00b": 400, "/x/%ff": 400, "/x/a?name=%00": 400, "/x/a?q=%ff%fe": 400} {
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+}
+
 func TestReadObject(t *testing.T) {
 	c, _ := ctx("/x", `{"a":1}`, "application/merge-patch+json; charset=utf-8")
 	if o, err := ReadObject(c); err != nil || o["a"] == nil {
@@ -64,6 +77,10 @@ func TestReadObject(t *testing.T) {
 	c, _ = ctx("/x", `[]`, "application/json-patch+json")
 	if _, err := ReadObject(c); err == nil || !IsJSONPatch(c) {
 		t.Fatal("json-patch must be 415")
+	}
+	c, _ = ctx("/x", `{"a":1}`, "")
+	if _, err := ReadObject(c); err == nil {
+		t.Fatal("body without a Content-Type accepted")
 	}
 	c, _ = ctx("/x", `[]`, "application/json")
 	if _, err := ReadObject(c); err == nil {

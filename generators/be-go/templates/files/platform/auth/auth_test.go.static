@@ -177,7 +177,7 @@ func TestAPIKey(t *testing.T) {
 	if _, err := NewAPIKey(""); err == nil {
 		t.Fatal("empty key must be rejected")
 	}
-	v, err := NewAPIKey("s3cret")
+	v, err := NewAPIKey("s3cret", "", "0ld")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,6 +186,7 @@ func TestAPIKey(t *testing.T) {
 		ok        bool
 	}{
 		{"match", "s3cret", true},
+		{"the previous one", "0ld", true},
 		{"mismatch", "s3cret2", false},
 		{"missing", "", false},
 	} {
@@ -195,7 +196,7 @@ func TestAPIKey(t *testing.T) {
 				r.Header.Set("x-api-key", tt.key)
 			}
 			p, err := v.Verify(r)
-			if tt.ok != (err == nil) || (tt.ok && p.Subject != "api-key") {
+			if tt.ok != (err == nil) || (tt.ok && (p.Subject != "api-key" || p.Roles[0] != "api-key")) {
 				t.Fatalf("p=%v err=%v", p, err)
 			}
 		})
@@ -246,6 +247,9 @@ roles:
 		})
 	}
 
+	if none, err := LoadRBAC(NoPolicy); err != nil || !none.Allowed(&Principal{}, "a:b:c") {
+		t.Fatal("no policy wanted")
+	}
 	open, err := LoadRBAC("")
 	if err != nil || !open.Allowed(&Principal{}, "a:b:c") || open.Allowed(nil, "a:b:c") {
 		t.Fatal("empty path must allow any authenticated principal")
@@ -257,6 +261,30 @@ roles:
 	}
 	if _, err := LoadRBAC(filepath.Join(t.TempDir(), "missing.yaml")); err == nil {
 		t.Fatal("missing file should fail")
+	}
+}
+
+func TestAccess(t *testing.T) {
+	v, _ := NewAPIKey("k")
+	r, _ := LoadRBAC(writePolicy(t, `roles: {api-key: ["tmf1:*:read", "tmf1:thing:list"]}`))
+	eng := gin.New()
+	h := AccessHandler(r, "tmf1", []Resource{{Name: "thing", Actions: []string{"list", "read", "delete"}}, {Name: "hub", Actions: []string{"create"}}}, nil)
+	eng.GET("/access", Middleware(v, nil), h)
+	eng.GET("/nobody", h)
+	req := httptest.NewRequest(http.MethodGet, "/access", nil)
+	req.Header.Set("X-API-Key", "k")
+	w := httptest.NewRecorder()
+	eng.ServeHTTP(w, req)
+	if want := `{"subject":"api-key","permissions":{"hub":[],"thing":["list","read"]}}`; w.Body.String() != want {
+		t.Fatalf("got %s", w.Body)
+	}
+	w = httptest.NewRecorder()
+	eng.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/nobody", nil))
+	if w.Code != 401 {
+		t.Fatalf("without a caller: %d", w.Code)
+	}
+	if n := displayName(&Principal{Claims: map[string]any{"preferred_username": "ana"}}); n != "ana" {
+		t.Fatalf("name %q", n)
 	}
 }
 

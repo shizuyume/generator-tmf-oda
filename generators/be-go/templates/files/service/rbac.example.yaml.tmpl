@@ -3,6 +3,7 @@
 # a lone "*" matches everything. Point RBAC_FILE at a copy of this file.
 roles:
   admin: ["*"]
+  api-key: ["*"]   # callers with the API key; give them less if they need less
 {{- range .Components}}
   {{.Package}}-reader: ["{{.Package}}:*:list", "{{.Package}}:*:read"]
   {{.Package}}-editor: ["{{.Package}}:*:*"]

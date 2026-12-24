@@ -16,6 +16,8 @@ export interface IconRef {
 }
 
 export interface ResourceService {
+  /** Where the collection is under the API, `/category`: what permissions are named after. */
+  path?: string;
   list: (params: ListParams, signal?: AbortSignal) => Promise<{ data: any[]; total: number }>;
   get?: (id: string, signal?: AbortSignal) => Promise<any>;
   /** Absent when the API has no create / delete operation for the resource. */

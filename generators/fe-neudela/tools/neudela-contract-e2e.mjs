@@ -55,14 +55,14 @@ try {
     await pick('Product specification', `${TAG} Fiber`);
     const own = calls.filter((r) => r.url().includes('/productSpecification?'));
     check('a relation to this API is searched there', own.some((r) => new URL(r.url()).searchParams.get('filter') === `$[?(@.name=~/${TAG} Fiber/i)]`), own.map((r) => r.url()).join(' '));
-    if (KEY) check('…with the key of the app', own.every((r) => r.headers()['x-api-key'] === KEY));
+    if (KEY) check('no request of the browser carries the key', own.every((r) => !r.headers()['x-api-key']));
     await openTab('Catalog');
     for (const [i, c] of categories.entries()) {
       await form.getByRole('button', { name: 'Add category' }).click();
       await pick(/^Category/, c.name, form.getByRole('group', { name: `Category ${i + 1}`, exact: true }));
     }
     const channels = sent('GET').filter((r) => /channel/i.test(r.url()));
-    check('the key never goes to another API', channels.every((r) => !r.headers()['x-api-key']));
+    check('…nor one to another API', channels.every((r) => !r.headers()['x-api-key']));
     const body = await requestOf('POST', () => create.click());
     check('sent: the relation, both categories, the ticked box', body.productSpecification?.id === spec.id && body.category?.length === 2 && body.isSellable === true, JSON.stringify(body));
     check('sent: no box nobody touched, no version', !('isBundle' in body) && !('version' in body), JSON.stringify(body));
@@ -239,8 +239,9 @@ try {
     await clear();
     await page.route(`${API}/productOffering**`, refuse(401, 'Invalid or missing credentials'));
     await page.goto(`${BASE}/product-offering`);
-    await page.getByText('The app could not identify itself to the service.').waitFor();
-    check('401 says whom to ask', true);
+    await page.getByRole('dialog', { name: 'Your session has ended' }).waitFor();
+    await page.getByText('You are no longer signed in.').waitFor();
+    check('401 asks to sign in again', true);
     await clear();
   });
 } finally {

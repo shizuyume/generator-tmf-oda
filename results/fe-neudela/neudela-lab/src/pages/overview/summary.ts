@@ -8,7 +8,7 @@ export interface ApiInfo {
   version: string;
   description: string;
   basePath: string;
-  /** Header sent when VITE_API_KEY is set. */
+  /** Header the backend takes a key in. */
   authHeader: string;
 }
 

@@ -6,6 +6,8 @@
 package apperr
 
 import (
+	"context"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,13 +16,17 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"example.com/tmf/product-catalog-service/internal/platform/jsonx"
 )
 
 // Error is an error with an HTTP status.
 type Error struct {
 	Status  int
 	Message string
-	Err     error // internal cause, never sent to the client
+	Err     error           // internal cause, never sent to the client
+	Details []jsonx.Problem // what is wrong with which property
 }
 
 func (e *Error) Error() string {
@@ -42,6 +48,11 @@ func Unprocessable(msg string) *Error { return New(http.StatusUnprocessableEntit
 
 // Validation joins field messages the same way the NestJS output does ("; ").
 func Validation(msgs []string) *Error { return BadRequest(strings.Join(msgs, "; ")) }
+
+// Problems is a 400 or 422 that names each property and what is wrong with it.
+func Problems(status int, errs *jsonx.Errs) *Error {
+	return &Error{Status: status, Message: strings.Join(errs.Messages(), "; "), Details: errs.Problems()}
+}
 
 // NotFound uses the TMF wording "<Resource> <id> not found".
 func NotFound(resource, id string) *Error {
@@ -74,14 +85,28 @@ type Body struct {
 	Message string `json:"message,omitempty"`
 	Status  string `json:"status"`
 	Type    string `json:"@type,omitempty"`
+	// Errors lists the refused properties one by one; message has them all in one text.
+	Errors []jsonx.Problem `json:"errors,omitempty"`
 }
 
-// From converts any error to an *Error: known ones keep their status, anything
-// else becomes a 500.
+// statusClientGone is what the log says of a request whose caller did not wait
+// for the answer; nobody receives it.
+const statusClientGone = 499
+
+// From converts any error to an *Error: known ones keep their status, what the
+// database says gets the status it means, anything else becomes a 500.
 func From(err error) *Error {
 	var e *Error
 	if errors.As(err, &e) {
+		if e.Status == http.StatusInternalServerError && e.Err != nil {
+			if known := fromDatabase(e.Err); known != nil {
+				return known
+			}
+		}
 		return e
+	}
+	if known := fromDatabase(err); known != nil {
+		return known
 	}
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
@@ -90,9 +115,50 @@ func From(err error) *Error {
 	return Internal(err)
 }
 
+// fromDatabase sorts out errors that are not a fault of this service: a value the
+// column does not take, a duplicate, a busy or unreachable database, a caller who
+// left. nil for the others.
+func fromDatabase(err error) *Error {
+	with := func(status int, message string) *Error { return &Error{Status: status, Message: message, Err: err} }
+	const busy = "The service is busy; try again in a moment"
+	switch {
+	case errors.Is(err, context.Canceled):
+		return with(statusClientGone, "The request was cancelled")
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, driver.ErrBadConn):
+		return with(http.StatusServiceUnavailable, busy)
+	}
+	var connect *pgconn.ConnectError
+	if errors.As(err, &connect) {
+		return with(http.StatusServiceUnavailable, busy)
+	}
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		return nil
+	}
+	switch {
+	case strings.HasPrefix(pg.Code, "22"), pg.Code == "23502", pg.Code == "23514": // data, not null, check
+		return with(http.StatusBadRequest, "A value does not fit the attribute it was sent for")
+	case pg.Code == "23505":
+		return with(http.StatusConflict, "A record with these values already exists")
+	case pg.Code == "23503":
+		return with(http.StatusConflict, "A related record is missing or still in use")
+	case pg.Code == "40001", pg.Code == "40P01", pg.Code == "55P03", pg.Code == "57014", // conflict, deadlock, lock, timeout
+		strings.HasPrefix(pg.Code, "08"), strings.HasPrefix(pg.Code, "53"), strings.HasPrefix(pg.Code, "57P"):
+		return with(http.StatusServiceUnavailable, busy)
+	}
+	return nil
+}
+
 // Write renders err and aborts the request.
 func Write(c *gin.Context, err error) {
 	e := From(err)
+	if e.Status == statusClientGone {
+		c.AbortWithStatus(statusClientGone)
+		return
+	}
+	if e.Status == http.StatusServiceUnavailable {
+		c.Header("Retry-After", "1")
+	}
 	if e.Status >= 500 {
 		Logger.ErrorContext(c.Request.Context(), "request failed", "status", e.Status, "error", e.Err,
 			"method", c.Request.Method, "route", c.FullPath())
@@ -101,7 +167,7 @@ func Write(c *gin.Context, err error) {
 	if reason == "" {
 		reason = "Unknown"
 	}
-	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status)}
+	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details}
 	if shape == ShapeTMF {
 		b.Type = "Error"
 	}

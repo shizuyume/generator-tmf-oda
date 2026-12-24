@@ -108,7 +108,7 @@ func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) ru
 		List: httpx.ListConfig{DefaultLimit: cfg.ListDefaultLimit, MaxLimit: cfg.ListMaxLimit, Partial206: cfg.ListPartial206},
 		Filter: filter.Limits{MaxLength: cfg.FilterMaxLength, MaxParams: cfg.FilterMaxParams,
 			MaxConditions: cfg.FilterMaxConditions, MaxDepth: cfg.FilterMaxDepth},
-		SSRF: ssrf.Config{AllowHTTP: cfg.WebhookHTTP, AllowPrivate: cfg.WebhookPrivate, AllowedHosts: cfg.WebhookHosts, Timeout: cfg.WebhookTimeout},
+		SSRF: ssrf.Config{AllowHTTP: cfg.WebhookHTTP, AllowPrivate: cfg.WebhookPrivate, AllowedHosts: cfg.WebhookHosts, AllowedNets: cfg.WebhookNets, Timeout: cfg.WebhookTimeout},
 	}
 }
 
@@ -129,7 +129,7 @@ func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bo
 func verifier(ctx context.Context, cfg *config.Config) (auth.Verifier, error) {
 	switch cfg.AuthMode {
 	case "apikey":
-		return auth.NewAPIKey(cfg.APIKey)
+		return auth.NewAPIKey(cfg.APIKey, cfg.APIKeyPrevious)
 	case "jwt":
 		return auth.NewJWT(ctx, auth.JWTConfig{JWKSURL: cfg.JWTJWKSURL, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience,
 			Algorithms: cfg.JWTAlgorithms, Leeway: 30 * time.Second, RolesClaim: cfg.JWTRolesClaim, PermissionsClaim: cfg.JWTPermissionsClaim})
@@ -179,6 +179,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	defer pub.Close()
 
+	if cfg.AuthMode == "none" {
+		log.Warn("AUTH_MODE=none: anyone who reaches this service can read and change everything")
+	}
 	d := deps(cfg, db, log, rbac)
 	metrics := observability.NewMetrics(cfg.ServiceName)
 	engine, stopRate, err := router(cfg, d, ver, metrics)
@@ -200,6 +203,18 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}
 		return nil
 	})
+	if cfg.MetricsEnabled && cfg.MetricsPort > 0 {
+		m := http.NewServeMux()
+		m.Handle("GET /metrics", metrics.HTTPHandler())
+		ms := &http.Server{Addr: ":" + strconv.Itoa(cfg.MetricsPort), Handler: m, ReadHeaderTimeout: 10 * time.Second}
+		g.Go(func() error {
+			if err := ms.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		})
+		g.Go(func() error { <-gctx.Done(); return ms.Close() })
+	}
 	g.Go(func() error {
 		return (&outbox.Dispatcher{DB: db, Publisher: pub, Fanout: webhook.Fanout{}, Interval: cfg.OutboxInterval,
 			Batch: cfg.OutboxBatch, MaxAttempts: cfg.OutboxAttempts, Logger: log,
@@ -220,14 +235,15 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 }
 
 // router builds the HTTP stack. Order: ids, tracing, metrics, access log,
-// recover, security headers, CORS, body limit, rate limit; then routes.
+// recover, security headers, CORS, body limit, input check; then the routes, those of
+// an API behind authentication and the rate limit of the caller.
 func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *observability.Metrics) (*gin.Engine, func(), error) {
 	gin.SetMode(gin.ReleaseMode)
 	e := gin.New()
 	e.HandleMethodNotAllowed = true
 	e.RedirectTrailingSlash = false
 	e.RedirectFixedPath = false
-	if err := e.SetTrustedProxies(nil); err != nil { // set TRUSTED_PROXIES handling here if behind a proxy
+	if err := e.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		return nil, nil, err
 	}
 	e.NoRoute(apperr.NoRoute)
@@ -244,22 +260,30 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	if err != nil {
 		return nil, nil, err
 	}
-	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError))
+	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpx.CleanInput())
 	stop := func() {}
+	refused := apperr.OnError
+	var guards []gin.HandlerFunc
 	if cfg.RateLimitRPS > 0 {
-		var mw gin.HandlerFunc
-		mw, stop = httpsec.RateLimit(httpsec.RateLimitConfig{RPS: cfg.RateLimitRPS, Burst: cfg.RateLimitBurst}, apperr.OnError)
-		e.Use(mw)
+		limit := httpsec.NewLimiter(httpsec.RateLimitConfig{RPS: cfg.RateLimitRPS, Burst: cfg.RateLimitBurst}, apperr.OnError)
+		stop = limit.Stop
+		guards = append(guards, limit.Middleware())
+		// Whoever has no valid credentials is counted by address, so keys cannot be tried out.
+		refused = func(c *gin.Context, status int, message string) {
+			if limit.Allow(c) {
+				apperr.OnError(c, status, message)
+			}
+		}
 	}
+	guards = append([]gin.HandlerFunc{auth.Middleware(ver, refused)}, guards...)
 
 	health.Register(e, d.DB, cfg.ServiceName)
-	if cfg.MetricsEnabled {
+	if cfg.MetricsEnabled && cfg.MetricsPort == 0 {
 		e.GET("/metrics", metrics.Handler())
 	}
 	e.GET("/api/docs/:component/openapi.yaml", serveSpec)
-	authn := auth.Middleware(ver, apperr.OnError)
 	for _, c := range components {
-		c.register(e, d, authn)
+		c.register(e, d, guards...)
 	}
 	return e, stop, nil
 }

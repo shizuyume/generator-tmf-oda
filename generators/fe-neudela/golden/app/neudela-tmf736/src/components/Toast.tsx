@@ -22,7 +22,8 @@ export function useToast() {
     setToast({ id: seq.current, message, severity });
   }, []);
 
-  const closeToast = useCallback(() => setToast(null), []);
+  // by its id: an alert reports that it was dismissed once it has faded out, and by then the next message may be there
+  const closeToast = useCallback((id: number) => setToast((t) => (t?.id === id ? null : t)), []);
 
   return { toast, showToast, closeToast };
 }
@@ -30,11 +31,11 @@ export function useToast() {
 export function Toast({
   toast,
   onClose,
-}: Readonly<{ toast: ToastMessage | null; onClose: () => void }>) {
+}: Readonly<{ toast: ToastMessage | null; onClose: (id: number) => void }>) {
   useEffect(() => {
     if (!toast) return;
     // a success is glanced at; anything else has to be read
-    const timer = setTimeout(onClose, toast.severity === 'success' ? 4000 : 10000);
+    const timer = setTimeout(() => onClose(toast.id), toast.severity === 'success' ? 4000 : 10000);
     return () => clearTimeout(timer);
   }, [toast, onClose]);
 
@@ -49,7 +50,7 @@ export function Toast({
         title={toast.severity === 'error' ? TEXT.problems.failed : toast.message}
         description={toast.severity === 'error' ? toast.message : undefined}
         dismissible
-        onDismiss={onClose}
+        onDismiss={() => onClose(toast.id)}
       />
     </div>
   );

@@ -42,3 +42,15 @@ func TestEnvelope(t *testing.T) {
 		t.Fatalf("%+v %v", e, err)
 	}
 }
+
+func TestDecimalProblem(t *testing.T) {
+	for d, want := range map[Decimal]string{
+		"0": "", "12.30": "", "12.3000": "", "-9999999999999999.99": "", "1e3": "", "125e-2": "", "0.00": "",
+		"0.005": "must have at most 2 decimals", "1.234": "must have at most 2 decimals", "1e-3": "must have at most 2 decimals",
+		"10000000000000000": "is out of range", "1e300": "is out of range",
+	} {
+		if got := d.Problem(18, 2); got != want {
+			t.Errorf("%s: %q, want %q", d, got, want)
+		}
+	}
+}

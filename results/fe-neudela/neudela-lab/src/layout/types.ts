@@ -106,7 +106,7 @@ export interface HomeLayout {
 }
 
 export interface AppLayout {
-  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean };
+  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean; account?: { signOut: string } };
   defaults?: {
     form?: { mode?: 'dialog' | 'page'; navigation?: FormNavigation; afterCreate?: AfterCreate };
     detail?: { template?: DetailTemplate };

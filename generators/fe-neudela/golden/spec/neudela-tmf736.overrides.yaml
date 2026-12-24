@@ -50,7 +50,7 @@ app:
       request:
         method: GET
         path: /partyRevSharingAlgorithm
-        headers: { Content-Type: application/json, X-API-Key: "{VITE_API_KEY} (bila di-set)" }
+        headers: { Content-Type: application/json }
         query:
           offset: { type: integer, from: page × pageSize }
           limit: { type: integer, from: pageSize, default: 10 }

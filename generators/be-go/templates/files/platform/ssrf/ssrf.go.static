@@ -20,7 +20,10 @@ var ErrBlocked = errors.New("ssrf: destination not allowed")
 // Config controls which destinations are reachable.
 type Config struct {
 	AllowHTTP    bool          // permit plain http (default https only)
-	AllowPrivate bool          // permit loopback/private/link-local/... addresses
+	AllowPrivate bool          // permit loopback/private/link-local/... addresses (development)
+	// AllowedNets are private networks whose hosts may be called, e.g. 10.20.0.0/16.
+	// Loopback and link-local addresses (cloud metadata) stay refused even inside one.
+	AllowedNets []netip.Prefix
 	AllowedHosts []string      // exact hosts or "*.example.com"; empty = any public host
 	Timeout      time.Duration // whole-request timeout; default 10s
 }
@@ -45,7 +48,7 @@ func ValidateURL(raw string, cfg Config) error {
 	if len(cfg.AllowedHosts) > 0 && !hostAllowed(host, cfg.AllowedHosts) {
 		return fmt.Errorf("%w: host %q not in allowlist", ErrBlocked, host)
 	}
-	if ip, err := netip.ParseAddr(host); err == nil && !cfg.AllowPrivate && blocked(ip) {
+	if ip, err := netip.ParseAddr(host); err == nil && refused(cfg, ip) {
 		return fmt.Errorf("%w: address %s", ErrBlocked, ip)
 	}
 	return nil
@@ -70,6 +73,22 @@ var extraBlocked = []netip.Prefix{
 }
 
 var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+
+func refused(cfg Config, ip netip.Addr) bool {
+	if cfg.AllowPrivate || !blocked(ip) {
+		return false
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return true
+	}
+	for _, n := range cfg.AllowedNets {
+		if n.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
 
 func blocked(ip netip.Addr) bool {
 	ip = ip.Unmap()
@@ -100,7 +119,7 @@ func control(cfg Config) func(network, address string, _ syscall.RawConn) error 
 		if err != nil {
 			return fmt.Errorf("%w: unparsable address %q", ErrBlocked, address)
 		}
-		if blocked(ap.Addr()) {
+		if refused(cfg, ap.Addr()) {
 			return fmt.Errorf("%w: address %s", ErrBlocked, ap.Addr())
 		}
 		return nil

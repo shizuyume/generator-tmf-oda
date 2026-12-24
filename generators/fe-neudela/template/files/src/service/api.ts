@@ -4,14 +4,14 @@
  * Every failure is an ApiError whose `kind` a page can act on and whose `message` is meant for the
  * user (src/text.ts); the service's own words are in `detail`. Reads are tried a second time after
  * a passing fault; writes never are, because the first one may have been carried out. The API base
- * path comes from src/app/env.ts (per app). API_BASE_URL defaults to same-origin because the Vite
+ * path comes from src/app/env.ts (per app). Requests carry no key: people sign in at the gateway, and
+ * while developing the dev server adds the key of the backend. API_BASE_URL defaults to same-origin because the Vite
  * dev server proxies /tmf-api (see vite.config.ts).
  */
-import { TMF_BASE } from '../app/env';
+import { ACCESS, TMF_BASE } from '../app/env';
 import { TEXT } from '../text';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
-const API_KEY = import.meta.env.VITE_API_KEY ?? '';
 /** No answer after this long counts as none. */
 export const TIMEOUT_MS = 20_000;
 /** A read refused for its rate waits this long at most before its second try. */
@@ -51,6 +51,15 @@ export type ApiErrorKind =
   | 'network'
   | 'unexpected';
 
+export interface AttributeProblem {
+  /** `policy[1].id` */
+  path: string;
+  message: string;
+}
+
+/** Called whenever the service answers that it does not know the user (any more). */
+export const unauthorized = new Set<() => void>();
+
 export class ApiError extends Error {
   kind: ApiErrorKind;
   /** 0 when there was no answer. */
@@ -59,14 +68,17 @@ export class ApiError extends Error {
   detail: string;
   /** 429: how long the service asked to wait. */
   retryAfterMs?: number;
+  /** What is wrong with which attribute, when the service says so one by one. */
+  problems?: AttributeProblem[];
 
-  constructor(kind: ApiErrorKind, message: string, { status = 0, detail = '', retryAfterMs }: { status?: number; detail?: string; retryAfterMs?: number } = {}) {
+  constructor(kind: ApiErrorKind, message: string, { status = 0, detail = '', retryAfterMs, problems }: { status?: number; detail?: string; retryAfterMs?: number; problems?: AttributeProblem[] } = {}) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.detail = detail;
     this.retryAfterMs = retryAfterMs;
+    this.problems = problems;
   }
 }
 
@@ -106,11 +118,13 @@ function errorFrom(response: Response, method: string, text: string): ApiError {
   const detail = String(body?.message ?? body?.error ?? '');
   const requestId = response.headers.get('X-Request-ID');
   let message: string = TEXT.errors[kind];
+  if (kind === 'unauthorized' && ACCESS) message = TEXT.errors['signed-out'];
   if (kind === 'unexpected' && requestId) message = `${message} ${TEXT.errorReference(requestId)}`;
   if (kind === 'validation' && detail) message = `${TEXT.form.notAccepted} ${detail}`;
   return new ApiError(kind, message, {
     status: response.status,
     detail,
+    ...(Array.isArray(body?.errors) ? { problems: body.errors } : {}),
     ...(kind === 'rate-limited' ? { retryAfterMs: Number(response.headers.get('Retry-After') ?? 1) * 1000 } : {}),
   });
 }
@@ -153,6 +167,7 @@ async function send(url: string, method: string, init: RequestInit, signal?: Abo
     if (!timeout.aborted) throw new ApiError('network', TEXT.errors.network, { detail: err instanceof Error ? err.message : '' });
     throw new ApiError('timeout', method === 'GET' ? TEXT.errors.timeout : TEXT.errors['timeout-saving']);
   }
+  if (response.status === 401) unauthorized.forEach((tell) => tell());
   if (!response.ok) throw errorFrom(response, method, text);
   return { response, text };
 }
@@ -167,7 +182,7 @@ function secondTryAfter(error: unknown): number | null {
 async function request<T>(endpoint: string, { method = 'GET', body, params, signal }: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
   const url = `${API_BASE_URL}${TMF_BASE}${endpoint}${buildQueryString(params)}`;
   const init: RequestInit = {
-    headers: { 'Content-Type': 'application/json', ...(API_KEY ? { 'X-API-Key': API_KEY } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   };
 

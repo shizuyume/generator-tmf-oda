@@ -143,6 +143,7 @@ type Component struct {
 	Resources     []*Resource
 	Listeners     []ir.Listener
 	Hub           bool
+	Access        bool // GET /access is free for the platform
 	Warnings      []string
 	SeedOrder     []*Resource
 	modelsByClass map[string]*Model
@@ -150,6 +151,20 @@ type Component struct {
 
 // Ops are the operations a resource declares.
 type Ops struct{ List, Create, Retrieve, Update, Delete bool }
+
+// Actions names the operations as permissions do.
+func (o Ops) Actions() []string {
+	var out []string
+	for _, a := range []struct {
+		on   bool
+		name string
+	}{{o.List, "list"}, {o.Retrieve, "read"}, {o.Create, "create"}, {o.Update, "update"}, {o.Delete, "delete"}} {
+		if a.on {
+			out = append(out, a.name)
+		}
+	}
+	return out
+}
 
 // Resource is one API resource with its aggregate.
 type Resource struct {
@@ -275,8 +290,12 @@ func Build(doc *ir.Document) (*Component, error) {
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
 	// platform endpoints step aside (gin would panic on a duplicate route).
+	c.Access = true
 	for _, r := range c.Resources {
 		switch r.Segment {
+		case "access":
+			c.Access = false
+			c.Warnings = append(c.Warnings, r.Name+": the resource path /access belongs to the spec; the endpoint that tells callers what they may do is not registered")
 		case "hub":
 			if c.Hub {
 				c.Hub = false
@@ -568,8 +587,13 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 		if err := json.Unmarshal(s, &v); err != nil {
 			return nil, fmt.Errorf("%s: seed example: %w", r.Name, err)
 		}
-		if _, ok := v.(map[string]any); !ok {
+		o, ok := v.(map[string]any)
+		if !ok {
 			continue
+		}
+		// An OpenAPI example object keeps the payload under "value".
+		if inner, ok := o["value"].(map[string]any); ok && o["@type"] == nil && inner["@type"] != nil {
+			v = inner
 		}
 		buf, _ := json.Marshal(v)
 		res.Seeds = append(res.Seeds, string(buf))

@@ -177,6 +177,12 @@ on per the spec.
 | X-28 | `AUTH_MODE=none\|apikey\|jwt`. `apikey` requires `API_KEY` at startup (no fallback), compared with `subtle.ConstantTimeCompare`. There is no `SKIP_AUTH`; use `AUTH_MODE=none` | Removes the hardcoded credential (Sonar S2068) |
 | X-29 | `credentials:true` only with an explicit `CORS_ORIGINS` list, never with `*` | Browsers reject `*` + credentials |
 | X-30 | No `X-Powered-By`, no ETag, strict trailing slash (redirect disabled). Body limit is `BODY_LIMIT_BYTES` (default 1 MiB) → 413 in the error shape | Hardening; the Nest behaviours are framework defaults, not a contract |
+| X-31 | `/listener/*` needs credentials and the permission `<component>:listener:create` (supersedes B-49) | An open endpoint that writes what it is sent to the log |
+| X-32 | `GET /<base>/access` (house addition) lists what the caller may do per collection | A frontend can leave out what would be refused |
+| X-33 | A body needs a JSON `Content-Type`; without one → 415 | A browser would send it from any other site with the user's session |
+| X-34 | Texts, decimals, ids, NUL and broken UTF-8 are checked before the database; what it refuses all the same becomes 400, 409 or 503 (with `Retry-After`) | Wrong input was a 500 |
+| X-35 | Errors carry `errors: [{path, message}]` next to `message` | Clients need not take one text apart |
+| X-36 | `AUTH_MODE=jwt` needs `RBAC_FILE`; API-key callers have the role `api-key`; keys have at least 16 characters | Without a policy every user could do everything |
 
 ## Open questions (must be answered before the tahap that uses them)
 

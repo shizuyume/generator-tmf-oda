@@ -16,7 +16,7 @@ test:
 
 # Needs a disposable PostgreSQL: TEST_DATABASE_URL=postgres://... make test-integration
 test-integration:
-	$(GO) test -count=1 -tags integration ./test/integration/...
+	$(GO) test -count=1 -p 1 -tags integration ./test/integration/... ./internal/app
 
 cover:
 	$(GO) test -coverprofile=coverage.out ./...

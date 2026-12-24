@@ -37,7 +37,6 @@ const TAG = `Probe ${process.pid}`;
 
 /** What the backend is known to do differently (docs/neudela-be-gap.md §10): label of the check → why. */
 const KNOWN = backend === 'go' ? {
-  'a text over the column length is refused': 'G23: the service has no length check, PostgreSQL refuses the row (500)',
   'lastUpdate moves with an edit': 'G24: lastUpdate is stored as sent; an MVO without it leaves the old one',
   'a reference says what it refers to': 'G30: a *RefOrValue comes back without @referredType',
 } : {};

@@ -53,9 +53,9 @@ var filterSchema = filter.Schema{
 			"@baseType":       {Column: "at_base_type", Type: filter.String},
 		}, Refs: map[string]filter.Ref{
 			"bundledProductOfferingOption": {Table: "bundled_product_offering_option", FKColumn: "bundled_product_offering_option_id", Attrs: map[string]filter.Attr{
-				"numberRelOfferDefault":    {Column: "number_rel_offer_default", Type: filter.Number},
-				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Number},
-				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Number},
+				"numberRelOfferDefault":    {Column: "number_rel_offer_default", Type: filter.Integer},
+				"numberRelOfferLowerLimit": {Column: "number_rel_offer_lower_limit", Type: filter.Integer},
+				"numberRelOfferUpperLimit": {Column: "number_rel_offer_upper_limit", Type: filter.Integer},
 				"@type":                    {Column: "at_type", Type: filter.String},
 				"@schemaLocation":          {Column: "at_schema_location", Type: filter.String},
 				"@baseType":                {Column: "at_base_type", Type: filter.String},

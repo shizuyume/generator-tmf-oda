@@ -50,7 +50,8 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
 - **PATCH:** `application/json` or `application/merge-patch+json`; a present collection
   replaces the stored one; `null` clears; required properties cannot be set to `null`.
   JSON Patch media types answer 415.
-- **Errors:** `{code, reason, message, status{{if .Caps.tmfErrorShape}}, @type: "Error"{{end}}}` for every failure; 500
+- **Errors:** `{code, reason, message, status{{if .Caps.tmfErrorShape}}, @type: "Error"{{end}}}` for every failure, with
+  `errors: [{path, message}]` when properties are refused; 503 has a `Retry-After`; 500
   never carries internal detail (it is logged with the request id).
 - **Events:** written to the `outbox` table in the same transaction as the change,
   then published to `BROKER` (RabbitMQ exchange / Kafka topic = the API's exchange,
@@ -59,8 +60,27 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
   (use `internal/platform/inbox`).
 - **Security:** `AUTH_MODE` none / apikey / jwt (JWKS, issuer, audience), RBAC
   permissions `<component>:<resource>:<action>` (see `configs/rbac.example.yaml`),
-  rate limit, body limit, CORS allowlist, secure headers; hub callbacks are checked
-  against SSRF at subscription and at connection time.
+  rate limit per caller, body limit, CORS allowlist, secure headers; hub callbacks are
+  checked against SSRF at subscription and at connection time.
+- **Who may do what:** `GET /<base path>/access` tells a caller, for frontends.
+
+## Behind a gateway
+
+People sign in at the gateway; the service only checks the token it passes on:
+
+```bash
+AUTH_MODE=jwt
+JWT_JWKS_URL=https://sso.example.com/keys
+JWT_ISSUER=https://sso.example.com
+JWT_AUDIENCE={{.Service}}
+JWT_ROLES_CLAIM=roles          # a path such as realm_access.roles works too
+RBAC_FILE=configs/rbac.yaml    # copy of configs/rbac.example.yaml with your role names
+TRUSTED_PROXIES=10.0.0.0/8     # the gateway, so clients are told apart
+METRICS_PORT=9090              # keeps /metrics off the public port
+```
+
+The gateway has to send `Authorization: Bearer <token>` with every request and to answer
+`/tmf-api` with 401, not with a sign-in page, once a session has ended.
 
 ## Tests
 

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
+import { PAGES } from '../../app/pages';
 import { BRAND } from '../../app/shell';
 import PageTitle from '../../components/PageTitle';
-import { arrangedRows } from '../../layout/arrange';
+import { arrangedRows, only } from '../../layout/arrange';
 import { Rows } from '../../layout/Rows';
 import { CustomCard, TextCard } from '../../layout/SharedBlocks';
 import type { HomeBlock, HomeLayout } from '../../layout/types';
-import { Breakdown, Links, Metric, Recent } from './HomeBlocks';
+import { useAccess } from '../../service/access';
+import { Breakdown, Links, Metric, Recent, mayFollow } from './HomeBlocks';
 
 function renderBlock(block: HomeBlock, i: number): ReactNode {
   switch (block.block) {
@@ -20,13 +22,19 @@ function renderBlock(block: HomeBlock, i: number): ReactNode {
 
 /** The Overview of `pages.home` in spec/layout.yaml. */
 export default function HomePage({ home: { title, description, rows } }: Readonly<{ home: HomeLayout }>) {
+  const { known, may } = useAccess();
+  // nothing is asked or offered that the user has no right to
+  const shown = (b: HomeBlock) => {
+    if (b.block === 'links') return b.items.some((link) => mayFollow(link, may));
+    return !('page' in b) || !b.page || may(PAGES[b.page].service, 'list');
+  };
   return (
     <div className="lab-page">
       <header>
         <PageTitle className="lab-page__title">{title ?? BRAND.title}</PageTitle>
         {description && <p className="lab-page__subtitle">{description}</p>}
       </header>
-      <Rows rows={arrangedRows(rows, (column) => column.blocks)} render={renderBlock} />
+      <Rows rows={known ? only(arrangedRows(rows, (column) => column.blocks), shown) : []} render={renderBlock} />
     </div>
   );
 }

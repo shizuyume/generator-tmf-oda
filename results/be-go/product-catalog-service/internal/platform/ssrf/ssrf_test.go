@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -83,6 +84,20 @@ func TestDialControl(t *testing.T) {
 	}
 	if err := control(Config{AllowPrivate: true})("tcp", "127.0.0.1:80", nil); err != nil {
 		t.Fatalf("AllowPrivate: %v", err)
+	}
+}
+
+func TestAllowedNets(t *testing.T) {
+	cfg := Config{AllowedNets: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16"), netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("127.0.0.0/8")}}
+	for addr, ok := range map[string]bool{
+		"10.20.3.4:443": true, "10.21.0.1:443": false, "169.254.169.254:80": false, "127.0.0.1:80": false, "93.184.216.34:443": true,
+	} {
+		if err := control(cfg)("tcp", addr, nil); ok != (err == nil) {
+			t.Errorf("%s: %v", addr, err)
+		}
+	}
+	if ValidateURL("https://10.20.3.4/cb", cfg) != nil || ValidateURL("https://127.0.0.1/cb", cfg) == nil {
+		t.Error("address in the URL")
 	}
 }
 

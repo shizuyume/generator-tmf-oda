@@ -13,7 +13,7 @@ npm run build      # typecheck + build
 
 Web server yang menyajikan hasil build harus mengirim `index.html` untuk alamat yang bukan file, karena setiap halaman dan record punya alamat sendiri.
 
-Bila backend memakai `AUTH_MODE=apikey`, isi `VITE_API_KEY` di `.env.local` dengan nilai `API_KEY` backend.
+Bila backend memakai `AUTH_MODE=apikey`, isi `API_KEY` di `.env.local` dengan nilai `API_KEY` backend. Hanya dev server yang memakainya; kunci itu tidak pernah sampai ke browser. Di produksi pengguna masuk lewat SSO di gateway, dan aplikasi tidak memegang kunci apa pun.
 
 ## Mengubah tampilan
 

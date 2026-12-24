@@ -9,6 +9,7 @@ import type { ListParams } from './api';
 export function resourceService<T = any, TCreate = any, TUpdate = any>(endpoint: string) {
   const record = (id: string) => `${endpoint}/${encodeURIComponent(id)}`;
   return {
+    path: endpoint,
     list: (params?: ListParams, signal?: AbortSignal) => apiGetList<T>(endpoint, params, signal),
     get: (id: string, signal?: AbortSignal) => apiGet<T>(record(id), undefined, signal),
     create: (body: TCreate) => apiPost<T>(endpoint, body),

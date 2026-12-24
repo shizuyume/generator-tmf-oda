@@ -30,6 +30,7 @@ const (
 	Number
 	Boolean
 	Date
+	Integer // a Number in a whole-number column
 )
 
 // Attr maps a wire attribute to an (unquoted) SQL column.
@@ -281,14 +282,14 @@ func parseDate(s string) (time.Time, bool) {
 // coerce converts a filter value (string, float64 or bool) to the column type.
 func coerce(t Type, v any, label string) any {
 	switch t {
-	case Number:
+	case Number, Integer:
 		switch x := v.(type) {
 		case float64:
-			return numberArg(x)
+			return numberArg(t, x, label)
 		case string:
 			if isNumber(x) {
 				if f, err := strconv.ParseFloat(x, 64); err == nil {
-					return numberArg(f)
+					return numberArg(t, f, label)
 				}
 			}
 		}
@@ -322,7 +323,10 @@ func coerce(t Type, v any, label string) any {
 }
 
 // numberArg keeps integral values integral, so they bind to integer columns too.
-func numberArg(f float64) any {
+func numberArg(t Type, f float64, label string) any {
+	if t == Integer && math.Abs(f) >= 1<<63 {
+		fail("%s: %s is out of range", label, numberText(f))
+	}
 	if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
 		return int64(f)
 	}
@@ -446,6 +450,11 @@ func (s *Schema) build(out *Query, q url.Values, lim Limits) (err error) {
 	defer guard(&err)
 
 	// house filters
+	for _, k := range []string{"name", "q"} {
+		if len(q.Get(k)) > lim.MaxLength {
+			fail("%s: longer than %d characters", k, lim.MaxLength)
+		}
+	}
 	if name := q.Get("name"); name != "" && s.NameColumn != "" {
 		sql, arg := containsCI(col(s.Table, s.NameColumn), name)
 		out.Where = append(out.Where, Clause{SQL: sql, Args: []any{arg}})

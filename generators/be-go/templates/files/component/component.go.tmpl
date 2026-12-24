@@ -10,6 +10,8 @@ import (
 {{- range .C.Resources}}
 	"{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
 {{- end}}
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/runtime"
 	"{{.Module}}/internal/platform/webhook"
 )
@@ -21,6 +23,19 @@ const (
 	Exchange = {{quote .C.Exchange}}
 )
 
+{{- if .C.Access}}
+
+// resources are the collections of the API and what can be done with them.
+var resources = []auth.Resource{
+{{- range .C.Resources}}
+	{Name: {{quote .Segment}}, Actions: []string{ {{- range $i, $a := .Ops.Actions}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }},
+{{- end}}
+{{- if and .Caps.hub .C.Hub}}
+	{Name: "hub", Actions: []string{"list", "create", "delete"}},
+{{- end}}
+}
+{{- end}}
+
 // Register adds the API routes. guarded runs authentication before them.
 func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 	rg := e.Group("/"+BasePath, guarded...)
@@ -31,10 +46,13 @@ func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 	webhook.RegisterHub(rg, d.DB, webhook.HubConfig{Component: Name, BasePath: BasePath, SSRF: d.SSRF, List: d.List, TMFType: {{ge .C.VersionMajor 5}}},
 		func(action string) gin.HandlerFunc { return d.Guard(Name + ":hub:" + action) })
 {{- end}}
+{{- if .C.Access}}
+	// what the caller may do here (a house addition, for frontends)
+	rg.GET("/access", auth.AccessHandler(d.RBAC, Name, resources, apperr.OnError))
+{{- end}}
 {{- if and .Caps.listener .C.Listeners}}
-	// Listener endpoints are not behind authentication (parity B-49): they
-	// receive notifications from other APIs. Answer 204, as the spec declares.
-	webhook.RegisterListener(e.Group("/"+BasePath), []string{
+	// Notifications from other APIs. Answer 204, as the spec declares.
+	webhook.RegisterListener(rg.Group("", d.Guard(Name+":listener:create")), []string{
 {{- range .C.Listeners}}
 		{{quote .EventName}},
 {{- end}}

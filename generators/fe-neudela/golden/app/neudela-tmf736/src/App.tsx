@@ -11,6 +11,8 @@ import './layout/layout.css';
 import '../spec/layout.yaml?theme.css'; // `theme` of the layout, on top of all of them (tools/theme.mjs)
 import { PAGES } from './app/pages';
 import { BRAND, NAV_ITEMS, THEME_STORAGE_KEY } from './app/shell';
+import type { NavItem } from './app/shell';
+import SessionDialog from './components/SessionDialog';
 import { useCentered } from './hooks/useCentered';
 import { HOME, SHELL } from './layout';
 import NotFoundPage from './pages/NotFoundPage';
@@ -19,6 +21,7 @@ import { toAddress } from './resource/address';
 import { LinksContext } from './resource/place';
 import type { Links } from './resource/place';
 import RoutedPlace from './RoutedPlace';
+import { useAccess } from './service/access';
 import { TEXT } from './text';
 
 // Full-app shell: topbar + sidebar + routes + dark mode, from src/app/shell.tsx. Pages are
@@ -53,11 +56,12 @@ function applyTheme(dark: boolean) {
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /** Menu groups of the layout; pages it does not name follow in a last, untitled group. */
-const NAV_GROUPS = (() => {
-  const named = SHELL.menu.map((g) => ({ group: g.group, items: g.paths.flatMap((p) => NAV_ITEMS.filter((n) => n.path === p)) }));
-  const rest = NAV_ITEMS.filter((n) => !SHELL.menu.some((g) => g.paths.includes(n.path)));
-  return rest.length ? [...named, { group: undefined, items: rest }] : named;
-})();
+function menuOf(items: NavItem[]) {
+  const named = SHELL.menu.map((g) => ({ group: g.group, items: g.paths.flatMap((p) => items.filter((n) => n.path === p)) }));
+  const rest = items.filter((n) => !SHELL.menu.some((g) => g.paths.includes(n.path)));
+  return [...named, { group: undefined, items: rest }].filter((g) => g.items.length > 0);
+}
+const serviceAt = new Map(Object.values(PAGES).map((p) => [p.path, p.service]));
 
 /** What the API offers, for developers: the Overview itself when the layout has none, else a page of its own. */
 const ABOUT_API = HOME && SHELL.aboutApi ? '/about-api' : null;
@@ -70,6 +74,8 @@ function Shell() {
     home: { href: '/', onClick: () => navigate('/') },
   }), [navigate]);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
+  const { known, may, name } = useAccess();
+  const menu = menuOf(NAV_ITEMS.filter(({ path }) => !serviceAt.has(path) || (known && may(serviceAt.get(path)!, 'list'))));
   const nav = useRef<HTMLElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -97,7 +103,7 @@ function Shell() {
     });
   }, []);
 
-  useCentered(nav, '.is-active', pathname);
+  useCentered(nav, '.is-active', known && pathname); // before that the menu is not complete
 
   return (
     <div className={`lab-shell lab-shell--nav-${SHELL.navigation}`}>
@@ -110,12 +116,18 @@ function Shell() {
             <div className="lab-topbar__caption">{BRAND.caption}</div>
           </div>
         </div>
+        {SHELL.account && (
+          <div className="lab-account">
+            {name && <span className="lab-account__name" title={name}>{name}</span>}
+            <a className="lab-account__out" href={SHELL.account.signOut}>{TEXT.shell.signOut}</a>
+          </div>
+        )}
         <NeuronToggle size="sm" checked={darkMode} onChange={changeTheme} label={TEXT.shell.darkMode} />
       </header>
 
       <div className="lab-body">
         <nav ref={nav} className="lab-sidebar" aria-label={TEXT.shell.menu}>
-          {NAV_GROUPS.map(({ group, items }, i) => (
+          {menu.map(({ group, items }, i) => (
             <div key={group ?? `group-${i}`} className="fl-nav-group" role="group" aria-label={group}>
               {group && <div className="fl-nav-group__label" aria-hidden="true">{group}</div>}
               {items.map((item) => (
@@ -152,6 +164,7 @@ function Shell() {
           </LinksContext.Provider>
         </main>
       </div>
+      <SessionDialog />
       <ScrollRestoration />
     </div>
   );

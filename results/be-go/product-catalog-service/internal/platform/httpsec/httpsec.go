@@ -159,7 +159,7 @@ func IsTooLarge(err error) bool {
 	return errors.As(err, &mbe)
 }
 
-// RateLimitConfig configures RateLimit.
+// RateLimitConfig configures a Limiter.
 type RateLimitConfig struct {
 	RPS   float64 // sustained requests per second per key (required, > 0)
 	Burst int     // bucket size; default max(1, ceil(RPS))
@@ -174,11 +174,21 @@ type bucket struct {
 	seen time.Time
 }
 
-// RateLimit returns a token-bucket limiter per key (429 with Retry-After) and
-// a stop function that ends the janitor goroutine evicting idle keys.
-func RateLimit(cfg RateLimitConfig, onErr OnError) (gin.HandlerFunc, func()) {
+// Limiter is a token bucket per key. Install Middleware behind authentication, so
+// callers are counted by who they are, and ask Allow where a request ends before that.
+type Limiter struct {
+	cfg     RateLimitConfig
+	onErr   OnError
+	mu      sync.Mutex
+	buckets map[string]*bucket
+	stop    func()
+}
+
+// NewLimiter returns a limiter that answers 429 with Retry-After. Stop ends the
+// janitor goroutine evicting idle keys.
+func NewLimiter(cfg RateLimitConfig, onErr OnError) *Limiter {
 	if cfg.RPS <= 0 {
-		panic("httpsec: RateLimit requires RPS > 0")
+		panic("httpsec: a Limiter requires RPS > 0")
 	}
 	if cfg.Burst <= 0 {
 		cfg.Burst = max(1, int(math.Ceil(cfg.RPS)))
@@ -190,8 +200,7 @@ func RateLimit(cfg RateLimitConfig, onErr OnError) (gin.HandlerFunc, func()) {
 		cfg.IdleTTL = 10 * time.Minute
 	}
 
-	var mu sync.Mutex
-	buckets := map[string]*bucket{}
+	l := &Limiter{cfg: cfg, onErr: onErr, buckets: map[string]*bucket{}}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -204,42 +213,55 @@ func RateLimit(cfg RateLimitConfig, onErr OnError) (gin.HandlerFunc, func()) {
 			case <-done:
 				return
 			case now := <-t.C:
-				mu.Lock()
-				for k, b := range buckets {
+				l.mu.Lock()
+				for k, b := range l.buckets {
 					if now.Sub(b.seen) > cfg.IdleTTL {
-						delete(buckets, k)
+						delete(l.buckets, k)
 					}
 				}
-				mu.Unlock()
+				l.mu.Unlock()
 			}
 		}
 	}()
 	var once sync.Once
-	stop := func() { once.Do(func() { close(done); wg.Wait() }) }
+	l.stop = func() { once.Do(func() { close(done); wg.Wait() }) }
+	return l
+}
 
-	handler := func(c *gin.Context) {
-		key, now := cfg.Key(c), time.Now()
-		mu.Lock()
-		b := buckets[key]
-		if b == nil {
-			b = &bucket{lim: rate.NewLimiter(rate.Limit(cfg.RPS), cfg.Burst)}
-			buckets[key] = b
-		}
-		b.seen = now
-		res := b.lim.ReserveN(now, 1)
-		delay := res.DelayFrom(now)
-		if delay > 0 {
-			res.CancelAt(now)
-		}
-		mu.Unlock()
-		if delay > 0 {
-			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(delay.Seconds()))))
-			fail(c, onErr, http.StatusTooManyRequests, "Too many requests")
-			return
-		}
-		c.Next()
+// Stop ends the background work; it may be called more than once.
+func (l *Limiter) Stop() { l.stop() }
+
+// Allow counts the request. Over the limit it answers 429 and returns false.
+func (l *Limiter) Allow(c *gin.Context) bool {
+	key, now := l.cfg.Key(c), time.Now()
+	l.mu.Lock()
+	b := l.buckets[key]
+	if b == nil {
+		b = &bucket{lim: rate.NewLimiter(rate.Limit(l.cfg.RPS), l.cfg.Burst)}
+		l.buckets[key] = b
 	}
-	return handler, stop
+	b.seen = now
+	res := b.lim.ReserveN(now, 1)
+	delay := res.DelayFrom(now)
+	if delay > 0 {
+		res.CancelAt(now)
+	}
+	l.mu.Unlock()
+	if delay > 0 {
+		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(delay.Seconds()))))
+		fail(c, l.onErr, http.StatusTooManyRequests, "Too many requests")
+		return false
+	}
+	return true
+}
+
+// Middleware lets a request through while its caller is within the limit.
+func (l *Limiter) Middleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if l.Allow(c) {
+			c.Next()
+		}
+	}
 }
 
 func defaultKey(c *gin.Context) string {

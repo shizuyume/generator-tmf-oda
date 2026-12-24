@@ -85,15 +85,26 @@ func fail(c *gin.Context, onErr OnError, status int, msg string) {
 
 // --- API key ---------------------------------------------------------------
 
-type apiKey struct{ sum [32]byte }
+// APIKeySubject is the subject, and the role, of every caller with an API key.
+// Give the role its permissions in the RBAC policy.
+const APIKeySubject = "api-key"
 
-// NewAPIKey returns a Verifier that compares the x-api-key header with key in
-// constant time. Both sides are hashed first so the key length is not leaked.
-func NewAPIKey(key string) (Verifier, error) {
+type apiKey struct{ sums [][32]byte }
+
+// NewAPIKey returns a Verifier that compares the x-api-key header in constant
+// time with key and with the previous keys, which stay valid while callers move
+// to the new one. Both sides are hashed first so the key length is not leaked.
+func NewAPIKey(key string, previous ...string) (Verifier, error) {
 	if key == "" {
 		return nil, errors.New("auth: API key must not be empty")
 	}
-	return apiKey{sum: sha256.Sum256([]byte(key))}, nil
+	a := apiKey{sums: [][32]byte{sha256.Sum256([]byte(key))}}
+	for _, p := range previous {
+		if p != "" {
+			a.sums = append(a.sums, sha256.Sum256([]byte(p)))
+		}
+	}
+	return a, nil
 }
 
 func (a apiKey) Verify(r *http.Request) (*Principal, error) {
@@ -102,10 +113,14 @@ func (a apiKey) Verify(r *http.Request) (*Principal, error) {
 		return nil, ErrUnauthenticated
 	}
 	sum := sha256.Sum256([]byte(got))
-	if subtle.ConstantTimeCompare(sum[:], a.sum[:]) != 1 {
+	ok := 0
+	for i := range a.sums {
+		ok |= subtle.ConstantTimeCompare(sum[:], a.sums[i][:])
+	}
+	if ok != 1 {
 		return nil, ErrUnauthenticated
 	}
-	return &Principal{Subject: "api-key"}, nil
+	return &Principal{Subject: APIKeySubject, Roles: []string{APIKeySubject}}, nil
 }
 
 // --- none ------------------------------------------------------------------
@@ -117,5 +132,5 @@ type none struct{}
 func NewNone() Verifier { return none{} }
 
 func (none) Verify(*http.Request) (*Principal, error) {
-	return &Principal{Subject: AnonymousSubject}, nil
+	return &Principal{Subject: AnonymousSubject, Roles: []string{AnonymousSubject}}, nil
 }

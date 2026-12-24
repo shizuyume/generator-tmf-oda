@@ -2,6 +2,7 @@ package jsonx
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,8 +54,34 @@ func TestNestedAndValidators(t *testing.T) {
 	}
 }
 
+func TestLimits(t *testing.T) {
+	o, err := ParseObject([]byte(`{"nul":"a\u0000b","fine":"a\\u0000b","json":{"x":"\u0000"},"long":"ééé","id":"a/b","many":[` + strings.Repeat("{},", MaxItems) + `{}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errs Errs
+	Get[string](o, "nul", "", &errs)
+	if f := Get[string](o, "fine", "", &errs); f.V != `a\u0000b` {
+		t.Errorf("an escaped backslash is text: %q", f.V)
+	}
+	Get[json.RawMessage](o, "json", "", &errs)
+	long := Get[string](o, "long", "", &errs)
+	MaxLength(long, "long", 3, &errs)
+	MaxLength(long, "long", 2, &errs)
+	ID(Get[string](o, "id", "", &errs), "id", 100, &errs)
+	GetArray(o, "many", "", &errs, func(Obj, string, *Errs) int { return 0 })
+	want := []string{"nul must not contain null characters", "json must not contain null characters", "long must be at most 2 characters long",
+		`id must not contain spaces or any of / \ ? # %`, "many must contain at most 1000 items"}
+	if got := errs.Messages(); !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+	if p := errs.Problems()[2]; p.Path != "long" || p.Message != "must be at most 2 characters long" {
+		t.Fatalf("%+v", p)
+	}
+}
+
 func TestParseObjectRejects(t *testing.T) {
-	for _, in := range []string{"", "[]", "{", `{"a":1} {}`} {
+	for _, in := range []string{"", "[]", "{", `{"a":1} {}`, "{\"a\":\"\xff\"}"} {
 		if _, err := ParseObject([]byte(in)); err == nil {
 			t.Errorf("%q accepted", in)
 		}

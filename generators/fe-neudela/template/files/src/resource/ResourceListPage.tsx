@@ -244,7 +244,7 @@ export default function ResourceListPage({
           <div className="lab-page__header">
             <div>
               <PageTitle className="lab-page__title">{list.title}</PageTitle>
-              <p className="lab-page__subtitle">{list.subtitle}</p>
+              {list.subtitle && <p className="lab-page__subtitle">{list.subtitle}</p>}
             </div>
           </div>
         </>

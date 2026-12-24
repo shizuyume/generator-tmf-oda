@@ -17,7 +17,7 @@ run() {
     if [[ "$spec" == *.yaml ]]; then a=(--profile enterprise emit --domain "$spec"); else a=(--tmfgen-root generators emit "$spec"); fi
     "$gen" "${a[@]}" -r "$out" -n "$name" > "$out/$name.emit.log" 2>&1 || { echo "EMIT-FAIL $name $spec"; return; }
   done
-  ( cd "$out/$name" && go build ./... && go vet ./... && go vet -tags integration ./test/... && go test -count=1 ./internal/... ) \
+  ( cd "$out/$name" && go build ./... && go vet ./... && go vet -tags integration ./test/... ./internal/app && go test -count=1 ./internal/... ) \
     > "$out/$name.build.log" 2>&1 && echo "OK   $name" || { echo "FAIL $name"; grep -v '^ok\|no test files' "$out/$name.build.log" | head -15; }
 }
 last() { ls -d documents/$1/*/ | tail -1; }

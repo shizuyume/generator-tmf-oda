@@ -169,6 +169,9 @@ export function layoutSchema(names) {
           items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
         }),
         aboutApi: about('false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.', { type: 'boolean', default: true }),
+        account: about('Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.', object({
+          signOut: { type: 'string', pattern: '^(/|https?://)' },
+        }, ['signOut'])),
       }),
       theme: about('Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.', { ...shape(THEME, () => names && reference('token')), minProperties: 1 }),
       defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({

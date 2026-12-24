@@ -12,7 +12,7 @@ import (
 
 // seedExamples are the request/response examples of the spec.
 var seedExamples = []string{
-	"{\"label\":\"Export_Job_Create_example\",\"value\":{\"@type\":\"ExportJob\",\"contentType\":\"application/json\",\"path\":\"https://mycsp.com:8080/tmf-api/productCatalogManagement/v5/category\",\"query\":\"category.id=7757\",\"url\":\"ftp://ftp.mycsp.com/productCatalogManagement/1866.json\"}}",
+	"{\"@type\":\"ExportJob\",\"contentType\":\"application/json\",\"path\":\"https://mycsp.com:8080/tmf-api/productCatalogManagement/v5/category\",\"query\":\"category.id=7757\",\"url\":\"ftp://ftp.mycsp.com/productCatalogManagement/1866.json\"}",
 }
 
 // Seed creates the example rows through the service, so they pass the same

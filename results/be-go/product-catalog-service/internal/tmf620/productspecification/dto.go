@@ -79,6 +79,10 @@ func decodeProductSpecification(o jsonx.Obj, p string, errs *jsonx.Errs) *produc
 // validate checks a ProductSpecification payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.ID(in.ID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Brand, jsonx.Path(p, "brand"), 255, errs)
+	jsonx.MaxLength(in.ProductNumber, jsonx.Path(p, "productNumber"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.LastUpdate, jsonx.Path(p, "lastUpdate"), errs)
 	} else {
@@ -89,16 +93,21 @@ func (in *productSpecificationInput) validate(p string, create bool, errs *jsonx
 	} else {
 		jsonx.NotNull(in.LifecycleStatus, jsonx.Path(p, "lifecycleStatus"), errs)
 	}
+	jsonx.MaxLength(in.LifecycleStatus, jsonx.Path(p, "lifecycleStatus"), 50, errs)
 	if create {
 		jsonx.Required(in.Name, jsonx.Path(p, "name"), errs)
 	} else {
 		jsonx.NotNull(in.Name, jsonx.Path(p, "name"), errs)
 	}
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -194,6 +203,9 @@ func decodeTimePeriod(o jsonx.Obj, p string, errs *jsonx.Errs) *timePeriodInput 
 // validate checks a TimePeriod payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *timePeriodInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // TimePeriodResponse is the JSON representation of TimePeriod. Null properties
@@ -225,6 +237,9 @@ func decodeTargetProductSchema(o jsonx.Obj, p string, errs *jsonx.Errs) *targetP
 // validate checks a TargetProductSchema payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *targetProductSchemaInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // TargetProductSchemaResponse is the JSON representation of TargetProductSchema. Null properties
@@ -262,6 +277,13 @@ func decodeIntentSpecificationRef(o jsonx.Obj, p string, errs *jsonx.Errs) *inte
 // validate checks a IntentSpecificationRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *intentSpecificationRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // IntentSpecificationRefResponse is the JSON representation of IntentSpecificationRef. Null properties
@@ -305,16 +327,24 @@ func decodeProductSpecificationCategoryRef(o jsonx.Obj, p string, errs *jsonx.Er
 // validate checks a ProductSpecificationCategoryRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationCategoryRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ProductSpecificationCategoryRefResponse is the JSON representation of ProductSpecificationCategoryRef. Null properties
@@ -355,12 +385,17 @@ func decodeProductSpecificationRelatedPartyRef(o jsonx.Obj, p string, errs *json
 // validate checks a ProductSpecificationRelatedPartyRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationRelatedPartyRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Role, jsonx.Path(p, "role"), 50, errs)
 	jsonx.JSONKind(in.PartyOrPartyRole, jsonx.Path(p, "partyOrPartyRole"), false, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ProductSpecificationRelatedPartyRefResponse is the JSON representation of ProductSpecificationRelatedPartyRef. Null properties
@@ -422,11 +457,19 @@ func decodeProductSpecificationProductSpecCharacteristic(o jsonx.Obj, p string, 
 // validate checks a ProductSpecificationProductSpecCharacteristic payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationProductSpecCharacteristicInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.ValueType, jsonx.Path(p, "valueType"), 100, errs)
+	jsonx.MaxLength(in.Regex, jsonx.Path(p, "regex"), 255, errs)
+	jsonx.MaxLength(in.AtValueSchemaLocation, jsonx.Path(p, "@valueSchemaLocation"), 1000, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -494,11 +537,20 @@ func decodeCharacteristicSpecificationCharSpecRelationship(o jsonx.Obj, p string
 // validate checks a CharacteristicSpecificationCharSpecRelationship payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *characteristicSpecificationCharSpecRelationshipInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.RelationshipType, jsonx.Path(p, "relationshipType"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.CharacteristicSpecificationID, jsonx.Path(p, "characteristicSpecificationId"), 100, errs)
+	jsonx.MaxLength(in.ParentSpecificationHref, jsonx.Path(p, "parentSpecificationHref"), 1000, errs)
+	jsonx.MaxLength(in.ParentSpecificationID, jsonx.Path(p, "parentSpecificationId"), 100, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -559,11 +611,20 @@ func decodeCharacteristicSpecificationCharacteristicValueSpecification(o jsonx.O
 // validate checks a CharacteristicSpecificationCharacteristicValueSpecification payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *characteristicSpecificationCharacteristicValueSpecificationInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.ValueType, jsonx.Path(p, "valueType"), 100, errs)
+	jsonx.MaxLength(in.UnitOfMeasure, jsonx.Path(p, "unitOfMeasure"), 255, errs)
+	jsonx.MaxLength(in.RangeInterval, jsonx.Path(p, "rangeInterval"), 255, errs)
+	jsonx.MaxLength(in.Regex, jsonx.Path(p, "regex"), 255, errs)
+	jsonx.MaxLength(in.Value, jsonx.Path(p, "value"), 255, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -617,16 +678,24 @@ func decodeServiceSpecificationRef(o jsonx.Obj, p string, errs *jsonx.Errs) *ser
 // validate checks a ServiceSpecificationRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *serviceSpecificationRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ServiceSpecificationRefResponse is the JSON representation of ServiceSpecificationRef. Null properties
@@ -669,11 +738,18 @@ func decodeBundledProductSpecification(o jsonx.Obj, p string, errs *jsonx.Errs) 
 // validate checks a BundledProductSpecification payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *bundledProductSpecificationInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.LifecycleStatus, jsonx.Path(p, "lifecycleStatus"), 50, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // BundledProductSpecificationResponse is the JSON representation of BundledProductSpecification. Null properties
@@ -724,16 +800,25 @@ func decodeProductSpecificationRelationship(o jsonx.Obj, p string, errs *jsonx.E
 // validate checks a ProductSpecificationRelationship payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationRelationshipInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.RelationshipType, jsonx.Path(p, "relationshipType"), 100, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -805,6 +890,11 @@ func decodeProductSpecificationRelationshipCharacteristic(o jsonx.Obj, p string,
 // validate checks a ProductSpecificationRelationshipCharacteristic payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationRelationshipCharacteristicInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.ValueType, jsonx.Path(p, "valueType"), 100, errs)
+	jsonx.MaxLength(in.Regex, jsonx.Path(p, "regex"), 255, errs)
+	jsonx.MaxLength(in.AtValueSchemaLocation, jsonx.Path(p, "@valueSchemaLocation"), 1000, errs)
 	jsonx.JSONKind(in.CharSpecRelationship, jsonx.Path(p, "charSpecRelationship"), true, errs)
 	jsonx.JSONKind(in.CharacteristicValueSpecification, jsonx.Path(p, "characteristicValueSpecification"), true, errs)
 	if create {
@@ -812,6 +902,9 @@ func (in *productSpecificationRelationshipCharacteristicInput) validate(p string
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.ValidFor.Has() {
 		in.ValidFor.V.validate(jsonx.Path(p, "validFor"), true, errs)
 	}
@@ -869,16 +962,24 @@ func decodeResourceSpecificationRef(o jsonx.Obj, p string, errs *jsonx.Errs) *re
 // validate checks a ResourceSpecificationRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *resourceSpecificationRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ResourceSpecificationRefResponse is the JSON representation of ResourceSpecificationRef. Null properties
@@ -931,6 +1032,15 @@ func decodeProductSpecificationAttachment(o jsonx.Obj, p string, errs *jsonx.Err
 // validate checks a ProductSpecificationAttachment payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationAttachmentInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.URL, jsonx.Path(p, "url"), 255, errs)
+	jsonx.MaxLength(in.Content, jsonx.Path(p, "content"), 255, errs)
+	jsonx.MaxLength(in.AttachmentType, jsonx.Path(p, "attachmentType"), 100, errs)
+	jsonx.MaxLength(in.MimeType, jsonx.Path(p, "mimeType"), 100, errs)
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 	if in.Size.Has() {
 		in.Size.V.validate(jsonx.Path(p, "size"), true, errs)
 	}
@@ -980,6 +1090,10 @@ func decodeQuantity(o jsonx.Obj, p string, errs *jsonx.Errs) *quantityInput {
 // validate checks a Quantity payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *quantityInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.Units, jsonx.Path(p, "units"), 255, errs)
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // QuantityResponse is the JSON representation of Quantity. Null properties
@@ -1021,16 +1135,24 @@ func decodeProductSpecificationPolicyRef(o jsonx.Obj, p string, errs *jsonx.Errs
 // validate checks a ProductSpecificationPolicyRef payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationPolicyRefInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.ReferredType, jsonx.Path(p, "@referredType"), 100, errs)
+	jsonx.MaxLength(in.Href, jsonx.Path(p, "href"), 1000, errs)
 	if create {
 		jsonx.Required(in.RefID, jsonx.Path(p, "id"), errs)
 	} else {
 		jsonx.NotNull(in.RefID, jsonx.Path(p, "id"), errs)
 	}
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 255, errs)
+	jsonx.MaxLength(in.Version, jsonx.Path(p, "version"), 50, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ProductSpecificationPolicyRefResponse is the JSON representation of ProductSpecificationPolicyRef. Null properties
@@ -1071,11 +1193,17 @@ func decodeProductSpecificationExternalIdentifier(o jsonx.Obj, p string, errs *j
 // validate checks a ProductSpecificationExternalIdentifier payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *productSpecificationExternalIdentifierInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.MaxLength(in.RefID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.Owner, jsonx.Path(p, "owner"), 255, errs)
+	jsonx.MaxLength(in.ExternalIdentifierType, jsonx.Path(p, "externalIdentifierType"), 100, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ProductSpecificationExternalIdentifierResponse is the JSON representation of ProductSpecificationExternalIdentifier. Null properties

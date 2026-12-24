@@ -1393,7 +1393,7 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
       description: `${ir.meta.specTitle} API (TMF${n} v${ir.meta.specVersion}).`,
     },
     brand: { logoLetter: ir.meta.specTitle.charAt(0).toUpperCase(), title: ir.meta.specTitle, caption: `TMF${n} ${ir.meta.specTitle}` },
-    api: { basePath, authHeader: 'X-API-Key' },
+    api: { basePath, authHeader: 'X-API-Key', ...(opts.backend === 'go' ? { access: '/access' } : {}) },
     environment: {
       port: 4000 + (Number(n) % 1000),
       apiProxyTargetDefault: `http://localhost:${3000 + (Number(n) % 1000)}`,
@@ -1401,7 +1401,7 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
       variables: [
         { name: 'VITE_API_BASE_URL', value: '', comment: 'Base URL prepended to /tmf-api/... calls. Empty = same origin, which the Vite\ndev server proxies to API_PROXY_TARGET.' },
         { name: 'API_PROXY_TARGET', value: `http://localhost:${3000 + (Number(n) % 1000)}`, comment: `Where \`npm run dev\` proxies /tmf-api (the TMF${n} backend). Read by vite.config.ts only.` },
-        { name: 'VITE_API_KEY', value: '', comment: 'Sent as X-API-Key when set.' },
+        { name: 'API_KEY', value: '', comment: 'Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. In production people sign in at the gateway and there is no key here.' },
         ...lookupEnvs.map((env) => ({ name: env, value: '', comment: `${Object.values(lookups.apis).find((a) => a.baseUrlEnv === env).service} service backing the relation pickers. Unset = pickers explain that it is not connected.` })),
       ],
       mock: lookupEnvs.map((env) => ({ name: env, value: '/mock-lookup-api' })),

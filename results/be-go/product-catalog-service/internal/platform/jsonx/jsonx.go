@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Obj is one JSON object with undecoded values.
@@ -26,19 +27,34 @@ type Field[T any] struct {
 // Has reports whether the property carries a non-null value.
 func (f Field[T]) Has() bool { return f.Set && !f.Null }
 
-// Errs collects validation messages.
-type Errs struct{ msgs []string }
+// Problem is what is wrong with one property.
+type Problem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// Errs collects validation problems.
+type Errs struct{ list []Problem }
 
 // Add records a message for a property path.
 func (e *Errs) Add(path, format string, a ...any) {
-	e.msgs = append(e.msgs, path+" "+fmt.Sprintf(format, a...))
+	e.list = append(e.list, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
 }
 
-// Messages returns the collected messages.
-func (e *Errs) Messages() []string { return e.msgs }
+// Problems returns what was recorded.
+func (e *Errs) Problems() []Problem { return e.list }
+
+// Messages returns the problems as sentences, "<path> <message>".
+func (e *Errs) Messages() []string {
+	out := make([]string, len(e.list))
+	for i, p := range e.list {
+		out[i] = p.Path + " " + p.Message
+	}
+	return out
+}
 
 // Empty reports whether nothing was recorded.
-func (e *Errs) Empty() bool { return len(e.msgs) == 0 }
+func (e *Errs) Empty() bool { return len(e.list) == 0 }
 
 // Path joins a parent path and a key.
 func Path(parent, key string) string {
@@ -57,6 +73,9 @@ func ParseObject(data []byte) (Obj, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("request body is empty")
 	}
+	if !utf8.Valid(data) {
+		return nil, fmt.Errorf("request body is not valid UTF-8")
+	}
 	if data[0] != '{' {
 		return nil, fmt.Errorf("request body must be a JSON object")
 	}
@@ -69,6 +88,25 @@ func ParseObject(data []byte) (Obj, error) {
 		return nil, fmt.Errorf("request body has trailing data")
 	}
 	return o, nil
+}
+
+// hasNUL finds the escape \u0000, which PostgreSQL stores neither in text nor in
+// jsonb, in a JSON value.
+func hasNUL(raw json.RawMessage) bool {
+	for i := 0; ; i += 6 {
+		j := bytes.Index(raw[i:], []byte(`\u0000`))
+		if j < 0 {
+			return false
+		}
+		i += j
+		slashes := 0
+		for k := i - 1; k >= 0 && raw[k] == '\\'; k-- {
+			slashes++
+		}
+		if slashes%2 == 0 { // an odd number: the backslash itself is escaped
+			return true
+		}
+	}
 }
 
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
@@ -84,6 +122,11 @@ func Get[T any](o Obj, key, parent string, errs *Errs) Field[T] {
 	f.Set = true
 	if isNull(raw) {
 		f.Null = true
+		return f
+	}
+	if hasNUL(raw) {
+		errs.Add(Path(parent, key), "must not contain null characters")
+		f.Set = false
 		return f
 	}
 	if err := json.Unmarshal(raw, &f.V); err != nil {
@@ -115,6 +158,9 @@ func GetObject[T any](o Obj, key, parent string, errs *Errs, decode func(Obj, st
 	return f
 }
 
+// MaxItems is the most elements a list of a request may have.
+const MaxItems = 1000
+
 // GetArray decodes an array of objects with decode.
 func GetArray[T any](o Obj, key, parent string, errs *Errs, decode func(Obj, string, *Errs) T) Field[[]T] {
 	var f Field[[]T]
@@ -131,6 +177,10 @@ func GetArray[T any](o Obj, key, parent string, errs *Errs, decode func(Obj, str
 	if err := json.Unmarshal(raw, &items); err != nil {
 		errs.Add(Path(parent, key), "must be an array")
 		f.Set = false
+		return f
+	}
+	if len(items) > MaxItems {
+		errs.Add(Path(parent, key), "must contain at most %d items", MaxItems)
 		return f
 	}
 	f.V = make([]T, 0, len(items))
@@ -158,6 +208,25 @@ func Required[T any](f Field[T], path string, errs *Errs) {
 func NotNull[T any](f Field[T], path string, errs *Errs) {
 	if f.Set && f.Null {
 		errs.Add(path, "must not be null")
+	}
+}
+
+// MaxLength validates that a text fits its column.
+func MaxLength(f Field[string], path string, max int, errs *Errs) {
+	if f.Has() && utf8.RuneCountInString(f.V) > max {
+		errs.Add(path, "must be at most %d characters long", max)
+	}
+}
+
+// ID validates an id chosen by the client: it becomes part of an address.
+func ID(f Field[string], path string, max int, errs *Errs) {
+	if !f.Has() || f.V == "" {
+		return
+	}
+	MaxLength(f, path, max, errs)
+	bad := func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune(`/\?#%`, r) }
+	if f.V == "." || f.V == ".." || strings.ContainsFunc(f.V, bad) {
+		errs.Add(path, `must not contain spaces or any of / \ ? # %%`)
 	}
 }
 

@@ -58,6 +58,20 @@
           "description": "false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.",
           "type": "boolean",
           "default": true
+        },
+        "account": {
+          "description": "Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "signOut"
+          ],
+          "properties": {
+            "signOut": {
+              "type": "string",
+              "pattern": "^(/|https?://)"
+            }
+          }
         }
       }
     },

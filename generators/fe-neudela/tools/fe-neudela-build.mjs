@@ -116,7 +116,7 @@ function removeAll() {
 
 async function serve(appDir, port, use) {
   const vite = spawn(process.execPath, [path.join(appDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--mode', 'mock', '--port', String(port), '--strictPort'], {
-    cwd: appDir, stdio: 'ignore', windowsHide: true, env: { ...process.env, VITE_API_KEY: 'e2e-key' },
+    cwd: appDir, stdio: 'ignore', windowsHide: true, env: { ...process.env, API_KEY: 'e2e-key', VITE_API_KEY: 'e2e-key' },
   });
   try {
     const end = Date.now() + 60000;

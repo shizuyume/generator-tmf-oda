@@ -80,6 +80,7 @@ generation:
       - src/components/PageTitle.tsx
       - src/components/StatusBadge.tsx
       - src/components/calendarKeys.ts
+      - src/components/SessionDialog.tsx
       - src/components/Toast.tsx
       - src/components/detail/CopyButton.tsx
       - src/components/detail/Detail.css
@@ -162,6 +163,7 @@ generation:
       - src/resource/rules.ts
       - src/resource/serverErrors.ts
       - src/resource/summarize.ts
+      - src/resource/permitted.ts
       - src/resource/twins.ts
       - src/resource/types.ts
       - src/resource/useLookups.ts
@@ -172,6 +174,7 @@ generation:
       - src/service/index.ts
       - src/service/jsonpath.ts
       - src/service/lookupService.ts
+      - src/service/access.ts
       - src/service/problem.ts
       - src/service/resource.ts
       - src/text.ts
@@ -995,7 +998,6 @@ template:
     url: "{baseUrl}{app.api.basePath}{endpoint}{queryString}"
     headers:
       Content-Type: application/json
-      X-API-Key: "VITE_API_KEY (hanya bila di-set)"
     queryString:
       arrays: repeat-key                        # name=a&name=b → di-AND
       skip: [undefined, "''"]
@@ -1176,6 +1178,27 @@ template:
               font-size: "var(--fs-text-xs)"
               line-height: "var(--lh-text-xs)"
               color: "var(--color-text-secondary)"
+          - select: ".lab-account"
+            note: "who is signed in, and the way out (shell.account)"
+            decl:
+              display: "flex"
+              align-items: "center"
+              gap: "var(--space-3)"
+              min-width: "0"
+              margin-left: "auto"
+              font-size: "var(--fs-text-sm)"
+          - select: ".lab-account__name"
+            decl:
+              overflow: "hidden"
+              max-width: "200px"
+              color: "var(--color-text-secondary)"
+              text-overflow: "ellipsis"
+              white-space: "nowrap"
+          - select: ".lab-account__out"
+            decl:
+              flex-shrink: "0"
+              color: "var(--color-text-primary)"
+              font-weight: "var(--font-weight-medium)"
           - select: ".lab-body"
             decl:
               flex: "1"
@@ -1291,10 +1314,10 @@ template:
           - media: "(pointer: coarse)"
             note: "A finger instead of a mouse what looks small keeps its looks, and is large enough to be touched"
             rules:
-              - select: ".dt-copy, .dt-link, .lab-relation, .lt-fchip__remove, .lt-toolbar__clear, .neuron-breadcrumb__link, .lab-topbar .neuron-toggle-wrapper"
+              - select: ".dt-copy, .dt-link, .lab-relation, .lab-account__out, .lt-fchip__remove, .lt-toolbar__clear, .neuron-breadcrumb__link, .lab-topbar .neuron-toggle-wrapper"
                 decl:
                   position: "relative"
-              - select: ".dt-copy::after, .dt-link::after, .lab-relation::after, .lt-fchip__remove::after, .lt-toolbar__clear::after, .neuron-breadcrumb__link::after, .lab-topbar .neuron-toggle-wrapper::after"
+              - select: ".dt-copy::after, .dt-link::after, .lab-relation::after, .lab-account__out::after, .lt-fchip__remove::after, .lt-toolbar__clear::after, .neuron-breadcrumb__link::after, .lab-topbar .neuron-toggle-wrapper::after"
                 decl:
                   content: "''"
                   position: "absolute"
@@ -3968,6 +3991,10 @@ template:
           - select: ".fl-page > .fm-form"
             decl:
               flex: "1"
+          - select: "body:has(.fl-bar) .lab-toast"
+            note: "a message must not lie on the buttons of the bar"
+            decl:
+              bottom: "calc(72px + var(--space-4))"
           - select: ".fl-bar"
             decl:
               position: "sticky"
@@ -4390,7 +4417,9 @@ app:
       - name: API_PROXY_TARGET
         value: "http://localhost:3736"
         comment: "Where `npm run dev` proxies /tmf-api (the TMF736 backend). Read by vite.config.ts only."
-      - { name: VITE_API_KEY, value: "", comment: Sent as X-API-Key when set. }
+      - name: API_KEY
+        value: ""
+        comment: "Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. In production people sign in at the gateway and there is no key here."
       - name: VITE_POLICY_API_BASE_URL
         value: ""
         comment: Policy Management service backing the relation pickers. Unset = pickers explain that it is not connected.
@@ -5597,7 +5626,7 @@ app:
       request:
         method: GET
         path: /partyRevSharingAlgorithm
-        headers: { Content-Type: application/json, X-API-Key: "{VITE_API_KEY} (bila di-set)" }
+        headers: { Content-Type: application/json }
         query:
           offset: { type: integer, from: page × pageSize }
           limit: { type: integer, from: pageSize, default: 10 }

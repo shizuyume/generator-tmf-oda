@@ -3,5 +3,6 @@
 # a lone "*" matches everything. Point RBAC_FILE at a copy of this file.
 roles:
   admin: ["*"]
+  api-key: ["*"]   # callers with the API key; give them less if they need less
   tmf620-reader: ["tmf620:*:list", "tmf620:*:read"]
   tmf620-editor: ["tmf620:*:*"]

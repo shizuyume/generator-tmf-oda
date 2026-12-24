@@ -51,17 +51,26 @@ func decodeImportJob(o jsonx.Obj, p string, errs *jsonx.Errs) *importJobInput {
 // validate checks a ImportJob payload. create=false is PATCH: required
 // properties may be absent but not null.
 func (in *importJobInput) validate(p string, create bool, errs *jsonx.Errs) {
+	jsonx.ID(in.ID, jsonx.Path(p, "id"), 100, errs)
+	jsonx.MaxLength(in.ContentType, jsonx.Path(p, "contentType"), 100, errs)
+	jsonx.MaxLength(in.ErrorLog, jsonx.Path(p, "errorLog"), 255, errs)
+	jsonx.MaxLength(in.Path, jsonx.Path(p, "path"), 255, errs)
+	jsonx.MaxLength(in.Status, jsonx.Path(p, "status"), 100, errs)
 	jsonx.OneOf(in.Status, jsonx.Path(p, "status"), []string{"Not Started", "Running", "Succeeded", "Failed"}, errs)
 	if create {
 		jsonx.Required(in.URL, jsonx.Path(p, "url"), errs)
 	} else {
 		jsonx.NotNull(in.URL, jsonx.Path(p, "url"), errs)
 	}
+	jsonx.MaxLength(in.URL, jsonx.Path(p, "url"), 1000, errs)
 	if create {
 		jsonx.Required(in.AtType, jsonx.Path(p, "@type"), errs)
 	} else {
 		jsonx.NotNull(in.AtType, jsonx.Path(p, "@type"), errs)
 	}
+	jsonx.MaxLength(in.AtType, jsonx.Path(p, "@type"), 100, errs)
+	jsonx.MaxLength(in.AtSchemaLocation, jsonx.Path(p, "@schemaLocation"), 1000, errs)
+	jsonx.MaxLength(in.AtBaseType, jsonx.Path(p, "@baseType"), 100, errs)
 }
 
 // ImportJobResponse is the JSON representation of ImportJob. Null properties

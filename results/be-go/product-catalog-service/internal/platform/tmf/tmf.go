@@ -80,6 +80,29 @@ func (d *Decimal) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// Problem says why the number does not fit a numeric(precision, scale) column;
+// "" when it does. The database would round it without a word.
+func (d Decimal) Problem(precision, scale int) string {
+	mant, exp, _ := strings.Cut(strings.ToLower(strings.TrimPrefix(string(d), "-")), "e")
+	e, err := strconv.Atoi(strings.TrimPrefix(exp, "+"))
+	if exp != "" && err != nil {
+		return "is out of range"
+	}
+	whole, frac, _ := strings.Cut(mant, ".")
+	digits := strings.TrimRight(whole+frac, "0")
+	if strings.Trim(digits, "0") == "" {
+		return ""
+	}
+	point := len(whole) + e // position of the decimal point within the digits
+	if len(digits)-point > scale {
+		return fmt.Sprintf("must have at most %d decimals", scale)
+	}
+	if point-(len(whole+frac)-len(strings.TrimLeft(whole+frac, "0"))) > precision-scale {
+		return "is out of range"
+	}
+	return ""
+}
+
 // MarshalJSON writes the number without quotes.
 func (d Decimal) MarshalJSON() ([]byte, error) {
 	if _, err := strconv.ParseFloat(string(d), 64); err != nil {

@@ -168,7 +168,8 @@ func TestBodyLimit(t *testing.T) {
 
 func TestRateLimit(t *testing.T) {
 	defer goleak.VerifyNone(t)
-	mw, stop := RateLimit(RateLimitConfig{RPS: 1, Burst: 2, IdleTTL: 20 * time.Millisecond}, onErr)
+	l := NewLimiter(RateLimitConfig{RPS: 1, Burst: 2, IdleTTL: 20 * time.Millisecond}, onErr)
+	mw := l.Middleware()
 	eng := gin.New()
 	apiKey, _ := auth.NewAPIKey("k")
 	eng.GET("/ip", mw, func(c *gin.Context) { c.Status(200) })
@@ -200,6 +201,6 @@ func TestRateLimit(t *testing.T) {
 	if w1, w2 := get("/ip", "10.0.0.1"), get("/ip", "10.0.0.1"); w1.Code != 200 || w2.Code != 200 {
 		t.Fatalf("after eviction got %d %d", w1.Code, w2.Code)
 	}
-	stop()
-	stop() // idempotent
+	l.Stop()
+	l.Stop() // idempotent
 }

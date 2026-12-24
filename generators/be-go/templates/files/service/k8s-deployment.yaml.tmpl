@@ -18,7 +18,8 @@ spec:
         - name: {{.Service}}
           image: {{.Service}}:latest
           args: ["serve"]
-          ports: [{ containerPort: {{.Port}} }]
+          ports: [{ name: http, containerPort: {{.Port}} }, { name: metrics, containerPort: 9090 }]
+          env: [{ name: METRICS_PORT, value: "9090" }]   # not part of the Service below
           envFrom: [{ secretRef: { name: {{.Service}}-env } }]
           readinessProbe: { httpGet: { path: /ready, port: {{.Port}} }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /live, port: {{.Port}} }, periodSeconds: 20 }

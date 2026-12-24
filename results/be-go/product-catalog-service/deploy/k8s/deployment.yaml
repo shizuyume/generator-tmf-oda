@@ -18,7 +18,8 @@ spec:
         - name: product-catalog-service
           image: product-catalog-service:latest
           args: ["serve"]
-          ports: [{ containerPort: 3620 }]
+          ports: [{ name: http, containerPort: 3620 }, { name: metrics, containerPort: 9090 }]
+          env: [{ name: METRICS_PORT, value: "9090" }]   # not part of the Service below
           envFrom: [{ secretRef: { name: product-catalog-service-env } }]
           readinessProbe: { httpGet: { path: /ready, port: 3620 }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /live, port: 3620 }, periodSeconds: 20 }

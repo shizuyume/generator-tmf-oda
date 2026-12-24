@@ -147,6 +147,8 @@ ${shared}
             '/tmf-api': {
               target: env.API_PROXY_TARGET || '${environment.apiProxyTargetDefault}',
               changeOrigin: true,
+              // the key of the backend stays here: only names starting with VITE_ reach the browser
+              headers: env.API_KEY ? { ${quote(spec.app.api.authHeader)}: env.API_KEY } : undefined,
             },
           },
     },
@@ -184,6 +186,8 @@ function envTs(spec) {
   const what = tmf ? `TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]}` : spec.app.meta.title;
   return `// API base path of this app's TMF component (${what}).
 export const TMF_BASE = ${quote(spec.app.api.basePath)};
+/** Where the service says who the user is and what they may do; null = it does not. */
+export const ACCESS: string | null = ${spec.app.api.access ? quote(spec.app.api.access) : 'null'};
 `;
 }
 

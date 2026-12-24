@@ -10,6 +10,16 @@ export const TEXT = {
     menu: 'Main',
     darkMode: 'Dark mode',
     aboutApi: 'About this API',
+    signOut: 'Sign out',
+  },
+
+  /** The user was signed out while the app was open. */
+  session: {
+    title: 'Your session has ended',
+    body: 'Sign in again in a new tab, then come back here. Everything on this page stays as it is.',
+    still: 'You are not signed in yet. Sign in in a new tab, then come back here.',
+    signIn: 'Sign in again',
+    goOn: 'I have signed in',
   },
 
   /** An address the app does not have. */
@@ -145,6 +155,7 @@ export const TEXT = {
     modified: 'Someone else changed this record in the meantime. Reload it and try again.',
     'in-use': 'This record is still used elsewhere, so it can’t be changed or removed.',
     'missing-reference': 'A record you picked no longer exists. Pick another one.',
+    'signed-out': 'You are no longer signed in. Sign in again, then try once more.',
     unauthorized: 'The app could not identify itself to the service. Ask your administrator to check its access.',
     forbidden: 'You don’t have permission to do this. Ask your administrator if you need it.',
     'not-found': 'This record no longer exists. It may have been deleted.',

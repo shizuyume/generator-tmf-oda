@@ -36,7 +36,7 @@ npm run build      # typecheck (app + config/mock) then vite build — vite alon
 npm run preview
 ```
 
-Env vars: see `.env.example` (`VITE_API_BASE_URL`, `API_PROXY_TARGET`, `VITE_API_KEY`,
+Env vars: see `.env.example` (`VITE_API_BASE_URL`, `API_PROXY_TARGET`, `API_KEY`,
 `VITE_POLICY_API_BASE_URL`). `.env.mock` points the policy lookup at the mock. The mock resets on restart.
 
 The relation pickers call the API that owns the referenced entity directly —

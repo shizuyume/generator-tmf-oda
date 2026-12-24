@@ -37,7 +37,7 @@ func Open(ctx context.Context, cfg Config) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
 		Logger:                 slogLogger{log: cfg.Logger, slow: cfg.SlowThreshold},
 		SkipDefaultTransaction: true, // transactions are explicit (WithTx)
-		TranslateError:         true,
+		CreateBatchSize:        500,  // one INSERT takes 65535 values at most
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
