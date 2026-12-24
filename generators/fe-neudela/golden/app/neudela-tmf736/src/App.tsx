@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { NavLink, Route, RouterProvider, Routes, ScrollRestoration, createBrowserRouter, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Route, Routes, ScrollRestoration, createBrowserRouter, useLocation, useNavigate } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { Info } from 'lucide-react';
 import { NeuronToggle } from 'neudela';
 import './App.css';
@@ -161,12 +162,9 @@ function Titled({ title, children }: Readonly<{ title: string; children: ReactNo
   return children;
 }
 
-/** What the next version of react-router does anyway; without them it warns in the console. */
-const router = createBrowserRouter([{ path: '*', element: <Shell /> }], {
-  future: { v7_relativeSplatPath: true, v7_fetcherPersist: true, v7_normalizeFormMethod: true, v7_partialHydration: true, v7_skipActionErrorRevalidation: true },
-});
+const router = createBrowserRouter([{ path: '*', element: <Shell /> }]);
 
 export default function App() {
   // no transition: a click on a sort order shows at once
-  return <RouterProvider router={router} future={{ v7_startTransition: false }} />;
+  return <RouterProvider router={router} useTransitions={false} />;
 }

@@ -62,6 +62,12 @@ Bug yang ditemukan dan diperbaiki oleh sweep:
 - Resource `Hub` milik TMF688 bentrok dengan rute `/hub` milik platform.
 - Payload contoh TMF675 tidak memenuhi `minItems: 2`.
 
+## Go 1.27 dan dependency terbaru (2026-12-24)
+
+- Go 1.23.3 diganti 1.27.5; `go.mod` generator dan service memakai `go 1.26.0`. Daftar versi dan cara menaikkannya ada di `go-gin/versions.md`.
+- Bukti: semua paket generator lulus, `build-sweep.sh` 12/12 OK, dan **test integrasi TMF620 untuk pertama kali dijalankan di PostgreSQL 17** (migrasi up, down, up, seed, CRUD): lulus.
+- `govulncheck`: nol temuan di service TMF620 dan di generator.
+
 ## Improvement dan perubahan keputusan
 
 ### A. Improvement terhadap perilaku generator NestJS

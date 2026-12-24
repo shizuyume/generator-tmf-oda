@@ -1,5 +1,7 @@
 # Go backend dependency check (toolchain go1.23.3, GOTOOLCHAIN=local)
 
+> Catatan sejarah: perbandingan ini dibuat untuk Go 1.23.3. Versi yang berlaku sekarang ada di `../go-gin/versions.md`.
+
 Method: `proxy.golang.org/<mod>/@v/list` + `@v/<ver>.mod | grep '^go '` (+ `.info` for dates), checked 2026-12-20.
 For every chosen version, the `go` line of each **direct require** was also checked (all <= 1.23.3).
 

@@ -229,9 +229,9 @@ template:
       react: "19.2.5"
       react-dom: "19.2.5"
       react-hook-form: "^7.89.0"
-      react-router-dom: "^6.30.6"
+      react-router: "^7.18.8"
     devDependencies:
-      "@module-federation/vite": "^1.23.0"
+      "@module-federation/vite": "^1.26.2"
       "@types/js-yaml": "^4.0.9"
       "@types/node": "^22.19.0"
       "@types/react": "^19.2.14"
@@ -240,7 +240,7 @@ template:
       ajv: "^8.17.1"
       js-yaml: "^4.1.0"
       typescript: "~6.0.3"
-      vite: "^8.3.1"
+      vite: "^8.4.5"
     packageJson:
       private: true
       type: module
@@ -320,7 +320,7 @@ template:
         description: "{error.message}"
         actions: [{ label: Retry, onClick: reset-boundary }]
     router:
-      library: react-router-dom
+      library: react-router
       component: RouterProvider      # createBrowserRouter: form yang belum disimpan bisa menahan navigasi
       place: src/RoutedPlace.tsx     # list, record, form, dan tab ada di alamat; klik ulang nav = kembali ke list
       unknownPath: src/pages/NotFoundPage.tsx

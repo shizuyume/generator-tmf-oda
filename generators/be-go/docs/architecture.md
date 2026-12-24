@@ -9,7 +9,7 @@
 **Dokumen pendamping:**
 - [`feature-mapping.md`](feature-mapping.md): pemetaan fitur Nest ke Go, beserta gap dan utang teknis.
 - [`research/tmf-research.md`](research/tmf-research.md): riset standar TMF. Setiap fakta diberi URL, dengan label OFFICIAL, SECONDARY, atau UNVERIFIED.
-- [`research/go-deps.md`](research/go-deps.md): versi dependency yang kompatibel dengan go1.23.3.
+- [`research/go-deps.md`](research/go-deps.md): perbandingan library saat awal dipilih (Go 1.23.3); versi sekarang ada di `go-gin/versions.md`.
 - `go-gin/parity.md`: 61 perilaku runtime Nest (B-01..B-61), 30 divergensi (X-01..X-30), dan Q-01. Dokumen ini **melanjutkan** parity sheet tersebut, bukan menggantikannya.
 
 **Konvensi label:**
@@ -30,7 +30,7 @@
 | Generator FE | `generators/fe-*`, `generators/shared/fe-cra` | di luar lingkup, tetapi **konsumen kontrak BE** (FE neudela memakai `filter=`, lihat gap G15) |
 
 **Lingkungan [Fakta]:**
-- Toolchain: go1.23.3 windows/amd64. Tidak ada gcc, jadi `-race` tidak bisa jalan. golangci-lint belum terpasang. Docker tidak tersedia/terjangkau.
+- Toolchain: go1.27.5 windows/amd64 (sejak 2026-12-24; sebelumnya 1.23.3). Tidak ada gcc, jadi `-race` tidak bisa jalan. golangci-lint belum terpasang. Docker tidak tersedia/terjangkau.
 - Mesin: 6 core, RAM 13,7 GB, tetapi RAM bebas saat analisis hanya sekitar 2,5 GB.
 
 **Implikasi:** gate yang berat (testcontainers, build paralel) harus bisa dimatikan.
@@ -166,7 +166,7 @@ Port **tidak** dibuat untuk DB driver, logger (`log/slog` sudah berupa interface
 
 ```
 be-go/
-├── go.mod                      # module tmfoda/gen, go 1.23.3
+├── go.mod                      # module tmfoda, go 1.26.0
 ├── cmd/tmfoda/main.go          # CLI
 ├── internal/
 │   ├── cli/                    # perintah cobra: init, scaffold, emit, migrate-gen, openapi, ctk, verify
@@ -197,7 +197,7 @@ Struktur baseline dari prompt §6 **disesuaikan**. Alasannya ada per folder.
 
 ```
 <svc>/
-├── go.mod                              # go 1.23.3; versi dikunci per research/go-deps.md
+├── go.mod                              # go 1.26.0; versi dikunci, lihat go-gin/versions.md
 ├── cmd/<svc>/main.go                   # subcommand: serve | migrate up/down | seed [--force] | outbox-dispatch
 ├── internal/
 │   ├── platform/                       # ditulis scaffold, sama untuk semua komponen
@@ -245,7 +245,7 @@ Struktur baseline dari prompt §6 **disesuaikan**. Alasannya ada per folder.
 
 ## 8. Teknologi dan dependency
 
-Semua versi diverifikasi terhadap `go` directive ≤ 1.23.3. Detail dan versi yang ditolak ada di `research/go-deps.md`.
+**Versi di tabel ini adalah pilihan awal (Go 1.23.3).** Versi yang berlaku sekarang ada di `go-gin/versions.md`; alasan pilihannya tetap sama.
 
 | Fungsi | Pilihan | Versi | Alasan |
 |---|---|---|---|
@@ -272,7 +272,7 @@ Semua versi diverifikasi terhadap `go` directive ≤ 1.23.3. Detail dan versi ya
 - RFC 9535 menerima ekspresi (fungsi, slice, descendant `..`) yang tidak bisa diterjemahkan ke SQL dengan aman.
 - Parser yang lebih sempit mudah di-whitelist.
 
-**Risiko toolchain:** go1.23 sudah EOL sejak go1.25 rilis. Banyak library sudah butuh go ≥1.24, sehingga semua versi harus dikunci dan `go get -u` dilarang. **Rekomendasi:** setelah Stage 4 lulus, naikkan toolchain ke 1.25.x dalam satu langkah terpisah (keputusan D-G).
+**Toolchain:** Go 1.23 sudah tidak didukung, jadi pada 2026-12-24 generator dan service naik ke Go 1.27.5 beserta semua dependency-nya (keputusan D-G). Cara menaikkan versi berikutnya ada di `go-gin/versions.md`.
 
 ## 9. Arsitektur keamanan
 
@@ -423,7 +423,7 @@ Rincian per fitur ada di `feature-mapping.md` §G. Gap terbesar:
 | ID | Risiko | Kemungkinan / Dampak | Mitigasi |
 |---|---|---|---|
 | R1 | Scope prompt (Kafka, Redis, OIDC, multi-tenant, K8s, ODA, CTK) jauh melebihi kapasitas satu iterasi | Tinggi / Tinggi | Roadmap bertahap dengan gate. Fitur enterprise di Stage 6+ dan bisa ditunda per item |
-| R2 | Toolchain go1.23.3 EOL; dependency baru butuh ≥1.24 | Tinggi / Sedang | Versi dikunci, `GOTOOLCHAIN=local`, upgrade terencana (D-G) |
+| R2 | Toolchain ketinggalan: versi Go hanya didukung sampai dua rilis berikutnya | Tinggi / Sedang | Selesai untuk 1.23 (naik ke 1.27.5); ulangi tiap rilis Go, dengan `govulncheck` |
 | R3 | Perubahan IR untuk polimorfisme bisa mengubah output Nest | Sedang / Tinggi | Perubahan IR **hanya aditif**; golden Nest harus tetap byte-identical (aturan §31) |
 | R4 | Tanpa Docker: tidak ada Postgres atau broker untuk gate | Tinggi / Sedang | `TEST_DATABASE_URL` ke Postgres lokal/remote; fake publisher; broker sungguhan menjadi gate manual |
 | R5 | RAM bebas ~2,5 GB: build/test paralel bisa OOM | Sedang / Rendah | `GOFLAGS=-p=2`, golden dibuild bergiliran, testcontainers dimatikan |
@@ -471,7 +471,7 @@ Akibatnya:
 | D-D | Struktur output | package-by-feature untuk TMF (§7), berlapis untuk enterprise |
 | D-E | Model domain terpisah | tidak untuk TMF, ya untuk enterprise |
 | D-F | Parser JSONPath | ditulis tangan, grammar sama dengan Nest |
-| D-G | Toolchain | tetap 1.23.3 sampai Stage 4; lalu evaluasi upgrade ke 1.25 |
+| D-G | Toolchain | Go 1.27.5 sejak 2026-12-24 (sebelumnya 1.23.3) |
 | D-H | Multi-tenant | tidak di-generate default; opsi di Stage 6b |
 | Q-01 | PATCH `minItems` | Enforce (usulan parity sheet) |
 | Q-02 | Listener 201 (Nest) vs 204 (spec) | 204 |

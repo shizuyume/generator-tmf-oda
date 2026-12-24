@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useBlocker, useLocation, useNavigate } from 'react-router-dom';
-import type { BlockerFunction, Location } from 'react-router-dom';
+import { useBlocker, useLocation, useNavigate } from 'react-router';
+import type { BlockerFunction, Location } from 'react-router';
 import { BRAND } from './app/shell';
 import LeaveQuestion from './resource/LeaveQuestion';
 import { fromAddress, isUnder, toAddress, toQuery } from './resource/address';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { ArrowRight, Boxes, Database, Network, Radio } from 'lucide-react';
 import { NeuronBadge, NeuronButton, NeuronCard } from 'neudela';
 import type { NeuronBadgeVariant, NeuronTableColumn } from 'neudela';

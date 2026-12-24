@@ -9,7 +9,7 @@
  *        --spec <yaml>     default specs/fe-neudela/tmf620.yaml
  *
  * The service does not read .env itself and this repo does not assume `make`, so this tool loads
- * <service>/.env, builds the binary (Go 1.23, no toolchain download), applies the migrations and
+ * <service>/.env, builds the binary (with the installed Go, no toolchain download), applies the migrations and
  * serves. The test sends what the frontend sends (neudela-be-probe.mjs) and then drives the portal
  * in a browser (neudela-{contract,rules,arrange,journey}-e2e.mjs). It only deletes records it
  * created itself.

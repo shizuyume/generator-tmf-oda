@@ -1,5 +1,5 @@
 # Build: docker build -f deploy/Dockerfile -t product-catalog-service .
-FROM golang:1.23.3-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 COPY go.mod go.sum ./

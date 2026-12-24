@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { LinksContext } from '../resource/place';
 import type { RecordPage } from '../resource/types';
 
