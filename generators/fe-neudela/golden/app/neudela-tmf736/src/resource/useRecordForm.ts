@@ -56,8 +56,8 @@ export function useRecordForm({
   shown: (name: string) => boolean;
   /** Submitting failed on these fields. */
   onInvalid: (names: string[]) => void;
-  /** After a successful save (or an unchanged edit), with what to tell the user. */
-  onSaved: (message: string, severity?: ToastSeverity) => Promise<void>;
+  /** After a successful save (or an unchanged edit), with what to tell the user and the record as it was saved. */
+  onSaved: (message: string, severity?: ToastSeverity, record?: Values) => Promise<void>;
   onError: (message: string) => void;
 }>) {
   // rendered only for configs with a form (and an edit block when editing)
@@ -84,7 +84,10 @@ export function useRecordForm({
   const busy = useRef(false);
   const submitted = useRef<Values>({});
   const isOpen = useRef(open);
-  isOpen.current = open;
+  useEffect(() => {
+    isOpen.current = open;
+    return () => { isOpen.current = false; };
+  }, [open]);
 
   // Start every open from a clean form (also after a successful create).
   useEffect(() => {
@@ -161,8 +164,8 @@ export function useRecordForm({
 
   const finish = async (message: string, sent: Values, saved: unknown) => {
     const lost = notKept(form, sent, saved).map((key) => attributeLabel(form, key));
-    if (lost.length > 0) await onSaved(TEXT.form.notKept(lost.join(', ')), 'warning');
-    else await onSaved(message);
+    if (lost.length > 0) await onSaved(TEXT.form.notKept(lost.join(', ')), 'warning', saved as Values);
+    else await onSaved(message, undefined, saved as Values);
   };
 
   const update = async (patch: Values, { decided = false, again = false } = {}): Promise<void> => {

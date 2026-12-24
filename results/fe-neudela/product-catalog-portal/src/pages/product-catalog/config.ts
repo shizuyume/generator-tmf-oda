@@ -6,12 +6,11 @@ export const config: ResourceConfig = {
   service: productCatalogService,
   lookups: LOOKUP_FNS,
   list: {
-    breadcrumb: ['Product Catalog Management'],
+    breadcrumb: ['Product Catalog', 'Product Catalogs'],
     title: 'Product Catalogs',
-    subtitle: 'TMF620 Product Catalog Management',
+    subtitle: 'Find, create, edit and delete product catalogs.',
     card: {
       title: 'Product Catalogs',
-      description: 'Product Catalogs of the Product Catalog Management API.',
       noun: ['product catalog', 'product catalogs'],
       minTableWidth: 1000,
       buttonActionVariant: 'menu',
@@ -150,14 +149,14 @@ export const config: ResourceConfig = {
       strong: 'name',
       text: 'will be permanently removed. This action cannot be undone.',
       confirmLabel: 'Delete',
-      toast: 'Deleted successfully',
+      toast: 'Product catalog deleted',
     },
   },
   form: {
     formId: 'create-product-catalog-form',
     width: 'wide',
     title: 'Create product catalog',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: 'Create product catalog',
     validateOn: 'submit',
     fields: [
@@ -334,13 +333,13 @@ export const config: ResourceConfig = {
   detail: {
     idPrefix: 'catalog',
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: 'Product Catalog',
+    breadcrumbRoot: 'Product Catalogs',
     header: { title: 'name', recordId: 'id', description: 'description' },
     loadingText: 'Loading product catalog…',
     notFound: {
-      title: 'Product Catalog not found',
-      alertTitle: 'Product catalog not found',
-      alertDescription: 'No product catalog with id {id} could be loaded.',
+      title: 'Product catalog not found',
+      alertTitle: 'There is no product catalog with the ID {id}',
+      alertDescription: 'It may have been deleted, or the link is incomplete.',
     },
     tabs: [
       { key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } },
@@ -412,6 +411,7 @@ export const config: ResourceConfig = {
             sep: ' · ',
           },
           meta: 'id',
+          to: { page: 'category' },
         },
       ],
       aside: [
@@ -489,9 +489,10 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
             { label: 'Href', value: { path: 'href' }, mono: true },
           ],
+          to: { page: 'category' },
         },
         columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] }, page: 'category' },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],

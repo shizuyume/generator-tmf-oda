@@ -5,12 +5,11 @@ export const config: ResourceConfig = {
   service: importJobService,
   lookups: {},
   list: {
-    breadcrumb: ['Product Catalog Management'],
+    breadcrumb: ['Product Catalog', 'Import Jobs'],
     title: 'Import Jobs',
-    subtitle: 'TMF620 Product Catalog Management',
+    subtitle: 'Find, create and delete import jobs.',
     card: {
       title: 'Import Jobs',
-      description: 'Import Jobs of the Product Catalog Management API.',
       noun: ['import job', 'import jobs'],
       minTableWidth: 860,
       buttonActionVariant: 'menu',
@@ -120,14 +119,14 @@ export const config: ResourceConfig = {
       strong: 'id',
       text: 'will be permanently removed. This action cannot be undone.',
       confirmLabel: 'Delete',
-      toast: 'Deleted successfully',
+      toast: 'Import job deleted',
     },
   },
   form: {
     formId: 'create-import-job-form',
     width: 'narrow',
     title: 'Create import job',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: 'Create import job',
     validateOn: 'submit',
     fields: [
@@ -188,13 +187,13 @@ export const config: ResourceConfig = {
   detail: {
     idPrefix: 'job',
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: 'Import Job',
+    breadcrumbRoot: 'Import Jobs',
     header: { title: 'contentType', recordId: 'id' },
     loadingText: 'Loading import job…',
     notFound: {
-      title: 'Import Job not found',
-      alertTitle: 'Import job not found',
-      alertDescription: 'No import job with id {id} could be loaded.',
+      title: 'Import job not found',
+      alertTitle: 'There is no import job with the ID {id}',
+      alertDescription: 'It may have been deleted, or the link is incomplete.',
     },
     tabs: [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }],
     overview: {

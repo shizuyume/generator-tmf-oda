@@ -312,6 +312,7 @@ app:
         list:
           breadcrumb: [Revenue Sharing Algorithm]
           title: Party Revenue Sharing Algorithms
+          subtitle: TMF736 Revenue Sharing Algorithm Management
           card:
             title: Algorithms
             description: Named policy sets plus condition/action variables that decide how revenue is split between parties.
@@ -320,7 +321,7 @@ app:
             emptyTitle: No revenue sharing algorithms yet
             emptyBody: Create the first one with “New Algorithm”.
             primaryAction: { label: New Algorithm }
-          delete: { title: Delete revenue sharing algorithm? }
+          delete: { title: Delete revenue sharing algorithm?, toast: Deleted successfully }
         form:
           title: Create revenue sharing algorithm
           description: "A named policy set, plus the condition and action variables that decide how revenue is split. References are picked from their catalogues; ids and links are set by the server."
@@ -594,6 +595,7 @@ app:
       config:
         list:
           breadcrumb: [Revenue Sharing Algorithm, Event Hub]
+          subtitle: TMF736 Revenue Sharing Algorithm Management · hub
           card: { description: "Listeners notified on revenue sharing algorithm create, change and delete events." }
   mock:
     lookups:

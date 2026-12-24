@@ -5,12 +5,11 @@ export const config: ResourceConfig = {
   service: hubService,
   lookups: {},
   list: {
-    breadcrumb: ['Product Catalog Management', 'Event Hub'],
+    breadcrumb: ['Product Catalog', 'Event Hub'],
     title: 'Event Hub Subscriptions',
-    subtitle: 'TMF620 Product Catalog Management · hub',
+    subtitle: 'Other systems that are told when something changes here.',
     card: {
       title: 'Subscriptions',
-      description: 'Listeners notified on Product Catalog Management events.',
       noun: ['subscription', 'subscriptions'],
       minTableWidth: 860,
       buttonActionVariant: 'menu',

@@ -1,7 +1,143 @@
 // What the app itself says, in one place: the wording stays consistent, and another language is one
-// more file. Texts about a resource ("Create product offering") come from its config.
+// more file. Texts about a resource ("Create product offering") come from its config; the page about
+// the API is for developers and has its own.
+
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const TEXT = {
+  shell: {
+    skip: 'Skip to content',
+    menu: 'Main',
+    darkMode: 'Dark mode',
+    aboutApi: 'About this API',
+  },
+
+  /** An address the app does not have. */
+  notFound: {
+    title: 'Page not found',
+    body: 'There is nothing at this address. The link may be old or incomplete.',
+    home: 'Go to the Overview',
+  },
+
+  /** Asked before a form with unsaved changes is left. */
+  leave: {
+    title: 'Discard your changes?',
+    body: 'What you entered in this form has not been saved.',
+    stay: 'Keep editing',
+    leave: 'Discard changes',
+  },
+
+  /** A page that is still coming, or that broke. */
+  page: {
+    loading: 'Loading…',
+    failed: 'This page could not be shown',
+    help: 'Try again. If it keeps happening, reload the page.',
+  },
+
+  /** Something could not be read or done. */
+  problems: {
+    failed: 'Something went wrong',
+    notLoaded: (what: string) => `${capital(what)} could not be loaded`,
+    notRefreshed: 'Refresh failed',
+    noSuchList: (records: string) => `The service doesn’t have any list of ${records}. Ask your administrator whether the app is connected to the right one.`,
+    notAllowed: (records: string) => `You don’t have permission to see ${records}. Ask your administrator if you need it.`,
+    retry: 'Try again',
+  },
+
+  list: {
+    number: 'No',
+    actions: 'Actions',
+    actionsFor: (record: string) => `Actions for ${record}`,
+    search: 'Search records in table',
+    clearSearch: 'Clear search',
+    sortBy: (attribute?: string) => (attribute ? `Sort By: ${attribute}` : 'Sort By'),
+    sortedBy: (attribute: string, descending: boolean) => `Sort By: ${attribute}, ${descending ? 'descending' : 'ascending'}`,
+    refresh: 'Refresh',
+    select: (record: string) => `Select ${record}`,
+    selected: (n: number) => `${n} selected`,
+    clearSelection: 'Clear',
+    contains: (attribute: string) => `${attribute} contains`,
+    is: (attribute: string) => `${attribute} is`,
+    or: ' or ',
+    filteredBy: 'Filtered by',
+    removeFilter: (filter: string) => `Remove filter: ${filter}`,
+    clearAll: 'Clear all',
+    noMatch: (records: string, what: string) => `No ${records} match ${what}`,
+    thisFilter: 'this filter',
+    theseFilters: 'these filters',
+    otherWords: 'Try adjusting your keywords.',
+    fewerFilters: 'Remove a filter chip or clear them all to see the full list.',
+    clearSearchAndFilters: 'Clear search and filters',
+  },
+
+  /** The filters of a list while they are being put together. */
+  filters: {
+    title: 'Filters',
+    open: (n: number) => (n > 0 ? `Filter · ${n}` : 'Filter'),
+    where: 'Where',
+    and: 'and',
+    attribute: (n: number) => `Filter ${n} field`,
+    contains: 'contains',
+    between: 'is between',
+    value: (attribute: string) => `Type ${attribute.toLowerCase()}`,
+    period: 'Select a date range',
+    periodOf: (attribute: string) => `${attribute} between`,
+    remove: (attribute: string) => `Remove ${attribute} filter`,
+    removeThis: 'Remove condition',
+    none: 'No conditions — Apply shows every record.',
+    add: 'Add filter',
+    apply: 'Apply filters',
+  },
+
+  pages: {
+    label: 'Table pagination',
+    size: 'Rows per page',
+    range: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
+    page: (n: number) => `Page ${n}`,
+    previous: 'Previous',
+    previousPage: 'Previous page',
+    next: 'Next',
+    nextPage: 'Next page',
+  },
+
+  dates: {
+    from: (day: string) => `from ${day}`,
+    until: (day: string) => `until ${day}`,
+    any: 'any date',
+  },
+
+  record: {
+    backToList: 'Back to list',
+    backTo: (record: string) => `Back to ${record}`,
+    edit: 'Edit',
+    aside: 'Record details',
+    copyId: 'Copy ID',
+    copied: 'Copied',
+    copiedToClipboard: 'Copied to clipboard',
+    viewAll: 'View all',
+    viewAllOf: (records: string) => `View all ${records}`,
+    none: (records: string) => `No ${records}.`,
+    nothingFor: 'Nothing recorded for',
+    noMatch: (query: string) => `Nothing matches “${query}”.`,
+    view: 'View mode',
+    cards: 'Card view',
+    table: 'Table view',
+  },
+
+  /** Picking a related record. */
+  lookup: {
+    loading: 'Loading options…',
+    searching: (query: string) => `Searching “${query}”…`,
+    noMatch: (query: string) => `No matches for “${query}”.`,
+    none: 'There is nothing to choose from yet.',
+    more: (n: number) => `Showing the first ${n} — type to search for more.`,
+    clear: (label: string) => `Clear ${label}`,
+    failed: 'Options could not be loaded.',
+    notLoaded: (records: string, why: string) => `Couldn't load ${records}. ${why}`,
+    notConnected: (records: string, service: string) => `Couldn't load ${records} — the ${service} service isn't connected yet.`,
+    unavailable: (records: string, service: string) => `Couldn't load ${records} — the ${service} service is unavailable. Reopen the form to try again.`,
+  },
+
   /** An API request failed: one sentence on what happened and what to do next. */
   errors: {
     validation: 'Some values were not accepted. Check them and try again.',
@@ -23,6 +159,24 @@ export const TEXT = {
   errorReference: (id: string) => `Reference for support: ${id}`,
 
   form: {
+    cancel: 'Cancel',
+    back: 'Back',
+    next: 'Next',
+    optional: 'Optional',
+    mandatory: 'Required',
+    /** Read out for a field that has to be filled in. */
+    mandatoryLabel: (label: string) => `${label} (required)`,
+    value: 'Value',
+    sections: 'Form sections',
+    /** After a number, on the tab of a section. */
+    errors: (n: number) => (n === 1 ? 'error' : 'errors'),
+    /** The section of fields the layout gave no place. */
+    otherFields: 'Other',
+    details: 'Details',
+    remove: 'Remove',
+    oneRequired: 'At least one is required',
+    needAttention: (n: number) => `${n} ${n === 1 ? 'field needs' : 'fields need'} attention`,
+
     /** The API refused a value, in the words of a form. */
     required: 'This field is required.',
     gone: 'This record no longer exists. Pick another one.',

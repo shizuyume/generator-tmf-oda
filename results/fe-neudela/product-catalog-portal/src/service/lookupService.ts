@@ -7,6 +7,7 @@
  * non-OK response or no response at all throws a LookupError whose message is shown under the
  * picker, so the form still opens and explains why the options are missing.
  */
+import { TEXT } from '../text';
 import { TIMEOUT_MS, apiGetList, getErrorMessage, isAborted } from './api';
 import { contains } from './jsonpath';
 
@@ -68,17 +69,17 @@ async function searchOwn({ path, limit, labelFields, noun }: OwnLookup, query: s
     return data.map((d) => ({ id: String(d.id), name: labelFields.map((f) => d[f]).filter(Boolean).join(' · '), href: d.href }));
   } catch (err) {
     if (isAborted(err)) throw err;
-    throw new LookupError('unavailable', `Couldn't load ${noun}. ${getErrorMessage(err)}`);
+    throw new LookupError('unavailable', TEXT.lookup.notLoaded(noun, getErrorMessage(err)));
   }
 }
 
 async function searchExternal(config: ExternalLookup, query: string, signal?: AbortSignal): Promise<LookupOption[]> {
   if (!config.baseUrl) {
-    throw new LookupError('unconfigured', `Couldn't load ${config.noun} — the ${config.service} service isn't connected yet.`);
+    throw new LookupError('unconfigured', TEXT.lookup.notConnected(config.noun, config.service));
   }
   const params = new URLSearchParams({ limit: String(config.limit) });
   if (query) params.set(config.queryParam, query);
-  const unavailable = new LookupError('unavailable', `Couldn't load ${config.noun} — the ${config.service} service is unavailable. Reopen the form to try again.`);
+  const unavailable = new LookupError('unavailable', TEXT.lookup.unavailable(config.noun, config.service));
 
   // no X-API-Key here: this app's key is for its own API, not for another host
   let data: unknown;

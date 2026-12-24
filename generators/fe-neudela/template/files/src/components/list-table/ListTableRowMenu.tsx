@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { NeuronButton } from 'neudela';
+import { TEXT } from '../../text';
 import type { ListTableRowAction } from './types';
 
 interface Props<T> {
@@ -110,7 +111,7 @@ export default function ListTableRowMenu<T>({ row, actions, label }: Readonly<Pr
         iconOnly
         className={`lt-action lt-action--menu${open ? ' is-open' : ''}`}
         aria-label={label}
-        title="Actions"
+        title={TEXT.list.actions}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

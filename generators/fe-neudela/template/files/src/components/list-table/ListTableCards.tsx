@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { TEXT } from '../../text';
+import { OpenLink } from '../OpenLink';
 import ListTableRowMenu from './ListTableRowMenu';
 import type { ListTableCard, ListTableRowAction } from './types';
 
@@ -9,6 +11,7 @@ interface Props<T> {
   rowActions: ListTableRowAction<T>[];
   rowLabel: (row: T) => string;
   onRowClick?: (row: T) => void;
+  rowHref?: (row: T) => string | undefined;
   ariaLabel: string;
 }
 
@@ -22,7 +25,7 @@ const Field = ({ label, children }: Readonly<{ label: string; children: ReactNod
 // The rows as cards side by side (ListTable view="cards"): for a few records that are easier told
 // apart by what they are than by their columns. The title opens the record, and so does the card
 // around it; the row menu stays on top.
-export default function ListTableCards<T>({ rows, getKey, renderCard, rowActions, rowLabel, onRowClick, ariaLabel }: Readonly<Props<T>>) {
+export default function ListTableCards<T>({ rows, getKey, renderCard, rowActions, rowLabel, onRowClick, rowHref, ariaLabel }: Readonly<Props<T>>) {
   return (
     <ul className="lt-tiles" aria-label={ariaLabel}>
       {rows.map((row) => {
@@ -31,10 +34,10 @@ export default function ListTableCards<T>({ rows, getKey, renderCard, rowActions
           <li key={getKey(row)} className="lt-tile">
             <div className="lt-tile__head">
               <h3 className="lt-tile__title">
-                {onRowClick ? <button type="button" onClick={() => onRowClick(row)}>{card.title}</button> : card.title}
+                {onRowClick ? <OpenLink href={rowHref?.(row)} onOpen={() => onRowClick(row)}>{card.title}</OpenLink> : card.title}
               </h3>
               {card.badge}
-              {rowActions.length > 0 && <ListTableRowMenu row={row} actions={rowActions} label={`Actions for ${rowLabel(row)}`} />}
+              {rowActions.length > 0 && <ListTableRowMenu row={row} actions={rowActions} label={TEXT.list.actionsFor(rowLabel(row))} />}
             </div>
             <dl className="lt-tile__fields">
               {card.fields.map((f) => <Field key={f.key} label={f.label}>{f.value}</Field>)}

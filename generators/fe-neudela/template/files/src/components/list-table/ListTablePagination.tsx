@@ -1,4 +1,5 @@
 import { NeuronButton } from 'neudela';
+import { TEXT } from '../../text';
 import ListTablePageSize from './ListTablePageSize';
 
 interface Props {
@@ -43,11 +44,11 @@ export default function ListTablePagination({
     <div className="lt-footer">
       <div className="lt-footer__size">
         <ListTablePageSize value={pageSize} options={pageSizeOptions} onChange={onPageSizeChange} />
-        {!compact && <span className="lt-footer__range">{from}–{to} of {total}</span>}
+        {!compact && <span className="lt-footer__range">{TEXT.pages.range(from, to, total)}</span>}
       </div>
 
       {!compact && (
-        <nav className="lt-footer__pages" aria-label="Table pagination">
+        <nav className="lt-footer__pages" aria-label={TEXT.pages.label}>
           {pageItems(current, pageCount).map((item) => (
             typeof item === 'number' ? (
               <button
@@ -55,7 +56,7 @@ export default function ListTablePagination({
                 type="button"
                 className={`lt-page${item === current ? ' is-active' : ''}`}
                 aria-current={item === current ? 'page' : undefined}
-                aria-label={`Page ${item}`}
+                aria-label={TEXT.pages.page(item)}
                 onClick={() => onPageChange(item - 1)}
               >
                 {item}
@@ -68,11 +69,11 @@ export default function ListTablePagination({
       )}
 
       <div className="lt-footer__nav">
-        <NeuronButton type="button" variant="secondary" size="sm" aria-label="Previous page" disabled={current <= 1} onClick={() => onPageChange(current - 2)}>
-          Previous
+        <NeuronButton type="button" variant="secondary" size="sm" aria-label={TEXT.pages.previousPage} disabled={current <= 1} onClick={() => onPageChange(current - 2)}>
+          {TEXT.pages.previous}
         </NeuronButton>
-        <NeuronButton type="button" variant="secondary" size="sm" aria-label="Next page" disabled={current >= pageCount} onClick={() => onPageChange(current)}>
-          Next
+        <NeuronButton type="button" variant="secondary" size="sm" aria-label={TEXT.pages.nextPage} disabled={current >= pageCount} onClick={() => onPageChange(current)}>
+          {TEXT.pages.next}
         </NeuronButton>
       </div>
     </div>

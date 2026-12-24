@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Boxes, Database, Network, Radio } from 'lucide-react';
 import { NeuronBadge, NeuronButton, NeuronCard } from 'neudela';
 import type { NeuronBadgeVariant, NeuronTableColumn } from 'neudela';
+import PageTitle from '../../components/PageTitle';
 import { DetailCard, KeyValueList } from '../../components/detail/DetailCard';
 import DetailTable from '../../components/detail/DetailTable';
 import { EntityRows } from '../../components/detail/OverviewBlocks';
@@ -120,7 +121,7 @@ export default function ApiOverview() {
       <header className="lab-hero">
         <div>
           <p className="lab-hero__eyebrow">TMF{API_INFO.tmfNumber} · Open API v{API_INFO.version}</p>
-          <h1 className="lab-hero__title">{API_INFO.title}</h1>
+          <PageTitle className="lab-hero__title">{API_INFO.title}</PageTitle>
           <p className="lab-hero__text">{API_INFO.description}</p>
           <div className="lab-hero__actions">
             {MODULES.map((m, i) => (

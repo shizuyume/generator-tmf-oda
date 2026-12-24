@@ -63,6 +63,7 @@
 }
 
 .lab-sidebar {
+  overflow-y: auto;
   position: sticky;
   top: 60px;
   width: 248px;
@@ -114,7 +115,100 @@
   padding: var(--space-8);
 }
 
+/* the page about the API is for developers: at the end, out of the way */
+.lab-nav-item--about { margin-top: auto; }
+
+.lab-content:focus { outline: none; }
+
+/* The first stop of the keyboard: over the menu, into the page. Out of sight until then. */
+.lab-skip {
+  position: fixed;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 60;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-nav-active-text);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.lab-skip:not(:focus) {
+  transform: translateY(-300%);
+}
+
+/* ─── Links ─────────────────────────────────────────────────────────────── */
+
+/* what opens a record looks like the text it is on */
+.lab-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* in line with the text above it */
+.lab-back-home { margin-left: -4px; }
+
+/* a related record, on a page of its own */
+.lab-relation {
+  color: var(--color-nav-active-text);
+  text-decoration: none;
+}
+
+.lab-relation:hover { text-decoration: underline; }
+
+.lab-open:focus-visible,
+.lab-relation:focus-visible,
+.lab-skip:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
 /* ─── Page ──────────────────────────────────────────────────────────────── */
+
+/* it takes the focus when the page opens; there is nothing to do with it */
+.lab-title:focus { outline: none; }
+
+/* a calendar near the bottom opens upwards (components/calendarKeys.ts) */
+[data-calendar="up"] .neuron-datepicker-dropdown {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+/* ─── A finger instead of a mouse ───────────────────────────────────────── */
+
+/* what looks small keeps its looks, and is large enough to be touched */
+@media (pointer: coarse) {
+  .dt-copy,
+  .dt-link,
+  .lt-fchip__remove,
+  .lt-toolbar__clear,
+  .neuron-breadcrumb__link,
+  .lab-topbar .neuron-toggle-wrapper { position: relative; }
+
+  .dt-copy::after,
+  .dt-link::after,
+  .lt-fchip__remove::after,
+  .lt-toolbar__clear::after,
+  .neuron-breadcrumb__link::after,
+  .lab-topbar .neuron-toggle-wrapper::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 40px);
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+}
 
 /* Fluid: the page always spans the content area edge to edge — no max-width cap, so a
    zoomed-out (wide) viewport is filled instead of leaving empty gutters left and right. */

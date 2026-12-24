@@ -90,7 +90,6 @@
 /* ─── Form page ──────────────────────────────────────────────────────────── */
 
 .fl-page { min-height: calc(100vh - 60px - 2 * var(--space-8)); }
-.fl-page__title { outline: none; }
 .fl-page > .fm-form { flex: 1; }
 
 .fl-bar {

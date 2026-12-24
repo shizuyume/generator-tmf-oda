@@ -1,6 +1,7 @@
 import { contains, isOneOf, quoted } from '../../service/jsonpath';
+import { TEXT } from '../../text';
 import { formatDateRangeLabel } from './format';
-import type { FilterCondition, ListTableFilterField } from './types';
+import type { FilterCondition, ListTableFilterField, NameFilter } from './types';
 
 // Filter conditions → TMF630 JSONPath `filter=` params (the generated backend's common/filter):
 //   text  → @.attr=~/value/i                  (contains, any case — as the search box)
@@ -88,9 +89,12 @@ export function toSortParam(columnKey: string, direction: 'asc' | 'desc'): strin
 }
 
 /** Chip text, e.g. { label: 'Name contains', value: '“video”' }. */
-export function describeFilter(c: FilterCondition, field?: ListTableFilterField): { label: string; value: string } {
+export function describeFilter(c: FilterCondition, field: ListTableFilterField | undefined, nameFilter: NameFilter): { label: string; value: string } {
   const name = field?.label ?? c.field;
-  if (c.type === 'text') return { label: `${name} contains`, value: `“${c.value.trim()}”` };
-  if (c.type === 'is') return { label: `${c.label} is`, value: c.text };
+  if (c.type === 'text') return { label: TEXT.list.contains(name), value: `“${c.value.trim()}”` };
+  if (c.type === 'is') {
+    const { label, text } = nameFilter(c.field, c.values);
+    return { label: TEXT.list.is(label), value: text };
+  }
   return { label: name, value: formatDateRangeLabel(fromYmd(c.from), fromYmd(c.to)) };
 }

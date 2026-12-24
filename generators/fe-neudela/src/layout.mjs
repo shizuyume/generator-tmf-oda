@@ -35,10 +35,12 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   theme              preset (neudela | ocean | forest | mono), primary (warna, "#2563eb"), neutral,
 #                      radius, density, font, components, tokens
 #   shell.navigation   left | top
+#   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
 #   form.mode          dialog | page
 #   form.navigation    scroll | tabs | steps
+#   form.afterCreate   record | list: yang tampil setelah record dibuat
 #   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
 #   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
@@ -51,10 +53,11 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   showWhen           syarat tampil untuk section, field, dan blok detail
 `;
 
-/** The layout of an app nobody arranged: the template's own look. */
+/** The layout of an app nobody arranged: the template's own look and ways. */
 export const DEFAULT_LAYOUT = `${HEADER}apiVersion: neudela-layout/v1
 kind: FrontendLayout
 shell: { navigation: left }
+defaults: { form: { afterCreate: list } }
 `;
 
 const resourcePages = (spec) => Object.entries(spec.app.pages).filter(([, p]) => p.kind === 'resource');
@@ -287,12 +290,48 @@ function starterMenu(spec) {
   ].filter((g) => g.pages.length > 0);
 }
 
+/**
+ * The Overview: how many there are of each main resource, and of the one the API is about (it has
+ * the most to say) the latest records and how many are in which state.
+ */
+function starterHome(spec, names, statusOf) {
+  const kinds = resourcePages(spec).map(([key]) => key).filter((key) => key !== 'hub');
+  const about = (key) => names.pages[key].details.length + Object.keys(names.pages[key].collections).length;
+  const special = (key) => RULES.menu.some((g) => matches(g, key));
+  // ackAlarm and cancelProductOrder are things done to an alarm and an order
+  const isTask = (key) => kinds.some((k) => k !== key && key.endsWith(k.charAt(0).toUpperCase() + k.slice(1)));
+  const all = kinds.filter((k) => !special(k) && !isTask(k));
+  const largest = [...(all.length ? all : kinds)].sort((a, b) => about(b) - about(a)).slice(0, RULES.thresholds.homeFigures);
+  const [primary] = largest;
+  const figures = kinds.filter((k) => largest.includes(k)).map((page) => ({ block: 'metric', page }));
+
+  const { dates } = names.pages[primary];
+  const by = RULES.recentDates.map((d) => dates.find((x) => matches({ match: [d] }, x))).find(Boolean);
+  const recent = dates.includes('lastUpdate') || by ? [{ block: 'recent', page: primary, ...(dates.includes('lastUpdate') ? {} : { by }), limit: 8 }] : [];
+  const status = statusOf(primary);
+  const states = status ? [{ block: 'breakdown', page: primary, by: status }] : [];
+  const creatable = largest.filter((k) => names.pages[k].create).slice(0, 3);
+  const links = creatable.length ? [{ block: 'links', items: creatable.map((page) => ({ page, create: true })) }] : [];
+
+  const alone = figures.length === 1;
+  const span = { 2: 6, 3: { base: 12, md: 4 }, 4: { base: 6, lg: 3 } }[figures.length];
+  const wide = recent.length ? recent : states;
+  const beside = [...(alone ? figures : []), ...(recent.length ? states : []), ...links];
+  return {
+    rows: [
+      ...(alone ? [] : [figures.map((b) => ({ span, blocks: [b] }))]),
+      ...(wide.length && beside.length ? [[{ span: 8, blocks: wide }, { span: 4, blocks: beside }]]
+        : [...wide, ...beside].length ? [[...wide, ...beside].map((b, _i, row) => ({ span: 12 / row.length, blocks: [b] }))] : []),
+    ],
+  };
+}
+
 const drop = (obj) => {
   const kept = Object.entries(obj).filter(([, v]) => v !== undefined);
   return kept.length ? Object.fromEntries(kept) : undefined;
 };
 
-/** A first layout for a spec: grouped menu, status badges, long forms and record pages by theme. */
+/** A first layout for a spec: an Overview, a grouped menu, status badges, long forms and record pages by theme. */
 export function starterLayout(spec) {
   const pages = {};
   const names = layoutNames(spec);
@@ -306,10 +345,13 @@ export function starterLayout(spec) {
     });
     if (page) pages[key] = page;
   }
+  const home = starterHome(spec, names, (key) => pages[key]?.statusField);
   const head = { apiVersion: 'neudela-layout/v1', kind: 'FrontendLayout', theme: { preset: 'neudela' }, shell: drop({ navigation: 'left', menu: starterMenu(spec) }) };
-  const defaults = { form: { mode: 'dialog', navigation: 'scroll', unplaced: 'append' }, detail: { template: 'main-aside' } };
-  const blocks = Object.entries(pages).map(([k, v]) => yamlLiteral({ [k]: v }, { indent: 2 }));
+  const defaults = { form: { mode: 'dialog', navigation: 'scroll', unplaced: 'append', afterCreate: 'record' }, detail: { template: 'main-aside' } };
+  const blocks = Object.entries({ home, ...pages }).map(([k, v]) => yamlLiteral({ [k]: v }, { indent: 2 }));
   return `${HEADER}${yamlLiteral(head)}
 # berlaku untuk semua halaman, kecuali ditimpa di pages
-${yamlLiteral({ defaults })}${blocks.length ? `\npages:\n${blocks.join('\n')}` : ''}`;
+${yamlLiteral({ defaults })}
+pages:
+${blocks.join('\n')}`;
 }

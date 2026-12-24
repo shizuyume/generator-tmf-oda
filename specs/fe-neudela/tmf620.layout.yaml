@@ -4,10 +4,12 @@
 #   theme              preset (neudela | ocean | forest | mono), primary (warna, "#2563eb"), neutral,
 #                      radius, density, font, components, tokens
 #   shell.navigation   left | top
+#   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
 #   form.mode          dialog | page
 #   form.navigation    scroll | tabs | steps
+#   form.afterCreate   record | list: yang tampil setelah record dibuat
 #   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
 #   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
@@ -36,6 +38,7 @@ theme:                              # gaya seluruh app; hapus tanda # untuk menc
 
 shell:
   navigation: left                  # left | top
+  aboutApi: true                    # halaman info API untuk developer, di akhir menu
   menu:
     - pages: [home]
     - group: Catalog
@@ -46,7 +49,7 @@ shell:
       pages: [hub]
 
 defaults:                           # semua halaman resource
-  form: { mode: dialog, navigation: scroll, unplaced: append }
+  form: { mode: dialog, navigation: scroll, unplaced: append, afterCreate: record }   # record baru langsung dibuka; atau list
   detail: { template: main-aside }
 
 pages:

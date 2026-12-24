@@ -51,6 +51,12 @@ const shot = async (name) => {
 };
 const dialog = () => page.getByRole('dialog');
 const rows = () => page.locator('.lt-table tbody tr');
+/** The toast of the previous save may still be up: this waits for the request itself. */
+const savePatch = async () => {
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH');
+  await dialog().getByRole('button', { name: 'Save changes' }).click();
+  await sent;
+};
 const waitToast = async (text) => page.getByText(text).first().waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
 
 await page.goto(`${BASE}/party-rev-sharing-algorithm`);
@@ -102,6 +108,12 @@ await dialog().getByRole('button', { name: 'Save changes' }).click();
 check('cleared required name → error summary, no request', await dialog().getByText(/field needs attention/).isVisible() && patches.length === before);
 await shot('edit-required');
 await dialog().getByRole('button', { name: 'Cancel' }).click();
+const question = page.getByRole('dialog', { name: 'Discard your changes?' });
+await question.getByRole('button', { name: 'Keep editing' }).click();
+check('leaving a changed form asks first, and keeps it', await dialog().count() === 1 && await dialog().getByRole('textbox', { name: 'Name' }).inputValue() === '');
+await dialog().getByRole('button', { name: 'Cancel' }).click();
+await question.getByRole('button', { name: 'Discard changes' }).click();
+await dialog().waitFor({ state: 'detached' });
 
 // ── from the record page (a record with several policies) ──
 await rows().filter({ hasText: /[2-9] policies/ }).first().click();
@@ -112,12 +124,11 @@ await shot('detail-header-edit');
 await editBtn.click();
 await dialog().waitFor();
 await dialog().getByRole('textbox', { name: /Description/ }).fill('');
-await dialog().getByRole('button', { name: 'Save changes' }).click();
+await savePatch();
 check('record page save → updated toast', await waitToast('Revenue sharing algorithm updated successfully'));
 const p2 = patches.at(-1);
 check('cleared description → sent as null', p2 && JSON.stringify(p2.body) === '{"description":null}', JSON.stringify(p2?.body));
-await page.waitForTimeout(400);
-check('record page reloads (description gone)', !(await page.locator('.dt-header__desc').isVisible().catch(() => false)));
+check('record page reloads (description gone)', await page.locator('.dt-header__desc').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
 
 // lists: remove one policy → policy array sent whole, the others exactly as the server had them
 const had = (await (await fetch(p2.url)).json()).policy;
@@ -127,10 +138,7 @@ const items = dialog().locator('.fm-section').first().locator('.fm-item');
 const n = await items.count();
 if (n > 1) {
   await items.last().getByRole('button', { name: /Remove/ }).click();
-  // the toast of the previous save may still be up: wait for this request itself
-  const sent = page.waitForRequest((r) => r.method() === 'PATCH');
-  await dialog().getByRole('button', { name: 'Save changes' }).click();
-  await sent;
+  await savePatch();
   const p3 = patches.at(-1);
   check('removed policy → PATCH sends the whole policy list, one shorter', Array.isArray(p3?.body.policy) && p3.body.policy.length === n - 1 && Object.keys(p3.body).length === 1, JSON.stringify(p3?.body).slice(0, 160));
   const same = (x, y) => Object.keys(y).every((k) => JSON.stringify(x[k]) === JSON.stringify(y[k]));

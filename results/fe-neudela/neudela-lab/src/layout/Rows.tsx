@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { TEXT } from '../text';
 import type { ArrangedColumn, ArrangedRow, Spans } from './types';
 
 /** The widths as CSS variables; layout.css takes the one for the width there is. */
@@ -8,7 +9,7 @@ type Render<T> = (item: T, index: number) => ReactNode;
 
 function Column<T>({ column, render }: Readonly<{ column: ArrangedColumn<T>; render: Render<T> }>) {
   const inside = column.items.map(render);
-  if (column.area === 'aside') return <aside className="dt-overview__aside" aria-label="Record details">{inside}</aside>;
+  if (column.area === 'aside') return <aside className="dt-overview__aside" aria-label={TEXT.record.aside}>{inside}</aside>;
   if (column.area === 'main') return <div className="dt-overview__main">{inside}</div>;
   return <div className={column.sticky ? 'fl-col fl-col--sticky' : 'fl-col'} style={spanStyle(column.spans!)}>{inside}</div>;
 }

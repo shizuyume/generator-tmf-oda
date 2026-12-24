@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { TEXT } from '../../text';
 
 // Copies a value (e.g. the record id) and confirms with a check + a live-region message.
-export default function CopyButton({ value, label = 'Copy ID' }: Readonly<{ value: string; label?: string }>) {
+export default function CopyButton({ value, label = TEXT.record.copyId }: Readonly<{ value: string; label?: string }>) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -21,9 +22,9 @@ export default function CopyButton({ value, label = 'Copy ID' }: Readonly<{ valu
   };
 
   return (
-    <button type="button" className="dt-copy" aria-label={label} title={copied ? 'Copied' : label} onClick={copy}>
+    <button type="button" className="dt-copy" aria-label={label} title={copied ? TEXT.record.copied : label} onClick={copy}>
       {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      <span className="dt-sr-only" aria-live="polite">{copied ? 'Copied to clipboard' : ''}</span>
+      <span className="dt-sr-only" aria-live="polite">{copied ? TEXT.record.copiedToClipboard : ''}</span>
     </button>
   );
 }

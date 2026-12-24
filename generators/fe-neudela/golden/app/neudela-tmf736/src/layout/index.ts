@@ -30,6 +30,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
     layout: {
       statusField: page.statusField,
       statusLabels: page.statusField ? valueLabels(page.form?.controls)[page.statusField] : undefined,
+      afterCreate: page.form?.afterCreate ?? raw.defaults?.form?.afterCreate ?? 'record',
       form: form && arrangeForm(form, page, raw.defaults?.form),
       detail: arranged?.layout ?? { rows: [], tabOf: {} },
     },

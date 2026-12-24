@@ -63,6 +63,9 @@ export interface LayoutSection {
   fields: (string | { field: string; span?: Span; showWhen?: Condition })[];
 }
 
+/** Where a record that was just created leads. */
+export type AfterCreate = 'record' | 'list';
+
 export interface PageLayout {
   statusField?: string;
   list?: {
@@ -76,6 +79,7 @@ export interface PageLayout {
   form?: {
     mode?: 'dialog' | 'page';
     navigation?: FormNavigation;
+    afterCreate?: AfterCreate;
     hidden?: string[];
     /** Neither sections nor rows: the fields flow as the template lays them out. */
     sections?: LayoutSection[];
@@ -102,9 +106,9 @@ export interface HomeLayout {
 }
 
 export interface AppLayout {
-  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[] };
+  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean };
   defaults?: {
-    form?: { mode?: 'dialog' | 'page'; navigation?: FormNavigation };
+    form?: { mode?: 'dialog' | 'page'; navigation?: FormNavigation; afterCreate?: AfterCreate };
     detail?: { template?: DetailTemplate };
   };
   pages?: { home?: HomeLayout } & Record<string, PageLayout>;
@@ -151,6 +155,7 @@ export interface ArrangedPage {
   statusField?: string;
   /** What the values of the status are called, where the layout says so. */
   statusLabels?: Record<string, string>;
+  afterCreate: AfterCreate;
   /** Absent: a dialog nobody arranged. */
   form?: { mode: 'dialog' | 'page'; navigation: FormNavigation; rows: ArrangedRow<ArrangedSection>[] };
   detail: ArrangedDetail;

@@ -27,8 +27,11 @@ export interface ListTableFilterField {
 export type FilterCondition =
   | { field: string; type: 'text'; value: string }
   | { field: string; type: 'date'; from: string | null; to: string | null }
-  /** Exactly one of these values: what a page was opened with (pageStart.ts), not made in the panel. */
-  | { field: string; type: 'is'; values: Scalar[]; label: string; text: string };
+  /** Exactly one of these values: from an address (a number of the Overview leads to one), not made in the panel. */
+  | { field: string; type: 'is'; values: Scalar[] };
+
+/** What an attribute and some of its values are called. */
+export type NameFilter = (attribute: string, values: Scalar[]) => { label: string; text: string };
 
 export interface ListTableOption {
   key: string;

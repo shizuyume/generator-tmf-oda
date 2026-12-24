@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DetailCard, KeyValueList, ViewAllButton } from '../components/detail/DetailCard';
+import { RecordLink } from '../components/OpenLink';
 import { EntityRows, RuleSection, StatStrip, Timeline } from '../components/detail/OverviewBlocks';
 import type { RuleItem } from '../components/detail/OverviewBlocks';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
@@ -83,7 +84,7 @@ export default function RecordBlock({
             items={items.slice(0, b.limit ?? PREVIEW_ROWS).map((x, i) => ({
               key: x.id ?? String(i),
               icon: icon(b.icon),
-              title: text(b.itemTitle, x, i) ?? '',
+              title: <RecordLink to={b.to} record={b.to?.at ? at(x, b.to.at) : x}>{text(b.itemTitle, x, i)}</RecordLink>,
               subtitle: text(b.subtitle, x, i) ?? '',
               meta: at(x, b.meta) as string | undefined,
             }))}
@@ -109,7 +110,11 @@ export default function RecordBlock({
             wide={b.wide}
             items={b.items.map((kv) => {
               const v = (kv.value ? text(kv.value, record) : at(record, kv.path)) as string | undefined;
-              return { label: kv.label, value: kv.link && v ? <a href={v} target="_blank" rel="noreferrer">{v}</a> : v, mono: kv.mono };
+              if (!v) return { label: kv.label, value: v };
+              const value = kv.link
+                ? <a href={v} target="_blank" rel="noreferrer">{v}</a>
+                : <RecordLink to={kv} record={at(record, kv.path)}>{v}</RecordLink>;
+              return { label: kv.label, value, mono: kv.mono };
             })}
           />
         </DetailCard>

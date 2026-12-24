@@ -1,5 +1,6 @@
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
-import { summarize } from './summarize';
+import { TEXT } from '../text';
+import { summarize, typeName } from './summarize';
 
 // Value expressions of a resource config: how a page reads a value out of a record.
 // Pure data (no functions), so the generator writes configs as plain literals and this
@@ -60,8 +61,10 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
     return present(v) ? v : expr.empty;
   }
   if ('pick' in expr && !('join' in expr)) {
-    const v = pick(record, expr.pick);
-    return present(v) ? v : (expr.empty === undefined ? undefined : fill(expr.empty, index));
+    const from = expr.pick.find((path) => present(at(record, path)));
+    // a type is for software; people read its name in words
+    if (from) return from.startsWith('@') ? typeName(String(at(record, from))) : at(record, from);
+    return expr.empty === undefined ? undefined : fill(expr.empty, index);
   }
   if ('count' in expr) return countOf(record, expr.count);
   if ('sumCount' in expr) return expr.sumCount.reduce((n, p) => n + countOf(record, p), 0);
@@ -81,7 +84,7 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
   if ('text' in expr) return fill(expr.text, index);
   if ('yesNo' in expr) {
     const v = at(record, expr.yesNo);
-    return typeof v === 'boolean' ? (v ? 'Yes' : 'No') : expr.empty;
+    return typeof v === 'boolean' ? (v ? TEXT.form.yes : TEXT.form.no) : expr.empty;
   }
   if ('oneOf' in expr) {
     const v = at(record, expr.oneOf);

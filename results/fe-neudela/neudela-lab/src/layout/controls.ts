@@ -36,12 +36,12 @@ const choices = (options: NonNullable<FieldSettings['options']>, known: Choice[]
 const neutral = (required: Rule | undefined) => (required ? { required: { message: TEXT.form.required } } : {});
 
 function asChoice(f: Text, options: NonNullable<FieldSettings['options']>): Kind<'enum'> {
-  return { kind: 'enum', name: f.name, label: f.label ?? 'Value', placeholder: TEXT.form.choose, options: choices(options), ...neutral(f.required), ...(f.helperText ? { helperText: f.helperText } : {}) };
+  return { kind: 'enum', name: f.name, label: f.label ?? TEXT.form.value, placeholder: TEXT.form.choose, options: choices(options), ...neutral(f.required), ...(f.helperText ? { helperText: f.helperText } : {}) };
 }
 
 /** What a text field and a text area have in common. */
 function shared(f: Text) {
-  const { name, label = 'Value', placeholder, required, minLength, maxLength, helperText } = f;
+  const { name, label = TEXT.form.value, placeholder, required, minLength, maxLength, helperText } = f;
   const pattern = f.pattern?.regex ? { regex: f.pattern.regex, message: f.pattern.message } : undefined;
   return changed({ name, label, placeholder }, { required, minLength, maxLength, helperText, pattern });
 }

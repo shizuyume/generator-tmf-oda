@@ -50,10 +50,8 @@ function block(v, indent, width) {
       const f = flow(item);
       if (!isColl(item) || indent + 2 + f.length <= width) {
         lines.push(`${pad}- ${f}`);
-      } else if (Array.isArray(item)) {
-        lines.push(`${pad}-`, ...block(item, indent + 2, width));
       } else {
-        const sub = mapLines(item, indent + 2, width);
+        const sub = block(item, indent + 2, width);
         lines.push(`${pad}- ${sub[0].trimStart()}`, ...sub.slice(1));
       }
     }

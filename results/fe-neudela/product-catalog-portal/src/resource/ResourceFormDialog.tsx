@@ -1,5 +1,6 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { FormDialog, FormGrid, countErrors } from '../components/form/FormDialog';
+import { focusProblem } from '../components/form/focusProblem';
 import type { ToastSeverity } from '../components/Toast';
 import { itemsOf } from '../layout/arrange';
 import { FormPage } from '../layout/FormPage';
@@ -10,6 +11,7 @@ import TwinDialog from './TwinDialog';
 import { FormField } from './fields';
 import type { Lookups } from './fields';
 import { FormScope } from './formScope';
+import { usePlace } from './place';
 import { fillRow } from './render';
 import type { FieldConfig, RefFieldConfig, ResourceConfig, ScalarFieldConfig } from './types';
 import { useLookups } from './useLookups';
@@ -64,6 +66,21 @@ function groupFields(fields: FieldConfig[], width: 'wide' | 'narrow'): FieldGrou
   return out;
 }
 
+/** Leaving asks first while something is not saved; closing the tab makes the browser ask. */
+function useUnsaved(dirty: boolean) {
+  const { unsaved } = usePlace();
+  useEffect(() => {
+    unsaved.current = dirty;
+    if (!dirty) return undefined;
+    const hold = (e: BeforeUnloadEvent) => { if (unsaved.current) e.preventDefault(); };
+    window.addEventListener('beforeunload', hold);
+    return () => {
+      window.removeEventListener('beforeunload', hold);
+      unsaved.current = false;
+    };
+  }, [dirty, unsaved]);
+}
+
 function ResourceFormDialog({
   config,
   open,
@@ -77,8 +94,8 @@ function ResourceFormDialog({
   /** The record to edit; absent = create. */
   record?: Values | null;
   onClose: () => void;
-  /** After a successful save (or an unchanged edit), with the toast to show. */
-  onSaved: (toast: string, severity?: ToastSeverity) => Promise<void>;
+  /** After a successful save (or an unchanged edit), with the toast to show and the record as it was saved. */
+  onSaved: (toast: string, severity?: ToastSeverity, record?: Values) => Promise<void>;
   onError: (message: string) => void;
 }>) {
   const layout = config.layout?.form;
@@ -96,6 +113,8 @@ function ResourceFormDialog({
     onSaved,
     onError,
   });
+  useUnsaved(open && isDirty);
+  const { listHref } = usePlace();
   const { fields, rows } = useShown(control, clearErrors, all, layout?.rows);
   const sections = itemsOf(rows);
   const lookups: Lookups = { state: useLookups(config.lookups, lookupsIn(fields), open), fns: config.lookups };
@@ -144,13 +163,14 @@ function ResourceFormDialog({
         <FormPage
           {...shared}
           breadcrumbRoot={config.detail?.breadcrumbRoot ?? config.list.title}
-          dirty={isDirty}
+          rootHref={listHref}
           steps={layout.navigation === 'steps' ? {
             index: step,
             count: sections.length,
             onBack: () => setActiveSection(sections[step - 1].key),
             onNext: async () => {
               if (await trigger(sections[step].fields.map((f) => f.field))) setActiveSection(sections[step + 1].key);
+              else requestAnimationFrame(() => focusProblem(document.getElementById(shared.formId)!)); // once the messages are there
             },
           } : undefined}
         >

@@ -101,7 +101,7 @@ export function RuleSection({
 export interface EntityRowItem {
   key: string;
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
   subtitle?: ReactNode;
   meta?: string;
 }

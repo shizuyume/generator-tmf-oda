@@ -10,8 +10,6 @@ export interface NavItem {
   label: string;
   icon: ReactNode;
   page: ComponentType;
-  /** Re-clicking the nav item remounts the page (back from the detail view to the list). */
-  remountOnNav: boolean;
 }
 
 export const BRAND = {
@@ -23,7 +21,7 @@ export const BRAND = {
 export const THEME_STORAGE_KEY = 'neudela-lab:theme';
 
 export const NAV_ITEMS: NavItem[] = [
-  { path: '/', label: 'Overview', icon: <LayoutDashboard size={18} />, page: OverviewPage, remountOnNav: false },
-  { path: '/party-rev-sharing-algorithm', label: 'Revenue Sharing Algorithms', icon: <Percent size={18} />, page: PartyRevSharingAlgorithm, remountOnNav: true },
-  { path: '/hub', label: 'Event Hub', icon: <BellRing size={18} />, page: Hub, remountOnNav: true },
+  { path: '/', label: 'Overview', icon: <LayoutDashboard size={18} />, page: OverviewPage },
+  { path: '/party-rev-sharing-algorithm', label: 'Revenue Sharing Algorithms', icon: <Percent size={18} />, page: PartyRevSharingAlgorithm },
+  { path: '/hub', label: 'Event Hub', icon: <BellRing size={18} />, page: Hub },
 ];

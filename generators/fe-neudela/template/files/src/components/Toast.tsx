@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NeuronAlert } from 'neudela';
+import { TEXT } from '../text';
 
 // NEUDELA GAP: there is no Snackbar/Toast primitive. This stands in for the MUI-style
 // Snackbar of the craco prototype: a NeuronAlert pinned bottom-right that auto-hides.
@@ -45,7 +46,7 @@ export function Toast({
       <NeuronAlert
         key={toast.id}
         variant={toast.severity === 'error' ? 'danger' : toast.severity}
-        title={toast.severity === 'error' ? 'Something went wrong' : toast.message}
+        title={toast.severity === 'error' ? TEXT.problems.failed : toast.message}
         description={toast.severity === 'error' ? toast.message : undefined}
         dismissible
         onDismiss={onClose}

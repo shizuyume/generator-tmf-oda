@@ -203,7 +203,7 @@ function NestedListField({
     <div className="fm-sublist" role="group" aria-label={field.title}>
       <div className="fm-sublist__head">
         <span className="fm-sublist__title">{field.title}</span>
-        <span className="fm-hint">{field.minItems ? TEXT.form.leastHint(field.minItems.count ?? 1) : 'Optional'}</span>
+        <span className="fm-hint">{field.minItems ? TEXT.form.leastHint(field.minItems.count ?? 1) : TEXT.form.optional}</span>
       </div>
       {field.helperText && <p className="fm-note">{field.helperText}</p>}
       {list.error && <p className="fm-error">{list.error.message}</p>}

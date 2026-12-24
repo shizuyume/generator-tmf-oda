@@ -25,6 +25,13 @@ export interface ResourceService {
   remove?: (id: string) => Promise<unknown>;
 }
 
+/** The page of this app a related record is on. */
+export interface RecordPage {
+  page: string;
+  /** The attribute may hold the record itself instead of a reference to it: that one is on no page. */
+  orValue?: boolean;
+}
+
 export type LookupFn = (query: string, signal?: AbortSignal) => Promise<LookupOption[]>;
 
 // ── list ──
@@ -44,7 +51,7 @@ export type CellRender =
   /** Lifecycle status badge (layout `statusField`). */
   | 'status';
 
-export interface ColumnConfig {
+export interface ColumnConfig extends Partial<RecordPage> {
   key: string;
   label: string;
   /** Every column but one flexible text column has a width (fixed table layout). */
@@ -85,7 +92,7 @@ export interface ListConfig {
   subtitle: string;
   card: {
     title: string;
-    description: string;
+    description?: string;
     noun: [string, string];
     minTableWidth: number;
     buttonActionVariant: 'inline' | 'menu';
@@ -457,6 +464,7 @@ export type OverviewBlockConfig =
       meta: string;
       /** Entries shown; the rest is behind "View all". */
       limit?: number;
+      to?: EntryPage;
     }
   | {
       block: 'timeline';
@@ -472,13 +480,16 @@ export type OverviewBlockConfig =
     };
 
 /** One attribute; `value` (an Expr) formats it, e.g. { yesNo } for a boolean or { dateTime } for a date. */
-export interface KeyValueItemConfig {
+export interface KeyValueItemConfig extends Partial<RecordPage> {
   label: string;
   path: string;
   mono?: boolean;
   link?: boolean;
   value?: Expr;
 }
+
+/** Where the title of an entry leads. `at` = the reference inside it; absent: the entry is one. */
+export type EntryPage = RecordPage & { at?: string };
 
 /** One line of an entity card; `refOf` expands into every attribute of a TMF *Ref. */
 export type CardFieldConfig =
@@ -492,7 +503,7 @@ export interface CollectionConfig {
   count: { one: string; many: string };
   search: { label: string; placeholder: string };
   defaultView: 'card' | 'table';
-  card: { icon: IconRef; title: Expr; subtitle: Expr; fields: CardFieldConfig[] };
+  card: { icon: IconRef; title: Expr; subtitle: Expr; fields: CardFieldConfig[]; to?: EntryPage };
   columns: ColumnConfig[];
   /** Columns a layout may pick besides `columns`. */
   optionalColumns?: ColumnConfig[];

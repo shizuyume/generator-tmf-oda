@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { NeuronBadge } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { ICONS } from '../app/icons';
+import { OpenLink, RecordLink } from '../components/OpenLink';
 import StatusBadge from '../components/StatusBadge';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { at, evaluate, plural } from './expr';
-import type { ColumnConfig, IconRef, IconName } from './types';
+import type { ColumnConfig, IconRef, IconName, RecordPage } from './types';
 
 export function icon(ref: IconRef): ReactNode {
   const Icon = ICONS[ref.icon];
@@ -20,11 +21,11 @@ export function iconNamed(name: IconName, size: number): ReactNode {
 const emDash = <span className="lt-cell-empty">—</span>;
 
 /** Name over a mono id — for reference cells. */
-function RefCell({ refValue }: Readonly<{ refValue?: { id?: string; name?: string } }>) {
+function RefCell({ refValue, to }: Readonly<{ refValue?: { id?: string; name?: string }; to: Partial<RecordPage> }>) {
   if (!refValue?.id && !refValue?.name) return emDash;
   return (
     <div className="lt-cell-stack">
-      <span className="lt-cell-ellipsis" title={refValue.name ?? refValue.id}>{refValue.name ?? refValue.id}</span>
+      <span className="lt-cell-ellipsis" title={refValue.name ?? refValue.id}><RecordLink to={to} record={refValue}>{refValue.name ?? refValue.id}</RecordLink></span>
       {refValue.name && refValue.id && <span className="lt-cell-stack__sub lab-mono" title={refValue.id}>{refValue.id}</span>}
     </div>
   );
@@ -49,9 +50,9 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
       return <span className="lt-cell-ellipsis lt-cell-id" title={value}>{value}</span>;
     case 'primary':
       if (col.empty && !value) return empty();
-      return <span className="lt-cell-primary" title={value}>{value}</span>;
+      return <span className="lt-cell-primary" title={value}><RecordLink to={col} record={row}>{value}</RecordLink></span>;
     case 'primary-plain':
-      return value ? <span className="lt-cell-primary">{value}</span> : empty();
+      return value ? <span className="lt-cell-primary"><RecordLink to={col} record={row}>{value}</RecordLink></span> : empty();
     case 'ellipsis':
       return value ? <span className="lt-cell-ellipsis" title={value}>{value}</span> : empty();
     case 'mono':
@@ -72,21 +73,24 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
     case 'status':
       return value ? <StatusBadge status={String(at(row, col.key) ?? value)} label={String(value)} /> : empty();
     case 'ref-stack':
-      return <RefCell refValue={value} />;
+      return <RefCell refValue={value} to={col} />;
     default:
       return null;
   }
 }
 
-/** NeuronTable columns from a column config (the id link opens the record). */
-export function tableColumns<T extends Record<string, any>>(cols: ColumnConfig[], onOpen?: (row: T) => void): NeuronTableColumn<T>[] {
+/** NeuronTable columns from a column config. The id link opens the record, and so does what the row is called. */
+export function tableColumns<T extends Record<string, any>>(cols: ColumnConfig[], onOpen?: (row: T) => void, hrefOf?: (row: T) => string | undefined): NeuronTableColumn<T>[] {
+  const titled = onOpen && (cols.find((c) => c.render === 'primary') ?? cols.find((c) => c.render !== 'id-link'));
   return cols.map((col) => ({
     key: col.key,
     label: col.label,
     ...(col.sortable ? { sortable: true } : {}),
     ...(col.width !== undefined ? { width: col.width } : {}),
     ...(col.render === 'id-link' && onOpen ? { clickable: true, onClick: (_v: unknown, record: T) => onOpen(record) } : {}),
-    render: (_v: unknown, row: T) => renderCell(col, row),
+    render: (_v: unknown, row: T) => (col === titled
+      ? <OpenLink className="lt-cell-open" href={hrefOf?.(row)} onOpen={() => onOpen!(row)}>{renderCell(col, row)}</OpenLink>
+      : renderCell(col, row)),
   }));
 }
 

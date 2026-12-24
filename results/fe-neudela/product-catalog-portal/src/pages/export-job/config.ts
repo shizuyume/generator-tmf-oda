@@ -5,12 +5,11 @@ export const config: ResourceConfig = {
   service: exportJobService,
   lookups: {},
   list: {
-    breadcrumb: ['Product Catalog Management'],
+    breadcrumb: ['Product Catalog', 'Export Jobs'],
     title: 'Export Jobs',
-    subtitle: 'TMF620 Product Catalog Management',
+    subtitle: 'Find, create and delete export jobs.',
     card: {
       title: 'Export Jobs',
-      description: 'Export Jobs of the Product Catalog Management API.',
       noun: ['export job', 'export jobs'],
       minTableWidth: 860,
       buttonActionVariant: 'menu',
@@ -130,14 +129,14 @@ export const config: ResourceConfig = {
       strong: 'id',
       text: 'will be permanently removed. This action cannot be undone.',
       confirmLabel: 'Delete',
-      toast: 'Deleted successfully',
+      toast: 'Export job deleted',
     },
   },
   form: {
     formId: 'create-export-job-form',
     width: 'narrow',
     title: 'Create export job',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: 'Create export job',
     validateOn: 'submit',
     fields: [
@@ -200,13 +199,13 @@ export const config: ResourceConfig = {
   detail: {
     idPrefix: 'job',
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: 'Export Job',
+    breadcrumbRoot: 'Export Jobs',
     header: { title: 'contentType', recordId: 'id' },
     loadingText: 'Loading export job…',
     notFound: {
-      title: 'Export Job not found',
-      alertTitle: 'Export job not found',
-      alertDescription: 'No export job with id {id} could be loaded.',
+      title: 'Export job not found',
+      alertTitle: 'There is no export job with the ID {id}',
+      alertDescription: 'It may have been deleted, or the link is incomplete.',
     },
     tabs: [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }],
     overview: {

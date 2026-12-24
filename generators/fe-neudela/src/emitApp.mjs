@@ -282,7 +282,7 @@ function shellTsx(spec) {
   const items = navigation.map((n) => {
     const page = pages[n.page];
     const comp = page.kind === 'overview' ? 'OverviewPage' : page.expose.file;
-    return `  { path: ${quote(n.path)}, label: ${quote(n.label)}, icon: <${iconName(n.icon)} size={18} />, page: ${comp}, remountOnNav: ${page.kind !== 'overview'} },`;
+    return `  { path: ${quote(n.path)}, label: ${quote(n.label)}, icon: <${iconName(n.icon)} size={18} />, page: ${comp} },`;
   });
   return `// Shell of this app: brand, theme storage key and the sidebar pages (in order).
 import type { ComponentType, ReactNode } from 'react';
@@ -294,8 +294,6 @@ export interface NavItem {
   label: string;
   icon: ReactNode;
   page: ComponentType;
-  /** Re-clicking the nav item remounts the page (back from the detail view to the list). */
-  remountOnNav: boolean;
 }
 
 export const BRAND = ${tsLiteral(brand, 0, 'export const BRAND = '.length, 1)};

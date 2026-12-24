@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LookupOption } from '../service/lookupService';
+import { TEXT } from '../text';
 import type { LookupFn } from './types';
 
 export interface LookupState {
@@ -28,7 +29,7 @@ export function useLookups(lookups: Record<string, LookupFn>, keys: string[], op
       .then((options) => setState((s) => ({ ...s, [key]: { options, loading: false, error: null } })))
       .catch((err: unknown) => setState((s) => ({
         ...s,
-        [key]: { options: [], loading: false, error: err instanceof Error ? err.message : 'Options could not be loaded.' },
+        [key]: { options: [], loading: false, error: err instanceof Error ? err.message : TEXT.lookup.failed },
       })));
   }, [lookups]);
 

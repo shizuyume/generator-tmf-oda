@@ -69,7 +69,7 @@ function withGroupRules(field: GroupFieldConfig, r: FieldRules): GroupFieldConfi
     notBefore: after(f.name) ? sibling(after(f.name)!, field.fields) : false,
   }));
   const required = messageOf(r.required);
-  return { ...field, fields, ...(required ? { required, hint: 'Required', collapsed: false } : {}) };
+  return { ...field, fields, ...(required ? { required, hint: TEXT.form.mandatory, collapsed: false } : {}) };
 }
 
 /** A form with the rules of its page; a rule is named by the path of its field. */

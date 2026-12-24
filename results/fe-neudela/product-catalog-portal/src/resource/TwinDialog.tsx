@@ -1,4 +1,5 @@
-import { NeuronButton, NeuronModal } from 'neudela';
+import { NeuronButton } from 'neudela';
+import Dialog from '../components/Dialog';
 import { TEXT } from '../text';
 import type { TakenField } from './useRecordForm';
 
@@ -7,7 +8,7 @@ import type { TakenField } from './useRecordForm';
 export default function TwinDialog({ noun, taken, onSettle }: Readonly<{ noun: string; taken: TakenField[]; onSettle: (save: boolean) => void }>) {
   const text = TEXT.twin;
   return (
-    <NeuronModal
+    <Dialog
       open={taken.length > 0}
       onClose={() => onSettle(false)}
       size="md"
@@ -26,6 +27,6 @@ export default function TwinDialog({ noun, taken, onSettle }: Readonly<{ noun: s
           <p className="fm-twin__record"><strong>{twin.value}</strong> <span className="lab-mono">{twin.id}</span></p>
         </div>
       ))}
-    </NeuronModal>
+    </Dialog>
   );
 }

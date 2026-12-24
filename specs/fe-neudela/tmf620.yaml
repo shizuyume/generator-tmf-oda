@@ -1359,12 +1359,11 @@ app:
       lookups: true
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Categories]
           title: Categories
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create, edit and delete categories."
           card:
             title: Categories
-            description: Categories of the Product Catalog Management API.
             noun: [category, categories]
             minTableWidth: 1000
             buttonActionVariant: menu
@@ -1493,12 +1492,12 @@ app:
             strong: name
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Category deleted
         form:
           formId: create-category-form
           width: wide
           title: Create category
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create category
           validateOn: submit
           fields:
@@ -1652,13 +1651,13 @@ app:
         detail:
           idPrefix: category
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Category
+          breadcrumbRoot: Categories
           header: { title: name, recordId: id, description: description }
           loadingText: Loading category…
           notFound:
             title: Category not found
-            alertTitle: Category not found
-            alertDescription: "No category with id {id} could be loaded."
+            alertTitle: "There is no category with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs:
             - { key: overview, label: Overview, icon: { icon: FileText, size: 15 } }
             - key: productOffering
@@ -1701,7 +1700,7 @@ app:
                   - { label: Is root, path: isRoot, value: { yesNo: isRoot } }
                   - { label: Version, path: version }
                   - { label: Lifecycle status, path: lifecycleStatus }
-                  - { label: Parent, path: parent, value: { pick: [parent.name, parent.id] } }
+                  - { label: Parent, path: parent, value: { pick: [parent.name, parent.id] }, page: category }
                   - { label: Valid for, path: validFor, value: { summary: validFor } }
               - block: entity-rows
                 title: Product Offerings
@@ -1716,6 +1715,7 @@ app:
                     - { expr: { pick: ["@referredType", "@type"] } }
                   sep: " · "
                 meta: id
+                to: { page: productOffering }
             aside:
               - block: timeline
                 title: Timeline
@@ -1747,8 +1747,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productOffering }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productOffering }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns:
@@ -1776,8 +1777,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: category }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: category }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
@@ -1791,12 +1793,11 @@ app:
       lookups: false
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Export Jobs]
           title: Export Jobs
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create and delete export jobs."
           card:
             title: Export Jobs
-            description: Export Jobs of the Product Catalog Management API.
             noun: [export job, export jobs]
             minTableWidth: 860
             buttonActionVariant: menu
@@ -1892,12 +1893,12 @@ app:
             strong: id
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Export job deleted
         form:
           formId: create-export-job-form
           width: narrow
           title: Create export job
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create export job
           validateOn: submit
           fields:
@@ -1948,13 +1949,13 @@ app:
         detail:
           idPrefix: job
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Export Job
+          breadcrumbRoot: Export Jobs
           header: { title: contentType, recordId: id }
           loadingText: Loading export job…
           notFound:
-            title: Export Job not found
-            alertTitle: Export job not found
-            alertDescription: "No export job with id {id} could be loaded."
+            title: Export job not found
+            alertTitle: "There is no export job with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs: [{ key: overview, label: Overview, icon: { icon: FileText, size: 15 } }]
           overview:
             stats: { label: Export job summary, items: [] }
@@ -1995,12 +1996,11 @@ app:
       lookups: false
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Import Jobs]
           title: Import Jobs
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create and delete import jobs."
           card:
             title: Import Jobs
-            description: Import Jobs of the Product Catalog Management API.
             noun: [import job, import jobs]
             minTableWidth: 860
             buttonActionVariant: menu
@@ -2088,12 +2088,12 @@ app:
             strong: id
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Import job deleted
         form:
           formId: create-import-job-form
           width: narrow
           title: Create import job
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create import job
           validateOn: submit
           fields:
@@ -2142,13 +2142,13 @@ app:
         detail:
           idPrefix: job
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Import Job
+          breadcrumbRoot: Import Jobs
           header: { title: contentType, recordId: id }
           loadingText: Loading import job…
           notFound:
-            title: Import Job not found
-            alertTitle: Import job not found
-            alertDescription: "No import job with id {id} could be loaded."
+            title: Import job not found
+            alertTitle: "There is no import job with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs: [{ key: overview, label: Overview, icon: { icon: FileText, size: 15 } }]
           overview:
             stats: { label: Import job summary, items: [] }
@@ -2188,12 +2188,11 @@ app:
       lookups: true
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Product Catalogs]
           title: Product Catalogs
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create, edit and delete product catalogs."
           card:
             title: Product Catalogs
-            description: Product Catalogs of the Product Catalog Management API.
             noun: [product catalog, product catalogs]
             minTableWidth: 1000
             buttonActionVariant: menu
@@ -2299,12 +2298,12 @@ app:
             strong: name
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Product catalog deleted
         form:
           formId: create-product-catalog-form
           width: wide
           title: Create product catalog
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create product catalog
           validateOn: submit
           fields:
@@ -2428,13 +2427,13 @@ app:
         detail:
           idPrefix: catalog
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Product Catalog
+          breadcrumbRoot: Product Catalogs
           header: { title: name, recordId: id, description: description }
           loadingText: Loading product catalog…
           notFound:
-            title: Product Catalog not found
-            alertTitle: Product catalog not found
-            alertDescription: "No product catalog with id {id} could be loaded."
+            title: Product catalog not found
+            alertTitle: "There is no product catalog with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs:
             - { key: overview, label: Overview, icon: { icon: FileText, size: 15 } }
             - { key: relatedParty, label: Related Parties, icon: { icon: ListTree, size: 15 }, count: relatedParty }
@@ -2488,6 +2487,7 @@ app:
                     - { expr: { pick: ["@referredType", "@type"] } }
                   sep: " · "
                 meta: id
+                to: { page: category }
             aside:
               - block: timeline
                 title: Timeline
@@ -2546,8 +2546,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: category }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: category }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
@@ -2561,12 +2562,11 @@ app:
       lookups: true
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Product Offerings]
           title: Product Offerings
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create, edit and delete product offerings."
           card:
             title: Product Offerings
-            description: Product Offerings of the Product Catalog Management API.
             noun: [product offering, product offerings]
             minTableWidth: 1000
             buttonActionVariant: menu
@@ -2799,12 +2799,12 @@ app:
             strong: name
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Product offering deleted
         form:
           formId: create-product-offering-form
           width: wide
           title: Create product offering
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create product offering
           validateOn: submit
           fields:
@@ -4029,13 +4029,13 @@ app:
         detail:
           idPrefix: offering
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Product Offering
+          breadcrumbRoot: Product Offerings
           header: { title: name, recordId: id, description: description }
           loadingText: Loading product offering…
           notFound:
-            title: Product Offering not found
-            alertTitle: Product offering not found
-            alertDescription: "No product offering with id {id} could be loaded."
+            title: Product offering not found
+            alertTitle: "There is no product offering with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs:
             - { key: overview, label: Overview, icon: { icon: FileText, size: 15 } }
             - { key: place, label: Places, icon: { icon: ScrollText, size: 15 }, count: place }
@@ -4278,6 +4278,7 @@ app:
                   - label: Product specification
                     path: productSpecification
                     value: { pick: [productSpecification.name, productSpecification.id] }
+                    page: productSpecification
                   - { label: Valid for, path: validFor, value: { summary: validFor } }
               - block: entity-rows
                 title: Places
@@ -4362,8 +4363,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: category }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: category }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
@@ -4433,8 +4435,15 @@ app:
                   - { label: Entry href, value: { path: href }, mono: true }
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
+                to: { page: productOfferingPrice, orValue: true }
               columns:
-                - { key: name, label: Name, width: 140, render: primary-plain, empty: em-dash }
+                - key: name
+                  label: Name
+                  width: 140
+                  render: primary-plain
+                  empty: em-dash
+                  page: productOfferingPrice
+                  orValue: true
                 - { key: description, label: Description, render: primary-plain, empty: em-dash }
                 - key: recurringChargePeriodType
                   label: Recurring charge period type
@@ -4559,8 +4568,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productOffering }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productOffering }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns:
@@ -4699,8 +4709,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productOffering }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productOffering }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: role, label: Role, render: primary-plain, empty: em-dash, width: 160 }
@@ -4826,7 +4837,11 @@ app:
                 - { key: maxCardinality, label: Max cardinality, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
               optionalColumns:
-                - { key: productSpecification, label: Product Specification, width: 180, render: ref-stack }
+                - key: productSpecification
+                  label: Product Specification
+                  width: 180
+                  render: ref-stack
+                  page: productSpecification
                 - key: productSpecCharacteristicValue
                   label: Product spec characteristic values
                   width: 180
@@ -4925,12 +4940,11 @@ app:
       lookups: true
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Product Offering Prices]
           title: Product Offering Prices
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create, edit and delete product offering prices."
           card:
             title: Product Offering Prices
-            description: Product Offering Prices of the Product Catalog Management API.
             noun: [product offering price, product offering prices]
             minTableWidth: 1000
             buttonActionVariant: menu
@@ -5103,12 +5117,12 @@ app:
             strong: name
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Product offering price deleted
         form:
           formId: create-product-offering-price-form
           width: wide
           title: Create product offering price
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create product offering price
           validateOn: submit
           fields:
@@ -5707,13 +5721,13 @@ app:
         detail:
           idPrefix: price
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Product Offering Price
+          breadcrumbRoot: Product Offering Prices
           header: { title: name, recordId: id, description: description }
           loadingText: Loading product offering price…
           notFound:
-            title: Product Offering Price not found
-            alertTitle: Product offering price not found
-            alertDescription: "No product offering price with id {id} could be loaded."
+            title: Product offering price not found
+            alertTitle: "There is no product offering price with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs:
             - { key: overview, label: Overview, icon: { icon: FileText, size: 15 } }
             - key: bundledPopRelationship
@@ -5874,6 +5888,7 @@ app:
                     - { expr: { pick: ["@referredType", "@type"] } }
                   sep: " · "
                 meta: id
+                to: { page: productOfferingPrice }
             aside:
               - block: timeline
                 title: Timeline
@@ -5904,8 +5919,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productOfferingPrice }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productOfferingPrice }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
@@ -5928,8 +5944,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productOfferingPrice }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productOfferingPrice }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: role, label: Role, render: primary-plain, empty: em-dash, width: 160 }
@@ -5967,7 +5984,11 @@ app:
                 - { key: maxCardinality, label: Max cardinality, render: primary-plain, empty: em-dash }
                 - { key: validFor, label: Valid for, render: ellipsis, empty: em-dash, value: { summary: validFor } }
               optionalColumns:
-                - { key: productSpecification, label: Product Specification, width: 180, render: ref-stack }
+                - key: productSpecification
+                  label: Product Specification
+                  width: 180
+                  render: ref-stack
+                  page: productSpecification
                 - key: productSpecCharacteristicValue
                   label: Product spec characteristic values
                   width: 180
@@ -6137,12 +6158,11 @@ app:
       lookups: true
       config:
         list:
-          breadcrumb: [Product Catalog Management]
+          breadcrumb: [Product Catalog, Product Specifications]
           title: Product Specifications
-          subtitle: TMF620 Product Catalog Management
+          subtitle: "Find, create, edit and delete product specifications."
           card:
             title: Product Specifications
-            description: Product Specifications of the Product Catalog Management API.
             noun: [product specification, product specifications]
             minTableWidth: 1000
             buttonActionVariant: menu
@@ -6317,12 +6337,12 @@ app:
             strong: name
             text: will be permanently removed. This action cannot be undone.
             confirmLabel: Delete
-            toast: Deleted successfully
+            toast: Product specification deleted
         form:
           formId: create-product-specification-form
           width: wide
           title: Create product specification
-          description: "Fields marked * are required. The id is assigned when you save."
+          description: "Fields marked * are required."
           submitLabel: Create product specification
           validateOn: submit
           fields:
@@ -6979,13 +6999,13 @@ app:
         detail:
           idPrefix: specification
           tabsAriaLabel: Record sections
-          breadcrumbRoot: Product Specification
+          breadcrumbRoot: Product Specifications
           header: { title: name, recordId: id, description: description }
           loadingText: Loading product specification…
           notFound:
-            title: Product Specification not found
-            alertTitle: Product specification not found
-            alertDescription: "No product specification with id {id} could be loaded."
+            title: Product specification not found
+            alertTitle: "There is no product specification with the ID {id}"
+            alertDescription: "It may have been deleted, or the link is incomplete."
           tabs:
             - { key: overview, label: Overview, icon: { icon: FileText, size: 15 } }
             - { key: category, label: Categories, icon: { icon: ScrollText, size: 15 }, count: category }
@@ -7159,6 +7179,7 @@ app:
                     - { expr: { pick: ["@referredType", "@type"] } }
                   sep: " · "
                 meta: id
+                to: { page: category }
             aside:
               - block: timeline
                 title: Timeline
@@ -7189,8 +7210,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: category }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: category }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
               optionalColumns: [{ key: "@referredType", label: Type, width: 180, render: mono, empty: em-dash }]
@@ -7373,8 +7395,9 @@ app:
                   - { label: Base type, value: { path: "@baseType" }, mono: true }
                   - { label: Schema, value: { path: "@schemaLocation" }, mono: true }
                   - { label: Href, value: { path: href }, mono: true }
+                to: { page: productSpecification }
               columns:
-                - { key: name, label: Name, render: primary, value: { pick: [name, id] } }
+                - { key: name, label: Name, render: primary, value: { pick: [name, id] }, page: productSpecification }
                 - { key: id, label: ID, width: 200, render: mono-muted }
                 - { key: version, label: Version, width: 110, render: mono-plain, empty: em-dash }
                 - { key: relationshipType, label: Relationship type, render: primary-plain, empty: em-dash, width: 160 }
@@ -7514,12 +7537,11 @@ app:
       lookups: false
       config:
         list:
-          breadcrumb: [Product Catalog Management, Event Hub]
+          breadcrumb: [Product Catalog, Event Hub]
           title: Event Hub Subscriptions
-          subtitle: TMF620 Product Catalog Management · hub
+          subtitle: Other systems that are told when something changes here.
           card:
             title: Subscriptions
-            description: Listeners notified on Product Catalog Management events.
             noun: [subscription, subscriptions]
             minTableWidth: 860
             buttonActionVariant: menu

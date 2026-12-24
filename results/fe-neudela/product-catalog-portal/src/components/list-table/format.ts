@@ -1,6 +1,8 @@
 // Cell formatters shared by list pages. Rows keep raw ISO strings (NeuronTable re-sorts
 // the current page client-side by the raw value); these only format for display.
 
+import { TEXT } from '../../text';
+
 const DATE_TIME = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
@@ -44,9 +46,9 @@ export function formatDateRangeLabel(from: Date | null, to: Date | null): string
   if (from && to) {
     return from.getTime() === to.getTime() ? DAY.format(from) : DAY.formatRange(from, to);
   }
-  if (from) return `from ${DAY.format(from)}`;
-  if (to) return `until ${DAY.format(to)}`;
-  return 'any date';
+  if (from) return TEXT.dates.from(DAY.format(from));
+  if (to) return TEXT.dates.until(DAY.format(to));
+  return TEXT.dates.any;
 }
 
 /** "3 days ago", "in 2 hours", "now". */

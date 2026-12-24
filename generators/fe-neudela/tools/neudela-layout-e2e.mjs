@@ -242,7 +242,7 @@ try {
   /** Changes the layout as data, and opens a page that has it. */
   const arranged = async (route, change, ready) => {
     const layout = yaml.load(original, { schema: yaml.CORE_SCHEMA });
-    change(layout.pages);
+    change(layout.pages, layout);
     fs.writeFileSync(LAYOUT, yaml.dump(layout));
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(8000);
@@ -254,6 +254,24 @@ try {
     }
     throw new Error(`${route} never showed ${ready}`);
   };
+
+  await section('other ways through the app', async () => {
+    const page = await arranged('/', (_pages, layout) => {
+      layout.shell.aboutApi = false;
+      layout.defaults.form.afterCreate = 'list';
+    }, '.lab-sidebar:not(:has(.lab-nav-item--about))');
+    await page.goto(`${BASE}/about-api`);
+    await page.getByRole('heading', { level: 1, name: 'Page not found' }).waitFor();
+    check('aboutApi: false leaves the page about the API out', true);
+    await page.goto(`${BASE}/category`);
+    await page.getByRole('button', { name: 'New Category' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Back to the list');
+    await page.getByRole('button', { name: 'Create category' }).click();
+    await page.getByText('Category created successfully').waitFor();
+    await page.getByRole('cell', { name: 'Back to the list', exact: true }).waitFor();
+    check('afterCreate: list goes back to the list, which has the new record', new URL(page.url()).pathname === '/category', page.url());
+    await page.close();
+  });
 
   await section('other controls and conditions', async () => {
     const page = await arranged('/import-job', (pages) => {

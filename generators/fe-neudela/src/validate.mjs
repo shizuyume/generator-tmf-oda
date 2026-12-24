@@ -199,6 +199,10 @@ export function validateSpec(spec) {
       walk(detail.overview, `${base}.config.detail.overview`, (v, p) => {
         if ((p.endsWith('.goTo')) && typeof v === 'string' && !tabs.has(v)) err(p, `unknown tab "${v}"`);
       });
+      // a related record is a link to its own page
+      walk(detail, `${base}.config.detail`, (v, p) => {
+        if (p.endsWith('.page') && !pages[v]?.config?.detail) err(p, `"${v}" is not a page with records`);
+      });
     }
   }
 

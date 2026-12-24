@@ -161,12 +161,14 @@ try {
     check('a currency alone is no price', !('price' in once), JSON.stringify(once.price));
     await toast.waitFor();
     await adopt('/productOfferingPrice', `${TAG} Monthly`);
+    await button('Back to list').click();
     await page.getByRole('textbox', { name: 'Search records in table' }).fill(`${TAG} Monthly`);
     const row = page.locator('.lt-table tbody tr', { hasText: `${TAG} Monthly` });
     await row.waitFor();
     check('the list has the name of the choice', (await row.innerText()).includes('One-time'), await row.innerText());
 
     await button('New Product Offering Price').click();
+    await form.waitFor();
     await name.fill(`${TAG} Priced`);
     await page.getByLabel('Lifecycle status').fill('Active');
     await radio('Usage').check();

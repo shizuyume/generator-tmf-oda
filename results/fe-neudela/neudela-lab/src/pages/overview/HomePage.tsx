@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BRAND } from '../../app/shell';
+import PageTitle from '../../components/PageTitle';
 import { arrangedRows } from '../../layout/arrange';
 import { Rows } from '../../layout/Rows';
 import { CustomCard, TextCard } from '../../layout/SharedBlocks';
@@ -22,7 +23,7 @@ export default function HomePage({ home: { title, description, rows } }: Readonl
   return (
     <div className="lab-page">
       <header>
-        <h1 className="lab-page__title">{title ?? BRAND.title}</h1>
+        <PageTitle className="lab-page__title">{title ?? BRAND.title}</PageTitle>
         {description && <p className="lab-page__subtitle">{description}</p>}
       </header>
       <Rows rows={arrangedRows(rows, (column) => column.blocks)} render={renderBlock} />

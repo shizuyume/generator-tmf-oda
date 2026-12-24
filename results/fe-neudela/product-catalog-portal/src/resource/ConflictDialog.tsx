@@ -1,4 +1,5 @@
-import { NeuronButton, NeuronModal } from 'neudela';
+import { NeuronButton } from 'neudela';
+import Dialog from '../components/Dialog';
 import { TEXT } from '../text';
 import { attributeLabel } from './payload';
 import { summarize } from './summarize';
@@ -14,7 +15,7 @@ export default function ConflictDialog({
 }: Readonly<{ form: FormConfig; conflict: Conflict | null; onSettle: (keep: 'mine' | 'theirs' | 'back') => void }>) {
   const text = TEXT.conflict;
   return (
-    <NeuronModal
+    <Dialog
       open={!!conflict}
       onClose={() => onSettle('back')}
       size="lg"
@@ -48,6 +49,6 @@ export default function ConflictDialog({
           </table>
         </div>
       )}
-    </NeuronModal>
+    </Dialog>
   );
 }

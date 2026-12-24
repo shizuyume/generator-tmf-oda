@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { NeuronBreadcrumb } from 'neudela';
 import type { BreadcrumbItem } from 'neudela';
+import PageTitle from '../PageTitle';
 import CopyButton from './CopyButton';
 import './Detail.css';
 
@@ -25,7 +26,7 @@ export default function DetailHeader({ breadcrumbs, title, recordId, badges, des
       <div className="dt-header__row">
         <div className="dt-header__main">
           <div className="dt-header__title-row">
-            <h1 className="dt-header__title">{title}</h1>
+            <PageTitle className="dt-header__title">{title}</PageTitle>
             {badges}
             {recordId && (
               <span className="dt-header__id">

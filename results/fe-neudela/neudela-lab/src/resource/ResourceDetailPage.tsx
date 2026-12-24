@@ -7,7 +7,6 @@ import DetailHeader from '../components/detail/DetailHeader';
 import { DetailTabPanel, DetailTabs } from '../components/detail/DetailTabs';
 import type { DetailTab } from '../components/detail/DetailTabs';
 import type { ViewMode } from '../components/detail/ViewToggle';
-import { Toast, useToast } from '../components/Toast';
 import type { ToastSeverity } from '../components/Toast';
 import StatusBadge from '../components/StatusBadge';
 import { only } from '../layout/arrange';
@@ -15,14 +14,19 @@ import { holds } from '../layout/conditions';
 import { templateRows } from '../layout/detail';
 import { Rows } from '../layout/Rows';
 import type { ArrangedBlock, ArrangedDetail } from '../layout/types';
-import { getErrorMessage, isAborted } from '../service';
+import { FormSkeleton } from '../layout/FormPage';
+import { problemOf } from '../service/problem';
+import { TEXT, capital } from '../text';
 import CollectionCard from './CollectionCard';
+import MemoryPlace from './MemoryPlace';
 import RecordBlock from './RecordBlock';
 import ResourceFormDialog from './ResourceFormDialog';
-import ResourceListPage from './ResourceListPage';
+import ResourcePage from './ResourcePage';
 import { at, countOf } from './expr';
+import { usePlace, useStillHere } from './place';
 import { icon } from './render';
 import type { NestedConfig, ResourceConfig } from './types';
+import { useRecord } from './useRecord';
 
 // Record page in the layout of the Neudela Logistics Dashboard shipment detail: header with
 // the copyable id, underlined tabs with counts, an Overview of preview cards + key dates,
@@ -34,9 +38,11 @@ type Rec = Record<string, any>;
 interface Props {
   config: ResourceConfig;
   id: string;
-  onBack: () => void;
-  /** Ancestors in the breadcrumb (a nested record: the parent list, then the parent record). */
+  /** Tells the user what happened to the record. */
+  onMessage: (message: string, severity?: ToastSeverity) => void;
+  /** A nested record: the parent list, then the parent record, in front of it in the breadcrumb. */
   crumbs?: BreadcrumbItem[];
+  onBack?: () => void;
 }
 
 /** A nested resource's page config, bound to the open parent record. */
@@ -50,65 +56,61 @@ const bindNested = (n: NestedConfig, parentId: string): ResourceConfig => ({
 
 const keyOf = (b: ArrangedBlock, i: number) => `${b.block}-${i}`;
 
-export default function ResourceDetailPage({ config, id, onBack, crumbs }: Readonly<Props>) {
+export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBack }: Readonly<Props>) {
   const detail = config.detail!;
+  const { place, go, up, unsaved, name, hrefOf, listHref } = usePlace();
+  const stillHere = useStillHere();
   // a nested record has no page of its own in the layout
   const layout = useMemo<ArrangedDetail>(() => config.layout?.detail ?? { rows: templateRows(detail), tabOf: {} }, [config.layout, detail]);
-  const [data, setData] = useState<Rec | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
-  const { toast, showToast, closeToast } = useToast();
+  const { record: data, error, reload, retry } = useRecord(config.service, id);
   const [views, setViews] = useState<Record<string, ViewMode>>(
     () => Object.fromEntries(detail.collections.map((c) => [c.tab, c.defaultView])),
   );
   const [queries, setQueries] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState(false);
   const canEdit = !!(config.form?.edit && config.service.patch);
-  // the nested record open on top of this one (its tab stays selected when coming back)
-  const [openNested, setOpenNested] = useState<{ tab: string; id: string } | null>(null);
+  const editing = place.form === 'edit' && canEdit;
+  const asPage = config.layout?.form?.mode === 'page';
   const nestedConfigs = useMemo(
     () => Object.fromEntries((detail.nested ?? []).map((n) => [n.tab, bindNested(n, id)])),
     [detail.nested, id],
   );
-
-  const loadDetail = useCallback(async (quiet = false, signal?: AbortSignal) => {
-    if (!quiet) setLoading(true);
-    try {
-      setData(await config.service.get!(id, signal));
-    } catch (err) {
-      if (isAborted(err)) return;
-      showToast(getErrorMessage(err), 'error');
-    }
-    setLoading(false);
-  }, [config.service, id, showToast]);
-
-  useEffect(() => {
-    const request = new AbortController();
-    void loadDetail(false, request.signal);
-    return () => request.abort();
-  }, [loadDetail]);
+  // from a nested record, one up is this record
+  const leave = onBack ?? (place.item ? () => go({}) : up);
+  // an address may name a tab the layout no longer has
+  const activeTab = detail.tabs.find((t) => t.key === place.tab)?.key ?? 'overview';
+  const setActiveTab = (tab: string) => go({ id, tab: tab === 'overview' ? undefined : tab }, { replace: true, still: true });
 
   // the record first, then the form closes: it never opens again on what was there before the save
   const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
-    await loadDetail(true);
-    setEditing(false);
-    showToast(message, severity);
-  }, [loadDetail, showToast]);
+    await reload();
+    onMessage(message, severity);
+    if (!stillHere()) return;
+    unsaved.current = false;
+    up();
+  }, [reload, onMessage, stillHere, unsaved, up]);
+
+  const recordTitle = data ? String(at(data, detail.header.title) || at(data, detail.header.recordId) || '') : undefined;
+  useEffect(() => {
+    if (crumbs) return undefined; // the record around it names the page
+    name?.(recordTitle);
+    return () => name?.(undefined);
+  }, [crumbs, name, recordTitle]);
 
   const lists = useMemo(
     () => Object.fromEntries(detail.collections.map((c) => [c.tab, ((data?.[c.source] as Rec[] | undefined) ?? [])])),
     [data, detail.collections],
   );
 
-  const breadcrumbRoot = { label: detail.breadcrumbRoot, onClick: onBack };
+  const breadcrumbRoot = { label: detail.breadcrumbRoot, href: listHref, onClick: leave };
   const ancestors = crumbs ?? [breadcrumbRoot];
   const backButton = (
-    <NeuronButton type="button" variant="secondary" leadingIcon={<ArrowLeft size={16} />} onClick={onBack}>
-      {crumbs ? `Back to ${crumbs[crumbs.length - 1].label}` : 'Back to list'}
+    <NeuronButton type="button" variant="secondary" leadingIcon={<ArrowLeft size={16} />} onClick={leave}>
+      {crumbs ? TEXT.record.backTo(String(crumbs[crumbs.length - 1].label)) : TEXT.record.backToList}
     </NeuronButton>
   );
 
-  if (loading) {
+  if (!data && !error) {
+    if (editing && asPage) return <FormSkeleton label={detail.loadingText} />;
     return (
       <div className="lab-page dt-page" aria-busy="true">
         <span className="dt-sr-only" role="status">{detail.loadingText}</span>
@@ -127,52 +129,45 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
   }
 
   if (!data) {
+    const [noun] = config.list.card.noun;
+    const { gone, message, canRetry } = problemOf(error, `this ${noun}`);
     return (
       <div className="lab-page dt-page">
-        <DetailHeader breadcrumbs={[...ancestors, { label: id }]} title={detail.notFound.title} actions={backButton} />
+        <DetailHeader breadcrumbs={[...ancestors, { label: id }]} title={gone ? detail.notFound.title : capital(noun)} actions={backButton} />
         <NeuronAlert
           variant="danger"
-          title={detail.notFound.alertTitle}
-          description={detail.notFound.alertDescription.replace('{id}', id)}
+          title={gone ? detail.notFound.alertTitle.replace('{id}', id) : TEXT.problems.notLoaded(`this ${noun}`)}
+          description={gone ? detail.notFound.alertDescription.replace('{id}', id) : message}
+          actions={canRetry ? [{ label: TEXT.problems.retry, onClick: retry }] : undefined}
         />
-        <Toast toast={toast} onClose={closeToast} />
       </div>
     );
   }
 
   const { statusField, statusLabels } = config.layout ?? {};
   const status = statusField ? String(at(data, statusField) ?? '') : '';
-  const recordTitle = String(at(data, detail.header.title) || at(data, detail.header.recordId) || '');
 
   // a nested record replaces this page; its breadcrumb runs through this record
-  if (openNested && nestedConfigs[openNested.tab]?.detail) {
+  const nestedRecord = place.item && nestedConfigs[activeTab]?.detail ? nestedConfigs[activeTab] : null;
+  if (nestedRecord) {
     return (
-      <ResourceDetailPage
-        key={`${openNested.tab}:${openNested.id}`}
-        config={nestedConfigs[openNested.tab]}
-        id={openNested.id}
-        onBack={() => setOpenNested(null)}
-        crumbs={[...ancestors, { label: recordTitle, onClick: () => setOpenNested(null) }]}
-      />
+      <MemoryPlace key={`${activeTab}:${place.item}`}>
+        <ResourceDetailPage
+          config={nestedRecord}
+          id={place.item!}
+          onMessage={onMessage}
+          onBack={up}
+          crumbs={[...ancestors, { label: recordTitle!, href: hrefOf?.(id), onClick: up }]}
+        />
+      </MemoryPlace>
     );
   }
 
+  const form = editing && (
+    <ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} />
+  );
   // form.mode: page — editing takes the place of the record
-  if (editing && canEdit && config.layout?.form?.mode === 'page') {
-    return (
-      <>
-        <ResourceFormDialog
-          config={config}
-          open
-          record={data}
-          onClose={() => setEditing(false)}
-          onSaved={handleSaved}
-          onError={(message) => showToast(message, 'error')}
-        />
-        <Toast toast={toast} onClose={closeToast} />
-      </>
-    );
-  }
+  if (form && asPage) return form;
 
   const anchorOf = (tab: string) => `${detail.idPrefix}-col-${tab}`;
 
@@ -215,7 +210,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
       <div className="dt-overview-stack">
         {keys.filter((k) => lists[k].length > 0).map((k) => collection(k))}
         {empty.length > 0 && (
-          <p className="fl-empty-line"><span>Nothing recorded for</span> {empty.map((c) => c.title.toLowerCase()).join(', ')}.</p>
+          <p className="fl-empty-line"><span>{TEXT.record.nothingFor}</span> {empty.map((c) => c.title.toLowerCase()).join(', ')}.</p>
         )}
       </div>
     );
@@ -226,13 +221,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
     const nested = nestedConfigs[key];
     if (nested) {
       // the nested collection, live from its own API path (list, search, filters, create / delete)
-      return (
-        <ResourceListPage
-          config={nested}
-          embedded
-          onViewDetail={nested.detail ? (childId) => setOpenNested({ tab: key, id: childId }) : undefined}
-        />
-      );
+      return <ResourcePage config={nested} embedded onOpen={nested.detail ? (item) => go({ id, tab: key, item }) : undefined} />;
     }
     return key === 'overview' ? overview : collection(key);
   };
@@ -250,8 +239,8 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
   const actions = canEdit ? (
     <>
       {backButton}
-      <NeuronButton type="button" variant="primary" leadingIcon={<Pencil size={16} />} onClick={() => setEditing(true)}>
-        Edit
+      <NeuronButton type="button" variant="primary" leadingIcon={<Pencil size={16} />} onClick={() => go({ id, form: 'edit', tab: place.tab }, { still: !asPage })}>
+        {TEXT.record.edit}
       </NeuronButton>
     </>
   ) : backButton;
@@ -259,13 +248,17 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
   return (
     <div className="lab-page dt-page">
       <DetailHeader
-        breadcrumbs={[...ancestors, { label: recordTitle }]}
-        title={recordTitle}
+        breadcrumbs={[...ancestors, { label: recordTitle! }]}
+        title={recordTitle!}
         badges={status ? <StatusBadge status={status} label={statusLabels?.[status]} /> : undefined}
         recordId={at(data, detail.header.recordId) as string | undefined}
         description={detail.header.description ? (at(data, detail.header.description) as string | undefined) : undefined}
         actions={actions}
       />
+
+      {error !== null && (
+        <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problemOf(error).message} actions={[{ label: TEXT.problems.retry, onClick: () => void reload() }]} />
+      )}
 
       {layout.onePage ? overview : (
         <>
@@ -283,18 +276,7 @@ export default function ResourceDetailPage({ config, id, onBack, crumbs }: Reado
         </>
       )}
 
-      {canEdit && (
-        <ResourceFormDialog
-          config={config}
-          open={editing}
-          record={data}
-          onClose={() => setEditing(false)}
-          onSaved={handleSaved}
-          onError={(message) => showToast(message, 'error')}
-        />
-      )}
-
-      <Toast toast={toast} onClose={closeToast} />
+      {form}
     </div>
   );
 }

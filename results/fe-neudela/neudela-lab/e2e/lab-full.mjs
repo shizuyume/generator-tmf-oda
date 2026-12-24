@@ -173,7 +173,12 @@ await shot('detail-conditions');
 await page.getByRole('tab', { name: /Action Variables/ }).click();
 await page.locator('[aria-label="Card view"]').click();
 await shot('detail-actions-cards');
+check('detail: the address is the record', /\/party-rev-sharing-algorithm\/[^/?]+\?tab=\w+$/.test(page.url()), page.url());
 await page.getByRole('button', { name: 'Back to list' }).click();
+await waitRows(10);
+check('back: the list is sorted as it was left', JSON.stringify(await cellTexts(2)) === JSON.stringify(names) && page.url().endsWith('?sort=name'), page.url());
+await page.getByRole('link', { name: 'Revenue Sharing Algorithms' }).click(); // from the menu it starts afresh
+await page.waitForFunction((sorted) => document.querySelector('.lt-table tbody tr')?.innerText.includes(sorted) === false, names[0]);
 await waitRows(10);
 
 // ── form ──

@@ -87,6 +87,7 @@ const blockOn = (page, known, extra = {}) => ({
 const mode = { enum: ['dialog', 'page'], default: 'dialog' };
 const navigation = { enum: ['scroll', 'tabs', 'steps'], default: 'scroll' };
 const unplaced = { enum: ['append', 'error'], default: 'append' };
+const afterCreate = about('Yang tampil setelah record dibuat: record itu, atau daftarnya.', { enum: ['record', 'list'], default: 'record' });
 const template = { enum: ['main-aside', 'aside-main', 'stacked'], default: 'main-aside' };
 
 // ── pages ──
@@ -127,6 +128,7 @@ function definePage(page, own, app) {
         mode,
         navigation,
         unplaced,
+        afterCreate,
         hidden: about('Field yang sengaja tidak ditampilkan. Field wajib tidak boleh di sini.', eachOnce(fields)),
         sections: about('Section dari atas ke bawah.', list(reference(section))),
         rows: about('Pengganti sections: section di dalam baris dan kolom. Hanya untuk navigation scroll.', rows('sections', reference(section))),
@@ -166,10 +168,11 @@ export function layoutSchema(names) {
           type: 'array',
           items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
         }),
+        aboutApi: about('false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.', { type: 'boolean', default: true }),
       }),
       theme: about('Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.', { ...shape(THEME, () => names && reference('token')), minProperties: 1 }),
       defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
-        form: object({ mode, navigation, unplaced }),
+        form: object({ mode, navigation, unplaced, afterCreate }),
         detail: object({ template }),
       })),
       pages: {

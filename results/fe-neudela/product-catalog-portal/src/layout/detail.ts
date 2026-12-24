@@ -1,4 +1,5 @@
 import type { DetailConfig, KeyValueItemConfig, OverviewBlockConfig } from '../resource/types';
+import { TEXT } from '../text';
 import { arrangedRows, fullWidth, itemsOf, templateRow } from './arrange';
 import { valueLabels, withValueLabels } from './controls';
 import { arrangeCollection, byKeys } from './list';
@@ -26,12 +27,13 @@ function blockOf(detail: DetailConfig, b: RecordBlock, wide: boolean): ArrangedB
         block: 'entity-rows',
         title: c.title,
         source: c.source,
-        viewAll: { label: `View all ${c.count.many}`, goTo: c.tab },
-        emptyText: `No ${c.count.many}.`,
+        viewAll: { label: TEXT.record.viewAllOf(c.count.many), goTo: c.tab },
+        emptyText: TEXT.record.none(c.count.many),
         icon: { ...c.card.icon, size: 16 },
         itemTitle: c.card.title,
         subtitle: c.card.subtitle,
         meta: 'id',
+        ...(c.card.to ? { to: c.card.to } : {}),
         ...(b.limit ? { limit: b.limit } : {}),
         ...when,
       }];

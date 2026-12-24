@@ -1,9 +1,11 @@
-import { useId, useMemo, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { FileSpreadsheet, SearchX } from 'lucide-react';
 import { NeuronAlert, NeuronButton, NeuronTable } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import type { Problem } from '../../service/problem';
+import { TEXT } from '../../text';
 import ListTableToolbar from './ListTableToolbar';
 import ListTableCards from './ListTableCards';
 import ListTablePagination from './ListTablePagination';
@@ -20,6 +22,7 @@ import type {
   ListTableOption,
   ListTablePrimaryAction,
   ListTableRowAction,
+  NameFilter,
   SortModel,
 } from './types';
 import './ListTable.css';
@@ -40,11 +43,14 @@ export interface ListTableProps<T extends Record<string, any>> {
   rowKey: Extract<keyof T, string>;
   total: number;
   loading: boolean;
-  error: string | null;
+  /** Why the last read failed; the rows are those of the one before. */
+  problem: Problem | null;
   onRetry: () => void;
   /** Shows a Refresh button in the toolbar, next to Filter and Sort By. */
   onRefresh?: () => void;
   onRowClick?: (row: T) => void;
+  /** The address of the record of a row, if it has one. */
+  rowHref?: (row: T) => string | undefined;
   rowActions?: ListTableRowAction<T>[];
   /**
    * How row actions render in the table: 'inline' = every action as an icon button (default),
@@ -68,6 +74,9 @@ export interface ListTableProps<T extends Record<string, any>> {
   filterFields?: ListTableFilterField[];
   filters: FilterCondition[];
   onFiltersChange: (filters: FilterCondition[]) => void;
+  nameFilter: NameFilter;
+  /** Empties the search and the filters in one go. */
+  onClear: () => void;
   primaryAction?: ListTablePrimaryAction;
 
   // ── row numbers / selection ──
@@ -94,6 +103,9 @@ export interface ListTableProps<T extends Record<string, any>> {
 // header with a count chip, toolbar, advanced filter panel + applied-filter chips, NeuronTable (selection,
 // sortable headers, sticky actions, skeleton), footer pagination, empty / error states,
 // and a card list below 768px. Data stays the page's — this component only lays it out.
+/** How many rows a page can have. */
+export const PAGE_SIZES = [5, 10, 25, 50];
+const SORTABLE = '.neuron-table__th--sortable';
 const NO_KEYS: string[] = [];
 const noop = () => {};
 
@@ -107,10 +119,11 @@ export default function ListTable<T extends Record<string, any>>({
   rowKey,
   total,
   loading,
-  error,
+  problem,
   onRetry,
   onRefresh,
   onRowClick,
+  rowHref,
   rowActions = [],
   buttonActionVariant = 'inline',
   rowLabel,
@@ -125,6 +138,8 @@ export default function ListTable<T extends Record<string, any>>({
   filterFields,
   filters,
   onFiltersChange,
+  nameFilter,
+  onClear,
   primaryAction,
   showRowNumbers = true,
   selectedKeys = NO_KEYS,
@@ -132,7 +147,7 @@ export default function ListTable<T extends Record<string, any>>({
   bulkAction,
   page,
   pageSize,
-  pageSizeOptions = [5, 10, 25, 50],
+  pageSizeOptions = PAGE_SIZES,
   onPageChange,
   onPageSizeChange,
   emptyTitle,
@@ -156,7 +171,7 @@ export default function ListTable<T extends Record<string, any>>({
     const numberColumn: NeuronTableColumn<T>[] = showRowNumbers
       ? [{
           key: '__no',
-          label: 'No',
+          label: TEXT.list.number,
           width: 64,
           // NeuronTable passes the index within the current page
           render: (_value, _row: T, index: number) => <span className="lt-cell-no">{rowNumberOffset + index + 1}.</span>,
@@ -168,7 +183,7 @@ export default function ListTable<T extends Record<string, any>>({
       ...columns,
       {
         key: '__actions',
-        label: 'Actions',
+        label: TEXT.list.actions,
         align: 'right',
         sticky: 'right',
         // 32px buttons + 4px gap + cell padding
@@ -178,7 +193,7 @@ export default function ListTable<T extends Record<string, any>>({
             <ListTableRowMenu
               row={row}
               actions={rowActions}
-              label={`Actions for ${rowLabel ? rowLabel(row) : String(row[rowKey])}`}
+              label={TEXT.list.actionsFor(rowLabel ? rowLabel(row) : String(row[rowKey]))}
             />
           </div>
         ) : (
@@ -207,17 +222,22 @@ export default function ListTable<T extends Record<string, any>>({
     ];
   }, [columns, rowActions, showRowNumbers, rowNumberOffset, buttonActionVariant, rowLabel, rowKey]);
 
+  // NEUDELA GAP: the header of a column sorts on a click only
+  const table = useRef<HTMLDivElement>(null);
+  useEffect(() => table.current?.querySelectorAll<HTMLElement>(SORTABLE).forEach((th) => { th.tabIndex = 0; }));
+  const sortByKey = (e: KeyboardEvent) => {
+    const header = e.target as HTMLElement;
+    if (!header.matches(SORTABLE) || !['Enter', ' '].includes(e.key)) return;
+    e.preventDefault();
+    header.click();
+  };
+
   const pickSort = (key: string) => {
     onSortChange({
       columnKey: key,
       direction: sort?.columnKey === key && sort.direction === 'asc' ? 'desc' : 'asc',
     });
     setSortMenuOpen(false);
-  };
-
-  const clearSearchAndFilters = () => {
-    onSearchChange('');
-    onFiltersChange([]);
   };
 
   const pagination = (
@@ -232,27 +252,23 @@ export default function ListTable<T extends Record<string, any>>({
     />
   );
 
+  const retry = problem?.canRetry ? [{ label: TEXT.problems.retry, onClick: onRetry }] : undefined;
   let body: ReactNode;
-  if (error && !hasRows) {
+  if (problem && !hasRows) {
     body = (
       <div className="lt-state">
-        <NeuronAlert
-          variant="danger"
-          title={`${noun[1][0].toUpperCase()}${noun[1].slice(1)} could not be loaded`}
-          description={error}
-          actions={[{ label: 'Try again', onClick: onRetry }]}
-        />
+        <NeuronAlert variant="danger" title={TEXT.problems.notLoaded(noun[1])} description={problem.message} actions={retry} />
       </div>
     );
   } else if (!loading && !hasRows) {
     let emptyHeading = emptyTitle;
     let emptyText = emptyBody;
     if (searching) {
-      emptyHeading = `No ${noun[1]} match “${search.trim()}”`;
-      emptyText = 'Try adjusting your keywords.';
+      emptyHeading = TEXT.list.noMatch(noun[1], `“${search.trim()}”`);
+      emptyText = TEXT.list.otherWords;
     } else if (filterActive) {
-      emptyHeading = `No ${noun[1]} match ${filters.length === 1 ? 'this filter' : 'these filters'}`;
-      emptyText = 'Remove a filter chip or clear them all to see the full list.';
+      emptyHeading = TEXT.list.noMatch(noun[1], filters.length === 1 ? TEXT.list.thisFilter : TEXT.list.theseFilters);
+      emptyText = TEXT.list.fewerFilters;
     }
     body = (
       <div className="lt-empty">
@@ -262,8 +278,8 @@ export default function ListTable<T extends Record<string, any>>({
         <p className="lt-empty__title">{emptyHeading}</p>
         <p className="lt-empty__body">{emptyText}</p>
         {narrowed && (
-          <NeuronButton type="button" variant="secondary" onClick={clearSearchAndFilters}>
-            Clear search and filters
+          <NeuronButton type="button" variant="secondary" onClick={onClear}>
+            {TEXT.list.clearSearchAndFilters}
           </NeuronButton>
         )}
       </div>
@@ -271,9 +287,9 @@ export default function ListTable<T extends Record<string, any>>({
   } else {
     body = (
       <>
-        {error && (
+        {problem && (
           <div className="lt-state lt-state--inline">
-            <NeuronAlert variant="danger" size="sm" title="Refresh failed" description={error} actions={[{ label: 'Try again', onClick: onRetry }]} />
+            <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problem.message} actions={retry} />
           </div>
         )}
         {isMobile ? (
@@ -290,6 +306,7 @@ export default function ListTable<T extends Record<string, any>>({
                 checked ? [...selectedKeys, key] : selectedKeys.filter((k) => k !== key),
               )}
               onRowClick={onRowClick}
+              rowHref={rowHref}
               ariaLabel={title}
             />
           </div>
@@ -304,11 +321,14 @@ export default function ListTable<T extends Record<string, any>>({
               rowActions={rowActions}
               rowLabel={labelOf}
               onRowClick={onRowClick}
+              rowHref={rowHref}
               ariaLabel={title}
             />
           </div>
         ) : (
           <div
+            ref={table}
+            onKeyDown={sortByKey}
             className={`lt-table${loading && hasRows ? ' is-refreshing' : ''}`}
             style={{ '--lt-min-width': `${minTableWidth}px` } as CSSProperties}
             aria-busy={loading}
@@ -339,7 +359,7 @@ export default function ListTable<T extends Record<string, any>>({
       <header className="lt-head">
         <div className="lt-head__title-row">
           <h2 id={headingId} className="lt-head__title">{title}</h2>
-          {!(error && !hasRows) && <span className="lt-chip">{total} {total === 1 ? noun[0] : noun[1]}</span>}
+          {!(problem && !hasRows) && <span className="lt-chip">{total} {total === 1 ? noun[0] : noun[1]}</span>}
         </div>
         {description && <p className="lt-head__desc">{description}</p>}
       </header>
@@ -382,6 +402,7 @@ export default function ListTable<T extends Record<string, any>>({
         <ListTableFilterChips
           fields={filterFields}
           filters={filters}
+          nameFilter={nameFilter}
           onRemove={(field) => onFiltersChange(filters.filter((f) => f.field !== field))}
           onClearAll={() => onFiltersChange([])}
         />

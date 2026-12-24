@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { useCentered } from '../../hooks/useCentered';
+import { TEXT } from '../../text';
 
 export interface DetailTab {
   key: string;
@@ -22,7 +24,9 @@ interface TabsProps {
 // NEUDELA GAP: no Tabs primitive — this is a real WAI-ARIA tablist (roving tabindex,
 // ←/→/Home/End with automatic activation), replacing the NeuronButtonGroup stand-in.
 export function DetailTabs({ idPrefix, ariaLabel, tabs, value, onChange }: Readonly<TabsProps>) {
+  const row = useRef<HTMLDivElement>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  useCentered(row, '.is-active', value);
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next: number | null = null;
@@ -38,7 +42,7 @@ export function DetailTabs({ idPrefix, ariaLabel, tabs, value, onChange }: Reado
   };
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className="dt-tabs">
+    <div ref={row} role="tablist" aria-label={ariaLabel} className="dt-tabs">
       {tabs.map((t, i) => {
         const active = t.key === value;
         return (
@@ -60,7 +64,7 @@ export function DetailTabs({ idPrefix, ariaLabel, tabs, value, onChange }: Reado
             {t.count !== undefined && (
               <span className={t.danger ? 'dt-tab__count dt-tab__count--danger' : 'dt-tab__count'}>
                 {t.count}
-                {t.danger && <span className="dt-sr-only"> {t.count === 1 ? 'error' : 'errors'}</span>}
+                {t.danger && <span className="dt-sr-only"> {TEXT.form.errors(t.count)}</span>}
               </span>
             )}
           </button>

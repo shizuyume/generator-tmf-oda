@@ -19,6 +19,10 @@ fallback: { key: related, title: Related }
 # Atribut yang tampil sebagai badge status; yang pertama ada pada resource yang dipakai.
 statusFields: [lifecycleStatus, status, state]
 
+# Tanggal yang membuat sebuah record "terbaru" di Overview, untuk resource tanpa lastUpdate. Yang
+# pertama cocok yang dipakai; tanggal rencana (expected, start, end) tidak pernah.
+recentDates: [lastmodified, datemodified, creation, datecreated, raised, received, submission, requesteddate, eventtime, ratedate, trackingdate, validationdate, statusdate, changed]
+
 # Isian yang seharusnya membedakan satu record dari yang lain. Layout awal menanyakan dulu bila
 # nilainya sudah dipakai record lain (`form.rules`, unique: warning).
 uniqueFields: [name, callback]
@@ -48,3 +52,4 @@ icons:
 thresholds:
   formPage: 9        # form dengan field sebanyak ini atau lebih menjadi halaman bertab
   detailTabs: 5      # koleksi sebanyak ini atau lebih dikelompokkan per tab
+  homeFigures: 4     # jumlah resource yang dihitung di Overview: yang paling banyak atributnya

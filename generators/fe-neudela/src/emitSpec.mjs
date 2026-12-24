@@ -38,7 +38,8 @@ const kebab = (s) => words(s).join('-');
 const refKey = (cls) => lowerFirst(cls.replace(/Ref$/, ''));
 const lastWord = (s) => words(s).slice(-1)[0];
 const HUMAN_EVENT = { AttributeValueChange: 'Attribute value change', Create: 'Create', Delete: 'Delete', StateChange: 'State change' };
-const GENERIC_DESC = /^Base entity schema/i;
+/** Descriptions of the OAS that say nothing about the thing itself. */
+const GENERIC_DESC = /^Base (entity|extensible) schema|^REST resource|^A managed .* resource$|^This resource is used to/i;
 
 const STRING = (f) => f.kind === 'scalar' && f.tsType === 'string' && !f.enumValues;
 /** Same rule as the validator: a typed field is never an id / UUID / href. */
@@ -305,12 +306,12 @@ function listConfig(ir, m, opts) {
   const nameKey = m.has('name') ? 'name' : 'id';
   const creatable = r.operations.create && !m.missing?.length;
   return {
-    breadcrumb: [ir.meta.specTitle],
+    breadcrumb: [ir.meta.specTitle, Plural],
     title: Plural,
-    subtitle: `TMF${ir.meta.tmfNumber} ${ir.meta.specTitle}`,
+    subtitle: whatOneCanDo(r, plural, creatable),
     card: {
       title: Plural,
-      description: GENERIC_DESC.test(r.description ?? '') || !r.description ? `${Plural} of the ${ir.meta.specTitle} API.` : r.description,
+      description: !r.description || GENERIC_DESC.test(r.description) ? undefined : r.description,
       noun: [label, plural],
       minTableWidth: columns.length >= 5 ? 1000 : 860,
       buttonActionVariant: 'menu',
@@ -318,7 +319,7 @@ function listConfig(ir, m, opts) {
       searchPlaceholder: `Search ${plural} by ${nameKey === 'name' ? 'name' : 'ID'}`,
       searchParam: nameKey === 'name' ? 'name' : 'id',
       emptyTitle: `No ${plural} yet`,
-      emptyBody: creatable ? `Create the first one with “New ${Title}”.` : `${cap(plural)} appear here once the API returns them.`,
+      emptyBody: creatable ? `Create the first one with “New ${Title}”.` : `${cap(plural)} appear here as soon as there are any.`,
       ...(creatable ? { primaryAction: { label: `New ${Title}`, icon: { icon: 'Plus', size: 16 } } } : {}),
       refresh: true,
       rowClick: 'open-detail',
@@ -346,10 +347,16 @@ function listConfig(ir, m, opts) {
         strong: nameKey,
         text: 'will be permanently removed. This action cannot be undone.',
         confirmLabel: 'Delete',
-        toast: 'Deleted successfully',
+        toast: `${cap(label)} deleted`,
       },
     } : {}),
   };
+}
+
+/** "Find, create, edit and delete categories." */
+function whatOneCanDo(r, plural, creatable) {
+  const more = [...(creatable ? ['create'] : []), ...(editable(r) ? ['edit'] : []), ...(r.operations.delete ? ['delete'] : [])];
+  return more.length ? `${['Find', ...more.slice(0, -1)].join(', ')} and ${more.at(-1)} ${plural}.` : `Look up ${plural}.`;
 }
 
 /** PATCH is offered when the API has an update operation with an _MVO request schema. */
@@ -692,7 +699,7 @@ function formConfig(ir, m, relations, warnings) {
     formId: `create-${kebab(r.name)}-form`,
     width: m.subs.length || fields.some((f) => f.kind === 'group') ? 'wide' : 'narrow',
     title: `Create ${label}`,
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: `Create ${label}`,
     validateOn: 'submit',
     fields: withPeriods(fields),
@@ -744,8 +751,7 @@ const moreColumns = (s, columns, all) => {
 };
 
 function detailConfig(ir, m, opts) {
-  const { r, label } = m;
-  const Title = titleCase(label);
+  const { r, label, plural } = m;
   // what the page is called: the name, else what stands in for one (the page falls back to the id)
   const title = labelFields(r)[0] ?? 'id';
   const tabs = [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }];
@@ -775,8 +781,9 @@ function detailConfig(ir, m, opts) {
         ...plainObjects(s).map(objectFact),
         ...listFacts(s),
       ];
+      const page = opts.pageOf(s.itemRef);
       const columns = [
-        { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+        { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] }, ...page },
         { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
         ...(hasVersion ? [{ key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' }] : []),
         ...relationAttributes(s).slice(0, 2).map((f) => ({ ...factColumn(f), width: 160 })),
@@ -788,11 +795,11 @@ function detailConfig(ir, m, opts) {
         count: { one: noun, many: nounPlural },
         search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
         defaultView: 'card',
-        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: [...extras, ...refCardFields(hasVersion)] },
+        card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: s.itemRef.replace(/Ref$/, '') }, fields: [...extras, ...refCardFields(hasVersion)], ...(page ? { to: page } : {}) },
         columns,
         ...moreColumns(s, columns, [
           ...relationAttributes(s).map(factColumn),
-          ...refObjects(s).map((fr) => ({ key: fr.name, label: labelOf(fr.name), render: 'ref-stack' })),
+          ...refObjects(s).map((fr) => ({ key: fr.name, label: labelOf(fr.name), render: 'ref-stack', ...opts.pageOf(fr.targetRef) })),
           ...plainObjects(s).map((fr) => summaryColumn(fr.name, labelOf(fr.name))),
         ]),
       });
@@ -805,6 +812,10 @@ function detailConfig(ir, m, opts) {
       const named = scal.some((x) => x.name === 'name');
       // a rule variable is its reference; an order item only has some of its references filled in
       const link = first && scal.length <= 1 && !others.length;
+      // an entry that is, or can be, a reference; else the one reference it is about
+      const itself = REF_TARGET(s.itemRef) ? opts.pageOf(s.itemRef) : undefined;
+      const inside = link && opts.pageOf(first.targetRef);
+      const to = itself ?? (inside && { ...inside, at: first.name });
       const fields = [
         ...scal.map((sc) => ({ label: cap(lowerWords(sc.name)), value: { path: sc.name } })),
         ...others.map(attributeFact),
@@ -820,10 +831,10 @@ function detailConfig(ir, m, opts) {
       fields.push({ label: 'Entry href', value: { path: 'href' }, mono: true }, { label: 'Base type', value: { path: '@baseType' }, mono: true }, { label: 'Schema', value: { path: '@schemaLocation' }, mono: true });
       // a table stays readable up to a handful of columns; the card shows every attribute
       const all = [
-        ...scal.map((sc) => ({ key: sc.name, label: cap(lowerWords(sc.name)), render: 'primary-plain', empty: 'em-dash' })),
+        ...scal.map((sc) => ({ key: sc.name, label: cap(lowerWords(sc.name)), render: 'primary-plain', empty: 'em-dash', ...(sc.name === 'name' ? itself : {}) })),
         ...others.map(factColumn),
         ...objects.map((fr) => summaryColumn(fr.name, labelOf(fr.name))),
-        ...refs.map((fr) => ({ key: fr.name, label: titleCase(lowerWords(fr.name)), render: 'ref-stack' })),
+        ...refs.map((fr) => ({ key: fr.name, label: titleCase(lowerWords(fr.name)), render: 'ref-stack', ...opts.pageOf(fr.targetRef) })),
       ];
       const shown = [...all.filter((c) => c.key === 'name'), ...all.filter((c) => c.key !== 'name')].slice(0, TABLE_COLUMNS);
       const columns = all.length > TABLE_COLUMNS ? shown : all;
@@ -841,6 +852,7 @@ function detailConfig(ir, m, opts) {
             : named || first ? { pick: [...(named ? ['name'] : []), ...refs.map((fr) => `${fr.name}.name`)], empty: `${cap(noun)} {n}` } : { text: `${cap(noun)} {n}` },
           subtitle: { text: link ? cap(lowerWords(first.name)) : cap(noun) },
           fields,
+          ...(to ? { to } : {}),
         },
         columns: columns.length
           ? columns.map((c, i) => (i === 0 && scal.length ? { key: c.key, label: c.label, width: 140, ...c } : c))
@@ -857,9 +869,9 @@ function detailConfig(ir, m, opts) {
   // what the record says comes first; what it is to the API is in the side column
   const facts = [
     ...r.fields.filter((f) => !STRING(f) || !['name', 'description'].includes(f.name)).filter((f) => !(updated && f.name === 'lastUpdate')).map((f) => ({ ...attributeFact(f), path: f.name })),
-    ...m.references.map((fr) => ({ label: labelOf(fr.name), path: fr.name, value: { pick: [`${fr.name}.name`, `${fr.name}.id`] } })),
+    ...m.references.map((fr) => ({ label: labelOf(fr.name), path: fr.name, value: { pick: [`${fr.name}.name`, `${fr.name}.id`] }, ...opts.pageOf(fr.targetRef) })),
     ...m.objects.map((fr) => ({ ...objectFact(fr), path: fr.name })),
-  ].map(({ label: text, path: from, value }) => ({ label: text, path: from, ...('path' in value ? {} : { value }) }));
+  ].map(({ label: text, path: from, value, ...page }) => ({ label: text, path: from, ...('path' in value ? {} : { value }), ...page }));
   const main = facts.length ? [{ block: 'key-value', title: 'Details', wide: true, items: facts }] : [];
   if (refSub) main.push({
     block: 'entity-rows',
@@ -871,6 +883,7 @@ function detailConfig(ir, m, opts) {
     itemTitle: { pick: ['name', 'id'] },
     subtitle: { parts: [{ expr: { path: 'version' }, format: 'Version {0}' }, { expr: { pick: ['@referredType', '@type'] } }], sep: ' · ' },
     meta: 'id',
+    ...(opts.pageOf(refSub.itemRef) ? { to: opts.pageOf(refSub.itemRef) } : {}),
   });
   const aside = [];
   if (updated) {
@@ -889,10 +902,10 @@ function detailConfig(ir, m, opts) {
   return {
     idPrefix: kebab(lastWord(r.name)),
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: Title,
+    breadcrumbRoot: titleCase(plural),
     header: { title, recordId: 'id', ...(m.has('description') && title !== 'description' ? { description: 'description' } : {}) },
     loadingText: `Loading ${label}…`,
-    notFound: { title: `${Title} not found`, alertTitle: `${cap(label)} not found`, alertDescription: `No ${label} with id {id} could be loaded.` },
+    notFound: { title: `${cap(label)} not found`, alertTitle: `There is no ${label} with the ID {id}`, alertDescription: 'It may have been deleted, or the link is incomplete.' },
     tabs,
     overview: { stats: { label: `${cap(label)} summary`, items: stats }, main, aside },
     collections,
@@ -905,10 +918,10 @@ function hubConfig(ir, primary) {
     list: {
       breadcrumb: [ir.meta.specTitle, 'Event Hub'],
       title: 'Event Hub Subscriptions',
-      subtitle: `TMF${n} ${ir.meta.specTitle} · hub`,
+      subtitle: 'Other systems that are told when something changes here.',
       card: {
         title: 'Subscriptions',
-        description: `Listeners notified on ${ir.meta.specTitle} events.`,
+        description: undefined,
         noun: ['subscription', 'subscriptions'],
         minTableWidth: 860,
         buttonActionVariant: 'menu',
@@ -1241,7 +1254,6 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   const warnings = [];
   ir = { ...ir, meta: { ...ir.meta, specTitle: spaced(ir.meta.specTitle) } };
   if (backend === 'go') ir = withFlatRoutes(ir, warnings);
-  const opts = { backend, timestamps: backend !== 'go' };
   const crud = ir.resources.filter((r) => r.operations.list && r.operations.retrieve && !r.nested);
   for (const r of ir.resources.filter((x) => !crud.includes(x) && !x.nested)) {
     warnings.push(`${r.name}: no list + retrieve operation — no page generated`);
@@ -1256,6 +1268,15 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   const n = ir.meta.tmfNumber;
   const basePath = `/${ir.meta.basePath}`;
   const relations = relationsOf(ir);
+  const opts = {
+    backend,
+    timestamps: backend !== 'go',
+    /** The page of the records a referenced class stands for, when this app has one. */
+    pageOf(cls) {
+      const resource = relations.target(cls);
+      return crud.includes(resource) ? { page: resource.camelName, ...(/OrValue$/.test(cls) ? { orValue: true } : {}) } : undefined;
+    },
+  };
 
   const pages = {};
   const navigation = [{ path: '/', label: 'Overview', icon: 'LayoutDashboard', page: 'home' }];
@@ -1414,11 +1435,14 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   };
 
   const merged = mergeOverrides({ app }, overrides ?? {});
-  // overrides may rename form fields, or give one another kind: the edit's field list and the
-  // derived limits follow the final form
+  // overrides may rename the app and form fields, or give one another kind: the breadcrumbs, the
+  // edit's field list and the derived limits follow what it is in the end
   for (const page of Object.values(merged.app.pages)) {
     const form = page.config?.form;
     if (form?.edit) form.edit.fields = editFields(form);
+    // the way up is called what the app is called
+    const crumbs = page.config?.list.breadcrumb;
+    if (crumbs?.[0] === ir.meta.specTitle) crumbs[0] = merged.app.brand.title;
     for (const f of form?.fields ?? []) if (!FIELDS[f.kind]?.rules.includes('maxLength')) delete f.maxLength;
   }
   const spec = { apiVersion: 'neudela-fe/v1', kind: 'FrontendApp', ...merged };

@@ -9,7 +9,8 @@ import StatusBadge from '../../components/StatusBadge';
 import { statusFieldOf, valueLabelsOf } from '../../layout';
 import type { HomeBlock, HomeLink } from '../../layout/types';
 import { at } from '../../resource/expr';
-import type { PageStart } from '../../resource/pageStart';
+import type { Place } from '../../resource/place';
+import { toAddress } from '../../resource/address';
 import { lowerFirst } from '../../resource/rules';
 import { TEXT } from '../../text';
 import { countPerValue, countRecords, useLoaded } from './records';
@@ -27,12 +28,11 @@ const labelOf = (page: PageInfo, attribute: string) => page.labels[attribute] ??
 /** What a value of an attribute is called on the page itself. */
 const named = (key: string, attribute: string, value: unknown) => valueLabelsOf(key)[attribute]?.[String(value)]
   ?? PAGES[key].options[attribute]?.find((o) => o.value === String(value))?.label ?? String(value);
-const allNamed = (key: string, attribute: string, values: Where[string]) => [values].flat().map((v) => named(key, attribute, v)).join(' or ');
+const allNamed = (key: string, attribute: string, values: Where[string]) => [values].flat().map((v) => named(key, attribute, v)).join(TEXT.list.or);
 
-/** The state that opens a list on only these records (App.tsx hands it to the page). */
-const only = (key: string, where: Where): PageStart => ({
-  where: Object.entries(where).map(([attribute, values]) => ({ attribute, label: labelOf(PAGES[key], attribute), values: [values].flat(), text: allNamed(key, attribute, values) })),
-});
+const addressOf = (key: string, place: Partial<Place> = {}) => `${PAGES[key].path}${toAddress({ list: {}, ...place })}`;
+/** The list with only these records. */
+const only = (key: string, where: Where) => addressOf(key, { list: { filters: Object.entries(where).map(([field, values]) => ({ field, type: 'is', values: [values].flat() })) } });
 
 const Waiting = ({ rows }: Readonly<{ rows: number }>) => (
   <div className="hm-waiting" aria-busy="true">{Array.from({ length: rows }, (_, i) => <div key={i} className="dt-skel dt-skel--text" />)}</div>
@@ -50,7 +50,7 @@ export function Metric({ block: { page: key, title, where, note } }: Readonly<{ 
   return (
     <section className="dt-card hm-metric">
       <h2 className="hm-metric__title">
-        <Link to={page.path} state={where ? only(key, where) : undefined}>{title ?? [page.label, values].filter(Boolean).join(': ')}</Link>
+        <Link to={only(key, where ?? {})}>{title ?? [page.label, values].filter(Boolean).join(': ')}</Link>
       </h2>
       <p className="hm-metric__value" aria-busy={data === undefined && !error}>
         {data === undefined ? (error ? '—' : <span className="dt-skel hm-metric__waiting" />) : NUMBER.format(data)}
@@ -97,7 +97,7 @@ export function Breakdown({ block: { page: key, by, title, values } }: Readonly<
     });
     body = (
       <ul className="hm-bars">
-        {bars.map((b) => <li key={b.value}><Link className="hm-bar" to={page.path} state={only(key, { [by]: b.value })} {...describe(b.label, b.count)}>{bar(b.label, b.count)}</Link></li>)}
+        {bars.map((b) => <li key={b.value}><Link className="hm-bar" to={only(key, { [by]: b.value })} {...describe(b.label, b.count)}>{bar(b.label, b.count)}</Link></li>)}
         {rest > 0 && <li><div className="hm-bar hm-bar--rest" role="img" {...describe(restLabel, rest)}>{bar(restLabel, rest)}</div></li>}
       </ul>
     );
@@ -124,7 +124,7 @@ export function Recent({ block: { page: key, by, title, limit = 5 } }: Readonly<
           const when = at(r, date) as string | undefined;
           return (
             <li key={r.id}>
-              <Link className="hm-record" to={page.path} state={{ openId: String(r.id) } satisfies PageStart}>
+              <Link className="hm-record" to={addressOf(key, { id: String(r.id) })}>
                 <span className="hm-record__title">{String(at(r, page.title) || r.id)}</span>
                 {status && at(r, status) ? <StatusBadge status={String(at(r, status))} label={named(key, status, at(r, status))} /> : null}
                 {when && <time className="hm-record__time" dateTime={when} title={formatDateTime(when)}>{formatRelativeTime(when)}</time>}
@@ -136,7 +136,7 @@ export function Recent({ block: { page: key, by, title, limit = 5 } }: Readonly<
     );
   }
   return (
-    <DetailCard title={title ?? (by ? TEXT.home.latest : TEXT.home.recent)(page.noun[1])} flush actions={<Link className="dt-link" to={page.path} aria-label={`View all ${page.noun[1]}`}>View all</Link>}>
+    <DetailCard title={title ?? (by ? TEXT.home.latest : TEXT.home.recent)(page.noun[1])} flush actions={<Link className="dt-link" to={page.path} aria-label={TEXT.record.viewAllOf(page.noun[1])}>{TEXT.record.viewAll}</Link>}>
       {body}
     </DetailCard>
   );
@@ -156,7 +156,7 @@ function Shortcut({ link: { page: key, create, url, label, note } }: Readonly<{ 
   );
   return url
     ? <a className="hm-link" href={url} target="_blank" rel="noreferrer">{inside}</a>
-    : <Link className="hm-link" to={page!.path} state={create ? ({ create: true } satisfies PageStart) : undefined}>{inside}</Link>;
+    : <Link className="hm-link" to={addressOf(key!, create ? { form: 'new' } : {})}>{inside}</Link>;
 }
 
 /** Ways to a page, an empty form or another address. */

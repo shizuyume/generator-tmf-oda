@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { NeuronTable } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
+import { TEXT } from '../../text';
 import ListTablePagination from '../list-table/ListTablePagination';
 import '../list-table/ListTable.css';
 import './Detail.css';
@@ -42,7 +43,7 @@ export default function DetailTable<T extends Record<string, any>>({
   const tableColumns: NeuronTableColumn<T>[] = [
     {
       key: '__no',
-      label: 'No',
+      label: TEXT.list.number,
       width: NO_WIDTH,
       render: (_v, _r: T, index: number) => <span className="lt-cell-no">{offset + index + 1}.</span>,
     },

@@ -68,6 +68,7 @@ try {
     check('sent: no box nobody touched, no version', !('isBundle' in body) && !('version' in body), JSON.stringify(body));
     check('sent: the time of saving', Math.abs(Date.now() - Date.parse(body.lastUpdate)) < 60000, body.lastUpdate);
     await toast.getByText('Product offering created successfully').waitFor();
+    await page.getByRole('button', { name: 'Back to list' }).click();
     await page.getByRole('textbox', { name: 'Search records in table' }).fill(NAME);
     const row = page.locator('.lt-table tbody tr').filter({ hasText: NAME });
     await row.waitFor();

@@ -1,4 +1,6 @@
 import { NeuronButton, NeuronCheckbox } from 'neudela';
+import { TEXT } from '../../text';
+import { OpenLink } from '../OpenLink';
 import type { ListTableMobileCard, ListTableRowAction } from './types';
 
 interface Props<T> {
@@ -12,6 +14,7 @@ interface Props<T> {
   selectedKeys: string[];
   onToggle: (key: string, checked: boolean) => void;
   onRowClick?: (row: T) => void;
+  rowHref?: (row: T) => string | undefined;
   ariaLabel: string;
 }
 
@@ -27,6 +30,7 @@ export default function ListTableMobileList<T>({
   selectedKeys,
   onToggle,
   onRowClick,
+  rowHref,
   ariaLabel,
 }: Readonly<Props<T>>) {
   return (
@@ -45,12 +49,12 @@ export default function ListTableMobileList<T>({
                 <NeuronCheckbox
                   checked={selected}
                   onChange={(checked) => onToggle(key, checked)}
-                  aria-label={`Select ${card.title}`}
+                  aria-label={TEXT.list.select(card.title)}
                 />
               </span>
             )}
             <div className="lt-card__body">
-              <button type="button" className="lt-card__main" onClick={() => onRowClick?.(row)}>
+              <OpenLink className="lt-card__main" href={rowHref?.(row)} onOpen={() => onRowClick?.(row)}>
                 <span className="lt-card__top">
                   <span className="lt-card__id" title={card.id}>{card.id}</span>
                   {card.badge}
@@ -58,7 +62,7 @@ export default function ListTableMobileList<T>({
                 <span className="lt-card__title">{card.title}</span>
                 {card.subtitle && <span className="lt-card__sub">{card.subtitle}</span>}
                 {card.meta && <span className="lt-card__meta">{card.meta}</span>}
-              </button>
+              </OpenLink>
               {rowActions.length > 0 && (
                 <div className="lt-card__actions">
                   {rowActions.map((a) => (

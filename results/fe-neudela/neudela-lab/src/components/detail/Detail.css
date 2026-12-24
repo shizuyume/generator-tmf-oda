@@ -367,7 +367,7 @@
   color: var(--color-primary-hover);
 }
 
-.dt-kv dd a {
+.dt-kv dd a:not(.lab-relation) {
   color: inherit;
 }
 

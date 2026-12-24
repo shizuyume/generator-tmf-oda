@@ -4,6 +4,7 @@ import { useController, useWatch } from 'react-hook-form';
 import type { Control } from 'react-hook-form';
 import { TriangleAlert } from 'lucide-react';
 import { NeuronCheckbox, NeuronDatePicker, NeuronDropdown, NeuronInput, NeuronTextArea } from 'neudela';
+import { calendarKeys } from '../components/calendarKeys';
 import ChoiceGroup from '../components/form/ChoiceGroup';
 import { OptionalMark } from '../components/form/FormDialog';
 import LookupPicker from '../components/form/LookupPicker';
@@ -107,7 +108,7 @@ function TextControl({ control, field, name, ariaLabel }: ControlProps<'text' | 
   const helperText = 'helperText' in field ? field.helperText : undefined;
   const input = (
     <NeuronInput
-      label={field.kind === 'value' ? field.label ?? 'Value' : field.label}
+      label={field.kind === 'value' ? field.label ?? TEXT.form.value : field.label}
       aria-label={ariaLabel ?? field.ariaLabel}
       aria-describedby={unique === 'warning' ? noticeId : undefined}
       required={!!field.required}
@@ -203,8 +204,9 @@ function DateControl({ control, field, name, ariaLabel }: ControlProps<'date'>) 
     <div
       ref={box}
       role="group"
-      aria-label={field.required ? `${ariaLabel ?? field.label} (required)` : ariaLabel ?? field.label}
+      aria-label={field.required ? TEXT.form.mandatoryLabel(ariaLabel ?? field.label) : ariaLabel ?? field.label}
       className={field.required ? 'fm-date fm-date--required' : 'fm-date'}
+      {...calendarKeys}
     >
       <NeuronDatePicker
         mode="single"
@@ -253,7 +255,7 @@ function EnumControl({ control, field, name, ariaLabel }: ControlProps<'enum'>) 
     );
   }
   return (
-    <div role="group" aria-label={field.required ? `${ariaLabel ?? field.label} (required)` : ariaLabel ?? field.label}>
+    <div role="group" aria-label={field.required ? TEXT.form.mandatoryLabel(ariaLabel ?? field.label) : ariaLabel ?? field.label}>
       <NeuronDropdown
         label={field.label}
         placeholder={field.placeholder}

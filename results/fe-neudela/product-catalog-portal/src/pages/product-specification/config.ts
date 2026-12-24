@@ -6,12 +6,11 @@ export const config: ResourceConfig = {
   service: productSpecificationService,
   lookups: LOOKUP_FNS,
   list: {
-    breadcrumb: ['Product Catalog Management'],
+    breadcrumb: ['Product Catalog', 'Product Specifications'],
     title: 'Product Specifications',
-    subtitle: 'TMF620 Product Catalog Management',
+    subtitle: 'Find, create, edit and delete product specifications.',
     card: {
       title: 'Product Specifications',
-      description: 'Product Specifications of the Product Catalog Management API.',
       noun: ['product specification', 'product specifications'],
       minTableWidth: 1000,
       buttonActionVariant: 'menu',
@@ -241,14 +240,14 @@ export const config: ResourceConfig = {
       strong: 'name',
       text: 'will be permanently removed. This action cannot be undone.',
       confirmLabel: 'Delete',
-      toast: 'Deleted successfully',
+      toast: 'Product specification deleted',
     },
   },
   form: {
     formId: 'create-product-specification-form',
     width: 'wide',
     title: 'Create product specification',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: 'Create product specification',
     validateOn: 'submit',
     fields: [
@@ -1101,13 +1100,13 @@ export const config: ResourceConfig = {
   detail: {
     idPrefix: 'specification',
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: 'Product Specification',
+    breadcrumbRoot: 'Product Specifications',
     header: { title: 'name', recordId: 'id', description: 'description' },
     loadingText: 'Loading product specification…',
     notFound: {
-      title: 'Product Specification not found',
-      alertTitle: 'Product specification not found',
-      alertDescription: 'No product specification with id {id} could be loaded.',
+      title: 'Product specification not found',
+      alertTitle: 'There is no product specification with the ID {id}',
+      alertDescription: 'It may have been deleted, or the link is incomplete.',
     },
     tabs: [
       { key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } },
@@ -1358,6 +1357,7 @@ export const config: ResourceConfig = {
             sep: ' · ',
           },
           meta: 'id',
+          to: { page: 'category' },
         },
       ],
       aside: [
@@ -1399,9 +1399,10 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
             { label: 'Href', value: { path: 'href' }, mono: true },
           ],
+          to: { page: 'category' },
         },
         columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] }, page: 'category' },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
@@ -1626,9 +1627,16 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
             { label: 'Href', value: { path: 'href' }, mono: true },
           ],
+          to: { page: 'productSpecification' },
         },
         columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+          {
+            key: 'name',
+            label: 'Name',
+            render: 'primary',
+            value: { pick: ['name', 'id'] },
+            page: 'productSpecification',
+          },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
           { key: 'relationshipType', label: 'Relationship type', render: 'primary-plain', empty: 'em-dash', width: 160 },

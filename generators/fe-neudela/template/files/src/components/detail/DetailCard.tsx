@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import { NeuronInput } from 'neudela';
+import { TEXT } from '../../text';
 import '../list-table/ListTable.css'; // .lt-chip
 import './Detail.css';
 
@@ -33,7 +34,7 @@ export function DetailCard({
 /** "View all" text button in a card header (jumps to the full tab). */
 export function ViewAllButton({ onClick, label }: Readonly<{ onClick: () => void; label: string }>) {
   return (
-    <button type="button" className="dt-link" aria-label={label} onClick={onClick}>View all</button>
+    <button type="button" className="dt-link" aria-label={label} onClick={onClick}>{TEXT.record.viewAll}</button>
   );
 }
 
@@ -79,7 +80,7 @@ export function EntityCard({
   title,
   subtitle,
   fields,
-}: Readonly<{ icon: ReactNode; title: string; subtitle?: string; fields: EntityField[] }>) {
+}: Readonly<{ icon: ReactNode; title: ReactNode; subtitle?: string; fields: EntityField[] }>) {
   const shown = fields.filter((f) => f.value !== undefined && f.value !== null && f.value !== '');
   return (
     <article className="dt-entity">
@@ -122,7 +123,7 @@ export function DetailSearch({
         onChange={(e) => onChange(e.target.value)}
         leadingIcon={<Search size={16} />}
         trailingIcon={value ? (
-          <button type="button" className="lt-toolbar__clear" aria-label="Clear search" onClick={() => onChange('')}>
+          <button type="button" className="lt-toolbar__clear" aria-label={TEXT.list.clearSearch} onClick={() => onChange('')}>
             <X size={14} />
           </button>
         ) : undefined}

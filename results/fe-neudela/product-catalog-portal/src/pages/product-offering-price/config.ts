@@ -6,12 +6,11 @@ export const config: ResourceConfig = {
   service: productOfferingPriceService,
   lookups: LOOKUP_FNS,
   list: {
-    breadcrumb: ['Product Catalog Management'],
+    breadcrumb: ['Product Catalog', 'Product Offering Prices'],
     title: 'Product Offering Prices',
-    subtitle: 'TMF620 Product Catalog Management',
+    subtitle: 'Find, create, edit and delete product offering prices.',
     card: {
       title: 'Product Offering Prices',
-      description: 'Product Offering Prices of the Product Catalog Management API.',
       noun: ['product offering price', 'product offering prices'],
       minTableWidth: 1000,
       buttonActionVariant: 'menu',
@@ -230,14 +229,14 @@ export const config: ResourceConfig = {
       strong: 'name',
       text: 'will be permanently removed. This action cannot be undone.',
       confirmLabel: 'Delete',
-      toast: 'Deleted successfully',
+      toast: 'Product offering price deleted',
     },
   },
   form: {
     formId: 'create-product-offering-price-form',
     width: 'wide',
     title: 'Create product offering price',
-    description: 'Fields marked * are required. The id is assigned when you save.',
+    description: 'Fields marked * are required.',
     submitLabel: 'Create product offering price',
     validateOn: 'submit',
     fields: [
@@ -1017,13 +1016,13 @@ export const config: ResourceConfig = {
   detail: {
     idPrefix: 'price',
     tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: 'Product Offering Price',
+    breadcrumbRoot: 'Product Offering Prices',
     header: { title: 'name', recordId: 'id', description: 'description' },
     loadingText: 'Loading product offering price…',
     notFound: {
-      title: 'Product Offering Price not found',
-      alertTitle: 'Product offering price not found',
-      alertDescription: 'No product offering price with id {id} could be loaded.',
+      title: 'Product offering price not found',
+      alertTitle: 'There is no product offering price with the ID {id}',
+      alertDescription: 'It may have been deleted, or the link is incomplete.',
     },
     tabs: [
       { key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } },
@@ -1248,6 +1247,7 @@ export const config: ResourceConfig = {
             sep: ' · ',
           },
           meta: 'id',
+          to: { page: 'productOfferingPrice' },
         },
       ],
       aside: [
@@ -1289,9 +1289,16 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
             { label: 'Href', value: { path: 'href' }, mono: true },
           ],
+          to: { page: 'productOfferingPrice' },
         },
         columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+          {
+            key: 'name',
+            label: 'Name',
+            render: 'primary',
+            value: { pick: ['name', 'id'] },
+            page: 'productOfferingPrice',
+          },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
         ],
@@ -1318,9 +1325,16 @@ export const config: ResourceConfig = {
             { label: 'Schema', value: { path: '@schemaLocation' }, mono: true },
             { label: 'Href', value: { path: 'href' }, mono: true },
           ],
+          to: { page: 'productOfferingPrice' },
         },
         columns: [
-          { key: 'name', label: 'Name', render: 'primary', value: { pick: ['name', 'id'] } },
+          {
+            key: 'name',
+            label: 'Name',
+            render: 'primary',
+            value: { pick: ['name', 'id'] },
+            page: 'productOfferingPrice',
+          },
           { key: 'id', label: 'ID', width: 200, render: 'mono-muted' },
           { key: 'version', label: 'Version', width: 110, render: 'mono-plain', empty: 'em-dash' },
           { key: 'role', label: 'Role', render: 'primary-plain', empty: 'em-dash', width: 160 },
@@ -1364,7 +1378,13 @@ export const config: ResourceConfig = {
           { key: 'validFor', label: 'Valid for', render: 'ellipsis', empty: 'em-dash', value: { summary: 'validFor' } },
         ],
         optionalColumns: [
-          { key: 'productSpecification', label: 'Product Specification', width: 180, render: 'ref-stack' },
+          {
+            key: 'productSpecification',
+            label: 'Product Specification',
+            width: 180,
+            render: 'ref-stack',
+            page: 'productSpecification',
+          },
           {
             key: 'productSpecCharacteristicValue',
             label: 'Product spec characteristic values',

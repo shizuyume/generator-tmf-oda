@@ -76,13 +76,15 @@ for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')
   }
   const text = starterLayout(generated);
   count += 1;
-  if (yaml.load(text).pages) arranged += 1;
+  const { home, ...pages } = yaml.load(text).pages;
+  if (Object.keys(pages).length) arranged += 1;
+  if (!home) bad.push(`${file}: no Overview`);
   if (text !== starterLayout(generated)) bad.push(`${file}: two runs differ`);
   for (const p of checkLayoutText(text, generated)) bad.push(`${file}: ${p}`);
   if (!ajv.validateSchema(layoutSchema(layoutNames(generated)))) bad.push(`${file}: its schema: ${ajv.errorsText(ajv.errors)}`);
 }
 if (count === 0) bad.push('no spec was generated');
-check(`starter layout valid and deterministic for ${count} specs (${arranged} arrange at least one page; ${skipped} without a page)`, bad);
+check(`starter layout valid and deterministic for ${count} specs (each with an Overview, ${arranged} arrange another page; ${skipped} APIs without a page)`, bad);
 
 // 2. negatives, on the real layout
 const base = lf(LAYOUT);
@@ -108,6 +110,8 @@ rejects('a column used twice', 'must NOT have duplicate items', (p) => { p.list.
 rejects('unplaced fields under unplaced: error', 'not placed: ', (p) => { p.form.unplaced = 'error'; });
 rejects('a tab key of a collection that keeps its own tab', '"policy" is placed more than once', (p) => { p.detail.tabs = [{ key: 'policy', label: 'X', show: ['agreement'] }]; });
 rejects('an unknown page', '"produk" is not a resource page', (_p, l) => { l.pages.produk = {}; });
+rejects('another place to go after a create', 'must be equal to one of the allowed values (record, list)', (p) => { p.form.afterCreate = 'home'; });
+rejects('a page about the API that is neither there nor not', 'must be boolean', (_p, l) => { l.shell.aboutApi = 'no'; });
 rejects('an unknown menu page', '"produk" does not exist', (_p, l) => { l.shell.menu[0].pages.push('produk'); });
 
 // form.rules: every rule on a field it cannot mean anything for, and every limit that contradicts

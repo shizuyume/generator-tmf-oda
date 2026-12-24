@@ -69,6 +69,7 @@ await box.press('Escape');
 
 // a catalogue larger than one page: the empty query gets the first 20, the rest only by search
 await page.getByRole('button', { name: 'Cancel' }).click();
+await page.getByRole('button', { name: 'Discard changes' }).click(); // something was picked
 const big = Array.from({ length: 60 }, (_, i) => ({ id: `pol-big-${i + 1}`, name: `Catalogue policy ${i + 1}` }));
 await page.route(/\/policy(\?|$)/, (route) => {
   const u = new URL(route.request().url());

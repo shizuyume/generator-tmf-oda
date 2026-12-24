@@ -13,6 +13,7 @@
  *   6. What spec/layout.yaml makes of a page: rows, conditions, controls and starting values; the
  *      counts of the Overview.
  *   7. The theme: text made from any main colour can be read, in light and dark.
+ *   8. Addresses: every place in the app comes back from its address as it was.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +39,7 @@ const { arrangeDetail } = await runtime('layout/detail.ts');
 const { arrangeForm } = await runtime('layout/form.ts');
 const { arrangeList } = await runtime('layout/list.ts');
 const { countPerValue, countRecords } = await runtime('pages/overview/records.ts');
+const { fromAddress, fromQuery, isUnder, toAddress, toQuery } = await runtime('resource/address.ts');
 
 let passed = 0;
 const failed = [];
@@ -175,6 +177,10 @@ says('a named thing with more', { name: 'Color', regex: '.*', extensible: true }
 says('an entry that only has an id to go by', { id: '110', relationshipType: 'bundles', '@type': 'X' }, '110 (relationship type: bundles)');
 says('a long list', [1, 2, 3, 4, 5, 6, 7], '1\n2\n3\n4\n5\n+2 more');
 says('nothing', [{}, null, ''], '');
+
+const { evaluate } = await runtime('resource/expr.ts');
+is('values: a type is told in words', [{ '@referredType': 'ProductOffering' }, { '@type': 'CategoryRef' }, {}].map((r) => evaluate({ pick: ['@referredType', '@type'], empty: 'Policy' }, r)), ['Product offering', 'Category', 'Policy']);
+is('values: …where it is asked for as such, it is what it is', evaluate({ path: '@type' }, { '@type': 'CategoryRef' }), 'CategoryRef');
 
 // ── 5. picking from another service ──
 
@@ -478,6 +484,50 @@ is('theme: greys too, when they change', recoloured('.b{background:#0b111e}', { 
 const page = '<head><link rel="icon" type="image/svg+xml" href="/favicon.svg" /><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" /></head>';
 is('theme: index.html stays as it is without one', themedPage(page, { radius: 'lg' }, '<svg fill="#df7e30"/>'), page);
 is('theme: an icon somebody replaced stays', themedPage(page, { primary: '#2563eb' }, '<svg fill="#123456"/>'), page);
+
+// ── 8. addresses ──
+
+const list = {
+  page: 2,
+  pageSize: 25,
+  search: 'fiber & café 50% + "x"?#/',
+  sort: { columnKey: 'lastUpdate', direction: 'desc' },
+  filters: [
+    { field: 'name', type: 'text', value: 'a..b & c=d' },
+    { field: 'lastUpdate', type: 'date', from: '2026-12-01', to: null },
+    { field: 'createdDate', type: 'date', from: null, to: '2026-12-24' },
+    { field: 'lifecycleStatus', type: 'is', values: ['In design', 'Active'] },
+    { field: 'isBundle', type: 'is', values: [true] },
+    { field: 'code', type: 'is', values: ['true', '1', 1, '"x"', ''] },
+  ],
+};
+is('address: a list as it was left', fromQuery(toQuery(list)), list);
+is('address: a list in words', toQuery({ page: 1, search: 'fiber', sort: { columnKey: 'name', direction: 'asc' }, filters: [list.filters[1], list.filters[3]] }),
+  '?q=fiber&page=2&sort=name&filter.lastUpdate=2026-12-01..&is.lifecycleStatus=In+design&is.lifecycleStatus=Active');
+is('address: a list nobody touched', [toQuery({}), fromQuery(''), fromQuery('?page=1&q=')], ['', {}, {}]);
+is('address: in no order, and in the usual one', [fromQuery(toQuery({ sort: null })), fromQuery(toQuery({ sort: undefined }))], [{ sort: null }, {}]);
+is('address: what somebody mistyped is left out', fromQuery('?page=0&size=-5&filter.name=&page=x&utm_source=mail'), {});
+/** There and back, with the list behind it, as the browser keeps it. */
+const there = (place) => {
+  const [route, query] = toAddress(place).split('?');
+  return fromAddress(route, query ? `?${query}` : '', { behind: toQuery(place.list), fromList: !!place.fromList });
+};
+const places = [
+  { list },
+  { form: 'new', list },
+  ...['offer-001', 'new', 'edit', 'a/b?c#d&e', '%41', 'é è', '2026-01-01T00:00:00+07:00'].map((id) => ({ id, list })),
+  { id: 'new', form: 'edit', list: {} },
+  { id: 'x', form: 'edit', fromList: true, list },
+  { id: 'x', tab: 'pricing', list: {} },
+  { id: 'x', tab: 'sub', item: 'a/b', list: {} },
+];
+is('address: every place and back', places.map(there), places);
+is('address: the form for a new one is no record called new', [toAddress({ form: 'new', list: {} }), toAddress({ id: 'new', list: {} })], ['/new', '/%6Eew']);
+is('address: one that is broken off', fromAddress('/50%', '', {}), { id: '50%', list: {} });
+is('address: what is right above what', [
+  isUnder({ id: 'x', list }, { list }), isUnder({ id: 'x', form: 'edit', tab: 't', list }, { id: 'x', tab: 't', list }), isUnder({ id: 'x', tab: 't', item: 'y', list }, { id: 'x', tab: 't', list }),
+  isUnder({ id: 'x', form: 'edit', fromList: true, list }, { list }), isUnder({ id: 'x', list }, { list: {} }), isUnder({ id: 'y', list }, { id: 'x', list }),
+], [true, true, true, true, false, false]);
 
 console.log(`${passed} checks passed: ${records} records through their edit form, ${lists} lists`);
 for (const f of failed.slice(0, 20)) console.log(`FAIL  ${f}`);

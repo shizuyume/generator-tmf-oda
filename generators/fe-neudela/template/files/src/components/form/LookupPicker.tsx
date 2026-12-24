@@ -88,7 +88,7 @@ export default function LookupPicker({
       search(q, request.signal)
         .then((opts) => { if (!request.signal.aborted) setFound({ options: opts, loading: false, error: null }); })
         .catch((err: unknown) => {
-          if (!request.signal.aborted) setFound({ options: [], loading: false, error: err instanceof Error ? err.message : 'Options could not be loaded.' });
+          if (!request.signal.aborted) setFound({ options: [], loading: false, error: err instanceof Error ? err.message : TEXT.lookup.failed });
         });
     }, debounceMs);
     // typing on: the previous search no longer matters
@@ -166,8 +166,8 @@ export default function LookupPicker({
   // a failed lookup explains itself first: it is why the field cannot be filled
   const picked = !!(value.id || value.name);
   let helper: string | undefined = initial.error ?? error;
-  if (!helper && !open && initial.loading && !picked) helper = 'Loading options…';
-  else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !picked) helper = 'No options available from the lookup service.';
+  if (!helper && !open && initial.loading && !picked) helper = TEXT.lookup.loading;
+  else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !picked) helper = TEXT.lookup.none;
   helper ??= helperText;
 
   const selectedLabel = value.name || value.id;
@@ -180,12 +180,12 @@ export default function LookupPicker({
   ].filter(Boolean).join(' ');
 
   let listStatus: string | null = null;
-  if (status.loading) listStatus = q ? `Searching “${q}”…` : 'Loading options…';
+  if (status.loading) listStatus = q ? TEXT.lookup.searching(q) : TEXT.lookup.loading;
   else if (status.error) listStatus = status.error;
-  else if (options.length === 0) listStatus = q ? `No matches for “${q}”.` : 'No options available from the lookup service.';
+  else if (options.length === 0) listStatus = q ? TEXT.lookup.noMatch(q) : TEXT.lookup.none;
 
   return (
-    <div className="neuron-dropdown-group neuron-select-group lp-group" ref={rootRef} role="group" aria-label={required ? `${label} (required)` : label}>
+    <div className="neuron-dropdown-group neuron-select-group lp-group" ref={rootRef} role="group" aria-label={required ? TEXT.form.mandatoryLabel(label) : label}>
       <label className="neuron-label" htmlFor={`${uid}-input`}>
         {label}
         {required && <span className="neuron-label__required"> *</span>}
@@ -229,7 +229,7 @@ export default function LookupPicker({
             <button
               type="button"
               className="lp-clear"
-              aria-label={`Clear ${label}`}
+              aria-label={TEXT.lookup.clear(label)}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={() => onChange({ id: '', name: '' })}
             >
@@ -273,7 +273,7 @@ export default function LookupPicker({
             })}
             {listStatus && <div className={`${nd('empty')} lp-status${status.error ? ' lp-status--error' : ''}`} role="status">{listStatus}</div>}
             {!listStatus && options.length >= pageSize && (
-              <div className="lp-more" role="status">Showing the first {pageSize} — type to search for more.</div>
+              <div className="lp-more" role="status">{TEXT.lookup.more(pageSize)}</div>
             )}
           </div>
         )}

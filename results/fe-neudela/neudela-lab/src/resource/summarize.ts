@@ -1,4 +1,5 @@
 import { formatDateRangeLabel, formatDateTime } from '../components/list-table/format';
+import { TEXT, capital } from '../text';
 
 // Any value of an API response in a few words, by its shape: a period, an amount of money, a
 // quantity, a named thing, else "attribute: value" pairs. What a user reads instead of JSON.
@@ -12,8 +13,9 @@ type Obj = Record<string, unknown>;
 
 /** "taxIncludedAmount" → "tax included amount" */
 const words = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+/** "ProductOfferingRef" → "Product offering" */
+export const typeName = (type: string) => capital(words(type.replace(/(?<=.)Ref$/, '')));
 const only = (o: Obj, ...keys: string[]) => Object.keys(o).length > 0 && Object.keys(o).every((k) => keys.includes(k));
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Whole days read as days; anything finer keeps its time. */
 function period(start?: string, end?: string): string {
@@ -21,7 +23,7 @@ function period(start?: string, end?: string): string {
   const wholeDays = dates.every((d) => !d || (d.getHours() === 0 && d.getMinutes() === 0) || (d.getUTCHours() === 0 && d.getUTCMinutes() === 0));
   if (wholeDays) return capital(formatDateRangeLabel(dates[0], dates[1]));
   if (start && end) return `${formatDateTime(start)} – ${formatDateTime(end)}`;
-  return start ? `From ${formatDateTime(start)}` : `Until ${formatDateTime(end)}`;
+  return capital(start ? TEXT.dates.from(formatDateTime(start)) : TEXT.dates.until(formatDateTime(end)));
 }
 
 function money(value: number, unit: string): string {
@@ -56,7 +58,7 @@ const inline = (value: unknown): string => summarize(value).replace(/\n/g, '; ')
 
 export function summarize(value: unknown): string {
   if (value === undefined || value === null) return '';
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value === 'boolean') return (value ? TEXT.form.yes : TEXT.form.no).toLowerCase();
   if (typeof value === 'string') return DATE_TIME.test(value) ? formatDateTime(value) : value.trim();
   if (Array.isArray(value)) {
     const parts = value.map(inline).filter(Boolean);

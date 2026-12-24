@@ -25,16 +25,16 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 | Bagian | Pilihan |
 |---|---|
 | `theme` | warna, sudut, kepadatan, font, dan gaya komponen |
-| `shell` | menu `left` / `top`, kelompok menu |
+| `shell` | menu `left` / `top`, kelompok menu; `aboutApi: false` meniadakan halaman info API |
 | `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
 | `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
-| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`) |
+| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`); `afterCreate` `record` / `list` |
 | `detail` | `rows`, atau `template` (`main-aside` / `aside-main` / `stacked`) dengan blok per area; tab; tampilan tiap koleksi |
 
 Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 
-- **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form dengan 9 field atau lebih menjadi halaman bertab, dan 5 koleksi atau lebih dikelompokkan per tab. `fe-spec --no-layout` melewatinya.
+- **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form dengan 9 field atau lebih menjadi halaman bertab, dan 5 koleksi atau lebih dikelompokkan per tab. Overview-nya menghitung sampai empat resource utama, dan untuk yang terbesar menampilkan record terbaru serta jumlah per status. `fe-spec --no-layout` melewatinya.
 - **File layout milik developer.** `fe-spec` tidak menimpanya, dan `fe-gen emit` mempertahankan `spec/layout.yaml` di app kecuali diberi `--layout <yaml>`.
 - **Mengubah tampilan app:** ubah `spec/layout.yaml` saat `npm run dev:mock` berjalan; halaman dimuat ulang sendiri. Salin perubahannya ke `<spec>.layout.yaml` bila app akan di-scaffold ulang.
 - **Saran nama di editor:** `spec/layout.schema.json` dibuat khusus untuk tiap app. Di VS Code dengan ekstensi YAML, `spec/layout.yaml` melengkapi nama halaman, field, kolom, dan blok saat diketik.
@@ -96,7 +96,7 @@ form:
 
 - Angka dan batang di Overview membuka halamannya, sudah tersaring sesuai nilainya. Record di `recent` langsung terbuka.
 - Jumlah di `breakdown` tepat, juga bila record-nya banyak, karena service yang menghitung tiap nilai. Tanpa `values`, tampil paling banyak 8 nilai; sisanya dijumlahkan sebagai "Other", dan yang kosong sebagai "Not set".
-- Tanpa `pages.home`, Overview menampilkan ringkasan API seperti sebelumnya.
+- Info teknis API ada di `/about-api`, di akhir menu; `shell.aboutApi: false` meniadakannya. Tanpa `pages.home`, info itu tampil di Overview.
 
 **Komponen sendiri.** Tulis `src/custom/<Nama>.tsx` dengan komponen sebagai default export, lalu pakai `{ block: custom, component: <Nama> }`.
 Komponen itu menerima `props` dari YAML, dan `record` bila berada di halaman record (tipe `CustomProps` di `src/layout/custom.tsx`).
@@ -215,6 +215,36 @@ form:
 - Saat edit, field yang tidak diubah tidak diperiksa. Data lama yang melanggar aturan baru tidak menghalangi perubahan lain.
 - Logikanya fungsi biasa di `src/resource/rules.ts` dan `src/resource/twins.ts`.
 
+## Berpindah halaman
+
+**Alamat menyimpan keadaan.** Refresh, Back, bookmark, dan tautan untuk rekan membuka hal yang sama:
+
+| Alamat | Isi |
+|---|---|
+| `/product-offering?q=fiber&page=2&size=25&sort=-lastUpdate` | list: pencarian, halaman, jumlah baris, urutan |
+| `…&filter.name=home&filter.lastUpdate=2026-12-01..2026-12-24&is.lifecycleStatus=Active` | filter: mengandung, rentang tanggal, sama dengan |
+| `/product-offering/new` | form baru |
+| `/product-offering/<id>?tab=pricing` | record dan tabnya; `&item=<id>` untuk record bertingkat |
+| `/product-offering/<id>/edit` | form edit |
+
+- Kembali dari record membuka list seperti saat ditinggalkan, juga setelah refresh. Isi alamat yang tidak dikenal diabaikan.
+- Web server harus mengirim `index.html` untuk alamat yang bukan file. Vite melakukannya sendiri di `dev` dan `preview`.
+- Di dalam aplikasi lain (federation), alamat milik aplikasi itu. Keadaan halaman disimpan di memori, dan relasi tampil sebagai teks biasa.
+
+**Form yang belum disimpan** ditanyakan dulu sebelum ditinggalkan, lewat jalan mana pun: Cancel, Escape, Back, menu, atau menutup tab.
+
+**Setelah membuat record**, record itu langsung dibuka. `form.afterCreate: list` kembali ke list-nya.
+
+**Relasi ke API yang sama** di halaman record adalah tautan ke halamannya.
+
+**Bila data tidak bisa dibaca**, halaman menyebut sebabnya dan langkah berikutnya. "Try again" hanya tampil bila mencoba lagi ada gunanya, jadi tidak untuk data yang tidak ada atau tidak boleh dilihat. Refresh yang gagal tidak menghilangkan data yang sudah tampil.
+
+**Keyboard dan layar sentuh.** Semua alur bisa tanpa mouse: Tab pertama melompati menu, fokus pindah ke judul halaman baru, ke field pertama yang salah, dan kembali ke tombol asal setelah dialog ditutup. Kalender memakai tombol panah, Page Up/Down, Escape, dan Delete. Di layar sentuh, tombol kecil punya area sentuh yang lebih besar.
+
+Semua teks app ada di `src/text.ts`, kecuali teks milik resource (di spec) dan halaman info API.
+
+Kodenya: `src/resource/place.ts` (di mana pengguna berada), `address.ts` (tempat ⇄ alamat), `src/RoutedPlace.tsx`, dan `src/resource/MemoryPlace.tsx`.
+
 ## Kontrak dengan backend
 
 Spec dibaca langsung dari OpenAPI di `documents/`, sama seperti generator Go. `shared/ir-cache` hanya dipakai bila folder
@@ -240,7 +270,6 @@ itu tidak ada. `fe-spec --backend` menentukan service hasil generate mana yang d
 - Bila service tidak menyimpan sebagian isian, pengguna diberi tahu field mana yang tidak tersimpan.
 - GET diulang sekali setelah gangguan sementara atau 429. Setelah gangguan, POST, PATCH, dan DELETE tidak diulang, karena permintaan pertama mungkin sudah dijalankan.
 - Halaman detail menampilkan semua atribut response sebagai teks biasa, bukan JSON (`src/resource/summarize.ts`).
-- Kalimat error dan konflik dikumpulkan di `src/text.ts`.
 
 **Menguji dengan service Go dan PostgreSQL.** Di `results/be-go/product-catalog-service`, salin `.env.example` menjadi `.env`,
 lalu isi koneksi database dan `API_KEY`. Pakai database kosong, karena migrasinya membuat banyak tabel. Setelah itu:
@@ -276,7 +305,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - list entri, dengan **satu level list di dalam item** (mis. characteristic → characteristicValueSpecification). String tunggal sebuah entri wajib diisi; bila ada beberapa, hanya yang diwajibkan OAS.
 
   Field pendek tampil dua kolom. Detail menampilkan label enum, tanggal terformat, dan Yes/No.
-- **Edit (PATCH)**: tombol Edit di header record dan menu baris membuka dialog yang sama.
+- **Edit (PATCH)**: tombol Edit di header record dan menu baris membuka form yang sama.
   - Isinya field `_MVO` saja (`form.edit`), diisi otomatis dari record dengan membalik payload.
   - PATCH hanya mengirim atribut yang berubah: yang dikosongkan menjadi `null`, centang yang dihapus menjadi `false`, list dikirim utuh beserta atribut asli tiap itemnya, dan `@type` milik record tidak pernah dikirim.
   - Simpan tanpa perubahan tidak mengirim request.
@@ -306,7 +335,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
   - `neudela-yaml-sync.mjs` (`--write`): styles ⇄ CSS lab, token ⇄ neudela, paket template ⇄ lab, `emitApp` ⇄ lab.
   - `fe-neudela-golden.mjs` (`--update`): determinism, golden, golden == lab, dan penolakan input yang salah.
   - `neudela-coverage.mjs`: di semua spec TMF, setiap atribut wajib punya input dan setiap atribut response tampil. Pengecualian beserta alasannya ditulis di file itu.
-  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, pencarian nama kembar, serta baris, syarat tampil, kontrol, dan hitungan Overview. Tema diuji dengan 336 warna utama di mode terang dan gelap.
+  - `neudela-runtime-check.mjs`: kode app sendiri dijalankan pada record contoh dari semua spec, untuk isi request, edit tanpa kehilangan data, error yang kembali ke field-nya, setiap aturan isian, pencarian nama kembar, serta baris, syarat tampil, kontrol, hitungan Overview, dan alamat setiap halaman. Tema diuji dengan 336 warna utama di mode terang dan gelap.
   - `neudela-layout-check.mjs` (`--update`): layout awal untuk semua IR di cache, penolakan layout yang salah (susunan, syarat, kontrol, aturan), skema untuk editor, kepemilikan file, dan portal TMF620 == hasil generate.
 - **Gate build**, lewat `check-all --neudela-build`:
   - `neudela-typecheck.mjs`: app dari setiap spec TMF lolos kompilasi, sekitar 35 detik. Untuk spec yang ditulis tangan: `--spec <yaml>`.
@@ -320,4 +349,5 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
     - `neudela-theme-e2e.mjs` di `layout`: kontras semua teks di layar untuk lima tema, terang dan gelap, lalu sudut, kepadatan, font, komponen, token, dan pesan kesalahannya;
     - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service;
     - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode;
-    - `neudela-arrange-e2e.mjs` di `layout`: Overview dan tujuannya, kolom di tiap lebar, field yang bergantung pada field lain, kontrol dan nilai awal, serta kartu. Tiga uji terakhir juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.
+    - `neudela-arrange-e2e.mjs` di `layout`: Overview dan tujuannya, kolom di tiap lebar, field yang bergantung pada field lain, kontrol dan nilai awal, serta kartu;
+    - `neudela-journey-e2e.mjs` di `layout`: refresh, Back, dan tautan di setiap jenis alamat; form yang ditinggalkan; data yang tidak bisa dibaca; seluruh alur dengan keyboard; dan ukuran area sentuh di ponsel. Empat uji terakhir juga dipakai `neudela-go-live.mjs`; pembantunya di `e2eKit.mjs`.

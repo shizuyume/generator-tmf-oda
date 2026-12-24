@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { FormEventHandler, ReactNode } from 'react';
+import type { FormEventHandler, MouseEvent, ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { NeuronAlert, NeuronButton, NeuronModal } from 'neudela';
+import { NeuronAlert, NeuronButton } from 'neudela';
 import { TEXT } from '../../text';
+import Dialog from '../Dialog';
+import { CONTROL, focusProblem } from './focusProblem';
 import './Form.css';
 
 // Create / edit form in a dialog, after the Neudela Logistics Dashboard "Create shipment"
@@ -29,13 +31,16 @@ interface FormDialogProps {
   children: ReactNode;
 }
 
-/** What keeps the form from being saved; takes focus after a failed submit, so screen readers hear it. */
-export function ErrorSummary({ errorCount, notes = [], submitAttempt }: Readonly<{ errorCount: number; notes?: string[]; submitAttempt: number }>) {
+/**
+ * What keeps the form from being saved; screen readers hear it. After a failed submit it takes the focus,
+ * or (`toField`, where the form is long) the first field with a problem does.
+ */
+export function ErrorSummary({ errorCount, notes = [], submitAttempt, toField = false }: Readonly<{ errorCount: number; notes?: string[]; submitAttempt: number; toField?: boolean }>) {
   const ref = useRef<HTMLDivElement>(null);
   const visible = errorCount > 0 || notes.length > 0;
 
   useEffect(() => {
-    if (submitAttempt > 0 && visible) ref.current?.focus();
+    if (submitAttempt > 0 && visible && !(toField && focusProblem(ref.current!.closest('form')!))) ref.current!.focus();
     // only on a new attempt, not while the user fixes fields
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitAttempt]);
@@ -45,7 +50,7 @@ export function ErrorSummary({ errorCount, notes = [], submitAttempt }: Readonly
     <div ref={ref} tabIndex={-1} className="fm-summary" role="alert">
       <NeuronAlert
         variant="danger"
-        title={errorCount > 0 ? `${errorCount} ${errorCount === 1 ? 'field needs' : 'fields need'} attention` : TEXT.form.notAccepted}
+        title={errorCount > 0 ? TEXT.form.needAttention(errorCount) : TEXT.form.notAccepted}
         description={(
           <>
             {errorCount > 0 && TEXT.form.fixFields}
@@ -75,7 +80,7 @@ export function FormDialog({
   children,
 }: Readonly<FormDialogProps>) {
   return (
-    <NeuronModal
+    <Dialog
       open={open}
       onClose={onClose}
       size="lg"
@@ -86,7 +91,7 @@ export function FormDialog({
       closeOnBackdrop={false}
       footer={
         <div className="fm-actions">
-          <NeuronButton type="button" variant="secondary" onClick={onClose} disabled={submitting}>Cancel</NeuronButton>
+          <NeuronButton type="button" variant="secondary" onClick={onClose} disabled={submitting}>{TEXT.form.cancel}</NeuronButton>
           <NeuronButton type="submit" form={formId} variant="primary" loading={submitting}>{submitLabel}</NeuronButton>
         </div>
       }
@@ -95,7 +100,7 @@ export function FormDialog({
         <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} />
         {children}
       </form>
-    </NeuronModal>
+    </Dialog>
   );
 }
 
@@ -145,6 +150,14 @@ export function RepeatableItem({
   onRemove: () => void;
   children: ReactNode;
 }>) {
+  const remove = (e: MouseEvent<HTMLElement>) => {
+    const item = e.currentTarget.closest('.fm-item')!;
+    const list = item.parentElement!;
+    const [next, before] = [item.nextElementSibling, item.previousElementSibling].map((x) => x?.querySelector<HTMLElement>(':scope > .fm-item__head > .fm-item__remove'));
+    onRemove();
+    // the button is gone with its entry: on to the entry beside it, or to adding one
+    requestAnimationFrame(() => (next ?? before ?? list.querySelector<HTMLElement>(':scope > .fm-add'))?.focus());
+  };
   return (
     <div className={problem ? 'fm-item fm-item--problem' : 'fm-item'} role="group" aria-label={title}>
       <div className="fm-item__head">
@@ -156,10 +169,10 @@ export function RepeatableItem({
           size="sm"
           iconOnly
           aria-label={removeLabel}
-          title={canRemove ? 'Remove' : 'At least one is required'}
+          title={canRemove ? TEXT.form.remove : TEXT.form.oneRequired}
           className="fm-item__remove"
           disabled={!canRemove}
-          onClick={onRemove}
+          onClick={remove}
         >
           <Trash2 size={16} />
         </NeuronButton>
@@ -170,10 +183,14 @@ export function RepeatableItem({
   );
 }
 
-/** Full-width dashed "+ Add …" button under a repeatable group. */
+/** Full-width dashed "+ Add …" button under a repeatable group; the cursor goes on to the new entry. */
 export function AddItemButton({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
+  const add = ({ currentTarget: { parentElement: list } }: MouseEvent<HTMLElement>) => {
+    onClick();
+    requestAnimationFrame(() => [...list!.querySelectorAll(':scope > .fm-item > .fm-item__body')].at(-1)?.querySelector<HTMLElement>(CONTROL)?.focus());
+  };
   return (
-    <button type="button" className="fm-add" onClick={onClick}>
+    <button type="button" className="fm-add" onClick={add}>
       <Plus size={16} aria-hidden="true" />
       {label}
     </button>
@@ -182,7 +199,7 @@ export function AddItemButton({ label, onClick }: Readonly<{ label: string; onCl
 
 /** "Optional" marker for a field label's right side (NeuronTextArea labelAction). */
 export function OptionalMark() {
-  return <span className="fm-hint">Optional</span>;
+  return <span className="fm-hint">{TEXT.form.optional}</span>;
 }
 
 /** Number of leaf errors in a react-hook-form errors object. */

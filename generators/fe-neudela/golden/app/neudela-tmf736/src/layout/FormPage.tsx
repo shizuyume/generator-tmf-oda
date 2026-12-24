@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
 import type { FormEventHandler, ReactNode } from 'react';
-import { NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
+import { NeuronBreadcrumb, NeuronButton } from 'neudela';
+import PageTitle from '../components/PageTitle';
 import { ErrorSummary } from '../components/form/FormDialog';
+import { TEXT } from '../text';
 
 interface Steps {
   index: number;
@@ -14,12 +15,12 @@ interface Steps {
 // with its actions in a bar that stays at the bottom of the window.
 export function FormPage({
   breadcrumbRoot,
+  rootHref,
   title,
   description,
   formId,
   submitLabel,
   submitting,
-  dirty,
   onSubmit,
   onClose,
   errorCount,
@@ -29,13 +30,13 @@ export function FormPage({
   children,
 }: Readonly<{
   breadcrumbRoot: string;
+  /** The address of what the form leads back to. */
+  rootHref?: string;
   title: string;
   description?: string;
   formId: string;
   submitLabel: string;
   submitting: boolean;
-  /** Something was changed: Cancel asks before dropping it. */
-  dirty: boolean;
   onSubmit: FormEventHandler<HTMLFormElement>;
   onClose: () => void;
   errorCount: number;
@@ -44,22 +45,13 @@ export function FormPage({
   steps?: Steps;
   children: ReactNode;
 }>) {
-  const [confirming, setConfirming] = useState(false);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    titleRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const cancel = () => (dirty ? setConfirming(true) : onClose());
   const last = !steps || steps.index === steps.count - 1;
 
   return (
     <div className="lab-page fl-page">
       <header>
-        <NeuronBreadcrumb items={[{ label: breadcrumbRoot, onClick: cancel }, { label: title }]} />
-        <h1 ref={titleRef} tabIndex={-1} className="lab-page__title fl-page__title">{title}</h1>
+        <NeuronBreadcrumb items={[{ label: breadcrumbRoot, href: rootHref, onClick: onClose }, { label: title }]} />
+        <PageTitle className="lab-page__title">{title}</PageTitle>
         {description && <p className="lab-page__subtitle">{description}</p>}
       </header>
 
@@ -74,34 +66,35 @@ export function FormPage({
           return steps!.onNext();
         }}
       >
-        <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} />
+        <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} toField />
         {children}
       </form>
 
       <div className="fl-bar">
-        <NeuronButton type="button" variant="secondary" onClick={cancel} disabled={submitting}>Cancel</NeuronButton>
+        <NeuronButton type="button" variant="secondary" onClick={onClose} disabled={submitting}>{TEXT.form.cancel}</NeuronButton>
         <span className="fl-bar__space" />
         {steps && steps.index > 0 && (
-          <NeuronButton type="button" variant="secondary" onClick={steps.onBack} disabled={submitting}>Back</NeuronButton>
+          <NeuronButton type="button" variant="secondary" onClick={steps.onBack} disabled={submitting}>{TEXT.form.back}</NeuronButton>
         )}
         {last
           ? <NeuronButton key="save" type="submit" form={formId} variant="primary" loading={submitting}>{submitLabel}</NeuronButton>
-          : <NeuronButton key="next" type="button" variant="primary" onClick={steps!.onNext}>Next</NeuronButton>}
+          : <NeuronButton key="next" type="button" variant="primary" onClick={steps!.onNext}>{TEXT.form.next}</NeuronButton>}
       </div>
+    </div>
+  );
+}
 
-      <NeuronModal
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        size="md"
-        title="Discard your changes?"
-        description="What you entered in this form has not been saved."
-        footer={
-          <div className="lab-modal-actions">
-            <NeuronButton variant="secondary" onClick={() => setConfirming(false)}>Keep editing</NeuronButton>
-            <NeuronButton variant="danger" onClick={onClose}>Discard changes</NeuronButton>
-          </div>
-        }
-      />
+/** While the record to edit is being read. */
+export function FormSkeleton({ label }: Readonly<{ label?: string }>) {
+  return (
+    <div className="lab-page fl-page" aria-busy="true">
+      <span className="dt-sr-only" role="status">{label}</span>
+      <div className="dt-header">
+        <div className="dt-skel dt-skel--crumb" />
+        <div className="dt-skel dt-skel--title" />
+        <div className="dt-skel dt-skel--text" />
+      </div>
+      <div className="dt-skel dt-skel--card" />
     </div>
   );
 }

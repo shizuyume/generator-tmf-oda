@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { TEXT } from '../../text';
 
 interface Props {
   value: number;
@@ -80,7 +81,7 @@ export default function ListTablePageSize({ value, options, onChange }: Readonly
 
   return (
     <span ref={rootRef} className="lt-psize">
-      <span id={labelId} className="lt-footer__label">Rows per page</span>
+      <span id={labelId} className="lt-footer__label">{TEXT.pages.size}</span>
       <span className="lt-psize__anchor">
         <button
           ref={buttonRef}

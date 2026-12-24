@@ -1,4 +1,5 @@
 import type { FormConfig } from '../resource/types';
+import { TEXT } from '../text';
 import { FULL, arrangedRows, fullWidth, itemsOf, spansOf } from './arrange';
 import type { ArrangedPage, ArrangedSection, FormNavigation, LayoutSection, PageLayout } from './types';
 
@@ -16,6 +17,6 @@ export function arrangeForm(form: FormConfig, page: PageLayout, defaults: { mode
   const rows = placed ? arrangedRows(placed, (column) => column.sections.map(section)) : (sections ?? []).map((s) => fullWidth([section(s)]));
   const used = new Set([...itemsOf(rows).flatMap((s) => s.fields.map((f) => f.field)), ...(hidden ?? [])]);
   const rest = form.fields.filter((f) => !used.has(f.name)).map((f) => ({ field: f.name, spans: FULL }));
-  if (rest.length) rows.push(fullWidth([{ key: 'other', title: rows.length ? 'Other' : 'Details', fields: rest }]));
+  if (rest.length) rows.push(fullWidth([{ key: 'other', title: rows.length ? TEXT.form.otherFields : TEXT.form.details, fields: rest }]));
   return { mode, navigation, rows };
 }

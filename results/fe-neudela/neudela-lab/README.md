@@ -18,7 +18,8 @@ host and no `common_remote` to start — and it is a federation remote at the sa
 - `src/index.tsx` → `import('./bootstrap')` async boundary (where the runtime negotiates the shares)
 - `src/exposes/*` → pages wrapped by `src/federation/createProtectedPage.tsx` (lazy + error boundary),
   which also imports the styles a page needs when a host mounts it
-- pages stay router-agnostic (list ↔ detail is local state, as in the reference)
+- where one is on a page (list, record, form) is its address in the app (`src/RoutedPlace.tsx`); a page a
+  host mounts keeps it in memory (`src/resource/MemoryPlace.tsx`), so it needs no router there
 
 `node e2e/mfe-host.mjs` proves it: a separate Vite host (`e2e/mfe-host`, its own shell) reads the
 remote's manifest, mounts every expose, and checks the shared singletons, list, dialog and record page.

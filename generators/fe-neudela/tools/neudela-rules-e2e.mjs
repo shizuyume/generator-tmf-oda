@@ -154,6 +154,7 @@ try {
       await name.fill(text);
       await create.click();
       await page.keyboard.press('Escape');
+      await button('Discard changes').click();
       await name.waitFor({ state: 'detached' });
       await page.waitForTimeout(1200);
       check(`closing the form meanwhile saves nothing (${text === `${TAG} Catalog` ? 'name in use' : 'free name'})`, sent('POST').length === 0 && await dialog.count() === 0, sent('POST').length);

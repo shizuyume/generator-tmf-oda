@@ -9,6 +9,8 @@ import type { EntityField } from '../components/detail/DetailCard';
 import DetailTable from '../components/detail/DetailTable';
 import ViewToggle from '../components/detail/ViewToggle';
 import type { ViewMode } from '../components/detail/ViewToggle';
+import { RecordLink } from '../components/OpenLink';
+import { TEXT } from '../text';
 import { at, plural, text } from './expr';
 import { icon, tableColumns } from './render';
 import type { CardFieldConfig, CollectionConfig } from './types';
@@ -49,20 +51,21 @@ export default function CollectionCard({
 }>) {
   const q = query.trim().toLowerCase();
   const filtered = q ? items.filter((i) => searchableText(i).includes(q)) : items;
-  const empty = q ? `Nothing matches “${query.trim()}”.` : `No ${c.title.toLowerCase()}.`;
+  const empty = q ? TEXT.record.noMatch(query.trim()) : TEXT.record.none(c.title.toLowerCase());
+  const nothing = asBlock && items.length === 0;
   return (
     <DetailCard
       title={c.title}
       count={plural(items.length, c.count.one, c.count.many)}
-      flush={view === 'table'}
-      actions={(items.length > 0 || !asBlock) && (
+      flush={view === 'table' || nothing}
+      actions={!nothing && (
         <>
           <DetailSearch label={c.search.label} placeholder={c.search.placeholder} value={query} onChange={onQueryChange} />
           <ViewToggle value={view} onChange={onViewChange} />
         </>
       )}
     >
-      {view === 'card' ? (
+      {view === 'card' || nothing ? (
         filtered.length === 0 ? (
           <p className="dt-empty">{empty}</p>
         ) : (
@@ -71,7 +74,7 @@ export default function CollectionCard({
               <EntityCard
                 key={item.id ?? i}
                 icon={icon(c.card.icon)}
-                title={text(c.card.title, item, i) ?? ''}
+                title={<RecordLink to={c.card.to} record={c.card.to?.at ? at(item, c.card.to.at) : item}>{text(c.card.title, item, i)}</RecordLink>}
                 subtitle={text(c.card.subtitle, item, i)}
                 fields={cardFields(c.card.fields, item)}
               />

@@ -68,6 +68,13 @@ export const page = await browser.newPage({ viewport: { width: 1440, height: 900
 page.setDefaultTimeout(8000);
 const faults = [];
 page.on('pageerror', (e) => faults.push(e.message));
+/** Somebody else's browser, or a phone: nothing of this one is in it. */
+export async function newVisitor(options = { viewport: { width: 1440, height: 900 } }) {
+  const other = await (await browser.newContext(options)).newPage();
+  other.setDefaultTimeout(8000);
+  other.on('pageerror', (e) => faults.push(e.message));
+  return other;
+}
 export const calls = [];
 page.on('request', (r) => { if (/\/tmf-api\/|\/mock-lookup-api\//.test(r.url())) calls.push(r); });
 export const sent = (method) => calls.filter((r) => r.method() === method);
@@ -81,10 +88,10 @@ export const openTab = async (name) => tab(name).click();
 /** A button of the page on screen. */
 export const button = (name) => page.getByRole('button', { name, exact: true });
 
-/** Opens a list and waits for its rows, or its cards. */
+/** Opens a list and waits for its rows, or its cards. (While it loads, a table has rows as well: empty ones.) */
 export const list = async (route) => {
   await page.goto(`${BASE}${route}`);
-  await page.locator('.lt-table tbody tr, .lt-tile__title').first().waitFor();
+  await page.locator('.lt-table[aria-busy="false"] tbody tr, .lt-tile__title').first().waitFor();
 };
 export const openRecord = async (route, name) => {
   await page.goto(`${BASE}${route}`);

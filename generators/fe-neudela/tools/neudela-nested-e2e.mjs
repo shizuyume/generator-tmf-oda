@@ -9,8 +9,8 @@
  * Checks: the parent's record page has a tab that lists the children live from
  * /geographicAddress/{id}/geographicSubAddress (not from the parent's embedded copy), with the
  * list toolbar (search → filter=, count); only this parent's children; a row opens the child's
- * record page (GET …/geographicSubAddress/{subId}) with breadcrumbs through the parent; back
- * returns to the parent on the same tab.
+ * record page (GET …/geographicSubAddress/{subId}) with breadcrumbs through the parent, at an
+ * address of its own; back returns to the parent on the same tab.
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -87,6 +87,19 @@ check('breadcrumbs run through the parent', /Geographic Address.*HQ Jakarta.*Tow
 check('back button names the parent', await page.locator('.dt-header__actions').getByRole('button', { name: 'Back to HQ Jakarta' }).isVisible());
 await page.screenshot({ path: path.join(NEUDELA_LAB, 'e2e', 'screenshots', 'nested-record.png'), fullPage: true }).catch(() => {});
 
+// the address holds the parent, its tab and the child
+const { pathname, searchParams } = new URL(page.url());
+check('the address has the parent, the tab and the child', pathname === `/geographic-address/${main.id}` && !!searchParams.get('tab') && !!searchParams.get('item'), page.url());
+await page.reload();
+await page.locator('.dt-header__title').filter({ hasText: 'Tower A' }).waitFor({ timeout: 5000 }).catch(() => {});
+check('a refresh opens the child again', (await page.locator('.dt-header__title').innerText()).trim() === 'Tower A' && (await page.title()).startsWith('HQ Jakarta · Geographic Addresses · '), await page.title());
+await page.goBack();
+await page.locator('.dt-header__title').filter({ hasText: 'HQ Jakarta' }).waitFor({ timeout: 5000 }).catch(() => {});
+await settle();
+check('Back leads to the parent, on its tab', (await page.locator('.dt-header__title').innerText()).trim() === 'HQ Jakarta' && await rows.count() === 2, page.url());
+await page.goForward();
+await page.locator('.dt-header__title').filter({ hasText: 'Tower A' }).waitFor({ timeout: 5000 }).catch(() => {});
+
 await page.locator('.dt-header__actions').getByRole('button', { name: 'Back to HQ Jakarta' }).click();
 await page.locator('.dt-header__title').filter({ hasText: 'HQ Jakarta' }).waitFor({ timeout: 5000 }).catch(() => {});
 check('back returns to the parent', (await page.locator('.dt-header__title').innerText()).trim() === 'HQ Jakarta');
@@ -95,7 +108,7 @@ check('…on the nested tab', (await page.getByRole('tab', { name: /Geographic S
 // the parent crumb from the child page goes back to the parent too; the root crumb to the list
 await rows.filter({ hasText: 'Tower B' }).first().click();
 await page.locator('.dt-header__title').filter({ hasText: 'Tower B' }).waitFor({ timeout: 5000 }).catch(() => {});
-await page.locator('.dt-header__crumbs').getByText('Geographic Address', { exact: true }).click();
+await page.locator('.dt-header__crumbs').getByText('Geographic Addresses', { exact: true }).click();
 await page.locator('.lt-table tbody tr').first().waitFor({ timeout: 5000 }).catch(() => {});
 check('root crumb returns to the address list', await page.locator('.lab-page__title').first().isVisible() && !(await page.locator('.dt-header__title').isVisible().catch(() => false)));
 

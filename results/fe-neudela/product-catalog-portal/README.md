@@ -11,6 +11,8 @@ npm run dev        # memakai backend di http://localhost:3620 (ubah lewat API_PR
 npm run build      # typecheck + build
 ```
 
+Web server yang menyajikan hasil build harus mengirim `index.html` untuk alamat yang bukan file, karena setiap halaman dan record punya alamat sendiri.
+
 Bila backend memakai `AUTH_MODE=apikey`, isi `VITE_API_KEY` di `.env.local` dengan nilai `API_KEY` backend.
 
 ## Mengubah tampilan

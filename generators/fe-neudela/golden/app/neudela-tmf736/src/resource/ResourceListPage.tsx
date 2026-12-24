@@ -1,77 +1,131 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { NeuronBreadcrumb, NeuronButton, NeuronModal } from 'neudela';
+import { NeuronBreadcrumb, NeuronButton } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import { Trash2 } from 'lucide-react';
-import ListTable from '../components/list-table/ListTable';
+import Dialog from '../components/Dialog';
+import PageTitle from '../components/PageTitle';
+import ListTable, { PAGE_SIZES } from '../components/list-table/ListTable';
 import { appendFilterParams, toSortParam } from '../components/list-table/filters';
 import type { FilterCondition, ListTableCard, ListTableMobileCard, ListTableRowAction, SortModel } from '../components/list-table/types';
-import { Toast, useToast } from '../components/Toast';
 import type { ToastSeverity } from '../components/Toast';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getErrorMessage, isAborted } from '../service';
 import type { ListParams } from '../service/api';
-import ResourceFormDialog from './ResourceFormDialog';
+import { problemOf } from '../service/problem';
+import type { Problem } from '../service/problem';
+import { TEXT } from '../text';
 import { at, evaluate, text } from './expr';
-import { NO_START, PageStartContext } from './pageStart';
+import { attributeName, valueNames } from './names';
+import { LinksContext, isList, usePlace } from './place';
+import type { ListQuery } from './place';
 import { fillRow, icon, renderCell, tableColumns } from './render';
-import type { ResourceConfig } from './types';
+import type { ResourceConfig, ResourceService } from './types';
 
 type Row = Record<string, any>;
 
-interface ListQuery {
-  page: number;
-  pageSize: number;
-  search: string;
-  filters: FilterCondition[];
-  sort: SortModel | null;
+interface Answer {
+  rows: Row[];
+  total: number;
 }
 
-// The list page of a resource: breadcrumb, page header, the list card (ListTable), the create
-// dialog and the delete confirmation. Rows keep raw values (ISO dates, numbers) — NeuronTable
-// re-sorts the current page client-side even in server mode, so formatting lives in the cells.
+const NOTHING: Answer = { rows: [], total: 0 };
+/** What each list showed last, so that coming back to it is not a wait: the rows are there, and read again. */
+const SEEN = new WeakMap<ResourceService['list'], Map<string, Answer>>();
+const seen = (service: ResourceService) => SEEN.get(service.list) ?? SEEN.set(service.list, new Map()).get(service.list)!;
+function remember(service: ResourceService, query: string, answer: Answer) {
+  const answers = seen(service);
+  answers.delete(query); // to the end: the oldest goes first
+  answers.set(query, answer);
+  if (answers.size > 20) answers.delete(answers.keys().next().value!);
+}
+
+/** What a list does unless the address says otherwise. */
+const usual = ({ list }: ResourceConfig) => ({ pageSize: list.pageSize ?? 10, sort: list.sort ?? null });
+
+/** What an address asks of a list, without what this list cannot do. */
+function understood(q: ListQuery, config: ResourceConfig) {
+  const { filterFields, sortOptions, columns } = config.list;
+  const { pageSize, sort } = usual(config);
+  const sortable = (key: string) => key === sort?.columnKey || sortOptions.some((o) => o.key === key) || columns.some((c) => c.sortable && c.key === key);
+  return {
+    page: q.page ?? 0,
+    pageSize: q.pageSize && PAGE_SIZES.includes(q.pageSize) ? q.pageSize : pageSize,
+    search: q.search ?? '',
+    filters: (q.filters ?? []).filter((f) => {
+      const field = filterFields.find((x) => x.key === f.field);
+      return f.type === 'is' ? !field?.list && !!attributeName(config, f.field) : field?.type === f.type;
+    }),
+    sort: q.sort === undefined || (q.sort && !sortable(q.sort.columnKey)) ? sort : q.sort,
+  };
+}
+
+// The list page of a resource: breadcrumb, page header, the list card (ListTable) and the delete
+// confirmation. How it is searched, filtered, sorted and paged is part of the place one is at. Rows
+// keep raw values (ISO dates, numbers) — NeuronTable re-sorts the current page client-side even in
+// server mode, so formatting lives in the cells.
 export default function ResourceListPage({
   config,
-  onViewDetail,
   embedded = false,
+  changes,
+  onOpen,
+  onEdit,
+  onCreate,
+  onMessage,
 }: Readonly<{
   config: ResourceConfig;
-  onViewDetail?: (id: string) => void;
   /** Inside another page (a nested resource's tab): the list card only, no breadcrumb or page title. */
   embedded?: boolean;
+  /** Goes up with every change made elsewhere on the page. */
+  changes: number;
+  onOpen?: (id: string) => void;
+  onEdit?: (id: string) => void;
+  onCreate?: () => void;
+  onMessage: (message: string, severity?: ToastSeverity) => void;
 }>) {
   const { list, service } = config;
   const { card } = list;
-  const here = useContext(PageStartContext);
-  const start = embedded ? NO_START : here;
-  const [rows, setRows] = useState<Row[]>([]);
-  const [totalRows, setTotalRows] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const { toast, showToast, closeToast } = useToast();
+  const keeper = usePlace();
+  const { place, go } = keeper;
+  const home = useContext(LinksContext)?.home;
+  const hrefOf = onOpen ? keeper.hrefOf : undefined;
 
-  // The search box updates on every keystroke and is committed (debounced) into `query`;
-  // filters are committed by "Apply filters" / chip removal. Only `query` triggers a request.
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState<ListQuery>(() => ({
-    page: 0,
-    pageSize: list.pageSize ?? 10,
-    search: '',
-    filters: (start.where ?? []).map((w) => ({ field: w.attribute, type: 'is', values: w.values, label: w.label, text: w.text })),
-    sort: list.sort ?? null,
-  }));
-  const running = useRef<AbortController | null>(null);
+  const asked = JSON.stringify(place.list);
+  const query = useMemo(() => understood(JSON.parse(asked) as ListQuery, config), [asked, config]);
+  /** Every step can be gone back; what is typed is one step. What the list starts with needs no saying. */
+  const ask = (next: ListQuery, replace = false) => {
+    const q = { ...place.list, page: undefined, ...next };
+    const { pageSize, sort } = usual(config);
+    if (q.pageSize === pageSize) q.pageSize = undefined;
+    if (JSON.stringify(q.sort) === JSON.stringify(sort)) q.sort = undefined;
+    go({ list: q }, { replace, still: true });
+  };
 
+  // The search box updates on every keystroke and is committed (debounced) into the place.
+  const [searchInput, setSearchInput] = useState(query.search);
+  const committed = useRef(query.search);
   const debouncedSearch = useDebouncedValue(searchInput.trim());
-
   useEffect(() => {
-    setQuery((q) => (q.search === debouncedSearch ? q : { ...q, search: debouncedSearch, page: 0 }));
+    // something else is on top, or Back has just put another search there
+    if (debouncedSearch === committed.current || debouncedSearch !== searchInput.trim() || !isList(place)) return;
+    committed.current = debouncedSearch;
+    ask({ search: debouncedSearch || undefined }, true);
+    // only when the typing pauses
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
+  useEffect(() => {
+    if (query.search === committed.current) return;
+    committed.current = query.search;
+    setSearchInput(query.search);
+  }, [query.search]);
 
-  const [openCreate, setOpenCreate] = useState(!!(start.create && card.primaryAction && config.form));
-  /** The record being edited (fetched in full when its row action is used). */
-  const [editRecord, setEditRecord] = useState<Row | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const wanted = JSON.stringify(query);
+  const [{ rows, total }, setAnswer] = useState<Answer>(() => seen(service).get(wanted) ?? NOTHING);
+  /** The query whose answer (or refusal) is on screen; for another one the answer is still to come. */
+  const [answered, setAnswered] = useState<string | null>(null);
+  const [asking, setAsking] = useState(true);
+  const loading = asking || answered !== wanted;
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const running = useRef<AbortController | null>(null);
 
   const loadData = useCallback(async () => {
     const { page, pageSize, search, filters, sort } = query;
@@ -79,7 +133,9 @@ export default function ResourceListPage({
     running.current?.abort();
     const request = new AbortController();
     running.current = request;
-    setLoading(true);
+    setAsking(true);
+    const known = seen(service).get(wanted);
+    if (known) setAnswer(known);
     try {
       const params: ListParams = {
         offset: page * pageSize,
@@ -92,71 +148,62 @@ export default function ResourceListPage({
         params['sort'] = toSortParam(sort.columnKey, sort.direction);
       }
       const result = await service.list(params, request.signal);
-      setRows(result.data.map((item) => Object.fromEntries(
-        Object.entries(list.rowFrom).map(([key, expr]) => [key, evaluate(expr, item)]),
-      )));
-      setTotalRows(result.total);
-      setLoadError(null);
+      const answer = {
+        rows: result.data.map((item) => Object.fromEntries(
+          Object.entries(list.rowFrom).map(([key, expr]) => [key, evaluate(expr, item)]),
+        )),
+        total: result.total,
+      };
+      remember(service, wanted, answer);
+      setAnswer(answer);
+      setProblem(null);
     } catch (err) {
-      if (!isAborted(err)) setLoadError(getErrorMessage(err));
+      if (!isAborted(err)) setProblem(problemOf(err, card.noun[1]));
     } finally {
-      if (running.current === request) setLoading(false);
+      if (running.current === request) {
+        setAsking(false);
+        setAnswered(wanted);
+      }
     }
-  }, [query, card.searchParam, list.filterFields, list.rowFrom, service]);
+  }, [query, wanted, card, list.filterFields, list.rowFrom, service]);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => { void loadData(); }, [loadData, changes]);
   useEffect(() => () => running.current?.abort(), []);
 
-  const closeForm = useCallback(() => {
-    start.moveOn?.();
-    setOpenCreate(false);
-    setEditRecord(null);
-  }, [start]);
+  // a page after the last one: the address is older than the records, or the last row was deleted
+  const beyond = !loading && !problem && rows.length === 0 && total > 0 && query.page > 0;
+  useEffect(() => {
+    if (beyond) ask({ page: Math.ceil(total / query.pageSize) - 1 || undefined }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beyond]);
 
-  const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
-    showToast(message, severity);
-    closeForm();
-    await loadData();
-  }, [closeForm, loadData, showToast]);
-
-  const canEdit = !!(config.form?.edit && service.patch && service.get);
-  const openEdit = useCallback(async (r: Row) => {
-    try {
-      setEditRecord(await service.get!(r.id));
-    } catch (err) {
-      showToast(getErrorMessage(err), 'error');
-    }
-  }, [service, showToast]);
-
+  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const handleDelete = async () => {
     if (!deleteTarget || !service.remove || !list.delete) return;
     setDeleting(true);
     try {
       await service.remove(deleteTarget.id);
-      showToast(list.delete.toast);
+      onMessage(list.delete.toast);
       setDeleteTarget(null);
-      if (rows.length === 1 && query.page > 0) {
-        setQuery((q) => ({ ...q, page: q.page - 1 })); // emptied the last page: step back
-      } else {
-        await loadData();
-      }
+      if (rows.length === 1 && query.page > 0) ask({ page: query.page - 1 || undefined }, true); // emptied the last page: step back
+      else await loadData();
     } catch (err) {
-      showToast(getErrorMessage(err), 'error');
+      onMessage(getErrorMessage(err), 'error');
     } finally {
       setDeleting(false);
     }
   };
 
-  const open = onViewDetail ? (r: Row) => onViewDetail(r.id) : undefined;
-
-  const columns = useMemo<NeuronTableColumn<Row>[]>(() => tableColumns<Row>(list.columns, open), [list.columns, onViewDetail]);
+  const open = useMemo(() => (onOpen ? (r: Row) => onOpen(String(r.id)) : undefined), [onOpen]);
+  const columns = useMemo<NeuronTableColumn<Row>[]>(() => tableColumns<Row>(list.columns, open, (r) => hrefOf?.(String(r.id))), [list.columns, open, hrefOf]);
 
   const rowActions = useMemo<ListTableRowAction<Row>[]>(() => list.rowActions
-    .filter((a) => a.action !== 'open-edit' || canEdit)
+    .filter((a) => a.action !== 'open-edit' || onEdit)
     .map((a) => {
       const handlers: Record<typeof a.action, (r: Row) => void> = {
-        'open-detail': (r) => onViewDetail?.(r.id),
-        'open-edit': (r) => { void openEdit(r); },
+        'open-detail': (r) => onOpen?.(String(r.id)),
+        'open-edit': (r) => onEdit?.(String(r.id)),
         'confirm-delete': (r) => setDeleteTarget(r),
       };
       return {
@@ -167,7 +214,7 @@ export default function ResourceListPage({
         tone: a.tone,
         onClick: handlers[a.action],
       };
-    }), [list.rowActions, onViewDetail, canEdit, openEdit]);
+    }), [list.rowActions, onOpen, onEdit]);
 
   const badgeColumn = list.columns.find((c) => c.key === list.mobileCard.badge);
   const renderMobileCard = useCallback((r: Row): ListTableMobileCard => ({
@@ -187,32 +234,16 @@ export default function ResourceListPage({
     fields: list.columns.filter((c) => c !== titleColumn && c !== statusColumn).map((c) => ({ key: c.key, label: c.label, value: renderCell(c, r) })),
   }), [list.columns, titleColumn, statusColumn]);
 
-  // form.mode: page — the form takes the place of the list (whose query and page are kept)
-  if (config.form && config.layout?.form?.mode === 'page' && (openCreate || editRecord)) {
-    return (
-      <>
-        <ResourceFormDialog
-          config={config}
-          open
-          record={editRecord}
-          onClose={closeForm}
-          onSaved={handleSaved}
-          onError={(message) => showToast(message, 'error')}
-        />
-        <Toast toast={toast} onClose={closeToast} />
-      </>
-    );
-  }
-
   return (
     <div className={embedded ? 'lab-embedded-list' : 'lab-page'}>
       {!embedded && (
         <>
-          <NeuronBreadcrumb items={list.breadcrumb.map((label) => ({ label }))} />
+          {/* what is above this page is the Overview; inside another app there is none */}
+          <NeuronBreadcrumb items={home ? list.breadcrumb.map((label) => ({ label, ...home })) : [{ label: list.breadcrumb.at(-1)! }]} />
 
           <div className="lab-page__header">
             <div>
-              <h1 className="lab-page__title">{list.title}</h1>
+              <PageTitle className="lab-page__title">{list.title}</PageTitle>
               <p className="lab-page__subtitle">{list.subtitle}</p>
             </div>
           </div>
@@ -227,12 +258,13 @@ export default function ResourceListPage({
         minTableWidth={card.minTableWidth}
         rows={rows}
         rowKey="id"
-        total={totalRows}
-        loading={loading}
-        error={loadError}
+        total={total}
+        loading={loading || beyond}
+        problem={problem}
         onRetry={loadData}
         onRefresh={card.refresh ? loadData : undefined}
         onRowClick={card.rowClick === 'open-detail' ? open : undefined}
+        rowHref={(r) => hrefOf?.(String(r.id))}
         rowActions={rowActions}
         buttonActionVariant={card.buttonActionVariant}
         rowLabel={(r) => String(at(r, card.rowLabel))}
@@ -243,45 +275,24 @@ export default function ResourceListPage({
         searchPlaceholder={card.searchPlaceholder}
         sortOptions={list.sortOptions}
         sort={query.sort}
-        onSortChange={(sort) => setQuery((q) => ({ ...q, sort, page: 0 }))}
+        onSortChange={(sort: SortModel | null) => ask({ sort })}
         filterFields={list.filterFields}
         filters={query.filters}
-        onFiltersChange={(filters) => { start.moveOn?.(); setQuery((q) => ({ ...q, filters, page: 0 })); }}
-        primaryAction={card.primaryAction && config.form
-          ? { label: card.primaryAction.label, icon: icon(card.primaryAction.icon), onClick: () => setOpenCreate(true) }
-          : undefined}
+        nameFilter={(attribute, values) => ({ label: attributeName(config, attribute) ?? attribute, text: valueNames(config, attribute, values).join(TEXT.list.or) })}
+        onFiltersChange={(filters) => ask({ filters: filters.length ? filters : undefined })}
+        onClear={() => { committed.current = ''; setSearchInput(''); ask({ search: undefined, filters: undefined }); }}
+        primaryAction={onCreate && card.primaryAction ? { label: card.primaryAction.label, icon: icon(card.primaryAction.icon), onClick: onCreate } : undefined}
         page={query.page}
         pageSize={query.pageSize}
-        onPageChange={(page) => setQuery((q) => ({ ...q, page }))}
-        onPageSizeChange={(pageSize) => setQuery((q) => ({ ...q, pageSize, page: 0 }))}
+        onPageChange={(page) => ask({ page: page || undefined })}
+        onPageSizeChange={(pageSize) => ask({ pageSize })}
         emptyTitle={card.emptyTitle}
         emptyBody={card.emptyBody}
       />
 
-      {config.form && (
-        <ResourceFormDialog
-          config={config}
-          open={openCreate}
-          onClose={closeForm}
-          onSaved={handleSaved}
-          onError={(message) => showToast(message, 'error')}
-        />
-      )}
-
-      {canEdit && (
-        <ResourceFormDialog
-          config={config}
-          open={!!editRecord}
-          record={editRecord}
-          onClose={closeForm}
-          onSaved={handleSaved}
-          onError={(message) => showToast(message, 'error')}
-        />
-      )}
-
       {/* Delete Confirmation — custom footer: NeuronModal's default footer always renders a primary confirm */}
       {list.delete && (
-      <NeuronModal
+      <Dialog
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         variant="danger"
@@ -291,14 +302,12 @@ export default function ResourceListPage({
         description={<><strong className={list.delete.strongClassName}>{deleteTarget ? String(at(deleteTarget, list.delete.strong) ?? '') : undefined}</strong> {list.delete.text}</>}
         footer={
           <div className="lab-modal-actions">
-            <NeuronButton variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>Cancel</NeuronButton>
+            <NeuronButton variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>{TEXT.form.cancel}</NeuronButton>
             <NeuronButton variant="danger" onClick={handleDelete} loading={deleting}>{list.delete.confirmLabel}</NeuronButton>
           </div>
         }
       />
       )}
-
-      <Toast toast={toast} onClose={closeToast} />
     </div>
   );
 }

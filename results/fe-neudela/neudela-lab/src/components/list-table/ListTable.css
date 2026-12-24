@@ -390,6 +390,13 @@
   font-weight: var(--font-weight-medium);
 }
 
+.lt-cell-open {
+  display: block;
+  max-width: 100%;
+}
+
+.lt-cell-open:hover { text-decoration: underline; }
+
 /* Inside NeuronTable's inline-flex link button the span needs its own cap. */
 .lt-cell-id {
   max-width: 100%;
@@ -936,7 +943,7 @@
   background: var(--color-bg-subtle);
 }
 
-.lt-tile:has(.lt-tile__title button):hover { border-color: var(--color-border-hover); }
+.lt-tile:has(.lt-tile__title .lab-open):hover { border-color: var(--color-border-hover); }
 
 .lt-tile__head {
   display: flex;
@@ -956,27 +963,17 @@
   overflow-wrap: anywhere;
 }
 
-.lt-tile__title button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 /* the whole card opens the record; the row menu lies above this */
-.lt-tile__title button::after {
+.lt-tile__title .lab-open::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
 }
 
-.lt-tile__title button:focus-visible { outline: none; }
+.lt-tile__title .lab-open:focus-visible { outline: none; }
 
-.lt-tile:has(.lt-tile__title button:focus-visible) {
+.lt-tile:has(.lt-tile__title .lab-open:focus-visible) {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }

@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { countErrors } from '../components/form/FormDialog';
 import { DetailTabs } from '../components/detail/DetailTabs';
 import type { FieldConfig } from '../resource/types';
+import { TEXT } from '../text';
 import { itemsOf } from './arrange';
 import { Rows, spanStyle } from './Rows';
 import type { ArrangedRow, ArrangedSection, FormNavigation } from './types';
@@ -104,7 +105,7 @@ export function SectionPanels({
       {navigation === 'tabs' && (
         <DetailTabs
           idPrefix={idPrefix}
-          ariaLabel="Form sections"
+          ariaLabel={TEXT.form.sections}
           value={active}
           onChange={onActiveChange}
           tabs={sections.map((s) => ({ key: s.key, label: s.title, ...(errorsIn(s) ? { count: errorsIn(s), danger: true } : {}) }))}
