@@ -167,7 +167,15 @@ function relationsOf(ir) {
 }
 
 /** The single relations the IR resolved to a resource of this API, shaped like the other references. */
-const ownReferences = (r) => (r.resourceRefs ?? []).map(({ name, targetResource, refSchema, label, where }) => ({ name, targetRef: refSchema ?? `${targetResource}Ref`, own: true, ...(label ? { label } : {}), ...(where ? { where } : {}) }));
+const ownReferences = (r) => (r.resourceRefs ?? []).map(({ name, targetResource, refSchema, label, where, choice }) => ({
+  name, targetRef: refSchema ?? `${targetResource}Ref`, own: true, ...(label ? { label } : {}), ...(where ? { where } : {}), ...(choice ? { choice: choiceConfig(r, choice) } : {}),
+}));
+
+/** What the service is asked for when a relation is chosen; those to choose before it go by their labels. */
+function choiceConfig(r, { with: others, first }) {
+  const named = first.map((name) => ({ name, label: spoken(r.resourceRefs.find((x) => x.name === name)) }));
+  return { of: r.pathSegment, with: others, ...(named.length ? { first: named } : {}) };
+}
 
 /** What a record is called in a picker: its name, else its description, else its first texts. */
 function labelFields(r) {
@@ -449,7 +457,7 @@ function refField(fr, req, relations) {
   const noun = DOMAIN && !fr.label ? namesOf(relations.target(fr.targetRef)).label : spoken(fr);
   const required = req ? { required: { message: T.pickOne(noun) } } : {};
   return {
-    field: { kind: 'ref', name: fr.name, lookup, label: labelled(fr, cap(lowerWords(fr.name))), placeholder: T.pick(DOMAIN ? noun : lastWord(fr.name)), ...required },
+    field: { kind: 'ref', name: fr.name, lookup, label: labelled(fr, cap(lowerWords(fr.name))), placeholder: T.pick(DOMAIN ? noun : lastWord(fr.name)), ...required, ...(fr.choice ? { choice: fr.choice } : {}) },
     node,
   };
 }

@@ -77,7 +77,7 @@ function disagreements({ app }, { basePath, collections }) {
   const pages = Object.entries(app.pages).filter(([, p]) => p.kind === 'resource');
   out.push(...difference('pages', new Set(pages.map(([k]) => k)), new Set(Object.keys(collections))));
   for (const [key, page] of pages.filter(([k]) => collections[k])) {
-    const { actions, attributes, references = {}, lists = {}, ...sent } = collections[key];
+    const { actions, attributes, references = {}, lists = {}, choices = {}, ...sent } = collections[key];
     const { list, form, detail, actions: steps = [], builder } = page.config;
     const service = app.services.find((s) => s.name === page.service);
     const store = app.mock.resources.find((r) => r.path === `/${key}`);
@@ -118,6 +118,8 @@ function disagreements({ app }, { basePath, collections }) {
       if (offered(sent.create).has(name)) {
         if (field?.kind !== 'ref') out.push(`${at}: not picked from a lookup`);
         else if (app.lookups.items[field.lookup].path !== `/${to}`) out.push(`${at}: picked from ${app.lookups.items[field.lookup].path}, not /${to}`);
+        const [asks, needs] = [field?.choice?.with, choices[name]].map((x) => (x ? `depends on ${x.join(', ') || 'nothing'}` : 'no question'));
+        if (asks !== needs) out.push(`${at}: what can be chosen is ${asks}, for the service ${needs}`);
         if (!!field?.required !== required) out.push(`${at}: ${required ? 'the service requires it' : 'the service does not require it'}`);
       }
       if (!facts.has(name)) out.push(`${at}: not on the record page`);
@@ -158,7 +160,8 @@ const changedApi = (label, change, expected) => {
 changedYaml('a longer name in the definition', 'label: Nama, type: string, required: true, maxLength: 200', 'label: Nama, type: string, required: true, maxLength: 300', 'person.name: maxLength 300, the service stores 200');
 changedYaml('a status that can be sent', 'name: status, type: string, required: true, managed: true, initial: active', 'name: status, type: string, required: true, initial: active', 'person create: status is not known to the service');
 changedYaml('a step less', '      - { name: activate, label: Aktifkan', '      - { name: revive, label: Aktifkan', 'person steps: activate is missing');
-changedYaml('a site that is optional', '{ name: site, resource: Site, required: true }', '{ name: site, resource: Site }', 'inspection.site: the service requires it');
+changedYaml('a site that is optional', '{ name: site, resource: Site, required: true, until: closedOn }', '{ name: site, resource: Site, until: closedOn }', 'inspection.site: the service requires it');
+changedYaml('a room of any site', '{ name: room, resource: Room, where: { site: { same: site } } }\n      - { name: inspector', '{ name: room, resource: Room }\n      - { name: inspector', 'inspection.room: what can be chosen is no question, for the service depends on site');
 changedYaml('a day that is a moment', '{ name: since, label: Dipakai sejak, type: date }', '{ name: since, label: Dipakai sejak, type: datetime }', 'site.since: a datetime field for date');
 changedYaml('one value more', 'enum: [own, scoped, all]', 'enum: [own, scoped, all, none]', 'role.reach: offers own,scoped,all,none');
 changedYaml('something in a list', 'fields: [{ name: attribute, type: string, required: true, maxLength: 100 }', 'fields: [{ name: attribute, type: string, required: true, maxLength: 100 }, { name: unit, type: string }', 'auditEntry.change on the record page: unit is not known to the service');
@@ -182,7 +185,7 @@ is('lookups: only what may be picked, and what tells records of one name apart',
   [[{ status: 'Published' }, 'sheet.name'], [null, 'region.name'], [null, 'login'], [null, '']]);
 is('a record without a name goes by what it belongs to', [roleGrant.config.detail.header.titleFrom.parts.map((p) => p.expr.path), roleGrant.config.form.edit.title], [['person.name', 'role.name'], 'Ubah {person.name} · {role.name}']);
 is('unique, first values and limits', [person.config.form.fields.find((f) => f.name === 'login').unique, app.pages.role.config.form.fields.find((f) => f.name === 'status').default], ['error', 'active']);
-is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection', 'placement', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
+is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection-inspector', 'inspection-contact', 'placement', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
 is('screens: the work, the form, the people and the roles', [inspection.config.fill.who, sheetVersion.config.builder.draft, person.config.login, app.pages.role.config.matrix],
   ['inspector', { field: 'status', value: 'Draft' }, { name: 'login', photo: 'photo', reset: 'resetPassword' }, 'roleRight']);
 is('reviews: from an item to the grant it is about', app.pages.accessReviewItem.config.review.grant, { field: 'roleGrant', page: 'roleGrant' });
@@ -234,6 +237,11 @@ refuses('a reference into nothing', '{ name: region, resource: Region, required:
 refuses('a step that asks for what is not there', 'ask: [cancelReason], confirm: Tidak', 'ask: [why], confirm: Tidak', 'resources.Inspection.actions.cancel.ask: Inspection has no attribute why');
 refuses('a login that is not there', 'login: { resource: Person, name: login,', 'login: { resource: Person, name: account,', 'access.login.name: Person has no attribute account');
 refuses('a form without its list', 'lists: { sections: section,', 'lists: { sections: part,', 'forms.fill.definition.lists.sections: SheetVersion has no collection part');
+
+refuses('a choice that goes with nothing', 'room, resource: Room, where: { site: { same: site } } }', 'room, resource: Room, where: { site: { same: place } } }', 'resources.Inspection.references.room.where.site.same: Inspection has no attribute place');
+refuses('a choice that goes with something else', 'room, resource: Room, where: { site: { same: site } } }', 'room, resource: Room, where: { site: { same: sheetVersion } } }', 'resources.Inspection.references.room.where.site: site and sheetVersion do not lead to records of the same resource');
+refuses('a choice that goes with itself', 'room, resource: Room, where: { site: { same: site } } }', 'room, resource: Room, where: { site: { same: room.site } } }', 'resources.Inspection.references.room.where.site: room cannot be compared with itself');
+refuses('somebody nobody refers to', 'has: { resource: Placement, by: person,', 'has: { resource: Placement, by: site,', 'resources.Inspection.references.contact.has.by: Placement.site does not refer to Person');
 
 // ── 4. the domains of this repo ──
 
@@ -310,6 +318,16 @@ is('refusals: a save and a delete say why as well, and are not taken for a confl
 const lookup = (key) => ({ noun: 'x', service: 'x', own: true, limit: 20, ...app.lookups.items[key] });
 is('lookup: narrowed, searched by both lines', await asked(() => searchLookup(lookup('sheetVersionStatusPublished'), 'pintu'), [{ id: 'v1', name: 'Pintu', sheet: { id: 's', name: 'Pintu darurat' } }]),
   [[{ id: 'v1', name: 'Pintu', detail: 'Pintu darurat' }], ["sheetVersion?offset=0&limit=20&fields=id,name,sheet&filter=$[?(@.status=='Published' && (@.name=~/pintu/i || @.sheet.name=~/pintu/i))]"]]);
+const refOf = (page, name) => app.pages[page].config.form.fields.find((f) => f.name === name);
+is('choices: what they depend on, and what comes first', ['room', 'contact', 'site', 'sheetVersion'].map((name) => refOf('inspection', name).choice), [
+  { of: 'inspection', with: ['site'], first: [{ name: 'site', label: 'lokasi' }] }, { of: 'inspection', with: ['site'], first: [{ name: 'site', label: 'lokasi' }] },
+  { of: 'inspection', with: ['sheetVersion', 'inspector'] }, { of: 'inspection', with: ['site', 'inspector'] },
+]);
+is('choices: values a record has itself are in the filter', [refOf('placement', 'person').choice, refOf('placement', 'person').lookup], [undefined, 'personStatusActive']);
+is('lookup: what goes with the rest of the form, and whether one still does', [
+  (await asked(() => searchLookup(lookup('room'), 'lo', undefined, { params: { choiceFor: 'inspection.create.room', 'choiceWith.site': 'site-a' } })))[1],
+  (await asked(() => searchLookup(lookup('room'), '', undefined, { params: { choiceFor: 'inspection.create.room' }, id: 'room-b1' })))[1],
+], [["room?offset=0&limit=20&fields=id,name,site&filter=$[?(@.name=~/lo/i || @.site.name=~/lo/i)]&choiceFor=inspection.create.room&choiceWith.site=site-a"], ["room?offset=0&limit=20&fields=id,name,site&filter=$[?(@.id=='room-b1')]&choiceFor=inspection.create.room"]]);
 is('lookup: a record without a name, by what it belongs to', (await asked(() => searchLookup(lookup('roleGrant'), ''), [{ id: 'g1', person: { name: 'Ana' }, role: { name: 'Admin' } }]))[0], [{ id: 'g1', name: 'Ana · Admin', detail: '' }]);
 
 const { inspectionPhoto } = app.pages;

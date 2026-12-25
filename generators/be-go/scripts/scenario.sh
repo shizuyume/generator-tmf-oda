@@ -20,4 +20,4 @@ for f in scenarios/inspection/*_test.go; do cp "$f" "$out/inspection/internal/ap
 cd "$out/inspection"
 go vet ./... && go vet -tags integration ./test/... ./internal/...
 go test -count=1 ./internal/... 2>&1 | grep -v "no test files" | grep -v "^ok" || true
-go test -tags integration -count=1 -run "${2:-^Test(Session|Files|Access|Actions|Review|Fill|Audit)}" ./internal/app
+go test -tags integration -count=1 -run "${2:-^Test(Session|Files|Access|Actions|Review|Fill|Audit|Choice)}" ./internal/app

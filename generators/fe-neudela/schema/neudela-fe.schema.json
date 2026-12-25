@@ -896,6 +896,50 @@
             }
           }
         },
+        "choice": {
+          "description": "ref of this app's own API, at the top of a form: what can be chosen depends on the rest of the record, and the service says what that is (?choiceFor=…).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "of",
+            "with"
+          ],
+          "properties": {
+            "of": {
+              "description": "The collection the record is in.",
+              "type": "string"
+            },
+            "with": {
+              "description": "The other relations of the record it depends on.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "first": {
+              "description": "Those that have to be chosen before.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "label"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
         "uniqueBy": {
           "type": "array",
           "minItems": 1,

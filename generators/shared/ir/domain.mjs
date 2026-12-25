@@ -58,6 +58,42 @@ const listOf = (v) => (v === undefined ? [] : [v].flat());
 /** `ask` in its short form (a name) and its long one ({ name, optional }). */
 export const asks = (ask) => listOf(ask).map((a) => (typeof a === 'string' ? { name: a, optional: false } : { optional: false, ...a }));
 
+/** A path over references, from a resource: where it ends, or null when it leads nowhere. */
+function along(byName, r, text) {
+  let end = { resource: r };
+  for (const name of text.split('.')) {
+    const ref = end?.resource?.references?.find((x) => x.name === name);
+    if (ref) end = { resource: byName.get(ref.resource), reference: ref };
+    else end = end?.resource?.fields.some((f) => f.name === name) ? { field: name } : null;
+  }
+  return end;
+}
+
+/** What is wrong with what is said about the records a reference can be given. */
+function choiceProblems(at, r, ref, byName) {
+  const problems = [];
+  const fitting = (where, from, conditions = {}) => {
+    for (const [name, wanted] of Object.entries(conditions)) {
+      const end = along(byName, from, name);
+      if (!end) problems.push(`${where}.${name}: ${from.name} has no attribute ${name}`);
+      if (!wanted?.same) continue;
+      const other = along(byName, r, wanted.same);
+      if (!other) problems.push(`${where}.${name}.same: ${r.name} has no attribute ${wanted.same}`);
+      else if (end && (!end.resource || end.resource !== other.resource)) problems.push(`${where}.${name}: ${name} and ${wanted.same} do not lead to records of the same resource`);
+      else if (wanted.same.split('.')[0] === ref.name) problems.push(`${where}.${name}: ${ref.name} cannot be compared with itself`);
+    }
+  };
+  const target = byName.get(ref.resource);
+  fitting(`${at}.where`, target, ref.where);
+  for (const key of ['from', 'until']) if (ref[key] && !along(byName, target, ref[key])) problems.push(`${at}.${key}: ${target.name} has no attribute ${ref[key]}`);
+  if (!ref.has) return problems;
+  const has = byName.get(ref.has.resource);
+  if (!has) return [...problems, `${at}.has.resource: there is no resource ${ref.has.resource}`];
+  if (along(byName, has, ref.has.by)?.resource !== target) problems.push(`${at}.has.by: ${has.name}.${ref.has.by} does not refer to ${target.name}`);
+  fitting(`${at}.has.where`, has, ref.has.where);
+  return problems;
+}
+
 /** The names pages are made from: resources, their attributes, references and collections. */
 function nameProblems({ resources, access, audit, forms = [] }) {
   const problems = [];
@@ -76,7 +112,10 @@ function nameProblems({ resources, access, audit, forms = [] }) {
   for (const n of twice) say(`resources.${n}`, 'it is there twice');
   for (const r of resources) {
     const at = `resources.${r.name}`;
-    for (const ref of r.references ?? []) find(`${at}.references.${ref.name}`, ref.resource);
+    for (const ref of r.references ?? []) {
+      const to = find(`${at}.references.${ref.name}`, ref.resource);
+      if (to) problems.push(...choiceProblems(`${at}.references.${ref.name}`, r, ref, byName));
+    }
     for (const a of r.actions ?? []) inside(`${at}.actions.${a.name}`, { resource: r.name, ask: asks(a.ask).map((q) => q.name) }, 'attribute', 'ask');
     inside(`${at}.history`, r.history, 'reference', 'of', 'by');
   }
@@ -145,7 +184,27 @@ const fieldOf = (f) => ({
 
 const OPERATION = { list: ['List', '200'], create: ['Create', '201'], retrieve: ['Retrieve', '200'], update: ['Update', '200'], delete: ['Delete', '204'] };
 
-function resourceOf(r) {
+/** The values a record has to have itself to be chosen: a list can be asked for those. */
+const plainValues = (where = {}) => Object.fromEntries(Object.entries(where).filter(([name, v]) => !name.includes('.') && !v?.same));
+
+/**
+ * Of a reference that needs more than that: what else of the record decides what can be chosen for it, and what
+ * of that has to be there first. The service is asked for it (be-go/internal/gen/choice.go has the same rule).
+ */
+function choiceOf(r, ref, { access, forms = [] }) {
+  const { where = {}, has, from, until } = ref;
+  const compared = [where, has?.where ?? {}].flatMap((w) => Object.values(w)).flatMap((v) => (v?.same ? [v.same.split('.')[0]] : []));
+  const { as, place, kind, own } = (access && r.visible) || {};
+  const start = (path) => path?.split('.')[0];
+  const placed = (as ? [as] : [place, kind]).map(start).includes(ref.name);
+  const able = forms.some((f) => f.record === r.name && f.who === ref.name);
+  if (!placed && !able && !has && !from && !until && Object.keys(plainValues(where)).length === Object.keys(where).length) return null;
+  const parts = placed || able ? (as ? [as] : [place, kind, own]).map(start) : [];
+  const others = (r.references ?? []).filter((x) => x !== ref && [...compared, ...parts].includes(x.name));
+  return { with: others.map((x) => x.name), first: others.filter((x) => x.required && compared.includes(x.name)).map((x) => x.name) };
+}
+
+function resourceOf(r, definition) {
   const segment = r.path ?? lowerFirst(r.name);
   const operations = r.operations ?? OPERATIONS;
   const fields = r.fields.map(fieldOf);
@@ -175,7 +234,8 @@ function resourceOf(r) {
       refSchema: `${x.resource}Ref`,
       required: !!x.required && !x.managed,
       ...(x.label ? { label: x.label } : {}),
-      ...(x.where ? { where: x.where } : {}),
+      ...(Object.keys(plainValues(x.where)).length ? { where: plainValues(x.where) } : {}),
+      ...((choice) => (choice ? { choice } : {}))(choiceOf(r, x, definition)),
       managed: !!x.managed,
     })),
     subResources: lists.map((c) => ({
@@ -228,7 +288,7 @@ export function buildDomainIR(definition, source = '') {
   if (names.length) throw new DomainError(names);
 
   const { domain, version, language = 'en', access = null, audit = null, forms = [] } = definition;
-  const resources = definition.resources.map(resourceOf);
+  const resources = definition.resources.map((r) => resourceOf(r, definition));
   // `site`, a reference to a Site ("Lokasi"), is called the same unless the definition says otherwise
   for (const ref of resources.flatMap((r) => r.resourceRefs)) {
     const target = resources.find((r) => r.name === ref.targetResource);

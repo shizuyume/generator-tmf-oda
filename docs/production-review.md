@@ -150,13 +150,14 @@ App yang YAML domainnya punya `access`, `actions`, atau `forms` mendapat kemampu
 | Masuk | Kata sandi di-hash (argon2id) di tabel terpisah, sesi di cookie yang tidak terbaca script, lima kali salah mengunci akun selama 15 menit, jawabannya sama untuk login yang salah dan yang tidak ada | `scenarios/inspection/session_test.go`, `neudela-session-e2e.mjs` |
 | Hak akses | Dibaca dari matriks di setiap permintaan, jadi langsung berlaku. Tidak ada yang mengubah aksesnya sendiri, dan selalu tersisa satu pengelola | `access_test.go`, `neudela-session-e2e.mjs` |
 | Batas data | Berlaku untuk daftar, record, sub-daftar, file, riwayat, dan jumlahnya. Di luar batas dijawab 404 | `access_test.go`, `files_test.go` |
+| Pilihan | Hanya yang sesuai dengan isian lain yang ditawarkan, dan service menolak yang lain: lantai dan area di gedungnya (BR-027, BR-046), divisi dan gedung yang masih dipetakan dan aktif (BR-026, BR-031), form dari template aktif (BR-037), petugas yang ditempatkan dan bisa mengerjakan di sana (BR-087), lokasi dalam jangkauan pemanggil. Yang tidak cocok lagi dikosongkan di form | `choice_test.go`, `neudela-mock-check.mjs`, `neudela-domain-check.mjs`, `neudela-checklist-probe.mjs` |
 | Status | Hanya berubah lewat aksi, dengan riwayat dan catatan audit di transaksi yang sama | `actions_test.go`, `audit_test.go` |
 | Pengisian form | Diperiksa ulang oleh service; 20 kiriman bersamaan menjadi satu putaran; yang mengerjakan tidak bisa memeriksa | `fill_test.go`, `generators/shared/forms/vectors.json`, `neudela-fill-e2e.mjs` |
 | Publikasi form | Versi yang rusak atau kosong ditolak, begitu juga dua publikasi bersamaan | `publish_test.go`, `neudela-builder-e2e.mjs` |
 | File | Jenisnya dilihat dari isi, gambar disimpan ulang tanpa data lokasi, dan hanya dibuka oleh yang boleh membaca recordnya | `files_test.go` |
 | Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan | `review_test.go` |
 
-Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 78 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 52 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
+Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 92 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 58 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
 
 ### Pemeriksaan independen (2026-12-25)
 
@@ -185,7 +186,7 @@ Dikerjakan oleh peninjau yang tidak ikut menulis kodenya, terhadap service check
 - **Atribut di luar skema** dan `href` milik entri di dalam record tidak disimpan seperti yang dikirim (lihat G30).
 - **Form portal** belum menawarkan `version`, walau service sekarang menerimanya.
 - **Aturan BRD aplikasi checklist yang belum ada:**
-  - Pilihan belum mengikuti pilihan lain: lantai dan area dari gedung lain masih ditawarkan, begitu juga pasangan divisi dan gedung yang belum dipetakan (BR-026, BR-027, BR-031, BR-037, BR-046). Supervisor ditawari semua lokasi, dan yang di luar jangkauannya baru ditolak saat disimpan. Petugas yang belum bisa mengerjakan juga masih ditawarkan, tetapi ditolak saat disimpan (BR-087).
+  - "Lantai atau area, bukan keduanya" belum diperiksa. Bila keduanya diisi, areanya harus di lantai itu.
   - Pekerjaan petugas yang dinonaktifkan, pindah, atau aksesnya berakhir tetap atas namanya sampai supervisor menggantinya, dan tidak ada yang diberi tahu (BR-085).
   - Penetapan template tidak memeriksa apakah ada pemeriksa yang aktif (BR-032).
   - Checklist yang lewat batas akhir tidak menutup sendiri (`Expired`), dan butir tinjauan akses tidak bisa dialihkan bila peninjaunya keluar.

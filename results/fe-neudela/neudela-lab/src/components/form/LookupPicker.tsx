@@ -32,6 +32,10 @@ interface Props {
   error?: string;
   /** Muted line under the field, when there is nothing else to say. */
   helperText?: string;
+  /** What has to be chosen elsewhere before there is anything to choose here; it is said under the field, which is closed until then. */
+  waitsFor?: string;
+  /** What is said when there is nothing to choose from. */
+  none?: string;
   /** Ids that cannot be picked: another entry of the list has them. They stay in the list, so it is clear why. */
   unavailable?: ReadonlySet<string>;
   /** For picking several (MultiChoice): those there are, above the field, which stays open for the next. */
@@ -58,9 +62,11 @@ export default function LookupPicker({
   initial,
   error,
   helperText,
+  waitsFor,
+  none = TEXT.lookup.none,
   unavailable,
   chosen,
-  disabled,
+  disabled = !!waitsFor,
   pageSize = 20,
   debounceMs = 300,
 }: Readonly<Props>) {
@@ -187,8 +193,8 @@ export default function LookupPicker({
 
   // a failed lookup explains itself first: it is why the field cannot be filled
   const picked = !!(value.id || value.name);
-  let helper: string | undefined = initial.error ?? error;
-  if (!helper && !open && !initial.loading && initial.options.length === 0 && !picked) helper = TEXT.lookup.none;
+  let helper: string | undefined = initial.error ?? error ?? waitsFor;
+  if (!helper && !open && !initial.loading && initial.options.length === 0 && !picked) helper = none;
   helper ??= helperText;
 
   const selectedLabel = value.name || value.id;
@@ -204,7 +210,7 @@ export default function LookupPicker({
   let listStatus: string | null = null;
   if (status.loading) listStatus = q ? TEXT.lookup.searching(q) : TEXT.lookup.loading;
   else if (status.error) listStatus = status.error;
-  else if (options.length === 0) listStatus = q ? TEXT.lookup.noMatch(q) : TEXT.lookup.none;
+  else if (options.length === 0) listStatus = q ? TEXT.lookup.noMatch(q) : none;
 
   return (
     <div className="neuron-dropdown-group neuron-select-group lp-group" ref={rootRef} role="group" aria-label={required ? TEXT.form.mandatoryLabel(label) : label}>

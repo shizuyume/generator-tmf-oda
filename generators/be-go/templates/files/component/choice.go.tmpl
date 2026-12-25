@@ -1,0 +1,145 @@
+// Package choice knows which records of {{.C.Title}} a reference can be given. A list offers
+// them (?choiceFor=…), and a record that is saved is checked by the same rules
+// (docs/app-contract.md, 1.2 and 5).
+package choice
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/jsonx"
+)
+
+// rule is a condition for the table of the records that are offered. Each ? is what the record
+// that refers to them has in the attribute at that place of with.
+type rule struct {
+	sql  string
+	with []string
+}
+
+// reference is an attribute that not every record can be chosen for.
+type reference struct {
+	attribute, of, table string // of = the collection of the records that are offered
+	itself               rule   // what they are like
+	beside               rule   // what they have in common with what else the record refers to
+{{- if .C.Has "access"}}
+	placed               bool   // it says where the record belongs: only what the caller reaches
+{{- if .C.Forms}}
+	able                 string // the step whoever is chosen has to be able to take
+{{- end}}
+{{- end}}
+}
+
+var references = map[string][]reference{
+{{- range $segment, $picks := .C.Picks}}
+	{{quote $segment}}: {
+{{- range $picks}}
+		{attribute: {{quote .Wire}}, of: {{quote .Of.Segment}}, table: {{quote .Model.Table}}
+{{- if .Placed}}, placed: true{{end}}
+{{- with .Able}}, able: {{quote .}}{{end}}
+{{- with .Itself.SQL}},
+			itself: rule{sql: `{{.}}`}
+{{- end}}
+{{- if .Beside.SQL}},
+			beside: rule{sql: `{{.Beside.SQL}}`, with: []string{ {{- range $i, $rf := .Beside.With}}{{if $i}}, {{end}}{{quote .Wire}}{{end -}} }}
+{{- end}}},
+{{- end}}
+	},
+{{- end}}
+}
+
+// limit leaves the records r is true for, in a query on their table.
+func (r rule) limit(q *gorm.DB, given map[string]*string) *gorm.DB {
+	if r.sql == "" {
+		return q
+	}
+	args := make([]any, len(r.with))
+	for i, attribute := range r.with {
+		args[i] = given[attribute]
+	}
+	return q.Where(r.sql, args...)
+}
+
+// Check refuses a record of collection that refers to one that cannot be chosen; was and is
+// have what it referred to before and does now, by attribute. What was chosen before stays,
+// unless it no longer goes with something else that has changed.
+func Check(tx *gorm.DB, collection string, was, is map[string]*string) error {
+	changed := func(attribute string) bool {
+		a, b := was[attribute], is[attribute]
+		return (a == nil) != (b == nil) || a != nil && *a != *b
+	}
+	var errs jsonx.Errs
+	for _, r := range references[collection] {
+		id, chosen := is[r.attribute], changed(r.attribute)
+		if id == nil || !chosen && !slices.ContainsFunc(r.beside.with, changed) {
+			continue
+		}
+		q := r.beside.limit(tx.Table(r.table).Where(`"id" = ?`, *id), is)
+		if chosen {
+			q = r.itself.limit(q, is)
+		}
+		var n int64
+		if err := q.Count(&n).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		if n == 0 {
+			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *id)
+		}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
+// Offered limits a list of collection to what can be chosen, if that is what it is asked for:
+//
+//	choiceFor=<collection>.<action>.<attribute>   what it is chosen for, and to do what: create, update, or a step
+//	choiceWith.<attribute>=<id>                   what else that record refers to, as far as it is known
+//
+// What is not known yet says nothing.
+func Offered(ctx context.Context, q *gorm.DB, collection string, params url.Values) (*gorm.DB, error) {
+	text := params.Get("choiceFor")
+	if text == "" {
+		return q, nil
+	}
+	parts := append(strings.Split(text, "."), "", "")
+	in, action := parts[0], parts[1]
+	i := slices.IndexFunc(references[in], func(r reference) bool { return r.attribute == parts[2] && r.of == collection })
+	if i < 0 || len(parts) != 5 {
+		return nil, apperr.BadRequest("choiceFor: no " + collection + " is chosen there; it has to be <collection>.<action>.<attribute>")
+	}
+	r := references[in][i]
+{{- if .C.Has "access"}}
+	if !access.May(ctx, in, action) {
+		return nil, apperr.Forbidden("Forbidden")
+	}
+{{- else}}
+	_, _ = ctx, action
+{{- end}}
+	given := map[string]*string{}
+	for key, values := range params {
+		if attribute, ok := strings.CutPrefix(key, "choiceWith."); ok && values[0] != "" {
+			given[attribute] = &values[0]
+		}
+	}
+	q = r.beside.limit(r.itself.limit(q, given), given)
+{{- if .C.Has "access"}}
+	if r.placed {
+		q = access.Within(ctx, q, in, action, r.attribute, r.table, given)
+	}
+{{- if .C.Forms}}
+	if r.able != "" {
+		return access.Able(ctx, q, in, r.able, given)
+	}
+{{- end}}
+{{- end}}
+	return q, nil
+}

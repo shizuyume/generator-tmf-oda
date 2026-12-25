@@ -106,12 +106,13 @@ func inspect(site, who string) string {
 	return body + "}"
 }
 
-// cleaning is a published sheet about something other than safety.
+// cleaning is a sheet in use about something other than safety.
 func (w *world) cleaning() string {
 	w.t.Helper()
 	sheet := w.make("ana", "/sheet", `{"name":"Kebersihan"}`)
 	id := w.make("ana", "/sheetVersion", `{"name":"Kebersihan","reviewMode":"none","sheet":{"id":"`+sheet+`"},"topic":{"id":"top-clean"}}`)
 	w.exec(`UPDATE sheet_version SET status = 'Published' WHERE id = ?`, id)
+	w.exec(`UPDATE sheet SET status = 'active' WHERE id = ?`, sheet)
 	return id
 }
 

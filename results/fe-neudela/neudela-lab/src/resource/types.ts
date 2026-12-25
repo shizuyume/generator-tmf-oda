@@ -2,7 +2,7 @@ import type { ListParams } from '../service/api';
 import type { Expr } from './expr';
 import type { ICONS } from '../app/icons';
 import type { SortModel } from '../components/list-table/types';
-import type { LookupOption } from '../service/lookupService';
+import type { LookupMore, LookupOption } from '../service/lookupService';
 import type { ArrangedPage, Scalar } from '../layout/types';
 
 // A resource page described as data. The runtime in src/resource renders it; the generator
@@ -48,7 +48,7 @@ export interface RecordPage {
   orValue?: boolean;
 }
 
-export type LookupFn = (query: string, signal?: AbortSignal) => Promise<LookupOption[]>;
+export type LookupFn = (query: string, signal?: AbortSignal, more?: LookupMore) => Promise<LookupOption[]>;
 
 // ── list ──
 
@@ -202,6 +202,20 @@ export interface OptionsFrom {
   label?: string;
 }
 
+/** What can be chosen depends on the rest of the record, and the service says what that is (useChoice.ts). */
+export interface ChoiceConfig {
+  /** The collection the record is in: `checklist`. */
+  of: string;
+  /** The other relations of the record it depends on. */
+  with: string[];
+  /** Those of them that have to be chosen before this one, by what they are called in a sentence. */
+  first?: { name: string; label: string }[];
+  /** Set by the app: the step the form is for (absent: to create or to change a record), … */
+  step?: string;
+  /** … and what the record refers to that is not in the form, or not filled in: ids by relation. */
+  given?: Record<string, string>;
+}
+
 /** A relation picked from its lookup (LOV): id + name, never typed. */
 export interface RefFieldConfig {
   kind: 'ref';
@@ -213,6 +227,8 @@ export interface RefFieldConfig {
   helperText?: string;
   /** The first item carries the group's "select at least one" error instead of its own rule. */
   groupRuleOnFirst?: boolean;
+  /** Only for a relation of the record itself, not in a list. */
+  choice?: ChoiceConfig;
 }
 
 /** One-value controls: usable at the top of a form, inside a group and inside a list item. `default` = what a new one starts with. */

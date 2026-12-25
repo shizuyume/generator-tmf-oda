@@ -337,21 +337,26 @@ type Work struct {
 
 // Now is the condition, in SQL, that a row w is about this moment. Its days are those of zone.
 func (w *Work) Now(zone string) string {
-	sql := `w."deleted_at" IS NULL`
+	return strings.Join(append([]string{`w."deleted_at" IS NULL`}, counts("w", zone, w.From, w.Until)...), " AND ")
+}
+
+// counts are the conditions, in SQL, that a row of table is about this moment by what it
+// says itself: from when, and until when. An empty one does not limit it.
+func counts(table, zone string, from, until *Field) (out []string) {
 	for _, x := range []struct {
 		at          *Field
 		moment, day string
-	}{{w.From, "<=", "<="}, {w.Until, ">", ">="}} {
+	}{{from, "<=", "<="}, {until, ">", ">="}} {
 		if x.at == nil {
 			continue
 		}
-		column, is := ident("w", x.at.Column), x.moment+" now()"
+		column, is := ident(table, x.at.Column), x.moment+" now()"
 		if x.at.Format == "date" {
 			is = x.day + " to_char(now() AT TIME ZONE " + sqlString(zone) + ", 'YYYY-MM-DD')"
 		}
-		sql += " AND (" + column + " IS NULL OR " + column + " " + is + ")"
+		out = append(out, "("+column+" IS NULL OR "+column+" "+is+")")
 	}
-	return sql
+	return out
 }
 
 // Flags reports whether the items of a review can have an indicator.

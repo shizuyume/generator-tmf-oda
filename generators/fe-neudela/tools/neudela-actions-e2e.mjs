@@ -55,6 +55,11 @@ async function forward(req, body) {
   const res = await fetch(`${BASE}${req.url}`, { method: req.method, headers, body: body.length ? body : undefined, redirect: 'manual' });
   return { status: res.status, headers: Object.fromEntries([...res.headers].filter(([k]) => !['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(k))), body: Buffer.from(await res.arrayBuffer()) };
 }
+// somebody who works at the site of ins-2, or nobody could be asked to do that one; neudela-session-e2e.mjs, which runs on
+// the same mock API at the same time, does not know them
+const store = (collection, body) => fetch(`${BASE}${ROOT}/${collection}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...session }, body: JSON.stringify(body) }).then((r) => r.json());
+const OMAR = await store('person', { name: 'Omar Petugas', login: 'omar' });
+await store('roleGrant', { person: { id: OMAR.id }, role: { id: 'role-work' }, reaches: 'one_site', site: { id: 'site-b' }, startDate: '2026-01-01T00:00:00Z' });
 const recordOf = async (collection, id) => now(collection, await fetch(`${BASE}${ROOT}/${collection}/${id}`, { headers: session }).then((r) => r.json()));
 
 /** What the person can do with a record now: their rights and its status. */
@@ -237,20 +242,25 @@ async function story(width) {
     await dialog.getByRole('button', { name: 'Tetapkan petugas' }).click();
     check(says('checks what it needs'), await dialog.getByText('Pilih orang.').isVisible() && sentTo('/assign').length === 0);
     const box = dialog.getByRole('combobox');
-    const [request] = await Promise.all([page.waitForRequest((r) => r.url().includes('/person?') && r.url().includes('oki')), box.fill('oki')]);
-    const filter = new URL(request.url()).searchParams.get('filter');
+    const [request] = await Promise.all([page.waitForRequest((r) => r.url().includes('/person?') && r.url().includes('omar')), box.fill('omar')]);
+    const query = new URL(request.url()).searchParams;
+    const filter = query.get('filter');
+    check(says('asks who can do it there'), same(['choiceFor', 'choiceWith.site', 'choiceWith.sheetVersion'].map((k) => query.get(k)), ['inspection.assign.inspector', 'site-b', 'ver-door-1']), request.url());
     check(says('offers only people who are active'), filter.startsWith("$[?(@.status=='active' && ("), filter);
-    const option = page.getByRole('option', { name: /Oki Petugas/ });
+    const option = page.getByRole('option', { name: /Omar Petugas/ });
     await option.waitFor();
-    check(says('a second line tells them apart, and it is no id'), /^Oki Petugas\s+oki$/.test((await option.innerText()).trim()), await option.innerText());
+    check(says('a second line tells them apart, and it is no id'), /^Omar Petugas\s+omar$/.test((await option.innerText()).trim()), await option.innerText());
     await shot('step-form');
+    await box.fill('wawan');
+    check(says('and nobody who works elsewhere'), await dialog.getByText('Tidak ada yang cocok dengan “wawan”.').waitFor().then(() => true, () => false));
+    await box.fill('omar');
     await option.click();
     await dialog.getByLabel('Alasan').fill('Petugas lama cuti');
     await dialog.getByRole('button', { name: 'Tetapkan petugas' }).click();
     await toast.getByText('Perubahan disimpan.').waitFor();
     const [sent] = sentTo('/inspection/ins-2/assign');
-    check(says('sends what was asked, and the revision that was seen'), sent.body.inspector.id === 'per-other' && sent.body.reason === 'Petugas lama cuti' && sent.match === '"0"', JSON.stringify(sent));
-    check(says('the page shows the new state'), (await text()).includes('Oki Petugas') && await page.getByRole('dialog').count() === 0);
+    check(says('sends what was asked, and the revision that was seen'), sent.body.inspector.id === OMAR.id && sent.body.reason === 'Petugas lama cuti' && sent.match === '"0"', JSON.stringify(sent));
+    check(says('the page shows the new state'), (await text()).includes('Omar Petugas') && await page.getByRole('dialog').count() === 0);
   });
 
   await section(says('a step that cannot be undone'), async () => {
@@ -296,6 +306,7 @@ async function story(width) {
     check(says('says so, and shows how it is now'), await page.getByRole('dialog').count() === 0 && !(await offers()).includes('Batalkan'), await offers());
     await shot('step-stale');
     // the same status, but another revision
+    change('person/per-other', { name: 'Oki Petugas', status: 'active' }); // whatever the other test does with them
     await open('/person/per-other', 'per-admin');
     change('person/per-other', { name: 'Oki P. Petugas' });
     await pick('Nonaktifkan');

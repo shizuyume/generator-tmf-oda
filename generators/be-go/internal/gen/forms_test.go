@@ -42,7 +42,7 @@ func TestFormRefuses(t *testing.T) {
 		}
 	}
 	// it can be meant, but hardly ever is
-	c, err := inspectionWith(t, "required: true, where: { status: Published } }", "required: true }")
+	c, err := inspectionWith(t, "required: true, where: { status: Published, sheet.status: active } }", "required: true }")
 	if err != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "where: { status: Published }") {
 		t.Errorf("a form that still changes: %v %v", c, err)
 	}

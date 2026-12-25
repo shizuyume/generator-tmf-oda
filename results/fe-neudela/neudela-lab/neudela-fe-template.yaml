@@ -252,6 +252,7 @@ generation:
       - src/resource/text.ts
       - src/resource/twins.ts
       - src/resource/types.ts
+      - src/resource/useChoice.ts
       - src/resource/useLookups.ts
       - src/resource/useRecord.ts
       - src/resource/useRecordForm.ts
@@ -1039,6 +1040,7 @@ template:
           aria: "WAI-ARIA combobox: input[role=combobox][aria-autocomplete=list][aria-expanded][aria-controls][aria-activedescendant] + div[role=listbox] > div[role=option]"
           wrapper: { element: div, role: group, ariaLabel: "{label} (required) | {label}" }
           search: "ketikan → lookup(query) ke API pemilik entity (queryParam lookup), debounce 300ms, respons basi dibuang (seq); query kosong = halaman pertama bersama (useLookups)"
+          choice: "pilihan yang bergantung pada isian lain (useChoice): service yang menyaring (choiceFor, choiceWith.*), dikosongkan bila tidak cocok lagi; tertutup selama `first` belum dipilih"
           options: "{label: name || id, description: id}; halaman penuh (= limit) → 'Showing the first {limit} — type to search for more.'"
           keys: { ArrowDown/ArrowUp: "buka / pindah", Enter: pilih, Escape: "tutup list saja (tidak menutup dialog)", Tab: tutup }
           states: { loading: "Searching “{q}”… + spinner", empty: "No matches for “{q}”.", error: "{lookup.error}" }

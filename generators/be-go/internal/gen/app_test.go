@@ -41,7 +41,7 @@ func TestApp(t *testing.T) {
 	if len(c.Warnings) > 0 {
 		t.Errorf("warnings: %v", c.Warnings)
 	}
-	if got := strings.Join(c.Parts, " "); got != "access audit files forms numbers review" {
+	if got := strings.Join(c.Parts, " "); got != "access audit choice files forms numbers review" {
 		t.Errorf("parts: %s", got)
 	}
 	s := c.Security
@@ -109,7 +109,13 @@ func TestAppRefuses(t *testing.T) {
 		{"a rule about other records than the copy", "once: { status: Draft, by: sheet }", "once: { status: Published, by: sheet }", "SheetVersion: actions.newVersion: once: a copy does not get the status Published, neither by set nor by to"},
 		{"a reason that is no text", ", reason: reason }", ", reason: startDate }", "access.grant.reason: RoleGrant.startDate has to be string"},
 		{"an entry without what the rules read", "{ name: mimeType, type: string, required: true, maxLength: 100 }", "{ name: mime, type: string }", "forms.fill.definition.lists.files: the entries of fileType need mimeType"},
-		{"a condition no value can meet", "where: { status: Published }", "where: { status: Ready }", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
+		{"a condition no value can meet", "where: { status: Published, sheet", "where: { status: Ready, sheet", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
+		{"a condition with another kind of record", "where: { site: { same: site } }", "where: { site: { same: sheetVersion } }", "Inspection: room.where.site: site and sheetVersion do not lead to records of the same resource"},
+		{"a condition with itself", "where: { site: { same: site } }", "where: { site: { same: room.site } }", "Inspection: room.where.site: room cannot be compared with itself"},
+		{"a condition with nothing", "where: { site: { same: site } }", "where: { site: { same: place } }", "Inspection: room.where.site.same: Inspection has no attribute place"},
+		{"a condition on a field of something else", "where: { site: { same: site } }", "where: { site.name: { same: site } }", "Inspection: room.where.site.name: site.name and site do not lead to records of the same resource"},
+		{"an end that is no day", "until: closedOn }", "until: name }", "Inspection: site: Site.name has to be of type date or datetime"},
+		{"somebody nobody refers to", "has: { resource: Placement, by: person,", "has: { resource: Placement, by: site,", "Inspection: contact.has.by: Placement.site refers to Site, not to Person"},
 		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
 		{"a file of any kind", "type: file, accept: [image/jpeg, image/png]", "type: file", "Person: photo: a file needs accept"},
 		{"a file that is asked for", "to: inactive, ask: [statusReason]", "to: inactive, ask: [photo]", "Person: actions.deactivate: ask: photo is a file, which has an address of its own"},
@@ -204,6 +210,7 @@ func TestWhatPortalsRelyOn(t *testing.T) {
 		Attributes []attribute            `json:"attributes"`
 		References map[string]string      `json:"references,omitempty"` // "!" = required
 		Lists      map[string][]attribute `json:"lists,omitempty"`
+		Choices    map[string][]string    `json:"choices,omitempty"` // what the service is asked for, and what it depends on
 	}
 	sorted := func(on bool, names []string) []string {
 		if on && names == nil {
@@ -217,7 +224,7 @@ func TestWhatPortalsRelyOn(t *testing.T) {
 	api := map[string]collection{}
 	for _, r := range c.Resources {
 		out := collection{Actions: c.ActionsOf(r), Create: sorted(r.Ops.Create, r.CreateProps), Update: sorted(r.Ops.Update, r.UpdateProps),
-			Attributes: attributes(r.Root), References: map[string]string{}, Lists: map[string][]attribute{}}
+			Attributes: attributes(r.Root), References: map[string]string{}, Lists: map[string][]attribute{}, Choices: map[string][]string{}}
 		for _, ref := range r.Root.Refs {
 			out.References[ref.Wire] = ref.TargetSegment
 			if ref.Required {
@@ -226,6 +233,12 @@ func TestWhatPortalsRelyOn(t *testing.T) {
 		}
 		for _, l := range r.Root.Children {
 			out.Lists[l.Wire] = attributes(l.Model)
+		}
+		for _, p := range c.PicksOf(r) {
+			// values the record has itself are no question: they are in the filter of a list
+			if p.Placed || p.Able != "" || strings.Contains(p.Itself.SQL+p.Beside.SQL, "(") {
+				out.Choices[p.Wire] = append([]string{}, p.DependsOn(r)...)
+			}
 		}
 		api[r.Segment] = out
 	}

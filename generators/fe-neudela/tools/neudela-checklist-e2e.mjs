@@ -209,6 +209,20 @@ await section('a new officer', async () => {
   await press(button('Buat akses pengguna', dialog));
   check('…gets a role for one place', await seen(page.getByRole('cell', { name: 'Petugas Operasional', exact: true })) && await seen(page.getByRole('cell', { name: 'Gedung A - General Affair', exact: true })));
 
+  await press(page.getByRole('tab', { name: /^Penempatan kerja/ }));
+  await press(button('Buat penempatan kerja').first());
+  const area = dialog.getByRole('group', { name: /^Area/ });
+  check('an area is only chosen once the building is', await area.getByRole('combobox').isDisabled() && await seen(area.getByText('Pilih dulu: divisi dan gedung.')));
+  await pick(/^Bidang operasional/, 'Office Boy');
+  await pick(/^Divisi dan gedung/, 'Gedung A - General Affair');
+  await pick(/^Area/, 'Toilet');
+  await pick(/^Divisi dan gedung/, 'Gedung B - Facility');
+  check('…and is emptied when it is in another building', await seen(area.getByText(/^Dikosongkan karena tidak cocok/)) && await area.getByRole('combobox').inputValue() === '');
+  await pick(/^Divisi dan gedung/, 'Gedung A - General Affair');
+  await pick(/^Area/, 'Toilet');
+  await press(button('Buat penempatan kerja', dialog));
+  check('…and a place to work', await seen(page.getByRole('cell', { name: 'Toilet', exact: true })));
+
   await press((await more()).getByRole('menuitem', { name: 'Buat kata sandi sementara' }));
   await press(button('Buat kata sandi sementara', dialog));
   temporary = await dialog.locator('code').innerText();
@@ -269,6 +283,17 @@ await section('work is planned', async () => {
   check('only the form that is in use now can be chosen', await page.getByRole('option').count() === 1, await page.getByRole('option').allInnerTexts());
   await press(page.getByRole('option').first());
   await pick(/^Divisi dan gedung/, 'Gedung A - General Affair');
+  /** What a field offers before anything is typed. */
+  const offered = async (field) => {
+    await press(dialog.getByRole('group', { name: field }).getByRole('combobox'));
+    await page.getByRole('option').first().waitFor();
+    const found = await page.getByRole('option').locator('.neuron-dropdown__option-label').allInnerTexts();
+    await page.keyboard.press('Escape');
+    return found.sort();
+  };
+  const [officers, floors] = [await offered(/^Petugas/), await offered(/^Lantai/)];
+  check('only those who are placed there can be asked', officers.includes(RINA.name) && !officers.includes('Sari') && !officers.includes('Administrator Contoh'), officers);
+  check('and only the floors there', floors.join() === 'Lantai 1,Lantai 2', floors);
   await pick(/^Petugas/, RINA.name);
   await pick(/^Area/, 'Toilet');
   await press(dialog.getByRole('group', { name: /^Tenggat/ }).first().locator('button[aria-haspopup]').first());

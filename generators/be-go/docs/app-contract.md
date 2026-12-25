@@ -34,7 +34,28 @@ timeZone: Asia/Jakarta       # untuk tanggal di dalam nomor otomatis (bawaan UTC
 Nama `href` dan `tableName` dipakai service sendiri, jadi tidak bisa menjadi nama atribut (di dalam daftar: hanya `tableName`). Di `examples`, tanggal boleh ditulis tanpa tanda kutip.
 
 Pada resource: `unique: [[name, building], [role, permission]]` untuk gabungan atribut dan referensi.
-Pada referensi: `where: { status: Published }` membatasi record yang boleh dipilih. Portal menyaring pilihannya, service menolak yang lain dengan 422.
+
+**Yang boleh dipilih.** Pada referensi, kunci berikut membatasi record yang bisa dipilih. Portal hanya menawarkan yang memenuhi semuanya, service menolak yang lain dengan 422, kode `choice`, di atribut itu.
+
+```yaml
+- { name: site, resource: Site, until: closedOn }                          # belum lewat; begitu juga from
+- { name: room, resource: Room, where: { site: { same: site } } }          # di lokasi yang dipilih
+- { name: version, resource: Version, where: { status: Published, sheet.status: active } }
+- { name: area, resource: Area, where: { floor.building: { same: place.building }, floor: { same: floor } } }
+- { name: contact, resource: Person, has: { resource: Placement, by: person, until: endDate, where: { site.region: { same: site.region } } } }
+```
+
+| Kunci | Arti |
+|---|---|
+| `where: { <jalur>: <nilai> }` | Atribut record yang dipilih bernilai ini. Jalur boleh melewati referensi |
+| `where: { <jalur>: { same: <jalur> } }` | Record yang dipilih dan record yang sedang diisi menunjuk ke record yang sama. Jalur kedua dimulai dari referensi lain record yang sedang diisi |
+| `from`, `until` | Atribut (`date` atau `datetime`) yang menyatakan sejak dan sampai kapan record itu berlaku. Kosong = tidak dibatasi; tanggal dihitung sehari penuh menurut `timeZone` |
+| `has: { resource, by, from, until, where }` | Ada record lain yang menunjuk ke yang dipilih lewat `by` dan memenuhi syarat ini |
+
+- Pembanding (`same`) yang belum diisi tidak membatasi apa pun. Bila sudah diisi tetapi jalurnya buntu, tidak ada yang cocok.
+- Yang sudah dipilih sebelumnya tetap berlaku walau sekarang tidak bisa dipilih lagi. Bila pembandingnya berubah, `same` diperiksa ulang: memindahkan record ke gedung lain ditolak selama lantainya masih di gedung lama.
+- Berlaku untuk pembuatan, PATCH, aksi, dan salinan. Contoh data (`examples`) tidak diperiksa.
+- Dua pembatas berikut datang dari bagian lain, tanpa ditulis di referensinya: tempat dan jenis pekerjaan hanya yang terjangkau pemanggil (`visible`, 403 `place`), dan petugas sebuah form hanya yang bisa mengerjakannya di sana (`forms.who`, 422 `able`).
 
 ### 1.3 Akses
 
@@ -223,7 +244,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
 | `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
 | `rights` | 403 | Mengganti nama login atau kata sandi orang yang bisa lebih banyak mengelola akses daripada pemanggil (bagian 1.3) |
-| `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil |
+| `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil. `errors` menyebut atribut penyebabnya, dengan kode `place` |
 | `cross-site` | 403 | Permintaan yang mengubah data, dikirim browser dari situs lain |
 | `status` | 409 | Aksi tidak tersedia pada status sekarang |
 | `exists` | 409 | Salinan seperti itu sudah ada |
@@ -240,7 +261,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 
 Record di luar batas data dijawab **404**, sama seperti record yang tidak ada.
 
-`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `able` (orang itu belum bisa mengerjakannya di tempat itu), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
+`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `able` (orang itu belum bisa mengerjakannya di tempat itu), `place` (di luar batas data pemanggil), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
 
 ## 3. Sesi dan akun
 
@@ -293,6 +314,21 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 `GET /{koleksi}/{id}/actions` menjawab daftar yang bisa dilakukan pemanggil pada record itu sekarang, termasuk `update` dan `delete`: `["update", "cancel"]`.
 
 Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperiksa dengan pemberian role yang memberi izin itu.
+
+### Menanyakan apa yang bisa dipilih
+
+Daftar biasa sebuah koleksi menjawabnya, dengan filter, halaman, dan izin `list`-nya sendiri:
+
+`GET /{koleksi yang dipilih}?choiceFor=<koleksi>.<aksi>.<atribut>&choiceWith.<atribut>=<id>`
+
+```
+GET /room?choiceFor=inspection.create.room&choiceWith.site=site-a
+GET /person?choiceFor=inspection.assign.inspector&choiceWith.site=site-a&choiceWith.sheetVersion=ver-door-1
+```
+
+- `<aksi>` = `create`, `update`, atau nama aksi yang menanyakan atribut itu. Tanpa izin untuk aksi itu: 403. Atribut yang tidak punya batasan, atau koleksi yang salah: 400.
+- `choiceWith` berisi referensi lain record itu, sejauh yang sudah diketahui. Yang tidak dikirim tidak membatasi.
+- Jawabannya memakai aturan yang sama dengan pemeriksaan saat menyimpan. Saat menyimpan tetap diperiksa lagi.
 
 ## 6. File
 
@@ -433,6 +469,7 @@ Yang ditulis `fe-spec --domain` ke spec `neudela-fe/v1`. Tipe TypeScript-nya ada
 
 - Halaman sebuah resource dinamai dengan segmen alamatnya (`user`, bukan `appUser`), sama dengan koleksi di sini.
 - Alamat di portal: `/checklist/<id>/fill` untuk mengisi, `/template-version/<id>/build` untuk menyusun.
+- Referensi yang pilihannya bergantung pada lebih dari nilai record itu sendiri mendapat `choice: { of, with, first }`: portal menanyakan pilihannya ke service (bagian 5) setiap kali isian di `with` berubah, dan mengosongkannya bila yang terpilih tidak ditawarkan lagi. Selama isian di `first` (pembanding yang wajib) belum dipilih, kolomnya tertutup dan menyebut apa yang harus dipilih dulu.
 - Daftar pada `definition.lists` hanya disusun di layar penyusun: tidak ada di form, dan tidak tampil sebagai tabel di halaman record.
 - Field `managed` tidak masuk form. Field `type: file` tampil sebagai gambar atau tautan dan diubah lewat bagian 6.
 - Teks bagian yang hanya dimiliki sebagian service berada di samping kodenya (`src/session/text.ts`, dan seterusnya) dalam dua bahasa, lewat `pick()` dari `src/text`.
