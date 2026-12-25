@@ -87,12 +87,13 @@ function Shell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const root = useHref('/');
+  const { known, may, name, access } = useAccess();
   const links = useMemo<Links>(() => ({
     recordOf: (page, id) => `${PAGES[page].path}${toAddress({ id, list: {} })}`,
+    mayOpen: (page) => may(PAGES[page].service, 'read'),
     home: { href: root, onClick: () => navigate('/') },
-  }), [navigate, root]);
+  }), [navigate, root, may]);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
-  const { known, may, name, access } = useAccess();
   /** Signed in, but nobody has given them anything to do yet. */
   const rights = Object.values(access?.permissions ?? {});
   const without = !!SESSION && rights.length > 0 && rights.every((all) => all.length === 0);

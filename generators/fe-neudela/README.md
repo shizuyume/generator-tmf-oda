@@ -29,6 +29,10 @@ node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.ya
 - **Aksi** (`actions`) menjadi tombol di halaman record dan di menu tiap baris, hanya yang boleh dan yang mungkin pada status itu. Yang ditanyakan (`ask`, `reason`) tampil sebagai form.
 - **Record terkait:** `detail.related: [{ page, by?, label?, columns? }]` di layout menampilkan record halaman lain yang merujuk record ini sebagai tab. `shell.hidden: [halaman]` mengeluarkan halaman dari menu; alamatnya tetap berlaku.
 - **File** (`type: file`) tampil sebagai gambar atau tautan. Gambar diperkecil di browser sebelum dikirim.
+- **Catatan audit dan riwayat status** menampilkan kata, bukan kode: aksi, jenis data, dan status memakai labelnya, dan id record tidak ditampilkan.
+- **Kartu di HP** berjudul nama record. Bila namanya nomor otomatis (`autoNumber`), judulnya hal yang dirujuk record itu, dan nomornya di atasnya.
+- **Form yang diisi** (`forms`): layar pengisian per bagian untuk HP dan layar lebar (`src/fill`), dengan simpan otomatis, foto, tanda tangan, dan pemeriksaan hasil. Isian tetap ada saat koneksi putus, dan kiriman yang diulang tidak masuk dua kali.
+- **Penyusun form** (`src/builder`): bagian, pertanyaan, pilihan, dan syarat tampil disusun di layar, dicoba, lalu dipublikasikan. Kode pertanyaan dibuat sendiri dan tidak pernah terlihat.
 - **Filter** untuk atribut dengan pilihan tetap (`enum`) berupa daftar pilihan. Lebar kolomnya mengikuti nilai terpanjang.
 - **Port:** service 3000 + tiga angka terakhir `number` (3026 bila tidak ada), portal seribu di atasnya. Ubah dengan `fe-spec --api-port` dan `fe-gen scaffold --port`.
 - **Penjaga:** `node fe-neudela/tools/neudela-domain-check.mjs` membandingkan portal domain uji dengan yang diterima dan dijawab service Go (`inspection.api.json`), atribut demi atribut.
@@ -111,6 +115,7 @@ form:
 | `metric` | Overview | jumlah record: `page`, `where`, `title`, `note` |
 | `breakdown` | Overview | jumlah record per nilai sebuah atribut: `page`, `by`, `values`, `title` |
 | `recent` | Overview | record terbaru: `page`, `limit`, `title`; `by` untuk tanggal selain `lastUpdate` |
+| `work` | Overview | tugas pengguna yang sedang masuk: `page` = halaman yang record-nya diisi sebagai form. Hanya untuk app dengan `forms` |
 | `links` | Overview | jalan pintas: `items` berisi `page` (dengan `create: true` untuk form baru) atau `url` |
 | `text` | keduanya | teks biasa: `title`, `text` |
 | `custom` | keduanya | komponen Anda sendiri: `component`, `title`, `props` |
@@ -134,7 +139,7 @@ Dengan `form.mode: auto` (bawaan), form memilih wadahnya sendiri menurut banyakn
 | 9 sampai 14 isian, atau ada daftar | dialog 1040 px, tiga kolom |
 | lebih dari itu, daftar di dalam daftar, atau tiga daftar atau lebih | halaman sendiri dengan section |
 
-- Isian di dalam objek dihitung satu per satu; yang disembunyikan `showWhen` tidak dihitung. Form ubah bisa mendapat wadah lain bila isiannya lebih sedikit.
+- Isian di dalam objek dihitung satu per satu, dan tanggal dengan jam dihitung dua; yang disembunyikan `showWhen` tidak dihitung. Form ubah bisa mendapat wadah lain bila isiannya lebih sedikit.
 - Dialog yang terbuka membesar bila isinya bertambah, dan tidak mengecil sampai ditutup. Judul dan tombolnya tetap di tempat; bagian tengahnya yang bergulir.
 - Di layar di bawah 640 px, dialog memenuhi layar dengan satu kolom.
 - Tanpa `sections`, halaman menyusun section-nya sendiri: isian umum dulu, lalu satu section per objek dan daftar.
@@ -183,7 +188,7 @@ form:
 - **Teks:** `label`, `hint` (penjelasan di dekat field), dan `placeholder`. `label` hanya berlaku di form; untuk mengganti nama atribut di semua halaman, pakai overrides.
 - **`options`:** membatasi field teks ke pilihan tertentu, atau menyaring dan mengurutkan pilihan dari API. Labelnya juga tampil di list, halaman record, dan Overview. Nilai lama yang tidak ada di daftar tetap tampil dan tidak berubah.
 - **`optionsFrom`:** teks di dalam daftar menjadi pilihan dari entri daftar lain di form yang sama: `{ list: sectionItems, value: code, label: name }`. Pilihannya tetap sama bila label entrinya berubah, dan ditandai salah bila entrinya dihapus.
-- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`; untuk jam, `06:00` atau `now`; untuk tanggal dan jam, `2026-01-31T06:00` atau `now`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
+- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`; untuk jam, `06:00` atau `now`; untuk tanggal dan jam, `2026-01-31T06:00`, `todayT17:00`, atau `now`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
 - **`rows`** untuk tinggi textarea, **`collapsed`** untuk objek yang tertutup sampai dibuka.
 
 ### Gaya
@@ -295,6 +300,7 @@ Ada dua cara masuk. API TMF memakai SSO di gateway. App dari YAML domain yang pu
 - **Hak akses datang dari service.** Dengan `--backend go`, aplikasi bertanya ke `GET /access` (`api.access` di spec), lalu menyembunyikan menu, tombol, dan blok Overview yang tidak diizinkan (`src/service/access.ts`, `src/resource/permitted.ts`). Service tetap memeriksa setiap permintaan. Backend tanpa endpoint itu dianggap mengizinkan semua.
 - **Sesi habis (401)** memunculkan dialog login ulang di tab baru (`src/components/SessionDialog.tsx`). Isian form tetap ada, dan aplikasi lanjut sendiri saat pengguna kembali.
 - **Izin yang berubah** langsung berlaku: bila service menolak sesuatu, aplikasi bertanya lagi ke `/access`, lalu tombol atau halamannya hilang tanpa login ulang.
+- **Nama record terkait** menjadi tautan hanya bila halamannya boleh dibuka orang itu; selain itu teks biasa.
 - **Syarat untuk gateway:** meneruskan `Authorization: Bearer`, dan menjawab 401 untuk `/tmf-api` saat sesi habis, bukan mengalihkan ke halaman login.
 
 **Dengan login sendiri** (`app.api.session` di spec, `SESSION` di `src/app/env.ts`):

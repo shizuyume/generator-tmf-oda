@@ -386,6 +386,11 @@
   white-space: nowrap;
 }
 
+.lt-cell-lines {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 .lt-cell-primary {
   font-weight: var(--font-weight-medium);
 }

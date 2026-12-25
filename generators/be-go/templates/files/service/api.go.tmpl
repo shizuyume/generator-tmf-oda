@@ -4,5 +4,5 @@ package api
 
 import "embed"
 
-//go:embed {{range $i, $c := .Components}}{{if $i}} {{end}}{{$c.Package}}/openapi.yaml{{end}}
-var FS embed.FS
+{{with .Contracts}}//go:embed {{range $i, $c := .}}{{if $i}} {{end}}{{$c.Package}}/openapi.yaml{{end}}
+{{end}}var FS embed.FS

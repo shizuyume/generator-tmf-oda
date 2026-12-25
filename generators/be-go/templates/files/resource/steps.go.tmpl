@@ -86,13 +86,8 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	upd[{{quote .Column}}] = time.Now().UTC()
 {{- end}}
 	upd["row_version"] = gorm.Expr("row_version + 1")
-{{- if and .C.Security (eq .R.Segment .C.Security.User.Res.Segment)}}
-	if c.To != "" { // whether somebody can sign in
-		if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
-			return nil, err
-		}
-	}
-{{- else if .C.RightsOf .R}}
+{{- if and (.C.RightsOf .R) (not (.C.IsUser .R))}}
+	// here and after the change: whose rights these are may be what changes
 	if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
 		return nil, err
 	}
@@ -110,13 +105,28 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	}
 {{- end}}
 	after := to{{.R.Root.Class}}Response(m, "")
-{{- if .C.RightsOf .R}}
+{{- if .C.IsUser .R}}
+{{- with .C.Security.User.Active}}
+	if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, m.{{.GoName}}){{end}} { // whether somebody can sign in
+		if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
+			return nil, err
+		}
+		if err := access.Kept(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+{{- else if .C.RightsOf .R}}
+	if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
+		return nil, err
+	}
 	if err := access.Kept(ctx, tx); err != nil {
 		return nil, err
 	}
 {{- end}}
-	if sameJSON(before, after) {
-		return &after, nil
+	changed := !sameJSON(before, after)
+	if !changed && c.Reason == "" {
+		return &after, nil // what somebody has said is written down in any case
 	}
 {{- if .R.History}}
 	if !samePtr(before.{{.R.StateField.Name}}, after.{{.R.StateField.Name}}){{range .R.History.Copy}} || !samePtr(cur.{{.From.GoName}}, m.{{.From.GoName}}){{end}} {
@@ -130,6 +140,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 		return nil, err
 	}
 {{- end}}
+	if !changed {
+		return &after, nil
+	}
 	s := &service{}
 	if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, after); err != nil {
 		return nil, err
@@ -153,11 +166,11 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
 {{- range .R.Root.Fields}}
-{{- if and .Patchable (ne .Base "json")}}
+{{- if .Patchable}}
 	if in.{{.Name}}.Set {
 		out[{{quote .Column}}] = nil
 		if in.{{.Name}}.Has(){{if eq .Base "string"}} && strings.TrimSpace(in.{{.Name}}.V) != ""{{end}} {
-			out[{{quote .Column}}], there[{{quote .Wire}}] = in.{{.Name}}.V, true
+			out[{{quote .Column}}], there[{{quote .Wire}}] = {{if eq .Base "json"}}string(in.{{.Name}}.V){{else}}in.{{.Name}}.V{{end}}, true
 		}
 	}
 {{- end}}
@@ -221,12 +234,26 @@ func text(s *string) string {
 
 var _ = text
 
-// called is what a record is known by.
+// called is what a record is known by: its name, or those of the records it is about.
 func called(r {{.R.Root.Class}}Response) string {
 {{- with .R.Root.WireField "name"}}
 	return text(r.{{.Name}})
 {{- else}}
-	return *r.ID
+	var names []string
+{{- $item := false}}{{with .C.Security}}{{with .Review}}{{if and (eq .Item.Res.Segment $.R.Segment) .Item.Person .Item.Role}}{{$item = true}}
+	names = append(names, text(r.{{.Item.Person.Name}}), text(r.{{.Item.Role.Name}}))
+{{- end}}{{end}}{{end}}
+{{- if and .R.Root.Refs (not $item)}}
+	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .R.Root.Refs}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
+		if about != nil && about.Name != nil {
+			names = append(names, *about.Name)
+		}
+	}
+{{- end}}
+	if names == nil {
+		return *r.ID
+	}
+	return strings.Join(names, ", ")
 {{- end}}
 }
 

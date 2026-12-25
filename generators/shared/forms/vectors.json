@@ -737,6 +737,32 @@
       "errors": [{"path": "field.q", "code": "VP-00"}]
     },
     {
+      "name": "a code twice, but for its case",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "foto", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "Foto", "sectionCode": "s", "type": "short_text", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.Foto", "code": "VP-00"}]
+    },
+    {
+      "name": "a code that is no part of an address",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "a/b", "sectionCode": "s", "type": "yes_no", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.a/b", "code": "VP-00"}]
+    },
+    {
       "name": "a section code twice",
       "definition": {
         "sections": [{"code": "s", "name": "Satu"}, {"code": "s", "name": "Dua"}],
@@ -787,6 +813,19 @@
       },
       "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
       "errors": [{"path": "field.q", "code": "VP-04"}]
+    },
+    {
+      "name": "words nobody has written yet, as the portal keeps them",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}, {"code": "u", "name": "…"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "…"}, {"code": "o", "sectionCode": "s", "type": "radio_button", "label": "O …"}, {"code": "t", "sectionCode": "u", "type": "radio_button", "label": "T"}],
+        "options": [{"fieldCode": "o", "value": "a", "label": "A"}, {"fieldCode": "o", "value": "b", "label": "B"}, {"fieldCode": "t", "value": "a", "label": "A"}, {"fieldCode": "t", "value": "b", "label": " … "}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "section.u", "code": "VP-03"}, {"path": "field.q", "code": "VP-04"}, {"path": "field.t", "code": "VP-05"}]
     },
     {
       "name": "an instruction without a text",

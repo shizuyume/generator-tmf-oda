@@ -43,6 +43,7 @@ var gives = map[string]map[string][]string{
 // the grant is about. An empty one means that no grant reaches a record that way.
 type scope struct {
 	table   string
+	sent    string // has to be true for everybody, however far a grant reaches
 	limited bool   // false: every grant reaches all of them
 	of, via string // the collection whose record counts for one of these, and the way there
 	own     string // the person
@@ -59,6 +60,9 @@ type form struct {
 var scopes = map[string]scope{
 {{- range $r := .C.Resources}}
 	{{quote $r.Segment}}: {table: {{quote $r.Root.Table}}
+{{- with $.C.Sent $r}},
+		sent: `{{.}}`
+{{- end}}
 {{- with $.C.Reach $r}}, limited: true,
 {{- if .Of}} of: {{quote .Of.Segment}},
 		via: `{{.Via}}`,
@@ -163,10 +167,11 @@ func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Pri
 	if err != nil {
 		return nil, err
 	}
-	may, err := allowed(db, held)
+	rows, err := matrixOf(db, held)
 	if err != nil {
 		return nil, err
 	}
+	may := allowed(rows)
 {{- if $s.Narrow}}
 	kinds, err := narrowed(db, held)
 	if err != nil {
@@ -233,39 +238,52 @@ func grantsOf(db *gorm.DB, person string, with ...string) ([]model.{{$grant.Clas
 	return slices.DeleteFunc(rows, func(g model.{{$grant.Class}}) bool { return g.{{$s.Grant.Role.Name}} == nil }), err
 }
 
-// allowed is what the matrix gives to the roles of grants: role → collection.action.
-func allowed(db *gorm.DB, grants []model.{{$grant.Class}}) (map[string]map[string]bool, error) {
+// matrixOf are the rows of the matrix for the roles of grants.
+func matrixOf(db *gorm.DB, grants []model.{{$grant.Class}}) ([]model.{{$matrix.Class}}, error) {
 	roles := make([]string, len(grants))
 	for i := range grants {
 		roles[i] = *grants[i].{{$s.Grant.Role.FK.Name}}
 	}
 	var rows []model.{{$matrix.Class}}
 	err := db{{with $s.Matrix.Buttons}}.Preload({{quote .Name}}){{end}}.Where(`{{sqlIdent $s.Matrix.Role.FK.Column}} IN ? AND "deleted_at" IS NULL`, roles).Find(&rows).Error
-	if err != nil {
-		return nil, err
+	return rows, err
+}
+
+// ticked are the columns and buttons of a row that mean something for its feature.
+func ticked(m *model.{{$matrix.Class}}) (columns, buttons []string) {
+	feature := gives[text(m.{{$s.Matrix.Feature.FK.Name}})]
+	for column, on := range map[string]*bool{ {{- range $s.Matrix.Columns}}{{quote .Name}}: m.{{.Field.Name}}, {{end -}} } {
+		if on != nil && *on && feature[column] != nil {
+			columns = append(columns, column)
+		}
 	}
+{{- with $s.Matrix.Buttons}}
+	for _, b := range m.{{.Name}} {
+		if action := text(b.{{$s.Matrix.Button.Name}}); slices.Contains(feature["buttons"], action) {
+			buttons = append(buttons, action)
+		}
+	}
+{{- end}}
+	return columns, buttons
+}
+
+// allowed is what rows of the matrix give: role → collection.action.
+func allowed(rows []model.{{$matrix.Class}}) map[string]map[string]bool {
 	out := map[string]map[string]bool{}
-	for _, m := range rows {
-		role, feature := *m.{{$s.Matrix.Role.FK.Name}}, gives[text(m.{{$s.Matrix.Feature.FK.Name}})]
+	for i := range rows {
+		role, feature := *rows[i].{{$s.Matrix.Role.FK.Name}}, gives[text(rows[i].{{$s.Matrix.Feature.FK.Name}})]
 		if out[role] == nil {
 			out[role] = map[string]bool{}
 		}
-		for column, on := range map[string]*bool{ {{- range $s.Matrix.Columns}}{{quote .Name}}: m.{{.Field.Name}}, {{end -}} } {
-			if on != nil && *on {
-				for _, right := range feature[column] {
-					out[role][right] = true
-				}
-			}
+		columns, rights := ticked(&rows[i])
+		for _, column := range columns {
+			rights = append(rights, feature[column]...)
 		}
-{{- with $s.Matrix.Buttons}}
-		for _, b := range m.{{.Name}} {
-			if right := text(b.{{$s.Matrix.Button.Name}}); slices.Contains(feature["buttons"], right) {
-				out[role][right] = true
-			}
+		for _, right := range rights {
+			out[role][right] = true
 		}
-{{- end}}
 	}
-	return out, nil
+	return out
 }
 {{with $s.Narrow}}
 // narrowed are the kinds of record grants are limited to; one that is not limited is not
@@ -396,6 +414,9 @@ func Visible(ctx context.Context, q *gorm.DB, collection, action string) *gorm.D
 		_ = q.AddError(fmt.Errorf("access: there is no collection %q", collection))
 		return q
 	}
+	if s.sent != "" {
+		q = q.Where(s.sent) // until then an answer is for the person who gives it (fill.go)
+	}
 	if !s.limited {
 		return q
 	}
@@ -472,6 +493,154 @@ func placeName(g *model.{{$grant.Class}}) string {
 }
 {{end}}
 func roleName(r *model.{{$role.Class}}) string { return {{with $role.WireField "name"}}text(r.{{.Name}}){{else}}r.ID{{end}} }
+{{- if $s.Review}}
+
+// Whole is a grant with all that can be said about it, for whoever goes through all of them
+// (package review).
+type Whole struct {
+	Grant      *model.{{$grant.Class}} // with its person and its role
+	Role       string
+	May        map[string]bool // collection.action; nothing while the role is not in use
+	Rights     string          // what the matrix gives the role in words, a feature in each line
+	Where      string          // the places in words; empty = none
+	Everything bool            // no record is out of its reach
+}
+
+// All are the grants in force of everybody who is active, by the names of the people, also
+// those of a role that is not in use.
+func All(ctx context.Context, db *gorm.DB) ([]Whole, error) {
+	db = db.WithContext(ctx)
+	var grants []model.{{$grant.Class}}
+	q := active(begun(unended(db.Table(`{{sqlIdent $grant.Table}} AS g`)))).
+		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`).
+		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}}`).
+		Order(`lower(p.{{sqlIdent $s.User.Display.Column}}), p."id", {{with $role.WireField "name"}}lower(r.{{sqlIdent .Column}}), {{end}}g."created_date", g."id"`)
+	for _, name := range []string{ {{- quote $s.Grant.User.Name}}, {{quote $s.Grant.Role.Name}}{{with $s.Place}}{{range .Forms}}{{with .Is}}, {{quote .Name}}{{end}}{{range .Where}}, {{quote .Grant.Name}}{{end}}{{end}}{{end -}} } {
+		q = q.Preload(name)
+	}
+	if err := q.Select("g.*").Find(&grants).Error; err != nil {
+		return nil, err
+	}
+	rows, err := matrixOf(db, grants)
+	if err != nil {
+		return nil, err
+	}
+	may := allowed(rows)
+	rights, err := inWords(db, rows)
+	if err != nil {
+		return nil, err
+	}
+{{- with $s.Narrow}}
+	// the names of the kinds of record a grant is limited to
+	var limits []struct{ Grant, Kind string }
+	err = db.Raw(`SELECT n.{{sqlIdent .Grant.FK.Column}} AS "grant", coalesce(k.{{with .ToRes.Root.WireField "name"}}{{sqlIdent .Column}}{{else}}"id"{{end}}, '-') AS "kind"
+		FROM {{sqlIdent .Res.Root.Table}} AS n LEFT JOIN {{sqlIdent .ToRes.Root.Table}} AS k ON k."id" = n.{{sqlIdent .To.FK.Column}} WHERE n."deleted_at" IS NULL AND n.{{sqlIdent .Grant.FK.Column}} IS NOT NULL ORDER BY 2`).Scan(&limits).Error
+	if err != nil {
+		return nil, err
+	}
+	kinds := map[string][]string{}
+	for _, l := range limits {
+		kinds[l.Grant] = append(kinds[l.Grant], l.Kind)
+	}
+{{- end}}
+	out := make([]Whole, 0, len(grants))
+	for i := range grants {
+		g := &grants[i]
+		role := g.{{$s.Grant.Role.Name}}
+		if g.{{$s.Grant.User.Name}} == nil || role == nil {
+			continue // gone since the first query
+		}
+		w := Whole{Grant: g, Role: roleName(role), Rights: rights[role.ID]}
+		if role.DeletedAt == nil{{range $s.Role.Active}} && role.{{.GoName}} != nil && *role.{{.GoName}} == {{.Go}}{{end}} {
+			w.May = may[role.ID]
+		}
+{{- if $s.Place}}
+		w.Where = placeName(g)
+		if everywhere(g) {
+{{- $all := ""}}{{range $s.Place.Forms}}{{if .All}}{{$all = .Label}}{{end}}{{end}}
+{{- with $all}}
+			w.Where = {{quote .}}
+{{- end}}
+			w.Everything = {{with $s.Role.Reach}}text(role.{{.Name}}) != "own"{{else}}true{{end}}
+		} else if kind := several[text(g.{{$s.Place.When.Name}})]; kind != "" && w.Where != "" {
+			w.Where = kind + ": " + w.Where
+		}
+{{- else if $s.Role.Reach}}
+		w.Everything = text(role.{{$s.Role.Reach.Name}}) == "all"
+{{- end}}
+{{- if $s.Narrow}}
+		if only := kinds[g.ID]; only != nil && w.Where != ""{{with $s.Role.Reach}} && text(role.{{.Name}}) != "all"{{end}} {
+			w.Where += " ({{if eq .C.Language "id"}}hanya{{else}}only{{end}} " + strings.Join(only, ", ") + ")"
+			w.Everything = false
+		}
+{{- end}}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+// labels is what the columns of the matrix and its buttons are called, in their order.
+var labels = []struct{ of, label string }{
+{{- range $s.Matrix.Columns}}
+	{ {{- quote .Name}}, {{quote .Label -}} },
+{{- end}}
+{{- range $s.Features}}{{range .Buttons}}
+	{ {{- quote .Name}}, {{quote .Label -}} },
+{{- end}}{{end}}
+}
+
+// inWords is what rows of the matrix say, by role.
+func inWords(db *gorm.DB, rows []model.{{$matrix.Class}}) (map[string]string, error) {
+	var features []struct{ ID, Name string }
+	err := db.Raw(`SELECT "id", {{with $s.Matrix.FeatureRes.Root.WireField "name"}}coalesce({{sqlIdent .Column}}, ''){{else}}"id"{{end}} AS "name" FROM {{sqlIdent $s.Matrix.FeatureRes.Root.Table}} WHERE "deleted_at" IS NULL ORDER BY "created_date", "id"`).Scan(&features).Error
+	out := map[string]string{}
+	for _, f := range features {
+		for i := range rows {
+			if text(rows[i].{{$s.Matrix.Feature.FK.Name}}) != f.ID {
+				continue
+			}
+			columns, buttons := ticked(&rows[i])
+			var words []string
+			for _, l := range labels {
+				if slices.Contains(columns, l.of) || slices.Contains(buttons, l.of) {
+					words = append(words, l.label)
+				}
+			}
+			if role := *rows[i].{{$s.Matrix.Role.FK.Name}}; words != nil {
+				out[role] = strings.TrimPrefix(out[role]+"\n"+f.Name+": "+strings.Join(words, ", "), "\n")
+			}
+		}
+	}
+	return out, err
+}
+{{- with $s.Place}}
+
+// several are the ways to cover more than one place, and what they are called.
+var several = map[string]string{ {{- range .Forms}}{{if and .Where .Label}}
+	{{quote .Value}}: {{quote .Label}},{{end}}{{end}}
+}
+
+// everywhere reports whether a grant covers all places.
+func everywhere(g *model.{{$grant.Class}}) bool {
+	return {{range .Forms}}{{if .All}}text(g.{{$s.Place.When.Name}}) == {{quote .Value}} || {{end}}{{end}}{{with $s.Role.Reach}}text(g.{{$s.Grant.Role.Name}}.{{.Name}}) == "all"{{else}}false{{end}}
+}
+
+// Covers reports whether a place is one the grant is for, whatever its role may do there.
+func (w *Whole) Covers(p *model.{{.Res.Root.Class}}) bool {
+	g := w.Grant
+	if everywhere(g) {
+		return true
+	}
+	switch text(g.{{.When.Name}}) {
+{{- range .Forms}}{{if not .All}}
+	case {{quote .Value}}:
+		return {{with .Is}}text(g.{{.FK.Name}}) == p.ID{{end}}{{range $i, $m := .Where}}{{if $i}} && {{end}}g.{{$m.Grant.FK.Name}} != nil && text(p.{{$m.Place.FK.Name}}) == *g.{{$m.Grant.FK.Name}}{{end}}
+{{- end}}{{end}}
+	}
+	return false
+}
+{{- end}}
+{{- end}}
 
 type later struct{}
 
@@ -482,18 +651,29 @@ func Later(ctx context.Context) context.Context { return context.WithValue(ctx, 
 // Own refuses (own-access) a change of the caller's own rights: id is a record of a
 // collection that says who may do what, and is about to change or was just made.
 func Own(ctx context.Context, tx *gorm.DB, collection, id string) error {
-	me := Me(ctx)
-	if me == "" || ctx.Value(later{}) != nil {
+	if ctx.Value(later{}) != nil {
 		return nil
 	}
-	refused := apperr.Refuse(http.StatusForbidden, "own-access", "Nobody can change what they may do themselves; somebody else has to")
-	mine := tx.WithContext(ctx).Table(`{{sqlIdent $grant.Table}} AS g`).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, me)
+	own, err := IsOwn(ctx, tx, collection, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if own {
+		return apperr.Refuse(http.StatusForbidden, "own-access", "Nobody can change what they may do themselves; somebody else has to")
+	}
+	return nil
+}
+
+// IsOwn reports whether a record says what the caller may do.
+func IsOwn(ctx context.Context, db *gorm.DB, collection, id string) (bool, error) {
+	me := Me(ctx)
+	if me == "" {
+		return false, nil
+	}
+	mine := db.WithContext(ctx).Table(`{{sqlIdent $grant.Table}} AS g`).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, me)
 	switch collection {
 	case {{quote $s.User.Res.Segment}}:
-		if id == me {
-			return refused
-		}
-		return nil
+		return id == me, nil
 	case {{quote $s.Role.Res.Segment}}:
 		mine = unended(mine).Where(`g.{{sqlIdent $s.Grant.Role.FK.Column}} = ?`, id)
 	case {{quote $s.Grant.Res.Segment}}:
@@ -505,16 +685,11 @@ func Own(ctx context.Context, tx *gorm.DB, collection, id string) error {
 		mine = mine.Joins(`JOIN {{sqlIdent .Res.Root.Table}} AS n ON n.{{sqlIdent .Grant.FK.Column}} = g."id"`).Where(`n."id" = ?`, id)
 {{- end}}
 	default:
-		return nil
+		return false, nil
 	}
 	var n int64
-	if err := mine.Count(&n).Error; err != nil {
-		return apperr.Internal(err)
-	}
-	if n > 0 {
-		return refused
-	}
-	return nil
+	err := mine.Count(&n).Error
+	return n > 0, err
 }
 
 // Holders are how many active people have a role at this moment, and whether the caller
@@ -532,6 +707,42 @@ func Holders(ctx context.Context, db *gorm.DB, role string) (people int64, own b
 	return people, mine > 0, err
 }
 
+{{- if $s.Keep}}
+
+// keep are the features somebody always has to be able to change.
+var keep = []string{ {{- range $i, $k := $s.Keep}}{{if $i}}, {{end}}{{quote $k}}{{end -}} }
+
+// keepers are the rows m of the matrix that let somebody change one of them, each with the
+// roles r and grants g it reaches people by.
+func keepers(tx *gorm.DB) *gorm.DB {
+	return tx.Table(`{{sqlIdent $matrix.Table}} AS m`).
+		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = m.{{sqlIdent $s.Matrix.Role.FK.Column}}`).
+		Joins(`JOIN {{sqlIdent $grant.Table}} AS g ON g.{{sqlIdent $s.Grant.Role.FK.Column}} = r."id"`).
+		Where(`m."deleted_at" IS NULL AND r."deleted_at" IS NULL{{range $s.Matrix.Columns}}{{if eq .Name "update"}} AND m.{{sqlIdent .Field.Column}}{{end}}{{end}} AND m.{{sqlIdent $s.Matrix.Feature.FK.Column}} IN ?`, keep)
+}
+
+// Above refuses (rights) to change how somebody signs in who can change more of keep than
+// the caller, or is going to: whoever has their password or their login can sign in as them,
+// and so could make themselves the administrator.
+func Above(ctx context.Context, tx *gorm.DB, person string) error {
+	me := Me(ctx)
+	if me == "" || me == person {
+		return nil
+	}
+	tx = tx.WithContext(ctx)
+	mine := inForce(keepers(tx)).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, me).Select(`m.{{sqlIdent $s.Matrix.Feature.FK.Column}}`)
+	var n int64
+	err := unended(keepers(tx)).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, person).Where(`m.{{sqlIdent $s.Matrix.Feature.FK.Column}} NOT IN (?)`, mine).Count(&n).Error
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if n > 0 {
+		return apperr.Refuse(http.StatusForbidden, "rights", "This person can change what others may do; only somebody who can as well may change how they sign in")
+	}
+	return nil
+}
+{{- end}}
+
 // Kept refuses (last-admin) what leaves nobody who can change people and roles.
 func Kept(ctx context.Context, tx *gorm.DB) error {
 {{- if $s.Keep}}
@@ -544,13 +755,8 @@ func Kept(ctx context.Context, tx *gorm.DB) error {
 	if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext(?))`, {{quote (print .C.Package ".access")}}).Error; err != nil {
 		return apperr.Internal(err)
 	}
-	keep := []string{ {{- range $i, $k := $s.Keep}}{{if $i}}, {{end}}{{quote $k}}{{end -}} }
 	var left []string
-	q := tx.Table(`{{sqlIdent $matrix.Table}} AS m`).
-		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = m.{{sqlIdent $s.Matrix.Role.FK.Column}}`).
-		Joins(`JOIN {{sqlIdent $grant.Table}} AS g ON g.{{sqlIdent $s.Grant.Role.FK.Column}} = r."id"`).
-		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`).
-		Where(`m."deleted_at" IS NULL{{range $s.Matrix.Columns}}{{if eq .Name "update"}} AND m.{{sqlIdent .Field.Column}}{{end}}{{end}} AND m.{{sqlIdent $s.Matrix.Feature.FK.Column}} IN ?`, keep)
+	q := keepers(tx).Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`)
 	err := active(inForce(q)).Group(`p."id"`).Having(`count(DISTINCT m.{{sqlIdent $s.Matrix.Feature.FK.Column}}) = ?`, len(keep)).Limit(1).Pluck(`p."id"`, &left).Error
 	if err != nil {
 		return apperr.Internal(err)

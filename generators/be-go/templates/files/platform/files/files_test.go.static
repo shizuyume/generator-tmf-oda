@@ -264,6 +264,23 @@ func TestHugePicturesAreNotDecoded(t *testing.T) {
 	}
 }
 
+// A small file can ask for the whole picture to be gone over thousands of times.
+func TestPicturesInTooManySteps(t *testing.T) {
+	s, photo := New(t.TempDir(), 1<<20), jpegOf(t, flag())
+	scan := photo[strings.Index(photo, "\xff\xda") : len(photo)-2]
+	repeated := func(n int) string { return photo[:len(photo)-2] + strings.Repeat(scan, n) + "\xff\xd9" }
+	if l, err := lookJPEG(strings.NewReader(repeated(3))); err != nil || l.steps != 4 {
+		t.Errorf("%+v %v", l, err)
+	}
+	if _, err := s.Receive(context.Background(), all, strings.NewReader(repeated(maxSteps))); problem(err) != "file-type" {
+		t.Errorf("%v", err)
+	}
+	// also where the segments cannot be followed: the decoder reads on after them
+	if l, _ := lookJPEG(strings.NewReader(photo[:2] + "xx" + repeated(3)[2:])); l.steps != 4 {
+		t.Errorf("%+v", l)
+	}
+}
+
 // Some pictures take several times the memory of others with the same number of pixels.
 func TestLooks(t *testing.T) {
 	baseline := jpegOf(t, flag(), []byte("Exif\x00\x00"))

@@ -22,15 +22,18 @@ access:
     group: module
   features:
     ftr-people: { all: [person, roleGrant], buttons: [person.resetPassword, person.activate, person.deactivate] }
-    ftr-roles: { all: [role, roleRight, roleGrantTopic], read: [feature] }
+    ftr-roles: { all: [role, roleRight, roleGrantTopic], read: [feature], update: [roleGrantTopic.move, roleGrantTopic.repeat] }
     ftr-places: { all: [region, site, topic] }
     ftr-sheets: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
-    ftr-plan: { create: [inspection], read: [inspection], update: [inspection, inspection.assign, inspection.cancel] }
+    ftr-plan:
+      create: [inspection, placement]
+      read: [inspection, placement]
+      update: [inspection, inspection.assign, inspection.cancel, placement, placement.move, placement.repeat]
     ftr-work: { read: [inspection], update: [inspection.start, inspection.fill, inspection.submit] }
     ftr-check:
       read: [inspection, inspectionRound, inspectionAnswer, inspectionPhoto, inspectionSignature, inspectionDecision, inspectionHistory]
       approve: [inspection.approve, inspection.revise]
-    ftr-review: { all: [accessReview, accessReviewItem], update: [accessReview.close, accessReviewItem.decide] }
+    ftr-review: { all: [accessReview, accessReviewItem], update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp] }
     ftr-audit: { read: [auditEntry] }
   place:
     resource: Site
@@ -42,7 +45,7 @@ access:
   narrow: { resource: RoleGrantTopic, grant: roleGrant, to: topic }
   keep: [ftr-people, ftr-roles]
   review:
-    period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [region, role] }
+    period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [region, site, role] }
     item:
       resource: AccessReviewItem
       period: accessReview
@@ -57,7 +60,11 @@ access:
       role: roleSnapshot
       rights: rightsSnapshot
       place: placeSnapshot
+      work: workSnapshot
       indicators: { list: indicator, code: code }
+      followUp: followUpStatus
+      followUpNote: followUpNote
+    work: { resource: Placement, user: person, place: site, from: startDate, until: endDate }
 
 audit:
   resource: AuditEntry
@@ -188,7 +195,7 @@ resources:
   - name: RoleGrant
     label: Pemberian peran
     fields:
-      - { name: reaches, label: Berlaku untuk, type: string, required: true, enum: [one_site, one_region, everything] }
+      - { name: reaches, label: Berlaku untuk, type: string, required: true, enum: [one_site, one_region, everything], labels: { one_site: Satu lokasi, one_region: Semua lokasi di satu wilayah, everything: Semua lokasi } }
       - { name: startDate, type: datetime, required: true }
       - { name: endDate, type: datetime }
     references:
@@ -210,6 +217,9 @@ resources:
       - { name: roleGrant, resource: RoleGrant, required: true }
       - { name: topic, resource: Topic, required: true }
     unique: [[roleGrant, topic]]
+    actions:
+      - { name: move, label: Pindahkan ke pemberian lain, ask: [roleGrant] }
+      - { name: repeat, label: Batasi pemberian lain juga, kind: copy, ask: [roleGrant] }
     examples:
       - { roleGrant: { id: grt-check }, topic: { id: top-safety } }
 
@@ -261,7 +271,8 @@ resources:
       - { name: publishedBy, resource: Person, managed: true }
     collections:
       - name: section
-        fields: [{ name: code, type: string, required: true, maxLength: 50 }, { name: name, type: string, required: true, maxLength: 200 }, { name: description, type: string, maxLength: 1000 }]
+        label: Bagian
+        fields: [{ name: code, label: Kode, type: string, required: true, maxLength: 50 }, { name: name, label: Nama, type: string, required: true, maxLength: 200 }, { name: description, type: string, maxLength: 1000 }]
       - name: field
         fields:
           - { name: code, type: string, required: true, maxLength: 50 }
@@ -287,7 +298,7 @@ resources:
       - name: rule
         fields:
           - { name: code, type: string, required: true, maxLength: 50 }
-          - { name: action, type: string, required: true, enum: [show, hide, require] }
+          - { name: action, label: Aksi, type: string, required: true, enum: [show, hide, require], labels: { show: Tampilkan, hide: Sembunyikan, require: Wajibkan } }
           - { name: targetFieldCode, type: string, maxLength: 50 }
           - { name: targetSectionCode, type: string, maxLength: 50 }
           - { name: conjunction, type: string, enum: [and, or] }
@@ -419,6 +430,24 @@ resources:
     operations: [list, retrieve]
     events: [Create]
 
+  # where people work
+  - name: Placement
+    label: Penempatan
+    fields:
+      - { name: startDate, label: Mulai, type: date, required: true }
+      - { name: endDate, label: Sampai, type: date }
+    references:
+      - { name: person, resource: Person, required: true, where: { status: active } }
+      - { name: site, resource: Site, required: true }
+    visible: { own: person, place: site }
+    operations: [list, create, retrieve, update]
+    actions:
+      - { name: move, label: Pindahkan, ask: [{ name: site, optional: true }, { name: person, optional: true }] }
+      - { name: repeat, label: Ulangi, kind: copy, ask: [startDate, { name: site, optional: true }], reason: { label: Alasan, optional: true }, set: { endDate: null } }
+    examples:
+      - { id: plc-work, startDate: "2026-01-01", person: { id: per-work }, site: { id: site-a } }
+      - { id: plc-other, startDate: "2025-01-01", endDate: "2025-12-31", person: { id: per-other }, site: { id: site-c } }
+
   # what happened
   - name: InspectionHistory
     audit: false
@@ -454,6 +483,7 @@ resources:
       - { name: closedAt, type: datetime, managed: true }
     references:
       - { name: region, resource: Region }
+      - { name: site, resource: Site }
       - { name: role, resource: Role }
       - { name: reviewer, resource: Person, required: true }
       - { name: secondReviewer, resource: Person }
@@ -465,13 +495,19 @@ resources:
       - { name: roleSnapshot, type: string, required: true, maxLength: 150 }
       - { name: rightsSnapshot, type: text }
       - { name: placeSnapshot, type: string, maxLength: 500 }
+      - { name: workSnapshot, type: text }
       - { name: decision, type: string, required: true, enum: [not_reviewed, appropriate, needs_change, needs_revoke] }
       - { name: note, type: text }
       - { name: decidedAt, type: datetime }
+      - { name: followUpStatus, type: string, enum: [pending, done] }
+      - { name: followUpNote, type: text }
     references:
       - { name: accessReview, resource: AccessReview, required: true }
       - { name: roleGrant, resource: RoleGrant, required: true }
       - { name: reviewer, resource: Person, required: true }
     collections: [{ name: indicator, fields: [{ name: code, type: string, required: true, maxLength: 50 }] }]
     operations: [list, retrieve]
-    actions: [{ name: decide, label: Putuskan, ask: [decision, { name: note, optional: true }], set: { decidedAt: now } }]
+    events: [AttributeValueChange]
+    actions:
+      - { name: decide, label: Putuskan, ask: [decision, { name: note, optional: true }], set: { decidedAt: now } }
+      - { name: followUp, label: Catat tindak lanjut, ask: [followUpStatus, { name: followUpNote, optional: true }] }

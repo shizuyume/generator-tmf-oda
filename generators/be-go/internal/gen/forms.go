@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 
 	"tmfoda/internal/ir"
 )
@@ -99,6 +100,26 @@ func (f *Form) ActionNames() []string {
 	return []string{"start", "fill", "submit", "approve", "revise"}
 }
 
+// Sent is what has to be true, in SQL, before others than the person who fills in a form see
+// a record of r: an answer and its files are for them once the round has been sent. "" = r
+// keeps nothing of the kind.
+func (c *Component) Sent(r *Resource) string {
+	for _, f := range c.Forms {
+		path := &Path{Hops: []Hop{{Table: f.Answer.Res.Root.Table, Column: f.Answer.Of.FK.Column}}}
+		switch {
+		case r == f.Answer.Res:
+		case f.Photo != nil && r == f.Photo.Res:
+			path.Hops = slices.Insert(path.Hops, 0, Hop{Table: r.Root.Table, Column: f.Photo.Of.FK.Column})
+		case f.Signature != nil && r == f.Signature.Res:
+			path.Hops = slices.Insert(path.Hops, 0, Hop{Table: r.Root.Table, Column: f.Signature.Of.FK.Column})
+		default:
+			continue
+		}
+		return path.in(`(SELECT "id" FROM ` + ident(f.Round.Res.Root.Table) + " WHERE " + ident(f.Round.Submitted.Column) + " IS NOT NULL)")
+	}
+	return ""
+}
+
 // entries are the attributes the rules of a form read (docs/app-contract.md, 1.5).
 var entries = map[string]map[string]string{
 	"sections": {"code": TString, "name": TString},
@@ -127,6 +148,10 @@ func (r *resolver) form(s *ir.FormSpec) error {
 	f.Open, f.Filling, f.ToReview, f.ToRevise, f.DoneStatus = st.Open, st.Filling, st.Review, st.Revise, st.Done
 	g := &getter{r: r, m: f.Record.Root}
 	f.Who = g.ref("who", s.Who, nil)
+	if f.Who == nil {
+		return g.fail
+	}
+	people := r.c.ResourceOf(f.Who.Model)
 	f.Opens, f.Due, f.Closes = g.field("opens", s.Opens, TTime), g.field("due", s.Due, TTime), g.field("closes", s.Closes, TTime)
 	for _, p := range s.Place {
 		f.Place = append(f.Place, g.ref("place", p, nil))
@@ -139,11 +164,14 @@ func (r *resolver) form(s *ir.FormSpec) error {
 	}
 
 	// rounds, answers and what hangs on them
+	if err := needs("round.started", s.Round.Started, "round.saved", s.Round.Saved, "answer.by", s.Answer.By); err != nil {
+		return err
+	}
 	if f.Round.Res, err = r.res("round.resource", s.Round.Resource); err != nil {
 		return err
 	}
 	g = &getter{r: r, m: f.Round.Res.Root}
-	f.Round.Of, f.Round.By = g.ref("round.of", s.Round.Of, f.Record), g.ref("round.by", s.Round.By, nil)
+	f.Round.Of, f.Round.By = g.ref("round.of", s.Round.Of, f.Record), g.ref("round.by", s.Round.By, people)
 	f.Round.Number = g.field("round.number", s.Round.Number, TInt)
 	f.Round.Code, f.Round.Note, f.Round.Hash = g.field("round.code", s.Round.Code, TString), g.field("round.note", s.Round.Note, TString), g.field("round.hash", s.Round.Hash, TString)
 	f.Round.Started, f.Round.Saved = g.field("round.started", s.Round.Started, TTime), g.field("round.saved", s.Round.Saved, TTime)
@@ -164,7 +192,7 @@ func (r *resolver) form(s *ir.FormSpec) error {
 		return err
 	}
 	g = &getter{r: r, m: f.Answer.Res.Root}
-	f.Answer.Of, f.Answer.By = g.ref("answer.of", s.Answer.Of, f.Round.Res), g.ref("answer.by", s.Answer.By, nil)
+	f.Answer.Of, f.Answer.By = g.ref("answer.of", s.Answer.Of, f.Round.Res), g.ref("answer.by", s.Answer.By, people)
 	f.Answer.Field, f.Answer.Value = g.field("answer.field", s.Answer.Field, TString), g.field("answer.value", s.Answer.Value, TString)
 	f.Answer.Hidden, f.Answer.At = g.field("answer.hidden", s.Answer.Hidden, TBool), g.field("answer.at", s.Answer.At, TTime)
 	if f.Answer.Many = g.list("answer.many.list", s.Answer.Many.List); f.Answer.Many != nil {
@@ -175,12 +203,15 @@ func (r *resolver) form(s *ir.FormSpec) error {
 	}
 
 	if p := s.Photo; p != nil {
+		if err := needs("photo.at", p.At, "photo.removed", p.Removed, "photo.by", p.By); err != nil {
+			return err
+		}
 		res, err := r.res("photo.resource", p.Resource)
 		if err != nil {
 			return err
 		}
 		g := &getter{r: r, m: res.Root}
-		f.Photo = &FormPhoto{Res: res, Of: g.ref("photo.of", p.Of, f.Answer.Res), By: g.ref("photo.by", p.By, nil),
+		f.Photo = &FormPhoto{Res: res, Of: g.ref("photo.of", p.Of, f.Answer.Res), By: g.ref("photo.by", p.By, people),
 			Name: g.field("photo.name", p.Name, TString), URL: g.field("photo.url", p.URL, TString), Type: g.field("photo.type", p.Type, TString),
 			Size: g.field("photo.size", p.Size, TInt), At: g.field("photo.at", p.At, TTime), Removed: g.field("photo.removed", p.Removed, TTime)}
 		if g.fail != nil {
@@ -189,19 +220,25 @@ func (r *resolver) form(s *ir.FormSpec) error {
 		r.c.addPart(PartFiles)
 	}
 	if p := s.Signature; p != nil {
+		if err := needs("signature.at", p.At, "signature.removed", p.Removed, "signature.by", p.By); err != nil {
+			return err
+		}
 		res, err := r.res("signature.resource", p.Resource)
 		if err != nil {
 			return err
 		}
 		g := &getter{r: r, m: res.Root}
-		f.Signature = &FormSignature{Res: res, Of: g.ref("signature.of", p.Of, f.Answer.Res), By: g.ref("signature.by", p.By, nil),
+		f.Signature = &FormSignature{Res: res, Of: g.ref("signature.of", p.Of, f.Answer.Res), By: g.ref("signature.by", p.By, people),
 			URL: g.field("signature.url", p.URL, TString), At: g.field("signature.at", p.At, TTime), Removed: g.field("signature.removed", p.Removed, TTime)}
 		if g.fail != nil {
 			return g.fail
 		}
 		r.c.addPart(PartFiles)
 	}
-	if err := r.decision(f, s); err != nil {
+	if err := r.decision(f, s, people); err != nil {
+		return err
+	}
+	if err := r.sound(f); err != nil {
 		return err
 	}
 	r.c.Forms = append(r.c.Forms, f)
@@ -282,7 +319,7 @@ func (r *resolver) definition(f *Form, s *ir.FormSpec) error {
 	return nil
 }
 
-func (r *resolver) decision(f *Form, s *ir.FormSpec) error {
+func (r *resolver) decision(f *Form, s *ir.FormSpec, people *Resource) error {
 	d := s.Decision
 	if d == nil {
 		if len(f.Definition.Review) > 0 {
@@ -298,7 +335,7 @@ func (r *resolver) decision(f *Form, s *ir.FormSpec) error {
 		return err
 	}
 	g := &getter{r: r, m: res.Root}
-	f.Decision = &FormDecision{Res: res, Of: g.ref("decision.of", d.Of, f.Round.Res), By: g.ref("decision.by", d.By, nil), What: g.field("decision.what", d.What, TString),
+	f.Decision = &FormDecision{Res: res, Of: g.ref("decision.of", d.Of, f.Round.Res), By: g.ref("decision.by", d.By, people), What: g.field("decision.what", d.What, TString),
 		Note: g.field("decision.note", d.Note, TString), At: g.field("decision.at", d.At, TTime), Level: g.field("decision.level", d.Level, TInt),
 		Approve: d.Approve, Revise: d.Revise}
 	if x := d.Fields; x != nil {
@@ -314,6 +351,81 @@ func (r *resolver) decision(f *Form, s *ir.FormSpec) error {
 		if e := f.Decision.What.Enum; len(e) > 0 && !slices.Contains(e, v) {
 			return fmt.Errorf("decision: %q is no %s", v, d.What)
 		}
+	}
+	return nil
+}
+
+// needs refuses to go on without some attributes, given as where and name in turn.
+func needs(pairs ...string) error {
+	for i := 0; i < len(pairs); i += 2 {
+		if pairs[i+1] == "" {
+			return fmt.Errorf("%s: it is needed", pairs[i])
+		}
+	}
+	return nil
+}
+
+// sound looks at how the parts of a form go together. What it refuses would only come out
+// when somebody fills in the form, and cannot send it.
+func (r *resolver) sound(f *Form) error {
+	d := &f.Definition
+	if !d.By.Required {
+		return fmt.Errorf("definition.by: %s has to be required: true", d.By.Wire)
+	}
+	if !slices.ContainsFunc(d.By.Where, func(c Cond) bool { return c.Field == d.Res.StateField && c.Value == d.To }) {
+		r.c.Warnings = append(r.c.Warnings, fmt.Sprintf("forms.%s: %s.%s can be a form that still changes; where: { %s: %s } keeps that from happening",
+			f.Name, f.Record.Name, d.By.Wire, d.Res.StateField.Wire, d.To))
+	}
+
+	// nobody else writes what is filled in, and there has to be room for all of it
+	type writes struct {
+		where string
+		res   *Resource
+	}
+	type room struct {
+		where string
+		in    *Field
+		most  int // characters; 0 = any number
+	}
+	code, address, called := d.Fields.Model.WireField("code").MaxLength(), len("/"+r.c.BasePath+"/file/")+36, 100 // an id
+	if name := f.Record.Root.WireField("name"); name != nil {
+		called = name.MaxLength()
+	}
+	if called > 0 {
+		called += len("-999999")
+	}
+	written := []writes{{"round", f.Round.Res}, {"answer", f.Answer.Res}}
+	rooms := []room{{"round.code", f.Round.Code, called}, {"round.hash", f.Round.Hash, 64}, {"answer.field", f.Answer.Field, code},
+		{"answer.many.value", f.Answer.ManyValue, d.Options.Model.WireField("value").MaxLength()}}
+	for _, c := range f.Round.Copy {
+		rooms = append(rooms, room{"round.copy." + c.To.Wire, c.To, c.From.Field.MaxLength()})
+	}
+	if p := f.Photo; p != nil {
+		written = append(written, writes{"photo", p.Res})
+		rooms = append(rooms, room{"photo.name", p.Name, 220}, room{"photo.url", p.URL, address}, room{"photo.type", p.Type, d.Files.Model.WireField("mimeType").MaxLength()})
+	}
+	if p := f.Signature; p != nil {
+		written = append(written, writes{"signature", p.Res})
+		rooms = append(rooms, room{"signature.url", p.URL, address})
+	}
+	if x := f.Decision; x != nil {
+		written = append(written, writes{"decision", x.Res})
+		rooms = append(rooms, room{"decision.fields.code", x.FieldCode, code})
+	}
+	for _, x := range written {
+		if x.res.Ops.Create || x.res.Ops.Update || x.res.Ops.Delete {
+			return fmt.Errorf("%s.resource: only the form writes %s, so its operations can be list and retrieve", x.where, x.res.Name)
+		}
+	}
+	for _, x := range rooms {
+		if x.in == nil || x.in.MaxLength() == 0 || x.most > 0 && x.most <= x.in.MaxLength() {
+			continue
+		}
+		most := "any number"
+		if x.most > 0 {
+			most = strconv.Itoa(x.most)
+		}
+		return fmt.Errorf("%s: %s has room for %d characters, but there can be %s", x.where, x.in.Wire, x.in.MaxLength(), most)
 	}
 	return nil
 }

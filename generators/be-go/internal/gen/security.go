@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -46,8 +47,8 @@ type Security struct {
 
 // Column is a column of the matrix: create, read, update, delete, approve, export.
 type Column struct {
-	Name  string
-	Field *Field
+	Name, Label string
+	Field       *Field
 }
 
 // Right is what a column of the matrix, or a button, gives: actions of one
@@ -97,6 +98,7 @@ type Place struct {
 // attributes are those of the grant.
 type PlaceForm struct {
 	Value string // of When
+	Label string // what that is called; may be empty
 	All   bool
 	Is    *Ref // of the grant
 	Where []PlaceMatch
@@ -223,11 +225,12 @@ type Review struct {
 		Open, Closed     string
 		ClosedAt         *Field // may be nil
 		Reviewer, Second *Ref   // Second may be nil
-		Narrow           []*Ref // which grants: what the period names is what the grant has
+		Narrow           []Narrowing
 	}
 	Item struct {
 		Res                       *Resource
 		Period, Grant, Reviewer   *Ref
+		Decide                    string // the action that asks for Decision
 		Decision, Note            *Field
 		Undecided, Fine           string
 		DecidedAt                 *Field
@@ -237,9 +240,56 @@ type Review struct {
 		Indicators                *Child // may be nil
 		Indicator                 *Field
 	}
+	Work *Work // may be nil
+}
+
+// Narrowing is something a period can name to look at some grants only: at those that name
+// it as well or, when it says where, at those that cover such a place.
+type Narrowing struct {
+	Period, Grant *Ref
+	IsPlace       bool // it is a place itself
+	Place         *Ref // … or what places refer to; nil = it does not say where
+}
+
+// Work is where people work.
+type Work struct {
+	Res         *Resource
+	User, Place *Ref
+	From, Until *Field // a moment, or a day that counts as a whole; may be nil
+}
+
+// Now is the condition, in SQL, that a row w is about this moment. Its days are those of zone.
+func (w *Work) Now(zone string) string {
+	sql := `w."deleted_at" IS NULL`
+	for _, x := range []struct {
+		at          *Field
+		moment, day string
+	}{{w.From, "<=", "<="}, {w.Until, ">", ">="}} {
+		if x.at == nil {
+			continue
+		}
+		column, is := ident("w", x.at.Column), x.moment+" now()"
+		if x.at.Format == "date" {
+			is = x.day + " to_char(now() AT TIME ZONE " + sqlString(zone) + ", 'YYYY-MM-DD')"
+		}
+		sql += " AND (" + column + " IS NULL OR " + column + " " + is + ")"
+	}
+	return sql
+}
+
+// Flags reports whether the items of a review can have an indicator.
+func (r *Review) Flags(code string) bool {
+	return r.Item.Indicators != nil && (len(r.Item.Indicator.Enum) == 0 || slices.Contains(r.Item.Indicator.Enum, code))
 }
 
 var columnNames = []string{"create", "read", "update", "delete", "approve", "export"}
+
+// columnLabels is what they are called when the definition does not say, as in the portal
+// (src/access/text.ts of the reference app).
+var columnLabels = map[string]map[string]string{
+	"en": {"create": "Create", "read": "View", "update": "Edit", "delete": "Delete", "approve": "Approve", "export": "Export"},
+	"id": {"create": "Buat", "read": "Lihat", "update": "Ubah", "delete": "Hapus", "approve": "Setujui", "export": "Ekspor"},
+}
 
 func (r *resolver) access(a *ir.Access) error {
 	if a == nil {
@@ -303,7 +353,7 @@ func (r *resolver) access(a *ir.Access) error {
 	s.Matrix.Role, s.Matrix.Feature = g.ref("matrix.role", a.Matrix.Role, s.Role.Res), g.ref("matrix.feature", a.Matrix.Feature, nil)
 	for _, name := range columnNames {
 		if f := g.field("matrix.columns."+name, a.Matrix.Columns[name], TBool); f != nil {
-			s.Matrix.Columns = append(s.Matrix.Columns, Column{Name: name, Field: f})
+			s.Matrix.Columns = append(s.Matrix.Columns, Column{Name: name, Label: cmp.Or(f.Label, columnLabels[r.c.Language][name]), Field: f})
 		}
 	}
 	if b := a.Matrix.Buttons; b != nil {
@@ -374,8 +424,16 @@ func (r *resolver) feature(id string, given map[string][]string) (Feature, error
 				case column == "all":
 					return f, bad(column, "%s: an action belongs to one column, or to buttons", target)
 				case column == "buttons":
-					if r.c.Security.Matrix.Buttons == nil {
+					button := r.c.Security.Matrix.Button
+					if button == nil {
 						return f, bad(column, "it needs matrix.buttons")
+					}
+					// the audit log calls it what the screen calls it
+					if button.Labels[target] == "" {
+						if button.Labels == nil {
+							button.Labels = map[string]string{}
+						}
+						button.Labels[target] = label
 					}
 					f.Buttons = append(f.Buttons, Button{Segment: segment, Action: action, Label: label})
 				default:
@@ -494,7 +552,7 @@ func (r *resolver) reach(s *Security, a *ir.Access) error {
 			if len(out.When.Enum) > 0 && !slices.Contains(out.When.Enum, value) {
 				return fmt.Errorf("%s: %s is never %s", where, p.When, value)
 			}
-			f := PlaceForm{Value: value}
+			f := PlaceForm{Value: value, Label: out.When.Labels[value]}
 			switch given := p.Forms[value].(type) {
 			case string:
 				f.All = true
@@ -571,12 +629,22 @@ func (r *resolver) review(s *Security, a *ir.Access) error {
 	out.Period.ClosedAt = g.field("review.period.closedAt", p.ClosedAt, TTime)
 	out.Period.Reviewer, out.Period.Second = g.ref("review.period.reviewer", p.Reviewer, s.User.Res), g.ref("review.period.second", p.Second, s.User.Res)
 	for _, name := range p.Narrow {
-		own := g.ref("review.period.narrow", name, nil)
-		grant := (&getter{r: r, m: s.Grant.Res.Root, err: &g.fail}).ref("review.period.narrow", name, nil)
-		if own != nil && grant != nil && own.Model != grant.Model {
+		n := Narrowing{Period: g.ref("review.period.narrow", name, nil)}
+		n.Grant = (&getter{r: r, m: s.Grant.Res.Root, err: &g.fail}).ref("review.period.narrow", name, nil)
+		if n.Period != nil && n.Grant != nil && n.Period.Model != n.Grant.Model {
 			return fmt.Errorf("review.period.narrow: %s of the period and of the grant are not of the same kind", name)
 		}
-		out.Period.Narrow = append(out.Period.Narrow, own)
+		if s.Place != nil && n.Grant != nil {
+			n.IsPlace = n.Grant.Model == s.Place.Res.Root
+			for _, f := range s.Place.Forms {
+				for _, m := range f.Where {
+					if m.Grant == n.Grant {
+						n.Place = m.Place
+					}
+				}
+			}
+		}
+		out.Period.Narrow = append(out.Period.Narrow, n)
 	}
 	if g.fail != nil {
 		return g.fail
@@ -608,7 +676,53 @@ func (r *resolver) review(s *Security, a *ir.Access) error {
 			return fmt.Errorf("review.item: %q is no %s", v, o.Decision.Wire)
 		}
 	}
+	if o.Place != nil && s.Place == nil {
+		return fmt.Errorf("review.item.place: it needs access.place")
+	}
+	if o.Work != nil && a.Review.Work == nil {
+		return fmt.Errorf("review.item.work: it needs review.work")
+	}
+	if o.FollowUp != nil && len(o.FollowUp.Enum) == 0 {
+		return fmt.Errorf("review.item.followUp: %s needs an enum; it begins with the first value", o.FollowUp.Wire)
+	}
+	for _, x := range o.Res.Actions {
+		if x.asks(Attr{Field: o.Decision}) && x.asks(Attr{Field: o.Note}) {
+			o.Decide = x.Name
+		}
+	}
+	if o.Decide == "" {
+		return fmt.Errorf("review.item: no action of %s asks for %s and %s, so nobody could decide", o.Res.Name, o.Decision.Wire, o.Note.Wire)
+	}
+	if out.Work, err = r.work(s, a); err != nil {
+		return err
+	}
 	s.Review = out
 	r.c.addPart(PartReview)
 	return nil
+}
+
+func (r *resolver) work(s *Security, a *ir.Access) (*Work, error) {
+	w := a.Review.Work
+	if w == nil {
+		return nil, nil
+	}
+	if s.Place == nil {
+		return nil, fmt.Errorf("review.work: it needs access.place")
+	}
+	res, err := r.res("review.work.resource", w.Resource)
+	if err != nil {
+		return nil, err
+	}
+	g := &getter{r: r, m: res.Root}
+	out := &Work{Res: res, User: g.ref("review.work.user", w.User, s.User.Res), Place: g.ref("review.work.place", w.Place, s.Place.Res),
+		From: g.field("review.work.from", w.From, TTime, TString), Until: g.field("review.work.until", w.Until, TTime, TString)}
+	if g.fail != nil {
+		return nil, g.fail
+	}
+	for _, f := range []*Field{out.From, out.Until} {
+		if f != nil && f.Base == TString && f.Format != "date" {
+			return nil, fmt.Errorf("review.work: %s has to be of type date or datetime", f.Wire)
+		}
+	}
+	return out, nil
 }

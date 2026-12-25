@@ -100,7 +100,11 @@ function disagreements({ app }, { basePath, collections }) {
     // an attribute is entered in the form, or in the step that asks for it
     const fields = [...(form?.fields ?? []), ...steps.flatMap((a) => a.form?.fields ?? [])];
     const facts = factsOf(detail);
-    for (const a of attributes.filter((x) => x.name !== 'id')) {
+    // the audit log has the id of the record for programs; people see its name
+    const { audit } = app.mock.domain;
+    const ids = ['id', ...(service.type === audit?.resource ? [audit.key] : [])];
+    if (ids.some((id) => facts.has(id))) out.push(`${key}: shows an id`);
+    for (const a of attributes.filter((x) => !ids.includes(x.name))) {
       const at = `${key}.${a.name}`;
       if (offered(sent.create).has(a.name)) out.push(...controlProblems(at, a, fields.find((f) => f.name === a.name)));
       const fact = facts.get(a.name);
@@ -178,7 +182,7 @@ is('lookups: only what may be picked, and what tells records of one name apart',
   [[{ status: 'Published' }, 'sheet.name'], [null, 'region.name'], [null, 'login'], [null, '']]);
 is('a record without a name goes by what it belongs to', [roleGrant.config.detail.header.titleFrom.parts.map((p) => p.expr.path), roleGrant.config.form.edit.title], [['person.name', 'role.name'], 'Ubah {person.name} · {role.name}']);
 is('unique, first values and limits', [person.config.form.fields.find((f) => f.name === 'login').unique, app.pages.role.config.form.fields.find((f) => f.name === 'status').default], ['error', 'active']);
-is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
+is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection', 'placement', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
 is('screens: the work, the form, the people and the roles', [inspection.config.fill.who, sheetVersion.config.builder.draft, person.config.login, app.pages.role.config.matrix],
   ['inspector', { field: 'status', value: 'Draft' }, { name: 'login', photo: 'photo', reset: 'resetPassword' }, 'roleRight']);
 is('steps: what they ask, and why', (({ from, tone, form, confirm, toast }) => ({ from, tone, asks: form.fields.map((f) => [f.name, !!f.required]), confirm, toast }))(inspection.config.actions.find((a) => a.name === 'cancel')),
@@ -252,7 +256,7 @@ const { refusalOf } = await runtime('resource/refusal.ts');
 const { boundTo } = await runtime('resource/related.ts');
 const { buildPatch, valuesFromRecord } = await runtime('resource/payload.ts');
 const { resourceService } = await runtime('service/resource.ts');
-const { evaluate } = await runtime('resource/expr.ts');
+const { evaluate, readBy } = await runtime('resource/expr.ts');
 const { recordName } = await runtime('resource/names.ts');
 const { searchLookup } = await runtime('service/lookupService.ts');
 const { ApiError } = await runtime('service/index.ts');
@@ -312,6 +316,7 @@ is('related: only those of this record, and a new one refers to it', sentTo, [['
 is('related: the record itself is neither a column, a filter, a field nor a title', [
   bound.list.columns[0].key, bound.list.columns.some((c) => c.key === 'person'), bound.list.filterFields.some((f) => f.key === 'person'), bound.form.fields.some((f) => f.name === 'person'), bound.form.guard.some((g) => g.required === 'person.id'), bound.list.mobileCard.title, bound.list.card.searchParam, bound.form.description,
 ], ['role', false, false, false, false, 'role', 'role.name', 'Orang: Wawan. Isian bertanda * wajib diisi.']);
+is('related: …nor does a card on a phone say it, or its own title again', [roleGrant.config.list.mobileCard.subtitle, bound.list.mobileCard.subtitle].map((e) => readBy(e)), [['role', 'site'], ['site']]);
 const grant = { id: 'g1', person: { id: 'per-work', name: 'Wawan' }, role: { id: 'role-work', name: 'Petugas' }, startDate: '2026-01-01' };
 const filled = valuesFromRecord(bound.form, grant);
 is('related: edited there, it goes on referring to the record', buildPatch(bound.form, grant, filled, { ...filled, startDate: '2026-02-01' }), { startDate: '2026-02-01' });

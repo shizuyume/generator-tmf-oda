@@ -102,6 +102,12 @@ export const BLOCKS = {
       limit: about('Jumlah record; bawaan 5.', upTo(20)),
     },
   },
+  work: {
+    on: ['home'],
+    about: 'Tugas pengguna yang sedang masuk: yang perlu diperbaiki, terlambat, hari ini, dan berikutnya; juga yang menunggu pemeriksaannya dan yang belum ada petugasnya. page = halaman yang record-nya diisi sebagai form.',
+    required: ['page'],
+    props: { page: { names: 'pages' } },
+  },
   links: {
     on: ['home'],
     about: 'Jalan pintas ke halaman, form baru, atau alamat lain.',
@@ -182,7 +188,7 @@ export const SETTINGS = {
   label: text,
   hint: about('Penjelasan singkat di dekat field.', text),
   placeholder: text,
-  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00 atau now. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
+  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, atau now. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
   options: about('Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.', {
     schema: {
       type: 'array',
@@ -202,7 +208,7 @@ export const SETTINGS = {
   collapsed: about('Objek: tertutup sampai dibuka.', flag),
 };
 
-const limit = about('Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, atau 2026-01-31T06:00; untuk list: jumlah entri.', { schema: { oneOf: [{ type: 'number' }, { type: 'string', pattern: '^(today|now|\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$' }] } });
+const limit = about('Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.', { schema: { oneOf: [{ type: 'number' }, { type: 'string', pattern: '^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$' }] } });
 const characters = { schema: { type: 'integer', minimum: 1 } };
 
 /** `form.rules.<field>`: what the field accepts. */

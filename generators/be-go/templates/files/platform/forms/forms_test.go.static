@@ -158,6 +158,32 @@ func attributes(t *testing.T, raw json.RawMessage) []Attribute {
 	return out
 }
 
+// Two codes that only differ in case would share the row of their answer, and the form could
+// never be sent.
+func TestCodesAlike(t *testing.T) {
+	for _, code := range []string{"Foto", " foto ", "foto"} {
+		d := Definition{Sections: []Section{{Code: "s", Name: "S"}}, Fields: []Field{
+			{Code: "foto", SectionCode: "s", Type: "short_text", Label: "A"}, {Code: code, SectionCode: "s", Type: "short_text", Label: "B"}}}
+		same(t, d.Publishable(), []Problem{{Path: "field." + code, Code: "VP-00"}})
+	}
+}
+
+// A form does not go out with words that are still to be written. What somebody answers is
+// another matter.
+func TestUnwritten(t *testing.T) {
+	form := func(section, label, option string) *Definition {
+		return &Definition{Sections: []Section{{Code: "s", Name: section}},
+			Fields:  []Field{{Code: "a", SectionCode: "s", Type: "short_text", Label: label, Required: true}, {Code: "b", SectionCode: "s", Type: "single_select", Label: "B"}},
+			Options: []Option{{FieldCode: "b", Value: "x", Label: "X"}, {FieldCode: "b", Value: "y", Label: option}}}
+	}
+	for _, blank := range []string{"…", " … ", "……", "… …", " "} {
+		same(t, form(blank, blank, blank).Publishable(), []Problem{{Path: "section.s", Code: "VP-03"}, {Path: "field.a", Code: "VP-04"}, {Path: "field.b", Code: "VP-05"}})
+	}
+	written := form("Lainnya …", "… dan sebabnya", "Lain…")
+	same(t, written.Publishable(), nil)
+	same(t, written.Check(Answers{"a": "…"}, nil), nil)
+}
+
 func TestProgress(t *testing.T) {
 	for name, f := range load(t).Forms {
 		_, total := f.Definition.Progress(nil, nil)

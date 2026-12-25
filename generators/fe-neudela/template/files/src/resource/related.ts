@@ -1,6 +1,8 @@
 import { arrangeList } from '../layout/list';
 import { isOneOf } from '../service/jsonpath';
 import type { ListParams } from '../service/api';
+import { readBy } from './expr';
+import type { Expr } from './expr';
 import { WORDS } from './text';
 import type { RelatedConfig, ResourceConfig } from './types';
 
@@ -17,6 +19,14 @@ export const referringTo = (by: string, id: string, params: ListParams = {}): Li
   filter: [...[(params.filter as string | string[] | undefined) ?? []].flat(), `$[?(${isOneOf(`${by}.id`, [id])})]`],
 });
 
+/** What an expression says apart from these attributes; undefined = nothing. */
+function without(names: string[], expr?: Expr): Expr | undefined {
+  const about = (e: Expr) => readBy(e).some((name) => names.includes(name));
+  if (!expr || !('parts' in expr)) return expr && !about(expr) ? expr : undefined;
+  const parts = expr.parts.filter((p) => !about(p.expr));
+  return parts.length > 0 ? { ...expr, parts } : undefined;
+}
+
 /** `config` = the page of the other records, as its layout arranges it. */
 export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, config: ResourceConfig): ResourceConfig {
   const { service, list, form, layout } = config;
@@ -26,6 +36,7 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
   const [first] = others.filter((c) => c.render !== 'file');
   const says = (path?: string) => path !== undefined && path.split('.')[0] !== by;
   const { mobileCard, card } = list;
+  const title = says(mobileCard.title) ? mobileCard.title : first.key;
   const searched = says(card.searchParam) ? {} : {
     searchParam: list.filterFields.find((f) => f.key === first.key)?.param ?? first.key,
     searchPlaceholder: WORDS.searchBy(card.noun[1], first.label),
@@ -45,8 +56,8 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
       mobileCard: {
         ...mobileCard,
         id: says(mobileCard.id) ? mobileCard.id : undefined,
-        title: says(mobileCard.title) ? mobileCard.title : first.key,
-        subtitle: mobileCard.subtitle && 'path' in mobileCard.subtitle && !says(mobileCard.subtitle.path) ? undefined : mobileCard.subtitle,
+        title,
+        subtitle: without([by, title], mobileCard.subtitle),
       },
     },
     ...(form && field ? {

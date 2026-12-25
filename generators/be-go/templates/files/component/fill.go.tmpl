@@ -2,12 +2,12 @@ package {{.C.Package}}
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,17 +20,24 @@ import (
 	"{{.Module}}/internal/{{.C.Package}}/audit"
 	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- range .C.Forms}}
-	"{{$.Module}}/internal/{{$.C.Package}}/{{.Record.Package}}"
-	"{{$.Module}}/internal/{{$.C.Package}}/{{.Definition.Res.Package}}"
+	{{.Record.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Record.Package}}"
+	{{.Definition.Res.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Definition.Res.Package}}"
+{{- with .Decision}}
+	{{.Res.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Res.Package}}"
+{{- end}}
 {{- end}}
 	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/platform/files"
 	"{{.Module}}/internal/platform/forms"
 	"{{.Module}}/internal/platform/httpx"
 	"{{.Module}}/internal/platform/idempotency"
 	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/observability"
+	"{{.Module}}/internal/platform/outbox"
 	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/tmf"
 )
 
 // fillRoutes is filling in a form made from records, looking at what was sent, and
@@ -39,8 +46,8 @@ func fillRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 {{- range .C.Forms}}
 	{
 		f := {{.Record.Camel}}Form{d}
-		may := func(action string) gin.HandlerFunc { return d.Guard(Name + ":" + {{.Record.Package}}.Segment + ":" + action) }
-		g := rg.Group("/" + {{.Record.Package}}.Segment + "/:id")
+		may := func(action string) gin.HandlerFunc { return d.Guard(Name + ":" + {{.Record.Package}}Records.Segment + ":" + action) }
+		g := rg.Group("/" + {{.Record.Package}}Records.Segment + "/:id")
 		g.POST("/start", may("start"), f.start)
 		g.GET("/fill", may("read"), f.show)
 		g.PUT("/fill", may("fill"), f.save)
@@ -53,7 +60,7 @@ func fillRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 		g.POST("/approve", may("approve"), f.approve)
 		g.POST("/revise", may("revise"), f.revise)
 {{- end}}
-		rg.POST("/"+{{.Definition.Res.Package}}.Segment+"/:id/publish", d.Guard(Name+":"+{{.Definition.Res.Package}}.Segment+":publish"), f.publish)
+		rg.POST("/"+{{.Definition.Res.Package}}Records.Segment+"/:id/publish", d.Guard(Name+":"+{{.Definition.Res.Package}}Records.Segment+":publish"), f.publish)
 	}
 {{- end}}
 }
@@ -74,11 +81,23 @@ func idOrNil(id string) any {
 	return id
 }
 
-// needed is the answer to a request that leaves something out.
-func needed(path string) error {
-	var errs jsonx.Errs
-	errs.AddCode(path, "required", nil, "is required")
-	return apperr.Problems(http.StatusBadRequest, &errs)
+// orNil is a text, or nil for none.
+func orNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// insert stores new rows, if there are any.
+func insert[T any](tx *gorm.DB, rows []T) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := tx.Create(&rows).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
 }
 
 // faults is the answer to answers, or to a form, that are not right.
@@ -92,52 +111,85 @@ func faults(problem string, found []forms.Problem) error {
 	return err
 }
 
-// answersOf reads {"answers": {"code": "text" | ["text"] | null}}.
-func answersOf(body jsonx.Obj) (map[string]any, error) {
-	out := map[string]any{}
-	raw, ok := body["answers"]
-	if !ok {
-		return out, nil
+// answerIn reads what is given for a field: a text, a list of texts, or null for no answer. It
+// may be a wrong answer, but there has to be room for it: text and option are the most
+// characters of a text and of a choice; 0 = any number.
+func answerIn(given jsonx.Obj, field *forms.Field, text, option int) (any, *forms.Problem) {
+	wrong := func(code string, params map[string]string) (any, *forms.Problem) {
+		return nil, &forms.Problem{Path: field.Code, Code: code, Params: params}
 	}
-	given, err := jsonx.ParseObject(raw)
-	if err != nil {
-		return nil, apperr.BadRequest("answers must be an object")
-	}
+	long := func(s string, most int) bool { return most > 0 && utf8.RuneCountInString(s) > most }
 	var errs jsonx.Errs
-	for code, v := range given {
-		var text string
-		var many []string
+	if given[field.Code][0] == '[' {
+		many := jsonx.Get[[]string](given, field.Code, "", &errs).V
 		switch {
-		case string(v) == "null":
-			out[code] = nil
-		case json.Unmarshal(v, &text) == nil:
-			out[code] = text
-		case json.Unmarshal(v, &many) == nil:
-			out[code] = many
-		default:
-			errs.AddCode(code, "type", nil, "must be a text, a list of texts or null")
+		case !errs.Empty():
+			return wrong("type", map[string]string{"type": field.Type})
+		case len(many) > jsonx.MaxItems || slices.ContainsFunc(many, func(s string) bool { return long(s, option) }):
+			return wrong("option", nil)
 		}
+		return many, nil
 	}
-	if !errs.Empty() {
-		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	one := jsonx.Get[string](given, field.Code, "", &errs)
+	switch {
+	case !errs.Empty():
+		return wrong("type", map[string]string{"type": field.Type})
+	case long(one.V, text):
+		return wrong("max-length", map[string]string{"max": strconv.Itoa(text)})
+	case one.Null:
+		return nil, nil
 	}
-	return out, nil
+	return one.V, nil
 }
-{{range $f := .C.Forms}}{{$rec := .Record}}{{$form := printf "%sForm" .Record.Camel}}{{$work := printf "%sWork" .Record.Camel}}{{$round := .Round.Res.Root}}{{$answer := .Answer.Res.Root}}
+
+// noteOf is what somebody adds in words of their own; most = 0: as many as they like.
+func noteOf(o jsonx.Obj, parent string, most int, errs *jsonx.Errs) string {
+	note := jsonx.Get[string](o, "note", parent, errs)
+	if most > 0 {
+		jsonx.MaxLength(note, jsonx.Path(parent, "note"), most, errs)
+	}
+	return strings.TrimSpace(note.V)
+}
+{{$display := .C.Security.User.Display.Name}}
+{{range $f := .C.Forms}}{{$rec := .Record}}{{$form := printf "%sForm" .Record.Camel}}{{$work := printf "%sWork" .Record.Camel}}{{$round := .Round.Res.Root}}{{$answer := .Answer.Res.Root}}{{$chosen := .Answer.Many.Model}}
 {{$state := $rec.StateField.Name}}
 // {{$form}} fills in the records of {{$rec.Segment}}. Whatever changes one of them, its rounds or
 // its answers holds a lock on the record, so two requests never work on it together.
 type {{$form}} struct{ d runtime.Deps }
 
-// step does something with a record and answers with the document as it is then.
-func (f {{$form}}) step(c *gin.Context, action string, do func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error) {
+func (f {{$form}}) lock(ctx context.Context, tx *gorm.DB, id, action string) (*{{$work}}, error) {
+	rec, err := {{$rec.Package}}Records.Lock(ctx, tx, id, action)
+	if err != nil {
+		return nil, err
+	}
+	return f.load(ctx, tx, rec)
+}
+
+// step does something with a record, once for each Idempotency-Key, and answers with the
+// document as it is then.
+func (f {{$form}}) step(c *gin.Context, action string, body jsonx.Obj, do func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error) {
 	ctx, id := c.Request.Context(), c.Param("id")
-	err := database.WithTx(ctx, f.d.DB, func(tx *gorm.DB) error {
+	key, err := httpx.IdempotencyKey(c)
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	request := idempotency.Request{Key: key, Scope: Name + ":" + {{$rec.Package}}Records.Segment + ":" + id + ":" + action, Body: body}
+	err = database.WithTx(ctx, f.d.DB, func(tx *gorm.DB) error {
 		w, err := f.lock(ctx, tx, id, action)
 		if err != nil {
 			return err
 		}
-		return do(ctx, tx, w)
+		if _, again, err := idempotency.Begin(ctx, tx, request); err != nil || again {
+			return err
+		}
+		if err := w.asSeen(c); err != nil {
+			return err
+		}
+		if err := do(ctx, tx, w); err != nil {
+			return err
+		}
+		return idempotency.Done(ctx, tx, request, id)
 	})
 	if err != nil {
 		apperr.Write(c, err)
@@ -146,12 +198,14 @@ func (f {{$form}}) step(c *gin.Context, action string, do func(ctx context.Conte
 	f.answer(c, id, 0)
 }
 
-func (f {{$form}}) lock(ctx context.Context, tx *gorm.DB, id, action string) (*{{$work}}, error) {
-	rec, err := {{$rec.Package}}.Lock(ctx, tx, id, action)
-	if err != nil {
-		return nil, err
+// asSeen refuses to go on (If-Match) when the last round is not as the caller has seen it:
+// nobody decides about something else than what is on their screen.
+func (w *{{$work}}) asSeen(c *gin.Context) error {
+	match, round := httpx.IfMatch(c), w.round()
+	if match == nil || round != nil && slices.Contains(match, round.RowVersion) {
+		return nil
 	}
-	return f.load(ctx, tx, rec)
+	return apperr.New(http.StatusPreconditionFailed, "The answers have been changed elsewhere in the meantime")
 }
 
 // theirs refuses everybody but the person who has been asked, and everything outside
@@ -185,45 +239,43 @@ func (f {{$form}}) working(ctx context.Context, tx *gorm.DB, w *{{$work}}, me st
 		return nil, apperr.Refuse(http.StatusConflict, "status", "It has not been started")
 	}
 	if value(round.{{.Round.By.FK.Name}}) != me {
-		if err := tx.Model(round).Update({{quote .Round.By.FK.Column}}, me).Error; err != nil {
-			return nil, apperr.Internal(err)
-		}
-{{- with .Signature}}
-		held, err := f.entries(ctx, tx, round.ID)
-		if err != nil {
+		if err := f.set(tx, round, map[string]any{ {{- quote .Round.By.FK.Column}}: me}); err != nil {
 			return nil, err
 		}
-		for _, e := range held {
-			if e.signature && e.by != me {
-				if err := f.remove(ctx, tx, w, e); err != nil {
-					return nil, err
-				}
-			}
+		if err := f.removeAll(ctx, tx, w, round, func(e fillEntry) bool { return e.signature && e.by != me }); err != nil {
+			return nil, err
 		}
-{{- end}}
 	}
 	return round, nil
 }
 
-// start opens the first round, or the next one of a form that was sent back.
+// start opens the first round, or the next one of a form that was sent back. Whoever has
+// started goes on with it, but a form that is not kept half done begins anew.
 func (f {{$form}}) start(c *gin.Context) {
-	f.step(c, "start", func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
-		me := access.Me(ctx)
+	f.step(c, "start", nil, func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
+		me, now := access.Me(ctx), time.Now().UTC()
 		if err := w.theirs(me); err != nil {
 			return err
 		}
-		last := w.round()
-		if value(w.rec.{{$state}}) == {{quote .Filling}} && last != nil {
-			if _, err := f.working(ctx, tx, w, me); err != nil || w.drafts() {
+		last, number, revision := w.round(), int64(1), int64(0)
+		if last != nil {
+			revision = last.RowVersion + 1 // that of an earlier round never comes back
+		}
+		begun := last != nil && value(w.rec.{{$state}}) == {{quote .Filling}}
+		if begun && w.drafts() {
+			_, err := f.working(ctx, tx, w, me)
+			return err
+		}
+		if begun {
+			if err := f.drop(ctx, tx, w, me); err != nil {
 				return err
 			}
-			return f.empty(ctx, tx, w, last) // what is not kept half done begins anew
+			last = w.round()
 		}
-		now, number := time.Now().UTC(), int64(1)
 		if last != nil {
 			number += value(last.{{.Round.Number.Name}})
 		}
-		next := model.{{$round.Class}}{ID: uuid.NewString(), {{with $round.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $round.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Round.Of.FK.Name}}: &w.rec.ID, {{.Round.Number.Name}}: &number,
+		next := model.{{$round.Class}}{ID: uuid.NewString(), RowVersion: revision, {{with $round.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $round.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Round.Of.FK.Name}}: &w.rec.ID, {{.Round.Number.Name}}: &number,
 			{{.Round.Started.Name}}: &now, {{.Round.By.FK.Name}}: &me}
 {{- with .Round.Code}}
 		next.{{.Name}} = ptr(fmt.Sprintf("%s-%d", w.name(), number))
@@ -232,52 +284,75 @@ func (f {{$form}}) start(c *gin.Context) {
 			return apperr.Internal(err)
 		}
 		if last != nil {
-			if err := f.copy(ctx, tx, w, last, &next); err != nil {
+			if err := f.copy(ctx, tx, w, last.ID, next.ID); err != nil {
 				return err
 			}
 		}
-		_, err := {{$rec.Package}}.Apply(ctx, tx, w.rec, {{$rec.Package}}.Change{Action: "start", To: {{quote .Filling}}})
+		if begun {
+			return nil
+		}
+		_, err := {{$rec.Package}}Records.Apply(ctx, tx, w.rec, {{$rec.Package}}Records.Change{Action: "start", To: {{quote .Filling}}})
 		return err
 	})
 }
 
+// drop takes the last round away, with the files in it.
+func (f {{$form}}) drop(ctx context.Context, tx *gorm.DB, w *{{$work}}, me string) error {
+	round := w.round()
+	if err := f.removeAll(ctx, tx, w, round, func(fillEntry) bool { return true }); err != nil {
+		return err
+	}
+	w.rounds = w.rounds[:len(w.rounds)-1]
+	return f.set(tx, round, map[string]any{"deleted_at": time.Now().UTC(), "deleted_by": me})
+}
+
+// set changes the row of a round. (With the round itself as the model, GORM would write the
+// person it was loaded with over a new one.)
+func (f {{$form}}) set(tx *gorm.DB, round *model.{{$round.Class}}, values map[string]any) error {
+	if err := tx.Model(&model.{{$round.Class}}{}).Where("id = ?", round.ID).Updates(values).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
 // copy takes the answers and photos of a round into the next one, with who gave them
 // when; signatures are for the round they were given in.
-func (f {{$form}}) copy(ctx context.Context, tx *gorm.DB, w *{{$work}}, from, to *model.{{$round.Class}}) error {
-	rows, err := f.answers(tx, from.ID)
+func (f {{$form}}) copy(ctx context.Context, tx *gorm.DB, w *{{$work}}, from, to string) error {
+	rows, held, err := f.filled(ctx, tx, from)
 	if err != nil {
 		return err
 	}
-	held, err := f.entries(ctx, tx, from.ID)
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC()
+	held = slices.DeleteFunc(held, func(e fillEntry) bool { return e.signature })
+	now, copies := time.Now().UTC(), map[string]string{}
+	var made []model.{{$answer.Class}}
 	for _, a := range rows {
-		files := slices.DeleteFunc(slices.Clone(held), func(e fillEntry) bool { return e.answer != a.ID || e.signature })
-		if forms.Empty(answerOf{{$answer.Class}}(&a)) && len(files) == 0 {
+		given := answerOf{{$answer.Class}}(&a)
+		if forms.Empty(given) && !slices.ContainsFunc(held, func(e fillEntry) bool { return e.answer == a.ID }) {
 			continue
 		}
-		n := model.{{$answer.Class}}{ID: uuid.NewString(), {{with $answer.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $answer.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Answer.Of.FK.Name}}: &to.ID, {{.Answer.Field.Name}}: a.{{.Answer.Field.Name}},
-			{{.Answer.Value.Name}}: a.{{.Answer.Value.Name}}, {{with .Answer.At}}{{.Name}}: a.{{.Name}}, {{end}}{{.Answer.By.FK.Name}}: a.{{.Answer.By.FK.Name}}}
-		for _, m := range a.{{.Answer.Many.Name}} {
-			n.{{.Answer.Many.Name}} = append(n.{{.Answer.Many.Name}}, model.{{.Answer.Many.Model.Class}}{ID: uuid.NewString(), SortOrder: m.SortOrder, {{.Answer.ManyValue.Name}}: m.{{.Answer.ManyValue.Name}}, {{.Answer.Many.Model.Owner.Name}}: n.ID})
-		}
-		if err := tx.Create(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-{{- if .Photo}}
-		for _, e := range files {
-			stored, err := f.d.Files.Copy(ctx, tx, e.file, w.owner(value(a.{{.Answer.Field.Name}})), e.by)
-			if err != nil {
-				return err
-			}
-			if err := tx.Create(f.photo(n.ID, stored, e.by, e.At)).Error; err != nil {
-				return apperr.Internal(err)
-			}
-		}
-{{- end}}
+		many, _ := given.([]string)
+		copies[a.ID] = uuid.NewString()
+		a.ID, a.RowVersion, a.{{.Answer.Of.FK.Name}} = copies[a.ID], 0, &to
+		{{with $answer.FieldByRole "created"}}a.{{.Name}} = &now{{end}}
+		{{with $answer.FieldByRole "updated"}}a.{{.Name}} = &now{{end}}
+		a.{{.Answer.Many.Name}} = f.chosen(a.ID, many)
+		made = append(made, a)
 	}
+	if err := insert(tx, made); err != nil {
+		return err
+	}
+{{- if .Photo}}
+	for _, e := range held {
+		stored, err := f.d.Files.Copy(ctx, tx, e.file, w.owner(e.code), e.by)
+		if err != nil {
+			return err
+		}
+		e.ID, e.answer, e.URL = uuid.NewString(), copies[e.answer], files.Address(BasePath, stored.ID)
+		if err := f.add(tx, e); err != nil {
+			return err
+		}
+	}
+{{- end}}
 	return nil
 }
 
@@ -289,29 +364,25 @@ func (f {{$form}}) save(c *gin.Context) {
 		apperr.Write(c, err)
 		return
 	}
-	given, err := answersOf(body)
-	if err != nil {
-		apperr.Write(c, err)
-		return
-	}
 	var saved *model.{{$round.Class}}
 	err = database.WithTx(ctx, f.d.DB, func(tx *gorm.DB) error {
 		w, err := f.lock(ctx, tx, c.Param("id"), "fill")
 		if err != nil {
 			return err
 		}
-		round, err := f.working(ctx, tx, w, access.Me(ctx))
-		if err != nil {
+		if saved, err = f.working(ctx, tx, w, access.Me(ctx)); err != nil {
 			return err
 		}
 		if !w.drafts() {
 			return apperr.Refuse(http.StatusConflict, "drafts", "What is filled in here is not kept before it is sent")
 		}
-		if seen := httpx.IfMatch(c); seen != nil && !slices.Contains(seen, round.RowVersion) {
-			return apperr.New(http.StatusPreconditionFailed, "The answers have been changed elsewhere in the meantime")
+		if err := w.asSeen(c); err != nil {
+			return err
 		}
-		saved = round
-		return f.write(ctx, tx, w, round, given, nil)
+		if err := f.write(ctx, tx, w, saved.ID, body); err != nil {
+			return err
+		}
+		return f.keep(tx, saved, nil)
 	})
 	if err != nil {
 		apperr.Write(c, err)
@@ -320,107 +391,100 @@ func (f {{$form}}) save(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"savedAt": saved.{{.Round.Saved.Name}}, "revision": revision(saved.RowVersion)})
 }
 
-// write stores answers by code, nil taking one away, and notes the time; more are other
-// values of the round. Codes the form does not have, or that are files, are left out.
-func (f {{$form}}) write(ctx context.Context, tx *gorm.DB, w *{{$work}}, round *model.{{$round.Class}}, given map[string]any, more map[string]any) error {
-	rows, err := f.answers(tx, round.ID)
-	if err != nil {
-		return err
-	}
-	now, me := time.Now().UTC().Truncate(time.Microsecond), access.Me(ctx)
+// keep notes that a round has changed, together with what else is new about it.
+func (f {{$form}}) keep(tx *gorm.DB, round *model.{{$round.Class}}, more map[string]any) error {
+	now := time.Now().Truncate(time.Microsecond) // as it comes back from PostgreSQL
+	values := map[string]any{ {{- quote .Round.Saved.Column}}: now, {{with $round.FieldByRole "updated"}}{{quote .Column}}: now, {{end}}"row_version": gorm.Expr("row_version + 1")}
+	maps.Copy(values, more)
+	round.{{.Round.Saved.Name}}, round.RowVersion = &now, round.RowVersion+1
+	return f.set(tx, round, values)
+}
+
+// write stores the answers of a request ({"answers": {code: answer}}); null takes one away.
+// They may still be wrong. Codes the form does not have, or that are files, are left out.
+func (f {{$form}}) write(ctx context.Context, tx *gorm.DB, w *{{$work}}, round string, body jsonx.Obj) error {
 	var errs jsonx.Errs
-	for _, field := range w.form.InOrder() {
-		v, ok := given[field.Code]
-		if !ok || !forms.TakesAnswer(field.Type) || forms.TakesFiles(field.Type) {
-			continue
-		}
-		i := slices.IndexFunc(rows, func(a model.{{$answer.Class}}) bool { return value(a.{{.Answer.Field.Name}}) == field.Code })
-		if i >= 0 && same(answerOf{{$answer.Class}}(&rows[i]), v) || i < 0 && forms.Empty(v) {
-			continue
-		}
-		text, one := v.(string)
-		many, _ := v.([]string)
-{{- with .Answer.Value.MaxLength}}
-		if utf8.RuneCountInString(text) > {{.}} {
-			errs.AddCode(field.Code, "max-length", map[string]string{"max": "{{.}}"}, "may have at most {{.}} characters")
-			continue
-		}
-{{- end}}
-{{- with .Answer.ManyValue.MaxLength}}
-		if slices.ContainsFunc(many, func(s string) bool { return utf8.RuneCountInString(s) > {{.}} }) {
-			errs.AddCode(field.Code, "option", nil, "is not one of the options")
-			continue
-		}
-{{- end}}
-		var stored *string
-		if one {
-			stored = &text
-		}
-		id := ""
-		if i < 0 {
-			a, err := f.answerFor(tx, round.ID, field.Code, me, now)
-			if err != nil {
-				return err
-			}
-			id = a.ID
-		} else if id = rows[i].ID; len(rows[i].{{.Answer.Many.Name}}) > 0 {
-			if err := tx.Where({{quote (printf "%s = ?" .Answer.Many.Model.Owner.Column)}}, id).Delete(&model.{{.Answer.Many.Model.Class}}{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Model(&model.{{$answer.Class}}{}).Where("id = ?", id).Updates(map[string]any{ {{- quote .Answer.Value.Column}}: stored, {{with .Answer.At}}{{quote .Column}}: now, {{end}}
-			{{quote .Answer.By.FK.Column}}: me, {{with $answer.FieldByRole "updated"}}{{quote .Column}}: now, {{end}}"row_version": gorm.Expr("row_version + 1")}).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		chosen := make([]model.{{.Answer.Many.Model.Class}}, len(many))
-		for n, s := range many {
-			chosen[n] = model.{{.Answer.Many.Model.Class}}{ID: uuid.NewString(), SortOrder: ptr(int64(n)), {{.Answer.ManyValue.Name}}: &s, {{.Answer.Many.Model.Owner.Name}}: id}
-		}
-		if len(chosen) > 0 {
-			if err := tx.Create(&chosen).Error; err != nil {
-				return apperr.Internal(err)
-			}
-		}
-	}
+	given := jsonx.GetObject(body, "answers", "", &errs, func(o jsonx.Obj, _ string, _ *jsonx.Errs) jsonx.Obj { return o }).V
 	if !errs.Empty() {
 		return apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	upd := map[string]any{ {{- quote .Round.Saved.Column}}: now, {{with $round.FieldByRole "updated"}}{{quote .Column}}: now, {{end}}"row_version": gorm.Expr("row_version + 1")}
-	for k, v := range more {
-		upd[k] = v
-	}
-	if err := tx.Model(&model.{{$round.Class}}{}).Where("id = ?", round.ID).Updates(upd).Error; err != nil {
-		return apperr.Internal(err)
-	}
-	round.{{.Round.Saved.Name}}, round.RowVersion = &now, round.RowVersion+1
-	return nil
-}
-
-// answerFor makes the row a field's answer, or its files, belong to.
-func (f {{$form}}) answerFor(tx *gorm.DB, round, code, me string, now time.Time) (*model.{{$answer.Class}}, error) {
-	a := &model.{{$answer.Class}}{ID: uuid.NewString(), {{with $answer.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $answer.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Answer.Of.FK.Name}}: &round, {{.Answer.Field.Name}}: &code, {{with .Answer.At}}{{.Name}}: &now, {{end}}{{.Answer.By.FK.Name}}: &me}
-	if err := tx.Create(a).Error; err != nil {
-		return nil, apperr.Internal(err)
-	}
-	return a, nil
-}
-
-// empty takes everything out of a round.
-func (f {{$form}}) empty(ctx context.Context, tx *gorm.DB, w *{{$work}}, round *model.{{$round.Class}}) error {
-	held, err := f.entries(ctx, tx, round.ID)
+	rows, err := f.answers(tx, round)
 	if err != nil {
 		return err
 	}
-	for _, e := range held {
-		if err := f.remove(ctx, tx, w, e); err != nil {
-			return err
+	now, me := time.Now().UTC(), access.Me(ctx)
+	var wrong []forms.Problem
+	var made []model.{{$answer.Class}}
+	var changed []string
+	var choices []model.{{$chosen.Class}}
+	for _, field := range w.form.InOrder() {
+		if given[field.Code] == nil || !forms.TakesAnswer(field.Type) || forms.TakesFiles(field.Type) {
+			continue
 		}
+		v, problem := answerIn(given, field, {{.Answer.Value.MaxLength}}, {{.Answer.ManyValue.MaxLength}})
+		if problem != nil {
+			wrong = append(wrong, *problem)
+			continue
+		}
+		var text *string
+		if s, one := v.(string); one {
+			text = &s
+		}
+		many, _ := v.([]string)
+		i := slices.IndexFunc(rows, func(a model.{{$answer.Class}}) bool { return value(a.{{.Answer.Field.Name}}) == field.Code })
+		if i < 0 {
+			if !forms.Empty(v) {
+				a := f.newAnswer(round, field.Code, me, now)
+				a.{{.Answer.Value.Name}}, a.{{.Answer.Many.Name}} = text, f.chosen(a.ID, many)
+				made = append(made, a)
+			}
+			continue
+		}
+		if same(answerOf{{$answer.Class}}(&rows[i]), v) {
+			continue
+		}
+		id := rows[i].ID
+		if err := tx.Model(&model.{{$answer.Class}}{}).Where("id = ?", id).Updates(map[string]any{ {{- quote .Answer.Value.Column}}: text, {{with .Answer.At}}{{quote .Column}}: now, {{end}}{{quote .Answer.By.FK.Column}}: me,
+			{{with $answer.FieldByRole "updated"}}{{quote .Column}}: now, {{end}}"row_version": gorm.Expr("row_version + 1")}).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		changed, choices = append(changed, id), append(choices, f.chosen(id, many)...)
 	}
-	nothing := map[string]any{}
-	for _, field := range w.form.Fields {
-		nothing[field.Code] = nil
+	if len(wrong) > 0 {
+		return faults("answers", wrong)
 	}
-	return f.write(ctx, tx, w, round, nothing, nil)
+	if err := f.unchoose(tx, changed); err != nil {
+		return err
+	}
+	if err := insert(tx, choices); err != nil {
+		return err
+	}
+	return insert(tx, made)
+}
+
+// newAnswer is a row for a field; what was answered, or which files belong to it, comes on top.
+func (f {{$form}}) newAnswer(round, code, me string, now time.Time) model.{{$answer.Class}} {
+	return model.{{$answer.Class}}{ID: uuid.NewString(), {{with $answer.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $answer.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Answer.Of.FK.Name}}: &round, {{.Answer.Field.Name}}: &code, {{with .Answer.At}}{{.Name}}: &now, {{end}}{{.Answer.By.FK.Name}}: &me}
+}
+
+// chosen are the rows of an answer that is a list.
+func (f {{$form}}) chosen(answer string, many []string) []model.{{$chosen.Class}} {
+	out := make([]model.{{$chosen.Class}}, len(many))
+	for i := range many {
+		out[i] = model.{{$chosen.Class}}{ID: uuid.NewString(), SortOrder: ptr(int64(i)), {{.Answer.ManyValue.Name}}: &many[i], {{$chosen.Owner.Name}}: answer}
+	}
+	return out
+}
+
+// unchoose takes the rows of such answers away.
+func (f {{$form}}) unchoose(tx *gorm.DB, answers []string) error {
+	if len(answers) == 0 {
+		return nil
+	}
+	if err := tx.Where({{quote (printf "%s IN ?" $chosen.Owner.Column)}}, answers).Delete(&model.{{$chosen.Class}}{}).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
 }
 {{- if or .Photo .Signature}}
 
@@ -446,7 +510,7 @@ func (f {{$form}}) attach(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		me := access.Me(ctx)
+		me, now := access.Me(ctx), time.Now().Truncate(time.Microsecond) // as it comes back from PostgreSQL
 		round, err := f.working(ctx, tx, w, me)
 		if err != nil {
 			return err
@@ -455,16 +519,17 @@ func (f {{$form}}) attach(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		held, err := f.entries(ctx, tx, round.ID)
+		rows, held, err := f.filled(ctx, tx, round.ID)
 		if err != nil {
 			return err
 		}
 		held = slices.DeleteFunc(held, func(e fillEntry) bool { return e.code != code })
-		signature := field.Type == "digital_signature"
-		if !signature && field.MaxFiles != nil && *field.MaxFiles > 0 && int64(len(held)) >= *field.MaxFiles {
-			return apperr.Refuse(http.StatusConflict, "file-count", fmt.Sprintf("There may be at most %d files", *field.MaxFiles))
+		// somebody who got no answer sends it once more
+		if i := slices.IndexFunc(held, func(e fillEntry) bool { return e.sum == sent.SHA256 }); i >= 0 {
+			added = held[i]
+			return nil
 		}
-		name := c.Query("name")
+		signature, name := field.Type == "digital_signature", c.Query("name")
 		if signature {
 			name = "signature.png"
 			for _, e := range held {
@@ -472,49 +537,27 @@ func (f {{$form}}) attach(c *gin.Context) {
 					return err
 				}
 			}
+		} else if most := value(field.MaxFiles); most > 0 && int64(len(held)) >= most {
+			return apperr.Refuse(http.StatusConflict, "file-count", fmt.Sprintf("There may be at most %d files", most))
 		}
 		stored, err := f.d.Files.Put(ctx, tx, w.owner(code), name, me, sent)
 		if err != nil {
 			return err
 		}
-		rows, err := f.answers(tx, round.ID)
-		if err != nil {
-			return err
-		}
-		now, answer := time.Now().UTC().Truncate(time.Microsecond), ""
+		added = fillEntry{ID: uuid.NewString(), Name: stored.Name, Type: stored.Type, Size: stored.Size, URL: files.Address(BasePath, stored.ID), At: &now, By: value(w.rec.{{.Who.Name}}.{{$display}}), by: me, signature: signature}
 		if i := slices.IndexFunc(rows, func(a model.{{$answer.Class}}) bool { return value(a.{{.Answer.Field.Name}}) == code }); i >= 0 {
-			answer = rows[i].ID
+			added.answer = rows[i].ID
 		} else {
-			a, err := f.answerFor(tx, round.ID, code, me, now)
-			if err != nil {
-				return err
+			a := f.newAnswer(round.ID, code, me, now)
+			added.answer = a.ID
+			if err := tx.Create(&a).Error; err != nil {
+				return apperr.Internal(err)
 			}
-			answer = a.ID
 		}
-{{- if and .Photo .Signature}}
-		var row any
-		if signature {
-			row = f.signature(answer, stored, me, &now)
-		} else {
-			row = f.photo(answer, stored, me, &now)
-		}
-{{- else if .Photo}}
-		row := f.photo(answer, stored, me, &now)
-{{- else}}
-		row := f.signature(answer, stored, me, &now)
-{{- end}}
-		if err := tx.Create(row).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if err := f.note(ctx, tx, w, "attach", nil, map[string]any{field.Label: stored.Name}); err != nil {
+		if err := f.add(tx, added); err != nil {
 			return err
 		}
-		all, err := f.entries(ctx, tx, round.ID)
-		if err != nil {
-			return err
-		}
-		added = all[slices.IndexFunc(all, func(e fillEntry) bool { return e.file == stored.ID })]
-		return nil
+		return f.note(ctx, tx, w, "attach", nil, map[string]any{field.Label: stored.Name})
 	})
 	if err != nil {
 		apperr.Write(c, err)
@@ -554,7 +597,7 @@ func (f {{$form}}) detach(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		held, err := f.entries(ctx, tx, round.ID)
+		_, held, err := f.filled(ctx, tx, round.ID)
 		if err != nil {
 			return err
 		}
@@ -571,55 +614,67 @@ func (f {{$form}}) detach(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// add stores a file of an answer.
+func (f {{$form}}) add(tx *gorm.DB, e fillEntry) error {
+	now := time.Now().UTC()
+{{- with .Signature}}
+	if e.signature {
+		return insert(tx, []model.{{.Res.Root.Class}}{ {ID: e.ID, {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &e.answer,
+			{{.URL.Name}}: &e.URL, {{.At.Name}}: e.At, {{.By.FK.Name}}: &e.by}})
+	}
+{{- end}}
+{{- with .Photo}}
+	return insert(tx, []model.{{.Res.Root.Class}}{ {ID: e.ID, {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &e.answer, {{.Name.Name}}: &e.Name,
+		{{.URL.Name}}: &e.URL, {{with .Type}}{{.Name}}: &e.Type, {{end}}{{with .Size}}{{.Name}}: &e.Size, {{end}}{{.At.Name}}: e.At, {{.By.FK.Name}}: &e.by}})
+{{- else}}
+	return nil
+{{- end}}
+}
+{{- end}}
+
+// removeAll removes the files of a round that which picks.
+func (f {{$form}}) removeAll(ctx context.Context, tx *gorm.DB, w *{{$work}}, round *model.{{$round.Class}}, which func(fillEntry) bool) error {
+	_, held, err := f.filled(ctx, tx, round.ID)
+	if err != nil {
+		return err
+	}
+	for _, e := range held {
+		if which(e) {
+			if err := f.remove(ctx, tx, w, e); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // remove marks a file as taken away: that it was there stays known.
 func (f {{$form}}) remove(ctx context.Context, tx *gorm.DB, w *{{$work}}, e fillEntry) error {
-	now := time.Now().UTC()
-	var err error
-{{- if and .Photo .Signature}}
+{{- with or .Photo .Signature}}
+	table, column := {{quote .Res.Root.Table}}, {{quote .Removed.Column}}
+{{- if and $f.Photo $f.Signature}}
 	if e.signature {
-		err = tx.Model(&model.{{.Signature.Res.Root.Class}}{}).Where("id = ?", e.ID).Update({{quote .Signature.Removed.Column}}, now).Error
-	} else {
-		err = tx.Model(&model.{{.Photo.Res.Root.Class}}{}).Where("id = ?", e.ID).Update({{quote .Photo.Removed.Column}}, now).Error
+		table, column = {{quote $f.Signature.Res.Root.Table}}, {{quote $f.Signature.Removed.Column}}
 	}
-{{- else if .Photo}}
-	err = tx.Model(&model.{{.Photo.Res.Root.Class}}{}).Where("id = ?", e.ID).Update({{quote .Photo.Removed.Column}}, now).Error
-{{- else}}
-	err = tx.Model(&model.{{.Signature.Res.Root.Class}}{}).Where("id = ?", e.ID).Update({{quote .Signature.Removed.Column}}, now).Error
 {{- end}}
-	if err != nil {
+	if err := tx.Table(table).Where("id = ?", e.ID).Update(column, time.Now().UTC()).Error; err != nil {
 		return apperr.Internal(err)
 	}
 	if err := f.d.Files.Remove(ctx, tx, e.file); err != nil {
 		return err
 	}
+{{- end}}
 	label := e.code
 	if field := w.field(e.code); field != nil {
 		label = field.Label
 	}
 	return f.note(ctx, tx, w, "detach", map[string]any{label: e.Name}, nil)
 }
-{{- with .Photo}}
-
-func (f {{$form}}) photo(answer string, stored *files.File, by string, at *time.Time) *model.{{.Res.Root.Class}} {
-	now := time.Now().UTC()
-	return &model.{{.Res.Root.Class}}{ID: uuid.NewString(), {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &answer, {{.Name.Name}}: &stored.Name,
-		{{.URL.Name}}: ptr(files.Address(BasePath, stored.ID)), {{with .Type}}{{.Name}}: &stored.Type, {{end}}{{with .Size}}{{.Name}}: &stored.Size, {{end}}{{.At.Name}}: at, {{.By.FK.Name}}: &by}
-}
-{{- end}}
-{{- with .Signature}}
-
-func (f {{$form}}) signature(answer string, stored *files.File, by string, at *time.Time) *model.{{.Res.Root.Class}} {
-	now := time.Now().UTC()
-	return &model.{{.Res.Root.Class}}{ID: uuid.NewString(), {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &answer,
-		{{.URL.Name}}: ptr(files.Address(BasePath, stored.ID)), {{.At.Name}}: at, {{.By.FK.Name}}: &by}
-}
-{{- end}}
-{{- end}}
 
 // note writes down what happened to the files of a record.
 func (f {{$form}}) note(ctx context.Context, tx *gorm.DB, w *{{$work}}, action string, before, after map[string]any) error {
 {{- if $rec.Audited}}
-	return audit.Record(ctx, tx, audit.Entry{Action: action, Type: {{$rec.Package}}.Segment, Key: w.rec.ID, Name: w.name(), Before: before, After: after})
+	return audit.Record(ctx, tx, audit.Entry{Action: action, Type: {{$rec.Package}}Records.Segment, Key: w.rec.ID, Name: w.name(), Before: before, After: after})
 {{- else}}
 	return nil
 {{- end}}
@@ -632,68 +687,51 @@ func (f {{$form}}) submit(c *gin.Context) {
 		apperr.Write(c, err)
 		return
 	}
-	key, err := httpx.IdempotencyKey(c)
-	if err != nil {
-		apperr.Write(c, err)
-		return
-	}
-	given, err := answersOf(body)
-	if err != nil {
-		apperr.Write(c, err)
-		return
-	}
-	var note string
-	if raw, ok := body["note"]; ok && json.Unmarshal(raw, &note) != nil {
-		apperr.Write(c, apperr.BadRequest("note must be a text"))
-		return
-	}
-	note = strings.TrimSpace(note)
-	request := idempotency.Request{Key: key, Scope: Name + ":" + {{$rec.Package}}.Segment + ":" + c.Param("id") + ":submit", Body: body}
-	f.step(c, "submit", func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
-		if _, again, err := idempotency.Begin(ctx, tx, request); err != nil || again {
-			return err
-		}
+	f.step(c, "submit", body, func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
 		round, err := f.working(ctx, tx, w, access.Me(ctx))
 		if err != nil {
 			return err
 		}
-		if err := f.write(ctx, tx, w, round, given, nil); err != nil {
+		var errs jsonx.Errs
+		note := noteOf(body, "", {{with .Round.Note}}{{.MaxLength}}{{else}}0{{end}}, &errs)
+		if !errs.Empty() {
+			return apperr.Problems(http.StatusBadRequest, &errs)
+		}
+		if err := f.write(ctx, tx, w, round.ID, body); err != nil {
 			return err
 		}
-		answers, held, err := f.filled(ctx, tx, round.ID)
+		rows, held, err := f.filled(ctx, tx, round.ID)
 		if err != nil {
 			return err
 		}
+		answers := given{{$answer.Class}}(rows)
 		if found := w.form.Check(answers, counted(held)); len(found) > 0 {
 			return faults("answers", found)
 		}
-		left, held, err := f.leaveOut(ctx, tx, w, round, answers, held)
-		if err != nil {
+		if held, err = f.leaveOut(ctx, tx, w, round.ID, rows, answers, held); err != nil {
 			return err
 		}
-		if len(w.rounds) > 1 && note == "" {
-			before, files, err := f.filled(ctx, tx, w.rounds[len(w.rounds)-2].ID)
+		if n := len(w.rounds); n > 1 && note == "" {
+			rows, files, err := f.filled(ctx, tx, w.rounds[n-2].ID)
 			if err != nil {
 				return err
 			}
-			if w.fingerprint(answers, held, false) == w.fingerprint(before, files, false) {
+			if w.fingerprint(answers, held, false) == w.fingerprint(given{{$answer.Class}}(rows), files, false) {
 				return apperr.Refuse(http.StatusConflict, "unchanged", "Nothing has been changed since it was sent back; say why")
 			}
 		}
-		more, err := f.snapshot(tx, w.rec.ID)
+		sent, err := f.snapshot(tx, w.rec.ID)
 		if err != nil {
 			return err
 		}
-		more[{{quote .Round.Submitted.Column}}] = time.Now().UTC()
+		sent[{{quote .Round.Submitted.Column}}] = time.Now().UTC()
 {{- with .Round.Note}}
-		if note != "" {
-			more[{{quote .Column}}] = note
-		}
+		sent[{{quote .Column}}] = orNil(note)
 {{- end}}
 {{- with .Round.Hash}}
-		more[{{quote .Column}}] = w.fingerprint(answers, held, true)
+		sent[{{quote .Column}}] = w.fingerprint(answers, held, true)
 {{- end}}
-		if err := f.write(ctx, tx, w, round, left, more); err != nil {
+		if err := f.keep(tx, round, sent); err != nil {
 			return err
 		}
 		to := {{quote .DoneStatus}}
@@ -702,53 +740,54 @@ func (f {{$form}}) submit(c *gin.Context) {
 			to = {{quote .ToReview}}
 		}
 {{- end}}
-		if _, err := {{$rec.Package}}.Apply(ctx, tx, w.rec, {{$rec.Package}}.Change{Action: "submit", To: to, Reason: note}); err != nil {
-			return err
-		}
-		return idempotency.Done(ctx, tx, request, w.rec.ID)
+		_, err = {{$rec.Package}}Records.Apply(ctx, tx, w.rec, {{$rec.Package}}Records.Change{Action: "submit", To: to, Reason: note})
+		return err
 	})
 }
 
-// leaveOut marks the fields that did not apply: they have no answer and no files. What it
-// takes out of answers and held is returned as answers to delete.
-func (f {{$form}}) leaveOut(ctx context.Context, tx *gorm.DB, w *{{$work}}, round *model.{{$round.Class}}, answers forms.Answers, held []fillEntry) (map[string]any, []fillEntry, error) {
-	on := w.form.Evaluate(answers)
-	out := map[string]any{}
+// leaveOut takes away what does not apply: a field that is not on screen has no answer and no
+// files, and its row says so. It takes them out of answers, and returns the files that stay.
+func (f {{$form}}) leaveOut(ctx context.Context, tx *gorm.DB, w *{{$work}}, round string, rows []model.{{$answer.Class}}, answers forms.Answers, held []fillEntry) ([]fillEntry, error) {
+	on, me, now := w.form.Evaluate(answers), access.Me(ctx), time.Now().UTC()
+	gone := func(code string) bool { return !on.Fields[code] }
+	var there []string
+	var made []model.{{$answer.Class}}
 	for _, field := range w.form.InOrder() {
-		if !on.Fields[field.Code] && forms.TakesAnswer(field.Type) {
-			out[field.Code] = nil
-			delete(answers, field.Code)
+		if !gone(field.Code) || !forms.TakesAnswer(field.Type) {
+			continue
 		}
-	}
-	var kept []fillEntry
-	for _, e := range held {
-		if _, gone := out[e.code]; !gone {
-			kept = append(kept, e)
-		} else if err := f.remove(ctx, tx, w, e); err != nil {
-			return nil, nil, err
+		delete(answers, field.Code)
+		if i := slices.IndexFunc(rows, func(a model.{{$answer.Class}}) bool { return value(a.{{.Answer.Field.Name}}) == field.Code }); i >= 0 {
+			there = append(there, rows[i].ID)
+			continue
 		}
-	}
 {{- with .Answer.Hidden}}
-	if len(out) > 0 {
-		rows, err := f.answers(tx, round.ID)
-		if err != nil {
-			return nil, nil, err
+		a := f.newAnswer(round, field.Code, me, now)
+		a.{{.Name}} = ptr(true)
+		made = append(made, a)
+{{- end}}
+	}
+	if err := insert(tx, made); err != nil {
+		return nil, err
+	}
+	if len(there) > 0 {
+		if err := f.unchoose(tx, there); err != nil {
+			return nil, err
 		}
-		missing := maps.Clone(out)
-		for _, a := range rows {
-			delete(missing, value(a.{{$f.Answer.Field.Name}}))
-		}
-		for code := range missing {
-			if _, err := f.answerFor(tx, round.ID, code, access.Me(ctx), time.Now().UTC()); err != nil {
-				return nil, nil, err
-			}
-		}
-		if err := tx.Model(&model.{{$answer.Class}}{}).Where({{quote (printf "%s = ? AND %s IN ?" $f.Answer.Of.FK.Column $f.Answer.Field.Column)}}, round.ID, slices.Collect(maps.Keys(out))).Update({{quote .Column}}, true).Error; err != nil {
-			return nil, nil, apperr.Internal(err)
+		if err := tx.Model(&model.{{$answer.Class}}{}).Where("id IN ?", there).Updates(map[string]any{ {{- quote .Answer.Value.Column}}: nil, {{with .Answer.Hidden}}{{quote .Column}}: true, {{end}}{{with .Answer.At}}{{quote .Column}}: now, {{end}}{{quote .Answer.By.FK.Column}}: me,
+			{{with $answer.FieldByRole "updated"}}{{quote .Column}}: now, {{end}}"row_version": gorm.Expr("row_version + 1")}).Error; err != nil {
+			return nil, apperr.Internal(err)
 		}
 	}
-{{- end}}
-	return out, kept, nil
+	var stay []fillEntry
+	for _, e := range held {
+		if !gone(e.code) {
+			stay = append(stay, e)
+		} else if err := f.remove(ctx, tx, w, e); err != nil {
+			return nil, err
+		}
+	}
+	return stay, nil
 }
 {{- with .Decision}}
 
@@ -764,52 +803,77 @@ func (f {{$form}}) decide(c *gin.Context, action, what, to string) {
 		apperr.Write(c, err)
 		return
 	}
-	var said struct {
-		Note   string `json:"note"`
-		Fields []struct {
-			Code string `json:"code"`
-			Note string `json:"note"`
-		} `json:"fields"`
-	}
-	if raw, _ := json.Marshal(body); json.Unmarshal(raw, &said) != nil {
-		apperr.Write(c, apperr.BadRequest("note must be a text, and fields a list of { code, note }"))
-		return
-	}
-	said.Note = strings.TrimSpace(said.Note)
-	f.step(c, action, func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
+	f.step(c, action, body, func(ctx context.Context, tx *gorm.DB, w *{{$work}}) error {
 		me, round := access.Me(ctx), w.round()
-		if me == "" || round != nil && value(round.{{$f.Round.By.FK.Name}}) == me || value(w.rec.{{$f.Who.FK.Name}}) == me {
-			return apperr.Refuse(http.StatusForbidden, "own-work", "Nobody decides about their own work")
-		}
 		if value(w.rec.{{$state}}) != {{quote $f.ToReview}} || round == nil {
 			return apperr.Refuse(http.StatusConflict, "status", "It does not wait for a decision; its status is "+value(w.rec.{{$state}}))
 		}
-		if action == "revise" && said.Note == "" {
-			return needed({{quote .Note.Wire}})
+		if own, err := f.own(ctx, tx, w, me); err != nil {
+			return err
+		} else if own {
+			return apperr.Refuse(http.StatusForbidden, "own-work", "Nobody decides about their own work")
 		}
-		now := time.Now().UTC()
-		row := model.{{.Res.Root.Class}}{ID: uuid.NewString(), {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &round.ID, {{.What.Name}}: &what, {{with .At}}{{.Name}}: &now, {{end}}{{with .Level}}{{.Name}}: ptr(int64(1)), {{end}}{{.By.FK.Name}}: &me}
-		if said.Note != "" {
-			row.{{.Note.Name}} = &said.Note
+		var errs jsonx.Errs
+		note, now := noteOf(body, "", {{.Note.MaxLength}}, &errs), time.Now().UTC()
+		if action == "revise" && note == "" && errs.Empty() {
+			errs.AddCode("note", "required", nil, "is required")
 		}
+		row := model.{{.Res.Root.Class}}{ID: uuid.NewString(), {{with .Res.Root.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with .Res.Root.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &round.ID, {{.What.Name}}: &what, {{.Note.Name}}: orNil(note), {{with .At}}{{.Name}}: &now, {{end}}{{with .Level}}{{.Name}}: ptr(int64(1)), {{end}}{{.By.FK.Name}}: &me}
 {{- if .Fields}}
 		if action == "revise" {
-			for i, x := range said.Fields {
-				if w.field(x.Code) == nil {
-					var errs jsonx.Errs
-					errs.AddCode(fmt.Sprintf("fields[%d].code", i), "option", nil, "is not a field of the form")
-					return apperr.Problems(http.StatusBadRequest, &errs)
+			row.{{.Fields.Name}} = jsonx.GetArray(body, "fields", "", &errs, func(o jsonx.Obj, path string, errs *jsonx.Errs) model.{{.Fields.Model.Class}} {
+				code := jsonx.Get[string](o, "code", path, errs).V
+				if w.field(code) == nil {
+					errs.AddCode(jsonx.Path(path, "code"), "option", nil, "is not a field of the form")
 				}
-				row.{{.Fields.Name}} = append(row.{{.Fields.Name}}, model.{{.Fields.Model.Class}}{ID: uuid.NewString(), SortOrder: ptr(int64(i)), {{.FieldCode.Name}}: &x.Code, {{with .FieldNote}}{{.Name}}: ptr(strings.TrimSpace(x.Note)), {{end}}{{.Fields.Model.Owner.Name}}: row.ID})
+				return model.{{.Fields.Model.Class}}{ID: uuid.NewString(), {{.FieldCode.Name}}: &code, {{with .FieldNote}}{{.Name}}: orNil(noteOf(o, path, {{.MaxLength}}, errs)), {{end}}{{.Fields.Model.Owner.Name}}: row.ID}
+			}).V
+			for i := range row.{{.Fields.Name}} {
+				row.{{.Fields.Name}}[i].SortOrder = ptr(int64(i))
 			}
 		}
 {{- end}}
+		if !errs.Empty() {
+			return apperr.Problems(http.StatusBadRequest, &errs)
+		}
 		if err := tx.Create(&row).Error; err != nil {
 			return apperr.Internal(err)
 		}
-		_, err := {{$rec.Package}}.Apply(ctx, tx, w.rec, {{$rec.Package}}.Change{Action: action, To: to, Reason: said.Note})
+{{- if or .Res.Audited (.Res.EventType "Create")}}
+		if err := f.decided(ctx, tx, w, row.ID); err != nil {
+			return err
+		}
+{{- end}}
+		_, err := {{$rec.Package}}Records.Apply(ctx, tx, w.rec, {{$rec.Package}}Records.Change{Action: action, To: to, Reason: note})
 		return err
 	})
 }
+{{- if or .Res.Audited (.Res.EventType "Create")}}
+
+// decided makes known that there is a new decision, as for a record that is made through
+// the API.
+func (f {{$form}}) decided(ctx context.Context, tx *gorm.DB, w *{{$work}}, id string) error {
+	// whether the caller may read decisions is not the question
+	m, err := {{.Res.Package}}Records.NewService(runtime.Deps{DB: tx}).Get(auth.NewContext(ctx, &auth.Principal{Unrestricted: true}), id)
+	if err != nil {
+		return err
+	}
+{{- if .Res.Audited}}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: {{.Res.Package}}Records.Segment, Key: id, Name: w.name(), After: m}); err != nil {
+		return err
+	}
+{{- end}}
+{{- with .Res.EventType "Create"}}
+	e, err := tmf.NewEnvelope(uuid.NewString(), {{quote .}}, observability.CorrelationIDFrom(ctx), time.Now(), {{quote $f.Decision.Res.Camel}}, m, {{ge $.C.VersionMajor 5}})
+	if err == nil {
+		err = outbox.Add(tx, outbox.Event{ID: e.EventID, Type: e.EventType, Component: Name, Topic: Exchange, ResourceID: id, CorrelationID: e.CorrelationID, Payload: e})
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+{{- end}}
+	return nil
+}
+{{- end}}
 {{- end}}
 {{end}}

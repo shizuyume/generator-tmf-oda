@@ -64,7 +64,7 @@ var optional = map[string]string{"account": "access", "files": "files", "numbers
 // ComponentPackage is the Go package of an API inside a service: tmf<number> for
 // a TMF spec, the domain name for an enterprise domain definition.
 func ComponentPackage(m ir.Meta) string {
-	if m.Dialect == "domain" {
+	if m.Dialect == ir.DialectDomain {
 		return naming.Package(m.TMFNumber)
 	}
 	return "tmf" + strings.ToLower(m.TMFNumber)
@@ -160,7 +160,9 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	}
 	tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
 	tpl("test/integration/"+comp+"_test.go", "component/integration_test.go.tmpl", ScopeComponent)
-	items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
+	if doc.IR.Meta.Dialect != ir.DialectDomain { // that one says who may do what, and has examples of people
+		items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
+	}
 	// access/, audit/ and review/ are packages of their own: the resources use them, and the
 	// component package uses the resources.
 	for _, x := range []struct{ part, file, template string }{

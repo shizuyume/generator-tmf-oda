@@ -15,7 +15,8 @@
     "region",
     "reviewer",
     "role",
-    "secondReviewer"
+    "secondReviewer",
+    "site"
    ],
    "attributes": [
     {
@@ -52,14 +53,16 @@
     "region": "region",
     "reviewer": "person!",
     "role": "role",
-    "secondReviewer": "person"
+    "secondReviewer": "person",
+    "site": "site"
    }
   },
   "accessReviewItem": {
    "actions": [
     "list",
     "read",
-    "decide"
+    "decide",
+    "followUp"
    ],
    "attributes": [
     {
@@ -89,6 +92,10 @@
      "maxLength": 500
     },
     {
+     "name": "workSnapshot",
+     "type": "string"
+    },
+    {
      "name": "decision",
      "type": "string",
      "maxLength": 255,
@@ -107,6 +114,19 @@
     {
      "name": "decidedAt",
      "type": "time.Time"
+    },
+    {
+     "name": "followUpStatus",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "pending",
+      "done"
+     ]
+    },
+    {
+     "name": "followUpNote",
+     "type": "string"
     }
    ],
    "references": {
@@ -635,6 +655,49 @@
     }
    ]
   },
+  "placement": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "move",
+    "repeat"
+   ],
+   "create": [
+    "endDate",
+    "id",
+    "person",
+    "site",
+    "startDate"
+   ],
+   "update": [
+    "endDate",
+    "startDate"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "startDate",
+     "type": "date",
+     "maxLength": 10,
+     "required": true
+    },
+    {
+     "name": "endDate",
+     "type": "date",
+     "maxLength": 10
+    }
+   ],
+   "references": {
+    "person": "person!",
+    "site": "site!"
+   }
+  },
   "region": {
    "actions": [
     "list",
@@ -764,13 +827,19 @@
     "read",
     "create",
     "update",
-    "delete"
+    "delete",
+    "move",
+    "repeat"
    ],
    "create": [
-    "*"
+    "id",
+    "note",
+    "roleGrant",
+    "topic"
    ],
    "update": [
-    "*"
+    "note",
+    "topic"
    ],
    "attributes": [
     {

@@ -91,7 +91,28 @@ generation:
       - src/access/matrix.ts
       - src/access/text.ts
       - src/bootstrap.tsx
+      - src/builder/Bar.tsx
       - src/builder/BuilderPage.tsx
+      - src/builder/Canvas.tsx
+      - src/builder/Facts.tsx
+      - src/builder/Limits.tsx
+      - src/builder/Options.tsx
+      - src/builder/Outline.tsx
+      - src/builder/Publish.tsx
+      - src/builder/Rules.tsx
+      - src/builder/Settings.tsx
+      - src/builder/TryForm.tsx
+      - src/builder/builder.css
+      - src/builder/controls.tsx
+      - src/builder/definition.ts
+      - src/builder/desk.ts
+      - src/builder/dialogs.tsx
+      - src/builder/dragging.ts
+      - src/builder/keeping.ts
+      - src/builder/kinds.ts
+      - src/builder/sentences.ts
+      - src/builder/signs.tsx
+      - src/builder/text.ts
       - src/components/Dialog.tsx
       - src/components/ErrorBoundary.tsx
       - src/components/OpenLink.tsx
@@ -136,10 +157,33 @@ generation:
       - src/components/list-table/format.ts
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
+      - src/fill/Answers.tsx
+      - src/fill/Ask.tsx
+      - src/fill/Checking.tsx
+      - src/fill/Files.tsx
       - src/fill/FillPage.tsx
+      - src/fill/Filling.tsx
       - src/fill/FormView.tsx
+      - src/fill/Head.tsx
+      - src/fill/Moment.tsx
+      - src/fill/Question.tsx
+      - src/fill/Result.tsx
+      - src/fill/Sending.tsx
+      - src/fill/Signature.tsx
+      - src/fill/Start.tsx
+      - src/fill/Viewer.tsx
+      - src/fill/WorkBlock.tsx
+      - src/fill/around.ts
       - src/fill/engine.ts
+      - src/fill/fill.css
+      - src/fill/keeper.ts
+      - src/fill/said.ts
+      - src/fill/service.ts
+      - src/fill/text.ts
       - src/fill/types.ts
+      - src/fill/way.ts
+      - src/fill/when.ts
+      - src/fill/work.ts
       - src/fresh.ts                         # memuat ulang sekali setelah versi baru dipasang
       - src/hooks/useCentered.ts
       - src/hooks/useDebouncedValue.ts
@@ -1982,6 +2026,10 @@ template:
               overflow: "hidden"
               text-overflow: "ellipsis"
               white-space: "nowrap"
+          - select: ".lt-cell-lines"
+            decl:
+              overflow-wrap: "anywhere"
+              white-space: "pre-line"
           - select: ".lt-cell-primary"
             decl:
               font-weight: "var(--font-weight-medium)"
@@ -3559,6 +3607,15 @@ template:
               width: "100%"
               min-width: "0"
               height: "var(--lab-field)"
+          - select: ".neuron-datepicker-dropdown button"
+            note: "browsers give buttons a font of their own"
+            decl:
+              font-family: "inherit"
+          - select: ".fm-date .neuron-datepicker-trigger-text, .fm-date .neuron-datepicker-trigger-placeholder"
+            decl:
+              overflow: "hidden"
+              text-overflow: "ellipsis"
+              white-space: "nowrap"
           - select: ".fm-date .neuron-datepicker-error-msg, .fm-date .neuron-datepicker-helper-msg"
             note: "the picker's message sits 8px (wrap gap) + 2px below; the other fields use ~4px"
             decl:
@@ -3576,12 +3633,18 @@ template:
               font-variant-numeric: "tabular-nums"
               scroll-margin: "var(--space-2)"
           - select: ".fm-moment"
-            note: "the message of a point in time is under both"
+            note: "the message of a point in time is under both; the hour goes under the day where there is no room for a whole date next to it"
             decl:
-              display: "grid"
-              grid-template-columns: "minmax(0, 1fr) 112px"
+              display: "flex"
+              flex-wrap: "wrap"
               gap: "8px"
-              align-items: "start"
+              align-items: "flex-start"
+          - select: ".fm-moment > *"
+            decl:
+              flex: "0 1 112px"
+          - select: ".fm-moment > .fm-date"
+            decl:
+              flex: "1 1 160px"
           - select: ".fm-checks"
             note: "Checkbox group (yes/no attributes)"
             decl:

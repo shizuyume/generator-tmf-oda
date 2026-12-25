@@ -1,6 +1,6 @@
 // domainLayout.mjs — the first layout of an app made from a domain definition: a menu by what the pages are
-// for, an Overview of the work there is, and the records that belong to a record as tabs of its page. All of it
-// is there to be changed: fe-spec never writes the file again.
+// for, an Overview that begins with the work there is to do, and the records that belong to a record as tabs of
+// its page. All of it is there to be changed: fe-spec never writes the file again.
 import { WORDS } from './words.mjs';
 
 const STATUS = ['lifecycleStatus', 'status', 'state'];
@@ -58,25 +58,22 @@ function longForm(form, T) {
   return { mode: 'page', sections: [{ key: 'general', title: T.general, fields }] };
 }
 
-/** The work there is per state, or how many records there are; and the ways to new ones. */
+/** What there is to do, or how many records there are; and the ways to new ones. */
 function homeOf(spec, names, parts, statusOf) {
   const visible = Object.keys(names.pages).filter((p) => !parts.inside.includes(p));
   const said = (p) => names.pages[p].details.length + Object.keys(names.pages[p].collections).length;
   const largest = [...visible].sort((a, b) => said(b) - said(a)).slice(0, 4);
   const [work] = parts.work;
-  const { status } = work ? spec.app.pages[work].config.fill : {};
-  const labels = work && spec.app.pages[work].config.list.columns.find((c) => c.key === status.field)?.value?.labels;
-  const figures = work
-    ? [status.open, status.filling, status.review, status.revise].filter(Boolean).map((value) => ({ block: 'metric', page: work, title: labels?.[value] ?? value, where: { [status.field]: value } }))
-    : visible.filter((p) => largest.includes(p)).map((page) => ({ block: 'metric', page }));
+  // whoever does the work has no use for figures: they want to know what is next
+  const first = work ? [{ block: 'work', page: work }] : visible.filter((p) => largest.includes(p)).map((page) => ({ block: 'metric', page }));
 
   const main = work ?? largest.find(statusOf);
   const creatable = [...new Set([...parts.work, ...largest])].filter((p) => names.pages[p].create).slice(0, 4);
   const states = main ? [{ block: 'breakdown', page: main, by: statusOf(main) }] : [];
   const links = creatable.length ? [{ block: 'links', items: creatable.map((page) => ({ page, create: true })) }] : [];
-  const span = figures.length === 4 ? { base: 6, lg: 3 } : { base: 12, md: 12 / Math.max(1, figures.length) };
+  const span = first.length === 4 ? { base: 6, lg: 3 } : { base: 12, md: 12 / Math.max(1, first.length) };
   const below = [...(states.length ? [{ span: links.length ? 8 : 12, blocks: states }] : []), ...(links.length ? [{ span: states.length ? 4 : 12, blocks: links }] : [])];
-  return { rows: [figures.map((b) => ({ span, blocks: [b] })), ...(below.length ? [below] : [])] };
+  return { rows: [first.map((b) => ({ span, blocks: [b] })), ...(below.length ? [below] : [])] };
 }
 
 /** The parts of the layout file: what is said about the whole app, and about each page. */

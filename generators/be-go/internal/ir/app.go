@@ -21,6 +21,14 @@ type AppResource struct {
 	Audit      *bool
 	Fields     map[string]AppField // by attribute
 	References map[string]AppReference
+	// Collections are the same for the entries of its lists.
+	Collections map[string]AppCollection
+}
+
+// AppCollection is what a list and the attributes of its entries are called.
+type AppCollection struct {
+	Label  string
+	Fields map[string]AppField
 }
 
 // AppField is what the service does with an attribute by itself.
@@ -29,6 +37,7 @@ type AppField struct {
 	Managed    bool
 	Initial    any
 	AutoNumber string
+	Label      string            // what it is called
 	Labels     map[string]string // what its values are called
 	Format     string            // date, time or file: how the text is to be read
 	Accept     []string
@@ -38,6 +47,7 @@ type AppField struct {
 
 // AppReference limits which records may be referred to.
 type AppReference struct {
+	Label   string
 	Where   Condition
 	Managed bool
 }
@@ -122,6 +132,13 @@ type Access struct {
 				Code string `json:"code"`
 			} `json:"indicators"`
 		} `json:"item"`
+		Work *struct {
+			Resource string `json:"resource"`
+			User     string `json:"user"`
+			Place    string `json:"place"`
+			From     string `json:"from"`
+			Until    string `json:"until"`
+		} `json:"work"`
 	} `json:"review"`
 }
 

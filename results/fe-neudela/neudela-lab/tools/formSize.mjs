@@ -8,7 +8,10 @@ const isLong = (field) => LONG.has(field.kind) || !!field.fields?.some(isLong);
 const isList = (field) => ['repeatable', 'list'].includes(field.kind) && !field.control;
 
 /** The inputs of an object count one by one, those of a list do not: nobody knows yet how many there will be. */
-const inputsOf = (field) => (isList(field) ? 0 : field.fields?.length ?? 1);
+function inputsOf(field) {
+  if (isList(field)) return 0;
+  return field.fields?.reduce((n, f) => n + inputsOf(f), 0) ?? (field.kind === 'datetime' ? 2 : 1); // a day and an hour
+}
 
 /** What `fields` fit in: a small, medium or large dialog, or a page of their own. */
 export function containerFor(fields) {

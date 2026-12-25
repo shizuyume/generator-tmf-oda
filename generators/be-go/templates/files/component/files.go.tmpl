@@ -111,7 +111,7 @@ func record{{$r.Name}}{{.Name}}(d runtime.Deps) gin.HandlerFunc {
 			apperr.Write(c, err)
 			return
 		}
-		httpx.ETag(c, r.Revision)
+		httpx.ETag(c, r.RowVersion)
 		c.JSON(http.StatusOK, r)
 	}
 }
@@ -134,7 +134,11 @@ func change{{$r.Name}}{{.Name}}(c *gin.Context, d runtime.Deps, id string, lock 
 		if err != nil {
 			return err
 		}
-{{- range $.C.Forms}}{{if eq .Definition.Res.Segment $r.Segment}}
+{{- range $.C.Forms}}{{if eq .Record.Segment $r.Segment}}
+		if at := cur.{{$r.StateField.Name}}; at == nil || *at != {{quote .Open}} { // what the answers are about stays as it is
+			return apperr.Refuse(http.StatusConflict, "status", {{quote (printf "%s can only be changed while its %s is %s" $r.Name $r.StateField.Wire .Open)}})
+		}
+{{- end}}{{if eq .Definition.Res.Segment $r.Segment}}
 		if at := cur.{{$r.StateField.Name}}; at == nil || *at != {{quote .Definition.From}} { // a form that is in use stays as it is
 			return apperr.Refuse(http.StatusConflict, "status", {{quote (printf "%s can only be changed while its %s is %s" $r.Name $r.StateField.Wire .Definition.From)}})
 		}

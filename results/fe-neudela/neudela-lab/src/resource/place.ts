@@ -77,6 +77,7 @@ export function useStillHere(): () => boolean {
 
 /** The place a form or record belongs to. */
 export function above({ id, form, fromList, tab, item, list }: Place): Place {
+  if (form === 'build' && tab) return { id, form, list }; // a form is tried from where it is put together
   if (id && form && !fromList) return { id, tab, list };
   return item ? { id, tab, list } : { list };
 }
@@ -87,6 +88,8 @@ export const isList = (p: Place) => !p.id && !p.form;
 export interface Links {
   /** The address of a record of another page. */
   recordOf: (page: string, id: string) => string;
+  /** May the user look at the records of that page? */
+  mayOpen: (page: string) => boolean;
   /** The Overview. */
   home: { href: string; onClick: () => void };
 }

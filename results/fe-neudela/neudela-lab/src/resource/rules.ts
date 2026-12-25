@@ -1,4 +1,4 @@
-import { dayOf, fromDay, fromMoment, hourOf, isHour, momentOf } from '../components/form/moments';
+import { dayOf, fromDay, fromMoment, hourOf, isHour, momentOf, onDay } from '../components/form/moments';
 import { formatDateRangeLabel, formatDateTime } from '../components/list-table/format';
 import { TEXT } from '../text';
 import { at } from './expr';
@@ -73,12 +73,12 @@ function clockOf(kind: Clock['kind'], value: string): string {
 function limitsOf(kind: Clock['kind'], limit: string): [first: string, last: string] {
   const now = new Date();
   if (limit === 'now') return kind === 'time' ? [hourOf(now), hourOf(now)] : [momentOf(now), momentOf(now)];
-  const text = limit === 'today' ? dayOf(now) : limit;
+  const text = onDay(limit);
   return kind === 'datetime' && !text.includes('T') ? [`${text}T00:00`, `${text}T23:59`] : [text, text];
 }
 
 /** Is a limit a day or an hour, and not a number? */
-const isClock = (limit: string) => limit === 'today' || limit === 'now' || isHour(limit) || !!fromDay(limit) || !!fromMoment(limit);
+const isClock = (limit: string) => limit === 'now' || isHour(limit) || !!fromDay(onDay(limit)) || !!fromMoment(onDay(limit));
 
 /** What a value has to be when it is under the first or over the last one allowed. */
 export const tooLow = (min: string) => (isClock(min) ? TEXT.form.earliest(limitText(min)) : TEXT.form.min(min));
@@ -88,7 +88,7 @@ export const tooHigh = (max: string) => (isClock(max) ? TEXT.form.latest(limitTe
 function limitText(limit: string): string {
   if (limit === 'today' || limit === 'now') return TEXT.form[limit];
   if (isHour(limit)) return limit;
-  const moment = fromMoment(limit);
+  const moment = fromMoment(onDay(limit));
   return moment ? formatDateTime(moment.toISOString()) : formatDateRangeLabel(fromDay(limit), fromDay(limit));
 }
 

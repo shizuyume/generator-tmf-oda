@@ -24,7 +24,7 @@ import {
   attributeFact, cap, inside, jsonTypeOf, kebab, labelOf, labelled, lastWord, listNames, lowerFirst, lowerWords, namesOf, pluralPhrase, pluralWord, shownAs, speakOf,
   spoken, titleCase, typedId, typedIdHelp, valueLabel, valueLabels, wire, words,
 } from './attributes.mjs';
-import { actionsOf, apartBy, builderLists, domainDetail, domainIcon, domainList, relatedOf, rowActions, screensOf, takesSteps, titleOf } from './domainPages.mjs';
+import { actionsOf, apartBy, builderLists, domainDetail, domainIcon, domainList, relatedOf, rowActions, screensOf, takesSteps, titleOf, withWords } from './domainPages.mjs';
 import { pageIcon } from './layout.mjs';
 import { an } from './words.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
@@ -346,7 +346,7 @@ function scalarControl(f, { req, label = labelled(f), owner, text = 'text', text
   }
   // "due at" is no thing to select
   const select = req ? { required: { message: DOMAIN && !f.label && !ENUM(f) ? T.isRequired(label) : T.pickOne(spoken(f)) } } : {};
-  if (DATE(f) && DOMAIN) return { field: { kind: 'datetime', name: f.name, label, placeholder: T.pickMoment, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
+  if (DATE(f) && DOMAIN) return { field: { kind: 'datetime', name: f.name, label, placeholder: T.pickDate, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
   if (DATE(f)) return { field: { kind: 'date', name: f.name, label, placeholder: T.pickDate, ...select }, node: { from: f.name, ...opt }, required: req };
   if (DAY(f)) return { field: { kind: 'date', name: f.name, dayOnly: true, label, placeholder: T.pickDate, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
   if (TIME(f)) return { field: { kind: 'time', name: f.name, label, placeholder: T.pickTime, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
@@ -1243,7 +1243,7 @@ const servicePort = (number) => 3000 + (/^\d+$/.test(number) ? Number(number) % 
 export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy, apiPort } = {}) {
   speakOf(ir, fieldPolicy ?? yaml.load(fs.readFileSync(DEFAULT_FIELD_POLICY, 'utf8')));
   const warnings = [];
-  ir = { ...ir, meta: { ...ir.meta, specTitle: spaced(ir.meta.specTitle) } };
+  ir = withWords({ ...ir, meta: { ...ir.meta, specTitle: spaced(ir.meta.specTitle) } });
   if (backend === 'go') ir = withFlatRoutes(ir, warnings);
   const crud = ir.resources.filter((r) => r.operations.list && r.operations.retrieve && !r.nested);
   for (const r of ir.resources.filter((x) => !crud.includes(x) && !x.nested)) {

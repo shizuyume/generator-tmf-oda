@@ -2,6 +2,7 @@ package {{.R.Package}}
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -27,7 +28,9 @@ import (
 	"{{.Module}}/internal/platform/runtime"
 	"{{.Module}}/internal/platform/tmf"
 )
-{{$copies := false}}{{$changes := false}}{{range .R.Actions}}{{if .Copy}}{{$copies = true}}{{else}}{{$changes = true}}{{end}}{{end}}{{$r := .R}}{{$class := .R.Root.Class}}
+{{$r := .R}}{{$class := .R.Root.Class}}{{$me := "\"\""}}{{if .C.Has "access"}}{{$me = "access.Me(ctx)"}}{{end}}
+{{- $copies := false}}{{$changes := false}}{{$together := false}}{{range .R.Actions}}{{if .Copy}}{{$copies = true}}{{if .Same}}{{$together = true}}{{end}}{{else}}{{$changes = true}}{{end}}{{end}}
+{{- $item := false}}{{$period := false}}{{with .C.Security}}{{with .Review}}{{$item = eq .Item.Res.Segment $r.Segment}}{{$period = eq .Period.Res.Segment $r.Segment}}{{end}}{{end}}
 // actionRoutes are the steps a record of {{.R.Segment}} can take (docs/app-contract.md, 5).
 func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 	a := actions{d}
@@ -36,7 +39,7 @@ func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 	g.GET("/actions", guard("read"), a.possible)
 {{- if .R.Actions}}
 	for _, s := range steps {
-		g.POST("/"+s.name, guard(s.name), a.{{if and $copies $changes}}take(s){{else if $copies}}copy(s){{else}}change(s){{end}})
+		g.POST("/"+s.name, guard(s.name), a.take(s))
 	}
 {{- end}}
 }
@@ -48,66 +51,78 @@ type actions struct{ d runtime.Deps }
 type step struct {
 	name               string
 	from               []string // of the status; none = any
-	to                 string   // empty = the status stays
 	required, optional []string // attributes the caller gives
-	reason             bool     // the caller may say why
-	mustSay            bool     // … and has to
+	reason, mustSay    bool     // the caller may say why, and has to
 	because            string   // the column of the attribute that says why
+{{- if $changes}}
+	to                 string   // empty = the status stays
 	set                func(now time.Time, me string) map[string]any
+{{- end}}
+{{- if $together}}
+	first              string // locks what copies have in common, by the id of the record copied
+{{- end}}
 {{- if $copies}}
-	copy               func(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, now time.Time, me string) (*model.{{$class}}, error)
+	// copy sets what is different in m, a new record like the one there is; nil = the step
+	// changes the record itself.
+	copy               func(tx *gorm.DB, m *model.{{$class}}, now time.Time, me string) error
 {{- end}}
 }
 
 var steps = []step{
 {{- range .R.Actions}}
-	{name: {{quote .Name}}{{with .From}}, from: []string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }{{end}}{{with .To}}, to: {{quote .}}{{end}}
-{{- if .Requires false}}, required: []string{ {{- range $i, $q := .Requires false}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
-{{- if .Requires true}}, optional: []string{ {{- range $i, $q := .Requires true}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
+	{name: {{quote .Name}}{{with .From}}, from: []string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }{{end}}{{if not .Copy}}{{with .To}}, to: {{quote .}}{{end}}{{end}}
+{{- with .Requires false}}, required: []string{ {{- range $i, $q := .}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
+{{- with .Requires true}}, optional: []string{ {{- range $i, $q := .}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
 {{- if .Reason}}, reason: true{{if not .ReasonOptional}}, mustSay: true{{end}}{{end}}
 {{- with .Because}}, because: {{quote .Column}}{{end}}
-{{- if and .Set (not .Copy)}}, set: func(now time.Time, me string) map[string]any {
+{{- if .Copy}}
+{{- with .Same}},
+		first: `SELECT 1 FROM {{sqlIdent .Model.Table}} WHERE "id" = (SELECT {{sqlIdent .FK.Column}} FROM {{sqlIdent $r.Root.Table}} WHERE "id" = ?) FOR UPDATE`{{end}},
+		copy: func(tx *gorm.DB, m *model.{{$class}}, now time.Time, me string) error {
+{{- range .Set}}
+			m.{{.GoName}} = {{.Pointer}}
+{{- end}}
+{{- with .Same}}
+			// one at a time among those with the same {{.Wire}}, which may be another than before
+			if err := tx.Exec(`SELECT 1 FROM {{sqlIdent .Model.Table}} WHERE "id" = ? FOR UPDATE`, m.{{.FK.Name}}).Error; err != nil {
+				return apperr.Internal(err)
+			}
+{{- end}}
+{{- with .Once}}
+			var there int64
+			if err := live(tx.Model(&model.{{$class}}{})).Where({{quote (printf "%s = ? AND %s = ?" .By.FK.Column $r.StateField.Column)}}, m.{{.By.FK.Name}}, {{quote .Status}}).Count(&there).Error; err != nil {
+				return apperr.Internal(err)
+			}
+			if there > 0 {
+				return apperr.Refuse(http.StatusConflict, "exists", "There is one with the status {{.Status}} already")
+			}
+{{- end}}
+{{- with .Next}}
+			var last int64
+			if err := tx.Model(&model.{{$class}}{}).Where({{quote (printf "%s = ?" .By.FK.Column)}}, m.{{.By.FK.Name}}).Select({{quote (printf "COALESCE(MAX(%s), 0)" .Field.Column)}}).Scan(&last).Error; err != nil {
+				return apperr.Internal(err)
+			}
+			last++
+			m.{{.Field.Name}} = &last
+{{- end}}
+			return nil
+		}
+{{- else if .Set}}, set: func(now time.Time, me string) map[string]any {
 		return map[string]any{ {{- range $i, $s := .Set}}{{if $i}}, {{end}}{{quote $s.Column}}: {{$s.Expr}}{{end -}} }
-	}{{end}}
-{{- if .Copy}}, copy: {{.Name}}{{end}}},
+	}
+{{- end}}},
 {{- end}}
 }
 
-// request is what every step begins with: the record nobody else changes meanwhile, in a
-// status that allows it, or what an earlier request with the same key came to (again).
-func (s step) request(ctx context.Context, tx *gorm.DB, id string, r idempotency.Request, match []int64) (cur *model.{{$class}}, again string, err error) {
-	if cur, err = Lock(ctx, tx, id, s.name); err != nil {
-		return nil, "", err
-	}
-	if first, done, err := idempotency.Begin(ctx, tx, r); err != nil || done {
-		return nil, first, err
-	}
-	if err := matches(cur, match); err != nil {
-		return nil, "", err
-	}
-{{- with .R.StateField}}
-	if status := text(cur.{{.Name}}); len(s.from) > 0 && !slices.Contains(s.from, status) {
-		return nil, "", apperr.Refuse(http.StatusConflict, "status", fmt.Sprintf("%s is not possible while the status is %s", s.name, status))
-	}
-{{- end}}
-	return cur, "", nil
-}
-{{- if and $copies $changes}}
-
+// take carries out a step and answers with the record as it is then{{if $copies}}, or with the new one{{end}}.
 func (a actions) take(s step) gin.HandlerFunc {
-	if s.copy != nil {
-		return a.copy(s)
-	}
-	return a.change(s)
-}
-{{- end}}
-{{- if $changes}}
-
-// change does s with a record and answers with the record as it is then.
-func (a actions) change(s step) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx, id := c.Request.Context(), c.Param("id")
-		body, key, err := given(c)
+		body, err := httpx.ReadGiven(c) // a step may need nothing
+		key := ""
+		if err == nil {
+			key, err = httpx.IdempotencyKey(c)
+		}
 		if err != nil {
 			apperr.Write(c, err)
 			return
@@ -115,57 +130,102 @@ func (a actions) change(s step) gin.HandlerFunc {
 		var out *{{$class}}Response
 		r := idempotency.Request{Key: key, Scope: component + ":" + Segment + ":" + id + ":" + s.name, Body: body}
 		err = database.WithTx(ctx, a.d.DB, func(tx *gorm.DB) error {
-			cur, again, err := s.request(ctx, tx, id, r, httpx.IfMatch(c))
+{{- if $together}}
+			// before the record, as whoever publishes one does: two who wait for each other
+			// would both wait in vain
+			if s.first != "" {
+				if err := tx.Exec(s.first, id).Error; err != nil {
+					return apperr.Internal(err)
+				}
+			}
+{{- end}}
+			cur, err := Lock(ctx, tx, id, s.name)
 			if err != nil {
 				return err
 			}
-			if again != "" {
-				out, err = Read(ctx, tx, again)
-				return err
-			}
-			set, err := Given(ctx, tx, body, s.required, s.optional)
+			made, again, err := idempotency.Begin(ctx, tx, r)
 			if err != nil {
 				return err
 			}
-			why, err := s.why(body, set)
+			if again {
+				out, err = s.repeated(ctx, tx, made)
+				return err
+			}
+			if err := matches(cur, httpx.IfMatch(c)); err != nil {
+				return err
+			}
+{{- with .R.StateField}}
+			if status := text(cur.{{.Name}}); len(s.from) > 0 && !slices.Contains(s.from, status) {
+				return apperr.Refuse(http.StatusConflict, "status", fmt.Sprintf("%s is not possible while the status is %s", s.name, status))
+			}
+{{- end}}
+			given, err := Given(ctx, tx, body, s.required, s.optional)
 			if err != nil {
 				return err
 			}
-			if s.set != nil {
-				maps.Copy(set, s.set(time.Now().UTC(), {{if .C.Has "access"}}access.Me(ctx){{else}}""{{end}}))
+			why, err := s.why(body, given)
+			if err != nil {
+				return err
 			}
-{{- if .C.Security}}{{with .C.Security.Review}}
-{{- if eq .Period.Res.Segment $r.Segment}}
-			if s.to == {{quote .Period.Closed}} {
-				if err := review.CheckClose(ctx, tx, cur); err != nil {
+{{- if .R.Moved}}
+			moves := moved(cur, given)
+{{- end}}
+{{- if and $copies $changes}}
+			if s.copy != nil {
+				out, err = s.add(ctx, tx, cur, given, why)
+			} else {
+				out, err = s.change(ctx, tx, cur, given, why)
+			}
+{{- else if $copies}}
+			out, err = s.add(ctx, tx, cur, given, why)
+{{- else}}
+			out, err = s.change(ctx, tx, cur, given, why)
+{{- end}}
+			if err != nil {
+				return err
+			}
+{{- if .R.Moved}}
+			if moves {
+				if err := within(ctx, tx, s.name, *out.ID); err != nil {
 					return err
 				}
 			}
 {{- end}}
-{{- if eq .Item.Res.Segment $r.Segment}}
-			if err := review.Decide(ctx, tx, cur, set); err != nil {
-				return err
-			}
-{{- end}}
-{{- end}}{{end}}
-			if out, err = Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why}); err != nil {
-				return err
-			}
-			return idempotency.Done(ctx, tx, r, id)
+			return idempotency.Done(ctx, tx, r, *out.ID)
 		})
 		if err != nil {
 			apperr.Write(c, err)
 			return
 		}
-		httpx.ETag(c, out.Revision)
+		httpx.ETag(c, out.RowVersion)
+{{- if $copies}}
+		if s.copy != nil {
+			c.Header("Location", out.Href)
+			c.JSON(http.StatusCreated, out)
+			return
+		}
+{{- end}}
 		c.JSON(http.StatusOK, out)
 	}
 }
 
+// repeated answers a request that was carried out before, with the record it was about{{if $copies}} or made{{end}}.
+func (s step) repeated(ctx context.Context, tx *gorm.DB, id string) (*{{$class}}Response, error) {
+	m, err := repository{}.get({{if .R.Visible}}access.Visible(ctx, tx, Segment, s.name){{else}}tx{{end}}, id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("This has been done, but %s %s is no longer there", Name, id))
+	}
+	r := to{{$class}}Response(m, "")
+	return &r, nil
+}
+
 // why is the reason that was given, in words of its own or as an attribute.
-func (s step) why(body jsonx.Obj, set map[string]any) (string, error) {
+func (s step) why(body jsonx.Obj, given map[string]any) (string, error) {
 	if s.because != "" {
-		said, _ := set[s.because].(string)
+		said, _ := given[s.because].(string)
 		return said, nil
 	}
 	if !s.reason {
@@ -183,159 +243,182 @@ func (s step) why(body jsonx.Obj, set map[string]any) (string, error) {
 	}
 	return why, nil
 }
+{{- with .R.Moved}}
+
+// moved reports whether what the caller gave puts a record somewhere else, or makes it one
+// about something else. Whose it is may change: that is what giving it away means.
+func moved(cur *model.{{$class}}, given map[string]any) bool {
+	for column, was := range map[string]*string{ {{- range $i, $rf := .}}{{if $i}}, {{end}}{{quote .FK.Column}}: cur.{{.FK.Name}}{{end -}} } {
+		if to, ok := given[column]; ok {
+			if id, _ := to.(string); id != text(was) {
+				return true
+			}
+		}
+	}
+	return false
+}
+{{- end}}
+{{- if $changes}}
+
+// change is a step of the record itself.
+func (s step) change(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, set map[string]any, why string) (*{{$class}}Response, error) {
+	if s.set != nil {
+		maps.Copy(set, s.set(time.Now().UTC(), {{$me}}))
+	}
+{{- if $period}}{{with .C.Security.Review.Period}}
+	if s.to == {{quote .Closed}} {
+		if err := review.CheckClose(ctx, tx, cur); err != nil {
+			return nil, err
+		}
+{{- with .ClosedAt}}
+		set[{{quote .Column}}] = time.Now().UTC()
+{{- end}}
+	}
+{{- end}}{{end}}
+{{- if $item}}
+	if err := review.Decide(ctx, tx, cur, set); err != nil {
+		return nil, err
+	}
+{{- end}}
+	return Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why})
+}
 {{- end}}
 {{- if $copies}}
 
-// copy makes a new record out of one and answers with it.
-func (a actions) copy(s step) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		ctx, id := c.Request.Context(), c.Param("id")
-		body, key, err := given(c)
-		if err != nil {
-			apperr.Write(c, err)
-			return
-		}
-		var out *{{$class}}Response
-		r := idempotency.Request{Key: key, Scope: component + ":" + Segment + ":" + id + ":" + s.name, Body: body}
-		err = database.WithTx(ctx, a.d.DB, func(tx *gorm.DB) error {
-			cur, made, err := s.request(ctx, tx, id, r, httpx.IfMatch(c))
-			if err != nil {
-				return err
-			}
-			if made == "" {
-				now := time.Now().UTC()
-				m, err := s.copy(ctx, tx, cur, now, {{if .C.Has "access"}}access.Me(ctx){{else}}""{{end}})
-				if err != nil {
-					return err
-				}
-				made = m.ID
-				if err := tx.Create(m).Error; err != nil {
-					return refused(err, m.ID)
-				}
-				if err := added(ctx, tx, s.name, m.ID); err != nil {
-					return err
-				}
-				if err := idempotency.Done(ctx, tx, r, made); err != nil {
-					return apperr.Internal(err)
-				}
-			}
-			out, err = Read(ctx, tx, made)
-			return err
-		})
-		if err != nil {
-			apperr.Write(c, err)
-			return
-		}
-		httpx.ETag(c, out.Revision)
-		c.Header("Location", tmf.Href(BasePath, Segment, *out.ID))
-		c.JSON(http.StatusCreated, out)
-	}
-}
-
-// added writes down that a record was made by a step, and tells about it.
-func added(ctx context.Context, tx *gorm.DB, action, id string) error {
-	m, err := Find(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	r := to{{$class}}Response(m, "")
-{{- if .R.History}}
-	if err := audit.{{.R.Name}}Status(ctx, tx, m, "", text(m.{{.R.StateField.Name}}), ""); err != nil {
-		return err
-	}
-{{- end}}
-{{- if .R.Audited}}
-	if err := audit.Record(ctx, tx, audit.Entry{Action: action, Type: Segment, Key: id, Name: called(r), After: r}); err != nil {
-		return err
-	}
-{{- end}}
-	return (&service{}).emit(ctx, tx, "Create", id, r)
-}
-{{- end}}
-{{- range .R.Actions}}{{if .Copy}}
-
-// {{.Name}} is a record like cur with another id.
-func {{.Name}}(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, now time.Time, me string) (*model.{{$class}}, error) {
-{{- with .Same}}
-	// one at a time among those with the same {{.Wire}}
-	if err := tx.Exec(`SELECT 1 FROM "{{.Model.Table}}" WHERE id = ? FOR UPDATE`, cur.{{.FK.Name}}).Error; err != nil {
-		return nil, apperr.Internal(err)
-	}
-{{- end}}
-{{- with .Once}}
-	var there int64
-	if err := live(tx.Model(&model.{{$class}}{})).Where({{quote (printf "%s = ? AND %s = ?" .By.FK.Column $r.StateField.Column)}}, cur.{{.By.FK.Name}}, {{quote .Status}}).Count(&there).Error; err != nil {
-		return nil, apperr.Internal(err)
-	}
-	if there > 0 {
-		return nil, apperr.Refuse(http.StatusConflict, "exists", "There is one with the status {{.Status}} already")
-	}
-{{- end}}
+// add makes a new record out of one: the same but for what the caller gave and what the
+// step says.
+func (s step) add(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, given map[string]any, why string) (*{{$class}}Response, error) {
+	now := time.Now().UTC()
 	m := *cur
 	m.ID, m.RowVersion = uuid.NewString(), 0
-{{- with $r.Root.FieldByRole "created"}}
+{{- with .R.Root.FieldByRole "created"}}
 	m.{{.Name}} = &now
 {{- end}}
-{{- with $r.Root.FieldByRole "updated"}}
+{{- with .R.Root.FieldByRole "updated"}}
 	m.{{.Name}} = &now
 {{- end}}
-{{- if $r.Root.Refs}}
+{{- with .R.Root.Refs}}
 	// what it refers to is said by the ids; the rows themselves are not written again
-{{- range $r.Root.Refs}}
+{{- range .}}
 	m.{{.Name}} = nil
 {{- end}}
 {{- end}}
-{{- range $r.Files}}
+{{- range .R.Files}}
 	m.{{.Name}} = nil // a file belongs to one record
 {{- end}}
-{{- range $r.Root.Fields}}{{if .AutoNumber}}
-	if number, err := numbers.Next(ctx, tx, {{quote .AutoNumber}}, now.In(zone)); err != nil {
-		return nil, apperr.Internal(err)
-	} else {
-		m.{{.Name}} = &number
-	}
-{{- end}}{{end}}
-{{- range $r.Root.Children}}
+{{- range .R.Root.Children}}
 	m.{{.Name}} = slices.Clone(cur.{{.Name}})
 	for i := range m.{{.Name}} {
 		m.{{.Name}}[i].ID, m.{{.Name}}[i].{{.Model.Owner.Name}} = uuid.NewString(), m.ID
 	}
 {{- end}}
-{{- range .Set}}
-	m.{{.GoName}} = {{.Pointer}}
+{{- range .R.AskedOfCopies}}
+	if v, ok := given[{{quote .Column}}]; ok {
+{{- if .IsRef}}
+		m.{{.GoName}} = as[string](v)
+{{- else if eq .Field.Base "json"}}
+		m.{{.GoName}} = nil
+		if text, ok := v.(string); ok {
+			m.{{.GoName}} = json.RawMessage(text)
+		}
+{{- else}}
+		m.{{.GoName}} = as[{{.Field.WireType}}](v)
 {{- end}}
-{{- with .Next}}
-	var last int64
-	if err := tx.Model(&model.{{$class}}{}).Where({{quote (printf "%s = ?" .By.FK.Column)}}, cur.{{.By.FK.Name}}).Select({{quote (printf "COALESCE(MAX(%s), 0)" .Field.Column)}}).Scan(&last).Error; err != nil {
-		return nil, apperr.Internal(err)
 	}
-	last++
-	m.{{.Field.Name}} = &last
 {{- end}}
-	return &m, nil
+	if err := s.copy(tx, &m, now, {{$me}}); err != nil {
+		return nil, err
+	}
+{{- if .R.Conditional}}
+	if err := choosable(tx, cur, &m); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- range .R.Numbered}}
+	m.{{.Name}} = nil // one of its own; whoever else wants one waits from now on
+	for m.{{.Name}} == nil {
+		no, err := numbers.Next(ctx, tx, {{quote .AutoNumber}}, now.In(zone))
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+{{- if $r.Root.IsUnique .}}
+		if taken, err := (repository{}).has{{.Name}}(tx, no); err != nil {
+			return nil, apperr.Internal(err)
+		} else if taken {
+			continue
+		}
+{{- end}}
+		m.{{.Name}} = &no
+	}
+{{- end}}
+	if err := tx.Create(&m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+{{- if .C.RightsOf .R}}
+	if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
+		return nil, err
+	}
+{{- end}}
+	saved, err := Find(ctx, tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	r := to{{$class}}Response(saved, "")
+{{- if .R.History}}
+	if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), why); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if .R.Audited}}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: s.name, Type: Segment, Key: m.ID, Name: called(r), Reason: why, After: r}); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if $period}}
+	if text(saved.{{.R.StateField.Name}}) == {{quote .C.Security.Review.Period.Open}} {
+		if err := review.Open(ctx, tx, saved); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+	return &r, (&service{}).emit(ctx, tx, "Create", m.ID, r)
 }
-{{- end}}{{end}}
+{{- if .R.AskedOfCopies}}
 
-// given is what a request says: a step may need nothing.
-func given(c *gin.Context) (body jsonx.Obj, key string, err error) {
-	if body, err = httpx.ReadGiven(c); err != nil {
-		return nil, "", err
+// as is a value the caller gave as the row keeps it; nil = none.
+func as[T any](v any) *T {
+	if x, ok := v.(T); ok {
+		return &x
 	}
-	key, err = httpx.IdempotencyKey(c)
-	return body, key, err
+	return nil
 }
+{{- end}}
+{{- end}}
 {{- end}}
 
 // possible answers what the caller can do with a record now. The endpoints decide for
 // themselves all the same.
 func (a actions) possible(c *gin.Context) {
 	ctx, id := c.Request.Context(), c.Param("id")
+	caller, _ := auth.FromContext(ctx)
 	may := func(action string) (bool, error) {
+		if !a.d.RBAC.Allowed(caller, component+":"+Segment+":"+action) {
+			return false, nil
+		}
+{{- if and (.C.IsUser .R) .C.Security.Keep}}
+		if action == "resetPassword" {
+			if err := access.Above(ctx, a.d.DB, id); err != nil {
+				if apperr.From(err).Problem != "" {
+					err = nil
+				}
+				return false, err
+			}
+		}
+{{- end}}
 {{- if .C.Has "access"}}
 		return access.CanSee(ctx, a.d.DB, Segment, action, id)
 {{- else}}
-		p, _ := auth.FromContext(ctx)
-		return a.d.RBAC.Allowed(p, component+":"+Segment+":"+action), nil
+		return true, nil
 {{- end}}
 	}
 	if ok, err := may("read"); err != nil || !ok {
@@ -360,6 +443,21 @@ func (a actions) possible(c *gin.Context) {
 	me := access.Me(ctx)
 	theirs := me != "" && text(m.{{.Who.FK.Name}}) == me
 {{- end}}{{end}}
+{{- if .C.RightsOf .R}}
+	own, err := access.IsOwn(ctx, a.d.DB, Segment, id)
+	if err != nil {
+		apperr.Write(c, apperr.Internal(err))
+		return
+	}
+	_ = own
+{{- end}}
+{{- if $item}}
+	theirs, open, err := review.May(ctx, a.d.DB, m)
+	if err != nil {
+		apperr.Write(c, apperr.Internal(err))
+		return
+	}
+{{- end}}
 	out := []string{}
 	for _, x := range []struct {
 		action  string

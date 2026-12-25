@@ -106,8 +106,8 @@ type CategoryResponse struct {
 	ValidFor         *TimePeriodResponse              `json:"validFor,omitempty"`
 	ProductOffering  []ProductOfferingRefResponse     `json:"productOffering"`
 	SubCategory      []CategorySubCategoryRefResponse `json:"subCategory"`
-	// Revision counts the changes of the record; it travels as the ETag.
-	Revision int64 `json:"-"`
+	// RowVersion counts the changes of the record; it travels as the ETag.
+	RowVersion int64 `json:"-"`
 }
 
 // categoryRefInput is a decoded CategoryRef payload; each property keeps its

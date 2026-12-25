@@ -614,6 +614,7 @@ func TestSessionSecretsStayOutOfTheLog(t *testing.T) {
 	}
 	ana.send("POST", "/session", words("ana", seedPassword))
 	w.exec(`ALTER TABLE away RENAME TO account_session`)
+	ana.want(401, "credentials", "POST", "/session", words("typed into the wrong field", "x"))
 
 	text, err := os.ReadFile(log.Name())
 	_ = log.Close()
@@ -629,7 +630,7 @@ func TestSessionSecretsStayOutOfTheLog(t *testing.T) {
 	if !strings.Contains(traces, `INSERT INTO \"account_session\"`) {
 		t.Error("the traces lack the statements")
 	}
-	for _, secret := range slices.Concat(secrets, hashes, []string{seedPassword, given, "a wrong guess", "a new one of my own", "$argon2id$"}) {
+	for _, secret := range slices.Concat(secrets, hashes, []string{seedPassword, given, "a wrong guess", "typed into the wrong field", "a new one of my own", "$argon2id$"}) {
 		if strings.Contains(string(text), secret) || strings.Contains(traces, secret) {
 			t.Errorf("%q is in the log or in a trace", secret)
 		}

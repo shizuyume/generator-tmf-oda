@@ -8,6 +8,9 @@ import "encoding/json"
 // SupportedBridgeVersion is the only bridge output version this generator reads.
 const SupportedBridgeVersion = 1
 
+// DialectDomain is the dialect of a domain definition; the others are versions of OpenAPI.
+const DialectDomain = "domain"
+
 // Document is the full bridge output.
 type Document struct {
 	BridgeVersion int               `json:"bridgeVersion"`

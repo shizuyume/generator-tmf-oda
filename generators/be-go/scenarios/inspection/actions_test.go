@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gorm.io/gorm/clause"
 )
 
 // can is what the service says somebody can do with a record now.
@@ -146,6 +148,226 @@ func TestActionsAreTrue(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The same for people and for what says who may do what: there the rights decide, and
+// nobody does it to themselves.
+func TestActionsAreTrueAboutRights(t *testing.T) {
+	w := people(t)
+	// wawan may switch people off and give them passwords, cika only look at them; oki is a second administrator
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true},"buttons":["person.deactivate","person.resetPassword"]},{"feature":"ftr-roles","rights":{"read":true}}]}`)
+	w.want(200, "ana", "PATCH", "/roleGrant/grt-check-works", `{"endDate":"2026-01-02T00:00:00Z"}`)
+	w.want(200, "ana", "PUT", "/role/role-check/matrix", `{"rows":[{"feature":"ftr-roles","rights":{"read":true}}]}`)
+	w.grant("per-other", "role-admin", `"everything"`)
+	w.make("oki", "/roleGrantTopic", `{"id":"limit-ana","roleGrant":{"id":"grt-admin"},"topic":{"id":"top-clean"}}`)
+	w.exec(`UPDATE role_grant_topic SET id = 'limit-cika' WHERE role_grant_id = 'grt-check'`)
+	do := func(login, record, action string) int {
+		switch {
+		case action == "update":
+			return w.do(login, "PATCH", record, `{"note":"x"}`).Code
+		case action == "delete":
+			return w.do(login, "DELETE", record, "").Code
+		case strings.HasPrefix(record, "/person/"):
+			return w.do(login, "POST", record+"/"+action, `{"statusReason":"x"}`).Code
+		}
+		return w.do(login, "POST", record+"/"+action, `{"roleGrant":{"id":"grt-other"}}`).Code
+	}
+	said := []string{}
+	for _, login := range []string{"ana", "cika", "wawan"} {
+		for record, all := range map[string]string{"/person/per-admin": "update deactivate activate resetPassword", "/person/per-check": "update deactivate activate resetPassword",
+			"/person/per-work": "update deactivate activate resetPassword", "/roleGrantTopic/limit-ana": "update move repeat delete", "/roleGrantTopic/limit-cika": "update move repeat delete"} {
+			rec := w.do(login, "GET", record+"/actions", "")
+			offered := texts(object(rec)["list"])
+			said = append(said, login+" "+record+": "+offered)
+			for _, a := range strings.Fields(all) {
+				code := do(login, record, a)
+				if done := code < 300; done != slices.Contains(strings.Fields(offered), a) {
+					t.Errorf("%s, %s: %s is offered: %v; in fact: %d", login, record, a, !done, code)
+				}
+				w.exec(`UPDATE person SET status = 'active', status_reason = NULL`)
+				w.exec(`DELETE FROM role_grant_topic WHERE id NOT IN ('limit-ana', 'limit-cika')`)
+				w.exec(`UPDATE role_grant_topic SET deleted_at = NULL, role_grant_id = CASE id WHEN 'limit-ana' THEN 'grt-admin' ELSE 'grt-check' END`)
+			}
+		}
+	}
+	slices.Sort(said)
+	check(t, "what is offered", strings.Join(said, "\n"), strings.Join([]string{
+		"ana /person/per-admin: update resetPassword", "ana /person/per-check: update deactivate resetPassword", "ana /person/per-work: update deactivate resetPassword",
+		"ana /roleGrantTopic/limit-ana: repeat", "ana /roleGrantTopic/limit-cika: update delete move repeat",
+		"cika /person/per-admin: ", "cika /person/per-check: ", "cika /person/per-work: ", "cika /roleGrantTopic/limit-ana: ", "cika /roleGrantTopic/limit-cika: ",
+		"wawan /person/per-admin: deactivate", "wawan /person/per-check: deactivate resetPassword", "wawan /person/per-work: resetPassword", "wawan /roleGrantTopic/limit-ana: ", "wawan /roleGrantTopic/limit-cika: ",
+	}, "\n"))
+}
+
+// Whoever gives somebody a new password can sign in as them. So who may do nothing else
+// does not get the password of somebody who looks after people and roles.
+func TestActionsResetRights(t *testing.T) {
+	w := people(t)
+	reset := func(login, person, problem string) {
+		t.Helper()
+		before := w.count(`SELECT count(*) FROM account_password WHERE person = ?`, person)
+		if problem == "" {
+			w.want(200, login, "POST", "/person/"+person+"/resetPassword", "")
+			return
+		}
+		w.refused(403, problem, login, "POST", "/person/"+person+"/resetPassword", "")
+		check(t, person+" keeps the password", w.count(`SELECT count(*) FROM account_password WHERE person = ?`, person), before)
+	}
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true},"buttons":["person.resetPassword"]}]}`)
+	reset("wawan", "per-other", "") // an administrator until 2025
+	reset("wawan", "per-check", "")
+	reset("wawan", "per-admin", "rights")
+	reset("wawan", "per-work", "")
+	w.exec(`UPDATE role_grant SET start_date = '2099-01-01', end_date = NULL WHERE id = 'grt-ended'`)
+	reset("wawan", "per-other", "rights") // going to be one again
+	w.exec(`UPDATE role_grant SET person_id = 'per-work' WHERE id = 'grt-ended'`)
+	reset("wawan", "per-work", "") // one's own, whatever one is going to be
+	w.exec(`UPDATE role_grant SET person_id = 'per-other', start_date = '2025-01-01', end_date = '2025-12-31' WHERE id = 'grt-ended'`)
+
+	// somebody who looks after people, but not after roles
+	hr := w.make("ana", "/role", `{"name":"Personalia","reach":"all","status":"active"}`)
+	w.want(200, "ana", "PUT", "/role/"+hr+"/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true,"update":true},"buttons":["person.resetPassword"]}]}`)
+	mine := w.grant("per-check", hr, `"everything"`)
+	reset("cika", "per-admin", "rights")
+	reset("cika", "per-other", "")
+	reset("wawan", "per-check", "rights")
+	reset("ana", "per-check", "")
+	reset("ana", "per-admin", "") // one's own
+	w.grant("per-other", hr, `"everything"`)
+	reset("cika", "per-other", "") // the same rights
+	w.want(200, "ana", "PATCH", "/roleGrant/"+mine, `{"endDate":"2026-01-02T00:00:00Z"}`)
+	reset("cika", "per-other", "rights") // … until cika no longer has them; role-work has the button, too
+}
+
+// A step that moves a record does not take it to where the caller does not reach it, as
+// little as changing it does. Giving it to somebody else is another matter.
+func TestActionsMove(t *testing.T) {
+	w := people(t)
+	const p = "/placement/plc-work" // wawan at site a, in the west like site b
+	east, own := `{"site":{"id":"site-c"}}`, `{"person":{"id":"per-other"}}`
+	check(t, "within reach", at(w.want(200, "cika", "POST", p+"/move", `{"site":{"id":"site-b"}}`), "site.id"), "site-b")
+	stored := func() int64 {
+		return w.count(`SELECT count(*) FROM placement WHERE id = 'plc-work' AND site_id = 'site-b' AND person_id = 'per-work' AND row_version = 1`)
+	}
+	log := w.count(`SELECT count(*) FROM audit_entry`)
+	w.refused(403, "place", "cika", "POST", p+"/move", east)
+	w.refused(403, "place", "cika", "POST", p+"/move", `{"site":{"id":"site-c"},"person":{"id":"per-check"}}`)
+	w.refused(403, "place", "cika", "POST", p+"/repeat", `{"startDate":"2026-12-01","site":{"id":"site-c"}}`)
+	w.want(404, "cika", "POST", "/placement/plc-other/move", `{"site":{"id":"site-a"}}`) // nor is one fetched from there
+	check(t, "nothing is left of it", []any{stored(), w.count(`SELECT count(*) FROM placement`), w.count(`SELECT count(*) FROM audit_entry`) - log}, []any{1, 2, 0})
+	w.want(200, "ana", "PATCH", p, east) // that is for the step
+	check(t, "not by hand", at(w.want(200, "ana", "GET", p, ""), "site.id"), "site-b")
+
+	// a role for one's own work reaches that, wherever it is, and can hand it over
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-plan","rights":{"read":true,"update":true}}]}`)
+	w.want(200, "wawan", "POST", p+"/move", east)
+	w.refused(403, "place", "wawan", "POST", p+"/move", `{"site":{"id":"site-a"},"person":{"id":"per-other"}}`)
+	check(t, "handed over", at(w.want(200, "wawan", "POST", p+"/move", own), "person.id"), "per-other")
+	w.want(404, "wawan", "GET", p, "")
+	w.want(200, "ana", "POST", p+"/move", `{"site":{"id":"site-a"}}`)
+}
+
+// A copy takes what is asked for, why it is made, and is a record like any other.
+func TestActionsRepeat(t *testing.T) {
+	w := people(t)
+	const p = "/placement/plc-other" // oki at site c, until the end of 2025
+	check(t, "since when", problems(w.want(400, "ana", "POST", p+"/repeat", "")), "startDate required")
+	check(t, "what day is that", problems(w.want(400, "ana", "POST", p+"/repeat", `{"startDate":"tomorrow"}`)), "startDate type")
+	check(t, "where", problems(w.want(422, "ana", "POST", p+"/repeat", `{"startDate":"2026-12-01","site":{"id":"nowhere"}}`)), "site reference")
+	again := func() *httptest.ResponseRecorder {
+		return w.do("ana", "POST", p+"/repeat", `{"startDate":"2026-12-01","reason":"Kembali bekerja"}`, "Idempotency-Key", "k")
+	}
+	rec := again()
+	made := object(rec)
+	id, _ := made["id"].(string)
+	check(t, "copy", []any{rec.Code, rec.Header().Get("Location"), rec.Header().Get("ETag"), made["startDate"], made["endDate"], at(made, "person.id"), at(made, "site.id")},
+		[]any{201, base + "/placement/" + id, `"0"`, "2026-12-01", nil, "per-other", "site-c"})
+	check(t, "in the log", w.logged(id), "repeat Oki Petugas, Gedung C by per-admin\nMulai: <nil> → 2026-12-01\nperson: <nil> → Oki Petugas\nsite: <nil> → Gedung C")
+	check(t, "why", w.count(`SELECT count(*) FROM audit_entry WHERE object_key = ? AND reason = 'Kembali bekerja'`, id), 1)
+	check(t, "the original", w.want(200, "ana", "GET", p, "")["endDate"], "2025-12-31")
+	check(t, "somewhere else", at(w.want(201, "ana", "POST", p+"/repeat", `{"startDate":"2026-12-01","site":{"id":"site-a"}}`), "site.name"), "Gedung A")
+
+	// the same request once more is the same copy, as long as it is there
+	check(t, "once more", []any{again().Code, object(again())["id"]}, []any{201, id})
+	w.exec(`UPDATE placement SET deleted_at = now() WHERE id = ?`, id)
+	check(t, "it is gone since", again().Code, 409)
+	check(t, "copies", w.count(`SELECT count(*) FROM placement WHERE start_date = '2026-12-01'`), 2)
+}
+
+// What says who may do what is not changed for oneself: not by a step that starts from
+// one's own, nor by one that ends there, nor by a copy.
+func TestActionsOwnRights(t *testing.T) {
+	w := withSystem(t)
+	w.make("system", "/roleGrantTopic", `{"id":"mine","roleGrant":{"id":"grt-admin"},"topic":{"id":"top-clean"}}`)
+	w.exec(`UPDATE role_grant_topic SET id = 'cikas' WHERE role_grant_id = 'grt-check'`)
+	to := func(grant string) string { return `{"roleGrant":{"id":"` + grant + `"}}` }
+	stored := func() int64 {
+		return w.count(`SELECT count(*) FROM role_grant_topic WHERE (id = 'mine' AND role_grant_id = 'grt-admin') OR (id = 'cikas' AND role_grant_id = 'grt-check')`)*10 + w.count(`SELECT count(*) FROM role_grant_topic`)
+	}
+	w.refused(403, "own-access", "ana", "POST", "/roleGrantTopic/mine/move", to("grt-other"))
+	w.refused(403, "own-access", "ana", "POST", "/roleGrantTopic/cikas/move", to("grt-admin"))
+	w.refused(403, "own-access", "ana", "POST", "/roleGrantTopic/cikas/repeat", to("grt-admin"))
+	check(t, "as it was", stored(), 22)
+	w.want(201, "ana", "POST", "/roleGrantTopic/cikas/repeat", to("grt-work"))
+	w.want(200, "ana", "POST", "/roleGrantTopic/cikas/move", to("grt-other"))
+	w.want(200, "system", "POST", "/roleGrantTopic/mine/move", to("grt-check"))
+}
+
+// What somebody says is kept, also when the step changes nothing.
+func TestActionsReasonAlone(t *testing.T) {
+	w := people(t)
+	kept := func() []any {
+		return []any{w.count(`SELECT count(*) FROM audit_entry WHERE object_key = 'ins-1'`), w.count(`SELECT count(*) FROM inspection_history`), w.count(`SELECT count(*) FROM outbox WHERE resource_id = 'ins-1'`)}
+	}
+	events := w.count(`SELECT count(*) FROM outbox WHERE resource_id = 'ins-1'`)
+	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-work"}}`)
+	check(t, "nothing happened", kept(), []any{0, 0, events})
+	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-work"},"reason":"Tetap Wawan"}`)
+	check(t, "somebody said why", kept(), []any{1, 0, events})
+	check(t, "in the log", []any{w.logged("ins-1"), w.count(`SELECT count(*) FROM audit_entry WHERE reason = 'Tetap Wawan'`)}, []any{"assign CONTOH-1 by per-admin", 1})
+	check(t, "too long", problems(w.want(400, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-check"},"reason":"`+strings.Repeat("x", 1001)+`"}`)), "reason max-length")
+}
+
+// However many change a record at once, its history and the log tell one story.
+func TestActionsHistoryAtOnce(t *testing.T) {
+	w := people(t)
+	who := []string{"per-work", "per-check", "per-other"}
+	for i, rec := range atOnce(24, func(i int) *httptest.ResponseRecorder {
+		if i%8 == 7 {
+			return w.do("cika", "PATCH", ins, fmt.Sprintf(`{"dueAt":"2031-01-%02dT00:00:00Z"}`, i))
+		}
+		return w.do("ana", "POST", ins+"/assign", `{"inspector":{"id":"`+who[i%3]+`"},"reason":"nomor `+fmt.Sprint(i)+`"}`)
+	}) {
+		if rec.Code != 200 {
+			t.Errorf("request %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	w.want(200, "ana", "POST", ins+"/cancel", `{"cancelReason":"Selesai"}`)
+	// each step begins where the one before has ended
+	check(t, "steps that do not follow each other", w.count(`SELECT count(*) FROM (SELECT from_status, inspector_id, to_status, lag(to_status) OVER w AS before, lag(inspector_id) OVER w AS had FROM inspection_history WINDOW w AS (ORDER BY occurred_at)) x
+		WHERE before <> from_status OR had = inspector_id AND from_status = to_status`), 0)
+	check(t, "changes that do not follow each other", w.count(`SELECT count(*) FROM (SELECT c.old_value, lag(c.new_value) OVER (ORDER BY e.occurred_at) AS before FROM audit_entry e JOIN audit_entry_change c ON c.owner_id = e.id WHERE c.attribute = 'inspector') x WHERE before <> old_value`), 0)
+	check(t, "the last one", w.count(`SELECT count(*) FROM inspection i WHERE id = 'ins-1' AND status = 'Cancelled' AND inspector_id = (SELECT inspector_id FROM inspection_history ORDER BY occurred_at DESC LIMIT 1)`), 1)
+	check(t, "everybody who said why", w.count(`SELECT count(*) FROM audit_entry WHERE reason LIKE 'nomor %'`), 21)
+}
+
+// Making a new version waits for whoever is just publishing one, without holding anything
+// they need: otherwise both would wait for each other.
+func TestActionsCopyWhilePublishing(t *testing.T) {
+	w := people(t)
+	publishing := w.d.DB.Begin()
+	defer publishing.Rollback()
+	if err := publishing.Exec(`SELECT 1 FROM sheet WHERE id = 'sht-door' FOR UPDATE`).Error; err != nil {
+		t.Fatal(err)
+	}
+	made := make(chan int, 1)
+	go func() { made <- w.do("ana", "POST", door+"/newVersion", "").Code }()
+	waited := w.waiting()
+	var free []string
+	err := publishing.Table("sheet_version").Clauses(clause.Locking{Strength: "UPDATE", Options: "NOWAIT"}).Where("id = 'ver-door-1'").Pluck("id", &free).Error
+	check(t, "the version is free", []any{waited, free, err}, []any{true, []string{"ver-door-1"}, nil})
+	publishing.Rollback()
+	check(t, "then it is made", <-made, 201)
 }
 
 func cmpOr(a, b string) string {

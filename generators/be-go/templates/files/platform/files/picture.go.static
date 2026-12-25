@@ -33,7 +33,12 @@ type looks struct {
 	image.Config
 	way    int  // which way up it is: 1 to 8, as EXIF counts
 	simple bool // decoding it takes no more memory than usual
+	steps  int  // how often the whole picture is gone over until it is there
 }
+
+// maxSteps is more than any camera or program needs (about ten), and few enough that a small
+// file cannot keep the service busy for minutes.
+const maxSteps = 100
 
 // maxPixels is the size of the largest picture, and of all together that are drawn at the
 // same moment. That takes about 200 MB.
@@ -59,7 +64,7 @@ func (s *Store) redraw(ctx context.Context, sent *Content) (*Content, error) {
 	defer func() { _ = f.Close() }()
 	kind, unreadable := pictures[sent.Type], apperr.Refuse(http.StatusBadRequest, "file-type", "The picture cannot be read")
 	l, err := kind.look(f)
-	if err != nil {
+	if err != nil || l.steps > maxSteps {
 		return nil, unreadable
 	}
 	if l.weight() > maxPixels {
@@ -92,6 +97,9 @@ func lookJPEG(r io.ReadSeeker) (looks, error) {
 	}
 	l := looks{Config: size, way: 1}
 	usual := size.ColorModel == color.YCbCrModel || size.ColorModel == color.GrayModel
+	if l.steps, err = scans(r); err != nil {
+		return l, err
+	}
 	if _, err := r.Seek(2, io.SeekStart); err != nil {
 		return l, err
 	}
@@ -123,6 +131,28 @@ func lookJPEG(r io.ReadSeeker) (looks, error) {
 				l.way = orientation(exif)
 			}
 		}
+	}
+}
+
+// scans counts how often FF DA is in a JPEG, wherever that is: each scan begins with it, and
+// inside of one it does not occur.
+func scans(r io.ReadSeeker) (n int, err error) {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+	last := byte(0)
+	for b := bufio.NewReader(r); ; {
+		c, err := b.ReadByte()
+		if err == io.EOF {
+			return n, nil
+		}
+		if err != nil {
+			return n, err
+		}
+		if last == 0xff && c == 0xda {
+			n++
+		}
+		last = c
 	}
 }
 

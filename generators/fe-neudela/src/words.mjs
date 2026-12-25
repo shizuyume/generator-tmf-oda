@@ -47,7 +47,6 @@ const EN = {
   pick: (label) => `Select ${an(label)}`,
   pickOne: (label) => `Select ${an(label)}.`,
   pickDate: 'Select a date',
-  pickMoment: 'Select a date and time',
   pickTime: 'Select a time',
   enter: (label) => `Enter ${an(label)}.`,
   isRequired: (Label) => `${Label} is required`,
@@ -91,6 +90,11 @@ const EN = {
   published: 'Published.',
   resetPassword: 'Create a temporary password',
   resetPasswordText: 'The old password stops working, and this person is signed out everywhere.',
+  /** In the audit log: what was done. Other steps go by their label. */
+  did: {
+    create: 'Created', update: 'Changed', delete: 'Deleted', resetPassword: 'New password created', start: 'Started', submit: 'Sent', approve: 'Approved',
+    revise: 'Sent back', attach: 'File added', detach: 'File removed', publish: 'Published',
+  },
 
   // ── app ──
   portal: (title) => `${title} portal`,
@@ -139,7 +143,6 @@ const ID = {
   pick: (label) => `Pilih ${label}`,
   pickOne: (label) => `Pilih ${label}.`,
   pickDate: 'Pilih tanggal',
-  pickMoment: 'Pilih tanggal dan jam',
   pickTime: 'Pilih jam',
   enter: (label) => `Isi ${label}.`,
   isRequired: (Label) => `${Label} wajib diisi`,
@@ -182,6 +185,10 @@ const ID = {
   published: 'Sudah dipublikasikan.',
   resetPassword: 'Buat kata sandi sementara',
   resetPasswordText: 'Kata sandi lama tidak berlaku lagi, dan orang ini keluar dari semua perangkat.',
+  did: {
+    create: 'Dibuat', update: 'Diubah', delete: 'Dihapus', resetPassword: 'Kata sandi dibuat ulang', start: 'Mulai dikerjakan', submit: 'Dikirim', approve: 'Disetujui',
+    revise: 'Dikembalikan', attach: 'File ditambahkan', detach: 'File dihapus', publish: 'Dipublikasikan',
+  },
 
   // ── app ──
   portal: (title) => `Portal ${title}`,

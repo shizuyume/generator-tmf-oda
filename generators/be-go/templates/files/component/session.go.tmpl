@@ -253,6 +253,11 @@ func resetPassword(d runtime.Deps) gin.HandlerFunc {
 				if err != nil {
 					return err
 				}
+{{- if .C.Security.Keep}}
+				if err := access.Above(ctx, tx, m.ID); err != nil {
+					return err
+				}
+{{- end}}
 				p, err := access.NewDirectory(tx).ByID(ctx, m.ID)
 				if err != nil {
 					return err

@@ -311,7 +311,7 @@ func emitCmd(g *globals) *cobra.Command {
 			default:
 				return fail(ExitBadArgs, "give either a TMF spec (or component folder) or --domain <file>")
 			}
-			if isDomain := doc.IR.Meta.Dialect == "domain"; isDomain == prof.Has("tmfBasePath") {
+			if isDomain := doc.IR.Meta.Dialect == ir.DialectDomain; isDomain == prof.Has("tmfBasePath") {
 				return fail(ExitBadArgs, "profile %s does not fit this input: TMF specs need a profile with tmfBasePath (tmf-openapi, oda), domain files one without it (enterprise)", prof.Name)
 			}
 			if name == "" {

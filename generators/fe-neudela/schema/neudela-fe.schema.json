@@ -782,6 +782,7 @@
             "count-badge",
             "datetime-stack",
             "ref-stack",
+            "lines",
             "file"
           ]
         },

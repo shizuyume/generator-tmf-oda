@@ -1,23 +1,387 @@
+{{$s := .C.Security}}{{$rv := $s.Review}}{{$p := $rv.Period}}{{$i := $rv.Item}}{{$period := $p.Res.Root}}{{$item := $i.Res.Root}}{{$grant := $s.Grant.Res.Root}}{{$holder := $s.Grant.User.FK.Name}}
+{{- $checked := ""}}{{/* what somebody fills in and somebody else approves */}}{{if $rv.Flags "executor_and_verifier"}}{{range .C.Forms}}{{if .Decision}}{{$checked = .Record.Segment}}{{end}}{{end}}{{end -}}
 // Package review keeps the periodic review of all grants: opening a period takes down
 // what everybody may do, one item per grant (docs/app-contract.md, 1.3).
 package review
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
+	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/jsonx"
 )
-{{with .C.Security.Review}}
-// Open makes the items of a period that was just created in tx.
-func Open(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Class}}) error { return nil }
 
-// CheckClose refuses (open-items) to close a period while items are undecided.
-func CheckClose(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Class}}) error { return nil }
+// Open makes the items of a period that was just created in tx: one for every grant in
+// force of somebody who is active, as far as the period looks at it. An item keeps, in
+// words, what the grant was like at this moment. Nobody decides about their own: those of
+// the reviewer are for the second one.
+func Open(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) error {
+	if err := able(ctx, tx, period); err != nil {
+		return err
+	}
+	all, err := everybody(ctx, tx)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	now := time.Now().UTC()
+	var items []model.{{$item.Class}}
+	for i := range all.grants {
+		g := &all.grants[i]
+		if !all.looksAt(period, g) {
+			continue
+		}
+		reviewer := period.{{$p.Reviewer.FK.Name}}
+		if *g.Grant.{{$holder}} == *reviewer {
+{{- if $p.Second}}
+			if reviewer = period.{{$p.Second.FK.Name}}; reviewer == nil || *reviewer == *g.Grant.{{$holder}} {
+				return alone(period, g)
+			}
+{{- else}}
+			return alone(period, g)
+{{- end}}
+		}
+		at := now.Add(time.Duration(len(items)) * time.Microsecond) // lists have them in this order
+		item := model.{{$item.Class}}{ID: uuid.NewString(), {{with $item.FieldByRole "created"}}{{.Name}}: &at, {{end}}{{with $item.FieldByRole "updated"}}{{.Name}}: &at, {{end}}{{$i.Period.FK.Name}}: &period.ID, {{$i.Grant.FK.Name}}: &g.Grant.ID, {{$i.Reviewer.FK.Name}}: reviewer, {{$i.Decision.Name}}: ptr({{quote $i.Undecided}})}
+{{- with $i.Person}}
+		item.{{.Name}} = said(value(g.Grant.{{$s.Grant.User.Name}}.{{$s.User.Display.Name}}), {{.MaxLength}})
+{{- end}}
+{{- with $i.Role}}
+		item.{{.Name}} = said(g.Role, {{.MaxLength}})
+{{- end}}
+{{- with $i.Rights}}
+		item.{{.Name}} = said(g.Rights, {{.MaxLength}})
+{{- end}}
+{{- with $i.Place}}
+		item.{{.Name}} = said(g.Where, {{.MaxLength}})
+{{- end}}
+{{- if and $i.Work $rv.Work}}
+		item.{{$i.Work.Name}} = said(all.worksAt(g), {{$i.Work.MaxLength}})
+{{- end}}
+{{- if $i.Indicators}}
+		for n, code := range all.indicators(g) {
+			item.{{$i.Indicators.Name}} = append(item.{{$i.Indicators.Name}}, model.{{$i.Indicators.Model.Class}}{ID: uuid.NewString(), {{with $i.Indicators.Model.FieldByRole "sortOrder"}}{{.Name}}: ptr(int64(n)), {{end}}{{$i.Indicator.Name}}: &code, {{$i.Indicators.Model.Owner.Name}}: item.ID})
+		}
+{{- end}}
+		items = append(items, item)
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	if err := tx.Create(&items).Error; err != nil {
+		return apperr.Internal(fmt.Errorf("items of a review: %w", err))
+	}
+	return nil
+}
+
+// able refuses (choice) a reviewer who has no right to decide: the items would wait for ever.
+func able(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) error {
+	people := access.NewDirectory(tx)
+	var errs jsonx.Errs
+	for _, r := range []struct {
+		attribute string
+		id        *string
+	}{
+		{ {{- quote $p.Reviewer.Wire}}, period.{{$p.Reviewer.FK.Name -}} },
+{{- with $p.Second}}
+		{ {{- quote .Wire}}, period.{{.FK.Name -}} },
+{{- end}}
+	} {
+		if r.id == nil {
+			continue
+		}
+		who, err := people.ByID(ctx, *r.id)
+		if err != nil {
+			return apperr.Internal(err)
+		}
+		may := false
+		if who != nil {
+			p, err := people.Principal(ctx, who)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			may = slices.Contains(p.Permissions, {{quote ($i.Res.Permission .C.Package $i.Decide)}})
+		}
+		if !may {
+			errs.AddCode(r.attribute, "choice", nil, "references %s, who has no right to decide in a review", *r.id)
+		}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
+// alone refuses (own-access) a period in which nobody could decide about a grant of the
+// reviewer.
+func alone(period *model.{{$period.Class}}, g *access.Whole) error {
+	about := fmt.Sprintf("the reviewer's own grant %s (%s)", {{with $grant.WireField "name"}}value(g.Grant.{{.Name}}){{else}}g.Grant.ID{{end}}, strings.Trim(g.Role+", "+g.Where, ", "))
+	refused := apperr.Refuse(http.StatusConflict, "own-access", "Somebody else has to decide about "+about)
+{{- with $p.Second}}
+	var errs jsonx.Errs
+	if period.{{.FK.Name}} == nil {
+		errs.AddCode({{quote .Wire}}, "required", nil, "is required, to decide about %s", about)
+	} else {
+		errs.AddCode({{quote .Wire}}, "choice", nil, "has to be somebody else, to decide about %s", about)
+	}
+	refused.Details = errs.Problems()
+{{- end}}
+	return refused
+}
+
+// overview is what has to be known of everybody to say something about one grant.
+type overview struct {
+	grants []access.Whole
+{{- if $checked}}
+	of     map[string][]*access.Whole // by the person who has them
+{{- end}}
+{{- if $s.Place}}
+	places []model.{{$s.Place.Res.Root.Class}} // by name
+{{- end}}
+{{- if $rv.Work}}
+	work   map[string][]string // person → the ids of the places where they work now
+{{- end}}
+}
+
+func everybody(ctx context.Context, tx *gorm.DB) (*overview, error) {
+	tx = tx.WithContext(ctx)
+	grants, err := access.All(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	all := &overview{grants: grants{{if $checked}}, of: map[string][]*access.Whole{}{{end}}{{if $rv.Work}}, work: map[string][]string{}{{end}}}
+{{- if $checked}}
+	for i := range grants {
+		who := *grants[i].Grant.{{$holder}}
+		all.of[who] = append(all.of[who], &grants[i])
+	}
+{{- end}}
+{{- with $s.Place}}
+	if err := tx.Where(`"deleted_at" IS NULL`).Order(`{{with .Res.Root.WireField "name"}}lower({{sqlIdent .Column}}), {{end}}"id"`).Find(&all.places).Error; err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- with $rv.Work}}
+	var work []struct{ Person, Place string }
+	err = tx.Raw(`SELECT w.{{sqlIdent .User.FK.Column}} AS "person", w.{{sqlIdent .Place.FK.Column}} AS "place" FROM {{sqlIdent .Res.Root.Table}} AS w
+		WHERE {{.Now $.C.Zone}} AND w.{{sqlIdent .User.FK.Column}} IS NOT NULL AND w.{{sqlIdent .Place.FK.Column}} IS NOT NULL`).Scan(&work).Error
+	for _, w := range work {
+		all.work[w.Person] = append(all.work[w.Person], w.Place)
+	}
+{{- end}}
+	return all, err
+}
+
+// looksAt reports whether a period is about a grant. What the period leaves open does not
+// count; if it says where, the grant has to cover such a place.
+func (all *overview) looksAt(period *model.{{$period.Class}}, g *access.Whole) bool {
+{{- $where := false}}
+{{- range $p.Narrow}}
+{{- if or .IsPlace .Place}}{{$where = true}}
+{{- else}}
+	if want := period.{{.Period.FK.Name}}; want != nil && value(g.Grant.{{.Grant.FK.Name}}) != *want {
+		return false
+	}
+{{- end}}
+{{- end}}
+{{- if $where}}
+	if {{$first := true}}{{range $p.Narrow}}{{if or .IsPlace .Place}}{{if not $first}} && {{end}}{{$first = false}}period.{{.Period.FK.Name}} == nil{{end}}{{end}} {
+		return true
+	}
+	return slices.ContainsFunc(all.places, func(p model.{{$s.Place.Res.Root.Class}}) bool {
+{{- range $p.Narrow}}
+{{- if or .IsPlace .Place}}
+		if want := period.{{.Period.FK.Name}}; want != nil && {{if .IsPlace}}p.ID{{else}}value(p.{{.Place.FK.Name}}){{end}} != *want {
+			return false
+		}
+{{- end}}
+{{- end}}
+		return g.Covers(&p)
+	})
+{{- else}}
+	return true
+{{- end}}
+}
+{{- if and $i.Work $rv.Work}}
+
+// worksAt names the places where the person of a grant works now, one in each line.
+func (all *overview) worksAt(g *access.Whole) string {
+	var names []string
+	for _, p := range all.places {
+		if slices.Contains(all.work[*g.Grant.{{$holder}}], p.ID) {
+			names = append(names, {{with $s.Place.Res.Root.WireField "name"}}value(p.{{.Name}}){{else}}p.ID{{end}})
+		}
+	}
+	return strings.Join(names, "\n")
+}
+{{- end}}
+{{- if $i.Indicators}}
+
+// indicators are the reasons to look at a grant twice.
+func (all *overview) indicators(g *access.Whole) []string {
+	var out []string
+	for _, x := range []struct {
+		code string
+		is   bool
+	}{
+{{- if and $rv.Work $s.Role.Reach ($rv.Flags "no_active_assignment")}}
+		// a role for one's own work, at places where one does not work
+		{"no_active_assignment", value(g.Grant.{{$s.Grant.Role.Name}}.{{$s.Role.Reach.Name}}) == "own" && !slices.ContainsFunc(all.places, func(p model.{{$s.Place.Res.Root.Class}}) bool {
+			return g.Covers(&p) && slices.Contains(all.work[*g.Grant.{{$holder}}], p.ID)
+		})},
+{{- end}}
+{{- if $rv.Flags "all_data_scope"}}
+		{"all_data_scope", g.Everything},
+{{- end}}
+{{- if $checked}}
+		{"executor_and_verifier", all.together(g, {{quote (print $checked ".fill")}}, {{quote (print $checked ".approve")}})},
+{{- end}}
+{{- if $rv.Flags "role_not_relevant"}}
+		{"role_not_relevant", len(g.May) == 0},
+{{- end}}
+	} {
+		if x.is {
+			out = append(out, x.code)
+		}
+	}
+	return out
+}
+{{- if $checked}}
+
+// together reports whether a grant gives one of two rights, and it or another one of the
+// same person gives the other{{if $s.Place}} at the same place{{end}}.
+func (all *overview) together(g *access.Whole, a, b string) bool {
+	return slices.ContainsFunc(all.of[*g.Grant.{{$holder}}], func(h *access.Whole) bool {
+		return (g.May[a] && h.May[b] || g.May[b] && h.May[a]){{if $s.Place}} &&
+			slices.ContainsFunc(all.places, func(p model.{{$s.Place.Res.Root.Class}}) bool { return g.Covers(&p) && h.Covers(&p) }){{end}}
+	})
+}
+{{- end}}
+{{- end}}
+
+// CheckClose refuses (open-items) to close a period while items are undecided. The caller
+// holds the row of the period, and Decide waits for it.
+func CheckClose(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) error {
+	var n int64
+	err := tx.WithContext(ctx).Model(&model.{{$item.Class}}{}).Where(`{{sqlIdent $i.Period.FK.Column}} = ? AND "deleted_at" IS NULL AND {{sqlIdent $i.Decision.Column}} = ?`, period.ID, {{quote $i.Undecided}}).Count(&n).Error
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if n > 0 {
+		return apperr.Refuse(http.StatusConflict, "open-items", fmt.Sprintf("%d items have not been decided yet", n))
+	}
+	return nil
+}
 
 // Decide checks what is about to be said about an item, set (column → value), and adds
-// what follows from it. It refuses a grant of the caller's own, an item of somebody else,
-// one of a period that is closed, and a decision without its reason.
-func Decide(ctx context.Context, tx *gorm.DB, item *model.{{.Item.Res.Root.Class}}, set map[string]any) error { return nil }
-{{end}}
+// what follows from it. A decision takes the place of the one before, and so does its note.
+// Once the period is closed it stays, and only what became of it can still be written down.
+func Decide(ctx context.Context, tx *gorm.DB, item *model.{{$item.Class}}, set map[string]any) error {
+	if err := theirs(ctx, tx, item); err != nil {
+		return err
+	}
+	decision, decides := set[{{quote $i.Decision.Column}}]
+	if !decides {
+		return nil
+	}
+	// shared, so that others decide at the same time, but nobody closes the period meanwhile
+	open, err := running(tx.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}), item)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !open {
+		return apperr.Refuse(http.StatusConflict, "status", "The review is closed; its decisions stay as they are")
+	}
+	note := set[{{quote $i.Note.Column}}]
+	var errs jsonx.Errs
+	switch {
+	case decision == {{quote $i.Undecided}}:
+		errs.AddCode({{quote $i.Decision.Wire}}, "option", nil, "has to be a decision")
+	case decision != {{quote $i.Fine}} && note == nil:
+		errs.AddCode({{quote $i.Note.Wire}}, "required", nil, "is required unless the decision is {{$i.Fine}}")
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	set[{{quote $i.Note.Column}}] = note
+{{- with $i.DecidedAt}}
+	set[{{quote .Column}}] = time.Now().UTC()
+{{- end}}
+{{- with $i.FollowUp}}
+	if decision == {{quote $i.Fine}} { // there is nothing to follow up
+		set[{{quote .Column}}] = nil
+{{- with $i.FollowUpNote}}
+		set[{{quote .Column}}] = nil
+{{- end}}
+	} else if item.{{.Name}} == nil && set[{{quote .Column}}] == nil {
+		set[{{quote .Column}}] = {{quote (index .Enum 0)}}
+	}
+{{- end}}
+	return nil
+}
+
+// May reports whether the caller has been asked about an item, and whether a decision still
+// counts.
+func May(ctx context.Context, db *gorm.DB, item *model.{{$item.Class}}) (asked, open bool, err error) {
+	if err := theirs(ctx, db, item); err != nil {
+		if apperr.From(err).Problem != "" {
+			err = nil
+		}
+		return false, false, err
+	}
+	open, err = running(db.WithContext(ctx), item)
+	return true, open, err
+}
+
+// theirs refuses everybody but the person who has been asked about an item, and that one
+// too if it is about their own access by now.
+func theirs(ctx context.Context, tx *gorm.DB, item *model.{{$item.Class}}) error {
+	own, err := access.IsOwn(ctx, tx, {{quote $s.Grant.Res.Segment}}, value(item.{{$i.Grant.FK.Name}}))
+	switch {
+	case err != nil:
+		return apperr.Internal(err)
+	case own:
+		return apperr.Refuse(http.StatusForbidden, "own-access", "Nobody decides about their own access")
+	case value(item.{{$i.Reviewer.FK.Name}}) != access.Me(ctx):
+		return apperr.Refuse(http.StatusForbidden, "not-yours", "Somebody else has been asked about this")
+	}
+	return nil
+}
+
+// running reports whether the period of an item is open.
+func running(tx *gorm.DB, item *model.{{$item.Class}}) (bool, error) {
+	var status []string
+	err := tx.Model(&model.{{$period.Class}}{}).Where(`"id" = ? AND "deleted_at" IS NULL`, item.{{$i.Period.FK.Name}}).Pluck({{quote $p.Res.StateField.Column}}, &status).Error
+	return slices.Contains(status, {{quote $p.Open}}), err
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func value(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// said is a text for an item: also when there is nothing to say, and no longer than most
+// characters (0 = as long as it is).
+func said(text string, most int) *string {
+	if text = strings.TrimSpace(text); text == "" {
+		text = {{if eq .C.Language "id"}}"Tidak ada"{{else}}"None"{{end}}
+	}
+	if r := []rune(text); most > 0 && len(r) > most {
+		text = string(r[:most-1]) + "…"
+	}
+	return &text
+}

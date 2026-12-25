@@ -72,7 +72,7 @@ access:
     prm-execution: { read: [checklist, statusHistory], update: [checklist.start, checklist.fill, checklist.submit] }
     prm-monitoring: { read: [checklist, statusHistory, checklistSubmission, checklistAnswer, checklistAttachment, digitalSignature, verification] }
     prm-adhoc: { create: [checklist], update: [checklist] }
-    prm-reassign: { update: [checklist.assign, checklist.cancel] }
+    prm-reassign: { buttons: [checklist.assign, checklist.cancel] }
     prm-verification:
       read: [checklist, statusHistory, checklistSubmission, checklistAnswer, checklistAttachment, digitalSignature, verification]
       approve: [checklist.approve, checklist.revise]
@@ -108,6 +108,7 @@ access:
       indicators: { list: indicator, code: code }
       followUp: followUpStatus
       followUpNote: followUpNote
+    work: { resource: UserAssignment, user: user, place: divisionBuilding, from: startDate, until: endDate }
 
 # ── Catatan audit (BRD 21) ──
 audit:
@@ -424,7 +425,7 @@ resources:
       - { id: rp-admin-assignment, role: { id: role-admin }, permission: { id: prm-assignment }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-classification, role: { id: role-admin }, permission: { id: prm-classification }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-monitoring, role: { id: role-admin }, permission: { id: prm-monitoring }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-admin-reassign, role: { id: role-admin }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
+      - { id: rp-admin-reassign, role: { id: role-admin }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false, button: [{ action: checklist.assign }, { action: checklist.cancel }] }
       - { id: rp-admin-adhoc, role: { id: role-admin }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-admin-report, role: { id: role-admin }, permission: { id: prm-report }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: true }
       - { id: rp-admin-notification, role: { id: role-admin }, permission: { id: prm-notification }, canCreate: false, canRead: true, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
@@ -438,7 +439,7 @@ resources:
       - { id: rp-supervisor-assignment, role: { id: role-supervisor }, permission: { id: prm-assignment }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-classification, role: { id: role-supervisor }, permission: { id: prm-classification }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-monitoring, role: { id: role-supervisor }, permission: { id: prm-monitoring }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-supervisor-reassign, role: { id: role-supervisor }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
+      - { id: rp-supervisor-reassign, role: { id: role-supervisor }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false, button: [{ action: checklist.assign }, { action: checklist.cancel }] }
       - { id: rp-supervisor-adhoc, role: { id: role-supervisor }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-verification, role: { id: role-supervisor }, permission: { id: prm-verification }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: true, canExport: false }
       - { id: rp-supervisor-report, role: { id: role-supervisor }, permission: { id: prm-report }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: true }
@@ -533,6 +534,7 @@ resources:
     references:
       - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, required: true, where: { status: active } }
       - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
+    visible: { as: userGroup }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
@@ -672,6 +674,27 @@ resources:
               - instruction
               - section_header
               - static_information
+            labels:
+              short_text: Teks singkat
+              long_text: Teks panjang
+              number: Angka bulat
+              decimal: Angka desimal
+              date: Tanggal
+              time: Jam
+              date_time: Tanggal dan jam
+              single_select: Pilih satu dari daftar
+              multi_select: Pilih beberapa
+              radio_button: Pilih satu
+              checkbox: Centang
+              yes_no: Ya atau tidak
+              pass_fail: Lulus atau tidak lulus
+              rating: Skala
+              photo_upload: Foto
+              file_attachment: File
+              digital_signature: Tanda tangan
+              instruction: Petunjuk
+              section_header: Subjudul
+              static_information: Informasi
           - { name: label, label: Pertanyaan, type: string, required: true, maxLength: 500 }
           - { name: content, label: Petunjuk atau isi, type: text, description: "Instruksi field, atau isi untuk tipe Instruction dan Static Information." }
           - { name: placeholder, label: Contoh isian, type: string, maxLength: 255 }
@@ -719,6 +742,21 @@ resources:
             type: string
             required: true
             enum: [equals, not_equals, checked, unchecked, contains, not_contains, less_than, greater_than, in_range, out_of_range, before, after, filled, empty]
+            labels:
+              equals: adalah
+              not_equals: bukan
+              checked: dicentang
+              unchecked: tidak dicentang
+              contains: memuat
+              not_contains: tidak memuat
+              less_than: kurang dari
+              greater_than: lebih dari
+              in_range: antara
+              out_of_range: di luar
+              before: sebelum
+              after: sesudah
+              filled: sudah diisi
+              empty: belum diisi
           - { name: value, label: Nilai, type: string, maxLength: 255 }
           - { name: valueTo, label: Sampai nilai, type: string, maxLength: 255, description: Batas atas untuk operator rentang. }
     unique: [[checklistTemplate, versionNumber]]
@@ -832,6 +870,7 @@ resources:
       # Isi tepat satu: floor atau area.
       - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
       - { name: area, label: Area, resource: Area, where: { status: active } }
+    visible: { as: templateAssignment }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
     examples:
@@ -847,6 +886,7 @@ resources:
       # Isi tepat satu: user atau userGroup.
       - { name: user, label: Pengguna, resource: AppUser, where: { status: active } }
       - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, where: { status: active } }
+    visible: { as: templateAssignment }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
     examples:

@@ -50,6 +50,8 @@ export type HomeBlock =
   | { block: 'breakdown'; page: string; by: string; title?: string; values?: Scalar[] }
   | { block: 'recent'; page: string; by?: string; title?: string; limit?: number }
   | { block: 'links'; title?: string; items: HomeLink[] }
+  /** What there is to do for the user, on a page of work that is filled in (src/fill). */
+  | { block: 'work'; page: string }
   | TextBlock
   | CustomBlock;
 

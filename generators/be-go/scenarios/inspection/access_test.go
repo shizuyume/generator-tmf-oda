@@ -203,7 +203,7 @@ func TestAccessNarrowing(t *testing.T) {
 func TestAccessBelongs(t *testing.T) {
 	w := people(t)
 	for _, n := range []string{"1", "3"} {
-		w.exec(`INSERT INTO inspection_round (id, name, number, inspection_id, inspector_id) VALUES ('rnd-` + n + `', 'r` + n + `', 1, 'ins-` + n + `', 'per-work')`)
+		w.exec(`INSERT INTO inspection_round (id, name, number, submitted_at, inspection_id, inspector_id) VALUES ('rnd-` + n + `', 'r` + n + `', 1, now(), 'ins-` + n + `', 'per-work')`)
 		w.exec(`INSERT INTO inspection_answer (id, field_code, inspection_round_id) VALUES ('ans-` + n + `', 'jumlah', 'rnd-` + n + `')`)
 		w.exec(`INSERT INTO inspection_photo (id, file_name, file_type, file_url, uploaded_at, inspection_answer_id, uploaded_by_id) VALUES ('pho-` + n + `', 'f', 't', 'u', now(), 'ans-` + n + `', 'per-work')`)
 	}
@@ -794,6 +794,21 @@ func TestAccessOwn(t *testing.T) {
 	w.exec(`UPDATE role_grant SET start_date = '2098-01-01', end_date = NULL WHERE id = 'g1'`)
 	w.refuses(403, "own-access", "ana", "PATCH", "/role/role-work", `{"reach":"all"}`)
 	w.refuses(403, "own-access", "ana", "PUT", "/role/role-work/matrix", `{"rows":[]}`)
+}
+
+// Behind a gateway the name somebody signs in with is who they are. So whoever looks after
+// people, but not after roles, does not rename somebody who looks after both.
+func TestAccessLoginName(t *testing.T) {
+	w := people(t)
+	hr := w.make("ana", "/role", `{"name":"Personalia","reach":"all","status":"active"}`)
+	w.want(200, "ana", "PUT", "/role/"+hr+"/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true,"update":true}}]}`)
+	w.grant("per-check", hr, `"everything"`)
+	w.refuses(403, "rights", "cika", "PATCH", "/person/per-admin", `{"login":"cika-too"}`)
+	check(t, "still ana", w.count(`SELECT count(*) FROM person WHERE id = 'per-admin' AND login = 'ana'`), 1)
+	w.want(200, "cika", "PATCH", "/person/per-admin", `{"name":"Ana A.","login":"ana"}`)
+	w.want(200, "cika", "PATCH", "/person/per-other", `{"login":"oki2"}`)
+	w.want(200, "ana", "PATCH", "/person/per-check", `{"login":"cika2"}`)
+	w.want(200, "ana", "PATCH", "/person/per-admin", `{"login":"ana2"}`)
 }
 
 // Somebody can always change people and roles, whoever asks and at the same moment.

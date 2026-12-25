@@ -70,6 +70,7 @@ type Field struct {
 	// Of a domain definition (app.go).
 	Managed    bool              // only the service writes it
 	AutoNumber string            // pattern of its numbers
+	Label      string            // what it is called; may be empty, as for the others
 	Labels     map[string]string // what its values are called
 	Format     string            // date, time or file: how the text is to be read
 	File       *FileRule
@@ -84,6 +85,7 @@ type Child struct {
 	Name     string // Go field name
 	Model    *Model
 	MinItems int
+	Label    string // of a domain definition (app.go)
 }
 
 // Ref is a many-to-one reference: an owned ref row (Resource=false) or another
@@ -104,6 +106,7 @@ type Ref struct {
 	TargetClass   string
 
 	// Of a domain definition (app.go).
+	Label   string
 	Where   []Cond // what the record referred to has to be like
 	Managed bool   // only the service writes it
 }

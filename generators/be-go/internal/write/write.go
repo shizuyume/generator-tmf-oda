@@ -66,6 +66,9 @@ type Component struct {
 	Package     string   `json:"package"`
 	Exchange    string   `json:"exchange"`
 	Resources   []string `json:"resources"`
+	// Definition is true for an API made from a domain definition: it has no OpenAPI
+	// contract, and what it is made from is nobody else's business.
+	Definition bool `json:"definition,omitempty"`
 	// Schema is the table → column → SQL definition snapshot of the last emit;
 	// the next emit diffs against it to write a new migration.
 	Schema map[string]map[string]string `json:"schema"`

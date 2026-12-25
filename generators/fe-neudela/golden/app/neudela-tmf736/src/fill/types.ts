@@ -55,3 +55,6 @@ export interface FillDocument {
   /** Why the person who should cannot go on. */
   why: 'not-yet' | 'closed' | 'status' | null;
 }
+
+/** Somebody has started: there is a round with answers. */
+export type StartedDocument = FillDocument & { round: NonNullable<FillDocument['round']> };

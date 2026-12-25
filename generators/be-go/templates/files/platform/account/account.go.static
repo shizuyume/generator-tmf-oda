@@ -161,14 +161,17 @@ func (s *Service) check(ctx context.Context, login string, p *Person, password s
 	return &kept, forget(s.sql(ctx), login)
 }
 
-// note writes down that somebody was refused. A fault is in the log already.
+// note writes down that somebody was refused. A fault is in the log already. A login nobody
+// has is left out: it may be a password that was typed into the wrong field.
 func (s *Service) note(ctx context.Context, what, login string, p *Person, err error) {
 	if why := apperr.From(err).Problem; why != "" {
 		who := ""
-		if p != nil {
+		if p == nil {
+			login = ""
+		} else {
 			who = p.ID
 		}
-		s.log.WarnContext(ctx, what, "login", login[:min(len(login), 100)], "person", who, "reason", why)
+		s.log.WarnContext(ctx, what, "login", login, "person", who, "reason", why)
 	}
 }
 

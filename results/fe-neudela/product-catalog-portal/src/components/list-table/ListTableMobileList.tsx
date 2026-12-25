@@ -47,10 +47,10 @@ export default function ListTableMobileList<T>({
         const main = (
           <>
             <span className="lt-card__top">
-              <span className="lt-card__id" title={card.id}>{card.id}</span>
+              {card.id ? <span className="lt-card__id" title={card.id}>{card.id}</span> : <span className="lt-card__title">{card.title}</span>}
               {card.badge}
             </span>
-            <span className="lt-card__title">{card.title}</span>
+            {card.id && <span className="lt-card__title">{card.title}</span>}
             {card.subtitle && <span className="lt-card__sub">{card.subtitle}</span>}
             {card.meta && <span className="lt-card__meta">{card.meta}</span>}
           </>

@@ -1,4 +1,4 @@
-import { dayOf, fromDay, hourOf, momentOf } from '../components/form/moments';
+import { fromDay, hourOf, momentOf, onDay } from '../components/form/moments';
 import { isList } from '../layout/fields';
 import type { AnyField } from '../layout/fields';
 import type { Scalar } from '../layout/types';
@@ -34,7 +34,7 @@ function given(f: AnyField, value: Scalar): unknown {
   if (f.kind === 'time') return text === 'now' ? hourOf(now) : text;
   if (f.kind !== 'date' && f.kind !== 'datetime') return text;
   if (text === 'now') return momentOf(now);
-  const day = text === 'today' ? dayOf(now) : text;
+  const day = onDay(text);
   if (f.kind === 'datetime') return day.includes('T') ? day : `${day}T00:00`;
   return f.dayOnly ? day : toIsoDay(fromDay(day));
 }

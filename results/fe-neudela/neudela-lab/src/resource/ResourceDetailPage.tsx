@@ -335,7 +335,7 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
         <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problemOf(error).message} actions={[{ label: TEXT.problems.retry, onClick: () => void reload() }]} />
       )}
 
-      {layout.onePage && related.length === 0 && !matrix ? overview : (
+      {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix) ? overview : ( // one tab is no choice
         <>
           <DetailTabs
             idPrefix={detail.idPrefix}

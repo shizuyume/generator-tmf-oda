@@ -18,6 +18,8 @@ export function fromDay(text: string): Date | null {
 }
 
 export const isHour = (text: string) => HOUR.test(text);
+/** `today` and `todayT17:00` as a layout has them, with the day it is. */
+export const onDay = (text: string) => text.replace(/^today/, dayOf(new Date()));
 
 /** The point in time; null for a text that is none, or only half of one (`2026-01-31T`). */
 export function fromMoment(text: string): Date | null {

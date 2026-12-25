@@ -164,7 +164,8 @@ func fromDatabase(err error) *Error {
 // Write renders err and aborts the request.
 func Write(c *gin.Context, err error) {
 	e := From(err)
-	if e.Status == statusClientGone {
+	// what was given up because the caller left is no sign of a busy service
+	if e.Status == statusClientGone || e.Status == http.StatusServiceUnavailable && errors.Is(c.Request.Context().Err(), context.Canceled) {
 		c.AbortWithStatus(statusClientGone)
 		return
 	}

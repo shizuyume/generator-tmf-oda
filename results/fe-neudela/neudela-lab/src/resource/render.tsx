@@ -56,6 +56,8 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
       return value ? <span className="lt-cell-primary"><RecordLink to={col} record={row}>{value}</RecordLink></span> : empty();
     case 'ellipsis':
       return value ? <span className="lt-cell-ellipsis" title={value}>{value}</span> : empty();
+    case 'lines':
+      return value ? <span className="lt-cell-lines">{String(raw)}</span> : empty();
     case 'mono':
       return value ? <span className="lt-cell-ellipsis lt-cell-mono" title={value}>{value}</span> : empty();
     case 'mono-muted':

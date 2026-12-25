@@ -202,22 +202,40 @@ check('sari does not decide about hers', (await sari.do('GET', '/access')).permi
 // ── taking rights away works at once (BR-018) ──
 
 console.log('\n── a right is taken away ──');
-await admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-reassign', rights: { update: false } }] });
+const buttons = (...allowed) => admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-reassign', buttons: allowed }] });
+await buttons('checklist.assign');
 check('the next request is refused', refusal(await sari.call('POST', '/checklist/chk-0002/cancel', { cancelReason: 'x' })), '403');
-check('and the button is gone', (await sari.do('GET', '/checklist/chk-0002/actions')).includes('cancel'), false);
-await admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-reassign', rights: { update: true } }] });
+const offered = await sari.do('GET', '/checklist/chk-0002/actions');
+check('and that button is gone, not the one next to it', ['cancel', 'assign'].map((name) => offered.includes(name)), [false, true]);
+await buttons();
+check('without either of them', refusal(await sari.call('POST', '/checklist/chk-0002/assign', { assignee: { id: 'usr-budi' }, reason: 'x' })), '403');
+await buttons('checklist.assign', 'checklist.cancel');
 check('given again, without signing in again', (await sari.do('POST', '/checklist/chk-0002/assign', { assignee: { id: 'usr-budi' }, reason: 'Pengganti' })).assignee.id, 'usr-budi');
 
 // ── the access review (BR-021 to BR-023) ──
 
 console.log('\n── access review ──');
-const review = await admin.do('POST', '/accessReview', { name: 'Uji UAR', dueDate: '2027-01-31', reviewer: { id: 'usr-admin' }, secondReviewer: { id: 'usr-sari' } });
+const uar = { name: 'Uji UAR', dueDate: '2027-01-31', reviewer: { id: 'usr-admin' }, secondReviewer: { id: 'usr-sari' } };
+check('nobody is asked who has no right to decide', problems(await admin.call('POST', '/accessReview', uar)), ['secondReviewer choice']);
+await admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-uar', rights: { read: true, update: true } }] });
+check('nor the reviewer about their own access (BR-021)', refusal(await admin.call('POST', '/accessReview', { ...uar, secondReviewer: null })), '409 own-access');
+const review = await admin.do('POST', '/accessReview', uar);
 const items = await admin.do('GET', `/accessReviewItem?limit=100&accessReview.id=${review.id}`);
 const grants = (await admin.do('GET', '/userAccessMapping?limit=100')).length;
 check('one item for every grant, one\'s own for somebody else', [items.length, items.filter((i) => i.reviewer.id === 'usr-sari').length], [grants, 1]);
 check('not closed while something is undecided', refusal(await admin.call('POST', `/accessReview/${review.id}/close`)), '409 open-items');
 const mine = items.filter((i) => i.reviewer.id === 'usr-admin');
-check('a decision that something has to change says why', problems(await admin.call('POST', `/accessReviewItem/${mine[0].id}/decide`, { decision: 'needs_revoke' })), ['note required']);
+const [theirs] = items.filter((i) => i.reviewer.id === 'usr-sari');
+const decide = (who, item, body) => who.call('POST', `/accessReviewItem/${item.id}/decide`, body);
+check('a decision that something has to change says why', problems(await decide(admin, mine[0], { decision: 'needs_revoke' })), ['note required']);
+const written = items.find((i) => i.userSnapshot === 'Budi');
+check('an item says in words what somebody may do, and where', [written.permissionSnapshot, written.scopeSnapshot, written.assignmentSnapshot], ['Mengerjakan checklist sendiri: Lihat, Ubah', 'Gedung A - General Affair (hanya Office Boy)', 'Gedung A - General Affair']);
+check('sari sees and decides only what she is asked', [(await sari.do('GET', '/accessReviewItem?limit=100')).map((i) => i.id), refusal(await decide(sari, mine[0], { decision: 'appropriate' }))], [[theirs.id], '404']);
+for (const item of mine) await admin.do('POST', `/accessReviewItem/${item.id}/decide`, { decision: 'needs_revoke', note: 'Uji' });
+check('nobody decides about themselves', refusal(await decide(admin, theirs, { decision: 'appropriate' })), '403 own-access');
+await sari.do('POST', `/accessReviewItem/${theirs.id}/decide`, { decision: 'appropriate' });
+check('then it is closed', (await admin.do('POST', `/accessReview/${review.id}/close`)).status, 'closed');
+check('what was decided stays, what became of it is still written down (BR-023)', [refusal(await decide(admin, mine[0], { decision: 'appropriate' })), (await admin.do('POST', `/accessReviewItem/${mine[0].id}/followUp`, { followUpStatus: 'done' })).followUpStatus], ['409 status', 'done']);
 
 // ── deactivating, locking, and what is written down ──
 
@@ -236,6 +254,8 @@ const log = await admin.call('GET', '/auditLog?limit=1000');
 check('no password is in the log', [PASSWORD, temporary, 'kata-sandi-tono', 'argon2'].filter((s) => log.text.includes(s)), []);
 const actions = new Set(log.body.map((a) => `${a.objectType} ${a.action}`));
 check('what happened is', ['user create', 'user resetPassword', 'user deactivate', 'templateVersion publish', 'checklist create', 'checklist start', 'checklist submit', 'checklist revise', 'checklist assign', 'rolePermission update', 'accessReview create'].filter((a) => !actions.has(a)), []);
+const [change] = await admin.do('GET', '/auditLog?limit=1&objectType=checklist&action=submit');
+check('in words people read', change.change.map((c) => `${c.attribute}: ${c.oldValue} → ${c.newValue}`).filter((c) => c.startsWith('Status')), ['Status: Sedang dikerjakan → Menunggu pemeriksaan']);
 check('nobody changes it, the administrator neither (BR-082)', [404, 405].includes((await admin.call('DELETE', `/auditLog/${log.body[0].id}`)).status), true);
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks of the checklist service passed');

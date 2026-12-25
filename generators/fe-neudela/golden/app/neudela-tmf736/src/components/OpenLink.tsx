@@ -22,10 +22,10 @@ export function OpenLink({ href, onOpen, className, label, children }: Readonly<
 /** TMF names what is there: `CategoryRef` (or `@referredType`) is a reference, `Category` the thing itself. */
 const isReference = (record: any) => !!record['@referredType'] || /(^|Ref)$/.test(record['@type'] ?? '');
 
-/** The name of a related record leads to its page; plain text where there is no such page to go to. */
+/** The name of a related record leads to its page; plain text where there is no such page, or not for this user. */
 export function RecordLink({ to: { page, orValue } = {}, record, children }: Readonly<{ to?: Partial<RecordPage>; record: any; children: ReactNode }>) {
   const links = useContext(LinksContext);
-  return links && page && record?.id && (!orValue || isReference(record))
+  return links && page && record?.id && (!orValue || isReference(record)) && links.mayOpen(page)
     ? <Link className="lab-relation" to={links.recordOf(page, String(record.id))}>{children}</Link>
     : children;
 }

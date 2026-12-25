@@ -178,6 +178,15 @@ const wrong = (code: string, params?: Record<string, unknown>): Problem => ({ co
 
 const lengthOf = (text: string) => [...text].length;
 
+/** A format this browser cannot read is for the service to check: the form has to open all the same. */
+function fits(format: string, text: string): boolean {
+  try {
+    return new RegExp(`^(?:${format})$`, 'u').test(text);
+  } catch {
+    return true;
+  }
+}
+
 /** The scale of a rating is 1 to 5 unless it says otherwise. */
 const limitsOf = ({ type, minValue, maxValue }: FormField) => (type === 'rating' ? { min: minValue || '1', max: maxValue || '5' } : { min: minValue || undefined, max: maxValue || undefined });
 
@@ -198,7 +207,7 @@ function problemWith(definition: Definition, field: FormField, value: Answer): P
   if (type === 'short_text' || type === 'long_text') {
     if (min !== undefined && lengthOf(text.trim()) < Number(min)) return wrong('min-length', { min });
     if (max !== undefined && lengthOf(text.trim()) > Number(max)) return wrong('max-length', { max });
-    return format && type === 'short_text' && !new RegExp(`^(?:${format})$`, 'u').test(text.trim()) ? wrong('format') : null;
+    return format && type === 'short_text' && !fits(format, text.trim()) ? wrong('format') : null;
   }
   if (min !== undefined && order(type, text, min) < 0) return wrong('min', { min });
   if (max !== undefined && order(type, text, max) > 0) return wrong('max', { max });
@@ -239,6 +248,10 @@ export function progressOf(definition: Definition, answers: Answers, files: File
 
 // ── the definition ──
 
+/** The service keeps no entry without its texts: this stands in for the words nobody has written yet (src/builder). */
+export const NO_WORDS = '…';
+const isUnsaid = (text: string) => isEmpty(text) || !text.replaceAll(NO_WORDS, '').trim();
+
 const twice = (list: string[]) => new Set(list).size !== list.length;
 const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 /** The service knows no looking ahead or behind and no references back. */
@@ -253,10 +266,11 @@ const isPattern = (text: string) => {
 function checkField(definition: Definition, f: FormField, i: number): string | null {
   const { sections, fields, options, files } = definition;
   const { type } = f;
-  if (isEmpty(f.code) || fields.findIndex((x) => x.code === f.code) !== i || !sections.some((s) => s.code === f.sectionCode)) return 'VP-00';
-  if (isEmpty(f.label) || ((type === 'instruction' || type === 'static_information') && isEmpty(f.content))) return 'VP-04';
+  // the service keeps one answer for a code, and tells neither case nor spaces apart; in the address of a photo it is one part
+  if (isEmpty(f.code) || f.code.includes('/') || fields.findIndex((x) => plain(x.code) === plain(f.code)) !== i || !sections.some((s) => s.code === f.sectionCode)) return 'VP-00';
+  if (isUnsaid(f.label) || ((type === 'instruction' || type === 'static_information') && isEmpty(f.content))) return 'VP-04';
   const own = options.filter((o) => o.fieldCode === f.code);
-  if (CHOICES.has(type) && (own.length < 2 || own.some((o) => isEmpty(o.value) || isEmpty(o.label)) || twice(own.map((o) => o.value)) || twice(own.map((o) => plain(o.label))))) return 'VP-05';
+  if (CHOICES.has(type) && (own.length < 2 || own.some((o) => isEmpty(o.value) || isUnsaid(o.label)) || twice(own.map((o) => o.value)) || twice(own.map((o) => plain(o.label))))) return 'VP-05';
   const { min, max } = limitsOf(f);
   // the limits of a text or of several choices are numbers of characters and of choices
   const limit: FieldType = NUMBERS.has(type) || TIMES.has(type) ? type : 'rating';
@@ -303,7 +317,7 @@ export function checkDefinition(definition: Definition, attributes: Record<strin
   const found: [string, string | null | false][] = [
     ...Object.entries(attributes).map(([name, value]): [string, string | false] => [name, isEmpty(value) && 'VP-01']),
     ['', (sections.length === 0 || !fields.some((f) => takesAnswer(f.type))) && 'VP-02'],
-    ...sections.map((s, i): [string, string | false] => [`section.${s.code}`, isEmpty(s.code) || sections.findIndex((x) => x.code === s.code) !== i ? 'VP-00' : (isEmpty(s.name) || !fields.some((f) => f.sectionCode === s.code)) && 'VP-03']),
+    ...sections.map((s, i): [string, string | false] => [`section.${s.code}`, isEmpty(s.code) || sections.findIndex((x) => x.code === s.code) !== i ? 'VP-00' : (isUnsaid(s.name) || !fields.some((f) => f.sectionCode === s.code)) && 'VP-03']),
     ...fields.map((f, i): [string, string | null] => [`field.${f.code}`, checkField(definition, f, i)]),
     ...rules.map((r): [string, string | null] => [`rule.${r.code}`, checkRule(definition, r, place)]),
   ];

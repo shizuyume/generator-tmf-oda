@@ -81,9 +81,16 @@ access:
             decision: decision, undecided: not_reviewed, fine: appropriate, note: note, decidedAt: decidedAt,
             person: userSnapshot, role: roleSnapshot, rights: permissionSnapshot, place: scopeSnapshot, work: assignmentSnapshot,
             indicators: { list: indicator, code: code }, followUp: followUpStatus, followUpNote: followUpNote }
+    work: { resource: UserAssignment, user: user, place: divisionBuilding, from: startDate, until: endDate }   # boleh tidak ada
 ```
 
-**Tinjauan.** Membuka periode membuat satu butir untuk tiap pemberian role yang berlaku. Butir milik peninjau sendiri jatuh ke `second`; tanpa itu periode ditolak (409 `own-access`). Peninjau yang tidak punya izin memutuskan butir ditolak dengan 422, kode `choice`.
+**Tinjauan.** Membuka periode membuat satu butir untuk tiap pemberian role yang berlaku milik pengguna aktif, dengan kata-kata seperti pada saat itu.
+
+- Butir milik peninjau sendiri jatuh ke `second`. Tanpa itu periode ditolak: 409 `own-access`, dengan `errors` di atribut `second`. Peninjau yang tidak punya izin memutuskan ditolak dengan 422, kode `choice`.
+- Aksi pada butir hanya untuk peninjaunya (`not-yours`). Keputusan selain `fine` wajib disertai `note`. Keputusan baru menggantikan yang lama beserta catatannya; `fine` menghapus tindak lanjutnya, selain itu `followUp` mulai dari nilai `enum` pertama.
+- Sesudah periode ditutup, keputusannya tetap. Tindak lanjut masih bisa dicatat.
+- `indicators` mengenal `no_active_assignment` (perlu `work`), `all_data_scope`, `executor_and_verifier`, dan `role_not_relevant`; yang dipakai hanya yang ada di `enum` atributnya.
+- `item.work` berisi tempat kerja orang itu sekarang, dari `review.work`.
 
 **Isi `features`.** Kolom `create`, `read`, `update`, `delete` dengan sebuah koleksi memberi operasi itu atas koleksinya (`read` = `list` dan `read`). `all: [x]` sama dengan menulis `x` di keempat kolom itu. Kolom mana pun dengan `koleksi.aksi` memberi aksi itu. `buttons` memberi aksi yang harus diizinkan satu per satu di matriks.
 
@@ -124,10 +131,12 @@ audit: { resource: AuditLog, at: occurredAt, action: action, type: objectType, k
          reason: reason, by: actor, changes: { list: change, attribute: attribute, old: oldValue, new: newValue } }
 ```
 
+Isi `changes` memakai kata yang dibaca orang, seperti pada saat dicatat: atribut dengan `label`-nya, nilai enum dengan `labels`-nya, referensi dengan nama recordnya. `action` dan `type` tetap kode; portal menampilkan labelnya.
+
 Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat. Sesudah itu PATCH mengabaikannya, dan hanya aksi itu yang mengubahnya.
 
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
-`kind: copy` membuat record baru dari yang ini. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`).
+`kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`).
 
 ### 1.5 Form dinamis
 
@@ -200,7 +209,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `password-weak` | 400 | Terlalu pendek, atau sama dengan yang lama atau pengenalnya |
 | `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
 | `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
-| `rights` | 403 | Membuat kata sandi sementara untuk orang yang bisa mengelola akses (`access.keep`), padahal pemanggil tidak bisa |
+| `rights` | 403 | Mengganti nama login atau kata sandi orang yang bisa mengelola akses (`access.keep`), padahal pemanggil tidak bisa |
 | `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil |
 | `cross-site` | 403 | Permintaan yang mengubah data, dikirim browser dari situs lain |
 | `status` | 409 | Aksi tidak tersedia pada status sekarang |
@@ -310,9 +319,14 @@ Jenis file ditentukan dari isinya, bukan dari nama atau `Content-Type`. Gambar d
   "may": ["fill", "submit"], "why": null }
 ```
 
+- `If-Match` pada `start`, `submit`, `approve`, dan `revise` juga `round.revision`: isinya masih seperti yang dilihat, selain itu 412. Semuanya, dan `publish`, menghormati `Idempotency-Key`.
 - `may` ⊂ `start`, `fill`, `submit`, `approve`, `revise`. Bila petugasnya sendiri tidak bisa melanjutkan, `why` = `not-yet`, `closed`, atau `status`.
 - `decision` = keputusan terakhir. `round: null` bila belum dimulai.
-- Selama putaran belum dikirim, hanya petugasnya yang menerima `answers` dan `files`. Yang lain hanya menerima `progress`.
+- Selama putaran belum dikirim, hanya petugasnya yang menerima `answers` dan `files`. Yang lain hanya menerima `progress`, dan jawabannya belum ada di koleksi jawaban, foto, dan tanda tangan.
+- Yang tidak boleh memeriksa (`own-work`): petugasnya, dan siapa pun yang jawaban atau filenya masih ada di putaran itu.
+- Bila pekerjaan berpindah orang, jawabannya tetap ada dan tanda tangan orang sebelumnya tidak berlaku lagi.
+- File yang sama untuk pertanyaan yang sama, dikirim ulang, dijawab 201 dengan entri yang sudah ada.
+- `contentHash` (`round.hash`) = SHA-256 atas versi form, jawaban per pertanyaan menurut urutan form, dan SHA-256 file-filenya.
 - Semua waktu adalah waktu server.
 
 ## 8. Aturan form
@@ -373,11 +387,11 @@ Diuji dengan `generators/shared/forms/vectors.json`. Urutan form = urutan sectio
 
 Jawaban untuk kode yang tidak ada diabaikan.
 
-**Pemeriksaan definisi**, sebelum publikasi. Urutannya: atribut, keseluruhan, section, field, aturan; satu kesalahan per hal, menurut nomor terkecil. `path` = `section.<kode>`, `field.<kode>`, `rule.<kode>`, nama atribut, atau kosong untuk keseluruhan.
+**Pemeriksaan definisi**, sebelum publikasi. Urutannya: atribut, keseluruhan, section, field, aturan; satu kesalahan per hal, menurut nomor terkecil. `path` = `section.<kode>`, `field.<kode>`, `rule.<kode>`, nama atribut, atau kosong untuk keseluruhan. Nama section, label field, dan label opsi yang hanya berisi `…` sama dengan kosong: tanda itu disimpan penyusun selama kata-katanya belum ditulis.
 
 | `code` | Arti |
 |---|---|
-| `VP-00` | kode ganda atau kosong, atau field menunjuk section yang tidak ada |
+| `VP-00` | kode ganda (huruf besar dan spasi tidak membedakan), kosong, atau berisi `/`; atau field menunjuk section yang tidak ada |
 | `VP-01` | atribut `publish.needs` belum terisi |
 | `VP-02` | belum ada section, atau belum ada field yang bisa dijawab |
 | `VP-03` | section tanpa nama atau tanpa field |

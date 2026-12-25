@@ -83,7 +83,7 @@ func (in *categoryInput) toModel(b *builder) *model.Category {
 // parent's href plus the property path, used to synthesise child hrefs.
 func toCategoryResponse(m *model.Category, hrefPrefix string) CategoryResponse {
 	_ = hrefPrefix
-	r := CategoryResponse{Revision: m.RowVersion}
+	r := CategoryResponse{RowVersion: m.RowVersion}
 	r.ID = ptr(m.ID)
 	r.Description = m.Description
 	r.IsRoot = m.IsRoot

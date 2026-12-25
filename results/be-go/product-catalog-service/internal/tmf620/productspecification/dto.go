@@ -178,8 +178,8 @@ type ProductSpecificationResponse struct {
 	Attachment                       []ProductSpecificationAttachmentResponse                `json:"attachment"`
 	Policy                           []ProductSpecificationPolicyRefResponse                 `json:"policy"`
 	ExternalIdentifier               []ProductSpecificationExternalIdentifierResponse        `json:"externalIdentifier"`
-	// Revision counts the changes of the record; it travels as the ETag.
-	Revision int64 `json:"-"`
+	// RowVersion counts the changes of the record; it travels as the ETag.
+	RowVersion int64 `json:"-"`
 }
 
 // timePeriodInput is a decoded TimePeriod payload; each property keeps its

@@ -169,8 +169,24 @@ check('nobody reviews who may not decide', [(await opened()).body.errors[0].path
 await call('ana', 'PUT', '/role/role-check/matrix', { rows: [{ feature: 'ftr-review', rights: { read: true, update: true } }] });
 const review = (await opened()).body;
 const items = (await call('ana', 'GET', `/accessReviewItem?limit=50&accessReview.id=${review.id}`)).body;
-check('one item per grant, their own for somebody else', [items.length, items.filter((i) => i.reviewer.id === 'per-check').length], [5, 1]);
+check('one item per grant of who is active, their own for somebody else', [items.length, items.filter((i) => i.reviewer.id === 'per-check').length], [4, 1]);
+const about = (person, role) => items.find((i) => i.personSnapshot === person && i.roleSnapshot === role);
+check('in words, as it is at that moment', [about('Cika Pemeriksa', 'Pemeriksa'), about('Wawan Petugas', 'Petugas')].map((i) => i && [i.rightsSnapshot.split('\n').at(-1), i.workSnapshot, i.indicator.map((x) => x.code)]), [
+  ['Pemeriksaan hasil: Lihat, Setujui', 'Tidak ada', []], ['Pengerjaan sendiri: Lihat', 'Gedung A', []],
+]);
+const decide = async (item, body, who = 'ana') => { const r = await call(who, 'POST', `/accessReviewItem/${item.id}/decide`, body); return r.status === 200 ? r.body : [refusal(r), ...(r.body.errors ?? []).map((e) => `${e.path} ${e.code}`)].join(' '); };
+const wawan = about('Wawan Petugas', 'Petugas');
+check('a change needs a reason, and is followed up', [await decide(wawan, { decision: 'needs_change' }), await decide(wawan, { decision: 'not_reviewed' }), (await decide(wawan, { decision: 'needs_change', note: 'x' })).followUpStatus], ['400 note required', '400 decision option', 'pending']);
+check('what fits after all has neither', (({ note, followUpStatus }) => [note, followUpStatus])(await decide(wawan, { decision: 'appropriate' })), [undefined, undefined]);
+check('only by who was asked', await decide(wawan, { decision: 'appropriate' }, 'cika'), '403 not-yours');
 check('closed too early', refusal(await call('ana', 'POST', `/accessReview/${review.id}/close`)), '409 open-items');
+const alone = await call('ana', 'POST', '/accessReview', { name: 'Q2', dueDate: '2030-01-01T00:00:00Z', reviewer: { id: 'per-admin' } });
+check('one\'s own needs somebody else', [refusal(alone), alone.body.errors[0].path, alone.body.errors[0].code], ['409 own-access', 'secondReviewer', 'required']);
+
+await call('ana', 'PUT', '/role/role-work/matrix', { rows: [{ feature: 'ftr-people', rights: { read: true }, buttons: ['person.resetPassword'] }] });
+check('who does not manage access does not get the password of who does', [refusal(await call('wawan', 'POST', '/person/per-admin/resetPassword')), (await call('wawan', 'GET', '/person/per-admin/actions')).body], ['403 rights', []]);
+await call('ana', 'POST', '/placement/plc-work/repeat', { startDate: '2026-12-01', reason: 'x' });
+check('the log says it in words', (await call('ana', 'GET', '/auditEntry?limit=1&objectType=placement')).body[0].change.map((c) => `${c.attribute}: ${c.newValue}`), ['Mulai: 2026-12-01', 'person: Wawan Petugas', 'site: Gedung A']);
 
 for (let i = 0; i < 5; i += 1) await call('y', 'POST', '/session', { login: 'cika', password: 'no' });
 check('locked after five wrong passwords', refusal(await call('y', 'POST', '/session', { login: 'cika', password: PASSWORD })), '429 locked');

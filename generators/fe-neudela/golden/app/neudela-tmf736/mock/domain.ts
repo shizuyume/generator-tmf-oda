@@ -61,6 +61,9 @@ const clean = (row: Row) => Object.fromEntries(Object.entries(row).filter(([k, v
 const mandatory = (path: string): AttributeProblem => ({ path, code: 'required', message: 'is required' });
 const badRequest = (errors: AttributeProblem[], problem?: string) => new Refusal(400, errors.map((e) => `${e.path} ${e.message}`).join('; '), problem, { errors });
 
+/** Steps of a form; their If-Match is the revision of the last round. */
+const FILLING = ['start', 'fill', 'submit', 'approve', 'revise'];
+
 const SIGNATURES: [string, number[]][] = [['image/jpeg', [0xff, 0xd8, 0xff]], ['image/png', [0x89, 0x50, 0x4e, 0x47]], ['application/pdf', [0x25, 0x50, 0x44, 0x46]]];
 const typeOf = (bytes: Buffer) => SIGNATURES.find(([, start]) => start.every((b, i) => bytes[i] === b))?.[0] ?? 'application/octet-stream';
 
@@ -192,7 +195,7 @@ export function domainApi(def: any, world: World) {
     const row = find(collection, id);
     if (!row || !sees(row)) throw new Refusal(404, `${about(collection).name} ${id} not found`);
     const seen = req.header('if-match');
-    if (seen && seen !== world.etag(row) && action !== 'fill') throw new Refusal(412, `${about(collection).name} ${id} has been changed in the meantime`);
+    if (seen && seen !== world.etag(row) && !FILLING.includes(action)) throw new Refusal(412, `${about(collection).name} ${id} has been changed in the meantime`);
     return { person, row };
   }
 
@@ -204,6 +207,17 @@ export function domainApi(def: any, world: World) {
     world.rows(collection).unshift(row);
     return row;
   }
+  const isButton = (name: string) => Object.values<any>(access?.features ?? {}).some((f) => f.buttons?.includes(name));
+  /** What an attribute and a value of it are called: the audit log is read by people. */
+  function called(fields: any[], name: string, v: unknown): string | undefined {
+    if (isEmpty(v)) return undefined;
+    const about = fields.find((f) => f.name === name) ?? {};
+    if (Array.isArray(v)) return v.map((entry) => attributesOf(about.fields ?? [], entry)).join('\n');
+    if (typeof v === 'object') return (v as Row).name ?? (about.resource && find(at(about.resource), (v as Row).id)?.name) ?? (v as Row).id ?? JSON.stringify(v);
+    return about.labels?.[String(v)] ?? (isButton(String(v)) ? buttonName(String(v)) : String(v));
+  }
+  const attributesOf = (fields: any[], entry: Row) => Object.entries(entry).filter(([k]) => !/^(id|href)$/.test(k)).map(([k, v]) => `${fields.find((f) => f.name === k)?.label ?? k}: ${called(fields, k, v)}`).join(', ');
+
   function noted(collection: string, action: string, person: Row | undefined, before: Row | undefined, after: Row | undefined, reason?: string) {
     const row = after ?? before!;
     const { history } = about(collection);
@@ -217,12 +231,17 @@ export function domainApi(def: any, world: World) {
       });
     }
     if (!audit || about(collection).audit === false || at(audit.resource) === collection) return;
-    const text = (v: unknown) => (v === undefined || v === null ? undefined : typeof v === 'object' ? (v as Row).name ?? (v as Row).id ?? JSON.stringify(v) : String(v));
+    const { fields, references = [], collections = [] } = about(collection);
+    const attributes = [...fields, ...references, ...collections];
+    /** Of a list, only what the other one does not have. */
+    const text = (k: string, from?: Row, to?: Row) => called(attributes, k, Array.isArray(from?.[k]) ? from[k].filter((x: Row) => !(to?.[k] ?? []).some((y: Row) => same(x, y))) : from?.[k]);
     const names = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])].filter((k) => !/^(id|href|@.*|__.*)$/.test(k) && !same(before?.[k], after?.[k]));
     record(at(audit.resource), {
       [audit.at]: now(), [audit.action]: action, [audit.type]: collection, [audit.key]: row.id, ...(audit.name ? { [audit.name]: row.name } : {}),
       ...(audit.reason ? { [audit.reason]: reason } : {}), ...(audit.by && person ? { [audit.by]: ref(people, person) } : {}),
-      ...(audit.changes ? { [audit.changes.list]: names.map((k) => clean({ [audit.changes.attribute]: k, [audit.changes.old]: text(before?.[k]), [audit.changes.new]: text(after?.[k]) })) } : {}),
+      ...(audit.changes ? { [audit.changes.list]: names.map((k) => clean({
+        [audit.changes.attribute]: attributes.find((x) => x.name === k)?.label ?? k, [audit.changes.old]: text(k, before, after), [audit.changes.new]: text(k, after, before),
+      })) } : {}),
     });
   }
 
@@ -241,6 +260,13 @@ export function domainApi(def: any, world: World) {
     const canAll = (p: Row) => keep.every((id: string) => held(p).some((h) => h.rows.some((r) => r[matrix.feature]?.id === id && r[matrix.columns.update])));
     if (keep.length && !world.rows(people).some((p) => meets(p, login.active) && canAll(p))) throw new Refusal(409, 'Nobody would be left who can manage access', 'last-admin');
   }
+  /** Whoever has the password or the login of somebody can sign in as them, with all they may do. */
+  function isAbove(row: Row, person: Row | undefined): boolean {
+    const { matrix, keep = [] } = access;
+    const manages = (p: Row): string[] => keep.filter((id: string) => held(p).some((h) => h.rows.some((r) => r[matrix.feature]?.id === id && r[matrix.columns.update])));
+    return !!person && person.id !== row.id && manages(row).some((id) => !manages(person).includes(id));
+  }
+  const tooHigh = () => new Refusal(403, 'This person can change what others may do', 'rights');
   /** Does it, checks the rights that are left, and takes it back if they are not. */
   function keepingRights<T>(collection: string, person: Row | undefined, before: Row | undefined, act: () => { row?: Row; result: T }): T {
     const all = world.rows(collection);
@@ -268,7 +294,7 @@ export function domainApi(def: any, world: World) {
 
   /** What the service makes of the attributes of a request, or refuses them. */
   function prepared(collection: string, values: Row, before?: Row): Row {
-    const { fields, unique = [], actions = [], name } = about(collection);
+    const { fields, unique = [], actions = [], collections = [], name } = about(collection);
     const refs = refsOf(collection);
     const asked = actions.flatMap((a: any) => (a.kind === 'copy' ? [] : (a.ask ?? []).map((q: any) => q.name ?? q)));
     const closed = (f: any) => f.managed || f.autoNumber || f.type === 'file' || (before && asked.includes(f.name));
@@ -284,6 +310,11 @@ export function domainApi(def: any, world: World) {
       const twin = world.rows(collection).find((r) => r.id !== before?.id && set.every((a: string) => value(all, a) && value(r, a) === value(all, a)));
       if (twin) throw new Refusal(409, `${set.join(', ')} is already used by another ${name}`, undefined, { errors: set.map((a: string) => ({ path: a, message: `is already used by another ${name}` })) });
     }
+    // an entry of a list has all it needs, and an id of its own at every save
+    const lists = collections.filter((c: any) => out[c.name]);
+    const blank = lists.flatMap((c: any) => out[c.name].flatMap((entry: Row, i: number) => c.fields.filter((f: any) => f.required && isEmpty(entry[f.name])).map((f: any) => mandatory(`${c.name}[${i}].${f.name}`))));
+    if (blank.length) throw badRequest(blank);
+    for (const c of lists) out[c.name] = out[c.name].map((entry: Row) => ({ id: randomUUID(), ...entry }));
     return out;
   }
 
@@ -320,6 +351,7 @@ export function domainApi(def: any, world: World) {
       const form = formOf(file.collection);
       const round = form && file.round ? find(at(form.round.resource), file.round) : undefined;
       if (form && round && !round[form.round.submitted] && row[form.who]?.id !== person.id) throw missing;
+      if (form && ![form.photo, form.signature].some((k: any) => k && world.rows(at(k.resource)).some((f) => f[k.url] === address(id) && !f[k.removed]))) throw missing;
     }
     if (!file) throw missing;
     return { status: 200, body: file.bytes, headers: { 'Content-Type': file.type, 'Cache-Control': 'private, no-cache' } };
@@ -343,7 +375,7 @@ export function domainApi(def: any, world: World) {
     } : made ? { publish: [made.definition.publish.from] } : {};
     return everything(collection).filter((a) => !['list', 'read', 'create'].includes(a)).filter((a) => {
       if (person && !reaches(giving(person, collection, a), person, collection, row)) return false;
-      if (a === 'resetPassword') return meets(row, access.login.active);
+      if (a === 'resetPassword') return meets(row, access.login.active) && !isAbove(row, person);
       if (a === 'update' || a === 'delete') {
         if (made) return status === made.definition.publish.from;
         return !form || status === form.status.open || (a === 'update' && FORM.start.concat(FORM.fill).includes(status));
@@ -401,23 +433,76 @@ export function domainApi(def: any, world: World) {
     const step = named(i.resource).actions.find((a: any) => (a.ask ?? []).some((q: any) => (q.name ?? q) === i.decision)).name;
     const unable = [p.reviewer, p.second].filter((name) => name && period[name] && !giving(find(people, period[name].id)!, at(i.resource), step).length);
     if (unable.length) throw new Refusal(422, 'Whoever reviews has to be allowed to', undefined, { errors: unable.map((path) => ({ path, code: 'choice', message: 'may not decide about access' })) });
+    const [first, second] = [period[p.reviewer]?.id, p.second && period[p.second]?.id];
+    if ((!second || second === first) && grantsIn(period).some((g) => g[access.grant.user].id === first)) {
+      throw new Refusal(409, 'Somebody else has to decide about the reviewer\'s own access', 'own-access', p.second ? { errors: [{ path: p.second, code: second ? 'choice' : 'required', message: 'has to be somebody else' }] } : {});
+    }
+  }
+  /** The grants in force a period is about. */
+  function grantsIn(period: Row): Row[] {
+    const { grant, role, login, place } = access;
+    const { period: p } = access.review;
+    const wanted = (p.narrow ?? []).filter((n: string) => period[n]);
+    const isPlace = (n: string) => !!place && (refsOf(at(p.resource)).find((r) => r.name === n).resource === place.resource || refsOf(at(place.resource)).some((r) => r.name === n));
+    const covered = (g: Row, there: Row) => { const form = place.forms[g[place.when]]; return form === 'all' || (form?.is ? g[form.is]?.id === there.id : !!form && Object.entries(form.where).every(([k, by]) => !!g[by as string] && there[k]?.id === g[by as string].id)); };
+    return world.rows(at(grant.resource)).filter((g) => {
+      if (!meets(find(people, g[grant.user]?.id), login.active) || !find(at(role.resource), g[grant.role]?.id)) return false;
+      if ((grant.from && g[grant.from] > now()) || (grant.until && g[grant.until] && g[grant.until] <= now())) return false;
+      if (wanted.some((n: string) => !isPlace(n) && period[n].id !== g[n]?.id)) return false;
+      const where = wanted.filter(isPlace);
+      return !where.length || world.rows(at(place.resource)).some((there) => covered(g, there) && where.every((n: string) => (n in there ? there[n].id : there.id) === period[n].id));
+    });
+  }
+  /** What the matrix gives a role, in words: a feature in each line. */
+  function rightsOf(role: Row): string {
+    const { matrix, features } = access;
+    const rows = world.rows(at(matrix.resource)).filter((r) => r[matrix.role]?.id === role.id);
+    return world.rows(at(named(matrix.resource).references.find((x: any) => x.name === matrix.feature).resource)).flatMap(({ id, name }) => {
+      const r = rows.find((x) => x[matrix.feature]?.id === id);
+      if (!r) return [];
+      const feature = features[id] ?? {};
+      const buttons = (r[matrix.buttons?.list] ?? []).map((b: Row) => b[matrix.buttons.action]).filter((b: string) => feature.buttons?.includes(b));
+      const given = [...Object.keys(matrix.columns).filter((c) => r[matrix.columns[c]] && rightsIn(feature, c).length).map((c) => WORDS[c]), ...buttons.map(buttonName)];
+      return given.length ? [`${name}: ${given.join(', ')}`] : [];
+    }).join('\n');
+  }
+  /** The places where somebody works now. */
+  function worksAt(person: Row): Row[] {
+    const { work } = access.review;
+    if (!work) return [];
+    const today = now().slice(0, 10);
+    const there = world.rows(at(work.resource)).filter((w) => w[work.user]?.id === person.id && !(work.from && w[work.from] > today) && !(work.until && w[work.until] && w[work.until] < today));
+    return world.rows(at(access.place.resource)).filter((p) => there.some((w) => w[work.place]?.id === p.id));
+  }
+  /** Reasons to look at a grant twice. */
+  function noticed(grant: Row, person: Row, role: Row): string[] {
+    const { place, matrix, review, role: roles } = access;
+    const rows = world.rows(at(matrix.resource)).filter((r) => r[matrix.role]?.id === role.id);
+    const form = forms.find((f: any) => f.decision);
+    const may = (step: string) => !!form && held(person).some((h) => allows(h.rows, at(form.record), step));
+    const known = named(review.item.resource).collections.find((c: any) => c.name === review.item.indicators.list).fields.find((f: any) => f.name === review.item.indicators.code).enum;
+    const own = roles.reach && role[roles.reach] === 'own';
+    return Object.entries({
+      no_active_assignment: !!review.work && own && !worksAt(person).some((p) => { const f = place.forms[grant[place.when]]; return f === 'all' || (f?.is ? grant[f.is]?.id === p.id : !!f && Object.entries(f.where).every(([k, by]) => p[k]?.id === grant[by as string]?.id)); }),
+      all_data_scope: place?.forms[grant[place.when]] === 'all' && !own,
+      executor_and_verifier: may('fill') && may('approve'),
+      role_not_relevant: rows.every((r) => !Object.values(matrix.columns).some((c) => r[c as string])),
+    }).filter(([code, is]) => is && (!known || known.includes(code))).map(([code]) => code);
   }
   function openedReview(collection: string, period: Row) {
     const { period: p, item: i } = access.review;
     if (collection !== at(p.resource)) return;
-    const { grant, role, matrix, place } = access;
-    for (const g of world.rows(at(grant.resource))) {
-      const who = find(people, g[grant.user]?.id);
-      const has = find(at(role.resource), g[grant.role]?.id);
-      if (!who || !has || (grant.until && g[grant.until] && g[grant.until] <= now()) || (p.narrow ?? []).some((n: string) => period[n] && period[n].id !== g[n]?.id)) continue;
+    const { grant, role, place } = access;
+    const none = def.language === 'id' ? 'Tidak ada' : 'None';
+    for (const g of grantsIn(period)) {
+      const who = find(people, g[grant.user].id)!;
+      const has = find(at(role.resource), g[grant.role].id)!;
       const own = who.id === period[p.reviewer]?.id;
-      const rights = world.rows(at(matrix.resource)).filter((r) => r[matrix.role]?.id === has.id)
-        .map((r) => `${find(at(named(matrix.resource).references.find((x: any) => x.name === matrix.feature).resource), r[matrix.feature]?.id)?.name}: ${Object.keys(matrix.columns).filter((c) => r[matrix.columns[c]]).join(', ')}`);
       record(at(i.resource), {
         [i.period]: ref(collection, period), [i.grant]: ref(at(grant.resource), g), [i.reviewer]: (own && period[p.second]) || period[p.reviewer], [i.decision]: i.undecided,
-        ...(i.person ? { [i.person]: who.name } : {}), ...(i.role ? { [i.role]: has.name } : {}), ...(i.rights ? { [i.rights]: rights.join('\n') } : {}),
-        ...(i.place && place ? { [i.place]: placeOf(g) } : {}),
-        ...(i.indicators ? { [i.indicators.list]: place?.forms[g[place.when]] === 'all' ? [{ [i.indicators.code]: 'all_data_scope' }] : [] } : {}),
+        ...(i.person ? { [i.person]: who.name } : {}), ...(i.role ? { [i.role]: has.name } : {}), ...(i.rights ? { [i.rights]: rightsOf(has) || none } : {}),
+        ...(i.place && place ? { [i.place]: placeOf(g) || none } : {}), ...(i.work ? { [i.work]: worksAt(who).map((there) => there.name).join('\n') || none } : {}),
+        ...(i.indicators ? { [i.indicators.list]: noticed(g, who, has).map((code) => ({ [i.indicators.code]: code })) } : {}),
       });
     }
   }
@@ -433,10 +518,23 @@ export function domainApi(def: any, world: World) {
     if (row[i.reviewer]?.id !== person?.id) throw new Refusal(403, 'Somebody else reviews this one', 'not-yours');
     if (!(i.decision in values)) return;
     if (find(at(p.resource), row[i.period]?.id)?.[statusOf(at(p.resource))] !== p.open) throw new Refusal(409, 'The review is closed', 'status');
+    if (values[i.decision] === i.undecided) throw badRequest([{ path: i.decision, code: 'option', message: 'has to be a decision' }]);
     if (values[i.decision] !== i.fine && isEmpty(values[i.note])) throw badRequest([mandatory(i.note)]);
+    values[i.note] ??= null; // the note belongs to the decision it came with
+    if (!i.followUp) return;
+    if (values[i.decision] === i.fine) Object.assign(values, { [i.followUp]: null, ...(i.followUpNote ? { [i.followUpNote]: null } : {}) });
+    else if (!row[i.followUp]) values[i.followUp] ??= about(collection).fields.find((f: any) => f.name === i.followUp).enum?.[0];
   }
 
   // ── the access matrix ──
+
+  const WORDS: Record<string, string> = def.language === 'id'
+    ? { create: 'Buat', read: 'Lihat', update: 'Ubah', delete: 'Hapus', approve: 'Setujui', export: 'Ekspor', resetPassword: 'Buat kata sandi sementara', publish: 'Publikasikan' }
+    : { create: 'Create', read: 'View', update: 'Edit', delete: 'Delete', approve: 'Approve', export: 'Export', resetPassword: 'Create a temporary password', publish: 'Publish' };
+  function buttonName(name: string): string {
+    const [collection, action] = name.split('.');
+    return about(collection).actions?.find((a: any) => a.name === action)?.label ?? WORDS[action] ?? words(action);
+  }
 
   /** Where a grant applies, in words. */
   function placeOf(grant: Row): string {
@@ -456,11 +554,6 @@ export function domainApi(def: any, world: World) {
     const groupNames = named(featureOf).fields.find((f: any) => f.name === matrix.group)?.labels ?? {};
     const rowOf = (feature: string) => world.rows(at(matrix.resource)).find((r) => r[matrix.role]?.id === id && r[matrix.feature]?.id === feature);
     const offered = (feature: any) => Object.keys(matrix.columns).filter((c) => rightsIn(feature, c).length > 0);
-    const label = (name: string) => {
-      const [collection, action] = name.split('.');
-      const FIXED: Record<string, [string, string]> = { resetPassword: ['Reset password', 'Buat kata sandi sementara'], publish: ['Publish', 'Publikasikan'] };
-      return about(collection).actions?.find((a: any) => a.name === action)?.label ?? FIXED[action]?.[def.language === 'id' ? 1 : 0] ?? words(action);
-    };
     if (req.method === 'PUT') {
       const { rows = [] } = json(req);
       if (held(person).some((h) => h.role.id === id)) throw new Refusal(403, 'Nobody changes what they may do themselves', 'own-access');
@@ -486,7 +579,7 @@ export function domainApi(def: any, world: World) {
         return {
           feature: f.id, name: f.name, ...(matrix.group ? { group: groupNames[f[matrix.group]] ?? f[matrix.group] } : {}), offered: offered(features[f.id]),
           rights: Object.fromEntries(offered(features[f.id]).map((c) => [c, !!row?.[matrix.columns[c]]])),
-          buttons: (features[f.id].buttons ?? []).map((name: string) => ({ action: name, label: label(name), allowed: allowed.includes(name) })),
+          buttons: (features[f.id].buttons ?? []).map((name: string) => ({ action: name, label: buttonName(name), allowed: allowed.includes(name) })),
         };
       }),
     } };
@@ -497,7 +590,7 @@ export function domainApi(def: any, world: World) {
   const sheet = (form: any, collection: string, row: Row): Definition & { version?: Row } => {
     const version = collection === at(form.record) ? follow(collection, row, form.definition.by) : row;
     const { lists } = form.definition;
-    const list = (name: string) => version?.[lists[name]] ?? [];
+    const list = (name: string) => (version?.[lists[name]] ?? []).map(({ id: _id, ...entry }: Row) => entry);
     return { version, sections: list('sections'), fields: list('fields'), options: list('options'), files: list('files'), rules: list('rules'), conditions: list('conditions') };
   };
   const roundsOf = (form: any, row: Row) => world.rows(at(form.round.resource)).filter((r) => r[form.round.of]?.id === row.id).sort((a, b) => a[form.round.number] - b[form.round.number]);
@@ -507,6 +600,7 @@ export function domainApi(def: any, world: World) {
     const value = many?.length ? many.map((m) => m[form.answer.many.value]) : a[form.answer.value];
     return isEmpty(value) ? [] : [[a[form.answer.field], value]];
   }));
+  const signaturesIn = (form: any, round: Row) => (form.signature ? world.rows(at(form.signature.resource)).filter((f) => !f[form.signature.removed] && answersIn(form, round).some((a) => a.id === f[form.signature.of]?.id)) : []);
   function filesIn(form: any, round: Row): Record<string, Row[]> {
     const kinds = [form.photo, form.signature].filter(Boolean);
     return Object.fromEntries(answersIn(form, round).map((a) => [a[form.answer.field], kinds.flatMap((k: any) => world.rows(at(k.resource)).filter((f) => f[k.of]?.id === a.id && !f[k.removed]).map((f) => {
@@ -533,11 +627,21 @@ export function domainApi(def: any, world: World) {
     return world.change(at(form.round.resource), round.id, { [form.round.saved]: now() });
   }
 
+  function given(answers: any = {}, { fields }: Definition): Answers {
+    if (answers === null || typeof answers !== 'object' || Array.isArray(answers)) throw badRequest([{ path: 'answers', message: 'must be an object' }]);
+    const isText = (v: unknown) => typeof v === 'string';
+    const wrong = fields.filter((f) => f.code in answers && !(answers[f.code] === null || isText(answers[f.code]) || (Array.isArray(answers[f.code]) && answers[f.code].every(isText))));
+    if (wrong.length) throw badRequest(wrong.map((f) => inWords({ path: f.code, code: 'type', params: { type: f.type } })), 'answers');
+    return answers;
+  }
+
   function whyNot(form: any, row: Row): string | null {
     const status = row[statusOf(at(form.record))];
     if (![form.status.open, form.status.filling, form.status.revise].includes(status)) return 'status';
     if (form.opens && row[form.opens] && row[form.opens] > now()) return 'not-yet';
-    return form.closes && row[form.closes] && row[form.closes] <= now() ? 'closed' : null;
+    // the end is for sending it at all: what is sent back can be repaired after it
+    const sent = roundsOf(form, row)[0]?.[form.round.submitted];
+    return form.closes && row[form.closes] && row[form.closes] <= now() && !sent ? 'closed' : null;
   }
 
   function document(form: any, person: Row, row: Row, number?: number): Reply {
@@ -550,24 +654,26 @@ export function domainApi(def: any, world: World) {
     const sent = !!round?.[form.round.submitted];
     const answers = round ? valuesIn(form, round) : {};
     const list = round ? filesIn(form, round) : {};
+    // until it is sent, only a signature of whoever has the work now counts
+    if (round && !sent) for (const f of signaturesIn(form, round)) if (f[form.signature.by]?.id !== row[form.who]?.id) delete list[answersIn(form, round).find((a) => a.id === f[form.signature.of].id)![form.answer.field]];
     const { shown } = evaluate(definition, answers);
     const d = form.decision;
     const decisions = d ? world.rows(at(d.resource)).map((x) => ({ ...x, round: find(at(form.round.resource), x[d.of]?.id) })) : [];
     const said = (r: Row) => decisions.find((x) => x.round?.id === r.id);
-    const last = [...rounds].reverse().map(said).find(Boolean) as Row | undefined;
+    const last = (number ? said(round!) : [...rounds].reverse().map(said).find(Boolean)) as Row | undefined;
     const status = row[statusOf(collection)];
     const why = whyNot(form, row);
     const allowed = (action: string) => reaches(giving(person, collection, action), person, collection, row);
     const may = [
       ...(mine && !why ? (status === form.status.filling ? ['fill', 'submit'] : ['start']) : []),
-      ...(d && !mine && status === form.status.review ? ['approve', 'revise'] : []),
+      ...(d && status === form.status.review && !own(form, row, person) ? ['approve', 'revise'] : []),
     ].filter(allowed);
     const what = (x: Row) => (x[d.what] === d.approve ? 'approve' : 'revise');
     return { status: 200, headers: round ? { ETag: world.etag(round) } : {}, body: {
       record: {
-        id: row.id, name: row.name, title: version?.name, status, place: (form.place ?? []).map((p: string) => row[p]?.name).filter(Boolean),
+        id: row.id, name: row.name, title: version?.name, status, place: (form.place ?? []).map((p: string) => follow(collection, row, p)?.name).filter(Boolean),
         opensAt: row[form.opens] ?? null, dueAt: row[form.due] ?? null, closesAt: row[form.closes] ?? null,
-        late: !!row[form.due] && (rounds[0]?.[form.round.submitted] ?? now()) > row[form.due], who: row[form.who] ? { id: row[form.who].id, name: row[form.who].name } : null,
+        late: !!row[form.due] && (rounds[0]?.[form.round.submitted] ?? now()) > row[form.due], who: row[form.who] ? { id: row[form.who].id, name: follow(collection, row, form.who)?.name } : null,
       },
       form: { instruction: version?.[form.definition.instruction] ?? '', drafts: !form.definition.drafts || !!version?.[form.definition.drafts], review: !!d && meets(version, form.definition.review ?? {}), ...definition },
       round: round ? {
@@ -582,15 +688,34 @@ export function domainApi(def: any, world: World) {
     } };
   }
 
-  /** The round somebody is working on, if it is theirs to work on. */
+  function asSeen(req: Request, form: any, row: Row) {
+    const seen = req.header('if-match');
+    const last = roundsOf(form, row).at(-1);
+    if (seen && (!last || seen !== world.etag(last))) throw new Refusal(412, 'The answers have been changed elsewhere in the meantime');
+  }
+  /** Has somebody done any of the work that was sent? */
+  const own = (form: any, row: Row, person: Row) => {
+    const round = roundsOf(form, row).at(-1);
+    const by = [row[form.who], round?.[form.round.by], ...(round ? answersIn(form, round).filter((a) => !isEmpty(a[form.answer.value]) || !isEmpty(a[form.answer.many.list])).map((a) => a[form.answer.by]) : [])];
+    return by.some((p) => p?.id === person.id) || (!!round && [form.photo, form.signature].some((k: any) => k && world.rows(at(k.resource)).some((f) => !f[k.removed] && f[k.by]?.id === person.id && answersIn(form, round).some((a) => a.id === f[k.of]?.id))));
+  };
+  /** The round somebody is working on, if it is theirs to work on; signatures of whoever had it before do not count any more. */
   function working(form: any, row: Row, person: Row): Row {
     if (!row[form.who]) throw new Refusal(409, 'Nobody has been asked to do this yet', 'no-one');
     if (row[form.who].id !== person.id) throw new Refusal(403, 'Somebody else does this', 'not-yours');
     const why = whyNot(form, row);
     if (why) throw new Refusal(409, `It cannot be filled in now: ${why}`, why);
-    return roundsOf(form, row).at(-1)!;
+    const round = roundsOf(form, row).at(-1)!;
+    if (!round || round[form.round.submitted] || round[form.round.by]?.id === person.id) return round;
+    for (const f of signaturesIn(form, round)) if (f[form.signature.by]?.id !== person.id) world.change(at(form.signature.resource), f.id, { [form.signature.removed]: now() });
+    return world.change(at(form.round.resource), round.id, { [form.round.by]: ref(people, person) });
   }
-  const sentWith = new Map<string, Reply>();
+  const sentWith = new Map<string, { text: string }>();
+  function noteOf(req: Request): string {
+    const { note } = json(req);
+    if (note !== undefined && note !== null && typeof note !== 'string') throw badRequest([{ path: 'note', code: 'type', message: 'must be a string' }]);
+    return (note ?? '').trim();
+  }
 
   function filling(req: Request, form: any, id: string, action: string, rest: string[]): Reply | undefined {
     const collection = at(form.record);
@@ -615,6 +740,7 @@ export function domainApi(def: any, world: World) {
         });
         if (last) {
           save(form, next, valuesIn(form, last), person!);
+          world.change(at(r.resource), next.id, { [r.saved]: null }); // nothing of its own yet
           for (const [code, list] of Object.entries(filesIn(form, last))) {
             const field = sheet(form, collection, row).fields.find((f) => f.code === code);
             if (!field || field.type === 'digital_signature') continue;
@@ -634,21 +760,28 @@ export function domainApi(def: any, world: World) {
       if (form.definition.drafts && !version?.[form.definition.drafts]) throw new Refusal(409, 'What is filled in here is not kept before it is sent', 'drafts');
       const seen = req.header('if-match');
       if (seen && seen !== world.etag(round)) throw new Refusal(412, 'The answers have been changed elsewhere in the meantime');
-      const saved = save(form, round, json(req).answers ?? {}, person!);
+      const saved = save(form, round, given(json(req).answers, sheet(form, collection, row)), person!);
       return { status: 200, body: { savedAt: saved[r.saved], revision: world.etag(saved) } };
     }
 
     if (action === 'submit') {
       const key = req.header('idempotency-key');
-      if (key && sentWith.has(key)) return sentWith.get(key);
-      const { answers = {}, note } = json(req);
+      const text = req.body.toString('utf8');
+      if (key && sentWith.has(key)) {
+        if (sentWith.get(key)!.text !== text) throw new Refusal(422, 'Idempotency-Key was already used for a different request');
+        return document(form, person!, row);
+      }
+      asSeen(req, form, row);
+      const { version, ...definition } = sheet(form, collection, row);
       let round = working(form, row, person!);
       if (row[status] !== form.status.filling) throw new Refusal(409, 'It has not been started', 'status');
-      round = save(form, round, answers, person!);
-      const { version, ...definition } = sheet(form, collection, row);
-      const [values, list] = [valuesIn(form, round), filesIn(form, round)];
+      const answers = given(json(req).answers, definition);
+      const note = noteOf(req);
+      const list = filesIn(form, round);
+      const values: Answers = { ...valuesIn(form, round), ...Object.fromEntries(Object.entries(answers).filter(([code]) => definition.fields.some((f) => f.code === code && !takesFiles(f.type)))) };
       const wrong = checkAnswers(definition, values, counted(list));
       if (wrong.length) throw badRequest(wrong.map(inWords), 'answers');
+      round = save(form, round, answers, person!);
       const before = roundsOf(form, row).at(-2);
       const content = (x: Row) => {
         const [said, sent] = [valuesIn(form, x), filesIn(form, x)];
@@ -664,16 +797,20 @@ export function domainApi(def: any, world: World) {
       const copies = Object.fromEntries(Object.entries(r.copy ?? {}).map(([to, path]) => [to, follow(collection, row, path as string)]));
       world.change(at(r.resource), round.id, { [r.submitted]: now(), [r.note]: note || null, ...(r.hash ? { [r.hash]: content(round) } : {}), ...copies });
       move(d && meets(version, form.definition.review ?? {}) ? form.status.review : form.status.done);
-      const reply = document(form, person!, find(collection, id)!);
-      if (key) sentWith.set(key, reply);
-      return reply;
+      if (key) sentWith.set(key, { text });
+      return document(form, person!, find(collection, id)!);
     }
 
     // approve, revise
-    if (row[form.who]?.id === person!.id) throw new Refusal(403, 'Nobody checks their own work', 'own-work');
+    asSeen(req, form, row);
     if (row[status] !== form.status.review) throw new Refusal(409, 'It does not wait for a decision', 'status');
-    const { note, fields = [] } = json(req);
-    if (action === 'revise' && isEmpty(note)) throw badRequest([mandatory('note')]);
+    if (own(form, row, person!)) throw new Refusal(403, 'Nobody checks their own work', 'own-work');
+    const { fields = [] } = json(req);
+    const note = noteOf(req);
+    if (action === 'revise' && !note) throw badRequest([mandatory('note')]);
+    if (!Array.isArray(fields)) throw badRequest([{ path: 'fields', message: 'must be an array' }]);
+    const strange = fields.flatMap((f: Row, i: number) => (sheet(form, collection, row).fields.some((x) => x.code === f?.code) ? [] : [{ path: `fields[${i}].code`, code: 'option', message: 'is not a field of the form' }]));
+    if (action === 'revise' && strange.length) throw badRequest(strange);
     record(at(d.resource), {
       [d.of]: ref(at(r.resource), roundsOf(form, row).at(-1)!), [d.what]: action === 'approve' ? d.approve : d.revise, [d.note]: note || undefined, [d.at]: now(), [d.by]: ref(people, person!),
       ...(d.level ? { [d.level]: 1 } : {}), ...(d.fields ? { [d.fields.list]: fields.map((f: Row) => clean({ [d.fields.code]: f.code, [d.fields.note]: f.note })) } : {}),
@@ -705,6 +842,8 @@ export function domainApi(def: any, world: World) {
       remove(known);
       return { status: 204 };
     }
+    const same = now_.find((f) => files.get(String(f.url).split('/').pop()!)?.bytes.equals(req.body));
+    if (same) return { status: 201, body: same }; // sent once more, because the answer got lost
     const accept = signature ? ['image/png'] : definition.files.filter((f) => f.fieldCode === code).map((f) => f.mimeType);
     if (!signature && field.maxFiles && now_.length >= field.maxFiles) throw new Refusal(409, `There are ${now_.length} files already`, 'file-count');
     const id = stored(req, { accept, maxSizeKb: field.maxFileSizeKb ?? 5120 }, { collection: at(form.record), record: row.id, round: round.id });
@@ -820,6 +959,7 @@ export function domainApi(def: any, world: World) {
         if (collection === at(access.role.resource) && action === 'matrix') return matrixOf(req, id);
         if (collection === people && action === 'resetPassword' && req.method === 'POST') {
           const { person, row } = reached(req, people, id, 'resetPassword');
+          if (isAbove(row, person)) throw tooHigh();
           if (!meets(row, access.login.active)) throw new Refusal(409, 'The account is not active', 'status');
           const password = randomBytes(9).toString('base64url');
           secrets.set(id, { password, temporary: true });
@@ -853,6 +993,7 @@ export function domainApi(def: any, world: World) {
           if (before) changeable(collection, before, given);
           const out = prepared(collection, given, before);
           if (!before && access?.review) reviewable(collection, out);
+          if (before && collection === people && !same(out[access.login.name] ?? before[access.login.name], before[access.login.name]) && isAbove(before, person)) throw tooHigh();
           if (!sees({ ...before, ...out })) throw outside;
           // last: a record that is refused uses up no number
           if (!before) for (const f of about(collection).fields) if (f.autoNumber) out[f.name] = numbered(f.autoNumber);

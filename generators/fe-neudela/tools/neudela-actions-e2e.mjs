@@ -205,7 +205,7 @@ async function story(width) {
 
   await section(says('what a record offers'), async () => {
     await open('/inspection/ins-1', 'per-check');
-    check(says('somebody who plans: the result first, then the steps, what ends it last'), same(await offers(), ['Lihat hasil', 'Tetapkan petugas', 'Ubah', 'Batalkan']), await offers());
+    check(says('somebody who plans: the form first, then the steps, what ends it last'), same(await offers(), ['Lihat form', 'Tetapkan petugas', 'Ubah', 'Batalkan']), await offers());
     await shot('record');
     check(says('…and it fits the screen'), await fits());
     await open('/inspection/ins-1', 'per-work');
@@ -213,7 +213,7 @@ async function story(width) {
     await pick('Kerjakan');
     check(says('…on its own screen'), page.url().endsWith('/inspection/ins-1/fill'), page.url());
     await open('/inspection/ins-3', 'per-work');
-    check(says('somebody else’s work can be looked at'), same(await offers(), ['Lihat hasil']), await offers());
+    check(says('somebody else’s work can be looked at'), same(await offers(), ['Lihat form']), await offers());
     change('inspection/ins-3', { status: 'Pending Review' });
     await open('/inspection/ins-3', 'per-check');
     check(says('work that waits for a check: to check it'), (await offers())[0] === 'Periksa', await offers());
@@ -225,7 +225,7 @@ async function story(width) {
     await page.goto(`${HERE}/inspection/ins-2`);
     await answered;
     await header.locator('.rs-more button').waitFor();
-    check(says('the service has the last word on what is possible'), same(await offers(), ['Lihat hasil', 'Tetapkan petugas']), await offers());
+    check(says('the service has the last word on what is possible'), same(await offers(), ['Lihat form', 'Tetapkan petugas']), await offers());
     check(says('no id is on the page'), !/\b(ins|per|site|ver)-\w+/.test(await text()), (await text()).match(/\b(ins|per|site|ver)-\w+/)?.[0]);
   });
 
@@ -353,7 +353,7 @@ async function story(width) {
     world.changes.clear();
     await go('/inspection', 'per-check');
     await listed();
-    check(says('by its status and the rights of the user'), same(await rowOffers('CONTOH-1'), ['Lihat hasil', 'Lihat detail', 'Tetapkan petugas', 'Ubah', 'Batalkan']), await rowOffers('CONTOH-1'));
+    check(says('by its status and the rights of the user'), same(await rowOffers('CONTOH-1'), ['Lihat form', 'Lihat detail', 'Tetapkan petugas', 'Ubah', 'Batalkan']), await rowOffers('CONTOH-1'));
     await shot('list');
     const tops = phone ? await row('CONTOH-1').locator('.lt-card__actions button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top))) : [];
     check(says('…on one line'), await fits() && new Set(tops).size <= 1, tops);
@@ -374,7 +374,7 @@ async function story(width) {
     await go('/inspection', 'per-work');
     await listed();
     const others = await rowOffers('CONTOH-3');
-    check(says('somebody else’s work in the list'), same(others, ['Lihat hasil', 'Lihat detail']), others);
+    check(says('somebody else’s work in the list'), same(others, ['Lihat form', 'Lihat detail']), others);
     world.changes.clear();
     await page.reload();
     await listed();

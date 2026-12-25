@@ -35,7 +35,7 @@ func (d *Definition) Publishable(attributes ...Attribute) []Problem {
 		switch {
 		case Empty(s.Code) || slices.IndexFunc(d.Sections, func(x Section) bool { return x.Code == s.Code }) != i:
 			code = "VP-00"
-		case Empty(s.Name) || !slices.ContainsFunc(d.Fields, func(f Field) bool { return f.SectionCode == s.Code }):
+		case unwritten(s.Name) || !slices.ContainsFunc(d.Fields, func(f Field) bool { return f.SectionCode == s.Code }):
 			code = "VP-03"
 		}
 		add("section."+s.Code, code)
@@ -61,13 +61,22 @@ func isPattern(s string) bool {
 	return err == nil && !foreign.MatchString(s)
 }
 
+// unwritten reports whether a name or a label has no words yet: the screen that puts forms
+// together keeps the place of those with "…".
+func unwritten(s string) bool { return Empty(strings.ReplaceAll(s, "…", "")) }
+
+// plain is a text without what makes no difference: case and extra spaces.
+func plain(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
 func (d *Definition) fieldFault(i int) string {
 	f := &d.Fields[i]
-	if Empty(f.Code) || slices.IndexFunc(d.Fields, func(x Field) bool { return x.Code == f.Code }) != i ||
+	// A round has one answer for a code, and the database compares them like this. In the
+	// address of a photo the code is one part of it.
+	if Empty(f.Code) || strings.Contains(f.Code, "/") || slices.IndexFunc(d.Fields, func(x Field) bool { return plain(x.Code) == plain(f.Code) }) != i ||
 		!slices.ContainsFunc(d.Sections, func(s Section) bool { return s.Code == f.SectionCode }) {
 		return "VP-00"
 	}
-	if Empty(f.Label) || ((f.Type == "instruction" || f.Type == "static_information") && Empty(f.Content)) {
+	if unwritten(f.Label) || ((f.Type == "instruction" || f.Type == "static_information") && Empty(f.Content)) {
 		return "VP-04"
 	}
 	if slices.Contains(choices, f.Type) && !d.distinctOptions(f.Code) {
@@ -115,11 +124,11 @@ func (d *Definition) distinctOptions(code string) bool {
 		if o.FieldCode != code {
 			continue
 		}
-		if Empty(o.Value) || Empty(o.Label) {
+		if Empty(o.Value) || unwritten(o.Label) {
 			return false
 		}
 		n++
-		values[o.Value], labels[strings.ToLower(strings.Join(strings.Fields(o.Label), " "))] = true, true
+		values[o.Value], labels[plain(o.Label)] = true, true
 	}
 	return n >= 2 && len(values) == n && len(labels) == n
 }

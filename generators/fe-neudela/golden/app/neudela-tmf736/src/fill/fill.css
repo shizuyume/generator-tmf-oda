@@ -1,0 +1,1931 @@
+/* Work that is filled in: made for a phone in one hand, so everything to touch is 48 px or more and letters in
+   fields are 16 px. The width it goes by is that of the form, not of the window: a preview may be narrow. */
+
+/* ─── Questions ──────────────────────────────────────────────────────────── */
+
+.fi-form {
+  --lab-field: 48px;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.fi-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.fi-section__title {
+  margin: 0;
+  font-size: var(--fs-text-xl);
+  line-height: 1.35;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* it takes the focus when the section opens; there is nothing to do with it */
+.fi-section__title:focus { outline: none; }
+
+.fi-section__head p,
+.fi-heading p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.fi-question,
+.fi-say {
+  padding: var(--space-4);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+}
+
+/* a list or a calendar lies over the questions below */
+.fi-question:has([aria-expanded="true"], .neuron-datepicker-dropdown) {
+  position: relative;
+  z-index: 2;
+}
+
+.fi-question:has(.neuron-helper-text--error, .neuron-form-group--error, .neuron-datepicker-error-msg) { border-color: var(--color-danger); }
+
+/* it was not there before the last answer */
+.fi-question.is-new { animation: fi-come 320ms ease-out; }
+
+@keyframes fi-come {
+  from { opacity: 0; background: var(--color-primary-light); }
+}
+
+.fi-form .neuron-label,
+.fi-form .neuron-datepicker-label {
+  display: inline;
+  margin: 0;
+  font-size: var(--fs-text-md);
+  line-height: 1.45;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* a day and its hour stay on one line, however long the question over them is */
+.fi-form .fm-moment { align-items: end; }
+.fi-form .fm-moment .fm-time .neuron-label { font-weight: var(--font-weight-medium); }
+.fi-form .neuron-datepicker-label { margin-bottom: 2px; }
+
+.fi-form .neuron-form-group,
+.fi-form .fm-choice,
+.fi-form .neuron-dropdown-group { gap: 10px; }
+
+.fi-form .fm-choice__head { justify-content: space-between; }
+
+/* help, and what is wrong: the sign says so without the colour */
+.fi-form .neuron-helper-text,
+.fi-form .neuron-datepicker-helper-msg,
+.fi-form .neuron-datepicker-error-msg {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+}
+
+.fi-form .neuron-helper-text--error,
+.fi-form .neuron-form-group--error > .neuron-helper-text,
+.fi-form .neuron-datepicker-error-msg {
+  color: var(--color-danger-hover);
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-form .neuron-helper-text--error::before,
+.fi-form .neuron-form-group--error > .neuron-helper-text::before,
+.fi-form .neuron-datepicker-error-msg::before {
+  content: "!";
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  color: var(--color-bg-surface);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+/* the controls, as large as a thumb and with letters a phone does not zoom in on */
+.fi-form .neuron-input,
+.fi-form .neuron-dropdown__trigger,
+.fi-form .neuron-datepicker-trigger-btn {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.fi-form .neuron-textarea,
+.fi-form .neuron-dropdown__search-inline,
+.fi-form .neuron-input-addon,
+.fi-form .neuron-select__option { font-size: 16px; }
+
+.fi-form .neuron-textarea { min-height: 48px; }
+.fi-form .neuron-dropdown__trigger { min-height: 50px; } /* with its border: what one touches is inside */
+.fi-form .neuron-select__option { min-height: 48px; }
+.fi-form .neuron-input-addon { color: var(--color-text-secondary); }
+
+.fi-form .fm-choice__clear {
+  position: relative;
+  flex: none;
+  font-size: var(--fs-text-sm);
+}
+
+.fi-form .fm-choice__clear::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% + 24px);
+  height: 48px;
+  transform: translate(-50%, -50%);
+}
+
+/* options as cards, one below the other until there is room for two */
+.fi-form .fm-choice__options--radio-cards,
+.fi-form .fm-choice__options--checkboxes {
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+}
+
+.fi-form .fm-choice__options--radio-cards .fm-choice__option,
+.fi-form .fm-choice__options--checkboxes .fm-choice__option {
+  align-items: center;
+  min-height: 52px;
+  padding: 14px;
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--lab-radius-field);
+  background: var(--color-bg-surface);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.fi-form .fm-choice__option:has(input:checked) {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.fi-form .fm-choice__option:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fi-form .fm-choice__options--rating .fm-choice__option {
+  flex: 1 0 48px;
+  max-width: 72px;
+  height: 48px;
+  border-color: var(--color-border-hover);
+  font-size: 16px;
+}
+
+.fi-form .fm-choice__options--rating .fm-choice__option:has(input:checked) { background: var(--lab-fill, var(--color-primary)); }
+
+.fi-form .fm-chosen__item { min-height: 48px; font-size: 16px; }
+.fi-form .fm-chosen__remove { width: 48px; height: 48px; }
+
+@container (min-width: 540px) {
+  .fi-form .fm-choice__options--radio-cards,
+  .fi-form .fm-choice__options--checkboxes:has(.fm-choice__option + .fm-choice__option) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .fi-question,
+  .fi-say { padding: var(--space-5) var(--space-6); }
+}
+
+/* yes or no, pass or fail */
+.fi-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.fi-two__option {
+  --tone: var(--color-primary);
+  --tone-light: var(--color-primary-light);
+  --tone-text: var(--color-nav-active-text);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--lab-radius-field);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.fi-two--pass_fail .fi-two__option {
+  --tone: var(--color-success);
+  --tone-light: var(--color-success-light);
+  --tone-text: var(--color-success-hover);
+}
+
+.fi-two--pass_fail .fi-two__option:last-child {
+  --tone: var(--color-danger);
+  --tone-light: var(--color-danger-light);
+  --tone-text: var(--color-danger-hover);
+}
+
+/* what is chosen shows at once: no need for the grey the browser puts over it */
+.fi-form label,
+.fi-mark { -webkit-tap-highlight-color: transparent; }
+
+.fi-two__option input,
+.fi-star input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.fi-two__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-canvas);
+  color: var(--color-text-secondary);
+}
+
+.fi-two__option:has(input:checked) {
+  border-color: var(--tone);
+  box-shadow: inset 0 0 0 1px var(--tone);
+  background: var(--tone-light);
+  color: var(--tone-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-two__option:has(input:checked) .fi-two__icon {
+  background: var(--tone);
+  color: var(--color-text-on-primary);
+}
+
+.fi-two__option:has(input:focus-visible),
+.fi-star:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* a scale of a few steps as stars */
+.fi-stars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.fi-stars__row {
+  display: flex;
+  margin-left: -8px;
+}
+
+.fi-star {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.fi-star.is-on { color: var(--color-warning); }
+.fi-star.is-on svg { fill: var(--amber-400); }
+.fi-stars__said { font-weight: var(--font-weight-medium); }
+
+.fi-number {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fi-number .neuron-form-group { flex: 1; }
+
+.fi-number__sign {
+  display: none;
+  flex: none;
+  width: 52px;
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--lab-radius-field);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 18px;
+}
+
+@media (pointer: coarse) {
+  .fi-number__sign { display: block; }
+}
+
+/* what is only read */
+.fi-heading { padding: var(--space-3) 0 0; }
+
+.fi-heading h3 {
+  margin: 0;
+  font-size: var(--fs-text-lg);
+  line-height: 1.4;
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-say {
+  display: flex;
+  gap: var(--space-3);
+  background: var(--color-bg-subtle);
+  line-height: 1.55;
+}
+
+.fi-say p {
+  margin: 0;
+  color: var(--color-text-primary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.fi-say p.fi-say__title { font-weight: var(--font-weight-semibold); }
+
+.fi-say--instruction {
+  border-color: var(--color-info-border);
+  background: var(--color-info-light);
+}
+
+.fi-say > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-info);
+}
+
+/* what somebody who checked the work said about a question */
+.fi-remark {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-warning-light);
+  color: var(--color-text-primary);
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.fi-remark > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-warning);
+}
+
+/* ─── Photos and files ───────────────────────────────────────────────────── */
+
+.fi-files,
+.fi-sign {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fi-files__count,
+.fi-help {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.fi-files__add,
+.fi-sign__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* below each other, what one wants most comes first */
+.fi-sign__actions { flex-wrap: wrap-reverse; }
+
+.fi-files__add > .neuron-btn,
+.fi-sign__actions > .neuron-btn {
+  flex: 1 1 140px;
+  height: auto;
+  min-height: 48px;
+  padding-inline: var(--space-3);
+  line-height: 1.25;
+}
+
+/* what one does with a signature needs more room than taking it away */
+.fi-sign__actions > .neuron-btn { flex-basis: 110px; }
+.fi-sign__actions > .neuron-btn--primary { flex: 3 1 230px; }
+
+@container (min-width: 540px) {
+  .fi-files__add > .neuron-btn,
+  .fi-sign__actions > .neuron-btn.neuron-btn {
+    flex: 0 0 auto;
+    padding-inline: var(--space-5);
+  }
+}
+
+.fi-files__notice {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-primary);
+}
+
+.fi-thumbs,
+.fi-docs,
+.fi-files__failed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--space-2);
+}
+
+@container (min-width: 540px) {
+  .fi-thumbs { grid-template-columns: repeat(auto-fill, 132px); }
+}
+
+.fi-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.fi-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fi-thumb__open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.fi-thumb__open:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: -3px;
+}
+
+.fi-thumb__remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: start end;
+  width: 48px;
+  height: 48px;
+  padding: 5px;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.fi-thumb__remove svg {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: var(--radius-full);
+  background: rgb(16 24 40 / 72%);
+}
+
+.fi-thumb__remove:focus-visible { outline: none; }
+.fi-thumb__remove:focus-visible svg { outline: 3px solid var(--color-primary); }
+
+.fi-thumb__state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+}
+
+/* it can be read on any photo, a white one too */
+.fi-thumb.is-sending:has(img) .fi-thumb__state { background: rgb(0 0 0 / 60%); color: #fff; }
+
+.fi-thumb__bar {
+  position: absolute;
+  inset: auto 8px 8px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 40%);
+}
+
+.fi-thumb__bar span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transition: width 200ms linear;
+}
+
+.fi-spin { animation: fi-spin 1s linear infinite; }
+
+@keyframes fi-spin {
+  to { transform: rotate(360deg); }
+}
+
+.fi-files__failed {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.fi-failed {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-light);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-failed > img {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.fi-failed > svg { justify-self: center; }
+
+.fi-failed p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.fi-failed p strong {
+  display: block;
+  overflow: hidden;
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fi-failed__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.fi-failed__actions .neuron-btn { min-height: 48px; }
+.fi-failed__actions .neuron-btn:first-child { flex: 1; }
+
+.fi-docs li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.fi-docs a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 48px;
+  color: var(--color-nav-active-text);
+}
+
+.fi-docs a svg { flex: none; }
+
+.fi-docs a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fi-docs small {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+/* a button that is only a sign */
+.fi-round {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.fi-round:hover:not(:disabled) { background: var(--color-bg-surface-hover); color: var(--color-text-primary); }
+.fi-round:disabled { opacity: 0.35; cursor: default; }
+
+.fi-round:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.fi-broken {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 6px;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ─── Photos as large as the screen ──────────────────────────────────────── */
+
+.neuron-modal.fi-viewer {
+  max-width: min(1100px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+
+/* the title and the way out share one line */
+.fi-viewer .neuron-modal__top-bar {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  margin: 0;
+}
+
+.fi-viewer .neuron-modal__close {
+  width: 48px;
+  height: 48px;
+}
+
+.fi-viewer .neuron-modal__content {
+  margin: 0;
+  padding: 16px 60px 16px var(--space-4);
+}
+
+.fi-viewer .neuron-modal__title {
+  overflow: hidden;
+  font-size: var(--fs-text-md);
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fi-viewer .neuron-modal__body { margin: 0; padding: 0; }
+
+.fi-viewer__strip {
+  display: flex;
+  height: calc(100dvh - 168px);
+  overflow: auto hidden;
+  background: #101828;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.fi-viewer__shot {
+  display: grid;
+  flex: 0 0 100%;
+  place-items: center;
+  min-width: 0;
+  color: #fff;
+  scroll-snap-align: center;
+}
+
+.fi-viewer__shot img {
+  max-width: 100%;
+  max-height: calc(100dvh - 168px);
+  object-fit: contain;
+}
+
+.fi-viewer__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 4px;
+}
+
+.fi-viewer__about {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.fi-viewer__about strong {
+  display: block;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (max-width: 640px) {
+  .neuron-modal-backdrop:has(> .fi-viewer) { padding: 0; }
+
+  .neuron-modal.fi-viewer {
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .fi-viewer__strip { height: calc(100dvh - 116px); }
+  .fi-viewer__shot img { max-height: calc(100dvh - 116px); }
+}
+
+/* ─── A signature: on white paper, in a dark app too ─────────────────────── */
+
+.fi-sign__paper {
+  display: block;
+  width: 100%;
+  height: clamp(190px, 52cqw, 260px);
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius-md);
+  background: #fff linear-gradient(#98a2b3, #98a2b3) no-repeat center 78% / calc(100% - 48px) 1px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.fi-sign__paper.is-wrong { border-color: var(--color-danger); }
+
+.fi-sign__paper:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fi-signed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+}
+
+.fi-signed__picture {
+  max-width: min(100%, 320px);
+  max-height: 140px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+
+.fi-signed figcaption {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}
+
+/* ─── Answers to be read ─────────────────────────────────────────────────── */
+
+.fi-answers {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.fi-answers__section {
+  overflow: hidden;
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+}
+
+.fi-answers__section > h2 {
+  margin: 0;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--fs-text-md);
+  line-height: 1.4;
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-answers__section > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.fi-answer + .fi-answer { border-top: 1px solid var(--color-border); }
+
+.fi-answer__main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.fi-answer__label {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.fi-answer__said {
+  margin-top: 4px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fi-answer__text { white-space: pre-line; }
+.fi-answer__none { color: var(--color-text-secondary); font-style: italic; }
+
+.fi-answer__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-answer__mark.is-pass { color: var(--color-success-hover); }
+.fi-answer__mark.is-fail { color: var(--color-danger-hover); }
+
+.fi-answer__stars {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fi-answer__stars > span { display: inline-flex; color: var(--color-text-tertiary); }
+.fi-answer__stars svg.is-on { color: var(--color-warning); fill: var(--amber-400); }
+
+.fi-answer--read { background: var(--color-bg-subtle); }
+.fi-answer--read > * { flex: 1; }
+.fi-answer--read .fi-heading { padding: 0; }
+.fi-answer--read .fi-heading h3 { font-size: var(--fs-text-md); }
+.fi-answer--read .fi-say { padding: 0; border: 0; background: none; }
+
+@container (min-width: 640px) {
+  .fi-answers__section > h2 { padding: var(--space-4) var(--space-6); }
+  .fi-answer { padding: 14px var(--space-6); }
+
+  .fi-answer__main {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .fi-answer__label { line-height: 24px; }
+  .fi-answer__said { margin: 0; }
+}
+
+/* ─── A question before something is done ────────────────────────────────── */
+
+.neuron-modal.fi-ask {
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+}
+
+.fi-ask .neuron-modal__top-bar:empty { display: none; }
+
+.fi-ask .neuron-modal__title {
+  font-size: var(--fs-text-lg);
+  line-height: 1.4;
+}
+
+.fi-ask .neuron-modal__description {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.fi-ask .neuron-modal__footer > .fi-ask__actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  width: 100%;
+  height: auto;
+}
+
+.fi-ask__actions > .neuron-btn {
+  flex: 1 1 130px;
+  height: auto;
+  min-height: 48px;
+  padding-inline: var(--space-3);
+  line-height: 1.25;
+}
+
+@media (max-width: 640px) {
+  .neuron-modal-backdrop:has(> .fi-ask) {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .neuron-modal.fi-ask {
+    max-width: none;
+    padding: var(--space-6) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+}
+
+/* ─── A page about a piece of work ───────────────────────────────────────── */
+
+.fi-page {
+  max-width: 760px;
+  gap: var(--space-4);
+  line-height: 1.5;
+}
+
+.fi-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.fi-head__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: var(--space-2);
+}
+
+.fi-head__bar .neuron-btn { min-height: 48px; }
+
+.fi-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  margin-left: -8px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fi-back:hover { background: var(--color-bg-surface-hover); color: var(--color-text-primary); }
+
+.fi-back:focus-visible,
+.fi-more:focus-visible,
+.fi-step:focus-visible,
+.fi-rounds button:focus-visible,
+.fi-missing button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.fi-head__title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-display-xs);
+  line-height: 1.3;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.fi-head__code {
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+  list-style: none;
+}
+
+.fi-facts li {
+  display: flex;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.fi-facts svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+}
+
+.fi-facts small {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-facts .is-danger,
+.fi-facts .is-danger svg { color: var(--color-danger-hover); }
+.fi-facts .is-danger { font-weight: var(--font-weight-medium); }
+.fi-facts .is-danger small { font-weight: var(--font-weight-regular); }
+.fi-facts .is-success svg { color: var(--color-success); }
+
+/* something to know, to bring along, or that went wrong */
+.fi-reason,
+.fi-alert,
+.fi-prepare,
+.fi-decision,
+.fi-banner,
+.fi-complete,
+.fi-unsent {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+}
+
+.fi-reason,
+.fi-alert,
+.fi-complete,
+.fi-unsent {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.fi-reason > svg,
+.fi-alert > svg,
+.fi-complete > svg,
+.fi-unsent > svg,
+.fi-banner > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.fi-reason {
+  border-color: var(--color-info-border);
+  background: var(--color-info-light);
+}
+
+.fi-reason > svg { color: var(--color-info); }
+
+.fi-alert,
+.fi-unsent {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-light);
+}
+
+.fi-alert > svg,
+.fi-unsent > svg { color: var(--color-danger); }
+
+.fi-unsent:focus,
+:is(.fi-missing, .fi-banner):focus { outline: none; }
+
+.fi-prepare h2,
+.fi-decision h2,
+.fi-decision h3,
+.fi-unsent h3,
+.fi-banner h2,
+.fi-rounds h2 {
+  margin: 0;
+  font-size: var(--fs-text-md);
+  line-height: 1.5;
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-prepare p,
+.fi-unsent p,
+.fi-banner p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.fi-decision.is-revise {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-light);
+}
+
+.fi-decision.is-approve {
+  border-color: var(--color-success-border);
+  background: var(--color-success-light);
+}
+
+.fi-decision h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fi-decision.is-revise h2 svg { color: var(--color-warning); }
+.fi-decision.is-approve h2 svg { color: var(--color-success); }
+
+.fi-decision__at {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-decision__note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-text-lg);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.fi-decision h3 {
+  margin-top: var(--space-4);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-decision ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-decision li {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-warning);
+}
+
+.fi-decision li strong { font-weight: var(--font-weight-medium); }
+
+.fi-decision li span {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+/* how far it is */
+.fi-far {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.fi-far p { margin: 0; font-weight: var(--font-weight-medium); }
+.fi-far :is(.fi-progress, .fi-stuck) { grid-column: 1 / -1; order: 1; }
+
+.fi-progress {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+}
+
+.fi-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width 300ms ease-out;
+}
+
+/* the buttons: always in reach, at the lower edge */
+.fi-bar.fl-bar {
+  margin: 0;
+  padding: var(--space-3) 0;
+  background: var(--color-bg-canvas);
+}
+
+.fi-bar .neuron-btn {
+  height: auto;
+  min-height: 52px;
+  padding-inline: var(--space-6);
+  line-height: 1.25;
+}
+
+/* why a decision was not taken, right above the buttons that take it */
+.fi-bar.fl-bar:has(> .fi-bar__problem) { flex-wrap: wrap; }
+
+.fi-bar__problem {
+  display: flex;
+  flex: 1 0 100%;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-danger-hover);
+  line-height: 1.45;
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-bar__problem > svg { flex: none; margin-top: 2px; }
+
+/* a message about what came before must not lie on it */
+body:has(.fi-bar__problem) .lab-toast { bottom: calc(148px + var(--space-4)); }
+
+.fi-page.fl-page { min-height: 0; }
+
+/* ─── One section after the other ────────────────────────────────────────── */
+
+.fi-work {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+  max-width: 1080px;
+}
+
+.fi-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.fi-side {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: calc(100dvh - 100px);
+}
+
+.fi-side nav { min-height: 0; overflow-y: auto; }
+
+.fi-side__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 4px;
+  margin-left: -12px;
+}
+
+.fi-side__said h1 {
+  margin: 0;
+  font-size: var(--fs-text-md);
+  line-height: 1.35;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.fi-side__said p,
+.fi-kept {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  line-height: 1.4;
+}
+
+.fi-kept {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fi-kept.is-stuck { color: var(--color-warning); }
+.fi-side__head .fi-kept { grid-column: 2; }
+
+.fi-stuck {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-warning-light);
+  font-size: var(--fs-text-sm);
+  line-height: 1.45;
+}
+
+.fi-stuck svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warning);
+}
+
+.fi-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-step {
+  position: relative; /* what is only read out stays inside, and does not make the page wider */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fi-step:hover { background: var(--color-bg-surface-hover); }
+
+.fi-step[aria-current] {
+  background: var(--color-nav-active-bg);
+  color: var(--color-nav-active-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-step__name { min-width: 0; overflow-wrap: anywhere; }
+
+/* the state of a section is a sign: a tick, a mark, an arrow back; what is open has its number */
+.fi-step__sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.fi-step__sign.is-done {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: var(--color-bg-surface);
+}
+
+.fi-step__sign.is-wrong {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-bg-surface);
+  font-size: 15px;
+}
+
+.fi-step__sign.is-marked {
+  border-color: var(--color-warning);
+  background: var(--color-warning);
+  color: var(--color-bg-surface);
+}
+
+.fi-step__sign.is-last { border-color: transparent; }
+.fi-step[aria-current] .fi-step__sign:is(.is-open, .is-last) { border-color: currentColor; color: inherit; }
+
+/* ─── The last look ──────────────────────────────────────────────────────── */
+
+.fi-last {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.fi-complete {
+  border-color: var(--color-success-border);
+  background: var(--color-success-light);
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-complete > svg { color: var(--color-success); margin-top: 1px; }
+
+.fi-missing {
+  overflow: hidden;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+}
+
+.fi-missing h3,
+.fi-missing > p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-missing h3 { background: var(--color-danger-light); }
+.fi-missing h3 svg { flex: none; color: var(--color-danger); }
+
+.fi-missing ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-missing button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fi-missing button:hover { background: var(--color-bg-surface-hover); }
+.fi-missing button svg { flex: none; }
+
+.fi-missing button strong {
+  display: block;
+  color: var(--color-text-primary);
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.fi-last .fi-answer > .neuron-btn {
+  min-height: 48px;
+  margin: -6px -12px -6px 0;
+  color: var(--color-nav-active-text);
+}
+
+/* ─── The result, and deciding about it ──────────────────────────────────── */
+
+.fi-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  border-color: var(--color-success-border);
+  background: var(--color-success-light);
+}
+
+.fi-banner > svg { color: var(--color-success); }
+.fi-banner > div { flex: 1 1 200px; }
+.fi-banner h2 { font-size: var(--fs-text-lg); }
+.fi-banner p { margin: 0; }
+
+.fi-more {
+  align-self: center;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-nav-active-text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fi-more:hover { background: var(--color-bg-surface-hover); }
+
+.fi-rounds h2 { margin-bottom: var(--space-2); }
+
+.fi-rounds ol {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+  list-style: none;
+}
+
+.fi-rounds li + li { border-top: 1px solid var(--color-border); }
+
+.fi-rounds button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--space-3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fi-rounds button:hover:not(:disabled) { background: var(--color-bg-surface-hover); }
+.fi-rounds button:disabled { cursor: default; }
+
+.fi-rounds strong {
+  color: var(--color-text-primary);
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-rounds button > span:nth-of-type(2) { order: 1; }
+.fi-rounds em { order: 2; font-style: normal; color: var(--color-nav-active-text); }
+
+/* a question that has to be corrected: ticked beside its answer, with room for a word about it */
+.fi-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin-block: -12px;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fi-mark input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.fi-mark__box {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--color-text-secondary);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  color: transparent;
+}
+
+.fi-mark:has(input:checked) { color: var(--color-text-primary); }
+
+.fi-mark input:checked + .fi-mark__box {
+  border-color: var(--color-warning);
+  background: var(--color-warning);
+  color: var(--color-bg-surface);
+}
+
+.fi-mark input:focus-visible + .fi-mark__box {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fi-answer:has(.fi-mark input:checked) { background: var(--color-warning-light); }
+.fi-mark__note { flex: 1 0 100%; }
+.fi-answer > .fi-remark { flex: 1 0 100%; margin: 4px 0 0; }
+
+/* ─── The work there is, on the start page ───────────────────────────────── */
+
+.fi-tasks,
+.fi-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.fi-tasks { gap: var(--space-8); }
+.fi-group { gap: var(--space-3); }
+
+.fi-group h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-text-lg);
+  line-height: 1.4;
+  font-weight: var(--font-weight-semibold);
+}
+
+.fi-group__count {
+  min-width: 26px;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fi-group h2.is-danger .fi-group__count { background: var(--color-danger); color: var(--color-bg-surface); }
+.fi-group h2.is-warning .fi-group__count { background: var(--color-warning); color: var(--color-bg-surface); }
+
+.fi-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fi-task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+  background: var(--color-bg-surface);
+  box-shadow: var(--lab-card-shadow);
+  color: var(--color-text-primary);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.fi-task:hover { border-color: var(--color-border-hover); }
+
+.fi-task:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fi-task > svg { flex: none; align-self: center; color: var(--color-text-secondary); }
+
+.fi-task__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fi-task strong {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.fi-task__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}
+
+.fi-task__facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fi-task__facts svg { flex: none; }
+
+.fi-task__facts .is-late {
+  color: var(--color-danger-hover);
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-task__skel { height: 108px; }
+
+.fi-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-success-border);
+  border-radius: var(--lab-radius-card);
+  background: var(--color-success-light);
+  font-weight: var(--font-weight-medium);
+}
+
+.fi-clear > svg { flex: none; color: var(--color-success); }
+
+/* ─── On a phone, and wherever there is no room for two columns ──────────── */
+
+/* the buttons take the whole width, close to the thumb */
+@media (max-width: 768px) {
+  .fi-bar.fl-bar {
+    margin: auto calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: 10px var(--space-4) max(10px, env(safe-area-inset-bottom));
+    background: var(--color-bg-surface);
+  }
+
+  .fi-bar .neuron-btn { flex: 1; padding-inline: var(--space-3); }
+  .fi-bar .neuron-btn--primary:not(:only-child) { flex: 1.7; }
+  .fi-result .fi-bar .neuron-btn.neuron-btn { flex: 1 1 auto; } /* neither of the two decisions comes first */
+
+  /* as high as the window, so that they are at its lower edge */
+  .fi-page.fl-page { min-height: calc(100dvh - 60px - 53px - 2 * var(--space-4)); }
+}
+
+/* while somebody fills in, the form has the screen to itself: its own bar leads out of it */
+@media (max-width: 1100px) {
+  .lab-shell:has(.fi-work) > .lab-topbar,
+  .lab-shell:has(.fi-work) .lab-sidebar { display: none; }
+
+  .lab-content:has(.fi-work) {
+    padding: 0 var(--space-4);
+    overflow-x: clip;
+  }
+
+  .fi-page.fi-work {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+    max-width: none;
+    min-height: 100dvh;
+  }
+
+  .fi-side {
+    top: 0;
+    z-index: 20;
+    gap: 0;
+    max-height: none;
+    margin: 0 calc(-1 * var(--space-4));
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+  }
+
+  .fi-side__head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 52px;
+    margin: 0;
+    padding: 0 var(--space-4) 0 4px;
+  }
+
+  .fi-side__head .fi-kept { grid-column: auto; font-size: 13px; }
+
+  .fi-side__said h1 {
+    overflow: hidden;
+    font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fi-side__said p { font-size: 13px; }
+  .fi-side > .fi-progress { height: 3px; border-radius: 0; }
+
+  .fi-side nav { overflow: visible; }
+
+  .fi-steps {
+    flex-direction: row;
+    gap: 0;
+    overflow-x: auto;
+    padding: 0 6px;
+    scrollbar-width: none;
+  }
+
+  .fi-steps li { flex: none; }
+
+  .fi-step {
+    gap: 7px;
+    padding: 0 10px;
+    border-radius: 0;
+    font-size: var(--fs-text-sm);
+    white-space: nowrap;
+  }
+
+  .fi-step__sign { width: 22px; height: 22px; font-size: 12px; }
+
+  .fi-step__name {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fi-step[aria-current] {
+    background: none;
+    box-shadow: inset 0 -3px 0 var(--color-primary);
+  }
+
+  .fi-stuck { border-radius: 0; }
+
+  .fi-main {
+    flex: 1;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .fi-main > .fi-last { flex: 1; }
+
+  .fi-work .fi-bar.fl-bar {
+    margin: auto calc(50% - 50vw) 0;
+    padding: 10px max(var(--space-4), 50vw - 380px) max(10px, env(safe-area-inset-bottom));
+    background: var(--color-bg-surface);
+  }
+
+  .fi-work .fi-bar .neuron-btn { flex: 1; }
+  .fi-work .fi-bar .neuron-btn--primary:not(:only-child) { flex: 1.7; }
+}
+
+/* cards from edge to edge: every pixel of a small screen is for the question, and for the signature */
+@media (max-width: 640px) {
+  .fi-work .fi-section > :is(.fi-question, .fi-say) {
+    margin-inline: calc(-1 * var(--space-4));
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .fi-work .fi-section { gap: 10px; }
+  .fi-banner > .neuron-btn { flex: 1 1 100%; }
+  .fi-work .fi-sign__paper { width: calc(100% + 2 * var(--space-4)); margin-inline: calc(-1 * var(--space-4)); border-inline: 0; border-radius: 0; }
+}
+
+/* ─── On paper ───────────────────────────────────────────────────────────── */
+
+.fi-date { display: none; }
+
+@page result { margin: 14mm; }
+
+@media print {
+  .fi-now { display: none; }
+  .fi-date { display: inline; }
+
+  .lab-shell:has(.fi-result) > .lab-topbar,
+  .lab-shell:has(.fi-result) .lab-sidebar,
+  .lab-shell:has(.fi-result) .lab-skip,
+  .fi-result :is(.fi-head__bar, .fi-bar, .fi-banner, .fi-more, .fi-mark, .fi-mark__note, .fi-rounds em) { display: none; }
+
+  .lab-content:has(.fi-result) { padding: 0; }
+
+  .fi-result {
+    page: result;
+    max-width: none;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  /* ink on white, whatever the screen looks like */
+  .fi-result * {
+    border-color: #bbb !important;
+    outline: none !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    color: #000 !important;
+  }
+
+  .fi-result :is(.fi-answers, .fi-answers__section) { container-type: normal; overflow: visible; }
+  .fi-result :is(.fi-answer, .fi-decision, .fi-prepare, .fi-facts, .fi-rounds) { break-inside: avoid; }
+  .fi-result .fi-answers__section > h2 { padding: 8px 12px; break-after: avoid; }
+  .fi-result .fi-facts { grid-template-columns: 1fr 1fr; padding: 12px; }
+
+  .fi-result .fi-answer { padding: 6px 12px; }
+
+  .fi-result .fi-answer__main {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 16px;
+  }
+
+  .fi-result .fi-answer__said { margin: 0; }
+  .fi-result .fi-thumbs { grid-template-columns: repeat(2, 1fr); }
+  .fi-result .fi-thumb img { object-fit: contain; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fi-question.is-new { animation: none; }
+  .fi-thumb__bar span,
+  .fi-progress span { transition: none; }
+}

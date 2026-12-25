@@ -1,7 +1,9 @@
+import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
 import { PAGES } from '../../app/pages';
 import { BRAND } from '../../app/shell';
 import PageTitle from '../../components/PageTitle';
+import { loadAgain } from '../../fresh';
 import { arrangedRows, only } from '../../layout/arrange';
 import { Rows } from '../../layout/Rows';
 import { CustomCard, TextCard } from '../../layout/SharedBlocks';
@@ -9,12 +11,16 @@ import type { HomeBlock, HomeLayout } from '../../layout/types';
 import { useAccess } from '../../service/access';
 import { Breakdown, Links, Metric, Recent, mayFollow } from './HomeBlocks';
 
+/** Only some apps have work that is filled in. */
+const WorkBlock = lazy(() => import('../../fill/WorkBlock').catch(loadAgain));
+
 function renderBlock(block: HomeBlock, i: number): ReactNode {
   switch (block.block) {
     case 'metric': return <Metric key={i} block={block} />;
     case 'breakdown': return <Breakdown key={i} block={block} />;
     case 'recent': return <Recent key={i} block={block} />;
     case 'links': return <Links key={i} block={block} />;
+    case 'work': return <Suspense key={i} fallback={<div className="dt-skel dt-skel--card" aria-busy="true" />}><WorkBlock page={block.page} /></Suspense>;
     case 'text': return <TextCard key={i} block={block} />;
     case 'custom': return <CustomCard key={i} block={block} />;
   }

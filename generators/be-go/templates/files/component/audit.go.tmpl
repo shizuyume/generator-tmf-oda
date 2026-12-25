@@ -5,6 +5,7 @@ package audit
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,13 +34,14 @@ type Entry struct {
 }
 {{- with .C.Audit}}{{$log := .Res.Root}}
 
-// Record writes e down. An update that changed nothing leaves no trace.
+// Record writes e down. An update that changed nothing leaves no trace, unless somebody
+// said why.
 func Record(ctx context.Context, tx *gorm.DB, e Entry) error {
-	changes, err := differences(e.Before, e.After)
+	changes, err := differences(terms[e.Type], e.Before, e.After)
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if e.Before != nil && e.After != nil && len(changes) == 0 {
+	if e.Before != nil && e.After != nil && len(changes) == 0 && e.Reason == "" {
 		return nil
 	}
 	now := time.Now().UTC()
@@ -47,13 +49,23 @@ func Record(ctx context.Context, tx *gorm.DB, e Entry) error {
 		{{.Action.Name}}: cut(e.Action, {{.Action.MaxLength}}), {{.Type.Name}}: cut(e.Type, {{.Type.MaxLength}}), {{.Key.Name}}: cut(e.Key, {{.Key.MaxLength}}){{with .Name}}, {{.Name}}: cut(e.Name, {{.MaxLength}}){{end}}{{with .Reason}}, {{.Name}}: cut(e.Reason, {{.MaxLength}}){{end}}{{with .By}}, {{.FK.Name}}: somebody(ctx){{end}}}
 {{- if .Changes}}
 	for i, d := range changes {
-		row.{{.Changes.Name}} = append(row.{{.Changes.Name}}, model.{{.Changes.Model.Class}}{ID: uuid.NewString(), SortOrder: at(i), {{.Attribute.Name}}: cut(d.attribute, {{.Attribute.MaxLength}}), {{.Old.Name}}: cut(d.before, {{.Old.MaxLength}}), {{.New.Name}}: cut(d.after, {{.New.MaxLength}}), {{.Changes.Model.Owner.Name}}: row.ID})
+		before, after := apart(d.before, d.after, min(room({{.Old.MaxLength}}), room({{.New.MaxLength}})))
+		row.{{.Changes.Name}} = append(row.{{.Changes.Name}}, model.{{.Changes.Model.Class}}{ID: uuid.NewString(), SortOrder: at(i), {{.Attribute.Name}}: cut(d.attribute, {{.Attribute.MaxLength}}), {{.Old.Name}}: cut(before, {{.Old.MaxLength}}), {{.New.Name}}: cut(after, {{.New.MaxLength}}), {{.Changes.Model.Owner.Name}}: row.ID})
 	}
 {{- end}}
 	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
 		return apperr.Internal(fmt.Errorf("audit log: %w", err))
 	}
 	return nil
+}
+
+// terms are what the attributes of each collection are called, for people who do not know the
+// definition. A name is written down as it is now: it does not change later.
+var terms = map[string]map[string]term{
+{{- range $r := $.C.Resources}}{{if .Audited}}{{with .Root.Terms}}
+	{{quote $r.Segment}}: { {{- template "terms" .}}
+	},
+{{- end}}{{end}}{{end}}
 }
 {{- else}}
 
@@ -87,25 +99,56 @@ func somebody(ctx context.Context) *string {
 
 func at(i int) *int64 { n := int64(i); return &n }
 
-// cut is a text that fits, or nil for none; most = 0: no limit but a sensible one.
+// room is how much of a text is kept in a column that takes most characters; 0 = any number,
+// of which a sensible one is kept.
+func room(most int) int {
+	if most == 0 {
+		return 4000
+	}
+	return most
+}
+
+// cut is a text that fits, or nil for none.
 func cut(s string, most int) *string {
 	if s = strings.TrimSpace(s); s == "" {
 		return nil
 	}
-	if most == 0 {
-		most = 4000
-	}
-	if r := []rune(s); len(r) > most {
-		s = string(r[:most-1]) + "…"
+	if r := []rune(s); len(r) > room(most) {
+		s = string(r[:room(most)-1]) + "…"
 	}
 	return &s
+}
+
+// apart leaves the beginning of two texts out where they are the same, if one of them has
+// to be cut: what is different must not be what is lost.
+func apart(before, after string, most int) (string, string) {
+	a, b := []rune(before), []rune(after)
+	if max(len(a), len(b)) <= most {
+		return before, after
+	}
+	from := -most / 4 // some of it stays, to show where this is
+	for i := 0; i < min(len(a), len(b)) && a[i] == b[i]; i++ {
+		from++
+	}
+	if from <= 0 {
+		return before, after
+	}
+	return "…" + string(a[from:]), "…" + string(b[from:])
+}
+
+// term is what an attribute is called, where that is not its name: itself, its values, and
+// the attributes of the entries of a list.
+type term struct {
+	label   string
+	values  map[string]string
+	entries map[string]term
 }
 
 type difference struct{ attribute, before, after string }
 
 // differences are the attributes in which two representations differ, as somebody reads
 // them, in the order of the representation.
-func differences(before, after any) ([]difference, error) {
+func differences(called map[string]term, before, after any) ([]difference, error) {
 	names, was, err := attributes(before)
 	if err != nil {
 		return nil, err
@@ -124,21 +167,32 @@ func differences(before, after any) ([]difference, error) {
 		if n == "id" || n == "href" || strings.HasPrefix(n, "@") || bytes.Equal(was[n], is[n]) {
 			continue
 		}
-		d := difference{attribute: n}
-		var a, b []json.RawMessage
-		if list(was[n], &a) && list(is[n], &b) {
-			// of a list only what was added, taken away or changed; all of it if that is the order
-			if d.before, d.after = lines(without(a, b)), lines(without(b, a)); d.before == "" && d.after == "" {
-				d.before, d.after = lines(a), lines(b)
-			}
-		} else {
-			d.before, d.after = words(was[n]), words(is[n])
+		t := called[n]
+		d := difference{attribute: cmp.Or(t.label, n)}
+		if d.before, d.after = t.both(was[n], is[n]); d.before == d.after {
+			d.before, d.after = term{}.both(was[n], is[n]) // two values that are called the same
+		}
+		if d.before == d.after {
+			d.before, d.after = exactly(was[n]), exactly(is[n]) // two records of one name
 		}
 		if d.before != d.after {
 			out = append(out, d)
 		}
 	}
 	return out, nil
+}
+
+// both are two values in words. Of lists it is only what was added, taken away or changed,
+// or all of them if that is the order.
+func (t term) both(was, is json.RawMessage) (string, string) {
+	var a, b []json.RawMessage
+	if !list(was, &a) || !list(is, &b) {
+		return t.words(was), t.words(is)
+	}
+	if gone, came := without(a, b), without(b, a); len(gone)+len(came) > 0 {
+		a, b = gone, came
+	}
+	return t.lines(a), t.lines(b)
 }
 
 // attributes splits a representation, in its own order.
@@ -184,35 +238,22 @@ func list(raw json.RawMessage, to *[]json.RawMessage) bool {
 func without(a, b []json.RawMessage) []json.RawMessage {
 	there := map[string]bool{}
 	for _, e := range b {
-		there[words(e)] = true
+		there[term{}.words(e)] = true
 	}
-	return slices.DeleteFunc(slices.Clone(a), func(e json.RawMessage) bool { return there[words(e)] })
+	return slices.DeleteFunc(slices.Clone(a), func(e json.RawMessage) bool { return there[term{}.words(e)] })
 }
 
-const mostLines = 20
-
-func lines(entries []json.RawMessage) string {
-	var out []string
+func (t term) lines(entries []json.RawMessage) string {
+	out := make([]string, len(entries))
 	for i, e := range entries {
-		if i == mostLines {
-			out = append(out, fmt.Sprintf("… %d more", len(entries)-i))
-			break
-		}
-		out = append(out, *orEmpty(cut(words(e), 300)))
+		out[i] = t.words(e)
 	}
 	return strings.Join(out, "\n")
 }
 
-func orEmpty(s *string) *string {
-	if s == nil {
-		return new(string)
-	}
-	return s
-}
-
-// words is a value as somebody reads it: a text without quotes, a reference by the name
-// of its record, an entry as "code: a, name: b".
-func words(raw json.RawMessage) string {
+// words is a value as somebody reads it: a text without quotes or what it is called, a
+// reference by the name of its record, an entry as "code: a, name: b".
+func (t term) words(raw json.RawMessage) string {
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
 		return ""
 	}
@@ -220,29 +261,44 @@ func words(raw json.RawMessage) string {
 	case '"':
 		var s string
 		_ = json.Unmarshal(raw, &s)
-		return s
+		return cmp.Or(t.values[s], s)
 	case '[':
 		var entries []json.RawMessage
 		_ = json.Unmarshal(raw, &entries)
-		return lines(entries)
+		return t.lines(entries)
 	case '{':
 		names, values, err := object(raw)
 		if err != nil {
 			return ""
 		}
 		if _, refers := values["@referredType"]; refers {
-			if name := words(values["name"]); name != "" {
-				return name
-			}
-			return words(values["id"])
+			return cmp.Or(term{}.words(values["name"]), term{}.words(values["id"]))
 		}
+		_, stored := values["href"] // the id of an entry is the service's, and always a new one
 		var out []string
 		for _, n := range names {
-			if w := words(values[n]); w != "" && !strings.HasPrefix(n, "@") && n != "href" && n != "id" {
-				out = append(out, n+": "+w)
+			of := t.entries[n]
+			if w := of.words(values[n]); w != "" && !(stored && (n == "id" || n == "href")) {
+				out = append(out, cmp.Or(of.label, n)+": "+w)
 			}
 		}
 		return strings.Join(out, ", ")
 	}
 	return string(raw)
 }
+
+// exactly is an object with what words leaves out: which of the records of one name it is.
+func exactly(raw json.RawMessage) string {
+	_, values, err := object(raw)
+	if err != nil || values == nil {
+		return ""
+	}
+	if _, refers := values["@referredType"]; refers {
+		return term{}.words(values["name"]) + " (" + term{}.words(values["id"]) + ")"
+	}
+	return string(raw)
+}
+{{- define "terms"}}{{range .}}
+	{{quote .Wire}}: { {{- with .Label}}label: {{quote .}}, {{end}}{{with .Values}}values: map[string]string{ {{- range $value, $word := .}}{{quote $value}}: {{quote $word}}, {{end -}} }, {{end}}{{with .Entries}}entries: map[string]term{ {{- template "terms" .}}
+	}, {{end -}} },
+{{- end}}{{end}}

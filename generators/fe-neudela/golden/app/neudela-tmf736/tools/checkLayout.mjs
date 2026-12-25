@@ -10,7 +10,7 @@ import { layoutSchema } from './layoutSchema.mjs';
 const CLOCK = {
   date: { form: /^(today|\d{4}-\d{2}-\d{2})$/, wanted: 'a day, 2026-01-31 or today' },
   time: { form: /^(now|([01]\d|2[0-3]):[0-5]\d)$/, wanted: 'an hour, 06:00 or now' },
-  datetime: { form: /^(today|now|\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?)$/, wanted: 'a point in time, 2026-01-31T06:00, a day, today or now' },
+  datetime: { form: /^(now|(today|\d{4}-\d{2}-\d{2})(T([01]\d|2[0-3]):[0-5]\d)?)$/, wanted: 'a point in time, 2026-01-31T06:00 or todayT17:00, a day, today or now' },
 };
 const listed = (names) => `known: ${names.join(', ') || 'none'}`;
 const inRows = (rows, what) => (rows ?? []).flat().flatMap((column) => column[what] ?? []);

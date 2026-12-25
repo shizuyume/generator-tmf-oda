@@ -64,6 +64,8 @@ export type CellRender =
   | 'count-badge'
   | 'datetime-stack'
   | 'ref-stack'
+  /** All of a long text, with its own lines. */
+  | 'lines'
   /** A small picture, or a link to another file. */
   | 'file'
   /** Lifecycle status badge (layout `statusField`). */

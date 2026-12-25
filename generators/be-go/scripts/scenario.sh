@@ -12,8 +12,8 @@ out=${1:?usage: scripts/scenario.sh <dir> [names]}
 mkdir -p "$out" && out=$(cd "$out" && pwd)
 exe=$(go env GOEXE)
 go build -o "$out/tmfoda$exe" ./cmd/tmfoda
-# files of an earlier run that were written once would stay as they were
-rm -rf "$out/inspection/migrations"
+# files that are written only once would stay as an earlier run left them
+rm -rf "$out/inspection"
 "$out/tmfoda$exe" --profile enterprise emit --force --domain internal/domain/testdata/inspection.domain.yaml -r "$out" -n inspection -p 3799 | grep -E "^(written|warning)" || true
 rm -f "$out"/inspection/internal/app/*_scenario_test.go
 for f in scenarios/inspection/*_test.go; do cp "$f" "$out/inspection/internal/app/$(basename "$f" _test.go)_scenario_test.go"; done

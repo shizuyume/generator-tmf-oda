@@ -428,9 +428,9 @@ const term = (more) => ({ ...newItem(fieldOf(withTerm, 'productOfferingTermItems
 is('defaults: the same in a new entry of a list, an old one stays as it is', withoutUnused(withTerm, { ...emptyItem(withTerm), productOfferingTermItems: [term({ name: 'New' }), { ...term({ name: 'Old' }), __source: {} }] }, (v) => 'duration' in v && !('__source' in v))
   .productOfferingTermItems.map((t) => t.duration.units), ['', 'month']);
 
-const clockwork = newItem([{ kind: 'time', name: 'a', default: 'now' }, { kind: 'time', name: 'b', default: '06:00' }, { kind: 'date', dayOnly: true, name: 'c', default: 'today' }, { kind: 'datetime', name: 'd', default: 'now' }, { kind: 'datetime', name: 'e', default: '2026-01-31' }, { kind: 'datetime', name: 'f', default: '2026-01-31T06:00' }]);
+const clockwork = newItem([{ kind: 'time', name: 'a', default: 'now' }, { kind: 'time', name: 'b', default: '06:00' }, { kind: 'date', dayOnly: true, name: 'c', default: 'today' }, { kind: 'datetime', name: 'd', default: 'now' }, { kind: 'datetime', name: 'e', default: '2026-01-31' }, { kind: 'datetime', name: 'f', default: '2026-01-31T06:00' }, { kind: 'datetime', name: 'g', default: 'todayT17:00' }]);
 const minutesAgo = (text) => (Date.now() - new Date(text).getTime()) / 60000;
-is('defaults: now and today, for hours, days and points in time', [clockwork.d.slice(11) === clockwork.a, clockwork.d.slice(0, 10) === clockwork.c, minutesAgo(clockwork.d) >= 0 && minutesAgo(clockwork.d) < 2, clockwork.b, clockwork.e, clockwork.f], [true, true, true, '06:00', '2026-01-31T00:00', '2026-01-31T06:00']);
+is('defaults: now and today, for hours, days and points in time', [clockwork.d.slice(11) === clockwork.a, clockwork.d.slice(0, 10) === clockwork.c, minutesAgo(clockwork.d) >= 0 && minutesAgo(clockwork.d) < 2, clockwork.b, clockwork.e, clockwork.f, clockwork.g === `${clockwork.c}T17:00`], [true, true, true, '06:00', '2026-01-31T00:00', '2026-01-31T06:00', true]);
 
 // ── 10. what a form is shown in; rows and conditions of spec/layout.yaml ──
 
@@ -440,6 +440,7 @@ const long = { kind: 'textarea', name: 'long', label: 'Long' };
 const object = (...fields) => ({ kind: 'group', name: 'object', label: 'Object', fields });
 const entries = (name, fields, more = {}) => ({ kind: 'repeatable', name, section: { title: name }, item: { fields }, ...more });
 is('container: by how many inputs there are', [1, 4, 5, 8, 9, 14, 15].map((n) => containerFor(short(n))), ['sm', 'sm', 'md', 'md', 'lg', 'lg', 'page']);
+is('container: a day with an hour is two inputs', [2, 3].map((n) => containerFor(Array.from({ length: n }, (_, i) => ({ kind: 'datetime', name: `d${i}`, label: 'D' })))), ['sm', 'md']);
 is('container: a long text needs room; the inputs of an object count one by one', [[long], [object(long)], [...short(2), object(...short(3))], [...short(12), object(...short(3))]].map(containerFor), ['md', 'md', 'md', 'page']);
 is('container: flat lists; three of them, or a list within a list', [
   [entries('a', short(6))], [entries('a', short(1)), entries('b', short(1))], ['a', 'b', 'c'].map((n) => entries(n, short(1))), [entries('a', [{ kind: 'list', name: 'b', item: { fields: short(1) } }])],

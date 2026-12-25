@@ -184,7 +184,10 @@ await section('a temporary password', async () => {
   const later = await newVisitor();
   await signIn(later, 'oki', 'rumput hijau 7');
   check('…and is told so, only with the right password', await seen(later.getByText('Akun ini tidak aktif. Hubungi administrator.')));
+  // the tests after this one sign in with the password everybody has
   await ask(page, 'POST', '/person/per-other/activate');
+  await ask(later, 'POST', '/session', { login: 'oki', password: 'rumput hijau 7' });
+  check('and back again', (await ask(later, 'PUT', '/session/password', { current: 'rumput hijau 7', password: PASSWORD })).status === 204);
   await oki.context().close();
   await later.context().close();
 });
@@ -211,6 +214,14 @@ await section('without the right', async () => {
   await signIn(cika, 'cika', PASSWORD, '/role');
   check('a page opened by its address says that one may not see it', await seen(heading(cika, 'Anda tidak boleh membuka halaman ini')));
   check('…and is not in the menu', await cika.locator('.lab-sidebar').getByText('Role', { exact: true }).count() === 0);
+  const place = (p) => p.locator('.lab-content').getByText('Gedung A', { exact: true });
+  const toPlace = (p) => p.locator('.lab-content').getByRole('link', { name: 'Gedung A', exact: true });
+  await cika.goto(`${BASE}/inspection/ins-1`);
+  check('the name of a related record leads to its page', await seen(toPlace(cika)));
+  const wawan = await newVisitor();
+  await signIn(wawan, 'wawan', PASSWORD, '/inspection/ins-1');
+  check('…and is only a name to somebody who may not open that page', await seen(place(wawan)) && await toPlace(wawan).count() === 0);
+  await wawan.context().close();
   await cika.context().close();
 });
 

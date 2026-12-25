@@ -20,9 +20,10 @@ import (
 	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- range .C.Forms}}
-	"{{$.Module}}/internal/{{$.C.Package}}/{{.Record.Package}}"
+	{{.Record.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Record.Package}}"
 {{- end}}
 	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/platform/files"
 	"{{.Module}}/internal/platform/forms"
@@ -138,7 +139,7 @@ func fileOf(address string) string { return address[strings.LastIndex(address, "
 func mayOpenAnswer(ctx context.Context, d runtime.Deps, f *files.File) (known, ok bool, err error) {
 	switch f.Collection {
 {{- range .C.Forms}}
-	case {{.Record.Package}}.Segment:
+	case {{.Record.Package}}Records.Segment:
 		return {{.Record.Camel}}Form{d}.mayOpen(ctx, f)
 {{- end}}
 	}
@@ -186,7 +187,9 @@ func (w *{{$work}}) whyNot(now time.Time) string {
 	}
 {{- end}}
 {{- with .Closes}}
-	if t := w.rec.{{.Name}}; t != nil && !t.After(now) {
+	// the end is for sending it at all: what is sent back can be repaired after it
+	sent := len(w.rounds) > 0 && w.rounds[0].{{$f.Round.Submitted.Name}} != nil
+	if t := w.rec.{{.Name}}; t != nil && !t.After(now) && !sent {
 		return "closed"
 	}
 {{- end}}
@@ -203,9 +206,9 @@ func (w *{{$work}}) field(code string) *forms.Field {
 }
 {{- if or .Photo .Signature}}
 
-// files is the field with this code, if it takes files.
+// files is the field with this code, if it takes files, and there is a place for them.
 func (w *{{$work}}) files(code string) (*forms.Field, error) {
-	if f := w.field(code); f != nil && forms.TakesFiles(f.Type) {
+	if f := w.field(code); f != nil && forms.TakesFiles(f.Type){{if not .Signature}} && f.Type != "digital_signature"{{else if not .Photo}} && f.Type == "digital_signature"{{end}} {
 		return f, nil
 	}
 	return nil, apperr.NotFound("field with files", code)
@@ -226,11 +229,13 @@ func (w *{{$work}}) rule(f *forms.Field) files.Rule {
 }
 
 func (w *{{$work}}) owner(code string) files.Owner {
-	return files.Owner{Collection: {{$rec.Package}}.Segment, Record: w.rec.ID, Field: code}
+	return files.Owner{Collection: {{$rec.Package}}Records.Segment, Record: w.rec.ID, Field: code}
 }
 {{- end}}
 
-// fingerprint is a hash over what a round says, in the order of the form.
+// fingerprint is a hash over what a round says, in the order of the form: the version of the
+// form and, for each field, the answer and the contents of its files. In which order somebody
+// chose or took them makes no difference.
 func (w *{{$work}}) fingerprint(answers forms.Answers, held []fillEntry, signatures bool) string {
 	type part struct {
 		Code   string
@@ -246,11 +251,15 @@ func (w *{{$work}}) fingerprint(answers forms.Answers, held []fillEntry, signatu
 		if !forms.Empty(answers[field.Code]) {
 			p.Answer = answers[field.Code]
 		}
+		if many, ok := p.Answer.([]string); ok {
+			p.Answer = slices.Compact(slices.Sorted(slices.Values(many)))
+		}
 		for _, e := range held {
 			if e.code == field.Code {
 				p.Files = append(p.Files, e.sum)
 			}
 		}
+		slices.Sort(p.Files)
 		parts = append(parts, p)
 	}
 	data, _ := json.Marshal([]any{w.def.ID, parts})
@@ -341,12 +350,11 @@ func answerOf{{$answer.Class}}(a *model.{{$answer.Class}}) any {
 	return *a.{{.Answer.Value.Name}}
 }
 
-// entries are the files of a round, the oldest first.
-func (f {{$form}}) entries(ctx context.Context, tx *gorm.DB, round string) ([]fillEntry, error) {
+// entries are the files of answers, the oldest first.
+func (f {{$form}}) entries(ctx context.Context, tx *gorm.DB, rows []model.{{$answer.Class}}) ([]fillEntry, error) {
 {{- if or .Photo .Signature}}
-	rows, err := f.answers(tx, round)
-	if err != nil || len(rows) == 0 {
-		return nil, err
+	if len(rows) == 0 {
+		return nil, nil
 	}
 	codes, ids := map[string]string{}, []string{}
 	for _, a := range rows {
@@ -401,19 +409,24 @@ func (f {{$form}}) entries(ctx context.Context, tx *gorm.DB, round string) ([]fi
 }
 
 // filled is everything in a round: its answers and its files.
-func (f {{$form}}) filled(ctx context.Context, tx *gorm.DB, round string) (forms.Answers, []fillEntry, error) {
+func (f {{$form}}) filled(ctx context.Context, tx *gorm.DB, round string) ([]model.{{$answer.Class}}, []fillEntry, error) {
 	rows, err := f.answers(tx, round)
 	if err != nil {
 		return nil, nil, err
 	}
-	answers := forms.Answers{}
+	held, err := f.entries(ctx, tx, rows)
+	return rows, held, err
+}
+
+// given{{$answer.Class}} are answers as the rules read them, by the code of the field.
+func given{{$answer.Class}}(rows []model.{{$answer.Class}}) forms.Answers {
+	out := forms.Answers{}
 	for i := range rows {
 		if v := answerOf{{$answer.Class}}(&rows[i]); !forms.Empty(v) {
-			answers[value(rows[i].{{.Answer.Field.Name}})] = v
+			out[value(rows[i].{{.Answer.Field.Name}})] = v
 		}
 	}
-	held, err := f.entries(ctx, tx, round)
-	return answers, held, err
+	return out
 }
 
 // snapshot is what the record says at this moment, for the round to keep.
@@ -438,9 +451,9 @@ func (f {{$form}}) snapshot(tx *gorm.DB, id string) (map[string]any, error) {
 // show answers the document of a record, of its last round or of ?round=n.
 func (f {{$form}}) show(c *gin.Context) {
 	ctx, id := c.Request.Context(), c.Param("id")
-	if ok, err := access.CanSee(ctx, f.d.DB, {{$rec.Package}}.Segment, "read", id); err != nil || !ok {
+	if ok, err := access.CanSee(ctx, f.d.DB, {{$rec.Package}}Records.Segment, "read", id); err != nil || !ok {
 		if err == nil {
-			err = apperr.NotFound({{$rec.Package}}.Name, id)
+			err = apperr.NotFound({{$rec.Package}}Records.Name, id)
 		}
 		apperr.Write(c, err)
 		return
@@ -461,7 +474,7 @@ func (f {{$form}}) answer(c *gin.Context, id string, number int) {
 	ctx := c.Request.Context()
 	var doc *fillDocument
 	err := database.ReadTx(ctx, f.d.DB, func(tx *gorm.DB) error {
-		rec, err := {{$rec.Package}}.Find(ctx, tx, id)
+		rec, err := {{$rec.Package}}Records.Find(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -522,10 +535,11 @@ func (f {{$form}}) document(ctx context.Context, tx *gorm.DB, w *{{$work}}, numb
 
 	answers, held := forms.Answers{}, []fillEntry(nil)
 	if round != nil {
-		var err error
-		if answers, held, err = f.filled(ctx, tx, round.ID); err != nil {
+		rows, files, err := f.filled(ctx, tx, round.ID)
+		if err != nil {
 			return nil, err
 		}
+		answers, held = given{{$answer.Class}}(rows), files
 		sent := round.{{.Round.Submitted.Name}} != nil
 		if !sent { // of the person before this one
 			held = slices.DeleteFunc(held, func(e fillEntry) bool { return e.signature && e.by != value(rec.{{.Who.FK.Name}}) })
@@ -560,7 +574,10 @@ func (f {{$form}}) document(ctx context.Context, tx *gorm.DB, w *{{$work}}, numb
 		s := fillSent{Number: value(x.{{.Round.Number.Name}}), SubmittedAt: x.{{.Round.Submitted.Name}}}
 {{- if .Decision}}
 		if d := said[x.ID]; d != nil {
-			s.Decision, doc.Decision = &d.What, d
+			s.Decision = &d.What
+			if number == 0 || x.ID == round.ID { // the last one, or that of the round somebody asks for
+				doc.Decision = d
+			}
 		}
 {{- end}}
 		doc.Rounds = append(doc.Rounds, s)
@@ -574,12 +591,18 @@ func (f {{$form}}) document(ctx context.Context, tx *gorm.DB, w *{{$work}}, numb
 	case mine && why == "":
 		offered = []string{"start"}
 {{- if .Decision}}
-	case !mine && status == {{quote .ToReview}} && w.round() != nil && value(w.round().{{.Round.By.FK.Name}}) != me:
-		offered = []string{"approve", "revise"}
+	case status == {{quote .ToReview}} && w.round() != nil:
+		own, err := f.own(ctx, tx, w, me)
+		if err != nil {
+			return nil, err
+		}
+		if !own {
+			offered = []string{"approve", "revise"}
+		}
 {{- end}}
 	}
 	for _, action := range offered {
-		ok, err := access.CanSee(ctx, tx, {{$rec.Package}}.Segment, action, rec.ID)
+		ok, err := f.may(ctx, tx, action, rec.ID)
 		if err != nil {
 			return nil, apperr.Internal(err)
 		}
@@ -592,6 +615,38 @@ func (f {{$form}}) document(ctx context.Context, tx *gorm.DB, w *{{$work}}, numb
 	}
 	return doc, nil
 }
+
+// may reports whether the caller has a right, and has it for this record.
+func (f {{$form}}) may(ctx context.Context, db *gorm.DB, action, id string) (bool, error) {
+	who, _ := auth.FromContext(ctx)
+	if !f.d.RBAC.Allowed(who, Name+":"+{{$rec.Package}}Records.Segment+":"+action) {
+		return false, nil
+	}
+	return access.CanSee(ctx, db, {{$rec.Package}}Records.Segment, action, id)
+}
+{{- if .Decision}}
+
+// own reports whether somebody has done any of the work that was sent: they are the one who
+// was asked or who sent it, or an answer or a file in it is from them, whoever had the work
+// afterwards. A system is nobody, and decides about nothing.
+func (f {{$form}}) own(ctx context.Context, tx *gorm.DB, w *{{$work}}, me string) (own bool, err error) {
+	round := w.round()
+	if me == "" || me == value(w.rec.{{.Who.FK.Name}}) || me == value(round.{{.Round.By.FK.Name}}) {
+		return true, nil
+	}
+	err = tx.WithContext(ctx).Raw(`SELECT EXISTS (SELECT 1 FROM "{{$answer.Table}}" a WHERE a."{{.Answer.Of.FK.Column}}" = @round AND (a."{{.Answer.By.FK.Column}}" = @me
+			AND (a."{{.Answer.Value.Column}}" IS NOT NULL OR EXISTS (SELECT 1 FROM "{{.Answer.Many.Model.Table}}" x WHERE x."{{.Answer.Many.Model.Owner.Column}}" = a."id"))
+{{- with .Photo}}
+		OR EXISTS (SELECT 1 FROM "{{.Res.Root.Table}}" x WHERE x."{{.Of.FK.Column}}" = a."id" AND x."{{.By.FK.Column}}" = @me AND x."{{.Removed.Column}}" IS NULL){{end}}
+{{- with .Signature}}
+		OR EXISTS (SELECT 1 FROM "{{.Res.Root.Table}}" x WHERE x."{{.Of.FK.Column}}" = a."id" AND x."{{.By.FK.Column}}" = @me AND x."{{.Removed.Column}}" IS NULL){{end}}))`,
+		map[string]any{"round": round.ID, "me": me}).Scan(&own).Error
+	if err != nil {
+		return false, apperr.Internal(err)
+	}
+	return own, nil
+}
+{{- end}}
 {{- with .Decision}}
 
 // decisions are what was said about each round, by the id of the round.
@@ -627,27 +682,26 @@ func (f {{$form}}) decisions(ctx context.Context, tx *gorm.DB, w *{{$work}}) (ma
 }
 {{- end}}
 
-// mayOpen decides about one file.
+// mayOpen decides about one file. It looks among those of its record, not among all there are.
 func (f {{$form}}) mayOpen(ctx context.Context, file *files.File) (known, ok bool, err error) {
-	var sent []bool
 {{- if or .Photo .Signature}}
-	address := files.Address(BasePath, file.ID)
-	err = f.d.DB.WithContext(ctx).Raw(`{{with .Photo}}SELECT r."{{$f.Round.Submitted.Column}}" IS NOT NULL FROM "{{.Res.Root.Table}}" x JOIN "{{$answer.Table}}" a ON a.id = x."{{.Of.FK.Column}}" JOIN "{{$round.Table}}" r ON r.id = a."{{$f.Answer.Of.FK.Column}}"
-		WHERE x."{{.URL.Column}}" = ?{{end}}{{if and .Photo .Signature}} UNION ALL {{end}}{{with .Signature}}SELECT r."{{$f.Round.Submitted.Column}}" IS NOT NULL FROM "{{.Res.Root.Table}}" x JOIN "{{$answer.Table}}" a ON a.id = x."{{.Of.FK.Column}}" JOIN "{{$round.Table}}" r ON r.id = a."{{$f.Answer.Of.FK.Column}}"
-		WHERE x."{{.URL.Column}}" = ?{{end}}`, address{{if and .Photo .Signature}}, address{{end}}).Scan(&sent).Error
-{{- end}}
-	if err != nil || len(sent) == 0 {
+	var open []bool
+	err = f.d.DB.WithContext(ctx).Raw(`SELECT r."{{.Round.Submitted.Column}}" IS NOT NULL OR COALESCE(w."{{.Who.FK.Column}}" = @me, FALSE)
+		FROM "{{$rec.Root.Table}}" w JOIN "{{$round.Table}}" r ON r."{{.Round.Of.FK.Column}}" = w."id" JOIN "{{$answer.Table}}" a ON a."{{.Answer.Of.FK.Column}}" = r."id"
+		WHERE w."id" = @record AND a."{{.Answer.Field.Column}}" = @code AND (
+{{- with .Photo}}EXISTS (SELECT 1 FROM "{{.Res.Root.Table}}" x WHERE x."{{.Of.FK.Column}}" = a."id" AND x."{{.URL.Column}}" = @address){{end}}
+{{- if and .Photo .Signature}} OR {{end}}
+{{- with .Signature}}EXISTS (SELECT 1 FROM "{{.Res.Root.Table}}" x WHERE x."{{.Of.FK.Column}}" = a."id" AND x."{{.URL.Column}}" = @address){{end}})`,
+		map[string]any{"me": access.Me(ctx), "record": file.Record, "code": file.Field, "address": files.Address(BasePath, file.ID)}).Scan(&open).Error
+	if err != nil || len(open) == 0 {
 		return false, false, err
 	}
-	ok, err = access.CanSee(ctx, f.d.DB, {{$rec.Package}}.Segment, "read", file.Record)
-	if err != nil || !ok || sent[0] {
-		return true, ok, err
+	if open[0] {
+		ok, err = f.may(ctx, f.d.DB, "read", file.Record)
 	}
-	rec, err := {{$rec.Package}}.Find(ctx, f.d.DB, file.Record)
-	if err != nil {
-		return true, false, err
-	}
-	me := access.Me(ctx)
-	return true, me != "" && value(rec.{{.Who.FK.Name}}) == me, nil
+	return true, ok, err
+{{- else}}
+	return false, false, nil
+{{- end}}
 }
 {{end}}

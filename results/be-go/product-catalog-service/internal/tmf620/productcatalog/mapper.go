@@ -80,7 +80,7 @@ func (in *productCatalogInput) toModel(b *builder) *model.ProductCatalog {
 // parent's href plus the property path, used to synthesise child hrefs.
 func toProductCatalogResponse(m *model.ProductCatalog, hrefPrefix string) ProductCatalogResponse {
 	_ = hrefPrefix
-	r := ProductCatalogResponse{Revision: m.RowVersion}
+	r := ProductCatalogResponse{RowVersion: m.RowVersion}
 	r.ID = ptr(m.ID)
 	r.Description = m.Description
 	r.CatalogType = m.CatalogType

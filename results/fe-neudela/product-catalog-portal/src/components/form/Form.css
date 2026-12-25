@@ -179,6 +179,16 @@
   height: var(--lab-field);
 }
 
+/* browsers give buttons a font of their own */
+.neuron-datepicker-dropdown button { font-family: inherit; }
+
+.fm-date .neuron-datepicker-trigger-text,
+.fm-date .neuron-datepicker-trigger-placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* the picker's message sits 8px (wrap gap) + 2px below; the other fields use ~4px */
 .fm-date .neuron-datepicker-error-msg,
 .fm-date .neuron-datepicker-helper-msg {
@@ -195,13 +205,16 @@
   scroll-margin: var(--space-2);
 }
 
-/* the message of a point in time is under both */
+/* the message of a point in time is under both; the hour goes under the day where there is no room for a whole date next to it */
 .fm-moment {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-items: start;
+  align-items: flex-start;
 }
+
+.fm-moment > * { flex: 0 1 112px; }
+.fm-moment > .fm-date { flex: 1 1 160px; }
 
 /* ─── Checkbox group (yes/no attributes) ─────────────────────────────────────── */
 

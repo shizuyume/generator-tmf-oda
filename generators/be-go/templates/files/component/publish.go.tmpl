@@ -12,15 +12,16 @@ import (
 	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- range .C.Forms}}
-	"{{$.Module}}/internal/{{$.C.Package}}/{{.Definition.Res.Package}}"
+	{{.Definition.Res.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Definition.Res.Package}}"
 {{- with .Definition.Activate}}
-	"{{$.Module}}/internal/{{$.C.Package}}/{{($.C.ResourceOf .Model).Package}}"
+	{{($.C.ResourceOf .Model).Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{($.C.ResourceOf .Model).Package}}"
 {{- end}}
 {{- end}}
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/platform/forms"
 	"{{.Module}}/internal/platform/httpx"
+	"{{.Module}}/internal/platform/idempotency"
 )
 {{range $form := .C.Forms}}{{$def := .Definition.Res}}{{$state := $def.StateField}}{{$to := .Definition.To}}{{$replaceTo := .Definition.ReplaceTo}}
 // publish puts a form in force, if it can be filled in at all: from then on it never
@@ -33,17 +34,36 @@ func (f {{.Record.Camel}}Form) publish(c *gin.Context) {
 		apperr.Write(c, err)
 		return
 	}
-	var out *{{$def.Package}}.{{$def.Root.Class}}Response
+	key, err := httpx.IdempotencyKey(c)
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	request := idempotency.Request{Key: key, Scope: Name + ":" + {{$def.Package}}Records.Segment + ":" + id + ":publish", Body: body}
+	var out *{{$def.Package}}Records.{{$def.Root.Class}}Response
 	err = database.WithTx(ctx, f.d.DB, func(tx *gorm.DB) error {
 		now, me := time.Now().UTC(), access.Me(ctx)
+		_, _ = now, me // not every definition writes them down
 {{- with .Definition.ReplaceBy}}
 		// first what the versions have in common, then the version: everybody locks in this order
 		if err := tx.Exec(`SELECT 1 FROM "{{.Model.Table}}" WHERE id = (SELECT "{{.FK.Column}}" FROM "{{$def.Root.Table}}" WHERE id = ?) FOR UPDATE`, id).Error; err != nil {
 			return apperr.Internal(err)
 		}
 {{- end}}
-		cur, err := {{$def.Package}}.Lock(ctx, tx, id, "publish")
+		cur, err := {{$def.Package}}Records.Lock(ctx, tx, id, "publish")
 		if err != nil {
+			return err
+		}
+{{- with .Definition.ReplaceBy}}
+		// again, for a version that has got another one just now
+		if err := tx.Exec(`SELECT 1 FROM "{{.Model.Table}}" WHERE id = ? FOR UPDATE`, cur.{{.FK.Name}}).Error; err != nil {
+			return apperr.Internal(err)
+		}
+{{- end}}
+		if _, again, err := idempotency.Begin(ctx, tx, request); err != nil {
+			return err
+		} else if again {
+			out, err = {{$def.Package}}Records.Read(ctx, tx, id)
 			return err
 		}
 		if seen := httpx.IfMatch(c); seen != nil && !slices.Contains(seen, cur.RowVersion) {
@@ -60,7 +80,7 @@ func (f {{.Record.Camel}}Form) publish(c *gin.Context) {
 		); len(found) > 0 {
 			return faults("definition", found)
 		}
-		set, err := {{$def.Package}}.Given(ctx, tx, body, []string{ {{- range .Definition.Ask}}{{if not .Optional}}{{quote .Wire}}, {{end}}{{end -}} }, []string{ {{- range .Definition.Ask}}{{if .Optional}}{{quote .Wire}}, {{end}}{{end -}} })
+		set, err := {{$def.Package}}Records.Given(ctx, tx, body, []string{ {{- range .Definition.Ask}}{{if not .Optional}}{{quote .Wire}}, {{end}}{{end -}} }, []string{ {{- range .Definition.Ask}}{{if .Optional}}{{quote .Wire}}, {{end}}{{end -}} })
 		if err != nil {
 			return err
 		}
@@ -82,36 +102,36 @@ func (f {{.Record.Camel}}Form) publish(c *gin.Context) {
 			if value(e.{{$state.Name}}) != {{quote .Definition.To}} {
 				continue
 			}
-			old, err := {{$def.Package}}.Find(ctx, tx, e.ID)
+			old, err := {{$def.Package}}Records.Find(ctx, tx, e.ID)
 			if err != nil {
 				return err
 			}
-			if _, err := {{$def.Package}}.Apply(ctx, tx, old, {{$def.Package}}.Change{Action: "supersede", To: {{quote .Definition.ReplaceTo}}}); err != nil {
+			if _, err := {{$def.Package}}Records.Apply(ctx, tx, old, {{$def.Package}}Records.Change{Action: "supersede", To: {{quote .Definition.ReplaceTo}}}); err != nil {
 				return err
 			}
 		}
 {{- end}}
-		if out, err = {{$def.Package}}.Apply(ctx, tx, cur, {{$def.Package}}.Change{Action: "publish", To: {{quote .Definition.To}}, Set: set}); err != nil {
+		if out, err = {{$def.Package}}Records.Apply(ctx, tx, cur, {{$def.Package}}Records.Change{Action: "publish", To: {{quote .Definition.To}}, Set: set}); err != nil {
 			return err
 		}
 {{- with .Definition.Activate}}{{$target := $.C.ResourceOf .Model}}
 		if len(earlier) == 0 && cur.{{.FK.Name}} != nil {
-			first, err := {{$target.Package}}.Find(ctx, tx, *cur.{{.FK.Name}})
+			first, err := {{$target.Package}}Records.Find(ctx, tx, *cur.{{.FK.Name}})
 			if err != nil {
 				return err
 			}
-			if _, err := {{$target.Package}}.Apply(ctx, tx, first, {{$target.Package}}.Change{Action: "publish", Set: map[string]any{ {{- range $form.Definition.ActivateSet}}{{quote .Column}}: {{.Expr}}, {{end -}} }}); err != nil {
+			if _, err := {{$target.Package}}Records.Apply(ctx, tx, first, {{$target.Package}}Records.Change{Action: "publish", Set: map[string]any{ {{- range $form.Definition.ActivateSet}}{{quote .Column}}: {{.Expr}}, {{end -}} }}); err != nil {
 				return err
 			}
 		}
 {{- end}}
-		return nil
+		return idempotency.Done(ctx, tx, request, id)
 	})
 	if err != nil {
 		apperr.Write(c, err)
 		return
 	}
-	httpx.ETag(c, out.Revision)
+	httpx.ETag(c, out.RowVersion)
 	c.JSON(http.StatusOK, out)
 }
 {{end}}

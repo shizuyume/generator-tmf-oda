@@ -16,11 +16,13 @@ import (
 	"example.com/svc/internal/platform/jsonx"
 )
 
-func render(err error) (int, Body) {
+func render(err error) (int, Body) { return renderFor(context.Background(), err) }
+
+func renderFor(ctx context.Context, err error) (int, Body) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx)
 	Write(c, err)
 	var b Body
 	_ = json.Unmarshal(w.Body.Bytes(), &b)
@@ -52,6 +54,13 @@ func TestWrite(t *testing.T) {
 	}
 	if code, _ = render(Internal(context.Canceled)); code != 499 {
 		t.Fatalf("caller left: %d", code)
+	}
+	left, leave := context.WithCancel(context.Background())
+	leave()
+	for status, want := range map[int]int{503: 499, 500: 500, 401: 401} { // a fault is a fault, whoever waits
+		if code, _ = renderFor(left, New(status, "x")); code != want {
+			t.Errorf("%d after the caller left: %d", status, code)
+		}
 	}
 	if _, b = render(Validation([]string{"a is required", "b must be a string"})); b.Message != "a is required; b must be a string" {
 		t.Fatalf("validation: %+v", b)

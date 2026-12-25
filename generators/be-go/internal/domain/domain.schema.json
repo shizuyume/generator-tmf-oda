@@ -358,6 +358,19 @@
                   "properties": { "list": { "$ref": "#/$defs/ident" }, "code": { "$ref": "#/$defs/ident" } }
                 }
               }
+            },
+            "work": {
+              "description": "Where people work, for item.work and to notice a grant for a place somebody does not work at.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["resource", "user", "place"],
+              "properties": {
+                "resource": { "$ref": "#/$defs/resourceName" },
+                "user": { "$ref": "#/$defs/ident" },
+                "place": { "$ref": "#/$defs/ident" },
+                "from": { "$ref": "#/$defs/ident" },
+                "until": { "$ref": "#/$defs/ident" }
+              }
             }
           }
         }

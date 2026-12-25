@@ -45,8 +45,8 @@ const CASES = [
     ['neudela-forms-e2e.mjs', 'dialog or page by what is in a form, hours and days, scales, lists of choices, fingers, Indonesian'],
   ] },
   { name: 'inspection', domain: path.join(root, 'be-go', 'internal', 'domain', 'testdata', 'inspection.domain.yaml'), scripts: [
-    ['neudela-actions-e2e.mjs', 'steps of a record, related records, files, on a wide screen and a phone'],
-    ['neudela-session-e2e.mjs', 'signing in and out, passwords, the end of a session, permissions of a role, access reviews'],
+    [['neudela-actions-e2e.mjs', 'steps of a record, related records, files, on a wide screen and a phone'], ['neudela-session-e2e.mjs', 'signing in and out, passwords, the end of a session, permissions of a role, access reviews']],
+    [['neudela-builder-e2e.mjs', 'a form put together, tried and published'], ['neudela-fill-e2e.mjs', 'work filled in, kept, sent and checked, with a bad connection, on a phone and a wide screen']],
   ] },
   { name: 'tmf673', ir: 'tmf673-4.0.0', backend: 'nest', scripts: [['neudela-nested-e2e.mjs', 'nested resource: tab, live list, record page, breadcrumbs']] },
   { name: 'tmf620', ir: 'tmf620-5.0.0', scripts: [['neudela-controls2-e2e.mjs', 'number / JSON / single ref / value object / nested list + edit']] },
@@ -187,7 +187,7 @@ async function runCase(c, port) {
     }
     if (c.domain) {
       spec = path.join(tmp, `${c.name}.yaml`);
-      await cli('fe-spec', '--domain', c.domain, '--no-layout', '--out', spec);
+      await cli('fe-spec', '--domain', c.domain, '--out', spec); // with its first layout: the home page begins with the work there is
     }
     const outDir = path.join(tmp, c.name);
     await cli('fe-gen', 'scaffold', '--spec', spec, '--out', outDir, '--port', String(port));

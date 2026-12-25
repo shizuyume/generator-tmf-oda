@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { ACCESS, SESSION } from '../app/env';
 import { ApiError, apiGet, contact, forbidden, unauthorized } from './api';
 
@@ -101,6 +101,10 @@ const nameOf = (path: string) => path.split('/').pop()!;
 export function useAccess() {
   const { access, ended, signedOut } = useSyncExternalStore(subscribe, () => state);
   useEffect(() => { if (!state.access && !state.ended && !state.signedOut) void askAccess(); }, []);
+  const may = useCallback((service: { path?: string }, action: Action) => {
+    const allowed = service.path && access?.permissions?.[nameOf(service.path)];
+    return !allowed || allowed.includes(action);
+  }, [access]);
   return {
     known: !!access || ended,
     ended,
@@ -110,9 +114,6 @@ export function useAccess() {
     name: access?.name ?? access?.subject,
     /** The id of their own record; undefined when the service does not say. */
     me: access?.user?.id,
-    may: (service: { path?: string }, action: Action) => {
-      const allowed = service.path && access?.permissions?.[nameOf(service.path)];
-      return !allowed || allowed.includes(action);
-    },
+    may,
   };
 }

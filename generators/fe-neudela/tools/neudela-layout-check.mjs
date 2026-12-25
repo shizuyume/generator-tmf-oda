@@ -3,7 +3,7 @@
  * neudela layout gate (static, no install): spec/layout.yaml from the generator.
  *
  *   node fe-neudela/tools/neudela-layout-check.mjs            check
- *   node fe-neudela/tools/neudela-layout-check.mjs --update   regenerate specs/fe-neudela/tmf620.yaml and the portal
+ *   node fe-neudela/tools/neudela-layout-check.mjs --update   regenerate the specs and portals of PORTALS
  *
  *   1. every TMF in the IR cache that yields a neudela spec gets a starter layout that is
  *      deterministic and passes the checker the app runs, in English and in Indonesian, and a schema
@@ -11,8 +11,7 @@
  *   2. the checker rejects what would break an app (unknown, duplicate, hidden required…), and the
  *      blocks, controls and rules of tools/layoutRegistry.mjs each have what they need;
  *   3. fe-spec never overwrites a layout, fe-gen emit never overwrites the app's;
- *   4. results/fe-neudela/product-catalog-portal == fe-spec (+ overrides) + fe-gen scaffold of
- *      specs/fe-neudela/tmf620.*.
+ *   4. every portal of PORTALS == fe-spec + fe-gen scaffold of its files in specs/.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,10 +29,12 @@ import { readFile, writeFile } from '../src/scaffold.mjs';
 import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
 
 const UPDATE = process.argv.includes('--update');
-const SPEC = path.join(SPECS, 'fe-neudela', 'tmf620.yaml');
-const OVERRIDES = path.join(SPECS, 'fe-neudela', 'tmf620.overrides.yaml');
-const LAYOUT = path.join(SPECS, 'fe-neudela', 'tmf620.layout.yaml');
-const PORTAL = path.join(RESULTS, 'fe-neudela', 'product-catalog-portal');
+const FE = path.join(SPECS, 'fe-neudela');
+/** The apps in results/fe-neudela: their spec, what it is made from, and its layout, which is written by hand. */
+const PORTALS = [
+  { app: 'product-catalog-portal', name: 'tmf620', from: ['--component', path.join(DOCUMENTS, 'tmf620', '5.0.0'), '--ui', 'neudela', '--overrides', path.join(FE, 'tmf620.overrides.yaml')] },
+].map((p) => ({ ...p, spec: path.join(FE, `${p.name}.yaml`), layout: path.join(FE, `${p.name}.layout.yaml`), dir: path.join(RESULTS, 'fe-neudela', p.app) }));
+const [{ spec: SPEC, layout: LAYOUT }] = PORTALS;
 const KEEP = new Set(['node_modules', 'dist', 'README.md', '.env.local']);
 
 let failures = 0;
@@ -56,7 +57,7 @@ function tree(dir, base = dir, out = new Map()) {
   return out;
 }
 
-if (UPDATE) cli('fe-spec', '--component', path.join(DOCUMENTS, 'tmf620', '5.0.0'), '--ui', 'neudela', '--overrides', OVERRIDES, '--no-layout', '--out', SPEC);
+if (UPDATE) for (const { from, spec: file } of PORTALS) cli('fe-spec', ...from, '--no-layout', '--out', file);
 const spec = loadSpecFile(SPEC);
 
 /** What an editor says about a layout of the TMF620 app, with the schema of that app. */
@@ -271,7 +272,7 @@ check('accepts limits and defaults of hours, days and points in time', [
 for (const [label, expected, controls, rules] of [
   ['an hour there is not', 'default: an hour, 06:00 or now, is needed', { catalogType: { default: '25:00' } }],
   ['a day for an hour', 'min: an hour, 06:00 or now is needed', {}, { catalogType: { min: 'today' } }],
-  ['an hour for a point in time', 'max: a point in time, 2026-01-31T06:00, a day, today or now is needed', {}, { 'validFor.startDateTime': { max: '06:00' } }],
+  ['an hour for a point in time', 'max: a point in time, 2026-01-31T06:00 or todayT17:00, a day, today or now is needed', {}, { 'validFor.startDateTime': { max: '06:00' } }],
   ['now for a day', 'default: a day, 2026-01-31 or today, is needed', { lifecycleStatus: { default: 'now' } }],
   ['the last hour before the first', 'min is more than max', {}, { catalogType: { min: '22:00', max: '06:00' } }],
 ]) {
@@ -359,16 +360,34 @@ acceptsLayout('a control for every kind of field', (p, l) => {
 // 3 + 4. through the CLI
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neudela-layout-'));
 try {
-  const specFile = path.join(tmp, 'tmf620.yaml');
-  const mine = `${base}# mine\n`;
-  fs.writeFileSync(path.join(tmp, 'tmf620.layout.yaml'), mine);
-  cli('fe-spec', '--component', path.join(DOCUMENTS, 'tmf620', '5.0.0'), '--ui', 'neudela', '--overrides', OVERRIDES, '--out', specFile);
-  check('fe-spec keeps an existing layout', lf(path.join(tmp, 'tmf620.layout.yaml')) === mine ? [] : ['the file changed']);
-  check('fe-spec == specs/fe-neudela/tmf620.yaml', lf(specFile) === lf(SPEC) ? [] : ['differs — run with --update after reviewing']);
+  for (const { app, name, from, spec: kept, layout, dir } of PORTALS) {
+    const made = path.join(tmp, `${name}.yaml`);
+    const mine = `${lf(layout)}# mine\n`;
+    fs.writeFileSync(path.join(tmp, `${name}.layout.yaml`), mine);
+    cli('fe-spec', ...from, '--out', made);
+    check(`${name}: fe-spec keeps an existing layout`, lf(path.join(tmp, `${name}.layout.yaml`)) === mine ? [] : ['the file changed']);
+    check(`${name}: fe-spec == specs/fe-neudela/${name}.yaml`, lf(made) === lf(kept) ? [] : ['differs — run with --update after reviewing']);
 
-  cli('fe-gen', 'scaffold', '--spec', SPEC, '--out', path.join(tmp, 'out'));
-  const app = path.join(tmp, 'out', path.basename(PORTAL));
-  const generated = tree(app);
+    cli('fe-gen', 'scaffold', '--spec', kept, '--out', path.join(tmp, 'out'));
+    const generated = tree(path.join(tmp, 'out', app));
+    if (UPDATE) {
+      const before = fs.existsSync(dir) ? tree(dir) : new Map();
+      for (const rel of before.keys()) if (!generated.has(rel)) fs.rmSync(path.join(dir, rel));
+      // only what differs: a dev server running there restarts on a new vite.config.ts
+      const changed = [...generated].filter(([rel, content]) => before.get(rel) !== content);
+      for (const [rel, content] of changed) writeFile(path.join(dir, rel), content);
+      console.log(`      wrote ${app} (${changed.length} of ${generated.size} files changed)`);
+    }
+    if (fs.existsSync(dir)) {
+      const current = tree(dir);
+      const names = new Set([...generated.keys(), ...current.keys()]);
+      check(`fe-gen scaffold == results/fe-neudela/${app} (${generated.size} files)`, [...names].filter((f) => generated.get(f) !== current.get(f)).sort().map((f) => `differs: ${f}`));
+    } else {
+      console.log(`SKIP  results/fe-neudela/${app} not present`);
+    }
+  }
+
+  const app = path.join(tmp, 'out', PORTALS[0].app);
   const own = path.join(app, 'src', 'custom', 'Mine.tsx');
   fs.appendFileSync(path.join(app, 'spec', 'layout.yaml'), '# mine\n');
   fs.mkdirSync(path.dirname(own));
@@ -377,26 +396,9 @@ try {
   check('fe-gen emit keeps the layout of the app', lf(path.join(app, 'spec', 'layout.yaml')).endsWith('# mine\n') ? [] : ['the file changed']);
   check('…and its own components (src/custom)', fs.existsSync(own) && lf(own) === '// mine\n' ? [] : ['the file changed']);
   // copied back from an app, by an editor that writes Windows line ends
+  const mine = `${base}# mine\n`;
   const back = layoutFile(mine).replaceAll('\n', '\r\n');
   check('a layout names its schema once', layoutFile(back) === back && layoutFile(mine).endsWith(mine) && layoutFile(mine) !== mine ? [] : [layoutFile(back).slice(0, 160)]);
-
-  if (UPDATE) {
-    const before = fs.existsSync(PORTAL) ? tree(PORTAL) : new Map();
-    for (const rel of before.keys()) if (!generated.has(rel)) fs.rmSync(path.join(PORTAL, rel));
-    // only what differs: a dev server running there restarts on a new vite.config.ts
-    const changed = [...generated].filter(([rel, content]) => before.get(rel) !== content);
-    for (const [rel, content] of changed) {
-      writeFile(path.join(PORTAL, rel), content);
-    }
-    console.log(`      wrote ${path.basename(PORTAL)} (${changed.length} of ${generated.size} files changed)`);
-  }
-  if (fs.existsSync(PORTAL)) {
-    const current = tree(PORTAL);
-    const names = new Set([...generated.keys(), ...current.keys()]);
-    check(`fe-gen scaffold == results/fe-neudela/${path.basename(PORTAL)} (${generated.size} files)`, [...names].filter((f) => generated.get(f) !== current.get(f)).sort().map((f) => `differs: ${f}`));
-  } else {
-    console.log('SKIP  results/fe-neudela/product-catalog-portal not present');
-  }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

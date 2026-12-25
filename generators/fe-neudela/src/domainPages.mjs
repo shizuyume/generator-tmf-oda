@@ -4,7 +4,7 @@
 import { asks } from '../../shared/ir/domain.mjs';
 import {
   BOOL, DATE, DAY, DOMAIN, ENUM, FILE, JSONF, LONG, NUMBER, STRING, T, attributeFact, cap, inside, kebab, labelled, listNames, lowerWords, namesOf, shownAs,
-  spoken,
+  spoken, valueLabel, valueLabels,
 } from './attributes.mjs';
 import { pageIcon } from './layout.mjs';
 
@@ -37,6 +37,40 @@ function partIcons(ir) {
 }
 export const domainIcon = (ir, r) => partIcons(ir).find(([, resource]) => resource === r.name)?.[0] ?? pageIcon(r.pathSegment);
 
+// ── the audit log and the histories ──
+
+/** The codes the audit log has → what people read for them. */
+function auditWords(ir) {
+  const { audit, access, form } = DOMAIN;
+  const { create, update, delete: gone, resetPassword, publish, ...work } = T.did;
+  const steps = Object.fromEntries(ir.resources.flatMap((r) => r.actions).map((a) => [a.name, a.label ?? lowerWords(a.name)]));
+  return {
+    [audit.action]: { create, update, delete: gone, ...(access ? { resetPassword } : {}), ...(form ? { ...work, publish } : {}), ...steps },
+    [audit.type]: Object.fromEntries(ir.resources.filter((r) => r.name !== audit.resource).map((r) => [r.pathSegment, namesOf(r).Title])),
+  };
+}
+
+/**
+ * What the service writes about records has codes, which stay the same for whoever reads it with a program.
+ * People see what they stand for, and never the id of the record.
+ */
+export function withWords(ir) {
+  if (!DOMAIN) return ir;
+  const { audit } = DOMAIN;
+  const words = audit ? { [audit.resource]: auditWords(ir) } : {};
+  for (const { history, fields, statusField } of ir.resources.filter((r) => r.history)) {
+    const status = valueLabels(fields.find((f) => f.name === statusField));
+    const known = words[history.resource] ??= {};
+    for (const name of [history.from, history.to].filter(Boolean)) known[name] = { ...known[name], ...status };
+  }
+  const spelled = (labels) => (f) => (labels[f.name] ? { ...f, enumValues: Object.keys(labels[f.name]), labels: labels[f.name] } : f);
+  const toldApart = (r) => (f) => r.name !== audit?.resource || f.name !== audit.key;
+  return { ...ir, resources: ir.resources.map((r) => (words[r.name] ? { ...r, fields: r.fields.filter(toldApart(r)).map(spelled(words[r.name])) } : r)) };
+}
+
+/** What the service writes about other records, when it does: the audit log, or the history of a status. */
+const writtenIn = (ir, r) => (DOMAIN.audit?.resource === r.name ? DOMAIN.audit : ir.resources.find((x) => x.history?.resource === r.name)?.history);
+
 // ── what tells records apart ──
 
 /**
@@ -44,6 +78,8 @@ export const domainIcon = (ir, r) => partIcons(ir).find(([, resource]) => resour
  * cannot do without, else any text.
  */
 export function titleOf(ir, r) {
+  const written = writtenIn(ir, r);
+  if (written) return [written.name ?? written.to ?? 'id'];
   const texts = r.fields.filter(STRING);
   const text = texts.find((f) => f.name === 'name') ?? texts.find((f) => r.required.includes(f.name));
   if (text) return [text.name];
@@ -83,7 +119,7 @@ function attributeColumn(f) {
   if (DAY(f)) return { ...head, width: 140, render: 'primary-plain', ...look, value: shownAs(f) };
   if (BOOL(f)) return { ...head, width: 110, render: 'primary-plain', ...look, from: shownAs(f) };
   // as wide as its longest value, which may stand in a badge
-  if (ENUM(f)) return { ...head, width: Math.max(110, 44 + 7 * Math.max(...f.enumValues.map((v) => (f.labels?.[v] ?? v).length))), render: 'primary-plain', ...look, value: shownAs(f) };
+  if (ENUM(f)) return { ...head, width: Math.max(110, 44 + 8 * Math.max(...f.enumValues.map((v) => valueLabel(f, v).length))), render: 'primary-plain', ...look, value: shownAs(f) };
   if (NUMBER(f)) return { ...head, width: 110, render: 'mono-plain', ...look };
   return { ...head, width: LONG(f) ? 240 : 140, render: STRING(f) ? 'ellipsis' : 'primary-plain', ...look };
 }
@@ -131,8 +167,9 @@ export function domainList(ir, m) {
 
   const flexible = ({ width: _width, ...c }) => c;
   const titled = parts.find((x) => x.name === key) ?? { kind: 'scalar', name: key, tsType: 'string', label: 'ID' };
+  const { value: _value, ...naming } = columnOf(titled);
   // a number has its length; what the record is about gets the width that is left
-  const first = titled.numbered ? { ...columnOf(titled), width: 150 } : flexible(columnOf(titled));
+  const first = titled.numbered ? { ...naming, width: 150 } : flexible(naming);
   const about = titled.numbered && shown.find((x) => 'targetResource' in x);
   const all = [...parts.filter((x) => x.name !== key).map(columnOf), ...m.subs.map(countColumn)];
   const chosen = [
@@ -147,13 +184,16 @@ export function domainList(ir, m) {
   const filter = (x) => {
     if ('targetResource' in x) return hasName(targetOf(ir, x)) ? { type: 'text', param: `${x.name}.name`, placeholder: T.nameOf(labelled(x)) } : null;
     if (DATE(x) || DAY(x)) return { type: 'date', ...(DAY(x) ? { dayOnly: true } : {}) };
-    if (ENUM(x)) return { type: 'options', options: x.enumValues.map((value) => ({ value, label: x.labels?.[value] ?? value })) };
+    if (ENUM(x)) return { type: 'options', options: x.enumValues.map((value) => ({ value, label: valueLabel(x, value) })) };
     return STRING(x) ? { type: 'text' } : null;
   };
   const byTitleFirst = [...parts].sort((a, b) => (b.name === key) - (a.name === key));
   const creatable = !!r.operations.create && !m.missing?.length;
-  // on a phone: what it belongs to above its name, the next thing under it
-  const lines = shown.filter((x) => 'targetResource' in x || STRING(x)).map((x) => x.name);
+  // on a phone: its name, or what a number is about under that number; then the next things, and when it is due or was written
+  const heading = about?.required ? about.name : key;
+  const written = writtenIn(ir, r);
+  const lines = shown.filter((x) => x.name !== heading && ('targetResource' in x || STRING(x) || ENUM(x))).slice(0, written ? 3 : 2)
+    .map((x) => ('targetResource' in x ? { path: x.name } : shownAs(x)));
   const due = DOMAIN.form?.record === r.name && r.fields.find((f) => f.name === DOMAIN.form.due);
   return {
     breadcrumb: [ir.meta.specTitle, Plural],
@@ -175,18 +215,19 @@ export function domainList(ir, m) {
       rowClick: 'open-detail',
     },
     // one without a name goes by what it is
-    rowFrom: { id: { path: 'id' }, ...Object.fromEntries(chosen.map((c) => [c.key, c.key === key ? { pick: [title], empty: Title } : c.from])) },
+    rowFrom: { id: { path: 'id' }, ...Object.fromEntries(chosen.map((c) => [c.key, c.key !== key ? c.from : ENUM(titled) ? shownAs(titled) : { pick: [title], empty: Title }])) },
     columns: chosen.map(withoutFrom),
     ...(others.length ? { optionalColumns: others } : {}),
     sortOptions: chosen.filter((c) => c.sortable).map((c) => ({ key: c.key, label: c.label })),
     filterFields: byTitleFirst.flatMap((x) => (filter(x) ? [{ key: x.name, label: labelled(x), ...filter(x) }] : [])),
     rowActions: rowActions(m, key),
     mobileCard: {
-      ...(lines.length > 1 ? { id: lines[0] } : {}),
-      title: key,
+      ...(heading === key ? {} : { id: key }),
+      title: heading,
       ...(status ? { badge: status.name } : {}),
-      ...(lines.length ? { subtitle: { path: lines[1] ?? lines[0] } } : {}),
+      ...(lines.length ? { subtitle: lines.length > 1 ? { parts: lines.map((expr) => ({ expr })), sep: ' · ' } : lines[0] } : {}),
       ...(due ? { meta: { format: `${labelled(due)}: {0}`, args: [{ dateTime: due.name, empty: '—' }] } } : {}),
+      ...(written ? { meta: { dateTime: written.at } } : {}),
     },
     ...(r.operations.delete ? { delete: { title: T.deleteTitle(label), strong: key, text: T.deleteText, confirmLabel: T.delete, toast: T.deleted(cap(label)) } } : {}),
   };
@@ -205,6 +246,7 @@ function collectionOf(s) {
   const { one, many, Many } = listNames(s);
   const columns = s.fields.map((f) => {
     const { from: _from, sortable: _sortable, width: _width, ...c } = attributeColumn(f);
+    if (LONG(f)) return { ...c, render: 'lines' };
     return BOOL(f) ? { ...c, value: shownAs(f) } : c;
   });
   const called = s.fields.find((f) => f.name === 'name') ?? s.fields.find((f) => STRING(f) && s.requiredFields.includes(f.name));
@@ -232,6 +274,7 @@ export function domainDetail(ir, m, pageOf) {
   const { r, label, Plural } = m;
   const title = titleOf(ir, r);
   const icon = { icon: 'ListTree', size: 15 };
+  const spelled = r.fields.find((f) => f.name === title[0] && ENUM(f));
   const facts = [
     ...r.resourceRefs.map((x) => ({ label: labelled(x), path: x.name, value: relationText(ir, x), ...pageOf(x.refSchema) })),
     ...r.fields.filter((f) => ![...title, 'description'].includes(f.name) && !DATE(f) && !FILE(f)).map((f) => {
@@ -248,7 +291,7 @@ export function domainDetail(ir, m, pageOf) {
     breadcrumbRoot: Plural,
     header: {
       title: title[0],
-      ...(title.length > 1 ? { titleFrom: { parts: title.map((path) => ({ expr: { path } })), sep: ' · ' } } : {}),
+      ...(title.length > 1 || spelled ? { titleFrom: { parts: title.map((path) => ({ expr: spelled ? shownAs(spelled) : { path } })), sep: ' · ' } } : {}),
       ...(r.fields.some((f) => f.name === 'description') ? { description: 'description' } : {}),
     },
     loadingText: T.loading(label),

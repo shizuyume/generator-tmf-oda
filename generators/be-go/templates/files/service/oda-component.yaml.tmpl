@@ -19,13 +19,17 @@ spec:
     exposedAPIs:
 {{- range .Components}}
       - name: {{.Package}}
+{{- if not .Definition}}
         specification:
           - url: /api/docs/{{.Package}}/openapi.yaml
             version: {{.SpecVersion}}
+{{- end}}
         implementation: {{$.Service}}
         apiType: openapi
         path: /{{.BasePath}}
+{{- if not .Definition}}
         developerUI: /api/docs/{{.Package}}/openapi.yaml
+{{- end}}
         port: {{$.Port}}
 {{- end}}
     dependentAPIs: []

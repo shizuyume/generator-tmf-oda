@@ -101,6 +101,12 @@ func TestAppRefuses(t *testing.T) {
 		{"a condition no value can meet", "where: { status: Published }", "where: { status: Ready }", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
 		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
 		{"a file of any kind", "type: file, accept: [image/jpeg, image/png]", "type: file", "Person: photo: a file needs accept"},
+		{"a file that is asked for", "to: inactive, ask: [statusReason]", "to: inactive, ask: [photo]", "Person: actions.deactivate: ask: photo is a file, which has an address of its own"},
+		{"a step the form has already", "      - { name: cancel, label: Batalkan", "      - { name: submit, label: Kirim }\n      - { name: cancel, label: Batalkan", "Inspection.actions.submit: the service has a step of this name itself"},
+		{"a log anybody can write", "{ name: newValue, type: text }] }]\n    operations: [list, retrieve]", "{ name: newValue, type: text }] }]", "AuditEntry.operations: only the service writes these"},
+		{"a log somebody can change", "    references: [{ name: actor, resource: Person }]\n    collections:", "    actions: [{ name: tidy, set: { reason: null } }]\n    references: [{ name: actor, resource: Person }]\n    collections:", "AuditEntry.actions: only the service writes these, so nobody can change or copy one"},
+		{"a history anybody can write", "visible: { as: inspection }\n    operations: [list, retrieve]\n    events: []\n  - name: AuditEntry", "visible: { as: inspection }\n    events: []\n  - name: AuditEntry", "InspectionHistory.operations: only the service writes these"},
+		{"a history that keeps something else", "copy: { inspector: inspector } }", "copy: { site: inspector } }", "Inspection: history: copy: site and inspector are not of the same kind"},
 		{"an address the service needs itself", "  - name: Topic\n", "  - name: Door\n    path: access\n    fields: [{ name: name, type: string }]\n  - name: Topic\n", "Door: the address /access is needed by the service itself"},
 		{"a word nobody knows", "visible: { own: inspector", "visible: { mine: inspector", "invalid domain definition"},
 	} {

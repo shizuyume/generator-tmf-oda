@@ -547,6 +547,14 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 		}
 {{- end}}
 {{- if .C.IsUser .R}}
+{{- if .C.Security.Keep}}
+		// whoever signs in with that name is this person
+		if !samePtr(cur.{{.C.Security.User.Login.Name}}, after.{{.C.Security.User.Login.Name}}) {
+			if err := access.Above(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+{{- end}}
 {{- with .C.ActivePatched}}
 		if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, after.{{.GoName}}){{end}} {
 			if err := access.Own(ctx, tx, Segment, id); err != nil {

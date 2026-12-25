@@ -106,6 +106,8 @@ var reservedPackages = map[string]bool{
 	"context": true, "errors": true, "time": true, "http": true, "json": true, "sql": true,
 	"gin": true, "gorm": true, "config": true, "filter": true, "event": true, "hub": true,
 	"listener": true, "outbox": true,
+	// next to the resource packages in component.go
+	"apperr": true, "auth": true, "resources": true, "runtime": true, "webhook": true,
 }
 
 // Package returns a Go package name for a resource: lower-case letters and digits

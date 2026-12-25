@@ -70,6 +70,7 @@ type Field struct {
 	Scale       int      `json:"scale"`
 	Enum        []string `json:"enum"`
 	Description string   `json:"description"`
+	Label       string   `json:"label"`
 
 	Unique     bool              `json:"unique"`
 	Managed    bool              `json:"managed"` // only the service writes it
@@ -84,6 +85,7 @@ type Field struct {
 // Collection is an owned list of rows.
 type Collection struct {
 	Name        string  `json:"name"`
+	Label       string  `json:"label"`
 	Description string  `json:"description"`
 	MinItems    int     `json:"minItems"`
 	Fields      []Field `json:"fields"`
@@ -94,6 +96,7 @@ type Reference struct {
 	Name     string `json:"name"`
 	Resource string `json:"resource"`
 	Required bool   `json:"required"`
+	Label    string `json:"label"`
 
 	Where   ir.Condition `json:"where"`
 	Managed bool         `json:"managed"`
@@ -169,7 +172,7 @@ func (d *Definition) Document() (*ir.Document, error) {
 		Options:       ir.BridgeOptions{RefStrategy: "table", SoftDelete: "roots"},
 		Names:         map[string]ir.Name{},
 		IR: ir.IR{Meta: ir.Meta{
-			TMFNumber: number, SpecTitle: title, SpecVersion: d.Version, VersionMajor: major, Dialect: "domain",
+			TMFNumber: number, SpecTitle: title, SpecVersion: d.Version, VersionMajor: major, Dialect: ir.DialectDomain,
 			BasePath: strings.Trim(d.BasePath, "/"), BasePathSource: "domain definition", DatabaseType: "postgres",
 			EventExchange: d.Domain + ".events", ServiceNameSuggestion: d.Domain + "-service",
 		}},
@@ -210,20 +213,27 @@ func (d *Definition) app() *ir.App {
 	}
 	for _, r := range d.Resources {
 		res := ir.AppResource{Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
-			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}}
+			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}, Collections: map[string]ir.AppCollection{}}
 		for i := range res.Actions {
 			res.Actions[i].Ask = ir.Asks(res.Actions[i].RawAsk)
 		}
 		for _, f := range r.Fields {
 			own := ir.AppField{Unique: f.Unique, Managed: f.Managed || f.AutoNumber != "" || f.Type == "file", Initial: f.Initial,
-				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Labels: f.Labels}
+				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Label: f.Label, Labels: f.Labels}
 			if f.Type == "date" || f.Type == "time" || f.Type == "file" {
 				own.Format = f.Type
 			}
 			res.Fields[f.Name] = own
 		}
 		for _, ref := range r.References {
-			res.References[ref.Name] = ir.AppReference{Where: ref.Where, Managed: ref.Managed}
+			res.References[ref.Name] = ir.AppReference{Label: ref.Label, Where: ref.Where, Managed: ref.Managed}
+		}
+		for _, c := range r.Collections {
+			own := ir.AppCollection{Label: c.Label, Fields: map[string]ir.AppField{}}
+			for _, f := range c.Fields {
+				own.Fields[f.Name] = ir.AppField{Label: f.Label, Labels: f.Labels}
+			}
+			res.Collections[c.Name] = own
 		}
 		a.Resources[r.Name] = res
 	}

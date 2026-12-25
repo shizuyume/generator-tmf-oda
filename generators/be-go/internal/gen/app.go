@@ -102,6 +102,9 @@ func (s Set) Pointer() string {
 	case SetNull:
 		return "nil"
 	}
+	if s.Field != nil && s.Field.Base == TDecimal {
+		return fmt.Sprintf("ptr(tmf.Decimal(%q))", fmt.Sprint(s.Value))
+	}
 	return "ptr(" + s.Go() + ")"
 }
 
@@ -196,6 +199,11 @@ func (a *Action) Because() *Field {
 		}
 	}
 	return nil
+}
+
+// asks reports whether the caller of the action gives this attribute.
+func (a *Action) asks(x Attr) bool {
+	return slices.ContainsFunc(a.Ask, func(q Ask) bool { return q.Attr == x })
 }
 
 // Same is the reference whose record keeps two copies from being made at once.
@@ -498,7 +506,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		if !ok || f.Wire == "" {
 			continue
 		}
-		f.Managed, f.AutoNumber, f.Format, f.Labels = spec.Managed, spec.AutoNumber, spec.Format, spec.Labels
+		f.Managed, f.AutoNumber, f.Format, f.Label, f.Labels = spec.Managed, spec.AutoNumber, spec.Format, spec.Label, spec.Labels
 		if spec.AutoNumber != "" {
 			if f.Base != TString {
 				return fmt.Errorf("%s: autoNumber needs a text", f.Wire)
@@ -542,10 +550,17 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		if err != nil {
 			return err
 		}
-		rf.Where, rf.Managed = where, spec.Managed
+		rf.Label, rf.Where, rf.Managed = spec.Label, where, spec.Managed
 		if rf.Managed {
 			rf.Required = false
 			hidden = append(hidden, rf.Wire)
+		}
+	}
+	for _, ch := range m.Children {
+		spec := own.Collections[ch.Wire]
+		ch.Label = spec.Label
+		for _, f := range ch.Model.Fields {
+			f.Label, f.Labels = spec.Fields[f.Wire].Label, spec.Fields[f.Wire].Labels
 		}
 	}
 	// what an action asks for is given when a record is made, and after that only that way
@@ -625,8 +640,16 @@ func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
 	if a.Ask, err = r.asks("ask", m, spec.Ask); err != nil {
 		return nil, err
 	}
+	for _, q := range a.Ask {
+		if q.Field != nil && q.Field.File != nil {
+			return nil, fmt.Errorf("ask: %s is a file, which has an address of its own", q.Wire())
+		}
+	}
 	if a.Set, err = r.sets("set", m, spec.Set); err != nil {
 		return nil, err
+	}
+	if a.Copy && a.To != "" { // the status of the copy; that of the record stays
+		a.Set = append(a.Set, Set{Attr: Attr{Field: res.StateField}, Kind: SetValue, Value: a.To})
 	}
 	if spec.Reason != nil {
 		a.Reason, a.ReasonOptional = true, spec.Reason.Optional
@@ -673,7 +696,15 @@ func (r *resolver) history(res *Resource, h *ir.HistorySpec) (*History, error) {
 	for _, from := range slices.Sorted(maps.Keys(h.Copy)) {
 		out.Copy = append(out.Copy, Copied{From: (&getter{r: r, m: res.Root, err: &g.fail}).attr("copy", from), To: g.attr("copy", h.Copy[from])})
 	}
-	return out, g.fail
+	if g.fail != nil {
+		return nil, g.fail
+	}
+	for _, x := range out.Copy {
+		if a, b := x.From, x.To; a.IsRef() != b.IsRef() || a.IsRef() && a.Ref.Model != b.Ref.Model || !a.IsRef() && a.Field.Base != b.Field.Base {
+			return nil, fmt.Errorf("copy: %s and %s are not of the same kind", a.Wire(), b.Wire())
+		}
+	}
+	return out, nil
 }
 
 func (r *resolver) audit(a *ir.AuditSpec, resources map[string]ir.AppResource) error {
@@ -772,8 +803,41 @@ func (r *resolver) check() error {
 		if v := res.Visible; v != nil && v.As != nil && (v.AsResource == nil || v.AsResource.Visible == nil) {
 			return fmt.Errorf("%s.visible: %s has no visible of its own", res.Name, v.As.Model.Class)
 		}
+		names := r.c.ActionsOf(res)
+		for i, name := range names {
+			if slices.Contains(names[:i], name) {
+				return fmt.Errorf("%s.actions.%s: the service has a step of this name itself", res.Name, name)
+			}
+		}
 		if res.StateField != nil && len(res.Actions) > 0 && r.c.Security == nil {
 			r.c.Warnings = append(r.c.Warnings, res.Name+": without access, its actions are only guarded by the policy file")
+		}
+	}
+	return r.onlyService()
+}
+
+// onlyService refuses a definition in which somebody else can write where the service
+// writes things down: into the audit log, a history, or the items of a review.
+func (r *resolver) onlyService() error {
+	steps := map[*Resource]bool{} // whether what is written can take steps
+	if r.c.Audit != nil {
+		steps[r.c.Audit.Res] = false
+	}
+	if s := r.c.Security; s != nil && s.Review != nil {
+		steps[s.Review.Item.Res] = true
+	}
+	for _, res := range r.c.Resources {
+		if res.History != nil {
+			steps[res.History.Res] = false
+		}
+	}
+	for _, res := range r.c.Resources {
+		may, ours := steps[res]
+		if ours && (res.Ops.Create || res.Ops.Update || res.Ops.Delete) {
+			return fmt.Errorf("%s.operations: only the service writes these, so there can be list and retrieve", res.Name)
+		}
+		if ours && slices.ContainsFunc(res.Actions, func(a *Action) bool { return !may || a.Copy }) {
+			return fmt.Errorf("%s.actions: only the service writes these, so nobody can change or copy one", res.Name)
 		}
 	}
 	return nil
@@ -825,7 +889,8 @@ func (c *Component) ActionsOf(r *Resource) []string {
 }
 
 // Offer is something that can be done with a record, and when: a Go condition over m
-// (the row), status, is(…) and theirs (the caller has been asked to fill it in).
+// (the row), status, is(…), theirs (the caller has been asked to fill it in, or to decide),
+// open (a decision still counts) and own (it says what the caller may do).
 type Offer struct{ Action, When string }
 
 // Offers are what GET /<collection>/{id}/actions looks at, in the order of its answer.
@@ -866,6 +931,23 @@ func (c *Component) Offers(r *Resource) []Offer {
 		}
 		when["resetPassword"] = cmp.Or(strings.Join(active, " && "), "true")
 	}
+	if s := c.Security; s != nil && s.Review != nil && s.Review.Item.Res == r {
+		for a := range when {
+			when[a] = "theirs"
+		}
+		when[s.Review.Item.Decide] = "theirs && open"
+	}
+	if c.RightsOf(r) {
+		for name, w := range when {
+			a := r.Action(name)
+			// anybody may change what they are called, but not whether they can sign in; and a
+			// copy is about somebody else's rights, or refused
+			if c.IsUser(r) && !c.switches(a) || a != nil && a.Copy {
+				continue
+			}
+			when[name] = strings.TrimSuffix("!own && "+w, " && true")
+		}
+	}
 	var out []Offer
 	for _, a := range c.ActionsOf(r) {
 		if w := when[a]; w != "" {
@@ -873,6 +955,14 @@ func (c *Component) Offers(r *Resource) []Offer {
 		}
 	}
 	return out
+}
+
+// switches reports whether a step changes whether somebody can sign in.
+func (c *Component) switches(a *Action) bool {
+	return a != nil && slices.ContainsFunc(c.Security.User.Active, func(x Cond) bool {
+		return a.To != "" && x.Field == c.Security.User.Res.StateField || a.asks(x.Attr) ||
+			slices.ContainsFunc(a.Set, func(s Set) bool { return s.Attr == x.Attr })
+	})
 }
 
 // ResourceOf is the resource whose records are rows of m.
@@ -900,6 +990,61 @@ func (c *Component) StepsOf(r *Resource) bool {
 	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
 		return f.Record == r || f.Definition.Res == r || f.Definition.Activate != nil && f.Definition.Activate.Model == r.Root
 	})
+}
+
+// Moved are the references a step asks for that say where a record belongs and what it is
+// about: the first on the way to its place and its kind, or to the record it is as visible as.
+func (r *Resource) Moved() []*Ref {
+	v := r.Visible
+	if v == nil {
+		return nil
+	}
+	leads := func(p *Path, rf *Ref) bool { return p != nil && p.Hops[0].Column == rf.FK.Column }
+	return slices.DeleteFunc(slices.Clone(r.Root.Refs), func(rf *Ref) bool {
+		asked := slices.ContainsFunc(r.Actions, func(a *Action) bool { return a.asks(Attr{Ref: rf}) })
+		return !asked || rf != v.As && !leads(v.Place, rf) && !leads(v.Kind, rf)
+	})
+}
+
+// Term is what an attribute is called, as far as the definition says so: itself, its values,
+// and the attributes of the entries of a list.
+type Term struct {
+	Wire, Label string
+	Values      map[string]string
+	Entries     []Term
+}
+
+// Terms are those of the attributes of m, without the ones that go by their names.
+func (m *Model) Terms() []Term {
+	var out []Term
+	add := func(t Term) {
+		if t.Label != "" || len(t.Values)+len(t.Entries) > 0 {
+			out = append(out, t)
+		}
+	}
+	for _, f := range m.WireFields() {
+		add(Term{Wire: f.Wire, Label: f.Label, Values: f.Labels})
+	}
+	for _, rf := range m.Refs {
+		add(Term{Wire: rf.Wire, Label: rf.Label})
+	}
+	for _, ch := range m.Children {
+		add(Term{Wire: ch.Wire, Label: ch.Label, Entries: ch.Model.Terms()})
+	}
+	return out
+}
+
+// AskedOfCopies are the attributes that somebody who has a record copied can give the new one.
+func (r *Resource) AskedOfCopies() []Attr {
+	var out []Attr
+	for _, a := range r.Actions {
+		for _, q := range a.Ask {
+			if a.Copy && !slices.Contains(out, q.Attr) {
+				out = append(out, q.Attr)
+			}
+		}
+	}
+	return out
 }
 
 // Action finds an action by name.

@@ -54,7 +54,7 @@ func (h handler) retrieve(c *gin.Context) {
 		apperr.Write(c, apperr.Internal(err))
 		return
 	}
-	httpx.ETag(c, r.Revision)
+	httpx.ETag(c, r.RowVersion)
 	c.JSON(http.StatusOK, v)
 }
 
@@ -74,7 +74,7 @@ func (h handler) create(c *gin.Context) {
 		apperr.Write(c, err)
 		return
 	}
-	httpx.ETag(c, r.Revision)
+	httpx.ETag(c, r.RowVersion)
 	c.Header("Location", r.Href)
 	c.JSON(http.StatusCreated, r)
 }
@@ -90,7 +90,7 @@ func (h handler) patch(c *gin.Context) {
 		apperr.Write(c, err)
 		return
 	}
-	httpx.ETag(c, r.Revision)
+	httpx.ETag(c, r.RowVersion)
 	c.JSON(http.StatusOK, r)
 }
 

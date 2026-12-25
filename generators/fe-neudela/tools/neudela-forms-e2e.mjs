@@ -213,7 +213,8 @@ try {
     const add = button('Add category');
     for (let i = 0; i < 4; i += 1) {
       await add.click();
-      await page.keyboard.press('Escape'); // the list of the new entry, which opens at once
+      await page.getByRole('listbox').waitFor(); // the list of the new entry opens by itself, and would be in the way
+      await page.keyboard.press('Escape');
     }
     const entries = await formOn();
     check('entries make it higher, up to what the window has; then its middle scrolls', entries.height > before.height && entries.height <= 900 - 48 && entries.ends
@@ -469,6 +470,9 @@ try {
   });
 
   await section('lists of choices', async () => {
+    // without the hours: they are inputs as well
+    fs.writeFileSync(NAMES, originals.get(NAMES));
+    await rewrite(CATALOG, []);
     const shelves = [];
     for (const name of ['North', 'South', 'West']) shelves.push(await make('/category', { '@type': 'Category', name: `${TAG} ${name}` }));
     const pages = (control) => ({ productCatalog: { form: { hidden: ['relatedPartyItems'], controls: { categoryItems: { control, label: 'Shelves', hint: 'Where it is found.' } }, rules: { categoryItems: { required: true, max: 3 } } } } });
@@ -498,7 +502,7 @@ try {
     await page.getByText('No more than 3 can be added.').waitFor();
     check('no more than the limit; the list is gone', await box.isDisabled() && await page.getByRole('listbox').count() === 0);
     await button(`Remove ${TAG} South`).click();
-    check('taking one away keeps the keyboard in place', await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) === `Remove ${TAG} North`);
+    check('taking one away keeps the keyboard in place', await page.waitForFunction((name) => document.activeElement?.getAttribute('aria-label') === name, `Remove ${TAG} North`).then(() => true, () => false));
     const body = await requestOf('POST', () => create.click());
     check('sent like entries that were added one by one', JSON.stringify(body.category) === JSON.stringify([shelves[0], shelves[2]].map(({ id, name }) => ({ id, name, '@type': 'CategoryRef', '@referredType': 'Category' }))), JSON.stringify(body.category));
     await toast.waitFor();

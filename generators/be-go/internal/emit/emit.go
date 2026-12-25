@@ -58,6 +58,11 @@ func (d Data) Has(part string) bool {
 	return slices.ContainsFunc(d.Components, func(c write.Component) bool { return c.Has(part) })
 }
 
+// Contracts are the APIs of the service that have an OpenAPI contract.
+func (d Data) Contracts() []write.Component {
+	return slices.DeleteFunc(slices.Clone(d.Components), func(c write.Component) bool { return c.Definition })
+}
+
 // PlatformDirs are the migration directories of the optional platform packages.
 func (d Data) PlatformDirs() []string {
 	var out []string
@@ -110,7 +115,7 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	}
 	prev := m.Components[comp.Package]
 	entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
-		Package: comp.Package, Exchange: comp.Exchange, Schema: schema, Unique: Uniques(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts}
+		Package: comp.Package, Exchange: comp.Exchange, Definition: doc.IR.Meta.Dialect == ir.DialectDomain, Schema: schema, Unique: Uniques(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts}
 	for _, r := range comp.Resources {
 		entry.Resources = append(entry.Resources, r.Name)
 	}
