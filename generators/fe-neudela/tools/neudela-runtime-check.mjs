@@ -26,7 +26,7 @@ import { runtime } from './runtime.mjs';
 const { buildPatch, buildPayload, changedMeanwhile, fieldPaths, notKept, valuesFromRecord } = await runtime('resource/payload.ts');
 const { chosenIn, emptyGroups, emptyItem, newItem, optionsIn, withChosen, withoutUnused } = await runtime('resource/values.ts');
 const { fieldFor, problemText, serverProblems } = await runtime('resource/serverErrors.ts');
-const { summarize } = await runtime('resource/summarize.ts');
+const { loggedText, summarize } = await runtime('resource/summarize.ts');
 const { ApiError } = await runtime('service/index.ts');
 const { searchLookup } = await runtime('service/lookupService.ts');
 const { leftAlone, lengthOf, listProblem, problemWith, repeats, tooFew } = await runtime('resource/rules.ts');
@@ -288,6 +288,9 @@ is('rules: a point in time needs a day and an hour', verdicts(half, '2026-01-15T
 is('rules: …within limits, of which a day is a whole one', verdicts(half, '2026-01-10T00:00', '2026-01-09T23:59', '2026-01-20T18:00').concat(verdicts({ kind: 'datetime', max: '2026-01-20' }, '2026-01-20T23:59', '2026-01-21T00:00')), [null, 'Choose Jan 10, 2026 or later.', null, null, 'Choose Jan 20, 2026 or earlier.']);
 is('rules: …not before another one on the same day', ['2026-01-15T07:00', '2026-01-15T06:59', '2026-01-15T'].map((v) => problemWith(half, v, { start: '2026-01-15T07:00' })).concat(problemWith(half, '2026-01-15T07:00', { start: '2026-01-16T' })), [null, 'Before the start.', 'Enter the time as well, e.g. 06:00.', null]);
 is('rules: an hour', verdicts({ kind: 'time', min: '06:00', max: '22:00' }, '06:00', '22:00', '05:59', '22:01', '6', '24:00'), [null, null, 'Choose 06:00 or later.', 'Choose 22:00 or earlier.', 'Enter a time, e.g. 06:00.', 'Enter a time, e.g. 06:00.']);
+is('rules: a point in time next to a day: any hour of it is fine', [['2026-01-10T00:00', '2026-01-10'], ['2026-01-09T23:59', '2026-01-10'], ['2026-01-09T23:59', '']].map(([v, start]) => problemWith({ kind: 'datetime', notBefore: { field: 'start', message: 'Before the start.' } }, v, { start })), [null, 'Before the start.', null]);
+is('in words: what a log kept', ['true', 'Active: false, Since: 2026-01-31', 'a true story, INS-2026-01-31-7'].map(loggedText), ['Yes', 'Active: No, Since: Jan 31, 2026', 'a true story, INS-2026-01-31-7']);
+is('in words: a point in time in a log', loggedText('from 2026-01-31T17:00:00+07:00 on').includes('T17:00'), false);
 is('rules: a day that is only a day', verdicts({ kind: 'date', dayOnly: true, min: '2026-01-10', notBefore: { field: 'start', message: 'Before the start.' } }, '2026-01-10', '2026-01-09').concat(problemWith({ kind: 'date', dayOnly: true, notBefore: { field: 'start', message: 'Before the start.' } }, '2026-01-09', { start: '2026-01-10' })), [null, 'Choose Jan 10, 2026 or later.', 'Before the start.']);
 is('rules: JSON of the right shape', [['object', '{}'], ['object', '[]'], ['array', '[1]'], ['array', '{'], ['object', 'null']].map(([jsonType, v]) => !problemWith({ kind: 'json', jsonType }, v)), [true, false, true, false, false]);
 is('rules: a required choice, a box that needs no answer', [problemWith({ kind: 'enum', required: { message: 'Pick one.' } }, ''), problemWith({ kind: 'boolean' }, false)], ['Pick one.', null]);
@@ -428,9 +431,10 @@ const term = (more) => ({ ...newItem(fieldOf(withTerm, 'productOfferingTermItems
 is('defaults: the same in a new entry of a list, an old one stays as it is', withoutUnused(withTerm, { ...emptyItem(withTerm), productOfferingTermItems: [term({ name: 'New' }), { ...term({ name: 'Old' }), __source: {} }] }, (v) => 'duration' in v && !('__source' in v))
   .productOfferingTermItems.map((t) => t.duration.units), ['', 'month']);
 
-const clockwork = newItem([{ kind: 'time', name: 'a', default: 'now' }, { kind: 'time', name: 'b', default: '06:00' }, { kind: 'date', dayOnly: true, name: 'c', default: 'today' }, { kind: 'datetime', name: 'd', default: 'now' }, { kind: 'datetime', name: 'e', default: '2026-01-31' }, { kind: 'datetime', name: 'f', default: '2026-01-31T06:00' }, { kind: 'datetime', name: 'g', default: 'todayT17:00' }]);
+const clockwork = newItem([{ kind: 'time', name: 'a', default: 'now' }, { kind: 'time', name: 'b', default: '06:00' }, { kind: 'date', dayOnly: true, name: 'c', default: 'today' }, { kind: 'datetime', name: 'd', default: 'now' }, { kind: 'datetime', name: 'e', default: '2026-01-31' }, { kind: 'datetime', name: 'f', default: '2026-01-31T06:00' }, { kind: 'datetime', name: 'g', default: 'todayT17:00' }, { kind: 'datetime', name: 'h', default: 'nextT17:00' }]);
 const minutesAgo = (text) => (Date.now() - new Date(text).getTime()) / 60000;
 is('defaults: now and today, for hours, days and points in time', [clockwork.d.slice(11) === clockwork.a, clockwork.d.slice(0, 10) === clockwork.c, minutesAgo(clockwork.d) >= 0 && minutesAgo(clockwork.d) < 2, clockwork.b, clockwork.e, clockwork.f, clockwork.g === `${clockwork.c}T17:00`], [true, true, true, '06:00', '2026-01-31T00:00', '2026-01-31T06:00', true]);
+is('defaults: the next time it is 17:00 is still to come, within a day', [clockwork.h.slice(10), -minutesAgo(clockwork.h) > 0, -minutesAgo(clockwork.h) <= 25 * 60], ['T17:00', true, true]);
 
 // ── 10. what a form is shown in; rows and conditions of spec/layout.yaml ──
 

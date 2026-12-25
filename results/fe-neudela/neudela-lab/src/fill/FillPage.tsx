@@ -161,10 +161,12 @@ export default function FillPage({ config, id, onClose, onMessage }: Readonly<Fi
     );
   }
   if (!doc) {
-    const { message, canRetry } = problemOf(error);
+    const { gone, message, canRetry } = problemOf(error);
+    // it may only be out of reach: the page of the record has the words for that
+    const absent = gone ? config.detail?.notFound : undefined;
     return (
       <div className="lab-page fi-page">
-        <NeuronAlert variant="danger" title={problem ?? TEXT.problems.failed} description={problem ? undefined : message} actions={canRetry ? [{ label: TEXT.problems.retry, onClick: () => { setError(null); void load(); } }] : undefined} />
+        <NeuronAlert variant="danger" title={problem ?? absent?.alertTitle.replace('{id}', id) ?? TEXT.problems.failed} description={problem ? undefined : absent?.alertDescription.replace('{id}', id) ?? message} actions={canRetry ? [{ label: TEXT.problems.retry, onClick: () => { setError(null); void load(); } }] : undefined} />
         <p><NeuronButton type="button" variant="secondary" size="xl" onClick={onClose}>{WORDS.back}</NeuronButton></p>
       </div>
     );

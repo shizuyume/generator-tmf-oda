@@ -75,6 +75,7 @@ type Access struct {
 		Role     string `json:"role"`
 		From     string `json:"from"`
 		Until    string `json:"until"`
+		Reason   string `json:"reason"`
 	} `json:"grant"`
 	Matrix struct {
 		Resource string            `json:"resource"`

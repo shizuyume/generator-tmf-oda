@@ -66,6 +66,7 @@ export type CellRender =
   | 'ref-stack'
   /** All of a long text, with its own lines. */
   | 'lines'
+  | 'two-lines'
   /** A small picture, or a link to another file. */
   | 'file'
   /** Lifecycle status badge (layout `statusField`). */
@@ -653,6 +654,8 @@ export interface RelatedConfig {
   label: string;
   /** The columns the layout picked for the tab; absent = those of the list of that page. */
   columns?: string[];
+  /** Its tab comes before the others, and is the one that opens. */
+  first?: boolean;
   /** The config of that page, read when it is needed. */
   load: () => Promise<{ config: ResourceConfig }>;
 }
@@ -679,6 +682,8 @@ export interface ReviewConfig {
   decisions: { value: string; label: string }[];
   note: string;
   followUp?: string;
+  /** The reference to the grant, and the page it is on: where something is done about it. */
+  grant?: { field: string; page: string };
   /** The steps that write down the decision, and what became of it. */
   steps: { decide: string; follow?: string };
   /** The review itself is open while its attribute has this value. */

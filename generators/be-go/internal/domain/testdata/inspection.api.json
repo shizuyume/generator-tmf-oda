@@ -309,6 +309,11 @@
      "type": "time.Time"
     },
     {
+     "name": "letter",
+     "type": "file",
+     "maxLength": 100
+    },
+    {
      "name": "cancelReason",
      "type": "string"
     }
@@ -812,6 +817,10 @@
     {
      "name": "endDate",
      "type": "time.Time"
+    },
+    {
+     "name": "reason",
+     "type": "string"
     }
    ],
    "references": {

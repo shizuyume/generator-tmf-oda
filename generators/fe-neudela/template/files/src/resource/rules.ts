@@ -97,9 +97,9 @@ function clockProblem({ kind, min, max, notBefore }: Clock, value: string, besid
   if (!at) return kind === 'time' ? TEXT.form.hourWanted : value.startsWith('T') ? TEXT.form.dayMissing : TEXT.form.hourMissing;
   if (min && at < limitsOf(kind, min)[0]) return tooLow(min);
   if (max && at > limitsOf(kind, max)[1]) return tooHigh(max);
-  const other = notBefore && String(beside[notBefore.field] ?? '');
-  // the same is fine
-  return other && at < clockOf(kind, other) ? notBefore!.message : null;
+  const other = notBefore ? String(beside[notBefore.field] ?? '') : '';
+  // the same is fine, and so is any hour of the day it is compared with
+  return other && at < (kind === 'datetime' && fromDay(other) ? other : clockOf(kind, other)) ? notBefore!.message : null;
 }
 
 function jsonProblem(field: Extract<OneValue, { kind: 'json' }>, value: string): string | null {

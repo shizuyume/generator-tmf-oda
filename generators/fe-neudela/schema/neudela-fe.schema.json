@@ -742,6 +742,11 @@
         },
         {
           "required": [
+            "logged"
+          ]
+        },
+        {
+          "required": [
             "ref",
             "text"
           ]
@@ -783,6 +788,7 @@
             "datetime-stack",
             "ref-stack",
             "lines",
+            "two-lines",
             "file"
           ]
         },
@@ -1495,6 +1501,22 @@
                 "open"
               ],
               "properties": {
+                "grant": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "page"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "person": {
                   "type": "string"
                 },

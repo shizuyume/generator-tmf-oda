@@ -1,6 +1,6 @@
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { TEXT } from '../text';
-import { dayText, summarize, typeName } from './summarize';
+import { dayText, loggedText, summarize, typeName } from './summarize';
 
 // Value expressions of a resource config: how a page reads a value out of a record.
 // Pure data (no functions), so the generator writes configs as plain literals and this
@@ -15,6 +15,8 @@ export type Expr =
   /** A day, `2026-01-31`. */
   | { day: string; empty?: string }
   | { relativeTime: string; empty?: string }
+  /** What a log kept of a value: its days, points in time, yes and no in words. */
+  | { logged: string }
   | { text: string }
   | { ifAny: string; then: string; else: string }
   | { plural: Expr; one: string; many: string }
@@ -67,7 +69,7 @@ export function readBy(expr: Expr): string[] {
     if (key === 'parts') return (value as { expr: Expr }[]).flatMap((p) => readBy(p.expr));
     if (key === 'pick') return 'join' in expr ? [] : (value as string[]).map(top);
     if (key === 'sumCount') return (value as string[]).map(top);
-    return ['path', 'count', 'join', 'dateTime', 'day', 'relativeTime', 'ifAny', 'yesNo', 'summary', 'ref', 'oneOf'].includes(key) ? [top(value)] : [];
+    return ['path', 'count', 'join', 'dateTime', 'day', 'relativeTime', 'logged', 'ifAny', 'yesNo', 'summary', 'ref', 'oneOf'].includes(key) ? [top(value)] : [];
   });
 }
 
@@ -105,6 +107,10 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
   if ('relativeTime' in expr) {
     const v = formatRelativeTime(at(record, expr.relativeTime) as string | undefined);
     return v || expr.empty;
+  }
+  if ('logged' in expr) {
+    const v = at(record, expr.logged);
+    return present(v) ? loggedText(String(v)) : undefined;
   }
   if ('text' in expr) return fill(expr.text, index);
   if ('yesNo' in expr) {

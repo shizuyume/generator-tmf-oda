@@ -8,6 +8,7 @@ import { hiddenFields } from '../layout/conditions';
 import { ApiError, getErrorMessage } from '../service';
 import { TEXT } from '../text';
 import type { FormScopeValue } from './formScope';
+import { attributeName } from './names';
 import { SOURCE, attributeLabel, attributeOf, buildPatch, buildPayload, changedMeanwhile, fieldPaths, guardError, notKept, valuesFromRecord } from './payload';
 import { leftAlone, lowerFirst, plain } from './rules';
 import { fieldFor, serverProblems } from './serverErrors';
@@ -140,6 +141,12 @@ export function useRecordForm({
     invalid(problems.map(({ path }) => path.split('.')[0]));
   };
 
+  /** What the user knows an attribute as: by its field, else as the page calls it. */
+  const called = (attribute: string) => {
+    const label = attributeLabel(form, attribute);
+    return label === attribute ? attributeName(config, attribute) ?? label : label;
+  };
+
   /** The service said no: its complaints go to their fields, the rest to the summary or a toast. */
   const refused = (err: unknown) => {
     // signed out: the app asks to sign in again, and there is nothing else to say
@@ -152,7 +159,7 @@ export function useRecordForm({
     const paths = fieldPaths(form, submitted.current);
     const placed = problems.map((p) => ({ ...p, path: fieldFor(p.attribute, paths) }));
     const onField = (p: (typeof placed)[number]) => !!p.path && shown(p.path.split('.')[0]);
-    setNotes(placed.filter((p) => !onField(p)).map((p) => (p.attribute ? `${attributeLabel(form, p.attribute.split(/[.[]/)[0])}: ${p.message}` : p.message)));
+    setNotes(placed.filter((p) => !onField(p)).map((p) => (p.attribute ? `${called(p.attribute.split(/[.[]/)[0])}: ${p.message}` : p.message)));
     mark(placed.filter(onField).map((p) => ({ path: p.path!, message: p.message })), 'server');
   };
 

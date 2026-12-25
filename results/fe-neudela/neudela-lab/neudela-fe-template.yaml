@@ -1461,6 +1461,18 @@ template:
                 decl:
                   margin-block: "-12px"
                   padding-block: "12px"
+          - media: "(max-width: 1279px)"
+            note: "NEUDELA GAP: a long name in the breadcrumb runs out over the edge of a phone; so does a word longer than its line"
+            rules:
+              - select: ".neuron-breadcrumb__list"
+                decl:
+                  min-width: "0"
+              - select: ".neuron-breadcrumb__current"
+                decl:
+                  white-space: "normal"
+              - select: ".neuron-breadcrumb__current, .dt-header__title, .fi-reason"
+                decl:
+                  overflow-wrap: "anywhere"
           - select: ".lab-page"
             note: "Fluid: the page always spans the content area edge to edge — no max-width cap, so a zoomed-out (wide) viewport is filled instead of leaving empty gutters left and right."
             decl:
@@ -1826,6 +1838,18 @@ template:
               flex: "1 1 200px"
               min-width: "0"
               max-width: "340px"
+          - media: "(max-width: 1279px)"
+            note: "a tablet: a line of its own, before the search and the button get too narrow for what they say"
+            rules:
+              - select: ".lt-toolbar__right"
+                decl:
+                  flex-basis: "420px"
+              - select: ".lt-toolbar__right > .neuron-btn"
+                decl:
+                  flex-shrink: "0"
+              - select: ".lt-toolbar__search input:placeholder-shown"
+                decl:
+                  text-overflow: "ellipsis"
           - select: ".lt-toolbar__search .neuron-input-icon--trailing"
             note: "NeuronInput's icon slots are decorative (pointer-events: none); the clear button in the trailing slot has to opt back in."
             decl:
@@ -2030,6 +2054,14 @@ template:
             decl:
               overflow-wrap: "anywhere"
               white-space: "pre-line"
+          - select: ".lt-cell-two-lines"
+            note: "a row has room for two lines, as a point in time takes them"
+            decl:
+              display: "-webkit-box"
+              overflow: "hidden"
+              overflow-wrap: "anywhere"
+              "-webkit-box-orient": "vertical"
+              "-webkit-line-clamp": "2"
           - select: ".lt-cell-primary"
             decl:
               font-weight: "var(--font-weight-medium)"

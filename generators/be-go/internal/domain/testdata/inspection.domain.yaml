@@ -12,7 +12,7 @@ timeZone: Asia/Jakarta
 access:
   login: { resource: Person, name: login, display: name, photo: photo, active: { status: active } }
   role: { resource: Role, active: { status: active }, reach: reach }
-  grant: { resource: RoleGrant, user: person, role: role, from: startDate, until: endDate }
+  grant: { resource: RoleGrant, user: person, role: role, from: startDate, until: endDate, reason: reason }
   matrix:
     resource: RoleRight
     role: role
@@ -198,6 +198,7 @@ resources:
       - { name: reaches, label: Berlaku untuk, type: string, required: true, enum: [one_site, one_region, everything], labels: { one_site: Satu lokasi, one_region: Semua lokasi di satu wilayah, everything: Semua lokasi } }
       - { name: startDate, type: datetime, required: true }
       - { name: endDate, type: datetime }
+      - { name: reason, label: Alasan, type: text }
     references:
       - { name: person, resource: Person, required: true }
       - { name: role, resource: Role, required: true }
@@ -205,12 +206,12 @@ resources:
       - { name: region, resource: Region }
     operations: [list, create, retrieve, update]
     examples:
-      - { id: grt-admin, reaches: everything, startDate: "2026-01-01T00:00:00Z", person: { id: per-admin }, role: { id: role-admin } }
+      - { id: grt-admin, reaches: everything, reason: Mengelola aplikasi, startDate: "2026-01-01T00:00:00Z", person: { id: per-admin }, role: { id: role-admin } }
       - { id: grt-check, reaches: one_region, startDate: "2026-01-01T00:00:00Z", person: { id: per-check }, role: { id: role-check }, region: { id: reg-west } }
       - { id: grt-check-works, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-check }, role: { id: role-work }, site: { id: site-a } }
       - { id: grt-work, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-work }, role: { id: role-work }, site: { id: site-a } }
       - { id: grt-other, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-other }, role: { id: role-work }, site: { id: site-c } }
-      - { id: grt-ended, reaches: everything, startDate: "2025-01-01T00:00:00Z", endDate: "2025-12-31T00:00:00Z", person: { id: per-other }, role: { id: role-admin } }
+      - { id: grt-ended, reaches: everything, reason: Pengganti Ana, startDate: "2025-01-01T00:00:00Z", endDate: "2025-12-31T00:00:00Z", person: { id: per-other }, role: { id: role-admin } }
   - name: RoleGrantTopic
     fields: [{ name: note, type: string, maxLength: 200 }]
     references:
@@ -350,6 +351,7 @@ resources:
       - { name: opensAt, type: datetime }
       - { name: dueAt, type: datetime, required: true }
       - { name: closesAt, type: datetime }
+      - { name: letter, label: Surat tugas, type: file, accept: [application/pdf, image/png] }
       - { name: cancelReason, type: text, managed: true }
     references:
       - { name: sheetVersion, resource: SheetVersion, required: true, where: { status: Published } }

@@ -3,7 +3,7 @@ GO      ?= go
 export GOTOOLCHAIN = local
 BIN     := bin/{{.Service}}
 
-.PHONY: build run test test-integration cover vet fmt lint vuln migrate-up migrate-down seed ctk verify
+.PHONY: build run test test-integration cover vet fmt lint vuln migrate-up migrate-down seed{{if .Contracts}} ctk{{end}} verify
 
 build:
 	$(GO) build -trimpath -o $(BIN) ./cmd/{{.Service}}
@@ -42,12 +42,14 @@ migrate-down: build
 
 seed: build
 	$(BIN) seed
+{{- if .Contracts}}
 
 # Runs the Open API CTK kits against a running service (needs Node; newman is
 # installed locally by npm). The x-api-key header is taken from $API_KEY.
 ctk:
-{{- range .Components}}
+{{- range .Contracts}}
 	cd ctk/{{.Package}}/ctk && npm install --no-audit --no-fund && node index.js
+{{- end}}
 {{- end}}
 
 verify: fmt vet test

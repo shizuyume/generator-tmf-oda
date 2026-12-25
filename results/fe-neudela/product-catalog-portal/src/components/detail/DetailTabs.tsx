@@ -26,7 +26,8 @@ interface TabsProps {
 export function DetailTabs({ idPrefix, ariaLabel, tabs, value, onChange }: Readonly<TabsProps>) {
   const row = useRef<HTMLDivElement>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-  useCentered(row, '.is-active', value);
+  // the numbers come later, and make the tabs wider
+  useCentered(row, '.is-active', `${value} ${tabs.map((t) => t.count).join()}`);
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next: number | null = null;

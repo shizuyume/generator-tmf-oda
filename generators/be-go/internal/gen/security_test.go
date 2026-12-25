@@ -69,6 +69,48 @@ func TestReviewRefuses(t *testing.T) {
 	}
 }
 
+// Which rights are more than others, what a grant has to say, and whether a place can come
+// under another one.
+func TestGrants(t *testing.T) {
+	c, err := inspectionWith(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Security.Strong(), " "); got != "person.activate person.create person.deactivate person.resetPassword person.update role.create role.update "+
+		"roleGrant.create roleGrant.update roleGrantTopic.create roleGrantTopic.delete roleGrantTopic.move roleGrantTopic.repeat roleGrantTopic.update roleRight.create roleRight.delete roleRight.update" {
+		t.Errorf("strong: %s", got)
+	}
+	needs := func(c *Component) string {
+		var out []string
+		given := c.GrantNeeds(resource(c, "RoleGrant"))
+		for _, form := range slices.Sorted(maps.Keys(given)) {
+			for _, a := range given[form] {
+				out = append(out, form+" "+a.Wire())
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	if got := needs(c); got != "everything reason, one_region region, one_site site" || c.GrantNeeds(resource(c, "Role")) != nil {
+		t.Errorf("what a grant has to say: %s", got)
+	}
+	if !c.Relocatable(resource(c, "Site")) || c.Relocatable(resource(c, "Region")) {
+		t.Error("places that can come under another grant")
+	}
+
+	// without a reason, and with places that are only named one by one
+	c, err = inspectionWith(t, ", reason: reason }", " }", "one_region: { where: { region: region } }", "one_region: { is: site }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := needs(c); got != "one_region site, one_site site" || c.Relocatable(resource(c, "Site")) {
+		t.Errorf("what a grant has to say: %s", got)
+	}
+	_, err = inspectionWith(t, "      everything: all\n", "", "enum: [one_site, one_region, everything], labels: { one_site: Satu lokasi, one_region: Semua lokasi di satu wilayah, everything: Semua lokasi }", "enum: [one_site, one_region]")
+	if err == nil || !strings.Contains(err.Error(), "access.grant.reason: it is asked for grants of everything, and place has no form for that") {
+		t.Errorf("a reason for nothing: %v", err)
+	}
+}
+
 // What attributes, their values and those of the entries of a list are called.
 func TestTerms(t *testing.T) {
 	c, err := inspectionWith(t, "{ name: site, resource: Site, required: true }\n      - { name: inspector", "{ name: site, label: Tempat, resource: Site, required: true }\n      - { name: inspector")
@@ -77,7 +119,7 @@ func TestTerms(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"Person":       "name=Nama login=Pengenal masuk photo=Foto status=(active=Aktif inactive=Nonaktif) statusReason=Alasan",
-		"Inspection":   "name=Nomor site=Tempat",
+		"Inspection":   "name=Nomor letter=Surat tugas site=Tempat",
 		"SheetVersion": "section=Bagian[code=Kode name=Nama] rule=[action=Aksi(hide=Sembunyikan require=Wajibkan show=Tampilkan)]",
 		"Topic":        "",
 	} {
@@ -126,7 +168,7 @@ func TestOffers(t *testing.T) {
 			t.Errorf("%s: %s", name, strings.Join(got, "; "))
 		}
 	}
-	if m := resource(c, "Placement").Moved(); len(m) != 1 || m[0].Wire != "site" || len(resource(c, "Inspection").Moved()) != 0 {
+	if m := resource(c, "Placement").Moved(); len(m) != 1 || m[0].Wire != "site" || len(resource(c, "Inspection").Moved()) != 0 || len(resource(c, "Inspection").Placing()) != 2 {
 		t.Errorf("steps that move a record: %+v", m)
 	}
 	// whether somebody can sign in may be said by any attribute, and changed by what a step sets

@@ -252,6 +252,13 @@
   }
 }
 
+/* NEUDELA GAP: a long name in the breadcrumb runs out over the edge of a phone; so does a word longer than its line */
+@media (max-width: 1279px) {
+  .neuron-breadcrumb__list { min-width: 0; }
+  .neuron-breadcrumb__current { white-space: normal; }
+  .neuron-breadcrumb__current, .dt-header__title, .fi-reason { overflow-wrap: anywhere; }
+}
+
 /* Fluid: the page always spans the content area edge to edge — no max-width cap, so a
    zoomed-out (wide) viewport is filled instead of leaving empty gutters left and right. */
 .lab-page {

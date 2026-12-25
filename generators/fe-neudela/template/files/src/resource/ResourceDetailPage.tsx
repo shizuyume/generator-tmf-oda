@@ -10,6 +10,7 @@ import type { ViewMode } from '../components/detail/ViewToggle';
 import type { ToastSeverity } from '../components/Toast';
 import StatusBadge from '../components/StatusBadge';
 import { loadAgain } from '../fresh';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { only } from '../layout/arrange';
 import { holds } from '../layout/conditions';
 import { templateRows } from '../layout/detail';
@@ -80,8 +81,10 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
   // a nested record has no page of its own in the layout
   const layout = useMemo<ArrangedDetail>(() => config.layout?.detail ?? { rows: templateRows(detail), tabOf: {} }, [config.layout, detail]);
   const { record: data, error, reload, retry } = useRecord(config.service, id);
+  // on a phone the last columns of a table are out of sight
+  const phone = useMediaQuery('(max-width: 767px)');
   const [views, setViews] = useState<Record<string, ViewMode>>(
-    () => Object.fromEntries(detail.collections.map((c) => [c.tab, c.defaultView])),
+    () => Object.fromEntries(detail.collections.map((c) => [c.tab, phone ? 'card' : c.defaultView])),
   );
   const [queries, setQueries] = useState<Record<string, string>>({});
   const canEdit = !!(config.form?.edit && config.service.patch);
@@ -95,13 +98,16 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
   const leave = onBack ?? (place.item ? () => go({}) : up);
   const answer = useAnswer(config, data);
   const { me, may } = useAccess();
-  const steps = useSteps({ config, onMessage, onChanged: reload, onCopy: (made) => onNew?.(made) });
   const { shown: related, counts, recount } = useRelated(config.related, data ? id : undefined);
+  /** Steps taken here: they may write something down elsewhere, such as a history, and then the tab with it is read again. */
+  const [taken, setTaken] = useState(0);
+  const steps = useSteps({ config, onMessage, onChanged: () => { recount(); setTaken((n) => n + 1); return reload(); }, onCopy: (made) => onNew?.(made) });
   const [deleting, setDeleting] = useState<'asked' | 'busy' | null>(null);
   // an address may name a tab the layout no longer has
   const matrix = config.matrix && may({ path: config.matrix }, 'read') ? config.matrix : undefined;
-  const activeTab = [...detail.tabs, ...related, ...(matrix ? [{ key: 'permissions' }] : [])].find((t) => t.key === place.tab)?.key ?? 'overview';
-  const setActiveTab = (tab: string) => go({ id, tab: tab === 'overview' ? undefined : tab }, { replace: true, still: true });
+  const front = related.find((r) => r.first)?.key;
+  const activeTab = [...detail.tabs, ...related, ...(matrix ? [{ key: 'permissions' }] : [])].find((t) => t.key === place.tab)?.key ?? front ?? 'overview';
+  const setActiveTab = (tab: string) => go({ id, tab: tab === (front ?? 'overview') ? undefined : tab }, { replace: true, still: true });
 
   // the record first, then the form closes: it never opens again on what was there before the save
   const handleSaved = useCallback(async (message: string, severity?: ToastSeverity) => {
@@ -289,9 +295,9 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
       label: r.label,
       icon: <Layers size={16} />,
       ...(r.key in counts ? { count: counts[r.key] } : {}),
-      content: <RelatedRecords key={r.key} related={r} parent={{ id, name: recordTitle!, record: data }} onMessage={onMessage} onChange={recount} />,
+      content: <RelatedRecords key={`${r.key} ${taken}`} related={r} parent={{ id, name: recordTitle!, record: data }} onMessage={onMessage} onChange={recount} />,
     })),
-  ];
+  ].sort((a, b) => Number(b.key === front) - Number(a.key === front));
 
   const screen = config.actions ? screenOf(config, data, { me, answer }) : null;
   const choices = inOrder<Choice>({

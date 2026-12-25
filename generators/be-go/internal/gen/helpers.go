@@ -213,11 +213,6 @@ func (r *Resource) SortedEventKinds() []string {
 	return out
 }
 
-// Permission is the RBAC permission of an action on this resource.
-func (r *Resource) Permission(component, action string) string {
-	return component + ":" + r.Segment + ":" + action
-}
-
 // FilterFields are the root fields usable in filters and sort: wire scalars
 // (not JSON) plus the creation and update timestamps.
 func (m *Model) FilterFields() []*Field {

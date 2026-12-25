@@ -7,12 +7,12 @@ export const byKeys = <T extends { key: string }>(items: T[], keys: string[]) =>
 
 /** A table needs one column that takes the width the others leave: a text, if all have a width. */
 function withFlexible<T extends ColumnConfig>(columns: T[]): T[] {
-  const flexible = columns.find((c) => c.width === undefined) ?? columns.find((c) => ['primary', 'ellipsis'].includes(c.render)) ?? columns[0];
+  const flexible = columns.find((c) => c.width === undefined) ?? columns.find((c) => ['primary', 'ellipsis', 'two-lines'].includes(c.render)) ?? columns[0];
   return columns.map((c) => (c === flexible ? { ...c, width: undefined } : c));
 }
 
-/** Room for a flexible column (200px) next to the fixed ones and `others`. */
-const widthOf = (columns: ColumnConfig[], others: number) => columns.reduce((sum, c) => sum + (c.width ?? 200), others);
+/** Room for a flexible column (200px, less if its text may take two lines) next to the fixed ones and `others`. */
+const widthOf = (columns: ColumnConfig[], others: number) => columns.reduce((sum, c) => sum + (c.width ?? (c.render === 'two-lines' ? 160 : 200)), others);
 
 export function arrangeList(list: ListConfig, page: PageLayout): ListConfig {
   const { columns: wanted, filters, view, pageSize, sort } = page.list ?? {};

@@ -33,6 +33,7 @@ const FE = path.join(SPECS, 'fe-neudela');
 /** The apps in results/fe-neudela: their spec, what it is made from, and its layout, which is written by hand. */
 const PORTALS = [
   { app: 'product-catalog-portal', name: 'tmf620', from: ['--component', path.join(DOCUMENTS, 'tmf620', '5.0.0'), '--ui', 'neudela', '--overrides', path.join(FE, 'tmf620.overrides.yaml')] },
+  { app: 'operational-checklist-portal', name: 'operational-checklist', from: ['--domain', path.join(SPECS, 'be', 'operational-checklist.domain.yaml'), '--api-port', '3720'] },
 ].map((p) => ({ ...p, spec: path.join(FE, `${p.name}.yaml`), layout: path.join(FE, `${p.name}.layout.yaml`), dir: path.join(RESULTS, 'fe-neudela', p.app) }));
 const [{ spec: SPEC, layout: LAYOUT }] = PORTALS;
 const KEEP = new Set(['node_modules', 'dist', 'README.md', '.env.local']);
@@ -268,11 +269,14 @@ check('accepts limits and defaults of hours, days and points in time', [
     catalogType: { min: '06:00', max: '22:00', required: true }, 'validFor.startDateTime': { min: 'now' }, 'validFor.endDateTime': { min: 'today', max: '2030-12-31T23:59' },
   }),
   ...aboutClocks({ validFor: { default: { startDateTime: 'now' } } }, { validFor: { order: ['startDateTime', 'endDateTime'] } }),
+  ...aboutClocks({ 'validFor.endDateTime': { default: 'nextT17:00' } }),
 ]);
 for (const [label, expected, controls, rules] of [
   ['an hour there is not', 'default: an hour, 06:00 or now, is needed', { catalogType: { default: '25:00' } }],
   ['a day for an hour', 'min: an hour, 06:00 or now is needed', {}, { catalogType: { min: 'today' } }],
   ['an hour for a point in time', 'max: a point in time, 2026-01-31T06:00 or todayT17:00, a day, today or now is needed', {}, { 'validFor.startDateTime': { max: '06:00' } }],
+  ['the next hour for a limit', "must match pattern", {}, { 'validFor.startDateTime': { max: 'nextT17:00' } }],
+  ['the next hour for a day', 'default: a day, 2026-01-31 or today, is needed', { lifecycleStatus: { default: 'nextT17:00' } }],
   ['now for a day', 'default: a day, 2026-01-31 or today, is needed', { lifecycleStatus: { default: 'now' } }],
   ['the last hour before the first', 'min is more than max', {}, { catalogType: { min: '22:00', max: '06:00' } }],
 ]) {

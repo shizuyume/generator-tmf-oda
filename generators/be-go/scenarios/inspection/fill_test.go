@@ -299,6 +299,7 @@ func TestFillWhen(t *testing.T) {
 	w.want(200, "wawan", "POST", ins+"/start", "")
 	w.want(200, "wawan", "PUT", ins+"/fill", `{"answers":{"jumlah":"5"}}`)
 
+	w.grant("per-work", "role-work", `"one_site","site":{"id":"site-b"}`)
 	w.want(200, "ana", "POST", "/inspection/ins-2/assign", `{"inspector":{"id":"per-work"}}`)
 	if err := w.d.DB.Exec(`UPDATE inspection SET inspector_id = NULL WHERE id = 'ins-1'`).Error; err != nil {
 		t.Fatal(err)

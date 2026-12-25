@@ -26,5 +26,8 @@ export function placePopover(box: HTMLElement, field: Element, popover: HTMLElem
     // a low window: then the dialog does scroll
     field.closest<HTMLElement>(HANGING)!.dataset.scrolls = '';
     popover.scrollIntoView({ block: 'nearest' });
+  } else {
+    // no room on either side, as for a calendar on a phone: it comes out from behind the bar, as far as the field stays in sight
+    (field.closest('.neuron-modal__body') ?? window).scrollBy({ top: Math.min(needed - (frame.bottom - bottom), top - frame.top) });
   }
 }

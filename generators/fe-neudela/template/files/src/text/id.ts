@@ -191,6 +191,7 @@ export const ID: typeof EN = {
     taken: 'Nilai ini sudah dipakai data lain.',
     gone: 'Data ini sudah tidak ada. Pilih yang lain.',
     notAnOption: 'Ini tidak bisa dipilih di sini. Pilih yang lain.',
+    notAble: 'Orang ini belum bisa mengerjakannya. Periksa role dan lokasi berlakunya.',
     fixed: 'Ini sudah tidak bisa diubah.',
     unfit: 'Nilai ini tidak sesuai.',
     wrongForm: 'Penulisannya tidak sesuai.',

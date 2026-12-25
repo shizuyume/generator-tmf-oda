@@ -12,6 +12,8 @@ const CLOCK = {
   time: { form: /^(now|([01]\d|2[0-3]):[0-5]\d)$/, wanted: 'an hour, 06:00 or now' },
   datetime: { form: /^(now|(today|\d{4}-\d{2}-\d{2})(T([01]\d|2[0-3]):[0-5]\d)?)$/, wanted: 'a point in time, 2026-01-31T06:00 or todayT17:00, a day, today or now' },
 };
+/** As a value to start with: the next time it is that late. */
+const NEXT = /^nextT([01]\d|2[0-3]):[0-5]\d$/;
 const listed = (names) => `known: ${names.join(', ') || 'none'}`;
 const inRows = (rows, what) => (rows ?? []).flat().flatMap((column) => column[what] ?? []);
 
@@ -25,6 +27,7 @@ const shapeProblem = ({ instancePath, message, params }) => {
 
 /** Is `value` something this field can hold? What is wrong with it if not. */
 function valueProblem(value, kind, options, limit) {
+  if (kind === 'datetime' && NEXT.test(value)) return null;
   if (kind === 'boolean') return typeof value === 'boolean' ? null : 'true or false is needed';
   if (kind === 'number') return typeof value === 'number' ? null : 'a number is needed';
   if (kind in CLOCK) return CLOCK[kind].form.test(value) ? null : `${CLOCK[kind].wanted}, is needed`;
@@ -147,7 +150,7 @@ function checkRules(rules, { inputs, limits = {}, fields }, controls, where) {
     if (typeof rule.notBefore === 'string') {
       const other = beside(rule.notBefore);
       if (!inputs[other]) say(`notBefore: "${rule.notBefore}" is not next to it`);
-      else if (other === path || !sameKind(path, other)) say(`notBefore: "${rule.notBefore}" is not another ${kind} field`);
+      else if (other === path || !(sameKind(path, other) || (kind === 'datetime' && inputs[other] === 'date'))) say(`notBefore: "${rule.notBefore}" is not another ${kind} field`);
     }
     if (Array.isArray(rule.order)) {
       const own = rule.order.map((n) => `${path}.${n}`);
@@ -216,7 +219,7 @@ function checkConditions(sections, hidden, own, controls, where) {
 
 /** Problems of `detail.related`: pages that refer to this one, by a reference they have, with columns of their own list. */
 function checkRelated(related, own, pages, where) {
-  return related.flatMap(({ page, by, columns = [] }, i) => {
+  return related.flatMap(({ page, by, columns = [], first }, i) => {
     const references = own.related?.[page];
     if (!references) return [`${where}[${i}]: no record of "${page}" refers to this page (${listed(Object.keys(own.related ?? {}))})`];
     const unknown = columns.filter((c) => !pages[page].columns.includes(c));
@@ -224,6 +227,7 @@ function checkRelated(related, own, pages, where) {
       ...(by && !references.includes(by) ? [`${where}[${i}].by: "${by}" does not exist (${listed(references)})`] : []),
       ...(!by && references.length > 1 ? [`${where}[${i}]: say by which reference: by (${listed(references)})`] : []),
       ...(related.findIndex((r) => r.page === page && (r.by ?? references[0]) === (by ?? references[0])) !== i ? [`${where}[${i}]: "${page}" is there more than once`] : []),
+      ...(first && related.findIndex((r) => r.first) !== i ? [`${where}[${i}]: only one of them can be first`] : []),
       ...unknown.map((c) => `${where}[${i}].columns: "${c}" does not exist (${listed(pages[page].columns)})`),
     ];
   });

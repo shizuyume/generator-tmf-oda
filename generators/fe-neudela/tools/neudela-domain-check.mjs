@@ -185,6 +185,8 @@ is('unique, first values and limits', [person.config.form.fields.find((f) => f.n
 is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection', 'placement', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
 is('screens: the work, the form, the people and the roles', [inspection.config.fill.who, sheetVersion.config.builder.draft, person.config.login, app.pages.role.config.matrix],
   ['inspector', { field: 'status', value: 'Draft' }, { name: 'login', photo: 'photo', reset: 'resetPassword' }, 'roleRight']);
+is('reviews: from an item to the grant it is about', app.pages.accessReviewItem.config.review.grant, { field: 'roleGrant', page: 'roleGrant' });
+is('the log: its values are put into words, on a card as well', (({ columns, card }) => [...columns, ...card.fields].flatMap((x) => (x.value?.logged ? [x.value.logged] : [])))(app.pages.auditEntry.config.detail.collections[0]), ['oldValue', 'newValue', 'oldValue', 'newValue']);
 is('steps: what they ask, and why', (({ from, tone, form, confirm, toast }) => ({ from, tone, asks: form.fields.map((f) => [f.name, !!f.required]), confirm, toast }))(inspection.config.actions.find((a) => a.name === 'cancel')),
   { from: ['Not Started', 'In Progress', 'Changes Needed'], tone: 'danger', asks: [['cancelReason', true]], confirm: 'Tidak bisa dikerjakan lagi.', toast: 'Dibatalkan.' });
 const longest = (spec) => spec.app.pages.inspection.config.actions.find((a) => a.name === 'assign').reason.maxLength;
@@ -248,6 +250,13 @@ for (const file of fs.readdirSync(path.join(SPECS, 'be')).filter((f) => f.endsWi
   check(`specs/be/${file}: ${Object.keys(made.app.pages).length - 1} pages, valid and the same twice`, problems);
 }
 check('inspection.domain.yaml: its starter layout is valid', checkLayoutText(starterLayout(spec), spec));
+const withTabs = (...related) => {
+  const layout = yaml.load(starterLayout(spec));
+  layout.pages.person = { ...layout.pages.person, detail: { related } };
+  return checkLayoutText(yaml.dump(layout), spec);
+};
+is('related: one of them can be the tab that opens', [withTabs({ page: 'roleGrant' }, { page: 'placement', first: true }), withTabs({ page: 'roleGrant', first: true }, { page: 'placement', first: true })],
+  [[], ['person.detail.related[1]: only one of them can be first']]);
 
 // ── 5. the app ──
 
@@ -297,7 +306,7 @@ const refused = async (run, status, body) => (await asked(() => run().then(() =>
 is('refusals: a save and a delete say why as well, and are not taken for a conflict that is tried again', [
   await refused(() => people.patch('p', {}), 409, { problem: 'last-admin' }), await refused(() => people.remove('p'), 409, { problem: 'last-admin' }),
   await refused(() => people.patch('p', {}), 409, {}).then(([kind]) => kind), await refused(() => people.create({}), 400, { problem: 'answers', errors: [{ path: 'name', message: 'is required' }] }).then(([kind, , n]) => [kind, n]),
-], [...['', ''].map(() => ['forbidden', 'Somebody has to be able to manage access. Give that right to another person first.', 0]), 'modified', ['validation', 1]]);
+], [...['', ''].map(() => ['forbidden', 'Somebody has to be able to manage access for good. Give that right to another person first, without an end date.', 0]), 'modified', ['validation', 1]]);
 const lookup = (key) => ({ noun: 'x', service: 'x', own: true, limit: 20, ...app.lookups.items[key] });
 is('lookup: narrowed, searched by both lines', await asked(() => searchLookup(lookup('sheetVersionStatusPublished'), 'pintu'), [{ id: 'v1', name: 'Pintu', sheet: { id: 's', name: 'Pintu darurat' } }]),
   [[{ id: 'v1', name: 'Pintu', detail: 'Pintu darurat' }], ["sheetVersion?offset=0&limit=20&fields=id,name,sheet&filter=$[?(@.status=='Published' && (@.name=~/pintu/i || @.sheet.name=~/pintu/i))]"]]);

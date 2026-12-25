@@ -441,6 +441,31 @@ func TestFilesNotPublic(t *testing.T) {
 	}
 }
 
+// What somebody is to do stays as it is once they have begun, the file that says so as well.
+func TestFilesOfWorkThatHasBegun(t *testing.T) {
+	w := people(t)
+	put := func(status int, problem any) {
+		t.Helper()
+		rec := w.do("ana", "PUT", "/inspection/ins-1/letter", "%PDF-1.7 a letter", "Content-Type", asOther)
+		if rec.Code != status || object(rec)["problem"] != problem {
+			t.Errorf("%d %s", rec.Code, rec.Body)
+		}
+	}
+	put(200, nil)
+	address, _ := w.want(200, "wawan", "GET", "/inspection/ins-1", "")["letter"].(string)
+	if got := w.get("wawan", address); got.Code != 200 || got.Body.String() != "%PDF-1.7 a letter" {
+		t.Errorf("%d %s", got.Code, got.Body)
+	}
+	w.want(200, "wawan", "POST", "/inspection/ins-1/start", "")
+	put(409, "status")
+	if rec := w.do("ana", "DELETE", "/inspection/ins-1/letter", ""); rec.Code != 409 {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if got := w.get("wawan", address); got.Code != 200 {
+		t.Errorf("%d %s", got.Code, got.Body)
+	}
+}
+
 // The files of a form that is in use stay as they are, like the form itself.
 func TestFilesOfAFormInUse(t *testing.T) {
 	w := people(t)

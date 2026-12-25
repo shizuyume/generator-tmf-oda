@@ -1,0 +1,256 @@
+# Susunan tampilan aplikasi checklist (neudela-layout/v1). Datanya di specs/be/operational-checklist.domain.yaml.
+# File ini milik developer: generator tidak menimpanya. Nama yang boleh dipakai ada di spec/layout.names.json app-nya.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+theme: { preset: forest }
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - pages: [home, checklist]
+    - group: Form checklist
+      pages: [checklistTemplate, workType, formType, operationalDomain]
+    - group: Lokasi
+      pages: [building, division, divisionBuilding]
+    - group: Pengguna dan akses
+      pages: [user, userGroup, role, accessReview]
+    - group: Sistem
+      pages: [auditLog]
+  # Tampil sebagai tab di halaman lain, atau belum dipakai (jadwal, notifikasi, konfigurasi).
+  hidden:
+    - templateVersion
+    - floor
+    - area
+    - userAccessMapping
+    - userAccessDomain
+    - userAssignment
+    - userGroupMember
+    - rolePermission
+    - permission
+    - accessReviewItem
+    - statusHistory
+    - checklistSubmission
+    - checklistAnswer
+    - checklistAttachment
+    - digitalSignature
+    - verification
+    - templateAssignment
+    - templateAssignmentTarget
+    - templateAssignmentAssignee
+    - notificationRule
+    - notification
+    - appConfiguration
+
+defaults:
+  form: { mode: auto, afterCreate: record }
+  detail: { template: main-aside }
+
+pages:
+  home:
+    title: Beranda
+    description: Pekerjaan yang menunggu Anda.
+    rows:
+      - - blocks: [{ block: work, page: checklist }]
+      - - span: 5
+          blocks: [{ block: breakdown, page: checklist, by: status, title: Checklist menurut status }]
+        - span: 7
+          blocks:
+            - block: links
+              title: Buat baru
+              items:
+                - { page: checklist, create: true, label: Checklist, note: "Tetapkan form, lokasi, petugas, dan tenggat." }
+                - { page: checklistTemplate, create: true, label: Template checklist, note: Lalu susun formnya dan publikasikan. }
+                - { page: user, create: true, label: Pengguna, note: Lalu beri role dan lokasinya. }
+
+  # ── checklist ──
+  checklist:
+    statusField: status
+    list:
+      columns: [name, status, templateVersion, divisionBuilding, assignee, dueAt]
+      filters: [name, status, templateVersion, divisionBuilding, assignee, periodDate, dueAt]
+      sort: -periodDate
+    form:
+      controls:
+        templateVersion: { hint: Hanya form yang sudah dipublikasikan. }
+        slotName: { placeholder: "Misalnya Pagi" }
+        area: { hint: Isi lantai atau area. Kosongkan keduanya bila untuk seluruh gedung. }
+        assignee: { hint: Boleh ditetapkan nanti. }
+        availableAt: { hint: Kosong berarti bisa dikerjakan kapan saja. }
+        cutoffAt: { hint: Sesudah ini checklist tidak bisa dikirim lagi. Kosong berarti tidak dibatasi. }
+        periodDate: { default: today }
+        dueAt: { default: "nextT17:00" }
+      rules:
+        cutoffAt: { notBefore: dueAt }
+        dueAt: { notBefore: periodDate }
+      sections:
+        - key: what
+          title: Pekerjaan
+          fields: [{ field: templateVersion, span: 8 }, { field: slotName, span: 4 }]
+        - key: where
+          title: Lokasi dan petugas
+          fields: [{ field: divisionBuilding, span: 6 }, { field: assignee, span: 6 }, { field: floor, span: 6 }, { field: area, span: 6 }]
+        - key: when
+          title: Waktu
+          fields: [{ field: periodDate, span: 6 }, { field: availableAt, span: 6 }, { field: dueAt, span: 6 }, { field: cutoffAt, span: 6 }]
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Pekerjaan, items: [templateVersion, slotName, periodDate, status, cancelReason] }
+          - { block: key-value, title: Lokasi, items: [divisionBuilding, floor, area] }
+        aside:
+          - { block: key-value, title: Petugas, items: [assignee] }
+          - { block: timeline }
+      related:
+        - { page: statusHistory, label: Riwayat, columns: [toStatus, fromStatus, assignee, actor, occurredAt] }
+
+  # ── form checklist ──
+  checklistTemplate:
+    statusField: status
+    list: { columns: [name, status, statusReason] }
+    form: { controls: { name: { placeholder: Misalnya Kebersihan Toilet } } }
+    detail:
+      areas: { main: [{ block: key-value, title: Rincian, items: [status, statusReason] }] }
+      related: [{ page: templateVersion, label: Versi form, columns: [name, versionNumber, status, publishedAt], first: true }]
+  templateVersion:
+    statusField: status
+    list: { columns: [name, versionNumber, checklistTemplate, workType, status, publishedAt] }
+    form:
+      hidden: [finalRejectionEnabled, adHocAllowed, maxRevision, defaultFrequency]
+      controls:
+        name: { placeholder: Misalnya Kebersihan Toilet Gedung A, hint: Dibaca petugas sebagai nama pekerjaannya. }
+        instruction: { hint: Tampil sebelum petugas mulai. }
+        verificationMode: { control: radio-cards }
+        draftAllowed: { hint: Petugas bisa berhenti dan melanjutkan nanti. }
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Form, items: [checklistTemplate, versionNumber, status, instruction] }
+        aside:
+          - { block: key-value, title: Aturan, items: [formType, workType, verificationMode, draftAllowed] }
+          - { block: key-value, title: Publikasi, items: [publishedBy, changeNote] }
+          - { block: timeline }
+      related: [{ page: checklist, label: Dipakai di checklist, columns: [name, divisionBuilding, assignee, dueAt, status] }]
+  workType: { statusField: status, list: { columns: [name, operationalDomain, status] } }
+  formType: { statusField: status, list: { columns: [name, description, status] } }
+  operationalDomain:
+    statusField: status
+    list: { columns: [name, executorTitle, status] }
+    form: { controls: { executorTitle: { placeholder: Misalnya Office Boy } } }
+    detail: { related: [{ page: workType, label: Jenis pekerjaan, columns: [name, status] }] }
+
+  # ── lokasi ──
+  building:
+    statusField: status
+    list: { columns: [name, code, address, status] }
+    form: { controls: { code: { placeholder: Misalnya GDG-A }, timeZone: { default: Asia/Jakarta } } }
+    detail:
+      related:
+        - { page: floor, label: Lantai, columns: [name, sequence, status] }
+        - { page: divisionBuilding, label: Divisi, columns: [division, name, startDate, endDate] }
+  floor:
+    statusField: status
+    list: { columns: [name, building, sequence, status], sort: sequence }
+    detail: { related: [{ page: area, label: Area, columns: [name, description, status] }] }
+  area: { statusField: status, list: { columns: [name, floor, status] } }
+  division:
+    statusField: status
+    list: { columns: [name, code, status] }
+    detail: { related: [{ page: divisionBuilding, label: Gedung, columns: [building, name, startDate, endDate] }] }
+  divisionBuilding:
+    list: { columns: [name, division, building, startDate, endDate] }
+    form:
+      controls:
+        name: { placeholder: Misalnya Gedung A - General Affair, hint: Nama ini yang tampil sebagai lokasi di seluruh aplikasi. }
+        startDate: { default: today }
+        endDate: { hint: Kosong berarti masih berlaku. }
+      rules: { endDate: { notBefore: startDate } }
+
+  # ── pengguna dan akses ──
+  user:
+    statusField: status
+    list: { columns: [name, photo, loginName, employeeNumber, phone, status] }
+    form: { controls: { loginName: { placeholder: Misalnya budi.santoso, hint: Dipakai untuk masuk. Kata sandi pertamanya dibuat sesudah pengguna ini disimpan. } } }
+    detail:
+      areas:
+        main: [{ block: key-value, title: Rincian, items: [loginName, employeeNumber, email, phone] }]
+        aside: [{ block: key-value, title: Akun, items: [photo, status, statusReason] }]
+      related:
+        - { page: userAccessMapping, label: Akses, columns: [role, scopeType, divisionBuilding, startDate, endDate] }
+        - { page: userAssignment, label: Penempatan kerja, columns: [divisionBuilding, operationalDomain, area, startDate, endDate] }
+        - { page: userGroupMember, label: Kelompok, columns: [userGroup, startDate, endDate] }
+  userGroup:
+    statusField: status
+    list: { columns: [name, divisionBuilding, status] }
+    detail: { related: [{ page: userGroupMember, label: Anggota, columns: [user, startDate, endDate] }] }
+  userGroupMember:
+    form: { controls: { startDate: { default: today } }, rules: { endDate: { notBefore: startDate } } }
+  userAssignment:
+    form:
+      controls: { startDate: { default: today }, endDate: { hint: Kosong berarti masih berlaku. } }
+      rules: { endDate: { notBefore: startDate } }
+  role:
+    statusField: status
+    list: { columns: [name, description, dataScope, status] }
+    form: { controls: { dataScope: { control: radio-cards } } }
+    detail: { related: [{ page: userAccessMapping, label: Pengguna, columns: [user, scopeType, divisionBuilding, startDate, endDate] }] }
+  userAccessMapping:
+    list: { columns: [user, role, scopeType, divisionBuilding, startDate, endDate] }
+    form:
+      controls:
+        scopeType: { control: radio-cards }
+        startDate: { default: now }
+        endDate: { hint: Kosong berarti masih berlaku. }
+      rules:
+        divisionBuilding: { required: true }
+        division: { required: true }
+        building: { required: true }
+        reason: { required: true }        # BR-016
+        endDate: { notBefore: startDate }
+      sections:
+        - key: who
+          title: Siapa dan sebagai apa
+          fields: [{ field: user, span: 6 }, { field: role, span: 6 }]
+        - key: where
+          title: Lokasi
+          fields:
+            - scopeType
+            - { field: divisionBuilding, showWhen: { field: scopeType, equals: division_building } }
+            - { field: division, showWhen: { field: scopeType, equals: division_all_buildings } }
+            - { field: building, showWhen: { field: scopeType, equals: building_all_divisions } }
+            - { field: reason, showWhen: { field: scopeType, equals: all_data } }
+        - key: when
+          title: Kapan
+          fields: [{ field: startDate, span: 6 }, { field: endDate, span: 6 }]
+    detail: { related: [{ page: userAccessDomain, label: Batasan bidang, columns: [operationalDomain, note] }] }
+  accessReview:
+    statusField: status
+    list: { columns: [name, reviewer, dueDate, status, closedAt] }
+    form:
+      controls:
+        name: { placeholder: Misalnya Tinjauan akses triwulan 1 }
+        reviewer: { hint: 'Rolenya harus boleh mengubah "Tinjauan akses (UAR)".' }
+        secondReviewer: { hint: 'Memutuskan akses milik peninjau sendiri. Rolenya juga harus boleh mengubah "Tinjauan akses (UAR)".' }
+        division: { label: Divisi, placeholder: Semua divisi }
+        building: { label: Gedung, placeholder: Semua gedung }
+        role: { label: Role, placeholder: Semua role }
+      sections:
+        - key: what
+          title: Tinjauan
+          fields: [{ field: name, span: 8 }, { field: dueDate, span: 4 }, { field: reviewer, span: 6 }, { field: secondReviewer, span: 6 }]
+        - key: which
+          title: Akses yang ditinjau
+          fields: [{ field: division, span: 4 }, { field: building, span: 4 }, { field: role, span: 4 }]
+    detail: { related: [{ page: accessReviewItem, label: Akses yang ditinjau }] }
+
+  # ── sistem ──
+  auditLog:
+    list:
+      columns: [occurredAt, actor, action, objectType, objectNameSnapshot, reason]
+      filters: [occurredAt, actor, action, objectType, objectNameSnapshot]
+      sort: -occurredAt
+    detail:
+      areas:
+        main: [{ block: collection, source: change }]
+        aside: [{ block: key-value, title: Kejadian, items: [actor, action, objectType, reason] }, { block: timeline }]

@@ -55,7 +55,7 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
       filterFields: arranged.filterFields.filter((f) => f.key !== by),
       mobileCard: {
         ...mobileCard,
-        id: says(mobileCard.id) ? mobileCard.id : undefined,
+        id: says(mobileCard.id) && mobileCard.id !== title ? mobileCard.id : undefined,
         title,
         subtitle: without([by, title], mobileCard.subtitle),
       },

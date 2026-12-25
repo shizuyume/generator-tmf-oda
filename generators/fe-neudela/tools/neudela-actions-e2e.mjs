@@ -452,9 +452,10 @@ async function story(width) {
   });
 
   await section(says('a form that has just been made'), async () => {
-    await go('/sheet/sht-door?tab=sheetVersion', 'per-admin');
-    await listed();
-    await button('Buat versi lembar periksa').click();
+    // a sheet of its own: there is one draft of each at a time
+    const sheet = await (await fetch(`${BASE}${ROOT}/sheet`, { method: 'POST', headers: { ...session, 'content-type': 'application/json' }, body: JSON.stringify({ name: `${TAG} Lembar ${width}` }) })).json();
+    await go(`/sheet/${sheet.id}?tab=sheetVersion`, 'per-admin');
+    await button('Buat versi lembar periksa').first().click();
     await dialog.waitFor();
     check(says('is not asked for its lists'), !/section|condition/i.test(await dialog.innerText()), await dialog.innerText());
     await dialog.getByLabel('Name', { exact: true }).fill(`${TAG} Versi ${width}`);
@@ -463,7 +464,6 @@ async function story(width) {
     await dialog.getByRole('button', { name: 'Buat versi lembar periksa' }).click();
     await page.waitForURL(/\/sheet-version\/[^/]+\/build$/);
     check(says('…and is put together next'), true);
-    await fetch(`${BASE}${ROOT}/sheetVersion/${page.url().split('/').at(-2)}`, { method: 'DELETE', headers: session });
   });
 
   await section(says('files'), async () => {

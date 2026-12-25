@@ -846,8 +846,8 @@ async function story(width) {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.getByLabel('Jumlah engsel').fill('3');
     check(says('…until it is answered anew'), !(await question('jumlah').innerText()).includes('Isi 3 atau kurang.'));
-    // meanwhile somebody else gets the work
-    await ana('POST', `/inspection/${refused.id}/assign`, { inspector: OKI });
+    // meanwhile somebody else gets the work: cika, who may do it at this site as well
+    await ana('POST', `/inspection/${refused.id}/assign`, { inspector: { id: 'per-check', name: 'Cika Pemeriksa' } });
     await page.getByLabel('Jumlah engsel').blur();
     await page.locator('.fi-form').waitFor({ state: 'detached' });
     check(says('somebody else’s now: it stops, and says so'), (await page.locator('.fi-page').innerText()).includes('Ini bukan tugas Anda lagi.') && await main.count() === 0, await page.locator('.fi-page').innerText());

@@ -11,7 +11,7 @@ Membangkitkan backend Go (Gin + GORM + PostgreSQL) dari:
 
 ## Prasyarat
 
-- Go 1.23.3 dengan `GOTOOLCHAIN=local`. Semua dependency dikunci ke versi yang kompatibel ([`docs/research/go-deps.md`](docs/research/go-deps.md)).
+- Go 1.27.5 dengan `GOTOOLCHAIN=local`. Versi dependency dan cara menaikkannya ada di [`docs/go-gin/versions.md`](docs/go-gin/versions.md).
 - Untuk input TMF: Node, dan `npm install` yang sudah dijalankan di `generators/`.
 
 ## Pemakaian

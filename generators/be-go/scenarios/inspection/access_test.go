@@ -94,7 +94,7 @@ func (w *world) sees(login, path, want string) {
 // grant gives somebody a role for a place, such as "one_site","site":{"id":"site-b"}.
 func (w *world) grant(who, role, place string) string {
 	w.t.Helper()
-	return w.make("ana", "/roleGrant", fmt.Sprintf(`{"person":{"id":%q},"role":{"id":%q},"startDate":"2026-01-01T00:00:00Z","reaches":%s}`, who, role, place))
+	return w.make("ana", "/roleGrant", fmt.Sprintf(`{"person":{"id":%q},"role":{"id":%q},"startDate":"2026-01-01T00:00:00Z","reason":"Uji","reaches":%s}`, who, role, place))
 }
 
 // inspect asks for an inspection at a site, by somebody if who is not empty.
@@ -218,6 +218,7 @@ func TestAccessBelongs(t *testing.T) {
 	}
 
 	// cika works on ins-3 now and sees it, but may not look into it like somebody who checks there
+	w.grant("per-check", "role-work", `"one_site","site":{"id":"site-c"}`)
 	w.exec(`UPDATE inspection SET inspector_id = 'per-check' WHERE id = 'ins-3'`)
 	w.want(200, "cika", "GET", "/inspection/ins-3", "")
 	w.want(404, "cika", "GET", "/inspectionRound/rnd-3", "")
@@ -233,7 +234,8 @@ func TestAccessTwoRoles(t *testing.T) {
 			t.Errorf("%s may %s %s: %v %v", login, action, id, got, err)
 		}
 	}
-	// cika works in the east, where she checks nothing
+	// cika works in the east as well, where she checks nothing
+	w.grant("per-check", "role-work", `"one_site","site":{"id":"site-c"}`)
 	work := w.make("ana", "/inspection", inspect("site-c", "per-check"))
 	w.sees("cika", "/inspection", "ins-1 ins-2 "+work)
 	may("cika", "fill", work, true)
@@ -242,7 +244,7 @@ func TestAccessTwoRoles(t *testing.T) {
 	may("cika", "fill", "ins-1", false)
 	w.want(404, "cika", "GET", "/inspection/ins-3", "") // somebody else's, at the same site
 
-	// now she checks in the east, and only works at site a: nothing of others there
+	// now she checks in the east, and only works in the west: nothing of others there
 	w.want(200, "ana", "PATCH", "/roleGrant/grt-check", `{"region":{"id":"reg-east"}}`)
 	mine := w.make("ana", "/inspection", inspect("site-a", "per-check"))
 	w.sees("cika", "/inspection", "ins-3 "+work+" "+mine)
@@ -260,6 +262,108 @@ func TestAccessTwoRoles(t *testing.T) {
 	if _, err := access.CanSee(w.as("ana"), w.d.DB, "nowhere", "read", "x"); err == nil {
 		t.Error("a collection there is not")
 	}
+}
+
+// A role for one's own work gives that work where the grant is for, and of the kinds it is
+// for: when the grant for one place ends, another one does not keep it open.
+func TestAccessOwnWork(t *testing.T) {
+	w := people(t)
+	const mine = `UPDATE role_grant SET reaches = ?, site_id = ?, region_id = ?, end_date = NULL WHERE id = 'grt-work'`
+	east := w.make("ana", "/inspection", inspect("site-c", ""))
+	w.exec(`UPDATE inspection SET inspector_id = 'per-work' WHERE id = ?`, east)
+	w.sees("wawan", "/inspection", "ins-1")
+	w.want(404, "wawan", "POST", "/inspection/"+east+"/start", "")
+
+	// at site a no longer, at site b since then
+	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"endDate":"2026-01-02T00:00:00Z"}`)
+	other := w.grant("per-work", "role-work", `"one_site","site":{"id":"site-b"}`)
+	w.sees("wawan", "/inspection", "")
+	w.want(404, "wawan", "GET", ins, "")
+	w.want(404, "wawan", "POST", ins+"/start", "")
+	w.want(404, "wawan", "GET", ins+"/fill", "")
+	there := w.make("ana", "/inspection", inspect("site-b", "per-work"))
+	w.sees("wawan", "/inspection", there)
+	w.want(200, "wawan", "POST", "/inspection/"+there+"/start", "")
+	w.exec(`DELETE FROM role_grant WHERE id = ?`, other)
+
+	// a region, everywhere, and a grant that does not say where
+	w.exec(mine, "one_region", nil, "reg-east")
+	w.sees("wawan", "/inspection", east)
+	w.exec(mine, "everything", nil, nil)
+	w.sees("wawan", "/inspection", "ins-1 "+east+" "+there)
+	w.exec(mine, "one_site", nil, nil)
+	w.sees("wawan", "/inspection", "")
+
+	// only one kind: at that place, and everywhere
+	sheet := w.cleaning()
+	clean := w.make("ana", "/inspection", strings.Replace(inspect("site-a", ""), "ver-door-1", sheet, 1))
+	w.exec(`UPDATE inspection SET inspector_id = 'per-work' WHERE id = ?`, clean)
+	w.exec(mine, "one_site", "site-a", nil)
+	w.sees("wawan", "/inspection", "ins-1 "+clean)
+	w.make("ana", "/roleGrantTopic", `{"roleGrant":{"id":"grt-work"},"topic":{"id":"top-clean"}}`)
+	w.sees("wawan", "/inspection", clean)
+	w.exec(mine, "everything", nil, nil)
+	w.sees("wawan", "/inspection", clean)
+
+	// one that is nowhere is still theirs, if it is of the right kind
+	w.exec(`UPDATE inspection SET site_id = NULL WHERE id IN (?, 'ins-1', 'ins-2')`, clean)
+	w.exec(mine, "one_site", "site-b", nil)
+	w.sees("wawan", "/inspection", clean)
+	w.exec(`DELETE FROM role_grant_topic WHERE role_grant_id = 'grt-work'`)
+	w.sees("wawan", "/inspection", "ins-1 "+there+" "+clean)
+	w.sees("cika", "/inspection", there) // to those who look after a place they are nowhere
+}
+
+// Whoever is asked to do something has to be able to: with a right that reaches the record
+// as it is then, whether they are new to it or the record is.
+func TestAccessAble(t *testing.T) {
+	w := withSystem(t)
+	unable := func(login, method, path, body string) {
+		t.Helper()
+		check(t, path+" "+body, problems(w.want(422, login, method, path, body)), "inspector able")
+	}
+	before := w.count(`SELECT count(*) FROM inspection`)
+	unable("ana", "POST", "/inspection", inspect("site-b", "per-work"))   // works at site a
+	unable("cika", "POST", "/inspection", inspect("site-a", "per-admin")) // may do nearly everything, but not that
+	unable("ana", "POST", ins+"/assign", `{"inspector":{"id":"per-other"}}`)
+	w.refuses(403, "place", "cika", "POST", "/inspection", inspect("site-c", "per-work")) // where the caller may ask nobody, that is all they hear
+	check(t, "nothing is left of it", []any{w.count(`SELECT count(*) FROM inspection`), w.count(`SELECT count(*) FROM inspection WHERE id = 'ins-1' AND inspector_id = 'per-work'`)}, []any{before, 1})
+
+	// what somebody could do before, or will, is not enough
+	for _, sql := range []string{
+		`UPDATE role_grant SET end_date = '2026-01-02' WHERE id = 'grt-work'`, `UPDATE role_grant SET start_date = '2099-01-01' WHERE id = 'grt-work'`,
+		`UPDATE role SET status = 'inactive' WHERE id = 'role-work'`, `UPDATE role_right SET can_update = false WHERE role_id = 'role-work'`,
+	} {
+		w.exec(sql)
+		unable("ana", "POST", "/inspection", inspect("site-a", "per-work"))
+		w.exec(`UPDATE role_grant SET start_date = '2026-01-01', end_date = NULL WHERE id = 'grt-work'`)
+		w.exec(`UPDATE role SET status = 'active' WHERE id = 'role-work'`)
+		w.exec(`UPDATE role_right SET can_update = true WHERE role_id = 'role-work'`)
+	}
+	made := w.make("ana", "/inspection", inspect("site-a", "per-work"))
+
+	// moved, or about something else: whoever has it has to be able to do it there
+	unable("ana", "PATCH", ins, `{"site":{"id":"site-b"}}`)
+	w.make("ana", "/roleGrantTopic", `{"id":"only","roleGrant":{"id":"grt-work"},"topic":{"id":"top-safety"}}`)
+	unable("ana", "PATCH", ins, `{"sheetVersion":{"id":"`+w.cleaning()+`"}}`)
+	w.grant("per-work", "role-work", `"one_region","region":{"id":"reg-west"}`)
+	w.want(200, "ana", "PATCH", ins, `{"site":{"id":"site-b"}}`)
+	w.want(200, "ana", "PATCH", "/inspection/ins-2", `{"site":{"id":"site-c"}}`) // nobody has that one
+
+	// what does not change that is no question, also when they could no longer do it
+	w.exec(`UPDATE role_grant SET end_date = '2026-01-02' WHERE person_id = 'per-work'`)
+	w.want(200, "ana", "PATCH", ins, `{"dueAt":"2031-01-01T00:00:00Z","site":{"id":"site-b"}}`)
+	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-work"},"reason":"Tetap"}`)
+	w.want(200, "ana", "POST", "/inspection/"+made+"/cancel", `{"cancelReason":"x"}`)
+
+	// an example is as the definition has it
+	w.exec(`DELETE FROM inspection WHERE id = 'ins-1'`)
+	for _, c := range components {
+		if err := c.seed(context.Background(), w.d, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(t, "an example", w.count(`SELECT count(*) FROM inspection WHERE id = 'ins-1' AND inspector_id = 'per-work'`), 1)
 }
 
 // Only grants that are in force count, of roles that are in use, for people who are active.
@@ -376,6 +480,7 @@ func TestAccessMove(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM inspection WHERE id = 'ins-1' AND site_id = 'site-a' AND sheet_version_id = 'ver-door-1' AND row_version = 0`); n != 1 {
 		t.Error("a refused change left something behind")
 	}
+	w.exec(`UPDATE inspection SET inspector_id = NULL WHERE id = 'ins-1'`)
 	if r := w.want(200, "cika", "PATCH", "/inspection/ins-1", `{"site":{"id":"site-b"}}`); at(r, "site.id") != "site-b" {
 		t.Errorf("within reach: %v", r)
 	}
@@ -641,22 +746,38 @@ func TestAccessMatrix(t *testing.T) {
 		t.Errorf("%d rows: %v", n, row(m, "ftr-check"))
 	}
 
-	// buttons: the list is what is allowed; without one they stay
+	// buttons are changed one by one like rights: two people who each change another one, or
+	// have an old page before them, do not undo what the other did
 	may := func(action string) bool {
 		p, _ := auth.FromContext(w.as("wawan"))
 		return slices.Contains(p.Permissions, "insp:"+action)
 	}
-	put("role-work", `{"feature":"ftr-people","rights":{},"buttons":["person.deactivate","person.activate","person.activate"]}`)
+	put("role-work", `{"feature":"ftr-people","rights":{},"buttons":{"person.deactivate":true,"person.activate":true,"person.resetPassword":false}}`)
 	put("role-work", `{"feature":"ftr-people","rights":{"read":true}}`)
 	if !may("person:deactivate") || !may("person:activate") || may("person:resetPassword") || !may("person:read") {
 		t.Error("two buttons")
 	}
-	m = put("role-work", `{"feature":"ftr-people","buttons":["person.resetPassword"]}`)
-	if may("person:deactivate") || may("person:activate") || !may("person:resetPassword") || at(row(m, "ftr-people"), "buttons.0.allowed") != true || at(row(m, "ftr-people"), "buttons.1.allowed") != false {
+	m = put("role-work", `{"feature":"ftr-people","buttons":{"person.resetPassword":true,"person.activate":false}}`)
+	if !may("person:deactivate") || may("person:activate") || !may("person:resetPassword") || at(row(m, "ftr-people"), "buttons.0.allowed") != true || at(row(m, "ftr-people"), "buttons.1.allowed") != false {
 		t.Errorf("another button: %v", row(m, "ftr-people"))
 	}
-	put("role-work", `{"feature":"ftr-people","buttons":[]}`)
-	if may("person:resetPassword") {
+	w.exec(`UPDATE role_right SET row_version = 40 WHERE role_id = 'role-work' AND feature_id = 'ftr-people'`)
+	put("role-work", `{"feature":"ftr-people","buttons":{"person.resetPassword":true}}`)
+	if n := w.count(`SELECT row_version FROM role_right WHERE role_id = 'role-work' AND feature_id = 'ftr-people'`); n != 40 {
+		t.Error("what is allowed already is no change")
+	}
+	for _, rec := range atOnce(2, func(i int) *httptest.ResponseRecorder {
+		return w.do("ana", "PUT", "/role/role-work/matrix", []string{`{"rows":[{"feature":"ftr-people","buttons":{"person.resetPassword":false}}]}`, `{"rows":[{"feature":"ftr-people","buttons":{"person.activate":true}}]}`}[i])
+	}) {
+		if rec.Code != 200 {
+			t.Errorf("at once: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if may("person:resetPassword") || !may("person:activate") || !may("person:deactivate") {
+		t.Error("each has changed what they named")
+	}
+	put("role-work", `{"feature":"ftr-people","buttons":{"person.activate":false,"person.deactivate":false}}`)
+	if may("person:activate") || may("person:deactivate") {
 		t.Error("no button")
 	}
 	// something in the table that the matrix does not offer gives nothing
@@ -680,16 +801,21 @@ func TestAccessMatrixRefuses(t *testing.T) {
 	before := stored()
 	const good = `{"feature":"ftr-work","rights":{"read":false}},`
 	for body, path := range map[string]string{
-		`{"feature":"ftr-none","rights":{"read":true}}`:                                 "rows[1].feature",
-		`{"feature":"ftr-work","rights":{"read":true}}`:                                 "rows[1].feature",
-		`{"feature":"ftr-audit","rights":{"read":true,"update":true}}`:                  "rows[1].rights.update",
-		`{"feature":"ftr-audit","rights":{"everything":true}}`:                          "rows[1].rights.everything",
-		`{"feature":"ftr-audit","rights":{"read":"yes"}}`:                               "rows[1].rights.read",
-		`{"feature":"ftr-audit","rights":{"read":null}}`:                                "rows[1].rights.read",
-		`{"feature":"ftr-people","buttons":["person.activate","sheetVersion.publish"]}`: "rows[1].buttons[1]",
-		`{"feature":"ftr-people","buttons":"person.activate"}`:                          "rows[1].buttons",
-		`{"rights":{"read":true}}`:                                                      "rows[1].feature",
-		`{"feature":"ftr-audit","rights":["read"]}`:                                     "rows[1].rights",
+		`{"feature":"ftr-none","rights":{"read":true}}`:                                           "rows[1].feature",
+		`{"feature":"ftr-work","rights":{"read":true}}`:                                           "rows[1].feature",
+		`{"feature":"ftr-audit","rights":{"read":true,"update":true}}`:                            "rows[1].rights.update",
+		`{"feature":"ftr-audit","rights":{"everything":true}}`:                                    "rows[1].rights.everything",
+		`{"feature":"ftr-audit","rights":{"read":"yes"}}`:                                         "rows[1].rights.read",
+		`{"feature":"ftr-audit","rights":{"read":null}}`:                                          "rows[1].rights.read",
+		`{"feature":"ftr-people","buttons":{"person.activate":true,"sheetVersion.publish":true}}`: "rows[1].buttons.sheetVersion.publish",
+		`{"feature":"ftr-people","buttons":{"person.activate":"yes"}}`:                            "rows[1].buttons.person.activate",
+		`{"feature":"ftr-people","buttons":{"person.activate":null}}`:                             "rows[1].buttons.person.activate",
+		`{"feature":"ftr-people","buttons":["person.activate"]}`:                                  "rows[1].buttons",
+		`{"feature":"ftr-people","buttons":[]}`:                                                   "rows[1].buttons",
+		`{"feature":"ftr-people","buttons":null}`:                                                 "rows[1].buttons",
+		`{"feature":"ftr-people","rights":null}`:                                                  "rows[1].rights",
+		`{"rights":{"read":true}}`:                                                                "rows[1].feature",
+		`{"feature":"ftr-audit","rights":["read"]}`:                                               "rows[1].rights",
 	} {
 		if e := w.want(400, "ana", "PUT", "/role/role-work/matrix", `{"rows":[`+good+body+`]}`); at(e, "errors.0.path") != path {
 			t.Errorf("%s: %v", body, e)
@@ -741,7 +867,7 @@ func TestAccessOwn(t *testing.T) {
 	}
 	narrow := w.make("system", "/roleGrantTopic", `{"roleGrant":{"id":"grt-admin"},"topic":{"id":"top-safety"}}`)
 	before := stored()
-	const grant = `"role":{"id":"role-check"},"reaches":"everything","startDate":"2026-01-01T00:00:00Z"`
+	const grant = `"role":{"id":"role-check"},"reaches":"everything","reason":"x","startDate":"2026-01-01T00:00:00Z"`
 	for _, x := range []struct{ method, path, body string }{
 		// a role ana has
 		{"PATCH", "/role/role-admin", `{"reach":"scoped"}`},
@@ -796,6 +922,77 @@ func TestAccessOwn(t *testing.T) {
 	w.refuses(403, "own-access", "ana", "PUT", "/role/role-work/matrix", `{"rows":[]}`)
 }
 
+// A grant says for which place it is, or why for all of them.
+func TestAccessGrantSays(t *testing.T) {
+	w := people(t)
+	lacks := func(what, body, want string) {
+		t.Helper()
+		check(t, what, problems(w.want(400, "ana", "POST", "/roleGrant", `{"person":{"id":"per-other"},"role":{"id":"role-check"},"startDate":"2026-01-01T00:00:00Z",`+body+`}`)), want)
+	}
+	before := w.count(`SELECT count(*) FROM role_grant`)
+	lacks("one site", `"reaches":"one_site"`, "site required")
+	lacks("one site, but only a region", `"reaches":"one_site","region":{"id":"reg-west"},"site":null`, "site required")
+	lacks("a region", `"reaches":"one_region","reason":"x"`, "region required")
+	lacks("everything", `"reaches":"everything"`, "reason required")
+	lacks("everything, for no reason", `"reaches":"everything","reason":"  "`, "reason required")
+	check(t, "none of them is there", w.count(`SELECT count(*) FROM role_grant`), before)
+
+	changed := func(what, body, want string) {
+		t.Helper()
+		check(t, what, problems(w.want(400, "ana", "PATCH", "/roleGrant/grt-work", body)), want)
+	}
+	changed("the site taken away", `{"site":null}`, "site required")
+	changed("everything all of a sudden", `{"reaches":"everything"}`, "reason required")
+	changed("a region that is not said", `{"reaches":"one_region","endDate":"2099-01-01T00:00:00Z"}`, "region required")
+	check(t, "as it was", w.count(`SELECT count(*) FROM role_grant WHERE id = 'grt-work' AND reaches = 'one_site' AND site_id = 'site-a' AND end_date IS NULL`), 1)
+	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"reaches":"everything","reason":"Keliling","site":null}`)
+	w.want(400, "ana", "PATCH", "/roleGrant/grt-work", `{"reason":null}`)
+	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"reaches":"one_region","reason":null,"region":{"id":"reg-west"}}`)
+}
+
+// Whoever looks after places does not bring one into their own reach, nor take it away.
+func TestAccessPlaces(t *testing.T) {
+	w := people(t)
+	w.want(200, "ana", "PUT", "/role/role-check/matrix", `{"rows":[{"feature":"ftr-places","rights":{"create":true,"update":true}}]}`)
+	north := w.make("ana", "/region", `{"name":"Utara"}`)
+	to := func(region string) string { return `{"region":{"id":"` + region + `"}}` }
+	w.refuses(403, "own-access", "cika", "PATCH", "/site/site-c", to("reg-west"))
+	w.refuses(403, "own-access", "cika", "PATCH", "/site/site-a", to(north))
+	check(t, "where they were", w.count(`SELECT count(*) FROM site WHERE id = 'site-c' AND region_id = 'reg-east' OR id = 'site-a' AND region_id = 'reg-west'`), 2)
+	w.sees("cika", "/inspection", "ins-1 ins-2")
+
+	w.want(200, "cika", "PATCH", "/site/site-a", `{"name":"Gedung A1","opens":"06:00","region":{"id":"reg-west"}}`)
+	w.want(200, "cika", "PATCH", "/site/site-c", to(north)) // neither is one of hers
+	w.want(201, "cika", "POST", "/site", `{"name":"Gedung D","region":{"id":"reg-west"}}`)
+	// a grant that begins later is one, too; one that has ended is none
+	w.exec(`UPDATE role_grant SET start_date = '2099-01-01' WHERE id = 'grt-check'`)
+	w.exec(`UPDATE role_grant SET reaches = 'everything' WHERE id = 'grt-check-works'`)
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-places","rights":{"update":true}}]}`)
+	w.refuses(403, "own-access", "cika", "PATCH", "/site/site-c", to("reg-west"))
+	w.exec(`UPDATE role_grant SET start_date = '2026-01-01', end_date = '2026-01-02' WHERE id = 'grt-check'`)
+	w.want(200, "cika", "PATCH", "/site/site-c", to("reg-west"))
+
+	// a grant for one site stays that, and one for everything is not concerned
+	w.want(200, "wawan", "PATCH", "/site/site-a", to(north))
+	w.want(200, "ana", "PATCH", "/site/site-a", to("reg-west"))
+}
+
+// A file does not outlive the record it belongs to.
+func TestAccessDeletedFiles(t *testing.T) {
+	w := people(t)
+	site := w.make("ana", "/site", `{"name":"Gedung D","region":{"id":"reg-west"}}`)
+	left := func() int64 {
+		return w.count(`SELECT count(*) FROM stored_file WHERE record_id = ? AND deleted_at IS NULL`, site)
+	}
+	if rec := w.do("ana", "PUT", "/site/"+site+"/plan", picture(t, "png", 1), "Content-Type", "image/png"); rec.Code != 200 {
+		t.Fatalf("a plan: %d %s", rec.Code, rec.Body)
+	}
+	check(t, "there", left(), 1)
+	w.want(204, "ana", "DELETE", "/site/"+site, "")
+	check(t, "gone with it", left(), 0)
+	w.want(204, "ana", "DELETE", "/site/"+w.make("ana", "/site", `{"name":"Gedung E","region":{"id":"reg-west"}}`), "") // one that has none
+}
+
 // Behind a gateway the name somebody signs in with is who they are. So whoever looks after
 // people, but not after roles, does not rename somebody who looks after both.
 func TestAccessLoginName(t *testing.T) {
@@ -842,6 +1039,15 @@ func TestAccessLastAdmin(t *testing.T) {
 		t.Errorf("deactivate: %v", err)
 	}
 	w.want(200, "ana", "GET", "/person", "") // none of it happened
+
+	// somebody who only stands in for a while is not left when that is over
+	w.refuses(409, "last-admin", "wawan", "PATCH", "/roleGrant/grt-admin", `{"endDate":"2099-01-01T00:00:00Z"}`)
+	until := w.grant("per-check", "role-admin", `"everything","endDate":"2099-01-01T00:00:00Z"`)
+	if e := w.refuses(409, "last-admin", "cika", "PATCH", "/roleGrant/grt-admin", ended); !strings.HasSuffix(e["message"].(string), "for good") {
+		t.Errorf("why: %v", e)
+	}
+	w.refuses(409, "last-admin", "cika", "POST", "/person/per-admin/deactivate", `{"statusReason":"x"}`)
+	w.exec(`DELETE FROM role_grant WHERE id = ?`, until)
 
 	// moving a right from one row to another is one change, not two
 	w.want(200, "system", "PUT", "/role/role-admin/matrix", `{"rows":[{"feature":"ftr-roles","rights":{"delete":false}},{"feature":"ftr-places","rights":{"update":false}}]}`)
@@ -895,6 +1101,8 @@ func TestAccessStartedRecords(t *testing.T) {
 	w := withSystem(t)
 	path := "/inspection/ins-1"
 	move, later := `{"site":{"id":"site-b"}}`, `{"dueAt":"2031-01-01T00:00:00Z"}`
+	w.grant("per-work", "role-work", `"one_site","site":{"id":"site-b"}`)
+	w.grant("per-other", "role-work", `"one_site","site":{"id":"site-b"}`)
 	status := func(s string) { w.exec(`UPDATE inspection SET status = ? WHERE id = 'ins-1'`, s) }
 	refused := func(body, attribute string) {
 		t.Helper()

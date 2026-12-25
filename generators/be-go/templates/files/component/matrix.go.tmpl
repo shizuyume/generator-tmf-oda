@@ -14,7 +14,7 @@ import (
 
 	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/model"
-	"{{.Module}}/internal/{{.C.Package}}/{{$m.Res.Package}}"
+	{{$m.Res.Package}}Records "{{.Module}}/internal/{{.C.Package}}/{{$m.Res.Package}}"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/platform/httpx"
@@ -200,31 +200,29 @@ func readMatrix(ctx context.Context, tx *gorm.DB, id string) (*matrix, error) {
 	return out, nil
 }
 
-// matrixChange is a row somebody sends. A column that is not in it stays as it is, and so
-// do the buttons when there is no list of them.
+// matrixChange is a row somebody sends. A column or a button that is not in it stays as it is.
 type matrixChange struct {
-	feature string
-	rights  map[string]bool
-	buttons []string
+	feature         string
+	rights, buttons map[string]bool
 }
 
 func decodeMatrixChange(o jsonx.Obj, p string, errs *jsonx.Errs) matrixChange {
 	feature := jsonx.Get[string](o, "feature", p, errs)
 	jsonx.Required(feature, jsonx.Path(p, "feature"), errs)
-	rights := jsonx.GetObject(o, "rights", p, errs, func(o jsonx.Obj, p string, errs *jsonx.Errs) map[string]bool {
-		out := map[string]bool{}
-		for _, column := range slices.Sorted(maps.Keys(o)) {
-			on := jsonx.Get[bool](o, column, p, errs)
-			jsonx.NotNull(on, jsonx.Path(p, column), errs)
-			out[column] = on.V
-		}
-		return out
-	})
-	c := matrixChange{feature: feature.V, rights: rights.V}
-	if raw, ok := o["buttons"]; ok && json.Unmarshal(raw, &c.buttons) != nil {
-		errs.Add(jsonx.Path(p, "buttons"), "must be a list of actions")
+	given := func(what string) map[string]bool {
+		allowed := jsonx.GetObject(o, what, p, errs, func(o jsonx.Obj, p string, errs *jsonx.Errs) map[string]bool {
+			out := map[string]bool{}
+			for _, name := range slices.Sorted(maps.Keys(o)) {
+				on := jsonx.Get[bool](o, name, p, errs)
+				jsonx.NotNull(on, jsonx.Path(p, name), errs)
+				out[name] = on.V
+			}
+			return out
+		})
+		jsonx.NotNull(allowed, jsonx.Path(p, what), errs)
+		return allowed.V
 	}
-	return c
+	return matrixChange{feature: feature.V, rights: given("rights"), buttons: given("buttons")}
 }
 
 // checkMatrix names what is not in the matrix.
@@ -247,9 +245,9 @@ func checkMatrix(m *matrix, changes []matrixChange) error {
 				errs.Add(jsonx.Path(jsonx.Path(p, "rights"), column), "means nothing for %s; there is: %s", c.feature, strings.Join(offer.columns, ", "))
 			}
 		}
-		for j, action := range c.buttons {
+		for _, action := range slices.Sorted(maps.Keys(c.buttons)) {
 			if !slices.ContainsFunc(offer.buttons, func(b matrixButton) bool { return b.Action == action }) {
-				errs.Add(jsonx.Index(jsonx.Path(p, "buttons"), j), "%s has no button %s", c.feature, action)
+				errs.Add(jsonx.Path(jsonx.Path(p, "buttons"), action), "is no button of %s", c.feature)
 			}
 		}
 	}
@@ -277,7 +275,7 @@ func writeMatrix(ctx context.Context, d runtime.Deps, id string, changes []matri
 		// log. Whose rights these are and who is left counts for all of them together.
 		in := d
 		in.DB = tx
-		rows := {{$m.Res.Package}}.NewService(in)
+		rows := {{$m.Res.Package}}Records.NewService(in)
 		for _, c := range changes {
 			if err := c.store(access.Later(ctx), rows, id, stored); err != nil {
 				return err
@@ -297,7 +295,7 @@ func writeMatrix(ctx context.Context, d runtime.Deps, id string, changes []matri
 
 // store writes a change into the row of its feature, or makes one if there is something
 // to say.
-func (c matrixChange) store(ctx context.Context, rows {{$m.Res.Package}}.Service, role string, stored []model.{{$row.Class}}) error {
+func (c matrixChange) store(ctx context.Context, rows {{$m.Res.Package}}Records.Service, role string, stored []model.{{$row.Class}}) error {
 	found := false
 	for i := range stored {
 		if f := stored[i].{{$m.Feature.FK.Name}}; f == nil || *f != c.feature {
@@ -330,8 +328,15 @@ func (c matrixChange) differs(m *model.{{$row.Class}}) jsonx.Obj {
 		}
 	}
 {{- with $m.Buttons}}
-	want := slices.Compact(slices.Sorted(slices.Values(c.buttons)))
-	if slices.Sort(buttons); c.buttons != nil && !slices.Equal(buttons, want) {
+	want := slices.Clone(buttons)
+	for action, on := range c.buttons {
+		want = slices.DeleteFunc(want, func(a string) bool { return a == action })
+		if on {
+			want = append(want, action)
+		}
+	}
+	slices.Sort(buttons)
+	if slices.Sort(want); !slices.Equal(buttons, want) {
 		list := make([]map[string]string, len(want))
 		for i, action := range want {
 			list[i] = map[string]string{ {{- quote $m.Button.Wire}}: action}

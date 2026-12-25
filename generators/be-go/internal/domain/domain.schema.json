@@ -99,6 +99,7 @@
           "additionalProperties": { "$ref": "#/$defs/ident" }
         },
         "once": {
+          "description": "At most one record with this status and the same reference, whether it is copied, created or changed.",
           "type": "object",
           "additionalProperties": false,
           "required": ["status", "by"],
@@ -180,7 +181,8 @@
             "user": { "$ref": "#/$defs/ident" },
             "role": { "$ref": "#/$defs/ident" },
             "from": { "$ref": "#/$defs/ident" },
-            "until": { "$ref": "#/$defs/ident" }
+            "until": { "$ref": "#/$defs/ident" },
+            "reason": { "description": "Why somebody may do this everywhere: required for a grant of the form all.", "$ref": "#/$defs/ident" }
           }
         },
         "matrix": {

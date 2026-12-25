@@ -1,0 +1,157 @@
+import type { ResourceConfig } from '../../resource/types';
+import { permissionService } from '../../app/services';
+
+export const config: ResourceConfig = {
+  service: permissionService,
+  lookups: {},
+  list: {
+    breadcrumb: ['Checklist Operasional', 'Fitur'],
+    title: 'Fitur',
+    subtitle: 'Cari dan lihat fitur.',
+    card: {
+      title: 'Fitur',
+      description: 'Bagian aplikasi yang dapat diberi izin.',
+      noun: ['fitur', 'fitur'],
+      minTableWidth: 860,
+      buttonActionVariant: 'menu',
+      rowLabel: 'name',
+      searchPlaceholder: 'Cari fitur menurut nama',
+      searchParam: 'name',
+      emptyTitle: 'Belum ada fitur',
+      emptyBody: 'Fitur tampil di sini begitu ada.',
+      refresh: true,
+      rowClick: 'open-detail',
+    },
+    rowFrom: { id: { path: 'id' }, name: { pick: ['name'], empty: 'Fitur' }, module: { path: 'module' } },
+    columns: [
+      { key: 'name', label: 'Nama', sortable: true, render: 'primary', empty: 'em-dash' },
+      {
+        key: 'module',
+        label: 'Modul',
+        sortable: true,
+        width: 124,
+        render: 'primary-plain',
+        empty: 'em-dash',
+        value: {
+          oneOf: 'module',
+          labels: {
+            dashboard: 'Beranda',
+            user: 'Pengguna',
+            access: 'Akses',
+            organization: 'Organisasi',
+            template: 'Template',
+            checklist: 'Checklist',
+            verification: 'Verifikasi',
+            report: 'Laporan',
+            notification: 'Notifikasi',
+            audit: 'Audit',
+          },
+        },
+      },
+    ],
+    sortOptions: [{ key: 'name', label: 'Nama' }, { key: 'module', label: 'Modul' }],
+    filterFields: [
+      { key: 'name', label: 'Nama', type: 'text' },
+      {
+        key: 'module',
+        label: 'Modul',
+        type: 'options',
+        options: [
+          { value: 'dashboard', label: 'Beranda' },
+          { value: 'user', label: 'Pengguna' },
+          { value: 'access', label: 'Akses' },
+          { value: 'organization', label: 'Organisasi' },
+          { value: 'template', label: 'Template' },
+          { value: 'checklist', label: 'Checklist' },
+          { value: 'verification', label: 'Verifikasi' },
+          { value: 'report', label: 'Laporan' },
+          { value: 'notification', label: 'Notifikasi' },
+          { value: 'audit', label: 'Audit' },
+        ],
+      },
+    ],
+    rowActions: [
+      {
+        key: 'view',
+        label: 'Lihat detail',
+        ariaLabel: 'Lihat {name}',
+        icon: { icon: 'Eye', size: 16 },
+        tone: 'brand',
+        action: 'open-detail',
+      },
+    ],
+    mobileCard: {
+      title: 'name',
+      subtitle: {
+        oneOf: 'module',
+        labels: {
+          dashboard: 'Beranda',
+          user: 'Pengguna',
+          access: 'Akses',
+          organization: 'Organisasi',
+          template: 'Template',
+          checklist: 'Checklist',
+          verification: 'Verifikasi',
+          report: 'Laporan',
+          notification: 'Notifikasi',
+          audit: 'Audit',
+        },
+      },
+    },
+  },
+  detail: {
+    idPrefix: 'permission',
+    tabsAriaLabel: 'Bagian data',
+    breadcrumbRoot: 'Fitur',
+    header: { title: 'name' },
+    loadingText: 'Memuat fitur…',
+    notFound: {
+      title: 'Fitur tidak ditemukan',
+      alertTitle: 'Tidak ada fitur di alamat ini',
+      alertDescription: 'Mungkin sudah dihapus, tautannya tidak lengkap, atau bukan termasuk yang bisa Anda lihat.',
+    },
+    tabs: [{ key: 'overview', label: 'Ringkasan', icon: { icon: 'FileText', size: 15 } }],
+    overview: {
+      stats: { label: 'Ringkasan fitur', items: [] },
+      main: [
+        {
+          block: 'key-value',
+          title: 'Rincian',
+          wide: true,
+          items: [
+            {
+              label: 'Modul',
+              path: 'module',
+              value: {
+                oneOf: 'module',
+                labels: {
+                  dashboard: 'Beranda',
+                  user: 'Pengguna',
+                  access: 'Akses',
+                  organization: 'Organisasi',
+                  template: 'Template',
+                  checklist: 'Checklist',
+                  verification: 'Verifikasi',
+                  report: 'Laporan',
+                  notification: 'Notifikasi',
+                  audit: 'Audit',
+                },
+              },
+            },
+          ],
+        },
+      ],
+      aside: [],
+    },
+    collections: [],
+  },
+  related: [
+    {
+      key: 'rolePermission',
+      page: 'rolePermission',
+      by: 'permission',
+      label: 'Matriks akses',
+      load: () => import('../role-permission/config'),
+    },
+  ],
+};

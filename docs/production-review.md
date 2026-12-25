@@ -141,12 +141,60 @@ Selain itu:
 - **Uji beban** `generators/be-go/scripts/load-test.mjs`, 50 pengguna selama 60 detik di komputer pengembangan: 143.101 permintaan (2.385 per detik), 95% dijawab dalam 52 ms, tanpa jawaban yang salah.
 - CTK menemukan dua kesalahan yang sudah diperbaiki: kit bawaan tidak mengirim `Content-Type`, dan `version` milik record diabaikan (G26).
 
+## Login, hak akses, dan form dinamis
+
+App yang YAML domainnya punya `access`, `actions`, atau `forms` mendapat kemampuan ini dari generator. Arti tiap kunci ada di `generators/be-go/docs/app-contract.md`. Contoh lengkapnya aplikasi checklist: `specs/be/operational-checklist.domain.yaml` dan `specs/fe-neudela/operational-checklist.layout.yaml`.
+
+| Yang dijaga | Yang berlaku | Uji yang menjaganya |
+|---|---|---|
+| Masuk | Kata sandi di-hash (argon2id) di tabel terpisah, sesi di cookie yang tidak terbaca script, lima kali salah mengunci akun selama 15 menit, jawabannya sama untuk login yang salah dan yang tidak ada | `scenarios/inspection/session_test.go`, `neudela-session-e2e.mjs` |
+| Hak akses | Dibaca dari matriks di setiap permintaan, jadi langsung berlaku. Tidak ada yang mengubah aksesnya sendiri, dan selalu tersisa satu pengelola | `access_test.go`, `neudela-session-e2e.mjs` |
+| Batas data | Berlaku untuk daftar, record, sub-daftar, file, riwayat, dan jumlahnya. Di luar batas dijawab 404 | `access_test.go`, `files_test.go` |
+| Status | Hanya berubah lewat aksi, dengan riwayat dan catatan audit di transaksi yang sama | `actions_test.go`, `audit_test.go` |
+| Pengisian form | Diperiksa ulang oleh service; 20 kiriman bersamaan menjadi satu putaran; yang mengerjakan tidak bisa memeriksa | `fill_test.go`, `generators/shared/forms/vectors.json`, `neudela-fill-e2e.mjs` |
+| Publikasi form | Versi yang rusak atau kosong ditolak, begitu juga dua publikasi bersamaan | `publish_test.go`, `neudela-builder-e2e.mjs` |
+| File | Jenisnya dilihat dari isi, gambar disimpan ulang tanpa data lokasi, dan hanya dibuka oleh yang boleh membaca recordnya | `files_test.go` |
+| Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan | `review_test.go` |
+
+Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 78 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 52 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
+
+### Pemeriksaan independen (2026-12-25)
+
+Dikerjakan oleh peninjau yang tidak ikut menulis kodenya, terhadap service checklist dan service domain uji yang menyala. Yang bertahan: batas data di semua jalur (daftar, filter, urutan, `fields`, jumlah, file, riwayat), permintaan dari situs lain, 36.460 perubahan bersamaan tanpa data ganda maupun error, dan waktu jawab yang sama untuk login yang ada dan yang tidak.
+
+| Temuan | Tingkat | Sekarang |
+|---|---|---|
+| Orang yang hanya boleh membuat kata sandi sementara bisa menjadi administrator lewat akun orang lain | Tinggi | Ditolak untuk siapa pun yang haknya di fitur akses lebih banyak atau menjangkau lebih jauh (403 `rights`); juga untuk nama login |
+| Foto kecil dengan ribuan lapisan menyita service selama satu menit | Tinggi | Foto dengan lebih dari 100 lapisan ditolak |
+| Pekerjaan yang dikembalikan setelah batas akhir tidak bisa diperbaiki | Tinggi | Batas akhir hanya untuk kiriman pertama |
+| Bisa tersisa tanpa administrator bila aksesnya punya tanggal berakhir | Sedang | Yang dihitung hanya akses tanpa tanggal berakhir |
+| Role `own` mengabaikan lokasi pemberiannya | Sedang | Hanya record milik sendiri di lokasi dan bidang pemberiannya |
+| Sesi lama hidup lagi setelah akun diaktifkan kembali | Sedang | Menonaktifkan akun menghapus sesinya |
+| Tiga daftar tautan di checklist tidak dibatasi | Sedang | Diberi `visible`; generator memperingatkan bila ada yang serupa |
+| Definisi service, termasuk nama login contoh, terbaca tanpa login | Sedang | Tidak disajikan lagi |
+| Tombol yang baru dicabut menyala lagi dari layar yang sudah lama terbuka | Sedang | Yang dikirim hanya tombol yang berubah |
+| Pekerjaan bisa diberikan ke orang tanpa hak mengerjakannya; akses bisa dibuat tanpa menyebut lokasi atau alasannya | Sedang | Ditolak saat disimpan, dengan alasannya di isian itu |
+| Orang dengan jangkauan terbatas bisa memindahkan lokasi ke dalam jangkauannya | Sedang | Ditolak (403 `own-access`) |
+| Nama resource tertentu menghasilkan kode yang tidak bisa dikompilasi; `visible.kind` tanpa `place` menyembunyikan semuanya | Rendah | Diperbaiki, atau ditolak generator dengan pesan yang jelas |
+| File milik record yang dihapus tidak dibersihkan; login yang tidak dikenal ikut tercatat di log | Rendah | Diperbaiki |
+
 ## Yang masih terbuka
 
 - **CTK resmi** perlu Docker. Payload-nya merujuk record yang tidak ada, jadi jalankan service dengan `MISSING_REFERENCES=omit`.
 - **`version` di dalam referensi** (misalnya `category[].version`) tetap diatur server dan selalu mulai dari `1.0`, sama dengan generator NestJS. Nilai yang dikirim klien tidak disimpan.
 - **Atribut di luar skema** dan `href` milik entri di dalam record tidak disimpan seperti yang dikirim (lihat G30).
 - **Form portal** belum menawarkan `version`, walau service sekarang menerimanya.
+- **Aturan BRD aplikasi checklist yang belum ada:**
+  - Pilihan belum mengikuti pilihan lain: lantai dan area dari gedung lain masih ditawarkan, begitu juga pasangan divisi dan gedung yang belum dipetakan (BR-026, BR-027, BR-031, BR-037, BR-046). Supervisor ditawari semua lokasi, dan yang di luar jangkauannya baru ditolak saat disimpan. Petugas yang belum bisa mengerjakan juga masih ditawarkan, tetapi ditolak saat disimpan (BR-087).
+  - Pekerjaan petugas yang dinonaktifkan, pindah, atau aksesnya berakhir tetap atas namanya sampai supervisor menggantinya, dan tidak ada yang diberi tahu (BR-085).
+  - Penetapan template tidak memeriksa apakah ada pemeriksa yang aktif (BR-032).
+  - Checklist yang lewat batas akhir tidak menutup sendiri (`Expired`), dan butir tinjauan akses tidak bisa dialihkan bila peninjaunya keluar.
+- **Kenyamanan aplikasi checklist**, dari uji sebagai tiga peran, yang paling terasa lebih dulu:
+  - Setelah membuat pengguna, tidak ada petunjuk bahwa role dan kata sandinya masih harus dibuat. "Buat kata sandi sementara", "Tetapkan petugas", dan "Buat versi baru" ada di balik tombol "…".
+  - Checklist hanya bisa dicari menurut nomor; mencari "toilet" tidak menemukan apa pun.
+  - Di putaran kedua, supervisor tidak melihat lagi apa yang ia minta di putaran pertama.
+  - Peninjau kedua tidak diberi tahu bahwa ada tinjauan yang menunggunya.
+- **Batasan bidang:** mengganti bidang sebuah jenis pekerjaan bisa memasukkan pekerjaan ke dalam batasan bidang milik orang yang menggantinya. Untuk lokasi, hal yang sama sudah ditolak.
 - **Belum diuji:** RabbitMQ sungguhan, SSO sungguhan, kedua Dockerfile, manifest Kubernetes, dan pipeline di GitHub.
 
 ## Yang sudah baik

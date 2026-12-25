@@ -88,15 +88,6 @@ var steps = []step{
 				return apperr.Internal(err)
 			}
 {{- end}}
-{{- with .Once}}
-			var there int64
-			if err := live(tx.Model(&model.{{$class}}{})).Where({{quote (printf "%s = ? AND %s = ?" .By.FK.Column $r.StateField.Column)}}, m.{{.By.FK.Name}}, {{quote .Status}}).Count(&there).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			if there > 0 {
-				return apperr.Refuse(http.StatusConflict, "exists", "There is one with the status {{.Status}} already")
-			}
-{{- end}}
 {{- with .Next}}
 			var last int64
 			if err := tx.Model(&model.{{$class}}{}).Where({{quote (printf "%s = ?" .By.FK.Column)}}, m.{{.By.FK.Name}}).Select({{quote (printf "COALESCE(MAX(%s), 0)" .Field.Column)}}).Scan(&last).Error; err != nil {
@@ -167,9 +158,6 @@ func (a actions) take(s step) gin.HandlerFunc {
 			if err != nil {
 				return err
 			}
-{{- if .R.Moved}}
-			moves := moved(cur, given)
-{{- end}}
 {{- if and $copies $changes}}
 			if s.copy != nil {
 				out, err = s.add(ctx, tx, cur, given, why)
@@ -184,13 +172,6 @@ func (a actions) take(s step) gin.HandlerFunc {
 			if err != nil {
 				return err
 			}
-{{- if .R.Moved}}
-			if moves {
-				if err := within(ctx, tx, s.name, *out.ID); err != nil {
-					return err
-				}
-			}
-{{- end}}
 			return idempotency.Done(ctx, tx, r, *out.ID)
 		})
 		if err != nil {
@@ -243,21 +224,6 @@ func (s step) why(body jsonx.Obj, given map[string]any) (string, error) {
 	}
 	return why, nil
 }
-{{- with .R.Moved}}
-
-// moved reports whether what the caller gave puts a record somewhere else, or makes it one
-// about something else. Whose it is may change: that is what giving it away means.
-func moved(cur *model.{{$class}}, given map[string]any) bool {
-	for column, was := range map[string]*string{ {{- range $i, $rf := .}}{{if $i}}, {{end}}{{quote .FK.Column}}: cur.{{.FK.Name}}{{end -}} } {
-		if to, ok := given[column]; ok {
-			if id, _ := to.(string); id != text(was) {
-				return true
-			}
-		}
-	}
-	return false
-}
-{{- end}}
 {{- if $changes}}
 
 // change is a step of the record itself.
@@ -329,6 +295,11 @@ func (s step) add(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, given
 	if err := s.copy(tx, &m, now, {{$me}}); err != nil {
 		return nil, err
 	}
+{{- if .C.GrantNeeds .R}}
+	if err := complete(&m); err != nil {
+		return nil, err
+	}
+{{- end}}
 {{- if .R.Conditional}}
 	if err := choosable(tx, cur, &m); err != nil {
 		return nil, err
@@ -363,6 +334,18 @@ func (s step) add(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, given
 	if err != nil {
 		return nil, err
 	}
+{{- if .R.Moved}}
+	if moved(cur, saved) {
+		if err := within(ctx, tx, s.name, m.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+{{- if .C.FilledIn .R}}
+	if err := able(ctx, tx, &model.{{$class}}{}, saved); err != nil {
+		return nil, err
+	}
+{{- end}}
 	r := to{{$class}}Response(saved, "")
 {{- if .R.History}}
 	if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), why); err != nil {

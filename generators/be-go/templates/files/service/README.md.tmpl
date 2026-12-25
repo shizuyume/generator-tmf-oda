@@ -169,9 +169,11 @@ TEST_DATABASE_URL=postgres://... make test-integration   # real PostgreSQL, disp
 make cover                                         # coverage.out (SonarQube reads it)
 make lint vuln                                     # needs golangci-lint / govulncheck
 ```
+{{- if .Contracts}}
 
 `ctk/<component>/config.json` holds the base URL and a minimal valid POST payload
 per resource for a TM Forum Open API CTK run. The payloads of the official kit refer to
 records that do not exist: start the service with `MISSING_REFERENCES=omit` for it.
 Conformance is only established by
 running the CTK; nothing in this repository claims it.
+{{- end}}

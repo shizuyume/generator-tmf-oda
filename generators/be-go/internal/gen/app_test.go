@@ -79,6 +79,14 @@ func TestApp(t *testing.T) {
 }
 
 // What a definition gets wrong is said with its place; nothing is generated.
+// A list of what happened to records that are limited has to be limited as well.
+func TestAppTellsOfWhatIsHidden(t *testing.T) {
+	c, err := inspectionWith(t, "    visible: { as: inspection }\n    operations: [list, retrieve]\n    events: []\n  - name: AuditEntry", "    operations: [list, retrieve]\n    events: []\n  - name: AuditEntry")
+	if err != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "InspectionHistory: ") || !strings.Contains(c.Warnings[0], "visible: { as: inspection }") {
+		t.Errorf("a history everybody sees: %v %v", c, err)
+	}
+}
+
 func TestAppRefuses(t *testing.T) {
 	data, err := os.ReadFile(inspection)
 	if err != nil {
@@ -97,6 +105,9 @@ func TestAppRefuses(t *testing.T) {
 		{"a status there is not", "to: Cancelled, ask", "to: Gone, ask", `Inspection: actions.cancel: from, to: "Gone" is no status of Inspection`},
 		{"managed, but never written", "required: true, managed: true, initial: Draft", "required: true, managed: true", "SheetVersion: status: it is required and managed, so it needs initial or autoNumber"},
 		{"a path into nothing", "kind: sheetVersion.topic }", "kind: sheetVersion.sheet }", "Inspection.visible: kind: sheetVersion.sheet does not lead to the resource access.narrow.to names"},
+		{"kinds without places", "place: site, kind: sheetVersion.topic }", "kind: sheetVersion.topic }", "Inspection.visible: kind: it narrows the places a grant is for, so it needs place"},
+		{"a rule about other records than the copy", "once: { status: Draft, by: sheet }", "once: { status: Published, by: sheet }", "SheetVersion: actions.newVersion: once: a copy does not get the status Published, neither by set nor by to"},
+		{"a reason that is no text", ", reason: reason }", ", reason: startDate }", "access.grant.reason: RoleGrant.startDate has to be string"},
 		{"an entry without what the rules read", "{ name: mimeType, type: string, required: true, maxLength: 100 }", "{ name: mime, type: string }", "forms.fill.definition.lists.files: the entries of fileType need mimeType"},
 		{"a condition no value can meet", "where: { status: Published }", "where: { status: Ready }", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
 		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},

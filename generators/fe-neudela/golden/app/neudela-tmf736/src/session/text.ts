@@ -10,6 +10,7 @@ const EN = {
     submit: 'Sign in',
     capsLock: 'Caps Lock is on.',
     fillIn: 'Fill in your login and password.',
+    forgotten: 'Forgot your password? Ask your administrator for a new one.',
     leaving: 'There was no connection when you signed out. You will be signed out as soon as there is one.',
   },
   /** By the reason the service gives. */
@@ -96,6 +97,7 @@ const ID: typeof EN = {
     submit: 'Masuk',
     capsLock: 'Caps Lock menyala.',
     fillIn: 'Isi nama login dan kata sandi.',
+    forgotten: 'Lupa kata sandi? Minta yang baru ke administrator.',
     leaving: 'Saat Anda keluar tidak ada koneksi. Anda akan dikeluarkan begitu tersambung lagi.',
   },
   refused: {

@@ -34,9 +34,14 @@ node generators/shared/tools/check-all.mjs --neudela-build   # plus build + E2E 
 # frontend neudela terhadap backend Go + PostgreSQL (isi dulu results/be-go/product-catalog-service/.env)
 node generators/fe-neudela/tools/neudela-go-live.mjs
 
+# aplikasi checklist: service dan portal dari satu YAML domain (isi dulu results/be-go/operational-checklist-service/.env)
+node generators/fe-neudela/tools/neudela-go-live.mjs --checklist           # uji di database <nama>_test, termasuk browser
+node generators/fe-neudela/tools/neudela-go-live.mjs --checklist --serve   # buka http://localhost:4720; tambah --lan untuk HP
+
 # Go
 cd generators/be-go
 make build && bin/tmfoda emit ../../documents/tmf620/5.0.0 -n product-catalog-service --dry-run
+bin/tmfoda --profile enterprise emit --domain ../../specs/be/operational-checklist.domain.yaml -n operational-checklist-service -p 3720 --dry-run
 make verify
 ```
 
@@ -45,7 +50,8 @@ make verify
 - **Path:** semua lokasi folder untuk kode Node ada di `generators/shared/paths.mjs`. Jangan menghitung `../..` sendiri. Folder tujuan hasil diatur di `generators/tmfgen.config.json` dan `generators/be-go/tmfoda.yaml`.
 - **Golden:** tiap generator punya `golden/` sendiri. Perubahan pada output harus disengaja: rekam ulang dengan `--update` (Node) atau `make golden-update` (Go), lalu periksa diff-nya.
 - **`results/fe-neudela/neudela-lab` adalah acuan**, bukan contoh biasa. Isinya harus sama persis dengan output generator neudela, dan dijaga oleh gate.
-- **`results/fe-neudela/product-catalog-portal` adalah hasil generate** dari `specs/fe-neudela/tmf620.*`, dijaga gate. Jangan mengedit isinya; ubah file di `specs/`, lalu jalankan `node generators/fe-neudela/tools/neudela-layout-check.mjs --update`.
+- **`results/fe-neudela/product-catalog-portal` dan `operational-checklist-portal` adalah hasil generate**, dijaga gate. Jangan mengedit isinya; ubah file di `specs/`, lalu jalankan `node generators/fe-neudela/tools/neudela-layout-check.mjs --update`. Begitu juga kedua service di `results/be-go`: jalankan `tmfoda emit` lagi.
+- **Aplikasi dari YAML domain** (login, hak akses, aksi, form dinamis, file) mengikuti kontrak `generators/be-go/docs/app-contract.md`. Perubahan kontrak menyentuh template Go beserta `scenarios/`, app acuan beserta API tiruannya (`mock/domain.ts`), dan bila tentang aturan form, contoh bersama `generators/shared/forms/vectors.json`.
 - **Generator Go bergantung pada generator Node:** bridge-nya mengimpor `generators/shared` dan `generators/be-nest`. Setelah mengubah `ingest`, `ir`, `emit/entityPlan`, `emit/nestedRoutes`, atau `ctk`, jalankan juga `make verify` di `be-go`.
 - **Cache IR** (`generators/shared/ir-cache`) harus sama dengan `documents/`, dijaga gate. Setelah mengubah `ingest` atau `ir`, jalankan `node generators/shared/tools/ir-cache.mjs --update`.
 - **Cache FEIR** ada di `generators/.cache/feir` dan dipakai lebih dulu daripada YAML. Setelah mengubah YAML spec FE (fe-default, mui, mcs-common), hapus cache itu atau jalankan `fe-ir` ulang.

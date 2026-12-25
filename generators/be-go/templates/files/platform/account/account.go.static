@@ -303,6 +303,11 @@ func (s *Service) SetInitial(ctx context.Context, password string) (int, error) 
 	return n, nil
 }
 
+// EndSessions signs somebody out in every browser. They stay out when they become active again.
+func EndSessions(ctx context.Context, tx *gorm.DB, person string) error {
+	return discreet(tx.WithContext(ctx)).Exec(`DELETE FROM "account_session" WHERE "person" = ?`, person).Error
+}
+
 // Forget takes away the password and the sessions of somebody who has been deleted: whoever
 // gets their id one day must not get in with them.
 func Forget(ctx context.Context, tx *gorm.DB, person string) error {
@@ -310,7 +315,7 @@ func Forget(ctx context.Context, tx *gorm.DB, person string) error {
 	if err := tx.Exec(`DELETE FROM "account_password" WHERE "person" = ?`, person).Error; err != nil {
 		return err
 	}
-	return tx.Exec(`DELETE FROM "account_session" WHERE "person" = ?`, person).Error
+	return EndSessions(ctx, tx, person)
 }
 
 // hash is how a new password will be kept.

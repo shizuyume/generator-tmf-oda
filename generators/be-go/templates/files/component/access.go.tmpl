@@ -48,6 +48,7 @@ type scope struct {
 	of, via string // the collection whose record counts for one of these, and the way there
 	own     string // the person
 	kind    string // the kinds, of a grant that covers everywhere
+	nowhere string // the record has no place
 	forms   map[string]form
 }
 
@@ -73,6 +74,9 @@ var scopes = map[string]scope{
 {{- with .Kind}}
 		kind: `{{.}}`,
 {{- end}}
+{{- with .Nowhere}}
+		nowhere: `{{.}}`,
+{{- end}}
 {{- with .Forms}}
 		forms: map[string]form{
 {{- range .}}
@@ -88,32 +92,7 @@ var scopes = map[string]scope{
 	{{end}}},
 {{- end}}
 }
-{{with $s.Place}}
-// covers are the values of a grant for the columns it is about. Without one of them, or
-// when it says so in a way nobody knows, it covers nothing; no values = everywhere.
-func covers(g *model.{{$grant.Class}}) (values []string, ok bool) {
-	var of []*string
-	switch text(g.{{.When.Name}}) {
-{{- range .Forms}}
-	case {{quote .Value}}:
-{{- if .Is}}
-		of = []*string{g.{{.Is.FK.Name}}}
-{{- else if .Where}}
-		of = []*string{ {{- range .Where}}g.{{.Grant.FK.Name}}, {{end -}} }
-{{- end}}
-{{- end}}
-	default:
-		return nil, false
-	}
-	for _, v := range of {
-		if v == nil {
-			return nil, false
-		}
-		values = append(values, *v)
-	}
-	return values, true
-}
-{{end}}
+
 // Directory is where people are looked up for signing in.
 type Directory struct{ db *gorm.DB }
 
@@ -162,35 +141,13 @@ func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Pri
 	if !p.Active {
 		return out, nil
 	}
-	db := d.db.WithContext(ctx)
-	held, err := grantsOf(db, p.ID)
-	if err != nil {
+	var err error
+	if mine.grants, err = rightsOf(d.db.WithContext(ctx), p.ID, inForce); err != nil {
 		return nil, err
 	}
-	rows, err := matrixOf(db, held)
-	if err != nil {
-		return nil, err
-	}
-	may := allowed(rows)
-{{- if $s.Narrow}}
-	kinds, err := narrowed(db, held)
-	if err != nil {
-		return nil, err
-	}
-{{- end}}
 	all := map[string]bool{}
-	for i := range held {
-		role := held[i].{{$s.Grant.Role.Name}}
-		g := grant{may: may[role.ID], reach: {{with $s.Role.Reach}}text(role.{{.Name}}){{else}}"scoped"{{end}}}
-{{- if $s.Place}}
-		g.form = text(held[i].{{$s.Place.When.Name}})
-		g.places, g.covers = covers(&held[i])
-{{- end}}
-{{- if $s.Narrow}}
-		g.kinds, g.narrow = kinds[held[i].ID]
-{{- end}}
-		mine.grants = append(mine.grants, g)
-		out.Roles = append(out.Roles, roleName(role))
+	for _, g := range mine.grants {
+		out.Roles = append(out.Roles, g.role)
 		maps.Copy(all, g.may)
 	}
 	slices.Sort(out.Roles)
@@ -209,7 +166,7 @@ func active(q *gorm.DB) *gorm.DB {
 
 // inForce limits a query on grants g and their roles r to what counts at this moment.
 func inForce(q *gorm.DB) *gorm.DB {
-	return begun(unended(q)).Where(`r."deleted_at" IS NULL`)
+	return begun(unended(q))
 {{- range $s.Role.Active}}.Where(`r.{{sqlIdent .Column}} = ?`, {{.Go}}){{end}}
 }
 
@@ -224,10 +181,10 @@ func begun(q *gorm.DB) *gorm.DB {
 	return q{{with $s.Grant.From}}.Where(`(g.{{sqlIdent .Column}} IS NULL OR g.{{sqlIdent .Column}} <= ?)`, time.Now()){{end}}
 }
 
-// grantsOf are the grants a person has at this moment, with their roles and whatever else
-// is asked for.
-func grantsOf(db *gorm.DB, person string, with ...string) ([]model.{{$grant.Class}}, error) {
-	q := inForce(db.Table(`{{sqlIdent $grant.Table}} AS g`).Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}}`)).
+// grantsOf are the grants of a person, as far as limit leaves them (inForce or unended),
+// with their roles and whatever else is asked for.
+func grantsOf(db *gorm.DB, person string, limit func(*gorm.DB) *gorm.DB, with ...string) ([]model.{{$grant.Class}}, error) {
+	q := limit(db.Table(`{{sqlIdent $grant.Table}} AS g`).Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}} AND r."deleted_at" IS NULL`)).
 		Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, person)
 	for _, name := range append(with, {{quote $s.Grant.Role.Name}}) {
 		q = q.Preload(name)
@@ -316,49 +273,169 @@ type rights struct {
 // grant is what one role allows, as far as this grant of it reaches. The two only count
 // together: a role never uses the reach of another one.
 type grant struct {
+	role   string
 	may    map[string]bool // collection.action
-	reach  string          // own, scoped or all
-	covers bool            // scoped: whether it covers any place, and which
+	reach  string          // own, scoped, or all: then the place and the kind do not count
+	covers bool            // whether it covers any place, and which; none = everywhere
 	form   string
 	places []string
-	narrow bool // scoped: only records of these kinds
+	narrow bool // only records of these kinds
 	kinds  []string
 }
 
+// rightsOf are the grants of a person, as far as limit leaves them, with what they allow.
+func rightsOf(db *gorm.DB, person string, limit func(*gorm.DB) *gorm.DB) ([]grant, error) {
+	held, err := grantsOf(db, person, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := matrixOf(db, held)
+	if err != nil {
+		return nil, err
+	}
+	may := allowed(rows)
+{{- if $s.Narrow}}
+	kinds, err := narrowed(db, held)
+	if err != nil {
+		return nil, err
+	}
+{{- end}}
+	out := make([]grant, len(held))
+	for i := range held {
+		out[i] = reachOf(&held[i])
+		out[i].may = may[held[i].{{$s.Grant.Role.Name}}.ID]
+{{- if $s.Narrow}}
+		out[i].kinds, out[i].narrow = kinds[held[i].ID]
+{{- end}}
+	}
+	return out, nil
+}
+
+// reachOf is how far a grant goes, whatever its role allows. Without a place its form needs,
+// or with a form nobody knows, it covers nothing.
+func reachOf(g *model.{{$grant.Class}}) grant {
+	out := grant{role: roleName(g.{{$s.Grant.Role.Name}}), reach: {{with $s.Role.Reach}}text(g.{{$s.Grant.Role.Name}}.{{.Name}}){{else}}"scoped"{{end}}, covers: true}
+{{- with $s.Place}}
+	var places []*string
+	switch out.form = text(g.{{.When.Name}}); out.form {
+{{- range .Forms}}
+	case {{quote .Value}}:
+{{- if .Is}}
+		places = []*string{g.{{.Is.FK.Name}}}
+{{- else if .Where}}
+		places = []*string{ {{- range .Where}}g.{{.Grant.FK.Name}}, {{end -}} }
+{{- end}}
+{{- end}}
+	default:
+		out.covers = false
+	}
+	for _, id := range places {
+		out.covers = out.covers && id != nil
+		out.places = append(out.places, text(id))
+	}
+{{- end}}
+	return out
+}
+
+// anywhere reports whether it does not matter for a grant where something is.
+func (g grant) anywhere() bool { return g.reach == "all" || g.covers && len(g.places) == 0 }
+{{- with $s.Place}}
+
+// at reports whether a grant is for a place, whatever its role may do there.
+func (g grant) at(p *model.{{.Res.Root.Class}}) bool {
+	var is []string
+	switch g.form {
+{{- range .Forms}}{{if not .All}}
+	case {{quote .Value}}:
+		is = []string{ {{- if .Is}}p.ID{{end}}{{range $i, $m := .Where}}{{if $i}}, {{end}}text(p.{{$m.Place.FK.Name}}){{end -}} }
+{{- end}}{{end}}
+	}
+	return g.anywhere() || g.covers && slices.Equal(is, g.places)
+}
+{{- end}}
+
 // reached is the condition for the records of s that a grant with this right reaches, with
-// its values; empty when that is all of them. Grants that say in the same way how far they
-// go are compared at once, so a list does not take longer for somebody with many.
+// its values; empty when that is all of them.
 func (r *rights) reached(s scope, right string) (string, []any) {
 	via := s.via
 	if s.of != "" {
 		s = scopes[s.of]
 	}
-	own := false
-	open := map[string][][]string{}   // form → the places of each grant
-	narrow := map[string][][]string{} // the same for grants of some kinds only: the places and a kind
+	var others, own []grant // for the records of everybody, and for those of the person
 	for _, g := range r.grants {
 		switch {
 		case !g.may[right]:
 		case g.reach == "all":
 			return "", nil
-		case g.reach != "scoped" || s.forms == nil:
-			own = true
-		case !g.covers:
+		case !g.covers && s.forms != nil:
+		case g.reach == "scoped" && s.forms != nil:
+			others = append(others, g)
+		default:
+			own = append(own, g)
+		}
+	}
+	ways, args, all := s.within(others)
+	if all {
+		return "", nil
+	}
+	if own != nil && s.own != "" {
+		if way, values := s.ofOwn(own); way != "" {
+			ways, args = append(ways, way), append(append(args, []string{r.person}), values...)
+		}
+	}
+	if ways == nil {
+		return "FALSE", nil
+	}
+	where := "(" + strings.Join(ways, " OR ") + ")"
+	if via != "" {
+		where = via + where + ")"
+	}
+	return where, args
+}
+
+// ofOwn is the condition for one's own records, as far as grants go. One that has no place
+// is still one's own.
+func (s scope) ofOwn(grants []grant) (string, []any) {
+	if s.forms == nil {
+		return s.own, nil
+	}
+	ways, args, all := s.within(grants)
+	if all {
+		return s.own, nil
+	}
+	kinds := make([]grant, len(grants)) // the same but for the places: only a kind can be wrong
+	for i, g := range grants {
+		kinds[i] = grant{narrow: g.narrow, kinds: g.kinds}
+	}
+	if of, values, all := s.within(kinds); all {
+		ways = append(ways, s.nowhere)
+	} else if of != nil {
+		ways, args = append(ways, s.nowhere+" AND "+of[0]), append(args, values...)
+	}
+	if ways == nil {
+		return "", nil
+	}
+	return s.own + " AND (" + strings.Join(ways, " OR ") + ")", args
+}
+
+// within are the conditions for the place and the kind of the records grants are for, with
+// their values: one of them has to hold, or none if one of the grants is for all records.
+// Grants that say in the same way how far they go are compared at once, so a list does not
+// take longer for somebody with many.
+func (s scope) within(grants []grant) (ways []string, args []any, all bool) {
+	open := map[string][][]string{}   // form → the places of each grant
+	narrow := map[string][][]string{} // the same for grants of some kinds only: the places and a kind
+	for _, g := range grants {
+		switch {
 		case g.narrow && s.kind != "":
 			for _, kind := range g.kinds {
 				narrow[g.form] = append(narrow[g.form], append(slices.Clone(g.places), kind))
 			}
 		case len(g.places) == 0: // everywhere
-			return "", nil
+			return nil, nil, true
 		default:
 			open[g.form] = append(open[g.form], g.places)
 		}
-	}
-
-	var ways []string // one of them has to hold
-	var args []any
-	if own && s.own != "" {
-		ways, args = append(ways, s.own), append(args, []string{r.person})
 	}
 	for _, name := range slices.Sorted(maps.Keys(open)) {
 		ways, args = append(ways, s.forms[name].places), append(args, open[name])
@@ -381,14 +458,7 @@ func (r *rights) reached(s scope, right string) (string, []any) {
 			args = append(args, value)
 		}
 	}
-	if ways == nil {
-		return "FALSE", nil
-	}
-	where := "(" + strings.Join(ways, " OR ") + ")"
-	if via != "" {
-		where = via + where + ")"
-	}
-	return where, args
+	return ways, args, false
 }
 
 // Me is the id of the person who is signed in; empty for a system.
@@ -439,6 +509,25 @@ func CanSee(ctx context.Context, db *gorm.DB, collection, action, id string) (bo
 	return len(found) > 0, err
 }
 
+// Can reports whether somebody, not the caller, could do action with a record at this moment;
+// without an id, whether they have the right at all.
+func Can(ctx context.Context, db *gorm.DB, person, collection, action, id string) (bool, error) {
+	people := NewDirectory(db)
+	p, err := people.ByID(ctx, person)
+	if err != nil || p == nil {
+		return false, err
+	}
+	who, err := people.Principal(ctx, p)
+	if err != nil {
+		return false, err
+	}
+	may := slices.Contains(who.Permissions, {{quote (print .C.Package ":")}}+collection+":"+action)
+	if !may || id == "" {
+		return may, nil
+	}
+	return CanSee(auth.NewContext(ctx, who), db, collection, action, id)
+}
+
 // Held is a grant in words, for the page about oneself.
 type Held struct {
 	Role  string     `json:"role"`
@@ -449,7 +538,7 @@ type Held struct {
 
 // Grants are those a person has at this moment.
 func Grants(ctx context.Context, db *gorm.DB, person string) ([]Held, error) {
-	rows, err := grantsOf(db.WithContext(ctx), person{{with $s.Place}}{{range .Forms}}{{with .Is}}, {{quote .Name}}{{end}}{{range .Where}}, {{quote .Grant.Name}}{{end}}{{end}}{{end}})
+	rows, err := grantsOf(db.WithContext(ctx), person, inForce{{with $s.Place}}{{range .Forms}}{{with .Is}}, {{quote .Name}}{{end}}{{range .Where}}, {{quote .Grant.Name}}{{end}}{{end}}{{end}})
 	out := make([]Held, 0, len(rows))
 	for i := range rows {
 		g := &rows[i]
@@ -504,7 +593,13 @@ type Whole struct {
 	Rights     string          // what the matrix gives the role in words, a feature in each line
 	Where      string          // the places in words; empty = none
 	Everything bool            // no record is out of its reach
+	reach      grant
 }
+{{- if $s.Place}}
+
+// Covers reports whether a place is one the grant is for, whatever its role may do there.
+func (w *Whole) Covers(p *model.{{$s.Place.Res.Root.Class}}) bool { return w.reach.at(p) }
+{{- end}}
 
 // All are the grants in force of everybody who is active, by the names of the people, also
 // those of a role that is not in use.
@@ -550,13 +645,13 @@ func All(ctx context.Context, db *gorm.DB) ([]Whole, error) {
 		if g.{{$s.Grant.User.Name}} == nil || role == nil {
 			continue // gone since the first query
 		}
-		w := Whole{Grant: g, Role: roleName(role), Rights: rights[role.ID]}
+		w := Whole{Grant: g, Role: roleName(role), Rights: rights[role.ID], reach: reachOf(g)}
 		if role.DeletedAt == nil{{range $s.Role.Active}} && role.{{.GoName}} != nil && *role.{{.GoName}} == {{.Go}}{{end}} {
 			w.May = may[role.ID]
 		}
 {{- if $s.Place}}
 		w.Where = placeName(g)
-		if everywhere(g) {
+		if w.reach.anywhere() {
 {{- $all := ""}}{{range $s.Place.Forms}}{{if .All}}{{$all = .Label}}{{end}}{{end}}
 {{- with $all}}
 			w.Where = {{quote .}}
@@ -619,26 +714,6 @@ func inWords(db *gorm.DB, rows []model.{{$matrix.Class}}) (map[string]string, er
 var several = map[string]string{ {{- range .Forms}}{{if and .Where .Label}}
 	{{quote .Value}}: {{quote .Label}},{{end}}{{end}}
 }
-
-// everywhere reports whether a grant covers all places.
-func everywhere(g *model.{{$grant.Class}}) bool {
-	return {{range .Forms}}{{if .All}}text(g.{{$s.Place.When.Name}}) == {{quote .Value}} || {{end}}{{end}}{{with $s.Role.Reach}}text(g.{{$s.Grant.Role.Name}}.{{.Name}}) == "all"{{else}}false{{end}}
-}
-
-// Covers reports whether a place is one the grant is for, whatever its role may do there.
-func (w *Whole) Covers(p *model.{{.Res.Root.Class}}) bool {
-	g := w.Grant
-	if everywhere(g) {
-		return true
-	}
-	switch text(g.{{.When.Name}}) {
-{{- range .Forms}}{{if not .All}}
-	case {{quote .Value}}:
-		return {{with .Is}}text(g.{{.FK.Name}}) == p.ID{{end}}{{range $i, $m := .Where}}{{if $i}} && {{end}}g.{{$m.Grant.FK.Name}} != nil && text(p.{{$m.Place.FK.Name}}) == *g.{{$m.Grant.FK.Name}}{{end}}
-{{- end}}{{end}}
-	}
-	return false
-}
 {{- end}}
 {{- end}}
 
@@ -692,6 +767,28 @@ func IsOwn(ctx context.Context, db *gorm.DB, collection, id string) (bool, error
 	return n > 0, err
 }
 
+{{- with $s.Place}}{{if $.C.Relocatable .Res}}
+
+// Placed refuses (own-access) to change a place so that a grant of the caller is for it from
+// now on, or no longer is: that changes what they may do, as changing the grant would.
+func Placed(ctx context.Context, tx *gorm.DB, was, is *model.{{.Res.Root.Class}}) error {
+	me := Me(ctx)
+	if me == "" {
+		return nil
+	}
+	held, err := grantsOf(tx.WithContext(ctx), me, unended)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	for i := range held {
+		if g := reachOf(&held[i]); g.at(was) != g.at(is) {
+			return apperr.Refuse(http.StatusForbidden, "own-access", "This changes where you may do something yourself; somebody else has to")
+		}
+	}
+	return nil
+}
+{{- end}}{{end}}
+
 // Holders are how many active people have a role at this moment, and whether the caller
 // has it, or will.
 func Holders(ctx context.Context, db *gorm.DB, role string) (people int64, own bool, err error) {
@@ -712,38 +809,77 @@ func Holders(ctx context.Context, db *gorm.DB, role string) (people int64, own b
 // keep are the features somebody always has to be able to change.
 var keep = []string{ {{- range $i, $k := $s.Keep}}{{if $i}}, {{end}}{{quote $k}}{{end -}} }
 
-// keepers are the rows m of the matrix that let somebody change one of them, each with the
-// roles r and grants g it reaches people by.
-func keepers(tx *gorm.DB) *gorm.DB {
-	return tx.Table(`{{sqlIdent $matrix.Table}} AS m`).
-		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = m.{{sqlIdent $s.Matrix.Role.FK.Column}}`).
-		Joins(`JOIN {{sqlIdent $grant.Table}} AS g ON g.{{sqlIdent $s.Grant.Role.FK.Column}} = r."id"`).
-		Where(`m."deleted_at" IS NULL AND r."deleted_at" IS NULL{{range $s.Matrix.Columns}}{{if eq .Name "update"}} AND m.{{sqlIdent .Field.Column}}{{end}}{{end}} AND m.{{sqlIdent $s.Matrix.Feature.FK.Column}} IN ?`, keep)
+// strong are the rights with which somebody can change what others may do: whatever the
+// features of keep give, except looking.
+var strong = []string{ {{- range $s.Strong}}
+	{{quote .}},{{end}}
 }
 
-// Above refuses (rights) to change how somebody signs in who can change more of keep than
-// the caller, or is going to: whoever has their password or their login can sign in as them,
-// and so could make themselves the administrator.
+// Above refuses (rights) to change how somebody signs in who has a strong right the caller
+// does not have, or has it for more, or is going to: whoever has their password or their
+// login can sign in as them, and so could make themselves the administrator.
 func Above(ctx context.Context, tx *gorm.DB, person string) error {
 	me := Me(ctx)
 	if me == "" || me == person {
 		return nil
 	}
 	tx = tx.WithContext(ctx)
-	mine := inForce(keepers(tx)).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, me).Select(`m.{{sqlIdent $s.Matrix.Feature.FK.Column}}`)
-	var n int64
-	err := unended(keepers(tx)).Where(`g.{{sqlIdent $s.Grant.User.FK.Column}} = ?`, person).Where(`m.{{sqlIdent $s.Matrix.Feature.FK.Column}} NOT IN (?)`, mine).Count(&n).Error
+	mine, err := rightsOf(tx, me, inForce)
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if n > 0 {
-		return apperr.Refuse(http.StatusForbidden, "rights", "This person can change what others may do; only somebody who can as well may change how they sign in")
+	theirs, err := rightsOf(tx, person, unended)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+{{- if $s.Place}}
+	var places []model.{{$s.Place.Res.Root.Class}}
+	if err := tx.Where(`"deleted_at" IS NULL`).Find(&places).Error; err != nil {
+		return apperr.Internal(err)
+	}
+{{- end}}
+	for _, g := range theirs {
+		for _, right := range strong {
+			if g.may[right] && !g.reachedBy(mine, right{{if $s.Place}}, places{{end}}) {
+				return apperr.Refuse(http.StatusForbidden, "rights", "This person may do more about people and what they may do than you; somebody who may as much has to change how they sign in")
+			}
+		}
 	}
 	return nil
 }
+
+// reachedBy reports whether others give a right wherever g does.
+func (g grant) reachedBy(others []grant, right string{{if $s.Place}}, places []model.{{$s.Place.Res.Root.Class}}{{end}}) bool {
+	others = slices.DeleteFunc(slices.Clone(others), func(o grant) bool { return !o.may[right] || !o.asFar(g) })
+{{- if $s.Place}}
+	if slices.ContainsFunc(others, grant.anywhere) {
+		return true
+	}
+	if len(others) == 0 || g.anywhere() {
+		return false
+	}
+	return !slices.ContainsFunc(places, func(p model.{{$s.Place.Res.Root.Class}}) bool {
+		return g.at(&p) && !slices.ContainsFunc(others, func(o grant) bool { return o.at(&p) })
+	})
+{{- else}}
+	return len(others) > 0
+{{- end}}
+}
+
+// asFar reports whether g goes as far as another grant, apart from the places: to records
+// that are not one's own, and to every kind.
+func (g grant) asFar(o grant) bool {
+	if g.reach == "all" {
+		return true
+	}
+	if g.reach != "scoped" && (o.reach == "scoped" || o.reach == "all") {
+		return false
+	}
+	return !g.narrow || o.narrow && o.reach != "all" && !slices.ContainsFunc(o.kinds, func(k string) bool { return !slices.Contains(g.kinds, k) })
+}
 {{- end}}
 
-// Kept refuses (last-admin) what leaves nobody who can change people and roles.
+// Kept refuses (last-admin) what leaves nobody who can change people and roles for good.
 func Kept(ctx context.Context, tx *gorm.DB) error {
 {{- if $s.Keep}}
 	if ctx.Value(later{}) != nil {
@@ -755,14 +891,18 @@ func Kept(ctx context.Context, tx *gorm.DB) error {
 	if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext(?))`, {{quote (print .C.Package ".access")}}).Error; err != nil {
 		return apperr.Internal(err)
 	}
+	q := tx.Table(`{{sqlIdent $matrix.Table}} AS m`).
+		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = m.{{sqlIdent $s.Matrix.Role.FK.Column}} AND r."deleted_at" IS NULL`).
+		Joins(`JOIN {{sqlIdent $grant.Table}} AS g ON g.{{sqlIdent $s.Grant.Role.FK.Column}} = r."id"{{with $s.Grant.Until}} AND g.{{sqlIdent .Column}} IS NULL{{end}}`).
+		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`).
+		Where(`m."deleted_at" IS NULL{{range $s.Matrix.Columns}}{{if eq .Name "update"}} AND m.{{sqlIdent .Field.Column}}{{end}}{{end}} AND m.{{sqlIdent $s.Matrix.Feature.FK.Column}} IN ?`, keep)
 	var left []string
-	q := keepers(tx).Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`)
 	err := active(inForce(q)).Group(`p."id"`).Having(`count(DISTINCT m.{{sqlIdent $s.Matrix.Feature.FK.Column}}) = ?`, len(keep)).Limit(1).Pluck(`p."id"`, &left).Error
 	if err != nil {
 		return apperr.Internal(err)
 	}
 	if len(left) == 0 {
-		return apperr.Refuse(http.StatusConflict, "last-admin", "Nobody would be left who may change "+strings.Join(keep, " and "))
+		return apperr.Refuse(http.StatusConflict, "last-admin", "Nobody would be left who may change "+strings.Join(keep, " and ")+" for good")
 	}
 {{- end}}
 	return nil

@@ -135,7 +135,7 @@ const fieldOf = (f) => ({
   ...(f.label ? { label: f.label } : {}),
   ...(f.labels ? { labels: f.labels } : {}),
   managed: isManaged(f),
-  ...(f.autoNumber ? { numbered: true } : {}),
+  ...(f.autoNumber ? { numbered: f.autoNumber.replace(/[{}]/g, '').length } : {}), // characters
   ...(f.unique ? { unique: true } : {}),
   ...(f.initial === undefined ? {} : { initial: f.initial }),
   ...(f.type === 'file' ? { file: { accept: f.accept, ...(f.maxSizeKb ? { maxSizeKb: f.maxSizeKb } : {}) } } : {}),

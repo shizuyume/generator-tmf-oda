@@ -86,7 +86,6 @@ func Open(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) err
 
 // able refuses (choice) a reviewer who has no right to decide: the items would wait for ever.
 func able(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) error {
-	people := access.NewDirectory(tx)
 	var errs jsonx.Errs
 	for _, r := range []struct {
 		attribute string
@@ -100,17 +99,9 @@ func able(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) err
 		if r.id == nil {
 			continue
 		}
-		who, err := people.ByID(ctx, *r.id)
+		may, err := access.Can(ctx, tx, *r.id, {{quote $i.Res.Segment}}, {{quote $i.Decide}}, "")
 		if err != nil {
 			return apperr.Internal(err)
-		}
-		may := false
-		if who != nil {
-			p, err := people.Principal(ctx, who)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			may = slices.Contains(p.Permissions, {{quote ($i.Res.Permission .C.Package $i.Decide)}})
 		}
 		if !may {
 			errs.AddCode(r.attribute, "choice", nil, "references %s, who has no right to decide in a review", *r.id)

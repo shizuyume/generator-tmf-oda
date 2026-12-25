@@ -1,0 +1,920 @@
+/* Form dialog — Neudela Logistics Dashboard "Create shipment", on neudela tokens. */
+
+/* NeuronModal tops out at 448px and never scrolls: widen it, pin header/footer, scroll the body.
+   Same specificity as .neuron-modal--lg, loaded later → wins. */
+.fm-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-6));
+  padding: 0;
+  overflow: hidden;
+}
+
+.fm-dialog--wide { max-width: 760px; }
+.fm-dialog--narrow { max-width: 520px; }
+
+/* As large as what is in it: one, two or three columns of fields (layout/container.ts), as high as it has
+   been so far (useGrowing.ts). Only when the window has no more room its middle scrolls; until then a
+   calendar or a list hangs over the edge instead of being squeezed into it. */
+.fm-dialog--sm { max-width: 520px; }
+.fm-dialog--md { max-width: 760px; }
+.fm-dialog--lg { max-width: 1040px; }
+
+.fm-dialog--fit {
+  max-height: calc(100dvh - 2 * var(--space-6));
+  min-height: min(var(--fm-tallest, 0px), 100dvh - 2 * var(--space-6));
+}
+
+.fm-dialog--fit:not([data-scrolls]):not([data-growing]),
+.fm-dialog--fit:not([data-scrolls]):not([data-growing]) .neuron-modal__body { overflow: visible; }
+
+.fm-dialog--fit[data-growing] .neuron-modal__body { overflow: hidden; }
+
+/* no more columns within an object or an entry than the dialog has */
+.fm-dialog--fit.fm-dialog--sm .fm-grid { grid-template-columns: 1fr; }
+.fm-dialog--fit.fm-dialog--md .fm-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* no icon and no ✕ → the top bar is empty */
+.fm-dialog .neuron-modal__top-bar:empty {
+  display: none;
+}
+
+.fm-dialog .neuron-modal__top-bar {
+  margin: 0;
+  padding: 0;
+}
+
+.fm-dialog .neuron-modal__content {
+  margin: 0;
+  padding: calc(24px * var(--lab-density)) 24px 4px;
+}
+
+.fm-dialog .neuron-modal__title {
+  font-size: var(--fs-text-md);
+  line-height: 1.35;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.fm-dialog .neuron-modal__description {
+  font-size: var(--fs-text-xs);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.fm-dialog .neuron-modal__body {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: calc(16px * var(--lab-density)) 24px calc(20px * var(--lab-density));
+  overflow-y: auto;
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-primary);
+}
+
+.fm-dialog .neuron-modal__footer {
+  margin: 0;
+  padding: calc(16px * var(--lab-density)) 24px calc(20px * var(--lab-density));
+  border-top: 1px solid var(--color-border);
+}
+
+.fm-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+.fm-actions > .neuron-btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+/* a small dialog, a long label: more room for that button, or a line of its own */
+.fm-dialog--fit .fm-actions { flex-wrap: wrap; }
+.fm-dialog--fit .fm-actions > .neuron-btn { min-width: fit-content; }
+
+/* ─── Layout ─────────────────────────────────────────────────────────────── */
+
+.fm-form {
+  display: flex;
+  flex-direction: column;
+  gap: calc(20px * var(--lab-density));
+}
+
+.fm-summary {
+  outline: none;
+  border-radius: var(--radius-md);
+}
+
+.fm-summary:focus-visible {
+  box-shadow: 0 0 0 3px var(--color-danger-light);
+}
+
+.fm-section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--lab-density));
+}
+
+.fm-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fm-section__title {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.fm-required {
+  color: var(--color-danger);
+}
+
+.fm-hint {
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+.fm-grid {
+  display: grid;
+  gap: calc(16px * var(--lab-density)) 16px;
+  align-items: start;
+}
+
+.fm-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fm-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.fm-span-2 { grid-column: span 2; }
+
+/* ─── Date field (NeuronDatePicker): label, width and height of the other fields ── */
+
+.fm-date .neuron-datepicker-popover-wrap {
+  display: flex;
+  width: 100%;
+}
+
+.fm-date .neuron-datepicker-label {
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+  margin-bottom: -4px; /* the picker leaves 4px more under its label than the other fields */
+}
+
+/* NeuronDatePicker has no required prop: the asterisk of .neuron-label__required */
+.fm-date--required .neuron-datepicker-label::after {
+  content: "*";
+  margin-left: var(--space-1);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.fm-date .neuron-datepicker-trigger-btn {
+  width: 100%;
+  min-width: 0;
+  height: var(--lab-field);
+}
+
+/* browsers give buttons a font of their own */
+.neuron-datepicker-dropdown button { font-family: inherit; }
+
+.fm-date .neuron-datepicker-trigger-text,
+.fm-date .neuron-datepicker-trigger-placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the picker's message sits 8px (wrap gap) + 2px below; the other fields use ~4px */
+.fm-date .neuron-datepicker-error-msg,
+.fm-date .neuron-datepicker-helper-msg {
+  margin-top: -4px;
+}
+
+/* ─── An hour, and a day with an hour ────────────────────────────────────── */
+
+.fm-time__field { position: relative; }
+.fm-time__list { margin: 0; list-style: none; }
+
+.fm-time__list > li {
+  font-variant-numeric: tabular-nums;
+  scroll-margin: var(--space-2);
+}
+
+/* the message of a point in time is under both; the hour goes under the day where there is no room for a whole date next to it */
+.fm-moment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.fm-moment > * { flex: 0 1 112px; }
+.fm-moment > .fm-date { flex: 1 1 160px; }
+
+/* ─── Checkbox group (yes/no attributes) ─────────────────────────────────────── */
+
+.fm-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: calc(12px * var(--lab-density)) 16px;
+  padding: calc(12px * var(--lab-density)) 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+/* ─── A choice with every option in sight (ChoiceGroup) ──────────────────── */
+
+.fm-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fm-choice__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fm-choice__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-nav-active-text);
+  font: inherit;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fm-choice__clear:hover { text-decoration: underline; }
+
+.fm-choice__option {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  font-size: var(--fs-text-sm);
+  line-height: 20px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+/* neudela's radio on a native one: a white dot in a brand circle */
+.fm-choice__option input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--color-border-hover);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  cursor: inherit;
+}
+
+.fm-choice__option input:checked {
+  border: 6px solid var(--color-primary);
+  background: var(--color-bg-surface);
+}
+
+.fm-choice__option input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fm-choice__text {
+  min-width: 0;
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.fm-choice__desc {
+  display: block;
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.fm-choice__options--radio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 8px 0;
+}
+
+.fm-choice__options--radio-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+}
+
+.fm-choice__options--radio-cards .fm-choice__option {
+  padding: calc(12px * var(--lab-density)) 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.fm-choice__options--radio-cards .fm-choice__option:hover { border-color: var(--color-border-hover); }
+
+.fm-choice__options--radio-cards .fm-choice__option:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+/* buttons side by side; the radio itself is out of sight but still what the keyboard works on */
+.fm-choice__options--segmented {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--lab-radius-field);
+  background: var(--color-bg-surface);
+}
+
+.fm-choice__options--segmented .fm-choice__option {
+  position: relative;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--lab-field) - 2px);
+  padding: 0 14px;
+  box-shadow: 1px 1px 0 0 var(--color-border);
+}
+
+.fm-choice__options--segmented .fm-choice__option:hover { background: var(--color-bg-surface-hover); }
+
+.fm-choice__options--segmented .fm-choice__option:has(input:checked) {
+  background: var(--color-nav-active-bg);
+  color: var(--color-nav-active-text);
+}
+
+.fm-choice__options--segmented .fm-choice__option:has(input:checked) .fm-choice__text { font-weight: var(--font-weight-semibold); }
+
+.fm-choice__options--segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.fm-choice__options--segmented .fm-choice__option:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* several of them: boxes with a tick, in columns as wide as a word or two needs */
+.fm-choice__options--checkboxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 0 20px;
+}
+
+.fm-choice__options--checkboxes .fm-choice__option { padding: 6px 0; }
+
+.fm-choice__options--checkboxes input {
+  display: grid;
+  place-content: center;
+  border-radius: min(var(--radius-xs), 6px);
+}
+
+.fm-choice__options--checkboxes input:checked {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+}
+
+.fm-choice__options--checkboxes input:checked::before {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid var(--color-text-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* the steps of a scale: numbers to press, the one chosen with a tick */
+.fm-choice__options--rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fm-choice__options--rating .fm-choice__option {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 48px;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--lab-radius-field);
+  background: var(--color-bg-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-choice__options--rating .fm-choice__option:hover { border-color: var(--color-primary); }
+
+.fm-choice__options--rating .fm-choice__option:has(input:checked) {
+  border-color: var(--lab-fill, var(--color-primary));
+  background: var(--lab-fill, var(--color-primary));
+  color: var(--color-text-on-primary);
+}
+
+.fm-choice__options--rating input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.fm-choice__options--rating .fm-choice__option:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fm-choice__check { flex: none; }
+
+.fm-choice__option:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fm-choice__options--radio.is-invalid input,
+.fm-choice__options--checkboxes.is-invalid input,
+.fm-choice__options--radio-cards.is-invalid .fm-choice__option,
+.fm-choice__options--rating.is-invalid .fm-choice__option,
+.fm-choice__options--segmented.is-invalid { border-color: var(--color-danger); }
+
+/* what is chosen, above the field that adds to it */
+.fm-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-chosen__item {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 28px;
+  padding-left: 10px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--lab-radius-badge);
+  background: var(--color-primary-light);
+  color: var(--color-nav-active-text);
+  font-size: var(--fs-text-sm);
+}
+
+.fm-chosen__text {
+  min-width: 0;
+  padding-right: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-chosen__text:not(:last-child) { padding-right: 2px; }
+
+.fm-chosen__remove {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fm-chosen__remove:hover { background: var(--color-bg-surface); }
+
+.fm-chosen__remove:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* a finger needs more room than a mouse: 44 px, in what is seen or around it */
+@media (pointer: coarse) {
+  .fm-choice__options--radio {
+    gap: 0 24px;
+    padding: 0;
+  }
+
+  .fm-choice__options--radio .fm-choice__option,
+  .fm-choice__options--radio-cards .fm-choice__option,
+  .fm-choice__options--segmented .fm-choice__option,
+  .fm-choice__options--checkboxes .fm-choice__option,
+  .fm-chosen__item { min-height: 44px; }
+
+  .fm-choice__options--radio .fm-choice__option { align-items: center; }
+  .fm-choice__options--checkboxes .fm-choice__option { padding: 12px 0; }
+
+  .fm-choice__options--rating .fm-choice__option {
+    min-width: 48px;
+    height: 48px;
+  }
+
+  .fm-chosen__remove {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fm-choice__clear,
+  .lp-clear,
+  .fm-date .neuron-datepicker-trigger-clear { position: relative; }
+
+  .fm-choice__clear::after,
+  .lp-clear::after,
+  .fm-date .neuron-datepicker-trigger-clear::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
+  .fm-date .neuron-datepicker-main {
+    width: min(340px, 100vw - 34px);
+    padding: 12px;
+  }
+
+  .fm-date .neuron-datepicker-header,
+  .fm-date .neuron-datepicker-day-wrapper { height: 44px; }
+
+  .fm-date .neuron-datepicker-day,
+  .fm-date .neuron-datepicker-nav-btn {
+    width: 100%;
+    max-width: 44px;
+    height: 44px;
+  }
+
+  .fm-date .neuron-datepicker-month-btn,
+  .fm-date .neuron-datepicker-my-year-title,
+  .fm-date .neuron-datepicker-my-cell,
+  .fm-date .neuron-datepicker-my-back-btn { min-height: 44px; }
+}
+
+/* What a list or an object is for, under its heading */
+.fm-note {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
+/* ─── Repeatable item (design: "Stop 1", "Item 1") ───────────────────────── */
+
+.fm-item {
+  padding: calc(12px * var(--lab-density)) 14px calc(14px * var(--lab-density));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.fm-item__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: calc(10px * var(--lab-density));
+}
+
+.fm-item__badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--lab-radius-badge);
+  background: var(--color-primary-light);
+  color: var(--color-nav-active-text);
+  font-size: var(--fs-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-item__title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.fm-item__remove.neuron-btn {
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-tertiary);
+}
+
+.fm-item__remove.neuron-btn:hover:not(:disabled) {
+  color: var(--color-danger);
+  background: var(--color-danger-light);
+}
+
+/* smaller labels inside an item, as in the design */
+.fm-item .neuron-label {
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
+.fm-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: calc(var(--lab-field) + 4px);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--lab-radius-button);
+  background: var(--color-bg-surface);
+  color: var(--color-nav-active-text);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.fm-add:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.fm-add:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fm-empty {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-tertiary);
+}
+
+/* A list-level message (the fields' own come from neudela) */
+.fm-error {
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  color: var(--color-danger);
+}
+
+.fm-summary__notes {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.25rem;
+}
+
+/* An entry that is there twice */
+.fm-item--problem { border-color: var(--color-danger); }
+.fm-item__problem { margin: -4px 0 10px; }
+
+/* Worth knowing, but no error: the triangle says so without the colour. Empty, it takes no room. */
+.fm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-text-xs);
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+
+.fm-notice > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-warning);
+}
+
+.fm-notice:not(:empty) { margin-top: var(--space-1); }
+
+/* A field that needs the whole row of its grid */
+.fm-wide { grid-column: 1 / -1; }
+
+/* An object (Duration, Valid for…) inside a list item */
+.fm-item__group { margin-top: var(--space-3); }
+
+/* A large optional object: closed until it is needed */
+.fm-details {
+  padding: calc(12px * var(--lab-density)) 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.fm-details > summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.fm-details > summary::before {
+  content: "+";
+  width: 1ch;
+  color: var(--color-text-tertiary);
+}
+
+.fm-details[open] > summary::before { content: "–"; }
+.fm-details > summary > .fm-section__title { flex: 1; }
+.fm-details[open] > summary { margin-bottom: 14px; }
+
+.fm-details > summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ─── A record that may be there already ─────────────────────────────────── */
+
+.fm-twin + .fm-twin { margin-top: var(--space-3); }
+.fm-twin p { margin: 0; }
+
+.fm-twin__record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  overflow-wrap: anywhere;
+}
+
+.fm-twin p + .fm-twin__record { margin-top: var(--space-2); }
+
+/* ─── Two versions of one record ─────────────────────────────────────────── */
+
+.fm-conflict { max-width: 640px; }
+
+.fm-conflict__scroll {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.fm-conflict__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-text-sm);
+}
+
+.fm-conflict__table th,
+.fm-conflict__table td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.fm-conflict__table th {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+/* JSON attribute: monospace text, checked on entry */
+.fm-json textarea {
+  font-family: var(--lab-font-mono);
+  font-size: var(--fs-text-xs);
+  line-height: 1.5;
+}
+
+/* A list inside a list item (e.g. a characteristic's values) */
+.fm-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-border);
+}
+
+.fm-sublist__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.fm-sublist__title {
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.fm-sublist .fm-item {
+  background: var(--color-bg-surface);
+}
+
+/* LookupPicker: an async-search relation picker in NeuronDropdown's look */
+.lp-trigger {
+  cursor: text;
+}
+
+.lp-input {
+  height: 100%;
+  cursor: text;
+}
+
+.lp-spinner {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  animation: lp-spin 0.9s linear infinite;
+}
+
+@keyframes lp-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-spinner { animation: none; }
+}
+
+.lp-clear {
+  all: unset;
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+
+.lp-clear:hover {
+  color: var(--color-text-primary);
+}
+
+.lp-clear:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+/* another entry has it: still there to read, not to pick */
+.lp-option--taken {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+}
+
+.lp-option--taken .neuron-dropdown__option-label { color: inherit; }
+
+.lp-status--error {
+  color: var(--color-danger);
+}
+
+.lp-more {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-tertiary);
+}
+
+/* a dialog fills the screen of a phone */
+@media (max-width: 639.98px) {
+  .neuron-modal-backdrop:has(> .fm-dialog--fit) { padding: 0; }
+
+  .neuron-modal.fm-dialog--fit {
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .fm-dialog--fit.fm-dialog--fit .fm-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .fm-grid--2,
+  .fm-grid--3 {
+    grid-template-columns: 1fr;
+  }
+
+  .fm-span-2 { grid-column: auto; }
+
+  .fm-dialog .neuron-modal__content,
+  .fm-dialog .neuron-modal__body,
+  .fm-dialog .neuron-modal__footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

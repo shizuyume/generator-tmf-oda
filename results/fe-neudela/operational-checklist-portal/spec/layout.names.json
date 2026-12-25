@@ -1,0 +1,2761 @@
+{
+  "tokens": [
+    "--color-primary",
+    "--color-primary-hover",
+    "--color-primary-active",
+    "--color-primary-light",
+    "--color-primary-border",
+    "--color-success",
+    "--color-success-hover",
+    "--color-success-light",
+    "--color-success-border",
+    "--color-warning",
+    "--color-warning-hover",
+    "--color-warning-light",
+    "--color-warning-border",
+    "--color-danger",
+    "--color-danger-hover",
+    "--color-danger-light",
+    "--color-danger-border",
+    "--color-info",
+    "--color-info-hover",
+    "--color-info-light",
+    "--color-info-border",
+    "--color-bg",
+    "--color-bg-canvas",
+    "--color-bg-subtle",
+    "--color-bg-surface",
+    "--color-bg-surface-hover",
+    "--color-bg-sidebar",
+    "--color-border",
+    "--color-border-hover",
+    "--color-text-primary",
+    "--color-text-secondary",
+    "--color-text-tertiary",
+    "--color-text-on-primary",
+    "--color-nav-active-bg",
+    "--color-nav-active-text",
+    "--color-nav-active-border",
+    "--color-hero-bg",
+    "--brand-25",
+    "--brand-50",
+    "--brand-100",
+    "--brand-200",
+    "--brand-300",
+    "--brand-400",
+    "--brand-500",
+    "--brand-600",
+    "--brand-700",
+    "--brand-800",
+    "--brand-900",
+    "--brand-950",
+    "--slate-25",
+    "--slate-50",
+    "--slate-100",
+    "--slate-200",
+    "--slate-300",
+    "--slate-400",
+    "--slate-500",
+    "--slate-600",
+    "--slate-700",
+    "--slate-800",
+    "--slate-900",
+    "--slate-950",
+    "--gray-25",
+    "--gray-50",
+    "--gray-100",
+    "--gray-200",
+    "--gray-300",
+    "--gray-400",
+    "--gray-500",
+    "--gray-600",
+    "--gray-700",
+    "--gray-800",
+    "--gray-900",
+    "--gray-950",
+    "--emerald-50",
+    "--emerald-100",
+    "--emerald-200",
+    "--emerald-300",
+    "--emerald-400",
+    "--emerald-500",
+    "--emerald-600",
+    "--emerald-700",
+    "--emerald-800",
+    "--emerald-900",
+    "--emerald-950",
+    "--amber-50",
+    "--amber-100",
+    "--amber-200",
+    "--amber-300",
+    "--amber-400",
+    "--amber-500",
+    "--amber-600",
+    "--amber-700",
+    "--amber-800",
+    "--amber-900",
+    "--amber-950",
+    "--red-50",
+    "--red-100",
+    "--red-200",
+    "--red-300",
+    "--red-400",
+    "--red-500",
+    "--red-600",
+    "--red-700",
+    "--red-800",
+    "--red-900",
+    "--red-950",
+    "--sky-50",
+    "--sky-100",
+    "--sky-200",
+    "--sky-300",
+    "--sky-400",
+    "--sky-500",
+    "--sky-600",
+    "--sky-700",
+    "--sky-800",
+    "--sky-900",
+    "--sky-950",
+    "--blue-50",
+    "--blue-100",
+    "--blue-200",
+    "--blue-300",
+    "--blue-400",
+    "--blue-500",
+    "--blue-600",
+    "--blue-700",
+    "--blue-800",
+    "--blue-900",
+    "--blue-950",
+    "--purple-50",
+    "--purple-100",
+    "--purple-200",
+    "--purple-300",
+    "--purple-400",
+    "--purple-500",
+    "--purple-600",
+    "--purple-700",
+    "--purple-800",
+    "--purple-900",
+    "--purple-950",
+    "--pink-50",
+    "--pink-100",
+    "--pink-200",
+    "--pink-300",
+    "--pink-400",
+    "--pink-500",
+    "--pink-600",
+    "--pink-700",
+    "--pink-800",
+    "--pink-900",
+    "--pink-950",
+    "--orange-50",
+    "--orange-100",
+    "--orange-200",
+    "--orange-300",
+    "--orange-400",
+    "--orange-500",
+    "--orange-600",
+    "--orange-700",
+    "--orange-800",
+    "--orange-900",
+    "--orange-950",
+    "--radius-xs",
+    "--radius-sm",
+    "--radius-md",
+    "--radius-lg",
+    "--radius-xl",
+    "--radius-full",
+    "--shadow-sm",
+    "--shadow-md",
+    "--shadow-lg",
+    "--shadow-xl",
+    "--space-1",
+    "--space-2",
+    "--space-3",
+    "--space-4",
+    "--space-5",
+    "--space-6",
+    "--space-8",
+    "--space-10",
+    "--space-12",
+    "--space-16",
+    "--space-20",
+    "--space-24",
+    "--fs-display-2xl",
+    "--fs-display-xl",
+    "--fs-display-lg",
+    "--fs-display-md",
+    "--fs-display-sm",
+    "--fs-display-xs",
+    "--fs-text-xl",
+    "--fs-text-lg",
+    "--fs-text-md",
+    "--fs-text-sm",
+    "--fs-text-xs",
+    "--lh-display-2xl",
+    "--lh-display-xl",
+    "--lh-display-lg",
+    "--lh-display-md",
+    "--lh-display-sm",
+    "--lh-display-xs",
+    "--lh-text-xl",
+    "--lh-text-lg",
+    "--lh-text-md",
+    "--lh-text-sm",
+    "--lh-text-xs",
+    "--font-weight-regular",
+    "--font-weight-medium",
+    "--font-weight-semibold",
+    "--font-weight-bold",
+    "--lab-font-mono"
+  ],
+  "menu": {
+    "home": "/",
+    "operationalDomain": "/operational-domain",
+    "formType": "/form-type",
+    "workType": "/work-type",
+    "division": "/division",
+    "building": "/building",
+    "floor": "/floor",
+    "area": "/area",
+    "divisionBuilding": "/division-building",
+    "user": "/user",
+    "role": "/role",
+    "permission": "/permission",
+    "rolePermission": "/role-permission",
+    "userAccessMapping": "/user-access-mapping",
+    "userAccessDomain": "/user-access-domain",
+    "userAssignment": "/user-assignment",
+    "userGroup": "/user-group",
+    "userGroupMember": "/user-group-member",
+    "accessReview": "/access-review",
+    "accessReviewItem": "/access-review-item",
+    "checklistTemplate": "/checklist-template",
+    "templateVersion": "/template-version",
+    "templateAssignment": "/template-assignment",
+    "templateAssignmentTarget": "/template-assignment-target",
+    "templateAssignmentAssignee": "/template-assignment-assignee",
+    "checklist": "/checklist",
+    "statusHistory": "/status-history",
+    "checklistSubmission": "/checklist-submission",
+    "checklistAnswer": "/checklist-answer",
+    "checklistAttachment": "/checklist-attachment",
+    "digitalSignature": "/digital-signature",
+    "verification": "/verification",
+    "notificationRule": "/notification-rule",
+    "notification": "/notification",
+    "appConfiguration": "/app-configuration",
+    "auditLog": "/audit-log"
+  },
+  "pages": {
+    "operationalDomain": {
+      "attributes": [
+        "id",
+        "status",
+        "executorTitle",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "executorTitle",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "description",
+        "executorTitle",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "executorTitle",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "executorTitle": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "executorTitle": "text",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150,
+        "executorTitle": 100
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "executorTitle",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "workType": [
+          "operationalDomain"
+        ],
+        "userAccessDomain": [
+          "operationalDomain"
+        ],
+        "userAssignment": [
+          "operationalDomain"
+        ]
+      }
+    },
+    "formType": {
+      "attributes": [
+        "id",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "description",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "templateVersion": [
+          "formType"
+        ]
+      }
+    },
+    "workType": {
+      "attributes": [
+        "id",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "operationalDomain",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "operationalDomain",
+        "description",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "operationalDomain": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "operationalDomain": "ref",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "operationalDomain",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "templateVersion": [
+          "workType"
+        ]
+      }
+    },
+    "division": {
+      "attributes": [
+        "id",
+        "status",
+        "code",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "code",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "code",
+        "description",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "code",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "code": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "code": "text",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "code": 50
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "code",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "divisionBuilding": [
+          "division"
+        ],
+        "userAccessMapping": [
+          "division"
+        ],
+        "accessReview": [
+          "division"
+        ]
+      }
+    },
+    "building": {
+      "attributes": [
+        "id",
+        "status",
+        "code",
+        "timeZone",
+        "address",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "code",
+        "timeZone",
+        "address",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "code",
+        "address",
+        "timeZone",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "code",
+        "timeZone",
+        "address",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "code": true,
+        "timeZone": true,
+        "address": false
+      },
+      "inputs": {
+        "name": "text",
+        "code": "text",
+        "timeZone": "enum",
+        "address": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "code": 50
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ],
+        "timeZone": [
+          "Asia/Jakarta",
+          "Asia/Makassar",
+          "Asia/Jayapura"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "code",
+        "address",
+        "timeZone",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "floor": [
+          "building"
+        ],
+        "divisionBuilding": [
+          "building"
+        ],
+        "userAccessMapping": [
+          "building"
+        ],
+        "accessReview": [
+          "building"
+        ]
+      }
+    },
+    "floor": {
+      "attributes": [
+        "id",
+        "status",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "building",
+        "sequence",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "building",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "sequence",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "building": true,
+        "sequence": true
+      },
+      "inputs": {
+        "name": "text",
+        "building": "ref",
+        "sequence": "number"
+      },
+      "limits": {
+        "name": 150
+      },
+      "numbers": {
+        "sequence": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "building",
+        "sequence",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "area": [
+          "floor"
+        ],
+        "userAssignment": [
+          "floor"
+        ],
+        "templateAssignmentTarget": [
+          "floor"
+        ],
+        "checklist": [
+          "floor"
+        ]
+      }
+    },
+    "area": {
+      "attributes": [
+        "id",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "floor",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "floor",
+        "description",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "floor": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "floor": "ref",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "floor",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "userAssignment": [
+          "area"
+        ],
+        "templateAssignmentTarget": [
+          "area"
+        ],
+        "checklist": [
+          "area"
+        ]
+      }
+    },
+    "divisionBuilding": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "division",
+        "building",
+        "startDate",
+        "endDate"
+      ],
+      "filters": [
+        "name",
+        "division",
+        "building",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "startDate",
+        "endDate"
+      ],
+      "fields": {
+        "name": true,
+        "division": true,
+        "building": true,
+        "startDate": true,
+        "endDate": false
+      },
+      "inputs": {
+        "name": "text",
+        "division": "ref",
+        "building": "ref",
+        "startDate": "date",
+        "endDate": "date"
+      },
+      "limits": {
+        "name": 100
+      },
+      "stats": [],
+      "details": [
+        "division",
+        "building",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {},
+      "related": {
+        "userAccessMapping": [
+          "divisionBuilding"
+        ],
+        "userAssignment": [
+          "divisionBuilding"
+        ],
+        "userGroup": [
+          "divisionBuilding"
+        ],
+        "templateAssignment": [
+          "divisionBuilding"
+        ],
+        "checklist": [
+          "divisionBuilding"
+        ]
+      }
+    },
+    "user": {
+      "attributes": [
+        "id",
+        "photo",
+        "status",
+        "employeeNumber",
+        "loginName",
+        "email",
+        "phone",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "photo",
+        "name",
+        "status",
+        "employeeNumber",
+        "loginName",
+        "email",
+        "phone",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "employeeNumber",
+        "loginName",
+        "email",
+        "phone",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "employeeNumber",
+        "loginName",
+        "email",
+        "phone",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "employeeNumber": true,
+        "loginName": true,
+        "email": false,
+        "phone": false
+      },
+      "inputs": {
+        "name": "text",
+        "employeeNumber": "text",
+        "loginName": "text",
+        "email": "text",
+        "phone": "text"
+      },
+      "limits": {
+        "name": 200,
+        "employeeNumber": 50,
+        "loginName": 150,
+        "email": 320,
+        "phone": 30
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "employeeNumber",
+        "loginName",
+        "email",
+        "phone",
+        "status",
+        "statusReason",
+        "photo"
+      ],
+      "collections": {},
+      "related": {
+        "userAccessMapping": [
+          "user"
+        ],
+        "userAssignment": [
+          "user"
+        ],
+        "userGroupMember": [
+          "user"
+        ],
+        "accessReview": [
+          "reviewer",
+          "secondReviewer"
+        ],
+        "accessReviewItem": [
+          "reviewer"
+        ],
+        "templateAssignmentAssignee": [
+          "user"
+        ],
+        "checklist": [
+          "assignee"
+        ],
+        "notification": [
+          "recipient"
+        ]
+      }
+    },
+    "role": {
+      "attributes": [
+        "id",
+        "status",
+        "dataScope",
+        "description",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "dataScope",
+        "description",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "description",
+        "dataScope",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "dataScope",
+        "description",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "dataScope": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "dataScope": "enum",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ],
+        "dataScope": [
+          "own",
+          "scoped",
+          "all"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "dataScope",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "rolePermission": [
+          "role"
+        ],
+        "userAccessMapping": [
+          "role"
+        ],
+        "accessReview": [
+          "role"
+        ]
+      }
+    },
+    "permission": {
+      "attributes": [
+        "id",
+        "module"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "module"
+      ],
+      "filters": [
+        "name",
+        "module"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "module"
+      ],
+      "options": {
+        "module": [
+          "dashboard",
+          "user",
+          "access",
+          "organization",
+          "template",
+          "checklist",
+          "verification",
+          "report",
+          "notification",
+          "audit"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "module"
+      ],
+      "collections": {},
+      "related": {
+        "rolePermission": [
+          "permission"
+        ]
+      }
+    },
+    "rolePermission": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [],
+      "columns": [
+        "role",
+        "permission",
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport",
+        "button"
+      ],
+      "filters": [
+        "role",
+        "permission"
+      ],
+      "create": true,
+      "sorts": [
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport"
+      ],
+      "fields": {
+        "role": true,
+        "permission": true,
+        "canCreate": false,
+        "canRead": false,
+        "canUpdate": false,
+        "canDelete": false,
+        "canApprove": false,
+        "canExport": false,
+        "buttonItems": false
+      },
+      "inputs": {
+        "role": "ref",
+        "permission": "ref",
+        "canCreate": "boolean",
+        "canRead": "boolean",
+        "canUpdate": "boolean",
+        "canDelete": "boolean",
+        "canApprove": "boolean",
+        "canExport": "boolean",
+        "buttonItems": "list",
+        "buttonItems.action": "text"
+      },
+      "limits": {
+        "buttonItems.action": 100
+      },
+      "stats": [
+        "button"
+      ],
+      "details": [
+        "role",
+        "permission",
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport"
+      ],
+      "collections": {
+        "button": [
+          "action"
+        ]
+      }
+    },
+    "userAccessMapping": {
+      "attributes": [
+        "id",
+        "scopeType",
+        "reason"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "user",
+        "role",
+        "scopeType",
+        "startDate",
+        "divisionBuilding",
+        "division",
+        "building",
+        "endDate",
+        "reason"
+      ],
+      "filters": [
+        "name",
+        "user",
+        "role",
+        "divisionBuilding",
+        "division",
+        "building",
+        "scopeType",
+        "startDate",
+        "endDate",
+        "reason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "scopeType",
+        "startDate",
+        "endDate",
+        "reason"
+      ],
+      "fields": {
+        "user": true,
+        "role": true,
+        "scopeType": true,
+        "startDate": true,
+        "endDate": false,
+        "divisionBuilding": false,
+        "division": false,
+        "building": false,
+        "reason": false
+      },
+      "inputs": {
+        "user": "ref",
+        "role": "ref",
+        "scopeType": "enum",
+        "startDate": "datetime",
+        "endDate": "datetime",
+        "divisionBuilding": "ref",
+        "division": "ref",
+        "building": "ref",
+        "reason": "textarea"
+      },
+      "limits": {},
+      "options": {
+        "scopeType": [
+          "division_building",
+          "division_all_buildings",
+          "building_all_divisions",
+          "all_data"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "user",
+        "role",
+        "divisionBuilding",
+        "division",
+        "building",
+        "scopeType",
+        "reason"
+      ],
+      "collections": {},
+      "related": {
+        "userAccessDomain": [
+          "userAccessMapping"
+        ],
+        "accessReviewItem": [
+          "userAccessMapping"
+        ]
+      }
+    },
+    "userAccessDomain": {
+      "attributes": [
+        "id",
+        "note"
+      ],
+      "dates": [],
+      "columns": [
+        "userAccessMapping",
+        "operationalDomain",
+        "note"
+      ],
+      "filters": [
+        "userAccessMapping",
+        "operationalDomain",
+        "note"
+      ],
+      "create": true,
+      "sorts": [
+        "note"
+      ],
+      "fields": {
+        "userAccessMapping": true,
+        "operationalDomain": true,
+        "note": false
+      },
+      "inputs": {
+        "userAccessMapping": "ref",
+        "operationalDomain": "ref",
+        "note": "textarea"
+      },
+      "limits": {
+        "note": 500
+      },
+      "stats": [],
+      "details": [
+        "userAccessMapping",
+        "operationalDomain",
+        "note"
+      ],
+      "collections": {}
+    },
+    "userAssignment": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "user",
+        "operationalDomain",
+        "divisionBuilding",
+        "floor",
+        "area",
+        "startDate",
+        "endDate"
+      ],
+      "filters": [
+        "user",
+        "operationalDomain",
+        "divisionBuilding",
+        "floor",
+        "area",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "startDate",
+        "endDate"
+      ],
+      "fields": {
+        "user": true,
+        "operationalDomain": true,
+        "divisionBuilding": true,
+        "startDate": true,
+        "endDate": false,
+        "floor": false,
+        "area": false
+      },
+      "inputs": {
+        "user": "ref",
+        "operationalDomain": "ref",
+        "divisionBuilding": "ref",
+        "startDate": "date",
+        "endDate": "date",
+        "floor": "ref",
+        "area": "ref"
+      },
+      "limits": {},
+      "stats": [],
+      "details": [
+        "user",
+        "operationalDomain",
+        "divisionBuilding",
+        "floor",
+        "area",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {}
+    },
+    "userGroup": {
+      "attributes": [
+        "id",
+        "status",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "divisionBuilding",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "divisionBuilding",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "divisionBuilding": true
+      },
+      "inputs": {
+        "name": "text",
+        "divisionBuilding": "ref"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "divisionBuilding",
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "userGroupMember": [
+          "userGroup"
+        ],
+        "templateAssignmentAssignee": [
+          "userGroup"
+        ]
+      }
+    },
+    "userGroupMember": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "userGroup",
+        "user",
+        "startDate",
+        "endDate"
+      ],
+      "filters": [
+        "userGroup",
+        "user",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "startDate",
+        "endDate"
+      ],
+      "fields": {
+        "userGroup": true,
+        "user": true,
+        "startDate": true,
+        "endDate": false
+      },
+      "inputs": {
+        "userGroup": "ref",
+        "user": "ref",
+        "startDate": "date",
+        "endDate": "date"
+      },
+      "limits": {},
+      "stats": [],
+      "details": [
+        "userGroup",
+        "user",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {}
+    },
+    "accessReview": {
+      "attributes": [
+        "id",
+        "status"
+      ],
+      "dates": [
+        "closedAt",
+        "dueDate"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "division",
+        "building",
+        "role",
+        "reviewer",
+        "dueDate",
+        "secondReviewer",
+        "closedAt"
+      ],
+      "filters": [
+        "name",
+        "division",
+        "building",
+        "role",
+        "reviewer",
+        "secondReviewer",
+        "dueDate",
+        "status",
+        "closedAt"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "dueDate",
+        "closedAt"
+      ],
+      "fields": {
+        "name": true,
+        "reviewer": true,
+        "dueDate": true,
+        "division": false,
+        "building": false,
+        "role": false,
+        "secondReviewer": false
+      },
+      "inputs": {
+        "name": "text",
+        "reviewer": "ref",
+        "dueDate": "date",
+        "division": "ref",
+        "building": "ref",
+        "role": "ref",
+        "secondReviewer": "ref"
+      },
+      "limits": {
+        "name": 200
+      },
+      "options": {
+        "status": [
+          "open",
+          "closed"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "division",
+        "building",
+        "role",
+        "reviewer",
+        "secondReviewer",
+        "dueDate",
+        "status"
+      ],
+      "collections": {},
+      "related": {
+        "accessReviewItem": [
+          "accessReview"
+        ]
+      }
+    },
+    "accessReviewItem": {
+      "attributes": [
+        "id",
+        "roleSnapshot",
+        "decision",
+        "permissionSnapshot",
+        "scopeSnapshot",
+        "assignmentSnapshot",
+        "note",
+        "followUpStatus",
+        "followUpNote"
+      ],
+      "dates": [
+        "decidedAt"
+      ],
+      "columns": [
+        "userSnapshot",
+        "accessReview",
+        "userAccessMapping",
+        "reviewer",
+        "roleSnapshot",
+        "decision",
+        "permissionSnapshot",
+        "scopeSnapshot",
+        "assignmentSnapshot",
+        "note",
+        "decidedAt",
+        "followUpStatus",
+        "followUpNote",
+        "indicator"
+      ],
+      "filters": [
+        "userSnapshot",
+        "accessReview",
+        "userAccessMapping",
+        "reviewer",
+        "roleSnapshot",
+        "permissionSnapshot",
+        "scopeSnapshot",
+        "assignmentSnapshot",
+        "decision",
+        "note",
+        "decidedAt",
+        "followUpStatus",
+        "followUpNote"
+      ],
+      "create": false,
+      "sorts": [
+        "userSnapshot",
+        "roleSnapshot",
+        "decision",
+        "permissionSnapshot",
+        "scopeSnapshot",
+        "assignmentSnapshot",
+        "note",
+        "decidedAt",
+        "followUpStatus",
+        "followUpNote"
+      ],
+      "options": {
+        "decision": [
+          "not_reviewed",
+          "appropriate",
+          "needs_change",
+          "needs_revoke"
+        ],
+        "followUpStatus": [
+          "pending",
+          "done",
+          "not_executed"
+        ]
+      },
+      "stats": [
+        "indicator"
+      ],
+      "details": [
+        "accessReview",
+        "userAccessMapping",
+        "reviewer",
+        "roleSnapshot",
+        "permissionSnapshot",
+        "scopeSnapshot",
+        "assignmentSnapshot",
+        "decision",
+        "note",
+        "followUpStatus",
+        "followUpNote"
+      ],
+      "collections": {
+        "indicator": [
+          "code",
+          "note"
+        ]
+      }
+    },
+    "checklistTemplate": {
+      "attributes": [
+        "id",
+        "status",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true
+      },
+      "inputs": {
+        "name": "text"
+      },
+      "limits": {
+        "name": 100
+      },
+      "options": {
+        "status": [
+          "inactive",
+          "active"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "status",
+        "statusReason"
+      ],
+      "collections": {},
+      "related": {
+        "templateVersion": [
+          "checklistTemplate"
+        ],
+        "templateAssignment": [
+          "checklistTemplate"
+        ]
+      }
+    },
+    "templateVersion": {
+      "attributes": [
+        "id",
+        "status",
+        "versionNumber",
+        "verificationMode",
+        "description",
+        "instruction",
+        "defaultFrequency",
+        "changeNote"
+      ],
+      "dates": [
+        "publishedAt"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "checklistTemplate",
+        "formType",
+        "versionNumber",
+        "verificationMode",
+        "workType",
+        "publishedBy",
+        "description",
+        "instruction",
+        "finalRejectionEnabled",
+        "draftAllowed",
+        "adHocAllowed",
+        "maxRevision",
+        "defaultFrequency",
+        "changeNote",
+        "publishedAt"
+      ],
+      "filters": [
+        "name",
+        "checklistTemplate",
+        "formType",
+        "workType",
+        "publishedBy",
+        "status",
+        "description",
+        "instruction",
+        "verificationMode",
+        "defaultFrequency",
+        "changeNote",
+        "publishedAt"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "versionNumber",
+        "verificationMode",
+        "description",
+        "instruction",
+        "finalRejectionEnabled",
+        "draftAllowed",
+        "adHocAllowed",
+        "maxRevision",
+        "defaultFrequency",
+        "changeNote",
+        "publishedAt"
+      ],
+      "fields": {
+        "name": true,
+        "checklistTemplate": true,
+        "verificationMode": true,
+        "maxRevision": false,
+        "defaultFrequency": false,
+        "formType": false,
+        "workType": false,
+        "finalRejectionEnabled": false,
+        "draftAllowed": false,
+        "adHocAllowed": false,
+        "description": false,
+        "instruction": false
+      },
+      "inputs": {
+        "name": "text",
+        "checklistTemplate": "ref",
+        "verificationMode": "enum",
+        "maxRevision": "number",
+        "defaultFrequency": "enum",
+        "formType": "ref",
+        "workType": "ref",
+        "finalRejectionEnabled": "boolean",
+        "draftAllowed": "boolean",
+        "adHocAllowed": "boolean",
+        "description": "textarea",
+        "instruction": "textarea"
+      },
+      "limits": {
+        "name": 200
+      },
+      "numbers": {
+        "maxRevision": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "Draft",
+          "Published",
+          "Superseded"
+        ],
+        "verificationMode": [
+          "none",
+          "single_level"
+        ],
+        "defaultFrequency": [
+          "daily",
+          "weekly",
+          "monthly"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "checklistTemplate",
+        "formType",
+        "workType",
+        "publishedBy",
+        "versionNumber",
+        "status",
+        "instruction",
+        "verificationMode",
+        "finalRejectionEnabled",
+        "draftAllowed",
+        "adHocAllowed",
+        "maxRevision",
+        "defaultFrequency",
+        "changeNote"
+      ],
+      "collections": {},
+      "related": {
+        "checklist": [
+          "templateVersion"
+        ]
+      }
+    },
+    "templateAssignment": {
+      "attributes": [
+        "id",
+        "frequency"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "checklistTemplate",
+        "divisionBuilding",
+        "frequency",
+        "startDate",
+        "dayOfMonth",
+        "endDate",
+        "weekday",
+        "timeSlot"
+      ],
+      "filters": [
+        "name",
+        "checklistTemplate",
+        "divisionBuilding",
+        "frequency",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "frequency",
+        "startDate",
+        "dayOfMonth",
+        "endDate"
+      ],
+      "fields": {
+        "checklistTemplate": true,
+        "divisionBuilding": true,
+        "frequency": true,
+        "dayOfMonth": false,
+        "startDate": true,
+        "endDate": false,
+        "weekdayItems": false,
+        "timeSlotItems": true
+      },
+      "inputs": {
+        "checklistTemplate": "ref",
+        "divisionBuilding": "ref",
+        "frequency": "enum",
+        "dayOfMonth": "number",
+        "startDate": "date",
+        "endDate": "date",
+        "weekdayItems": "list",
+        "weekdayItems.day": "enum",
+        "timeSlotItems": "list",
+        "timeSlotItems.name": "text",
+        "timeSlotItems.availableTime": "time",
+        "timeSlotItems.dueTime": "time",
+        "timeSlotItems.cutoffTime": "time"
+      },
+      "limits": {
+        "timeSlotItems.name": 100
+      },
+      "numbers": {
+        "dayOfMonth": {
+          "whole": true
+        }
+      },
+      "options": {
+        "frequency": [
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "weekdayItems.day": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday"
+        ]
+      },
+      "stats": [
+        "weekday",
+        "timeSlot"
+      ],
+      "details": [
+        "checklistTemplate",
+        "divisionBuilding",
+        "frequency",
+        "dayOfMonth",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {
+        "weekday": [
+          "day"
+        ],
+        "timeSlot": [
+          "name",
+          "availableTime",
+          "dueTime",
+          "cutoffTime"
+        ]
+      },
+      "related": {
+        "templateAssignmentTarget": [
+          "templateAssignment"
+        ],
+        "templateAssignmentAssignee": [
+          "templateAssignment"
+        ]
+      }
+    },
+    "templateAssignmentTarget": {
+      "attributes": [
+        "id",
+        "note"
+      ],
+      "dates": [],
+      "columns": [
+        "templateAssignment",
+        "floor",
+        "area",
+        "note"
+      ],
+      "filters": [
+        "templateAssignment",
+        "floor",
+        "area",
+        "note"
+      ],
+      "create": true,
+      "sorts": [
+        "note"
+      ],
+      "fields": {
+        "templateAssignment": true,
+        "floor": false,
+        "area": false,
+        "note": false
+      },
+      "inputs": {
+        "templateAssignment": "ref",
+        "floor": "ref",
+        "area": "ref",
+        "note": "textarea"
+      },
+      "limits": {
+        "note": 500
+      },
+      "stats": [],
+      "details": [
+        "templateAssignment",
+        "floor",
+        "area",
+        "note"
+      ],
+      "collections": {}
+    },
+    "templateAssignmentAssignee": {
+      "attributes": [
+        "id",
+        "note"
+      ],
+      "dates": [],
+      "columns": [
+        "templateAssignment",
+        "user",
+        "userGroup",
+        "note"
+      ],
+      "filters": [
+        "templateAssignment",
+        "user",
+        "userGroup",
+        "note"
+      ],
+      "create": true,
+      "sorts": [
+        "note"
+      ],
+      "fields": {
+        "templateAssignment": true,
+        "user": false,
+        "userGroup": false,
+        "note": false
+      },
+      "inputs": {
+        "templateAssignment": "ref",
+        "user": "ref",
+        "userGroup": "ref",
+        "note": "textarea"
+      },
+      "limits": {
+        "note": 500
+      },
+      "stats": [],
+      "details": [
+        "templateAssignment",
+        "user",
+        "userGroup",
+        "note"
+      ],
+      "collections": {}
+    },
+    "checklist": {
+      "attributes": [
+        "id",
+        "status",
+        "slotName",
+        "cancelReason"
+      ],
+      "dates": [
+        "dueAt",
+        "availableAt",
+        "cutoffAt",
+        "periodDate"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "templateVersion",
+        "divisionBuilding",
+        "assignee",
+        "dueAt",
+        "templateAssignment",
+        "floor",
+        "area",
+        "periodDate",
+        "slotName",
+        "availableAt",
+        "cutoffAt",
+        "cancelReason"
+      ],
+      "filters": [
+        "name",
+        "templateVersion",
+        "templateAssignment",
+        "divisionBuilding",
+        "floor",
+        "area",
+        "assignee",
+        "periodDate",
+        "status",
+        "slotName",
+        "availableAt",
+        "dueAt",
+        "cutoffAt",
+        "cancelReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "dueAt",
+        "periodDate",
+        "slotName",
+        "availableAt",
+        "cutoffAt",
+        "cancelReason"
+      ],
+      "fields": {
+        "templateVersion": true,
+        "divisionBuilding": true,
+        "periodDate": true,
+        "slotName": false,
+        "availableAt": false,
+        "dueAt": true,
+        "cutoffAt": false,
+        "floor": false,
+        "area": false,
+        "assignee": false
+      },
+      "inputs": {
+        "templateVersion": "ref",
+        "divisionBuilding": "ref",
+        "periodDate": "date",
+        "slotName": "text",
+        "availableAt": "datetime",
+        "dueAt": "datetime",
+        "cutoffAt": "datetime",
+        "floor": "ref",
+        "area": "ref",
+        "assignee": "ref"
+      },
+      "limits": {
+        "slotName": 100
+      },
+      "options": {
+        "status": [
+          "Not Started",
+          "In Progress",
+          "Pending Verification",
+          "Revision Required",
+          "Completed",
+          "Rejected",
+          "Expired",
+          "Cancelled"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "templateVersion",
+        "templateAssignment",
+        "divisionBuilding",
+        "floor",
+        "area",
+        "assignee",
+        "periodDate",
+        "status",
+        "slotName",
+        "cancelReason"
+      ],
+      "collections": {},
+      "related": {
+        "statusHistory": [
+          "checklist"
+        ],
+        "checklistSubmission": [
+          "checklist"
+        ],
+        "notification": [
+          "checklist"
+        ]
+      }
+    },
+    "statusHistory": {
+      "attributes": [
+        "id",
+        "fromStatus",
+        "reason"
+      ],
+      "dates": [
+        "occurredAt"
+      ],
+      "columns": [
+        "toStatus",
+        "checklist",
+        "assignee",
+        "actor",
+        "occurredAt",
+        "fromStatus",
+        "reason"
+      ],
+      "filters": [
+        "toStatus",
+        "checklist",
+        "assignee",
+        "actor",
+        "fromStatus",
+        "occurredAt",
+        "reason"
+      ],
+      "create": false,
+      "sorts": [
+        "toStatus",
+        "occurredAt",
+        "fromStatus",
+        "reason"
+      ],
+      "options": {
+        "fromStatus": [
+          "Not Started",
+          "In Progress",
+          "Pending Verification",
+          "Revision Required",
+          "Completed",
+          "Rejected",
+          "Expired",
+          "Cancelled"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "checklist",
+        "assignee",
+        "actor",
+        "fromStatus",
+        "reason"
+      ],
+      "collections": {}
+    },
+    "checklistSubmission": {
+      "attributes": [
+        "id",
+        "roundNumber",
+        "note",
+        "contentHash",
+        "divisionSnapshot",
+        "buildingSnapshot",
+        "floorSnapshot",
+        "areaSnapshot",
+        "executorSnapshot"
+      ],
+      "dates": [
+        "startedAt",
+        "lastSavedAt",
+        "submittedAt"
+      ],
+      "columns": [
+        "name",
+        "checklist",
+        "executor",
+        "roundNumber",
+        "startedAt",
+        "lastSavedAt",
+        "submittedAt",
+        "note",
+        "contentHash",
+        "divisionSnapshot",
+        "buildingSnapshot",
+        "floorSnapshot",
+        "areaSnapshot",
+        "executorSnapshot"
+      ],
+      "filters": [
+        "name",
+        "checklist",
+        "executor",
+        "startedAt",
+        "lastSavedAt",
+        "submittedAt",
+        "note",
+        "contentHash",
+        "divisionSnapshot",
+        "buildingSnapshot",
+        "floorSnapshot",
+        "areaSnapshot",
+        "executorSnapshot"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "roundNumber",
+        "startedAt",
+        "lastSavedAt",
+        "submittedAt",
+        "note",
+        "contentHash",
+        "divisionSnapshot",
+        "buildingSnapshot",
+        "floorSnapshot",
+        "areaSnapshot",
+        "executorSnapshot"
+      ],
+      "stats": [],
+      "details": [
+        "checklist",
+        "executor",
+        "roundNumber",
+        "note",
+        "contentHash",
+        "divisionSnapshot",
+        "buildingSnapshot",
+        "floorSnapshot",
+        "areaSnapshot",
+        "executorSnapshot"
+      ],
+      "collections": {},
+      "related": {
+        "checklistAnswer": [
+          "checklistSubmission"
+        ],
+        "verification": [
+          "checklistSubmission"
+        ]
+      }
+    },
+    "checklistAnswer": {
+      "attributes": [
+        "id",
+        "value"
+      ],
+      "dates": [
+        "filledAt"
+      ],
+      "columns": [
+        "fieldCode",
+        "checklistSubmission",
+        "filledBy",
+        "value",
+        "notApplicable",
+        "filledAt",
+        "selectedOption"
+      ],
+      "filters": [
+        "fieldCode",
+        "checklistSubmission",
+        "filledBy",
+        "value",
+        "filledAt"
+      ],
+      "create": false,
+      "sorts": [
+        "fieldCode",
+        "value",
+        "notApplicable",
+        "filledAt"
+      ],
+      "stats": [
+        "selectedOption"
+      ],
+      "details": [
+        "checklistSubmission",
+        "filledBy",
+        "value",
+        "notApplicable"
+      ],
+      "collections": {
+        "selectedOption": [
+          "value"
+        ]
+      },
+      "related": {
+        "checklistAttachment": [
+          "checklistAnswer"
+        ],
+        "digitalSignature": [
+          "checklistAnswer"
+        ]
+      }
+    },
+    "checklistAttachment": {
+      "attributes": [
+        "id",
+        "fileUrl",
+        "fileType",
+        "fileSize"
+      ],
+      "dates": [
+        "uploadedAt",
+        "removedAt"
+      ],
+      "columns": [
+        "fileUrl",
+        "fileName",
+        "uploadedBy",
+        "fileType",
+        "uploadedAt",
+        "checklistAnswer",
+        "fileSize",
+        "removedAt"
+      ],
+      "filters": [
+        "fileName",
+        "uploadedBy",
+        "fileType",
+        "uploadedAt",
+        "removedAt"
+      ],
+      "create": false,
+      "sorts": [
+        "fileName",
+        "fileType",
+        "uploadedAt",
+        "fileSize",
+        "removedAt"
+      ],
+      "stats": [],
+      "details": [
+        "checklistAnswer",
+        "uploadedBy",
+        "fileType",
+        "fileSize",
+        "fileUrl"
+      ],
+      "collections": {}
+    },
+    "digitalSignature": {
+      "attributes": [
+        "id",
+        "imageUrl"
+      ],
+      "dates": [
+        "signedAt",
+        "removedAt"
+      ],
+      "columns": [
+        "imageUrl",
+        "signer",
+        "signedAt",
+        "removedAt",
+        "checklistAnswer"
+      ],
+      "filters": [
+        "signer",
+        "signedAt",
+        "removedAt"
+      ],
+      "create": false,
+      "sorts": [
+        "signedAt",
+        "removedAt"
+      ],
+      "stats": [],
+      "details": [
+        "checklistAnswer",
+        "signer",
+        "imageUrl"
+      ],
+      "collections": {}
+    },
+    "verification": {
+      "attributes": [
+        "id",
+        "decision",
+        "note",
+        "level"
+      ],
+      "dates": [
+        "decidedAt"
+      ],
+      "columns": [
+        "checklistSubmission",
+        "verifier",
+        "decision",
+        "decidedAt",
+        "note",
+        "level",
+        "flaggedField"
+      ],
+      "filters": [
+        "checklistSubmission",
+        "verifier",
+        "decision",
+        "note",
+        "decidedAt"
+      ],
+      "create": false,
+      "sorts": [
+        "decision",
+        "decidedAt",
+        "note",
+        "level"
+      ],
+      "options": {
+        "decision": [
+          "approve",
+          "request_revision",
+          "reject"
+        ]
+      },
+      "stats": [
+        "flaggedField"
+      ],
+      "details": [
+        "checklistSubmission",
+        "verifier",
+        "decision",
+        "note",
+        "level"
+      ],
+      "collections": {
+        "flaggedField": [
+          "fieldCode",
+          "note"
+        ]
+      }
+    },
+    "notificationRule": {
+      "attributes": [
+        "id",
+        "eventCode"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "eventCode",
+        "reminderMinutes",
+        "enabled",
+        "recipientType"
+      ],
+      "filters": [
+        "name",
+        "eventCode"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "eventCode",
+        "reminderMinutes",
+        "enabled"
+      ],
+      "fields": {
+        "name": true,
+        "eventCode": true,
+        "reminderMinutes": false,
+        "enabled": false,
+        "recipientTypeItems": false
+      },
+      "inputs": {
+        "name": "text",
+        "eventCode": "enum",
+        "reminderMinutes": "number",
+        "enabled": "boolean",
+        "recipientTypeItems": "list",
+        "recipientTypeItems.type": "enum"
+      },
+      "limits": {
+        "name": 150
+      },
+      "numbers": {
+        "reminderMinutes": {
+          "whole": true
+        }
+      },
+      "options": {
+        "eventCode": [
+          "N-01",
+          "N-02",
+          "N-03",
+          "N-04",
+          "N-05",
+          "N-06",
+          "N-07",
+          "N-08",
+          "N-09",
+          "N-10",
+          "N-11"
+        ],
+        "recipientTypeItems.type": [
+          "executor",
+          "previous_executor",
+          "verifier",
+          "supervisor"
+        ]
+      },
+      "stats": [
+        "recipientType"
+      ],
+      "details": [
+        "eventCode",
+        "enabled",
+        "reminderMinutes"
+      ],
+      "collections": {
+        "recipientType": [
+          "type"
+        ]
+      },
+      "related": {
+        "notification": [
+          "notificationRule"
+        ]
+      }
+    },
+    "notification": {
+      "attributes": [
+        "id",
+        "status"
+      ],
+      "dates": [
+        "sentAt"
+      ],
+      "columns": [
+        "message",
+        "status",
+        "notificationRule",
+        "recipient",
+        "checklist",
+        "sentAt"
+      ],
+      "filters": [
+        "message",
+        "notificationRule",
+        "recipient",
+        "checklist",
+        "sentAt",
+        "status"
+      ],
+      "create": false,
+      "sorts": [
+        "message",
+        "status",
+        "sentAt"
+      ],
+      "options": {
+        "status": [
+          "pending",
+          "sent",
+          "failed"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "notificationRule",
+        "recipient",
+        "checklist",
+        "status"
+      ],
+      "collections": {}
+    },
+    "appConfiguration": {
+      "attributes": [
+        "id",
+        "parameterKey",
+        "unit",
+        "value",
+        "minValue",
+        "maxValue",
+        "description"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "parameterKey",
+        "unit",
+        "value",
+        "minValue",
+        "maxValue",
+        "description"
+      ],
+      "filters": [
+        "name",
+        "parameterKey",
+        "value",
+        "unit",
+        "minValue",
+        "maxValue",
+        "description"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "parameterKey",
+        "unit",
+        "value",
+        "minValue",
+        "maxValue",
+        "description"
+      ],
+      "fields": {
+        "name": true,
+        "parameterKey": true,
+        "unit": false,
+        "minValue": false,
+        "maxValue": false,
+        "value": false,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "parameterKey": "text",
+        "unit": "text",
+        "minValue": "text",
+        "maxValue": "text",
+        "value": "textarea",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "parameterKey": 100,
+        "unit": 50,
+        "minValue": 50,
+        "maxValue": 50,
+        "value": 1000
+      },
+      "stats": [],
+      "details": [
+        "parameterKey",
+        "value",
+        "unit",
+        "minValue",
+        "maxValue"
+      ],
+      "collections": {}
+    },
+    "auditLog": {
+      "attributes": [
+        "id",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "dates": [
+        "occurredAt"
+      ],
+      "columns": [
+        "objectNameSnapshot",
+        "actor",
+        "occurredAt",
+        "action",
+        "objectType",
+        "reason",
+        "change"
+      ],
+      "filters": [
+        "objectNameSnapshot",
+        "actor",
+        "occurredAt",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "create": false,
+      "sorts": [
+        "objectNameSnapshot",
+        "occurredAt",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "options": {
+        "action": [
+          "create",
+          "update",
+          "delete",
+          "resetPassword",
+          "start",
+          "submit",
+          "approve",
+          "revise",
+          "attach",
+          "detach",
+          "publish",
+          "deactivate",
+          "activate",
+          "revoke",
+          "close",
+          "decide",
+          "followUp",
+          "newVersion",
+          "assign",
+          "cancel"
+        ],
+        "objectType": [
+          "operationalDomain",
+          "formType",
+          "workType",
+          "division",
+          "building",
+          "floor",
+          "area",
+          "divisionBuilding",
+          "user",
+          "role",
+          "permission",
+          "rolePermission",
+          "userAccessMapping",
+          "userAccessDomain",
+          "userAssignment",
+          "userGroup",
+          "userGroupMember",
+          "accessReview",
+          "accessReviewItem",
+          "checklistTemplate",
+          "templateVersion",
+          "templateAssignment",
+          "templateAssignmentTarget",
+          "templateAssignmentAssignee",
+          "checklist",
+          "statusHistory",
+          "checklistSubmission",
+          "checklistAnswer",
+          "checklistAttachment",
+          "digitalSignature",
+          "verification",
+          "notificationRule",
+          "notification",
+          "appConfiguration"
+        ]
+      },
+      "stats": [
+        "change"
+      ],
+      "details": [
+        "actor",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "collections": {
+        "change": [
+          "attribute",
+          "oldValue",
+          "newValue"
+        ]
+      }
+    }
+  }
+}

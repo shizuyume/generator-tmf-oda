@@ -281,7 +281,7 @@ export default function ListTable<T extends Record<string, any>>({
           {narrowed ? <SearchX size={26} /> : <FileSpreadsheet size={26} />}
         </span>
         <p className="lt-empty__title">{emptyHeading}</p>
-        <p className="lt-empty__body">{emptyText}</p>
+        {emptyText && <p className="lt-empty__body">{emptyText}</p>}
         {narrowed && (
           <NeuronButton type="button" variant="secondary" onClick={onClear}>
             {TEXT.list.clearSearchAndFilters}

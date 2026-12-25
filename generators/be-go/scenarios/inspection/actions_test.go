@@ -90,6 +90,37 @@ func TestActionsCopy(t *testing.T) {
 	check(t, "at the same moment", []any{made >= 0, w.count(`SELECT count(*) FROM sheet_version WHERE status = 'Draft'`)}, []any{true, 1})
 }
 
+// There is one draft of a sheet at a time, however it comes to be one.
+func TestActionsOneDraft(t *testing.T) {
+	w := people(t)
+	other := w.make("ana", "/sheet", `{"name":"Kebersihan"}`)
+	draft := func(sheet string) string {
+		return `{"name":"Draf","reviewMode":"none","sheet":{"id":"` + sheet + `"},"topic":{"id":"top-safety"}}`
+	}
+	made := w.make("ana", "/sheetVersion", draft("sht-door"))
+	w.refused(409, "exists", "ana", "POST", "/sheetVersion", draft("sht-door"))
+	w.refused(409, "exists", "ana", "POST", door+"/newVersion", "")
+	second := w.make("ana", "/sheetVersion", draft(other))
+	w.refused(409, "exists", "ana", "PATCH", "/sheetVersion/"+second, `{"sheet":{"id":"sht-door"}}`)
+	w.want(200, "ana", "PATCH", "/sheetVersion/"+made, `{"name":"Draf 2","sheet":{"id":"sht-door"}}`)
+	check(t, "one each", w.count(`SELECT count(*) FROM sheet_version WHERE status = 'Draft'`), 2)
+
+	// it makes room when it is no draft any more, or gone
+	w.exec(`UPDATE sheet_version SET status = 'Superseded' WHERE id = ?`, made)
+	w.want(200, "ana", "PATCH", "/sheetVersion/"+second, `{"sheet":{"id":"sht-door"}}`)
+	w.exec(`UPDATE sheet_version SET deleted_at = now() WHERE id = ?`, second)
+	codes := map[int]int{}
+	for _, rec := range atOnce(8, func(i int) *httptest.ResponseRecorder {
+		if i%2 == 0 {
+			return w.do("ana", "POST", door+"/newVersion", "")
+		}
+		return w.do("ana", "POST", "/sheetVersion", draft("sht-door"))
+	}) {
+		codes[rec.Code]++
+	}
+	check(t, "at the same moment", codes, map[int]int{201: 1, 409: 7})
+}
+
 func TestActionsAtOnce(t *testing.T) {
 	w := people(t)
 	got := atOnce(10, func(i int) *httptest.ResponseRecorder {
@@ -155,7 +186,7 @@ func TestActionsAreTrue(t *testing.T) {
 func TestActionsAreTrueAboutRights(t *testing.T) {
 	w := people(t)
 	// wawan may switch people off and give them passwords, cika only look at them; oki is a second administrator
-	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true},"buttons":["person.deactivate","person.resetPassword"]},{"feature":"ftr-roles","rights":{"read":true}}]}`)
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true},"buttons":{"person.deactivate":true,"person.resetPassword":true}},{"feature":"ftr-roles","rights":{"read":true}}]}`)
 	w.want(200, "ana", "PATCH", "/roleGrant/grt-check-works", `{"endDate":"2026-01-02T00:00:00Z"}`)
 	w.want(200, "ana", "PUT", "/role/role-check/matrix", `{"rows":[{"feature":"ftr-roles","rights":{"read":true}}]}`)
 	w.grant("per-other", "role-admin", `"everything"`)
@@ -199,13 +230,26 @@ func TestActionsAreTrueAboutRights(t *testing.T) {
 	}, "\n"))
 }
 
-// Whoever gives somebody a new password can sign in as them. So who may do nothing else
-// does not get the password of somebody who looks after people and roles.
+// role makes one with a matrix of its own: reach, and the rows in it.
+func (w *world) role(name, reach, rows string) string {
+	w.t.Helper()
+	id := w.make("ana", "/role", `{"name":"`+name+`","reach":"`+reach+`","status":"active"}`)
+	w.want(200, "ana", "PUT", "/role/"+id+"/matrix", `{"rows":[`+rows+`]}`)
+	return id
+}
+
+// Whoever gives somebody a new password can sign in as them. So it takes everything that
+// person may do about people and roles: whatever the matrix gives there, except looking.
 func TestActionsResetRights(t *testing.T) {
 	w := people(t)
+	const button = `"buttons":{"person.resetPassword":true}`
+	desk := w.role("Meja bantuan", "scoped", `{"feature":"ftr-people","rights":{"read":true},`+button+`}`)
+	w.grant("per-work", desk, `"everything"`)
 	reset := func(login, person, problem string) {
 		t.Helper()
 		before := w.count(`SELECT count(*) FROM account_password WHERE person = ?`, person)
+		offered := slices.Contains(strings.Fields(w.can(login, "/person/"+person)), "resetPassword")
+		check(t, login+" is told so about "+person, offered, problem == "")
 		if problem == "" {
 			w.want(200, login, "POST", "/person/"+person+"/resetPassword", "")
 			return
@@ -213,30 +257,87 @@ func TestActionsResetRights(t *testing.T) {
 		w.refused(403, problem, login, "POST", "/person/"+person+"/resetPassword", "")
 		check(t, person+" keeps the password", w.count(`SELECT count(*) FROM account_password WHERE person = ?`, person), before)
 	}
-	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true},"buttons":["person.resetPassword"]}]}`)
+	reset("wawan", "per-check", "") // checks inspections, and may look at people
 	reset("wawan", "per-other", "") // an administrator until 2025
-	reset("wawan", "per-check", "")
 	reset("wawan", "per-admin", "rights")
 	reset("wawan", "per-work", "")
-	w.exec(`UPDATE role_grant SET start_date = '2099-01-01', end_date = NULL WHERE id = 'grt-ended'`)
-	reset("wawan", "per-other", "rights") // going to be one again
-	w.exec(`UPDATE role_grant SET person_id = 'per-work' WHERE id = 'grt-ended'`)
-	reset("wawan", "per-work", "") // one's own, whatever one is going to be
-	w.exec(`UPDATE role_grant SET person_id = 'per-other', start_date = '2025-01-01', end_date = '2025-12-31' WHERE id = 'grt-ended'`)
+	reset("ana", "per-work", "")
 
-	// somebody who looks after people, but not after roles
-	hr := w.make("ana", "/role", `{"name":"Personalia","reach":"all","status":"active"}`)
-	w.want(200, "ana", "PUT", "/role/"+hr+"/matrix", `{"rows":[{"feature":"ftr-people","rights":{"read":true,"update":true},"buttons":["person.resetPassword"]}]}`)
-	mine := w.grant("per-check", hr, `"everything"`)
-	reset("cika", "per-admin", "rights")
+	// each of the rights is enough, but not looking
+	for rows, problem := range map[string]string{
+		`{"feature":"ftr-people","rights":{"create":true}}`:                "rights",
+		`{"feature":"ftr-people","rights":{"update":true}}`:                "rights",
+		`{"feature":"ftr-people","buttons":{"person.activate":true}}`:      "rights",
+		`{"feature":"ftr-roles","rights":{"read":true,"create":true}}`:     "rights", // who can give everybody every role
+		`{"feature":"ftr-roles","rights":{"delete":true}}`:                 "rights",
+		`{"feature":"ftr-people","rights":{"read":true},` + button + `}`:   "",
+		`{"feature":"ftr-roles","rights":{"read":true}}`:                   "",
+		`{"feature":"ftr-places","rights":{"create":true,"update":true}}`:  "",
+		`{"feature":"ftr-check","rights":{"read":true,"approve":true}}`:    "",
+		`{"feature":"ftr-sheets","buttons":{"sheetVersion.publish":true}}`: "",
+	} {
+		role := w.role("Percobaan", "scoped", rows)
+		grant := w.grant("per-other", role, `"one_site","site":{"id":"site-a"}`)
+		reset("wawan", "per-other", problem)
+		w.exec(`DELETE FROM role_grant WHERE id = ?`, grant)
+		w.exec(`UPDATE role SET deleted_at = now() WHERE id = ?`, role)
+	}
+
+	// what somebody is going to have counts, what they had does not; of the caller only what
+	// they have now
+	giver := w.grant("per-other", w.role("Pemberi akses", "scoped", `{"feature":"ftr-roles","rights":{"create":true}}`), `"everything"`)
+	w.exec(`UPDATE role_grant SET start_date = '2099-01-01' WHERE id = ?`, giver)
+	reset("wawan", "per-other", "rights")
+	w.exec(`UPDATE role_grant SET start_date = '2025-01-01' WHERE id = ?`, giver)
+	w.exec(`UPDATE role SET status = 'inactive' WHERE name = 'Pemberi akses'`)
+	reset("wawan", "per-other", "rights") // the role may be used again tomorrow
+	w.exec(`UPDATE role_grant SET end_date = '2025-01-02' WHERE id = ?`, giver)
+	reset("wawan", "per-other", "")
+	w.exec(`UPDATE role_grant SET person_id = 'per-work', end_date = NULL WHERE id = ?`, giver)
+	reset("wawan", "per-work", "") // one's own, whatever one may do
+	w.exec(`DELETE FROM role_grant WHERE id = ?`, giver)
+
+	// the same rights, but for how much?
+	hr := w.role("Personalia", "scoped", `{"feature":"ftr-people","rights":{"read":true,"update":true},`+button+`}`)
+	mine, theirs := w.grant("per-check", hr, `"everything"`), w.grant("per-other", hr, `"everything"`)
+	second := w.grant("per-check", hr, `"one_site","site":{"id":"site-c"}`)
+	set := func(grant, reaches string, site, region any) {
+		w.exec(`UPDATE role_grant SET reaches = ?, site_id = ?, region_id = ?, end_date = NULL WHERE id = ?`, reaches, site, region, grant)
+	}
 	reset("cika", "per-other", "")
-	reset("wawan", "per-check", "rights")
-	reset("ana", "per-check", "")
-	reset("ana", "per-admin", "") // one's own
-	w.grant("per-other", hr, `"everything"`)
-	reset("cika", "per-other", "") // the same rights
+	reset("wawan", "per-other", "rights")
+	set(mine, "one_region", nil, "reg-west")
+	reset("cika", "per-other", "rights") // everything is more than every place there is
+	set(theirs, "one_region", nil, "reg-west")
+	reset("cika", "per-other", "")
+	set(mine, "one_site", "site-a", nil)
+	reset("cika", "per-other", "rights") // site b is in the west, too
+	set(second, "one_site", "site-b", nil)
+	reset("cika", "per-other", "") // a and b are all of it
+	set(theirs, "one_site", "site-c", nil)
+	reset("cika", "per-other", "rights")
+	w.exec(`UPDATE role SET reach = 'all' WHERE id = ?`, hr)
+	reset("cika", "per-other", "")
+	w.exec(`UPDATE role SET reach = 'scoped' WHERE id = ?`, hr)
+	set(mine, "everything", nil, nil)
+	w.make("ana", "/roleGrantTopic", `{"id":"limit","roleGrant":{"id":"`+mine+`"},"topic":{"id":"top-clean"}}`)
+	reset("cika", "per-other", "rights") // only one kind
+	w.make("ana", "/roleGrantTopic", `{"roleGrant":{"id":"`+theirs+`"},"topic":{"id":"top-clean"}}`)
+	reset("cika", "per-other", "")
 	w.want(200, "ana", "PATCH", "/roleGrant/"+mine, `{"endDate":"2026-01-02T00:00:00Z"}`)
-	reset("cika", "per-other", "rights") // … until cika no longer has them; role-work has the button, too
+	reset("cika", "per-other", "rights") // … until cika no longer has it
+	w.exec(`UPDATE role_grant SET start_date = '2099-01-01', end_date = NULL WHERE id = ?`, mine)
+	reset("cika", "per-other", "rights") // or does not have it yet
+	w.exec(`UPDATE role_grant SET start_date = '2026-01-01' WHERE id = ?`, mine)
+
+	// a role for one's own records is less than one for those of others
+	w.exec(`DELETE FROM role_grant_topic WHERE topic_id = 'top-clean'`)
+	set(mine, "everything", nil, nil)
+	own := w.role("Personalia sendiri", "own", `{"feature":"ftr-people","rights":{"read":true,"update":true},`+button+`}`)
+	w.exec(`UPDATE role_grant SET role_id = ? WHERE id = ?`, own, mine)
+	reset("cika", "per-other", "rights")
+	w.exec(`UPDATE role_grant SET role_id = ? WHERE id = ?`, own, theirs)
+	reset("cika", "per-other", "")
 }
 
 // A step that moves a record does not take it to where the caller does not reach it, as
@@ -258,13 +359,16 @@ func TestActionsMove(t *testing.T) {
 	w.want(200, "ana", "PATCH", p, east) // that is for the step
 	check(t, "not by hand", at(w.want(200, "ana", "GET", p, ""), "site.id"), "site-b")
 
-	// a role for one's own work reaches that, wherever it is, and can hand it over
+	// a role for one's own work reaches that where the grant is for, and can hand it over there
 	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-plan","rights":{"read":true,"update":true}}]}`)
-	w.want(200, "wawan", "POST", p+"/move", east)
+	w.want(404, "wawan", "POST", p+"/move", own) // it is at site b
+	w.grant("per-work", "role-work", `"one_region","region":{"id":"reg-west"}`)
+	w.refused(403, "place", "wawan", "POST", p+"/move", east)
 	w.refused(403, "place", "wawan", "POST", p+"/move", `{"site":{"id":"site-a"},"person":{"id":"per-other"}}`)
+	w.want(200, "wawan", "POST", p+"/move", `{"site":{"id":"site-a"}}`)
 	check(t, "handed over", at(w.want(200, "wawan", "POST", p+"/move", own), "person.id"), "per-other")
 	w.want(404, "wawan", "GET", p, "")
-	w.want(200, "ana", "POST", p+"/move", `{"site":{"id":"site-a"}}`)
+	w.want(200, "ana", "POST", p+"/move", `{"site":{"id":"site-b"}}`)
 }
 
 // A copy takes what is asked for, why it is made, and is a record like any other.
@@ -331,6 +435,7 @@ func TestActionsReasonAlone(t *testing.T) {
 // However many change a record at once, its history and the log tell one story.
 func TestActionsHistoryAtOnce(t *testing.T) {
 	w := people(t)
+	w.grant("per-other", "role-work", `"one_site","site":{"id":"site-a"}`)
 	who := []string{"per-work", "per-check", "per-other"}
 	for i, rec := range atOnce(24, func(i int) *httptest.ResponseRecorder {
 		if i%8 == 7 {

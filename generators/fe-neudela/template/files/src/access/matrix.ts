@@ -29,8 +29,8 @@ export const saveMatrix = (roles: string, id: string, before: Matrix, after: Mat
   rows: after.flatMap((row, i) => {
     const was = before.rows[i];
     const rights = Object.fromEntries(row.offered.filter((c) => row.rights[c] !== was.rights[c]).map((c) => [c, !!row.rights[c]]));
-    const buttons = row.buttons.some((b, j) => b.allowed !== was.buttons[j].allowed) && row.buttons.filter((b) => b.allowed).map((b) => b.action);
-    return Object.keys(rights).length || buttons ? [{ feature: row.feature, ...(Object.keys(rights).length ? { rights } : {}), ...(buttons ? { buttons } : {}) }] : [];
+    const buttons = Object.fromEntries(row.buttons.filter((b, j) => b.allowed !== was.buttons[j].allowed).map((b) => [b.action, b.allowed]));
+    return Object.keys({ ...rights, ...buttons }).length ? [{ feature: row.feature, rights, buttons }] : [];
   }),
 });
 

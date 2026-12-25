@@ -14,6 +14,9 @@ import (
 	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/audit"
 	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- if .C.IsUser .R}}
+	"{{.Module}}/internal/platform/account"
+{{- end}}
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/jsonx"
 )
@@ -99,13 +102,43 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	if err != nil || m == nil {
 		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
 	}
+{{- if .C.GrantNeeds .R}}
+	if err := complete(m); err != nil {
+		return nil, err
+	}
+{{- end}}
 {{- if .R.Conditional}}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
 	}
 {{- end}}
+{{- if .R.Moved}}
+	if moved(cur, m) {
+		if err := within(ctx, tx, c.Action, cur.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+{{- if .C.FilledIn .R}}
+	if err := able(ctx, tx, cur, m); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if .C.Relocatable .R}}
+	if err := access.Placed(ctx, tx, cur, m); err != nil {
+		return nil, err
+	}
+{{- end}}
 	after := to{{.R.Root.Class}}Response(m, "")
 {{- if .C.IsUser .R}}
+{{- if .C.Security.Keep}}
+	// whoever signs in with that name is this person
+	if !samePtr(cur.{{.C.Security.User.Login.Name}}, m.{{.C.Security.User.Login.Name}}) {
+		if err := access.Above(ctx, tx, cur.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
 {{- with .C.Security.User.Active}}
 	if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, m.{{.GoName}}){{end}} { // whether somebody can sign in
 		if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
@@ -113,6 +146,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 		}
 		if err := access.Kept(ctx, tx); err != nil {
 			return nil, err
+		}
+		if err := account.EndSessions(ctx, tx, cur.ID); err != nil {
+			return nil, apperr.Internal(err)
 		}
 	}
 {{- end}}
@@ -205,6 +241,15 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	}
 	return out, nil
 }
+
+{{- with .R.Moved}}
+
+// moved reports whether a step has put a record somewhere else, or made it one about
+// something else. Whose it is may change: that is what giving it away means.
+func moved(was, is *model.{{$.R.Root.Class}}) bool {
+	return {{range $i, $rf := .}}{{if $i}} || {{end}}!samePtr(was.{{.FK.Name}}, is.{{.FK.Name}}){{end}}
+}
+{{- end}}
 
 func idOrNil(id string) any {
 	if id == "" {

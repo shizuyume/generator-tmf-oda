@@ -35,7 +35,7 @@ timeZone: Asia/Jakarta
 access:
   login: { resource: AppUser, name: loginName, display: name, photo: photo, active: { status: active } }
   role: { resource: Role, active: { status: active }, reach: dataScope }
-  grant: { resource: UserAccessMapping, user: user, role: role, from: startDate, until: endDate }
+  grant: { resource: UserAccessMapping, user: user, role: role, from: startDate, until: endDate, reason: reason } # reason: BR-016
   matrix:
     resource: RolePermission
     role: role
@@ -54,7 +54,7 @@ access:
     prm-role:
       all: [role, rolePermission, userAccessMapping, userAccessDomain]
       read: [permission]
-      update: [role.deactivate, role.activate]
+      update: [role.deactivate, role.activate, userAccessMapping.revoke]
     prm-uar:
       all: [accessReview, accessReviewItem]
       update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp]
@@ -468,6 +468,15 @@ resources:
       - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding }
       - { name: division, label: Divisi, resource: Division, where: { status: active } }
       - { name: building, label: Gedung, resource: Building, where: { status: active } }
+    actions:
+      - name: revoke
+        label: Cabut akses
+        icon: UserX
+        tone: danger
+        set: { endDate: now }
+        reason: { label: Alasan }
+        confirm: Role ini langsung tidak berlaku lagi di lokasi itu.
+        done: Akses dicabut.
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
@@ -1102,6 +1111,7 @@ resources:
       - { name: notificationRule, label: Aturan, resource: NotificationRule, required: true }
       - { name: recipient, label: Penerima, resource: AppUser, required: true }
       - { name: checklist, label: Checklist, resource: ChecklistInstance }
+    visible: { own: recipient }
     operations: [list, retrieve]
     events: [Create]
 

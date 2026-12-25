@@ -54,6 +54,7 @@ export default function SignInForm({ who, submitLabel = WORDS.signIn.submit, chi
         <NeuronButton type="submit" variant="primary" size="lg" loading={busy} disabled={busy || wait > 0}>{submitLabel}</NeuronButton>
         {children}
       </div>
+      {!who && <p className="lab-muted">{WORDS.signIn.forgotten}</p>}
     </form>
   );
 }

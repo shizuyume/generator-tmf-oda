@@ -74,6 +74,8 @@ type Component struct {
 	Schema map[string]map[string]string `json:"schema"`
 	// Unique is table → columns no two live rows may share, as of the last emit.
 	Unique map[string][]string `json:"unique,omitempty"`
+	// LookUps is the same for the columns that rows are looked up by.
+	LookUps map[string][]string `json:"lookUps,omitempty"`
 	// Migrations is the number of the last migration written for the component.
 	Migrations int `json:"migrations"`
 	// Parts is what the API has beyond data (internal/gen, Part…): sign-in, files, …

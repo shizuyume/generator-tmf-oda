@@ -28,6 +28,7 @@ type Security struct {
 		Res         *Resource
 		User, Role  *Ref
 		From, Until *Field // may be nil
+		Reason      *Field // why, of a grant for everything; may be nil
 	}
 	Matrix struct {
 		Res           *Resource
@@ -75,6 +76,29 @@ type Feature struct {
 	Buttons []Button
 }
 
+// Strong are the rights with which somebody can change what others may do: whatever the
+// features of keep give, except looking.
+func (s *Security) Strong() []string {
+	var out []string
+	for _, f := range s.Features {
+		if !slices.Contains(s.Keep, f.ID) {
+			continue
+		}
+		for _, r := range f.Rights {
+			for _, a := range r.Actions {
+				if r.Column != "read" && r.Column != "export" {
+					out = append(out, r.Segment+"."+a)
+				}
+			}
+		}
+		for _, b := range f.Buttons {
+			out = append(out, b.Name())
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // Offered are the columns that mean something for the feature, in the order of the
 // matrix.
 func (f Feature) Offered() []string {
@@ -107,6 +131,35 @@ type PlaceForm struct {
 // PlaceMatch compares a reference of the place with one of the grant.
 type PlaceMatch struct{ Place, Grant *Ref }
 
+// Relocatable reports whether the records of r are places that can come under another grant:
+// what they refer to says which ones are for them.
+func (c *Component) Relocatable(r *Resource) bool {
+	s := c.Security
+	return s != nil && s.Place != nil && s.Place.Res == r && slices.ContainsFunc(s.Place.Forms, func(f PlaceForm) bool { return f.Where != nil })
+}
+
+// GrantNeeds is what a record of r has to say when it is a grant, by the form it has: for
+// which place it is, or why for all of them.
+func (c *Component) GrantNeeds(r *Resource) map[string][]Attr {
+	s := c.Security
+	if s == nil || s.Place == nil || s.Grant.Res != r {
+		return nil
+	}
+	out := map[string][]Attr{}
+	for _, f := range s.Place.Forms {
+		if f.All && s.Grant.Reason != nil {
+			out[f.Value] = []Attr{{Field: s.Grant.Reason}}
+		}
+		if f.Is != nil {
+			out[f.Value] = []Attr{{Ref: f.Is}}
+		}
+		for _, m := range f.Where {
+			out[f.Value] = append(out[f.Value], Attr{Ref: m.Grant})
+		}
+	}
+	return out
+}
+
 // Narrow limits a grant to some records of ToRes; without a row it is not limited.
 type Narrow struct {
 	Res       *Resource
@@ -119,11 +172,12 @@ type Narrow struct {
 type Reach struct {
 	// Of is the resource whose record counts for this one, if there is one (visible: as).
 	// Its conditions come between Via and a closing bracket, and there are no others.
-	Of    *Resource
-	Via   string
-	Own   string // ?: the person
-	Kind  string // ?: the kinds of a grant that covers everywhere
-	Forms []ReachForm
+	Of      *Resource
+	Via     string
+	Own     string // ?: the person
+	Kind    string // ?: the kinds of a grant that covers everywhere
+	Nowhere string // the record has no place; "" when it is nobody's own either
+	Forms   []ReachForm
 }
 
 // ReachForm is a way a grant can say which places it covers, other than everywhere.
@@ -159,6 +213,9 @@ func (c *Component) Reach(r *Resource) (*Reach, error) {
 	out.Own, out.Kind = v.Own.in("?"), v.Kind.in("?")
 	if v.Place == nil {
 		return out, nil
+	}
+	if v.Own != nil {
+		out.Nowhere = v.Place.none()
 	}
 	table := ident(c.Security.Place.Res.Root.Table)
 	for _, f := range c.Security.Place.Forms {
@@ -213,6 +270,26 @@ func (p *Path) in(list string) string {
 		list = `(SELECT "id" FROM ` + ident(h.Table) + " WHERE " + ident(h.Column) + " IN " + list + ")"
 	}
 	return ident(p.Hops[0].Table, p.Hops[0].Column) + " IN " + list
+}
+
+// none is the condition that a path does not get to its end, because one of the references on
+// the way is empty.
+func (p *Path) none() string {
+	cond := ""
+	for i, h := range slices.Backward(p.Hops) {
+		at := ident(h.Column)
+		if i == 0 {
+			at = ident(h.Table, h.Column)
+		}
+		if cond != "" {
+			cond = " OR " + at + ` IN (SELECT "id" FROM ` + ident(p.Hops[i+1].Table) + " WHERE " + cond + ")"
+		}
+		cond = at + " IS NULL" + cond
+	}
+	if len(p.Hops) > 1 {
+		return "(" + cond + ")"
+	}
+	return cond
 }
 
 // ident quotes the parts of an SQL name.
@@ -342,6 +419,7 @@ func (r *resolver) access(a *ir.Access) error {
 	g = &getter{r: r, m: s.Grant.Res.Root}
 	s.Grant.User, s.Grant.Role = g.ref("grant.user", a.Grant.User, s.User.Res), g.ref("grant.role", a.Grant.Role, s.Role.Res)
 	s.Grant.From, s.Grant.Until = g.field("grant.from", a.Grant.From, TTime), g.field("grant.until", a.Grant.Until, TTime)
+	s.Grant.Reason = g.field("grant.reason", a.Grant.Reason, TString)
 	if g.fail != nil {
 		return g.fail
 	}
@@ -393,6 +471,9 @@ func (r *resolver) access(a *ir.Access) error {
 
 	if err := r.reach(s, a); err != nil {
 		return err
+	}
+	if s.Grant.Reason != nil && (s.Place == nil || !slices.ContainsFunc(s.Place.Forms, func(f PlaceForm) bool { return f.All })) {
+		return fmt.Errorf("grant.reason: it is asked for grants of everything, and place has no form for that")
 	}
 	return r.review(s, a)
 }

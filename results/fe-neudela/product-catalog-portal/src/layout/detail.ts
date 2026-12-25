@@ -66,9 +66,9 @@ function withLabels(config: DetailConfig, page: PageLayout): DetailConfig {
 }
 
 /** The pages that become a tab of the record page, in the order of the layout. */
-export const arrangeRelated = (related: RelatedConfig[], { detail }: PageLayout): RelatedConfig[] => (detail?.related ?? []).flatMap(({ page, by, label, columns }) => related
+export const arrangeRelated = (related: RelatedConfig[], { detail }: PageLayout): RelatedConfig[] => (detail?.related ?? []).flatMap(({ page, by, label, columns, first }) => related
   .filter((r) => r.page === page && (!by || r.by === by))
-  .map((r) => ({ ...r, ...(label ? { label } : {}), ...(columns ? { columns } : {}) })));
+  .map((r) => ({ ...r, ...(label ? { label } : {}), ...(columns ? { columns } : {}), ...(first ? { first } : {}) })));
 
 /** The record page as arranged: its blocks in rows, and which collections share a tab. */
 export function arrangeDetail(config: DetailConfig, page: PageLayout, template: DetailTemplate): { detail: DetailConfig; layout: ArrangedDetail } {

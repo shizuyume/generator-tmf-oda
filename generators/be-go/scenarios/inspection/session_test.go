@@ -29,6 +29,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"gorm.io/gorm"
 
+	"example.com/tmf/inspection/internal/insp/person"
 	"example.com/tmf/inspection/internal/platform/apperr"
 	"example.com/tmf/inspection/internal/platform/auth"
 	"example.com/tmf/inspection/internal/platform/observability"
@@ -322,6 +323,41 @@ func TestSessionInactive(t *testing.T) {
 	w.exec(`UPDATE person SET deleted_at = now() WHERE id = 'per-work'`)
 	b.nobody("/access")
 	b.want(401, "credentials", "POST", "/session", words("wawan", seedPassword))
+}
+
+// The sessions of somebody who is deactivated end with that, so activating them again does
+// not bring one back, although nobody has used it in between.
+func TestSessionDeactivated(t *testing.T) {
+	w := signInHere(t, nil)
+	ana, here, there := w.signedIn("ana", seedPassword), w.signedIn("wawan", seedPassword), w.signedIn("wawan", seedPassword)
+	oki := w.signedIn("oki", seedPassword)
+	ana.want(200, "", "POST", "/person/per-work/deactivate", `{"statusReason":"Perangkat hilang"}`)
+	if n := w.count(`SELECT count(*) FROM account_session WHERE person = 'per-work'`); n != 0 {
+		t.Errorf("%d sessions are kept", n)
+	}
+	ana.want(200, "", "POST", "/person/per-work/activate", "")
+	here.nobody("/access")
+	there.nobody("/access")
+	here.want(200, "", "POST", "/session", words("wawan", seedPassword))
+	ana.want(200, "", "PATCH", "/person/per-work", `{"name":"Wawan"}`) // that is another matter
+	here.want(200, "", "GET", "/access", "")
+	oki.want(200, "", "GET", "/access", "")
+
+	// one from before there was this rule ends when they are activated
+	w.exec(`UPDATE person SET status = 'inactive' WHERE id = 'per-work'`)
+	ana.want(200, "", "POST", "/person/per-work/activate", "")
+	here.nobody("/access")
+
+	// a step that does not happen ends nothing
+	ana.want(403, "own-access", "POST", "/person/per-admin/deactivate", `{"statusReason":"x"}`)
+	ana.want(200, "", "GET", "/access", "")
+
+	// deleting is not in the API of the test domain, but the rule is
+	if err := person.NewService(w.d).Delete(context.Background(), "per-other", nil); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE person SET deleted_at = NULL WHERE id = 'per-other'`)
+	oki.nobody("/access")
 }
 
 func TestSessionTemporaryPassword(t *testing.T) {

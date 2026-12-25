@@ -31,6 +31,8 @@ timeZone: Asia/Jakarta       # untuk tanggal di dalam nomor otomatis (bawaan UTC
 | `type: date` / `type: time` | Tanggal (`2027-01-31`) dan jam (`06:00`), disimpan sebagai teks yang diperiksa bentuknya |
 | `type: file`, `accept: [image/jpeg]`, `maxSizeKb: 2048`, `public: true` | File milik record. Di JSON berupa alamat `/<basePath>/file/<id>`, hanya diubah lewat bagian 6. `public` = boleh dibuka semua yang sudah masuk |
 
+Nama `href` dan `tableName` dipakai service sendiri, jadi tidak bisa menjadi nama atribut (di dalam daftar: hanya `tableName`). Di `examples`, tanggal boleh ditulis tanpa tanda kutip.
+
 Pada resource: `unique: [[name, building], [role, permission]]` untuk gabungan atribut dan referensi.
 Pada referensi: `where: { status: Published }` membatasi record yang boleh dipilih. Portal menyaring pilihannya, service menolak yang lain dengan 422.
 
@@ -54,6 +56,7 @@ access:
     role: role
     from: startDate
     until: endDate
+    reason: reason               # wajib diisi untuk pemberian berbentuk `all`; boleh tidak ada
   matrix:
     resource: RolePermission
     role: role
@@ -92,6 +95,14 @@ access:
 - `indicators` mengenal `no_active_assignment` (perlu `work`), `all_data_scope`, `executor_and_verifier`, dan `role_not_relevant`; yang dipakai hanya yang ada di `enum` atributnya.
 - `item.work` berisi tempat kerja orang itu sekarang, dari `review.work`.
 
+**Pemberian role.** Rujukan yang diminta bentuknya (`is`, atau semua yang ada di `where`) wajib diisi, begitu juga `grant.reason` untuk bentuk `all`: 400, kode `required`.
+
+- `reach` role menentukan sejauh mana pemberiannya: `scoped` = record di tempat dan bidang pemberian itu, `own` = hanya yang milik sendiri di sana, `all` = semuanya. Record sendiri yang belum punya tempat tetap terlihat pemiliknya.
+- Tidak ada yang mengubah aksesnya sendiri (`own-access`). Itu juga berlaku untuk memindahkan sebuah tempat ke dalam atau ke luar pemberian milik pemanggil.
+- Selalu tersisa satu pengguna aktif yang bisa mengubah semua fitur di `keep`, lewat pemberian tanpa tanggal berakhir (`last-admin`).
+- Mengganti nama login atau membuat kata sandi seseorang ditolak (`rights`) bila orang itu punya izin di fitur `keep`, selain melihat dan mengekspor, yang tidak dimiliki pemanggil atau yang jangkauannya lebih jauh.
+- Pengguna yang tidak aktif lagi, atau dihapus, langsung kehilangan semua sesinya. Mengaktifkannya kembali tidak menghidupkan sesi lama.
+
 **Isi `features`.** Kolom `create`, `read`, `update`, `delete` dengan sebuah koleksi memberi operasi itu atas koleksinya (`read` = `list` dan `read`). `all: [x]` sama dengan menulis `x` di keempat kolom itu. Kolom mana pun dengan `koleksi.aksi` memberi aksi itu. `buttons` memberi aksi yang harus diizinkan satu per satu di matriks.
 
 **Batas data**, pada resource:
@@ -101,7 +112,7 @@ visible: { own: assignee, place: divisionBuilding, kind: templateVersion.workTyp
 visible: { as: checklist }       # terlihat bila record yang dirujuknya terlihat
 ```
 
-`own` = jalur referensi ke pengguna, `place` = ke resource `access.place`, `kind` = ke resource yang dituju `access.narrow.to`. Tanpa `visible`, semua record terlihat oleh yang punya izin `read`.
+`own` = jalur referensi ke pengguna, `place` = ke resource `access.place`, `kind` = ke resource yang dituju `access.narrow.to` (hanya bersama `place`). Tanpa `visible`, semua record terlihat oleh yang punya izin `read`; generator memperingatkan bila record itu menunjuk ke record yang dibatasi.
 
 ### 1.4 Aksi, riwayat, audit
 
@@ -136,7 +147,7 @@ Isi `changes` memakai kata yang dibaca orang, seperti pada saat dicatat: atribut
 Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat. Sesudah itu PATCH mengabaikannya, dan hanya aksi itu yang mengubahnya.
 
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
-`kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`).
+`kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`); unique index menjaganya juga untuk record yang dibuat atau diubah tanpa aksi ini. Salinannya harus mendapat status itu lewat `set` atau `to`.
 
 ### 1.5 Form dinamis
 
@@ -187,7 +198,9 @@ Entri definisi memakai nama atribut ini:
 | rules | `code`, `action`, `targetFieldCode`, `targetSectionCode`, `conjunction` |
 | conditions | `ruleCode`, `triggerFieldCode`, `operator`, `value`, `valueTo` |
 
-Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` pada koleksi record, dan `publish` pada koleksi definisi. Definisi hanya bisa di-PATCH selama statusnya `publish.from`. Recordnya hanya selama `open`; selama `filling` dan `revise` hanya `opens`, `due`, dan `closes` yang masih bisa diubah, dan sesudahnya tidak ada lagi (409 `status`).
+Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` pada koleksi record, dan `publish` pada koleksi definisi. Definisi hanya bisa di-PATCH selama statusnya `publish.from`. Recordnya hanya selama `open`; selama `filling` dan `revise` hanya `opens`, `due`, dan `closes` yang masih bisa diubah, dan sesudahnya tidak ada lagi (409 `status`). Aturan yang sama berlaku untuk file milik keduanya.
+
+`who` boleh kosong. Orang yang ditetapkan harus aktif dan punya izin `fill` yang menjangkau record itu; kalau tidak, 422 dengan kode `able`. Ini juga diperiksa saat recordnya pindah tempat atau berganti form.
 
 ## 2. Kesalahan
 
@@ -209,7 +222,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `password-weak` | 400 | Terlalu pendek, atau sama dengan yang lama atau pengenalnya |
 | `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
 | `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
-| `rights` | 403 | Mengganti nama login atau kata sandi orang yang bisa mengelola akses (`access.keep`), padahal pemanggil tidak bisa |
+| `rights` | 403 | Mengganti nama login atau kata sandi orang yang bisa lebih banyak mengelola akses daripada pemanggil (bagian 1.3) |
 | `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil |
 | `cross-site` | 403 | Permintaan yang mengubah data, dikirim browser dari situs lain |
 | `status` | 409 | Aksi tidak tersedia pada status sekarang |
@@ -217,7 +230,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `not-yours` | 403 | Record ini bukan tugas pemanggil |
 | `own-work` | 403 | Memeriksa pekerjaan sendiri |
 | `no-one` | 409 | Belum ada petugasnya |
-| `not-yet`, `closed` | 409 | Belum waktunya, atau batas akhirnya lewat |
+| `not-yet`, `closed` | 409 | Belum waktunya, atau batas akhirnya lewat. Batas akhir hanya untuk kiriman pertama: yang dikembalikan masih bisa diperbaiki |
 | `drafts` | 409 | Template tidak mengizinkan simpan sementara |
 | `answers` | 400 | Ada jawaban yang belum benar |
 | `unchanged` | 409 | Dikirim ulang tanpa perubahan dan tanpa penjelasan |
@@ -227,7 +240,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 
 Record di luar batas data dijawab **404**, sama seperti record yang tidak ada.
 
-`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
+`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `able` (orang itu belum bisa mengerjakannya di tempat itu), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
 
 ## 3. Sesi dan akun
 
@@ -262,7 +275,7 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 | Permintaan | Jawaban |
 |---|---|
 | `GET /<role>/{id}/matrix` | lihat di bawah |
-| `PUT /<role>/{id}/matrix` dengan `{ rows: [{ feature, rights: { create: true }, buttons: ["user.resetPassword"] }] }` | matriks sesudahnya. Satu transaksi; baris yang tidak disebut tidak berubah |
+| `PUT /<role>/{id}/matrix` dengan `{ rows: [{ feature, rights: { create: true }, buttons: { "user.resetPassword": false } }] }` | matriks sesudahnya. Satu transaksi; baris, kolom, dan tombol yang tidak disebut tidak berubah |
 
 ```json
 { "role": { "id": "role-executor", "name": "Petugas Operasional" }, "users": 12, "own": false,
@@ -289,7 +302,7 @@ Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperi
 | `DELETE /{koleksi}/{id}/{field}` | 200, record |
 | `GET /file/{id}` | isi file. Boleh dibuka oleh yang boleh membaca record pemiliknya |
 
-Jenis file ditentukan dari isinya, bukan dari nama atau `Content-Type`. Gambar disimpan ulang tanpa metadata. Lokasi: `FILES_DIR`; batas satu file: `FILE_MAX_BYTES` (bawaan 5 MB).
+Jenis file ditentukan dari isinya, bukan dari nama atau `Content-Type`. Gambar disimpan ulang tanpa metadata. File ikut hilang saat recordnya dihapus. Lokasi: `FILES_DIR`; batas satu file: `FILE_MAX_BYTES` (bawaan 5 MB).
 
 ## 7. Mengisi form
 

@@ -52,6 +52,7 @@ func TestReach(t *testing.T) {
 		"region+": {r.Forms[0].Both, `EXISTS (SELECT 1 FROM (VALUES ?) AS "_grant" ("keeper_id", "region_id", "kind"), "sheet_version" AS "_kind1", "site" AS "_place" WHERE "_kind1"."id" = "inspection"."sheet_version_id" AND "_kind1"."topic_id" = "_grant"."kind" AND "_place"."id" = "inspection"."site_id" AND "_place"."keeper_id" = "_grant"."keeper_id" AND "_place"."region_id" = "_grant"."region_id")`},
 		"site":    {r.Forms[1].Places, `"inspection"."site_id" IN ?`},
 		"site+":   {r.Forms[1].Both, `EXISTS (SELECT 1 FROM (VALUES ?) AS "_grant" ("place", "kind"), "sheet_version" AS "_kind1" WHERE "_kind1"."id" = "inspection"."sheet_version_id" AND "_kind1"."topic_id" = "_grant"."kind" AND "inspection"."site_id" = "_grant"."place")`},
+		"nowhere": {r.Nowhere, `"inspection"."site_id" IS NULL`},
 	} {
 		if x[0] != x[1] {
 			t.Errorf("%s: %s", what, x[0])
@@ -63,6 +64,14 @@ func TestReach(t *testing.T) {
 	}
 	if open, err := c.Reach(resource(c, "Site")); open != nil || err != nil {
 		t.Errorf("without visible: %+v %v", open, err)
+	}
+	// a place further away is missing as soon as one step on the way is
+	c, err = inspectionWith(t, "    examples: [{ id: sht-door,", "    references: [{ name: home, resource: Site }]\n    examples: [{ id: sht-door,", "place: site, kind: sheetVersion.topic", "place: sheetVersion.sheet.home, kind: sheetVersion.topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err = c.Reach(resource(c, "Inspection")); err != nil || r.Nowhere != `("inspection"."sheet_version_id" IS NULL OR "inspection"."sheet_version_id" IN (SELECT "id" FROM "sheet_version" WHERE "sheet_id" IS NULL OR "sheet_id" IN (SELECT "id" FROM "sheet" WHERE "home_id" IS NULL)))` {
+		t.Errorf("nowhere: %s %v", r.Nowhere, err)
 	}
 }
 

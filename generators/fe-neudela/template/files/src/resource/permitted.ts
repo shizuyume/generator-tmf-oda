@@ -1,6 +1,11 @@
 import type { Action } from '../service/access';
 import type { ResourceConfig } from './types';
 
+type Card = ResourceConfig['list']['card'];
+
+/** A list without its create button, and without the words that point to it. */
+export const withoutCreate = (card: Card): Card => (card.primaryAction ? { ...card, primaryAction: undefined, emptyBody: '' } : card);
+
 /** The page without what the user may not do. */
 export function permitted(config: ResourceConfig, may: (service: ResourceConfig['service'], action: Action) => boolean): ResourceConfig {
   const can = (action: Action) => may(config.service, action);
@@ -15,7 +20,7 @@ export function permitted(config: ResourceConfig, may: (service: ResourceConfig[
     list: {
       ...list,
       subtitle: '', // it speaks of everything one can do there
-      card: { ...list.card, primaryAction: create ? list.card.primaryAction : undefined },
+      card: create ? list.card : withoutCreate(list.card),
       rowActions: list.rowActions.filter((a) => actions[a.action]),
       delete: remove ? list.delete : undefined,
     },

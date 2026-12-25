@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-{{- if .R.Root.UniqueSets}}
+{{- if or .R.Root.UniqueSets (.C.GrantNeeds .R)}}
 	"strings"
 {{- end}}
 	"time"
@@ -21,7 +21,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-{{if or .R.Visible (.C.RightsOf .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
+{{if or .R.Visible (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
 {{end}}{{if or .R.Audited .R.History}}	"{{.Module}}/internal/{{.C.Package}}/audit"
 {{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- if .C.Reviews .R}}
@@ -33,6 +33,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .R.Files}}
+	"{{.Module}}/internal/platform/files"
+{{- end}}
 	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/idempotency"
 	"{{.Module}}/internal/platform/jsonx"
@@ -98,11 +101,14 @@ type service struct {
 	hooks  Hooks
 	limits filter.Limits
 	log    *slog.Logger
+{{- if .R.Files}}
+	files  *files.Store
+{{- end}}
 }
 
 // NewService builds the service from the shared dependencies.
 func NewService(d runtime.Deps) Service {
-	return &service{db: d.DB, hooks: newHooks(), limits: d.Filter, log: d.Logger}
+	return &service{db: d.DB, hooks: newHooks(), limits: d.Filter, log: d.Logger{{if .R.Files}}, files: d.Files{{end}}}
 }
 
 func (s *service) List(ctx context.Context, q url.Values, fields []string, offset, limit int) ([]{{.R.Root.Class}}Response, int64, error) {
@@ -186,6 +192,14 @@ var together = map[string][]string{
 {{- end}}
 }
 {{end}}
+{{- if .R.Root.Once}}
+// once are the statuses only one live record may have for what it refers to, by unique index.
+var once = map[string]string{
+{{- range .R.Root.Once}}
+	{{quote (constraint "uq" $.R.Root.Table .Index)}}: {{quote .Status}},
+{{- end}}
+}
+{{end}}
 // refused sorts out what the database said to a write: a value another record
 // already has is a 409 that names the attribute.
 func refused(err error, id string) error {
@@ -207,6 +221,11 @@ func refused(err error, id string) error {
 			errs.AddCode(attribute, "taken", nil, "is already used by another %s with the same %s", Name, strings.Join(others, " and "))
 		}
 		return apperr.Problems(http.StatusConflict, &errs)
+	}
+{{- end}}
+{{- if .R.Root.Once}}
+	if status := once[database.ConstraintName(err)]; status != "" {
+		return apperr.Refuse(http.StatusConflict, "exists", "There is one with the status "+status+" already")
 	}
 {{- end}}
 	return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
@@ -270,6 +289,11 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 		if !refErrs.Empty() {
 			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
 		}
+{{- if .C.GrantNeeds .R}}
+		if err := complete(m); err != nil {
+			return err
+		}
+{{- end}}
 {{- if .R.Conditional}}
 		if !example {
 			if err := choosable(tx, &model.{{.R.Root.Class}}{}, m); err != nil {
@@ -346,8 +370,13 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 			return err
 		}
 {{- end}}
-{{- if or .R.History .R.Audited (.C.Reviews .R)}}
+{{- if or .R.History .R.Audited (.C.Reviews .R) (.C.FilledIn .R)}}
 		if !example {
+{{- if .C.FilledIn .R}}
+			if err := able(ctx, tx, &model.{{.R.Root.Class}}{}, saved); err != nil {
+				return err
+			}
+{{- end}}
 {{- if .R.History}}
 			if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), ""); err != nil {
 				return err
@@ -536,6 +565,11 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			return err
 		}
 {{- end}}
+{{- if .C.GrantNeeds .R}}
+		if err := complete(after); err != nil {
+			return err
+		}
+{{- end}}
 {{- if .R.Conditional}}
 		if err := choosable(tx, cur, after); err != nil {
 			return err
@@ -543,6 +577,16 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 {{- end}}
 {{- if .R.Visible}}
 		if err := within(ctx, tx, "update", id); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.FilledIn .R}}
+		if err := able(ctx, tx, cur, after); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.Relocatable .R}}
+		if err := access.Placed(ctx, tx, cur, after); err != nil {
 			return err
 		}
 {{- end}}
@@ -562,6 +606,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			}
 			if err := access.Kept(ctx, tx); err != nil {
 				return err
+			}
+			if err := account.EndSessions(ctx, tx, id); err != nil {
+				return apperr.Internal(err)
 			}
 		}
 {{- end}}
@@ -666,6 +713,13 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 			return apperr.Internal(err)
 		}
 {{- end}}
+{{- range .R.Files}}
+		if cur.{{.Name}} != nil {
+			if err := s.files.Remove(ctx, tx, *cur.{{.Name}}); err != nil {
+				return apperr.Internal(err)
+			}
+		}
+{{- end}}
 {{- if .C.RightsOf .R}}
 		if err := access.Kept(ctx, tx); err != nil {
 			return err
@@ -724,6 +778,54 @@ func differing(a, b any) []string {
 	all := maps.Clone(x)
 	maps.Copy(all, y)
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(k string) bool { return bytes.Equal(x[k], y[k]) })
+}
+
+{{end -}}
+{{with .C.GrantNeeds .R -}}
+// complete refuses a grant that leaves open for which place it is, or why for all of them.
+func complete(m *model.{{$.R.Root.Class}}) error {
+	var errs jsonx.Errs
+	need := func(attribute string, value *string) {
+		if value == nil || strings.TrimSpace(*value) == "" {
+			errs.AddCode(attribute, "required", nil, "is required")
+		}
+	}
+	form := ""
+	if m.{{$.C.Security.Place.When.Name}} != nil {
+		form = *m.{{$.C.Security.Place.When.Name}}
+	}
+	switch form {
+{{- range $form, $needs := .}}
+	case {{quote $form}}:
+{{- range $needs}}
+		need({{quote .Wire}}, m.{{.GoName}})
+{{- end}}
+{{- end}}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusBadRequest, &errs)
+}
+
+{{end -}}
+{{with .C.FilledIn .R -}}
+// able refuses a person who could not fill the record in, when they are asked to or when it
+// is moved: they have to be active, with a right to do it that reaches the record.
+func able(ctx context.Context, tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) error {
+	if m.{{.Who.FK.Name}} == nil || samePtr(old.{{.Who.FK.Name}}, m.{{.Who.FK.Name}}){{range $.R.Placing}} && samePtr(old.{{.FK.Name}}, m.{{.FK.Name}}){{end}} {
+		return nil
+	}
+	ok, err := access.Can(ctx, tx, *m.{{.Who.FK.Name}}, Segment, "fill", m.ID)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if ok {
+		return nil
+	}
+	var errs jsonx.Errs
+	errs.AddCode({{quote .Who.Wire}}, "able", nil, "references %s, who has no right to do this there", *m.{{.Who.FK.Name}})
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
 }
 
 {{end -}}

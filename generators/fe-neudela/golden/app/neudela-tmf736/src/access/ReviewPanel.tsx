@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Flag, ListFilter, TriangleAlert } from 'lucide-react';
 import { NeuronAlert, NeuronBadge, NeuronButton, NeuronProgress, NeuronTextArea } from 'neudela';
+import { RecordLink } from '../components/OpenLink';
 import type { ToastSeverity } from '../components/Toast';
 import { at } from '../resource/expr';
 import { valueNames } from '../resource/names';
+import { LinksContext } from '../resource/place';
 import { refusalOf } from '../resource/refusal';
 import { referringTo } from '../resource/related';
 import type { ResourceConfig, ReviewConfig } from '../resource/types';
@@ -34,7 +36,7 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
   const review = config.review!;
   const { service } = config;
   const { id } = period;
-  const { me, may } = useAccess();
+  const { access, me, may } = useAccess();
   const open = String(at(period, review.open.field)) === review.open.value;
   const [only, setOnly] = useState(open);
   const [items, setItems] = useState<Rec[]>();
@@ -112,6 +114,7 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
             review={review}
             followedUp={review.followUp && item[review.followUp] ? valueNames(config, review.followUp, [item[review.followUp]])[0] : undefined}
             mayDecide={open && may(service, review.steps.decide) && item[review.reviewer]?.id === me}
+            own={!!review.person && item[review.person] === access?.user?.name}
             busy={busy === item.id}
             onDecide={(decision, note) => decide(item, decision, note)}
             onFollow={follow && item[review.reviewer]?.id === me ? () => steps.start(follow, item) : undefined}
@@ -124,13 +127,21 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
   );
 }
 
+/** Where something is done about it, for who may. */
+function GrantLink({ to, grant }: Readonly<{ to: string; grant?: { id?: string } }>) {
+  const links = useContext(LinksContext);
+  return links?.mayOpen(to) && grant?.id ? <p><RecordLink to={{ page: to }} record={grant}>{T.open}</RecordLink></p> : null;
+}
+
 const idOf = (item: Rec) => `ac-item-${String(item.id).replace(/[^\w-]/g, '_')}`;
 
-function Item({ item, review, followedUp, mayDecide, busy, onDecide, onFollow }: Readonly<{
+function Item({ item, review, followedUp, mayDecide, own, busy, onDecide, onFollow }: Readonly<{
   item: Rec;
   review: ReviewConfig;
   followedUp?: string;
   mayDecide: boolean;
+  /** It is about whoever looks at it: that is why somebody else decides. */
+  own: boolean;
   busy: boolean;
   /** true = it is written down. */
   onDecide: (decision: string, note: string) => Promise<boolean>;
@@ -196,6 +207,7 @@ function Item({ item, review, followedUp, mayDecide, busy, onDecide, onFollow }:
             <NeuronBadge variant={now === review.fine ? 'success' : 'warning'} pill leadingIcon={now === review.fine ? <Check size={14} /> : <Flag size={14} />}>{nameOf(now)}</NeuronBadge>
             {says(review.note) && <p>{says(review.note)}</p>}
             {followedUp && <p className="lab-muted">{T.followUp(followedUp)}</p>}
+            {now !== review.fine && review.grant && <GrantLink to={review.grant.page} grant={item[review.grant.field]} />}
             <div className="ac-item__buttons">
               {onFollow && now !== review.fine && <NeuronButton size="sm" variant="secondary" onClick={onFollow}>{T.follow}</NeuronButton>}
               {mayDecide && <NeuronButton size="sm" variant="text" onClick={() => setChanging(true)}>{T.change}</NeuronButton>}
@@ -230,7 +242,7 @@ function Item({ item, review, followedUp, mayDecide, busy, onDecide, onFollow }:
             </div>
           </form>
         )}
-        {!decided && !mayDecide && <p className="lab-muted">{T.decidedBy(String(item[review.reviewer]?.name ?? ''))}</p>}
+        {!decided && !mayDecide && <p className="lab-muted">{T.decidedBy(String(item[review.reviewer]?.name ?? ''), own)}</p>}
       </div>
     </li>
   );

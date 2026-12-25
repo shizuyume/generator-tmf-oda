@@ -120,10 +120,26 @@ func Load(path string) (*ir.Document, error) {
 	return doc, nil
 }
 
+// asWritten keeps a day without quotes (2026-01-31) the text it is, as the portal generator
+// reads it: turned into a moment, an example would no longer fit its own field.
+func asWritten(n *yaml.Node) {
+	if n.Tag == "!!timestamp" {
+		n.Tag = "!!str"
+	}
+	for _, c := range n.Content {
+		asWritten(c)
+	}
+}
+
 // Parse validates YAML against the embedded schema.
 func Parse(data []byte) (*Definition, error) {
+	var tree yaml.Node
+	if err := yaml.Unmarshal(data, &tree); err != nil {
+		return nil, fmt.Errorf("parse yaml: %w", err)
+	}
+	asWritten(&tree)
 	var raw any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := tree.Decode(&raw); err != nil {
 		return nil, fmt.Errorf("parse yaml: %w", err)
 	}
 	js, err := json.Marshal(raw)
@@ -240,7 +256,37 @@ func (d *Definition) app() *ir.App {
 	return a
 }
 
+// free refuses a name the generated code has another use for: every record answers with its
+// href, and every row, that of an entry too, knows its tableName.
+func (r Resource) free() error {
+	bad := func(in, name string) error {
+		return fmt.Errorf("%s.%s: the service needs this name itself; give the attribute another one", in, name)
+	}
+	names := []string{}
+	for _, f := range r.Fields {
+		names = append(names, f.Name)
+	}
+	for _, ref := range r.References {
+		names = append(names, ref.Name)
+	}
+	for _, c := range r.Collections {
+		names = append(names, c.Name)
+		if slices.ContainsFunc(c.Fields, func(f Field) bool { return f.Name == "tableName" }) {
+			return bad(r.Name+"."+c.Name, "tableName")
+		}
+	}
+	for _, name := range names {
+		if name == "href" || name == "tableName" {
+			return bad(r.Name, name)
+		}
+	}
+	return nil
+}
+
 func (d *Definition) resource(r Resource, known map[string]bool) (ir.Resource, ir.Plan, error) {
+	if err := r.free(); err != nil {
+		return ir.Resource{}, ir.Plan{}, err
+	}
 	path := r.Path
 	if path == "" {
 		path = strings.ToLower(r.Name[:1]) + r.Name[1:]

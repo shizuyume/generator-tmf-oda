@@ -1,0 +1,110 @@
+# Kubernetes manifests. Nothing secret is here; create two Secrets yourself:
+#   operational-checklist-service-env      DATABASE_URL, API_KEY or JWT_*, RABBITMQ_URL, WEBHOOK_SECRET
+#   operational-checklist-service-migrate  MIGRATE_DATABASE_URL: an account that may change tables. The one in
+#                         DATABASE_URL then only needs SELECT, INSERT, UPDATE and DELETE.
+# Replace the image tag with the version you roll out, never `latest`.
+# The files people send are in the volume operational-checklist-service-files, which every copy has to see:
+# it needs a storage class with ReadWriteMany. Back it up together with the database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: operational-checklist-service
+  labels: { app: operational-checklist-service }
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: operational-checklist-service }
+  template:
+    metadata:
+      labels: { app: operational-checklist-service }
+    spec:
+      automountServiceAccountToken: false
+      # SHUTDOWN_DELAY + SHUTDOWN_TIMEOUT and a little more
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+        fsGroup: 65532   # the user of the image, so it may write to the volume
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app: operational-checklist-service } }
+      containers:
+        - name: operational-checklist-service
+          image: operational-checklist-service:VERSION
+          args: ["serve"]
+          ports: [{ name: http, containerPort: 3720 }, { name: metrics, containerPort: 9090 }]
+          env:
+            - { name: METRICS_PORT, value: "9090" }   # not part of the Service below
+            - { name: FILES_DIR, value: /data/files }
+          volumeMounts: [{ name: files, mountPath: /data }]
+          envFrom: [{ secretRef: { name: operational-checklist-service-env } }]
+          startupProbe: { httpGet: { path: /live, port: http }, periodSeconds: 2, failureThreshold: 30 }
+          # often enough to notice within SHUTDOWN_DELAY that this copy is about to stop
+          readinessProbe: { httpGet: { path: /ready, port: http }, periodSeconds: 2, timeoutSeconds: 3, failureThreshold: 1 }
+          livenessProbe: { httpGet: { path: /live, port: http }, periodSeconds: 20, timeoutSeconds: 5 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+      volumes: [{ name: files, persistentVolumeClaim: { claimName: operational-checklist-service-files } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: operational-checklist-service-files
+spec:
+  accessModes: [ReadWriteMany]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: operational-checklist-service
+spec:
+  selector: { app: operational-checklist-service }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: operational-checklist-service
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: operational-checklist-service }
+---
+# Run migrations before rolling out a new version. A Job cannot be changed: delete the
+# last one first, or give each version a name of its own.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: operational-checklist-service-migrate
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: operational-checklist-service:VERSION
+          args: ["migrate", "up"]
+          envFrom: [{ secretRef: { name: operational-checklist-service-env } }, { secretRef: { name: operational-checklist-service-migrate, optional: true } }]
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

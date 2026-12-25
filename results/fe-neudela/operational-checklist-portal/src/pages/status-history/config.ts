@@ -1,0 +1,218 @@
+import type { ResourceConfig } from '../../resource/types';
+import { statusHistoryService } from '../../app/services';
+
+export const config: ResourceConfig = {
+  service: statusHistoryService,
+  lookups: {},
+  list: {
+    breadcrumb: ['Checklist Operasional', 'Riwayat status'],
+    title: 'Riwayat status',
+    subtitle: 'Cari dan lihat riwayat status.',
+    card: {
+      title: 'Riwayat status',
+      description: 'Kapan status atau petugas checklist berubah, dan oleh siapa.',
+      noun: ['riwayat status', 'riwayat status'],
+      minTableWidth: 890,
+      buttonActionVariant: 'menu',
+      rowLabel: 'toStatus',
+      searchPlaceholder: 'Cari riwayat status menurut menjadi',
+      searchParam: 'toStatus',
+      emptyTitle: 'Belum ada riwayat status',
+      emptyBody: 'Riwayat status tampil di sini begitu ada.',
+      refresh: true,
+      rowClick: 'open-detail',
+    },
+    rowFrom: {
+      id: { path: 'id' },
+      toStatus: {
+        oneOf: 'toStatus',
+        labels: {
+          'Not Started': 'Belum dikerjakan',
+          'In Progress': 'Sedang dikerjakan',
+          'Pending Verification': 'Menunggu pemeriksaan',
+          'Revision Required': 'Perlu diperbaiki',
+          Completed: 'Selesai',
+          Rejected: 'Ditolak',
+          Expired: 'Lewat batas',
+          Cancelled: 'Dibatalkan',
+        },
+      },
+      checklist: { pick: ['checklist.name'] },
+      assignee: { pick: ['assignee.name'] },
+      actor: { pick: ['actor.name'] },
+      occurredAt: { path: 'occurredAt' },
+    },
+    columns: [
+      { key: 'toStatus', label: 'Menjadi', sortable: true, render: 'primary', empty: 'em-dash' },
+      { key: 'checklist', label: 'Checklist', width: 132, render: 'two-lines', empty: 'em-dash' },
+      { key: 'assignee', label: 'Petugas', width: 132, render: 'two-lines', empty: 'em-dash' },
+      { key: 'actor', label: 'Oleh', width: 132, render: 'two-lines', empty: 'em-dash' },
+      { key: 'occurredAt', label: 'Waktu', sortable: true, width: 170, render: 'datetime-stack' },
+    ],
+    optionalColumns: [
+      {
+        key: 'fromStatus',
+        label: 'Dari',
+        sortable: true,
+        width: 204,
+        render: 'primary-plain',
+        empty: 'em-dash',
+        from: { path: 'fromStatus' },
+        value: {
+          oneOf: 'fromStatus',
+          labels: {
+            'Not Started': 'Belum dikerjakan',
+            'In Progress': 'Sedang dikerjakan',
+            'Pending Verification': 'Menunggu pemeriksaan',
+            'Revision Required': 'Perlu diperbaiki',
+            Completed: 'Selesai',
+            Rejected: 'Ditolak',
+            Expired: 'Lewat batas',
+            Cancelled: 'Dibatalkan',
+          },
+        },
+      },
+      {
+        key: 'reason',
+        label: 'Alasan',
+        sortable: true,
+        width: 240,
+        render: 'two-lines',
+        empty: 'em-dash',
+        from: { path: 'reason' },
+      },
+    ],
+    sortOptions: [{ key: 'toStatus', label: 'Menjadi' }, { key: 'occurredAt', label: 'Waktu' }],
+    filterFields: [
+      {
+        key: 'toStatus',
+        label: 'Menjadi',
+        type: 'options',
+        options: [
+          { value: 'Not Started', label: 'Belum dikerjakan' },
+          { value: 'In Progress', label: 'Sedang dikerjakan' },
+          { value: 'Pending Verification', label: 'Menunggu pemeriksaan' },
+          { value: 'Revision Required', label: 'Perlu diperbaiki' },
+          { value: 'Completed', label: 'Selesai' },
+          { value: 'Rejected', label: 'Ditolak' },
+          { value: 'Expired', label: 'Lewat batas' },
+          { value: 'Cancelled', label: 'Dibatalkan' },
+        ],
+      },
+      { key: 'checklist', label: 'Checklist', type: 'text', param: 'checklist.name', placeholder: 'Nama checklist' },
+      { key: 'assignee', label: 'Petugas', type: 'text', param: 'assignee.name', placeholder: 'Nama petugas' },
+      { key: 'actor', label: 'Oleh', type: 'text', param: 'actor.name', placeholder: 'Nama oleh' },
+      {
+        key: 'fromStatus',
+        label: 'Dari',
+        type: 'options',
+        options: [
+          { value: 'Not Started', label: 'Belum dikerjakan' },
+          { value: 'In Progress', label: 'Sedang dikerjakan' },
+          { value: 'Pending Verification', label: 'Menunggu pemeriksaan' },
+          { value: 'Revision Required', label: 'Perlu diperbaiki' },
+          { value: 'Completed', label: 'Selesai' },
+          { value: 'Rejected', label: 'Ditolak' },
+          { value: 'Expired', label: 'Lewat batas' },
+          { value: 'Cancelled', label: 'Dibatalkan' },
+        ],
+      },
+      { key: 'occurredAt', label: 'Waktu', type: 'date' },
+      { key: 'reason', label: 'Alasan', type: 'text' },
+    ],
+    rowActions: [
+      {
+        key: 'view',
+        label: 'Lihat detail',
+        ariaLabel: 'Lihat {toStatus}',
+        icon: { icon: 'Eye', size: 16 },
+        tone: 'brand',
+        action: 'open-detail',
+      },
+    ],
+    mobileCard: {
+      title: 'toStatus',
+      subtitle: {
+        parts: [{ expr: { path: 'checklist' } }, { expr: { path: 'assignee' } }, { expr: { path: 'actor' } }],
+        sep: ' · ',
+      },
+      meta: { dateTime: 'occurredAt' },
+    },
+  },
+  detail: {
+    idPrefix: 'status-history',
+    tabsAriaLabel: 'Bagian data',
+    breadcrumbRoot: 'Riwayat status',
+    header: {
+      title: 'toStatus',
+      titleFrom: {
+        parts: [
+          {
+            expr: {
+              oneOf: 'toStatus',
+              labels: {
+                'Not Started': 'Belum dikerjakan',
+                'In Progress': 'Sedang dikerjakan',
+                'Pending Verification': 'Menunggu pemeriksaan',
+                'Revision Required': 'Perlu diperbaiki',
+                Completed: 'Selesai',
+                Rejected: 'Ditolak',
+                Expired: 'Lewat batas',
+                Cancelled: 'Dibatalkan',
+              },
+            },
+          },
+        ],
+        sep: ' · ',
+      },
+    },
+    loadingText: 'Memuat riwayat status…',
+    notFound: {
+      title: 'Riwayat status tidak ditemukan',
+      alertTitle: 'Tidak ada riwayat status di alamat ini',
+      alertDescription: 'Mungkin sudah dihapus, tautannya tidak lengkap, atau bukan termasuk yang bisa Anda lihat.',
+    },
+    tabs: [{ key: 'overview', label: 'Ringkasan', icon: { icon: 'FileText', size: 15 } }],
+    overview: {
+      stats: { label: 'Ringkasan riwayat status', items: [] },
+      main: [
+        {
+          block: 'key-value',
+          title: 'Rincian',
+          wide: true,
+          items: [
+            { label: 'Checklist', path: 'checklist', value: { pick: ['checklist.name'] }, page: 'checklist' },
+            { label: 'Petugas', path: 'assignee', value: { pick: ['assignee.name'] }, page: 'user' },
+            { label: 'Oleh', path: 'actor', value: { pick: ['actor.name'] }, page: 'user' },
+            {
+              label: 'Dari',
+              path: 'fromStatus',
+              value: {
+                oneOf: 'fromStatus',
+                labels: {
+                  'Not Started': 'Belum dikerjakan',
+                  'In Progress': 'Sedang dikerjakan',
+                  'Pending Verification': 'Menunggu pemeriksaan',
+                  'Revision Required': 'Perlu diperbaiki',
+                  Completed: 'Selesai',
+                  Rejected: 'Ditolak',
+                  Expired: 'Lewat batas',
+                  Cancelled: 'Dibatalkan',
+                },
+              },
+            },
+            { label: 'Alasan', path: 'reason' },
+          ],
+        },
+      ],
+      aside: [
+        {
+          block: 'timeline',
+          title: 'Waktu',
+          items: [{ key: 'occurredAt', path: 'occurredAt', icon: { icon: 'Clock3', size: 14 }, title: 'Waktu' }],
+        },
+      ],
+    },
+    collections: [],
+  },
+};

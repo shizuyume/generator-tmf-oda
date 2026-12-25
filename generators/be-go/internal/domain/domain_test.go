@@ -34,6 +34,24 @@ func TestProcurement(t *testing.T) {
 	}
 }
 
+// A day needs no quotes: it is the text that is in the file, wherever it stands.
+func TestDaysAsWritten(t *testing.T) {
+	def, err := Parse([]byte("domain: x\nversion: '1.0'\nbasePath: a\nresources:\n" +
+		"  - name: A\n    fields: [{name: on, type: date}, {name: at, type: datetime}]\n" +
+		"    examples: [{on: 2026-01-31, at: 2026-01-31T08:00:00Z}, {on: '2026-02-01'}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := def.Document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeds := doc.IR.Resources[0].SeedExamples
+	if got := string(seeds[0]) + string(seeds[1]); got != `{"at":"2026-01-31T08:00:00Z","on":"2026-01-31"}{"on":"2026-02-01"}` {
+		t.Fatalf("examples = %s", got)
+	}
+}
+
 func TestRejects(t *testing.T) {
 	cases := map[string]string{
 		"unknown key":  "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: string}]}]\nextra: 1\n",
@@ -42,6 +60,12 @@ func TestRejects(t *testing.T) {
 		"enum on int":  "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: integer, enum: ['1']}]}]\n",
 		"unknown ref":  "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: string}], references: [{name: b, resource: B}]}]\n",
 		"no resources": "domain: x\nversion: '1.0'\nbasePath: a\nresources: []\n",
+		// names the generated code needs itself
+		"href":              "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: href, type: string}]}]\n",
+		"tableName":         "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: tableName, type: string}]}]\n",
+		"a reference href":  "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: string}], references: [{name: href, resource: A}]}]\n",
+		"a list href":       "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: string}], collections: [{name: href, fields: [{name: a, type: string}]}]}]\n",
+		"tableName, inside": "domain: x\nversion: '1.0'\nbasePath: a\nresources: [{name: A, fields: [{name: a, type: string}], collections: [{name: b, fields: [{name: tableName, type: string}]}]}]\n",
 	}
 	for name, src := range cases {
 		def, err := Parse([]byte(src))

@@ -143,8 +143,8 @@ function definePage(page, own, app) {
         areas: object({ top: area, main: area, aside: area }),
         tabs: list(object({ key, label: string, show: about('Satu atau beberapa koleksi yang ditumpuk di tab ini.', eachOnce(collections)) }, ['key', 'label', 'show'])),
         collections: about('Tampilan tiap koleksi.', own ? object(mapValues(own.collections, look)) : { type: 'object', additionalProperties: look() }),
-        related: about('Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu.',
-          list(object({ page: named(own && Object.keys(own.related ?? {})), by: string, label: string, columns: eachOnce() }, ['page']))),
+        related: about('Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu; first = tab paling depan, dan yang terbuka lebih dulu.',
+          list(object({ page: named(own && Object.keys(own.related ?? {})), by: string, label: string, columns: eachOnce(), first: { type: 'boolean' } }, ['page']))),
       }),
     }),
   };

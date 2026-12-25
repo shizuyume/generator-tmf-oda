@@ -126,6 +126,8 @@ type Model struct {
 	Keys       []string // bridge entity keys that resolved to this class
 	Unique     []*Field // texts no two live records may share
 	UniqueSets []UniqueSet
+	Once       []*Once    // of which there is at most one live record
+	LookUps    [][]string // columns that records are looked up by, together
 }
 
 // Field returns the field with the given role, or nil.

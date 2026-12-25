@@ -118,10 +118,10 @@ func TestAuditOfLongTexts(t *testing.T) {
 // values, and inside a list.
 func TestAuditInWords(t *testing.T) {
 	w := people(t)
-	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"reaches":"one_region","site":null,"region":{"id":"reg-east"}}`)
-	check(t, "a value", w.logged("grt-work"), "update Wawan Petugas, Petugas, Timur by per-admin\nBerlaku untuk: Satu lokasi → Semua lokasi di satu wilayah\nsite: Gedung A → <nil>\nregion: <nil> → Timur")
+	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"reaches":"one_region","site":null,"region":{"id":"reg-west"}}`)
+	check(t, "a value", w.logged("grt-work"), "update Wawan Petugas, Petugas, Barat by per-admin\nBerlaku untuk: Satu lokasi → Semua lokasi di satu wilayah\nsite: Gedung A → <nil>\nregion: <nil> → Barat")
 
-	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","buttons":["person.deactivate"]}]}`)
+	w.want(200, "ana", "PUT", "/role/role-work/matrix", `{"rows":[{"feature":"ftr-people","buttons":{"person.deactivate":true}}]}`)
 	check(t, "a button", w.count(`SELECT count(*) FROM audit_entry_change WHERE attribute = 'button' AND new_value = 'action: Nonaktifkan'`), 1)
 
 	draft := w.draft()
@@ -146,8 +146,25 @@ func TestAuditOfNamesakes(t *testing.T) {
 	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-check"}}`)
 	check(t, "assigned", w.logged("ins-1"), "assign CONTOH-1 by per-admin\ninspector: Budi (per-work) → Budi (per-check)")
 	w.want(200, "ana", "PATCH", "/site/site-c", `{"name":"Gedung A"}`)
+	w.grant("per-check", "role-work", `"one_site","site":{"id":"site-c"}`)
 	w.want(200, "ana", "PATCH", ins, `{"site":{"id":"site-c"}}`)
 	check(t, "moved", w.logged("ins-1"), "update CONTOH-1 by per-admin\nsite: Gedung A (site-a) → Gedung A (site-c)")
+}
+
+// The log of one record is found without going through all of it.
+func TestAuditIsLookedUp(t *testing.T) {
+	w := people(t)
+	w.exec(`INSERT INTO audit_entry (id, occurred_at, action, object_type, object_key) SELECT 'e' || i, now(), 'update', 'site', 's' || i % 2000 FROM generate_series(1, 20000) i`)
+	w.exec(`ANALYZE audit_entry`)
+	for _, where := range []string{`object_key = 's7'`, `object_key = 's7' AND object_type = 'site'`} {
+		var plan []string
+		if err := w.d.DB.Raw(`EXPLAIN SELECT id FROM audit_entry WHERE ` + where).Scan(&plan).Error; err != nil {
+			t.Fatal(err)
+		}
+		if all := strings.Join(plan, "\n"); !strings.Contains(all, "ix_audit_entry_object_key_object_type") {
+			t.Errorf("%s:\n%s", where, all)
+		}
+	}
 }
 
 // If it cannot be written down, it does not happen.

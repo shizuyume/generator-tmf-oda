@@ -158,10 +158,10 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 		items = append(items, Item{Path: "migrations/" + comp + "/0001_init." + f + ".sql", Template: "component/init." + f + ".sql.tmpl",
 			Kind: KindTemplate, Owner: write.User, Scope: ScopeComponent})
 	}
-	tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
 	tpl("test/integration/"+comp+"_test.go", "component/integration_test.go.tmpl", ScopeComponent)
-	if doc.IR.Meta.Dialect != ir.DialectDomain { // that one says who may do what, and has examples of people
+	if doc.IR.Meta.Dialect != ir.DialectDomain { // that one says who may do what, and has examples of people; it conforms to nothing but itself
 		items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
+		tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
 	}
 	// access/, audit/ and review/ are packages of their own: the resources use them, and the
 	// component package uses the resources.

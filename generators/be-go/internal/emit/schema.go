@@ -23,18 +23,23 @@ func Schema(c *gen.Component) map[string]map[string]string {
 }
 
 // Uniques snapshots the unique attributes: table → columns.
-func Uniques(c *gen.Component) map[string][]string {
+func Uniques(c *gen.Component) map[string][]string { return perTable(c, uniqueKeys) }
+
+// LookUps snapshots the columns rows are looked up by: table → columns.
+func LookUps(c *gen.Component) map[string][]string { return perTable(c, lookUpKeys) }
+
+func perTable(c *gen.Component, keys func(*gen.Model) []string) map[string][]string {
 	out := map[string][]string{}
 	for _, m := range c.Models {
-		out[m.Table] = append(out[m.Table], uniqueKeys(m)...)
-		if len(out[m.Table]) == 0 {
-			delete(out, m.Table)
+		if k := keys(m); len(k) > 0 {
+			out[m.Table] = append(out[m.Table], k...)
 		}
 	}
 	return out
 }
 
-// uniqueKeys names what is unique in a table: a column, or several with + between.
+// uniqueKeys names what is unique in a table: a column, or several with + between; among the
+// rows with a status it ends with =<status>, which the last column has then.
 func uniqueKeys(m *gen.Model) []string {
 	var out []string
 	for _, f := range m.Unique {
@@ -43,7 +48,27 @@ func uniqueKeys(m *gen.Model) []string {
 	for _, u := range m.UniqueSets {
 		out = append(out, strings.Join(u.Columns(), "+"))
 	}
+	for _, o := range m.Once {
+		out = append(out, o.Key())
+	}
 	return out
+}
+
+func lookUpKeys(m *gen.Model) []string {
+	var out []string
+	for _, columns := range m.LookUps {
+		out = append(out, strings.Join(columns, "+"))
+	}
+	return out
+}
+
+func lookUpIndex(m *gen.Model, key string) (create, drop string) {
+	var on []string
+	for _, c := range strings.Split(key, "+") {
+		on = append(on, render.SQLIdent(c))
+	}
+	name := render.SQLIdent(render.Constraint("ix", m.Table, gen.IndexOf(key)))
+	return fmt.Sprintf("CREATE INDEX %s ON %s (%s);", name, render.SQLIdent(m.Table), strings.Join(on, ", ")), fmt.Sprintf("DROP INDEX IF EXISTS %s;", name)
 }
 
 func uniqueIndex(m *gen.Model, key string) (create, drop string) {
@@ -51,7 +76,13 @@ func uniqueIndex(m *gen.Model, key string) (create, drop string) {
 	if m.HasRole(gen.RoleDeletedAt) {
 		where = append(where, `"deleted_at" IS NULL`)
 	}
-	columns := strings.Split(key, "+")
+	of, status, among := strings.Cut(key, "=")
+	columns := strings.Split(of, "+")
+	if among {
+		last := len(columns) - 1
+		where = append(where, render.SQLIdent(columns[last])+" = '"+strings.ReplaceAll(status, "'", "''")+"'")
+		columns = columns[:last]
+	}
 	for _, c := range columns {
 		text := slices.ContainsFunc(m.Fields, func(f *gen.Field) bool { return f.Column == c && f.Base == gen.TString && f.Role == "" })
 		if text {
@@ -59,11 +90,11 @@ func uniqueIndex(m *gen.Model, key string) (create, drop string) {
 		} else {
 			on = append(on, render.SQLIdent(c))
 		}
-		if len(columns) == 1 {
+		if len(columns) == 1 && !among {
 			where = append(where, render.SQLIdent(c)+" <> ''")
 		}
 	}
-	name := render.SQLIdent(render.Constraint("uq", m.Table, strings.Join(columns, "_")))
+	name := render.SQLIdent(render.Constraint("uq", m.Table, gen.IndexOf(key)))
 	cond := ""
 	if len(where) > 0 {
 		cond = " WHERE " + strings.Join(where, " AND ")
@@ -87,7 +118,7 @@ func columnDef(f *gen.Field) string {
 // changes (new tables, new columns) become SQL; anything destructive or
 // type-changing is written as a commented MANUAL step and reported, because
 // guessing a rename or a data conversion loses data.
-func Diff(prev map[string]map[string]string, unique map[string][]string, c *gen.Component) (up, down string, notes []string) {
+func Diff(prev map[string]map[string]string, unique, lookUps map[string][]string, c *gen.Component) (up, down string, notes []string) {
 	cur := Schema(c)
 	var u, d, fks []string // FKs go after every CREATE TABLE, so targets exist
 	byTable := map[string]*gen.Model{}
@@ -143,23 +174,26 @@ func Diff(prev map[string]map[string]string, unique map[string][]string, c *gen.
 			}
 		}
 	}
-	for _, t := range tables {
-		m := byTable[t]
-		now := uniqueKeys(m)
+	follow := func(m *gen.Model, was, now []string, index func(*gen.Model, string) (create, drop string)) {
 		for _, key := range now {
-			if !slices.Contains(unique[t], key) {
-				create, drop := uniqueIndex(m, key)
+			if !slices.Contains(was, key) {
+				create, drop := index(m, key)
 				fks = append(fks, create)
 				d = append([]string{drop}, d...)
 			}
 		}
-		for _, key := range unique[t] {
+		for _, key := range was {
 			if !slices.Contains(now, key) {
-				create, drop := uniqueIndex(m, key)
+				create, drop := index(m, key)
 				u = append(u, drop)
 				d = append(d, create)
 			}
 		}
+	}
+	for _, t := range tables {
+		m := byTable[t]
+		follow(m, unique[t], uniqueKeys(m), uniqueIndex)
+		follow(m, lookUps[t], lookUpKeys(m), lookUpIndex)
 	}
 	for _, t := range keys(prev) {
 		if _, ok := cur[t]; !ok {

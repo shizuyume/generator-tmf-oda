@@ -188,7 +188,7 @@ export const SETTINGS = {
   label: text,
   hint: about('Penjelasan singkat di dekat field.', text),
   placeholder: text,
-  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, atau now. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
+  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
   options: about('Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.', {
     schema: {
       type: 'array',
@@ -221,7 +221,7 @@ export const RULES = {
   pattern: about('Ekspresi reguler; message menjelaskan bentuk yang diminta.', text),
   message: text,
   unique: about('Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.', oneOf('warning', 'error')),
-  notBefore: about('Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'string' }, { const: false }] } }),
+  notBefore: about('Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'string' }, { const: false }] } }),
   order: about('Objek: field di dalamnya dari yang paling awal. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'array', minItems: 2, uniqueItems: true, items: { type: 'string' } }, { const: false }] } }),
   uniqueBy: about('List: yang membedakan entri satu dari yang lain. false = tanpa aturan bawaan.', { schema: { oneOf: [{ type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string' } }, { const: false }] } }),
 };

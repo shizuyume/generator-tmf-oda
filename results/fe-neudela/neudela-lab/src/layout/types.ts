@@ -102,8 +102,8 @@ export interface PageLayout {
     areas?: { top?: RecordBlock[]; main?: RecordBlock[]; aside?: RecordBlock[] };
     tabs?: { key: string; label: string; show: string[] }[];
     collections?: Record<string, { view?: 'table' | 'cards'; columns?: string[] }>;
-    /** Records of other pages that refer to this one, a tab each; `by` = the reference, when there is a choice. */
-    related?: { page: string; by?: string; label?: string; columns?: string[] }[];
+    /** Records of other pages that refer to this one, a tab each; `by` = the reference, when there is a choice; `first` = the tab that opens. */
+    related?: { page: string; by?: string; label?: string; columns?: string[]; first?: boolean }[];
   };
 }
 

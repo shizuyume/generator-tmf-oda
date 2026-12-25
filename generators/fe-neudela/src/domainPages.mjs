@@ -15,7 +15,8 @@ const LIST = { width: 1126, frame: 144, name: 180 };
 
 const targetOf = (ir, ref) => ir.resources.find((r) => r.name === ref.targetResource);
 const hasName = (r) => r.fields.some((f) => f.name === 'name');
-const isPicture = (f) => FILE(f) && f.file.accept.some((type) => type.startsWith('image/'));
+/** What a record looks like; a letter or a plan, which may be a PDF as well, does not say that. */
+const isPicture = (f) => FILE(f) && f.file.accept.every((type) => type.startsWith('image/'));
 
 // ── the parts of the app ──
 
@@ -65,7 +66,9 @@ export function withWords(ir) {
   }
   const spelled = (labels) => (f) => (labels[f.name] ? { ...f, enumValues: Object.keys(labels[f.name]), labels: labels[f.name] } : f);
   const toldApart = (r) => (f) => r.name !== audit?.resource || f.name !== audit.key;
-  return { ...ir, resources: ir.resources.map((r) => (words[r.name] ? { ...r, fields: r.fields.filter(toldApart(r)).map(spelled(words[r.name])) } : r)) };
+  const { list, old, new: now } = audit?.changes ?? {};
+  const kept = (r) => (s) => (r.name === audit?.resource && s.propertyName === list ? { ...s, fields: s.fields.map((f) => ([old, now].includes(f.name) ? { ...f, logged: true } : f)) } : s);
+  return { ...ir, resources: ir.resources.map((r) => (words[r.name] ? { ...r, fields: r.fields.filter(toldApart(r)).map(spelled(words[r.name])), subResources: r.subResources.map(kept(r)) } : r)) };
 }
 
 /** What the service writes about other records, when it does: the audit log, or the history of a status. */
@@ -118,12 +121,15 @@ function attributeColumn(f) {
   if (DATE(f)) return { ...head, width: 170, render: 'datetime-stack', from: look.from };
   if (DAY(f)) return { ...head, width: 140, render: 'primary-plain', ...look, value: shownAs(f) };
   if (BOOL(f)) return { ...head, width: 110, render: 'primary-plain', ...look, from: shownAs(f) };
-  // as wide as its longest value, which may stand in a badge
-  if (ENUM(f)) return { ...head, width: Math.max(110, 44 + 8 * Math.max(...f.enumValues.map((v) => valueLabel(f, v).length))), render: 'primary-plain', ...look, value: shownAs(f) };
+  // as wide as its longest value
+  if (ENUM(f)) return { ...head, width: Math.max(110, 44 + 8 * longestOf(f)), render: 'primary-plain', ...look, value: shownAs(f) };
   if (NUMBER(f)) return { ...head, width: 110, render: 'mono-plain', ...look };
-  return { ...head, width: LONG(f) ? 240 : 140, render: STRING(f) ? 'ellipsis' : 'primary-plain', ...look };
+  return { ...head, width: LONG(f) ? 240 : 140, render: STRING(f) ? 'two-lines' : 'primary-plain', ...look };
 }
-const relationColumn = (ir, ref) => ({ key: ref.name, label: labelled(ref), width: 140, render: 'ellipsis', empty: 'em-dash', from: relationText(ir, ref) });
+const longestOf = (f) => Math.max(...f.enumValues.map((v) => valueLabel(f, v).length));
+/** A status stands in a badge, in smaller letters. */
+const statusColumn = (f) => ({ ...attributeColumn(f), width: Math.max(110, Math.round(52 + 6.4 * longestOf(f))) });
+const relationColumn = (ir, ref) => ({ key: ref.name, label: labelled(ref), width: 132, render: 'two-lines', empty: 'em-dash', from: relationText(ir, ref) });
 function countColumn(s) {
   const { one, many, Many } = listNames(s);
   return { key: s.propertyName, label: Many, width: 130, render: 'count-badge', from: { count: s.propertyName }, badge: { icon: 'ListTree', one, many } };
@@ -152,10 +158,10 @@ export function domainList(ir, m) {
   const parts = [...r.resourceRefs, ...r.fields];
   const picture = r.fields.find(isPicture);
   const weighed = parts.filter((x) => ![key, r.statusField].includes(x.name)).map((x) => [x, weightOf(ir, r, x)]).filter(([, w]) => w >= 1).sort(([, a], [, b]) => b - a);
-  const columnOf = (x) => ('targetResource' in x ? relationColumn(ir, x) : attributeColumn(x));
   const status = r.fields.find((f) => f.name === r.statusField);
+  const columnOf = (x) => ('targetResource' in x ? relationColumn(ir, x) : x === status ? statusColumn(x) : attributeColumn(x));
   // as many as there is room for
-  let room = [picture, status].filter(Boolean).reduce((left, f) => left - attributeColumn(f).width, LIST.width - LIST.frame - LIST.name);
+  let room = [picture, status].filter(Boolean).reduce((left, f) => left - columnOf(f).width, LIST.width - LIST.frame - LIST.name);
   const best = [];
   for (const [x, weight] of weighed) {
     const { width } = columnOf(x);
@@ -169,13 +175,13 @@ export function domainList(ir, m) {
   const titled = parts.find((x) => x.name === key) ?? { kind: 'scalar', name: key, tsType: 'string', label: 'ID' };
   const { value: _value, ...naming } = columnOf(titled);
   // a number has its length; what the record is about gets the width that is left
-  const first = titled.numbered ? { ...naming, width: 150 } : flexible(naming);
+  const first = titled.numbered ? { ...naming, width: Math.round(32 + 8.6 * titled.numbered) } : flexible(naming);
   const about = titled.numbered && shown.find((x) => 'targetResource' in x);
   const all = [...parts.filter((x) => x.name !== key).map(columnOf), ...m.subs.map(countColumn)];
   const chosen = [
     ...(picture ? [attributeColumn(picture)] : []),
     { ...first, render: 'primary' },
-    ...(status ? [attributeColumn(status)] : []),
+    ...(status ? [columnOf(status)] : []),
     ...shown.filter((x) => x !== picture).map((x) => (x === about ? flexible(columnOf(x)) : columnOf(x))),
   ];
   const others = all.filter((c) => !chosen.some((x) => x.key === c.key));
@@ -246,7 +252,7 @@ function collectionOf(s) {
   const { one, many, Many } = listNames(s);
   const columns = s.fields.map((f) => {
     const { from: _from, sortable: _sortable, width: _width, ...c } = attributeColumn(f);
-    if (LONG(f)) return { ...c, render: 'lines' };
+    if (LONG(f)) return { ...c, render: 'lines', ...(f.logged ? { value: { logged: f.name } } : {}) };
     return BOOL(f) ? { ...c, value: shownAs(f) } : c;
   });
   const called = s.fields.find((f) => f.name === 'name') ?? s.fields.find((f) => STRING(f) && s.requiredFields.includes(f.name));
@@ -262,7 +268,7 @@ function collectionOf(s) {
       icon: { icon: 'ListTree', size: 18 },
       title: called ? { pick: [called.name], empty: `${cap(one)} {n}` } : { text: `${cap(one)} {n}` },
       subtitle: { text: cap(one) },
-      fields: s.fields.filter((f) => f !== called).map(attributeFact),
+      fields: s.fields.filter((f) => f !== called).map((f) => ({ ...attributeFact(f), ...(f.logged ? { value: { logged: f.name } } : {}) })),
     },
     columns: columns.slice(0, TABLE_COLUMNS),
     ...(more.length ? { optionalColumns: more } : {}),
@@ -422,6 +428,7 @@ function reviewOf(ir, r) {
     ...Object.fromEntries(['person', 'role', 'rights', 'place', 'work', 'reviewer', 'decision', 'undecided', 'fine', 'note', 'followUp'].flatMap((k) => (item[k] ? [[k, item[k]]] : []))),
     ...(list ? { indicators: { list, code, labels: labelsOf(r.subResources.find((s) => s.propertyName === list).fields, code) } } : {}),
     decisions: Object.entries(labelsOf(r.fields, item.decision)).filter(([value]) => value !== item.undecided).map(([value, label]) => ({ value, label })),
+    grant: { field: item.grant, page: ir.resources.find((x) => x.name === DOMAIN.access.grant.resource).pathSegment },
     steps: { decide, ...(step(item.followUp) ? { follow: step(item.followUp) } : {}) },
     open: { field: ir.resources.find((x) => x.name === period.resource).statusField, value: period.open },
   };

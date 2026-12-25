@@ -105,8 +105,10 @@ const steps = async (who) => (await call(who, 'GET', `${INS}/actions`)).body;
 check('what wawan can do with it', await steps('wawan'), ['start']);
 check('what cika can do with it', await steps('cika'), ['update', 'assign', 'cancel']);
 check('somebody else does not start it', refusal(await call('cika', 'POST', `${INS}/start`)), '404');
+check('a file of the work itself', (await call('ana', 'PUT', `${INS}/letter`, PNG)).status, 200);
 let doc = (await call('wawan', 'POST', `${INS}/start`)).body;
 check('started', [doc.record.status, doc.round.number, doc.may], ['In Progress', 1, ['fill', 'submit']]);
+check('…which stays as it is from then on', [refusal(await call('ana', 'PUT', `${INS}/letter`, PNG)), refusal(await call('ana', 'DELETE', `${INS}/letter`))], ['409 status', '409 status']);
 const { revision } = doc.round;
 check('saved', (await call('wawan', 'PUT', `${INS}/fill`, { answers: { terbuka: 'fail', jumlah: '9' } }, { 'if-match': revision })).status, 200);
 check('saved on an older state', refusal(await call('wawan', 'PUT', `${INS}/fill`, { answers: { jumlah: '3' } }, { 'if-match': revision })), '412');
@@ -160,7 +162,7 @@ check('the log', (await call('ana', 'GET', '/auditEntry?limit=5&objectType=perso
 const version = (await call('ana', 'POST', '/sheetVersion/ver-door-1/newVersion')).body;
 check('a new version', [version.number, version.status], [2, 'Draft']);
 check('one draft at a time', refusal(await call('ana', 'POST', '/sheetVersion/ver-door-1/newVersion')), '409 exists');
-check('what is in force stays as it is', refusal(await call('ana', 'PATCH', '/sheetVersion/ver-door-1', { name: 'x' })), '409 status');
+check('what is in force stays as it is', [refusal(await call('ana', 'PATCH', '/sheetVersion/ver-door-1', { name: 'x' })), refusal(await call('ana', 'PUT', '/sheetVersion/ver-door-1/cover', PNG))], ['409 status', '409 status']);
 await call('ana', 'PATCH', `/sheetVersion/${version.id}`, { section: [] });
 const refused = await call('ana', 'POST', `/sheetVersion/${version.id}/publish`, { changeNote: 'x' });
 check('not without sections', [refusal(refused), refused.body.errors[0].code], ['400 definition', 'VP-02']);
@@ -183,10 +185,44 @@ check('closed too early', refusal(await call('ana', 'POST', `/accessReview/${rev
 const alone = await call('ana', 'POST', '/accessReview', { name: 'Q2', dueDate: '2030-01-01T00:00:00Z', reviewer: { id: 'per-admin' } });
 check('one\'s own needs somebody else', [refusal(alone), alone.body.errors[0].path, alone.body.errors[0].code], ['409 own-access', 'secondReviewer', 'required']);
 
-await call('ana', 'PUT', '/role/role-work/matrix', { rows: [{ feature: 'ftr-people', rights: { read: true }, buttons: ['person.resetPassword'] }] });
+await call('ana', 'PUT', '/role/role-work/matrix', { rows: [{ feature: 'ftr-people', rights: { read: true }, buttons: { 'person.resetPassword': true } }] });
 check('who does not manage access does not get the password of who does', [refusal(await call('wawan', 'POST', '/person/per-admin/resetPassword')), (await call('wawan', 'GET', '/person/per-admin/actions')).body], ['403 rights', []]);
 await call('ana', 'POST', '/placement/plc-work/repeat', { startDate: '2026-12-01', reason: 'x' });
 check('the log says it in words', (await call('ana', 'GET', '/auditEntry?limit=1&objectType=placement')).body[0].change.map((c) => `${c.attribute}: ${c.newValue}`), ['Mulai: 2026-12-01', 'person: Wawan Petugas', 'site: Gedung A']);
+
+// ── who can be asked to do what, and where ──
+
+const matrixOf = (rows) => call('ana', 'PUT', '/role/role-work/matrix', { rows });
+await matrixOf([{ feature: 'ftr-work', rights: { update: true } }]);
+const asked = (site, who) => call('ana', 'POST', '/inspection', { dueAt: '2030-01-01T00:00:00Z', sheetVersion: { id: 'ver-door-1' }, site: { id: site }, ...(who ? { inspector: { id: who } } : {}) });
+const elsewhere = await asked('site-b', 'per-work');
+check('work only goes to who can do it there', [elsewhere.status, problems(elsewhere)], [422, ['inspector able']]);
+check('…also when it is given away later', problems(await call('ana', 'POST', '/inspection/ins-2/assign', { inspector: { id: 'per-work' } })), ['inspector able']);
+const work = (await asked('site-a', 'per-work')).body;
+check('…or moved', problems(await call('ana', 'PATCH', `/inspection/${work.id}`, { site: { id: 'site-b' } })), ['inspector able']);
+
+const grant = (who, role, more) => call('ana', 'POST', '/roleGrant', { person: { id: who }, role: { id: role }, startDate: '2026-01-01T00:00:00Z', ...more });
+check('a grant says for which place it is, or why for all', [problems(await grant('per-work', 'role-work', { reaches: 'one_site' })), problems(await grant('per-work', 'role-work', { reaches: 'everything' }))], [['site required'], ['reason required']]);
+check('one\'s own work, as far as the grant goes', (await seen('wawan')).includes(work.id), true);
+await call('ana', 'PATCH', '/roleGrant/grt-work', { endDate: '2026-02-01T00:00:00Z' });
+await grant('per-work', 'role-work', { reaches: 'one_site', site: { id: 'site-b' } });
+const moved = (await asked('site-b', 'per-work')).body;
+check('…and no further', await seen('wawan'), [moved.id]);
+
+check('only the buttons that are named change', [
+  refusal(await matrixOf([{ feature: 'ftr-people', buttons: ['person.activate'] }])),
+  (await matrixOf([{ feature: 'ftr-people', buttons: { 'person.activate': true } }])).body.rows.find((r) => r.feature === 'ftr-people').buttons.filter((b) => b.allowed).map((b) => b.action),
+], ['400', ['person.resetPassword', 'person.activate']]);
+
+await call('ana', 'POST', '/person/per-work/deactivate', { statusReason: 'Cuti' });
+await call('ana', 'POST', '/person/per-work/activate');
+check('a session does not come back with the person', refusal(await call('wawan', 'GET', '/access')), '401 session');
+
+await grant('per-check', 'role-admin', { reaches: 'everything', reason: 'Pengganti', endDate: '2030-01-01T00:00:00Z' });
+check('an administrator for a while is not the one who has to remain', refusal(await call('cika', 'PATCH', '/roleGrant/grt-admin', { endDate: '2029-01-01T00:00:00Z' })), '409 last-admin');
+const westward = { region: { id: 'reg-west' } };
+check('nobody moves a place into their own reach', [refusal(await call('cika', 'PATCH', '/site/site-c', westward)), (await call('ana', 'PATCH', '/site/site-c', westward)).status], ['403 own-access', 200]);
+check('one draft, however it is made', refusal(await call('ana', 'POST', '/sheetVersion', { name: 'Draf', reviewMode: 'none', sheet: { id: 'sht-door' } })), '409 exists');
 
 for (let i = 0; i < 5; i += 1) await call('y', 'POST', '/session', { login: 'cika', password: 'no' });
 check('locked after five wrong passwords', refusal(await call('y', 'POST', '/session', { login: 'cika', password: PASSWORD })), '429 locked');

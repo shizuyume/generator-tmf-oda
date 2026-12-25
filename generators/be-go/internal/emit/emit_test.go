@@ -9,6 +9,7 @@ import (
 	"tmfoda/internal/gen"
 	"tmfoda/internal/ir"
 	"tmfoda/internal/profile"
+	"tmfoda/internal/write"
 	"tmfoda/templates"
 )
 
@@ -100,7 +101,7 @@ func TestDiffReportsDestructiveChanges(t *testing.T) {
 	prev["party_rev_sharing_algorithm"]["legacy"] = "text"
 	prev["old_table"] = map[string]string{"id": "varchar(100) NOT NULL"}
 	prev["party_rev_sharing_algorithm"]["name"] = "text"
-	up, _, notes := Diff(prev, nil, c)
+	up, _, notes := Diff(prev, nil, nil, c)
 	for _, want := range []string{"MANUAL: column party_rev_sharing_algorithm.legacy", "MANUAL: table old_table", "MANUAL: party_rev_sharing_algorithm.name changed"} {
 		if !strings.Contains(up, want) {
 			t.Errorf("up lacks %q:\n%s", want, up)
@@ -138,6 +139,99 @@ func TestUniqueFollowsTheLayout(t *testing.T) {
 	o.Unique["partyRevSharingAlgorithm"] = []string{"policy"}
 	if _, err = Run(o, doc(t)); err == nil {
 		t.Fatal("a list cannot be unique")
+	}
+}
+
+// A service from before the rules about one draft and about the log gets their indexes with
+// a migration, as a new one has them from the start; and loses them with the rule.
+func TestIndexesFollowTheDefinition(t *testing.T) {
+	dir, load := t.TempDir(), definition("inspection")
+	o := opts(t, dir)
+	reg, _ := profile.Load("")
+	o.Profile, _ = reg.Get("enterprise")
+	run := func(d *ir.Document) (up, down string) {
+		t.Helper()
+		res, err := Run(o, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Migration == "" {
+			return "", ""
+		}
+		a, _ := os.ReadFile(filepath.Join(dir, res.Migration))
+		b, _ := os.ReadFile(filepath.Join(dir, strings.Replace(res.Migration, ".up.", ".down.", 1)))
+		return string(a), string(b)
+	}
+	run(load(t))
+	indexes := []string{
+		`CREATE UNIQUE INDEX "uq_sheet_version_sheet_id_status_draft" ON "sheet_version" ("sheet_id") WHERE "deleted_at" IS NULL AND "status" = 'Draft';`,
+		`CREATE INDEX "ix_audit_entry_object_key_object_type" ON "audit_entry" ("object_key", "object_type");`,
+	}
+	drops := []string{`DROP INDEX IF EXISTS "uq_sheet_version_sheet_id_status_draft";`, `DROP INDEX IF EXISTS "ix_audit_entry_object_key_object_type";`}
+	has := func(what, sql string, want []string) {
+		t.Helper()
+		for _, line := range want {
+			if !strings.Contains(sql, line) {
+				t.Errorf("%s lacks %s:\n%s", what, line, sql)
+			}
+		}
+	}
+	first, _ := os.ReadFile(filepath.Join(dir, "migrations/insp/0001_init.up.sql"))
+	has("a new service", string(first), indexes)
+
+	m, err := write.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.Components["insp"]
+	c.LookUps = nil
+	delete(c.Unique, "sheet_version")
+	m.Components["insp"] = c
+	if err := (write.Writer{Root: dir}).SaveManifest(m); err != nil {
+		t.Fatal(err)
+	}
+	up, down := run(load(t))
+	has("an older one", up, indexes)
+	has("and back", down, drops)
+	if up, _ := run(load(t)); up != "" {
+		t.Errorf("the same definition again: %s", up)
+	}
+
+	d := load(t)
+	d.App.Audit = nil
+	version := d.App.Resources["SheetVersion"]
+	version.Actions = nil
+	d.App.Resources["SheetVersion"] = version
+	d.App.Access.Features["ftr-sheets"]["buttons"] = []string{"sheetVersion.publish"}
+	up, down = run(d)
+	has("without the rules", up, drops)
+	has("and back", down, indexes)
+}
+
+// Whether somebody can sign in is guarded in the same way when PATCH changes it, which the
+// test domain leaves to steps.
+func TestStatusChangedByHand(t *testing.T) {
+	d := definition("inspection")(t)
+	person := d.App.Resources["Person"]
+	status := person.Fields["status"]
+	status.Managed = false
+	person.Fields["status"] = status
+	for i := range person.Actions {
+		person.Actions[i].From, person.Actions[i].To = nil, ""
+	}
+	o := opts(t, t.TempDir())
+	reg, _ := profile.Load("")
+	o.Profile, _ = reg.Get("enterprise")
+	if _, err := Run(o, d); err != nil {
+		t.Fatal(err)
+	}
+	src, _ := os.ReadFile(filepath.Join(o.ServiceDir, "internal/insp/person/service.go"))
+	_, guarded, _ := strings.Cut(string(src), "if !samePtr(cur.Status, after.Status) {")
+	guarded, _, _ = strings.Cut(guarded, "// Events")
+	for _, call := range []string{"access.Own(ctx, tx, Segment, id)", "access.Kept(ctx, tx)", "account.EndSessions(ctx, tx, id)"} {
+		if !strings.Contains(guarded, call) {
+			t.Errorf("PATCH does not call %s:\n%s", call, guarded)
+		}
 	}
 }
 

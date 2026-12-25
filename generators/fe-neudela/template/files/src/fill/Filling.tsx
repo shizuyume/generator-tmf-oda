@@ -13,7 +13,7 @@ import { useAccess } from '../service/access';
 import { AroundForm, useAround } from './around';
 import type { SendFile } from './around';
 import { checkAnswers, evaluate, isEmpty, progressOf, takesAnswer, takesFiles } from './engine';
-import type { Answer, FormProblem, FormSection } from './engine';
+import type { Answer, FormField, FormProblem, FormSection } from './engine';
 import { FormView } from './FormView';
 import { Keeper } from './keeper';
 import type { Sheet } from './keeper';
@@ -198,6 +198,12 @@ export default function Filling({ doc, config, service, way: { at, open, back },
     if (at === END) setChecked(true);
     setSeen((all) => new Set(all).add(at));
   }, [at]);
+  const filled = (f: FormField) => (takesFiles(f.type) ? counts[f.code] > 0 : !isEmpty(answers[f.code]));
+  /** Somebody has been through a section: just now, or before they came back, when something after it is filled in or all of it was sent once. */
+  const passed = (section: string) => {
+    const place = (code: string) => steps.findIndex((s) => s.code === code);
+    return seen.has(section) || round.number > 1 || form.fields.some((f) => shown.has(f.code) && filled(f) && place(f.sectionCode) > place(section));
+  };
   const stateOf = (section: string): StepState => {
     const own = problems.filter((p) => sectionOf(p.path) === section);
     // where somebody is filling in just now, it is said at the question
@@ -205,8 +211,7 @@ export default function Filling({ doc, config, service, way: { at, open, back },
     if (Object.keys(remarks ?? {}).some((field) => sectionOf(field) === section && !touched.has(field))) return 'marked';
     if (own.length > 0) return 'open';
     const asked = form.fields.filter((f) => f.sectionCode === section && shown.has(f.code) && takesAnswer(f.type));
-    const complete = asked.every((f) => (takesFiles(f.type) ? counts[f.code] > 0 : !isEmpty(answers[f.code])));
-    return (complete && asked.length > 0) || (seen.has(section) && section !== at) ? 'done' : 'open';
+    return (asked.length > 0 && asked.every(filled)) || (passed(section) && section !== at) ? 'done' : 'open';
   };
 
   // ── moving through it ──

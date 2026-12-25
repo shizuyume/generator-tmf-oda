@@ -52,13 +52,13 @@ func TestFillPublishFirst(t *testing.T) {
 	check(t, "in use", at(w.want(200, "ana", "GET", "/sheet/"+sheet["id"].(string), ""), "status"), "active")
 }
 
-// Of two versions published at the same moment, one is in force.
+// Of two versions published at the same moment, one is in force. There is one draft at a
+// time now; a database from before that rule can still hold two.
 func TestFillPublishAtOnce(t *testing.T) {
 	w := people(t)
 	a := w.draft()
-	if err := w.d.DB.Exec(`INSERT INTO sheet_version (id, name, number, status, review_mode, sheet_id, topic_id, created_date) SELECT 'ver-b', name, 3, 'Draft', review_mode, sheet_id, topic_id, now() FROM sheet_version WHERE id = 'ver-door-1'`).Error; err != nil {
-		t.Fatal(err)
-	}
+	w.exec(`DROP INDEX uq_sheet_version_sheet_id_status_draft`)
+	w.exec(`INSERT INTO sheet_version (id, name, number, status, review_mode, sheet_id, topic_id, created_date) SELECT 'ver-b', name, 3, 'Draft', review_mode, sheet_id, topic_id, now() FROM sheet_version WHERE id = 'ver-door-1'`)
 	form := `{"section":[{"code":"s","name":"S"}],"field":[{"code":"a","sectionCode":"s","type":"short_text","label":"A"}],"rule":[],"condition":[],"fileType":[]}`
 	for _, v := range []string{a, "/sheetVersion/ver-b"} {
 		w.want(200, "ana", "PATCH", v, form)

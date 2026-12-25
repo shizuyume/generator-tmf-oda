@@ -137,6 +137,13 @@
   max-width: 340px;
 }
 
+/* a tablet: a line of its own, before the search and the button get too narrow for what they say */
+@media (max-width: 1279px) {
+  .lt-toolbar__right { flex-basis: 420px; }
+  .lt-toolbar__right > .neuron-btn { flex-shrink: 0; }
+  .lt-toolbar__search input:placeholder-shown { text-overflow: ellipsis; }
+}
+
 /* NeuronInput's icon slots are decorative (pointer-events: none); the clear button
    in the trailing slot has to opt back in. */
 .lt-toolbar__search .neuron-input-icon--trailing {
@@ -389,6 +396,15 @@
 .lt-cell-lines {
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+/* a row has room for two lines, as a point in time takes them */
+.lt-cell-two-lines {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .lt-cell-primary {

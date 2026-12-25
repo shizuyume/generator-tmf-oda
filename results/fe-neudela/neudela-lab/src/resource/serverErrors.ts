@@ -40,6 +40,7 @@ const BY_CODE: Record<string, (params: Params) => string> = {
   taken: () => TEXT.form.taken,
   reference: () => TEXT.form.gone,
   choice: () => TEXT.form.notAnOption,
+  able: () => TEXT.form.notAble,
   status: () => TEXT.form.fixed,
 };
 

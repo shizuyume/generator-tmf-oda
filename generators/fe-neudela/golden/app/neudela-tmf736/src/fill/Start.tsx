@@ -15,14 +15,16 @@ import './fill.css';
 const T = WORDS.start;
 
 /** Why nobody, or not this user, can go on with it; null when they can. */
-function useReason({ record: { who, opensAt, closesAt, status }, may, why }: FillDocument, config: ResourceConfig): string | null {
+function useReason({ record: { who, opensAt, closesAt, status }, may, why, round, progress }: FillDocument, config: ResourceConfig): string | null {
   const { me } = useAccess();
   if (may.includes('start') || may.includes('fill')) return null;
   if (why === 'not-yet') return T.notYet(momentSaid(opensAt!));
   if (why === 'closed') return T.closed(momentSaid(closesAt!));
   if (why === 'status') return T.ended(statusName(config, status));
   if (!who) return T.nobody;
-  return who.id === me ? TEXT.errors.forbidden : T.theirs(who.name);
+  if (who.id === me) return TEXT.errors.forbidden;
+  // how far it is may be known, the answers not yet
+  return round ? `${T.theirs(who.name)} ${WORDS.work.count(progress.done, progress.total)}.` : T.theirs(who.name);
 }
 
 /** What has to be at hand: something to take photos with, and whoever signs. */

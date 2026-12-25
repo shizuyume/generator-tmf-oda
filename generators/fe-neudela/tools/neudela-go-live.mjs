@@ -13,7 +13,8 @@
  *                                                              the checklist app instead, where people sign in
  *                                                              with a password. The test empties and fills the
  *                                                              database <name>_test, which has to exist; --serve
- *                                                              uses the one in .env as it is
+ *                                                              uses the one in .env as it is, and puts the examples
+ *                                                              into an empty one
  *        --service <dir>   default results/be-go/product-catalog-service
  *        --app <dir>       default results/fe-neudela/product-catalog-portal
  *        --spec <yaml>     default specs/fe-neudela/tmf620.yaml
@@ -111,6 +112,7 @@ function run(label, command, argv, options) {
   const r = spawnSync(command, argv, { encoding: 'utf8', ...options });
   if (r.status !== 0) fail(`${label} failed\n${masked(`${r.stdout ?? ''}${r.stderr ?? r.error ?? ''}`).trim()}`);
   console.log(`ok    ${label}`);
+  return r.stdout;
 }
 
 async function until(address, ms, child) {
@@ -176,7 +178,12 @@ const beginAnew = () => {
   command('seed');
 };
 if (TESTING) beginAnew();
-else command('migrate', 'up');
+else {
+  // a database with nothing in it gets the examples of the checklist app, with the people who can sign in
+  const empty = CHECKLIST && /^platform\s+version 0 /m.test(command('migrate', 'status'));
+  command('migrate', 'up');
+  if (empty) command('seed');
+}
 const dist = path.join(WORK, 'go-live', 'dist');
 if (SSO) await startGateway({ port: GATEWAY, service: BASE, dist });
 const serve = () => start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);

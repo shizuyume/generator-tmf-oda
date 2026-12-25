@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { NeuronAlert } from 'neudela';
+import { LOOKUPS } from '../app/lookups';
 import { PAGES } from '../app/pages';
 import type { ToastSeverity } from '../components/Toast';
 import { loadAgain, tryAgain } from '../fresh';
@@ -10,6 +11,7 @@ import { TEXT } from '../text';
 import ResourcePage from './ResourcePage';
 import { LinksContext } from './place';
 import type { Links, Place } from './place';
+import { withoutCreate } from './permitted';
 import { boundTo, referringTo } from './related';
 import type { Parent } from './related';
 import type { RelatedConfig, ResourceConfig } from './types';
@@ -44,6 +46,13 @@ function Linked({ links, ...props }: Readonly<Props & { links: Links }>) {
   return <Records {...props} onOpen={onOpen} hrefOf={hrefOf} />;
 }
 
+/** Whether a new one can refer to this record: the form only offers some, such as the version that is in use. */
+function offers({ form }: ResourceConfig, by: string, record: Record<string, any>): boolean {
+  const field = form?.fields.find((f) => f.name === by);
+  const lookup = field?.kind === 'ref' ? LOOKUPS[field.lookup] : undefined;
+  return !lookup || !('where' in lookup) || Object.entries(lookup.where ?? {}).every(([key, value]) => record[key] === value);
+}
+
 function Records({ related, parent: { id, name, record }, onMessage, onChange, onOpen, hrefOf }: Readonly<Props & Ways>) {
   const [page, setPage] = useState<ResourceConfig | 'failed' | null>(null);
   useEffect(() => {
@@ -54,7 +63,12 @@ function Records({ related, parent: { id, name, record }, onMessage, onChange, o
     );
     return () => { here = false; };
   }, [related]);
-  const config = useMemo(() => (page && page !== 'failed' ? boundTo({ id, name }, related, page) : null), [page, related, id, name]);
+  const takesNew = !!page && page !== 'failed' && offers(page, related.by, record);
+  const config = useMemo(() => {
+    if (!page || page === 'failed') return null;
+    const bound = boundTo({ id, name }, related, page);
+    return takesNew ? bound : { ...bound, list: { ...bound.list, card: withoutCreate(bound.list.card) } };
+  }, [page, related, id, name, takesNew]);
 
   if (page === 'failed') return <NeuronAlert variant="danger" title={TEXT.page.failed} description={TEXT.page.help} actions={[{ label: TEXT.problems.retry, onClick: tryAgain }]} />;
   if (!config) return <div className="dt-skel dt-skel--card" aria-busy="true" />;

@@ -25,6 +25,12 @@ CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table .Column)}} ON {{sqlIden
 {{- range .UniqueSets}}
 CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table (join .Columns "_"))}} ON {{sqlIdent $m.Table}} ({{range $i, $a := .Attrs}}{{if $i}}, {{end}}{{if and .Field (eq .Field.Base "string")}}{{uniqueExpr .Column}}{{else}}{{sqlIdent .Column}}{{end}}{{end}}){{if $m.HasRole "deletedAt"}} WHERE "deleted_at" IS NULL{{end}};
 {{- end}}
+{{- range .Once}}
+CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table .Index)}} ON {{sqlIdent $m.Table}} ({{sqlIdent .By.FK.Column}}) WHERE {{if $m.HasRole "deletedAt"}}"deleted_at" IS NULL AND {{end}}{{.Is}};
+{{- end}}
+{{- range $key := .LookUps}}
+CREATE INDEX {{sqlIdent (constraint "ix" $m.Table (join $key "_"))}} ON {{sqlIdent $m.Table}} ({{range $i, $c := $key}}{{if $i}}, {{end}}{{sqlIdent $c}}{{end}});
+{{- end}}
 {{- if eq .Kind "root"}}
 {{- if .HasRole "deletedAt"}}
 CREATE INDEX {{sqlIdent (constraint "ix" .Table "live")}} ON {{sqlIdent .Table}} ({{if .HasRole "created"}}"created_date", {{end}}"id") WHERE "deleted_at" IS NULL;

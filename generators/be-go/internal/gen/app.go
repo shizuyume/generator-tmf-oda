@@ -157,10 +157,27 @@ type Next struct {
 	By    *Ref
 }
 
-// Once refuses a copy while a record with this status and the same By is there.
+// Once says that there is at most one live record with this status and the same By. An index
+// keeps it, so it is true however a record comes to be like that.
 type Once struct {
 	Status string
+	In     *Field // where the status is
 	By     *Ref
+}
+
+// Key is how the manifest remembers it: <reference>+<status>=<value>.
+func (o *Once) Key() string { return o.By.FK.Column + "+" + o.In.Column + "=" + o.Status }
+
+// Index is what its index is called after the table.
+func (o *Once) Index() string { return IndexOf(o.Key()) }
+
+// Is is the condition for the records it is about.
+func (o *Once) Is() string { return ident(o.In.Column) + " = " + sqlString(o.Status) }
+
+// IndexOf is what the index of a key of the manifest is called after its table.
+func IndexOf(key string) string {
+	columns, value, _ := strings.Cut(key, "=")
+	return strings.TrimSuffix(strings.ReplaceAll(columns, "+", "_")+"_"+naming.Snake(value), "_")
 }
 
 // Action is one step of a record: POST /<collection>/{id}/<Name>.
@@ -174,7 +191,6 @@ type Action struct {
 	ReasonOptional bool
 	Set            []Set
 	Next           *Next
-	Once           *Once
 }
 
 // GoName is the exported name of the action.
@@ -206,15 +222,12 @@ func (a *Action) asks(x Attr) bool {
 	return slices.ContainsFunc(a.Ask, func(q Ask) bool { return q.Attr == x })
 }
 
-// Same is the reference whose record keeps two copies from being made at once.
+// Same is the reference whose record keeps two copies from getting the same number.
 func (a *Action) Same() *Ref {
-	if a.Once != nil {
-		return a.Once.By
+	if a.Next == nil {
+		return nil
 	}
-	if a.Next != nil {
-		return a.Next.By
-	}
-	return nil
+	return a.Next.By
 }
 
 // History is where the changes of the status of a resource are kept.
@@ -670,9 +683,15 @@ func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
 		if err := status("once.status", res, spec.Once.Status); err != nil {
 			return nil, err
 		}
-		a.Once = &Once{Status: spec.Once.Status}
-		if a.Once.By, err = r.ref("once.by", m, spec.Once.By, nil); err != nil {
+		once := &Once{Status: spec.Once.Status, In: res.StateField}
+		if once.By, err = r.ref("once.by", m, spec.Once.By, nil); err != nil {
 			return nil, err
+		}
+		if !slices.ContainsFunc(a.Set, func(s Set) bool { return s.Field == once.In && s.Value == once.Status }) {
+			return nil, fmt.Errorf("once: a copy does not get the status %s, neither by set nor by to", once.Status)
+		}
+		if !slices.ContainsFunc(m.Once, func(o *Once) bool { return o.Key() == once.Key() }) {
+			m.Once = append(m.Once, once)
 		}
 	}
 	return a, nil
@@ -729,6 +748,7 @@ func (r *resolver) audit(a *ir.AuditSpec, resources map[string]ir.AppResource) e
 	}
 	r.c.Audit = out
 	r.c.addPart(PartAudit)
+	res.Root.LookUps = append(res.Root.LookUps, []string{out.Key.Column, out.Type.Column}) // the key first: often it is all that is asked for
 	for _, x := range r.c.Resources {
 		off := resources[x.Name].Audit
 		x.Audited = x != res && (off == nil || *off)
@@ -784,6 +804,9 @@ func (r *resolver) visible(res *Resource, v *ir.VisibleSpec) error {
 	if out.Kind, err = ends("kind", v.Kind, kind); err != nil {
 		return err
 	}
+	if out.Kind != nil && out.Place == nil {
+		return fmt.Errorf("kind: it narrows the places a grant is for, so it needs place")
+	}
 	res.Visible = out
 	return nil
 }
@@ -812,8 +835,26 @@ func (r *resolver) check() error {
 		if res.StateField != nil && len(res.Actions) > 0 && r.c.Security == nil {
 			r.c.Warnings = append(r.c.Warnings, res.Name+": without access, its actions are only guarded by the policy file")
 		}
+		if rf := r.tells(res); rf != nil {
+			r.c.Warnings = append(r.c.Warnings, fmt.Sprintf("%s: whoever may see it sees it for every %s, those hidden from them included; visible: { as: %s } keeps the two together",
+				res.Name, rf.Model.Class, rf.Wire))
+		}
 	}
 	return r.onlyService()
+}
+
+// tells is a reference by which records without a visible of their own give away others that
+// have one; nil = there is none.
+func (r *resolver) tells(res *Resource) *Ref {
+	if r.c.Security == nil || res.Visible != nil {
+		return nil
+	}
+	for _, rf := range res.Root.Refs {
+		if slices.ContainsFunc(r.c.Resources, func(x *Resource) bool { return x.Root == rf.Model && x.Visible != nil }) {
+			return rf
+		}
+	}
+	return nil
 }
 
 // onlyService refuses a definition in which somebody else can write where the service
@@ -992,17 +1033,23 @@ func (c *Component) StepsOf(r *Resource) bool {
 	})
 }
 
-// Moved are the references a step asks for that say where a record belongs and what it is
-// about: the first on the way to its place and its kind, or to the record it is as visible as.
-func (r *Resource) Moved() []*Ref {
+// Placing are the references that say where a record belongs and what it is about: the first
+// on the way to its place and its kind, or to the record it is as visible as.
+func (r *Resource) Placing() []*Ref {
 	v := r.Visible
 	if v == nil {
 		return nil
 	}
 	leads := func(p *Path, rf *Ref) bool { return p != nil && p.Hops[0].Column == rf.FK.Column }
 	return slices.DeleteFunc(slices.Clone(r.Root.Refs), func(rf *Ref) bool {
-		asked := slices.ContainsFunc(r.Actions, func(a *Action) bool { return a.asks(Attr{Ref: rf}) })
-		return !asked || rf != v.As && !leads(v.Place, rf) && !leads(v.Kind, rf)
+		return rf != v.As && !leads(v.Place, rf) && !leads(v.Kind, rf)
+	})
+}
+
+// Moved are those of them that a step asks for.
+func (r *Resource) Moved() []*Ref {
+	return slices.DeleteFunc(r.Placing(), func(rf *Ref) bool {
+		return !slices.ContainsFunc(r.Actions, func(a *Action) bool { return a.asks(Attr{Ref: rf}) })
 	})
 }
 

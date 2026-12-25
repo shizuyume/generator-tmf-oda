@@ -21,6 +21,8 @@ env:
   NODE_VERSION: '22'
   SERVICE: results/be-go/product-catalog-service
   PORTAL: results/fe-neudela/product-catalog-portal
+  CHECKLIST_SERVICE: results/be-go/operational-checklist-service
+  CHECKLIST_PORTAL: results/fe-neudela/operational-checklist-portal
   LAB: results/fe-neudela/neudela-lab
 
 jobs:
@@ -50,11 +52,24 @@ jobs:
       - name: PostgreSQL of the runner
         run: |
           sudo systemctl start postgresql
-          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci' CREATEDB" -c "CREATE DATABASE product_catalog_test OWNER ci"
+          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci' CREATEDB" -c "CREATE DATABASE product_catalog_test OWNER ci" -c "CREATE DATABASE operational_checklist_test OWNER ci"
       - name: Service
         working-directory: ${{ env.SERVICE }}
         env:
           TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/product_catalog_test?sslmode=disable
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet -tags integration ./...
+          go test -count=1 -p 1 -race -tags integration ./...
+      - name: The checklist service is what the generator makes of its definition
+        working-directory: generators/be-go
+        run: |
+          go run ./cmd/tmfoda --profile enterprise emit --domain ../../specs/be/operational-checklist.domain.yaml -n operational-checklist-service -p 3720
+          test -z "$(git status --porcelain -- ../../results/be-go | tee /dev/stderr)"
+      - name: Checklist service
+        working-directory: ${{ env.CHECKLIST_SERVICE }}
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/operational_checklist_test?sslmode=disable
         run: |
           test -z "$(gofmt -l .)"
           go vet -tags integration ./...
@@ -107,7 +122,8 @@ jobs:
             generators/package-lock.json
             ${{ env.LAB }}/package-lock.json
             ${{ env.PORTAL }}/package-lock.json
-      - run: npm ci --prefix generators && npm ci --prefix "$LAB" && npm ci --prefix "$PORTAL"
+            ${{ env.CHECKLIST_PORTAL }}/package-lock.json
+      - run: npm ci --prefix generators && npm ci --prefix "$LAB" && npm ci --prefix "$PORTAL" && npm ci --prefix "$CHECKLIST_PORTAL"
       - run: npx playwright install --with-deps chromium
         working-directory: generators
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx-light && sudo systemctl stop nginx
@@ -118,7 +134,7 @@ jobs:
       - name: Database and settings for this run only
         run: |
           sudo systemctl start postgresql
-          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c "CREATE DATABASE product_catalog OWNER ci"
+          sudo -u postgres psql -c "CREATE ROLE ci LOGIN PASSWORD 'ci'" -c "CREATE DATABASE product_catalog OWNER ci" -c "CREATE DATABASE operational_checklist_test OWNER ci"
           cat > "$SERVICE/.env" <<END
           DATABASE_URL=postgres://ci:ci@localhost:5432/product_catalog?sslmode=disable
           PORT=3620
@@ -126,7 +142,10 @@ jobs:
           API_KEY=$(openssl rand -hex 16)
           BROKER=none
           END
+          printf '%s\n' 'DATABASE_URL=postgres://ci:ci@localhost:5432/operational_checklist?sslmode=disable' AUTH_MODE=password > "$CHECKLIST_SERVICE/.env"
       - name: Portal, Go service and PostgreSQL
         run: node generators/fe-neudela/tools/neudela-go-live.mjs
       - name: The same behind a gateway that signs people in
         run: node generators/fe-neudela/tools/neudela-go-live.mjs --sso
+      - name: The checklist app, as an officer, a supervisor and an administrator
+        run: node generators/fe-neudela/tools/neudela-go-live.mjs --checklist

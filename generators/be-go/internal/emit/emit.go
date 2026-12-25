@@ -115,7 +115,7 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	}
 	prev := m.Components[comp.Package]
 	entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
-		Package: comp.Package, Exchange: comp.Exchange, Definition: doc.IR.Meta.Dialect == ir.DialectDomain, Schema: schema, Unique: Uniques(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts}
+		Package: comp.Package, Exchange: comp.Exchange, Definition: doc.IR.Meta.Dialect == ir.DialectDomain, Schema: schema, Unique: Uniques(comp), LookUps: LookUps(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts}
 	for _, r := range comp.Resources {
 		entry.Resources = append(entry.Resources, r.Name)
 	}
@@ -124,7 +124,7 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	// A schema change since the last emit becomes a new migration.
 	var extra []write.File
 	if prev.Schema != nil {
-		up, down, notes := Diff(prev.Schema, prev.Unique, comp)
+		up, down, notes := Diff(prev.Schema, prev.Unique, prev.LookUps, comp)
 		res.Warnings = append(res.Warnings, notes...)
 		if up != "" {
 			entry.Migrations = prev.Migrations + 1

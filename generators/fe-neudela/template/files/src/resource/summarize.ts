@@ -20,6 +20,11 @@ export function dayText(value: string): string {
   const day = new Date(`${value}T00:00:00`);
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(day.getTime()) ? formatDateRangeLabel(day, day) : value;
 }
+/** What a log kept of a value, or of the entries of a list: "Aktif: true, Mulai: 2026-01-31" → "Aktif: Ya, Mulai: 31 Jan 2026". */
+export const loggedText = (text: string) => text
+  .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)/g, (moment) => formatDateTime(moment))
+  .replace(/(?<![\w-])\d{4}-\d\d-\d\d(?![\w-])/g, dayText)
+  .replace(/(?<=^|: )(true|false)(?=$|,)/gm, (said) => (said === 'true' ? TEXT.form.yes : TEXT.form.no));
 const only = (o: Obj, ...keys: string[]) => Object.keys(o).length > 0 && Object.keys(o).every((k) => keys.includes(k));
 
 /** Whole days read as days; anything finer keeps its time. */

@@ -53,7 +53,7 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
 #                      notBefore, order, uniqueBy, unique (warning | error)
 #   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
-#   detail.related     halaman lain yang merujuk record ini, sebagai tab: page, by, label, columns
+#   detail.related     halaman lain yang merujuk record ini, sebagai tab: page, by, label, columns, first
 #   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
 #                      entity-rows, collection, timeline, text, custom
 #   showWhen           syarat tampil untuk section, field, dan blok detail

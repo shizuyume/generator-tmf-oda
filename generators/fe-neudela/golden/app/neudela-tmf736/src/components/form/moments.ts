@@ -21,6 +21,12 @@ export const isHour = (text: string) => HOUR.test(text);
 /** `today` and `todayT17:00` as a layout has them, with the day it is. */
 export const onDay = (text: string) => text.replace(/^today/, dayOf(new Date()));
 
+/** The next time it is this late: today, or tomorrow once that has passed. */
+export function nextAt(hour: string, now: Date) {
+  const today = `${dayOf(now)}T${hour}`;
+  return today > momentOf(now) ? today : `${dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))}T${hour}`;
+}
+
 /** The point in time; null for a text that is none, or only half of one (`2026-01-31T`). */
 export function fromMoment(text: string): Date | null {
   const [day, hour = ''] = text.split('T');

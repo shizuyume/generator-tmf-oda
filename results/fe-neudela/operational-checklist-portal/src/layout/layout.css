@@ -1,0 +1,524 @@
+/* What spec/layout.yaml can arrange, on neudela tokens: menu, rows and columns, form sections, blocks. */
+
+/* ─── Menu ───────────────────────────────────────────────────────────────── */
+
+.fl-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fl-nav-group + .fl-nav-group { margin-top: var(--space-4); }
+
+.fl-nav-group__label {
+  padding: 0 var(--space-3) var(--space-1);
+  font-size: var(--fs-text-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-tertiary);
+}
+
+.lab-shell--nav-top .lab-body { flex-direction: column; }
+
+.lab-shell--nav-top .lab-sidebar {
+  z-index: 40;
+  width: auto;
+  height: auto;
+  flex-direction: row;
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-6);
+  border-right: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.lab-shell--nav-top .fl-nav-group { flex-direction: row; }
+.lab-shell--nav-top .fl-nav-group__label { display: none; }
+.lab-shell--nav-top .lab-nav-item { white-space: nowrap; }
+.lab-shell--nav-top .lab-nav-item__icon { display: none; }
+
+.lab-shell--nav-top .fl-nav-group + .fl-nav-group {
+  margin: 0 0 0 var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--color-border);
+}
+
+/* ─── Rows and columns ───────────────────────────────────────────────────── */
+
+/* The room a page has depends on what is next to it (a menu, another app, a dialog), so the widths go
+   by the page and not by the window: md from 440px (a dialog, a tablet), lg from 900px (a desktop).
+   --base, --md and --lg are the columns out of 12 that Rows.tsx sets. */
+.fl-rows {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: calc(20px * var(--lab-density));
+}
+
+.fl-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: calc(20px * var(--lab-density)) 20px;
+  align-items: start;
+}
+
+.fl-col {
+  grid-column: span var(--base, 12);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(20px * var(--lab-density));
+}
+
+/* cards next to each other, one per column, are as tall as the tallest */
+.fl-row:not(:has(> .fl-col > :nth-child(2))) { align-items: stretch; }
+.fl-row:not(:has(> .fl-col > :nth-child(2))) > .fl-col > .dt-card { flex: 1; }
+.fl-row > .fl-col--sticky { align-self: start; }
+
+@container (min-width: 440px) {
+  .fl-col { grid-column: span var(--md, 12); }
+}
+
+@container (min-width: 900px) {
+  .fl-col { grid-column: span var(--lg, 12); }
+
+  /* below the top bar; what is taller than the window still scrolls into view with its row */
+  .fl-col--sticky {
+    position: sticky;
+    top: 80px;
+  }
+}
+
+/* ─── Form page ──────────────────────────────────────────────────────────── */
+
+.fl-page { min-height: calc(100vh - 60px - 2 * var(--space-8)); }
+
+/* a form that turned out to need a page (container.ts) lies over the list or the record it was opened
+   from: that is still there, and as it was, when the form closes */
+.lab-page:has(~ .fl-page),
+.lab-page:has(> .fl-page) > :not(.fl-page) { display: none; }
+.fl-page > .fm-form { flex: 1; }
+/* a message must not lie on the buttons of the bar */
+body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
+
+.fl-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
+  background: var(--color-bg-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.fl-bar__space { flex: 1; }
+
+/* a picker's list scrolls clear of the bar */
+.fl-page .lp-menu { scroll-margin-bottom: 84px; }
+
+.fl-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.fl-section {
+  padding: var(--space-6);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--lab-card-line, var(--color-border));
+  border-radius: var(--lab-radius-card);
+}
+
+.fl-section[hidden] { display: none; }
+
+.fl-section__title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fl-section__desc {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-secondary);
+}
+
+.fl-section summary { cursor: pointer; }
+.fl-section summary .fl-section__title { display: inline-block; }
+
+/* the object or list that is alone in its section says the title, and needs no box within the box */
+.fl-section--own .fm-section__title {
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fl-section--own .fl-cell--boxed,
+.fl-section--own .fm-details {
+  padding: 0;
+  border: 0;
+}
+
+/* in a dialog the dialog is already the surface */
+.fm-dialog .fl-section {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.fl-grid {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: calc(20px * var(--lab-density)) 16px;
+  align-items: start;
+}
+
+.fl-cell {
+  container-type: inline-size; /* for what is inside, see below */
+  min-width: 0;
+  grid-column: span var(--base, 12);
+}
+
+@container (min-width: 440px) {
+  .fl-cell { grid-column: span var(--md, 12); }
+}
+
+@container (min-width: 900px) {
+  .fl-cell { grid-column: span var(--lg, 12); }
+}
+
+/* what opens in a field lies over the fields after it, and over their icons (1) */
+.fl-grid:has([aria-expanded="true"]),
+.fl-cell:has([aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
+}
+
+/* in a narrow cell the fields of an object or an entry go under each other */
+@container (max-width: 540px) {
+  .fl-cell .fm-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 360px) {
+  .fl-cell .fm-grid--2,
+  .fl-cell .fm-grid--3 { grid-template-columns: 1fr; }
+}
+
+/* a list of entries is a box of its own, as tall as its neighbour */
+.fl-cell--boxed {
+  align-self: stretch;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.fl-cell--boolean {
+  align-self: stretch;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* the whole box is what one ticks */
+.fl-cell--boolean > .neuron-checkbox-wrapper {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: calc(12px * var(--lab-density)) 14px;
+}
+
+/* ─── Steps ──────────────────────────────────────────────────────────────── */
+
+.fl-steps {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.fl-step { flex: 1 0 auto; }
+
+.fl-step button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 3px solid var(--color-border);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.fl-step button:not(:disabled) { cursor: pointer; }
+.fl-step button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.fl-step.is-active button, .fl-step.is-done button { border-top-color: var(--color-primary); }
+.fl-step.is-active button { color: var(--color-text-primary); }
+
+.fl-step__dot {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface-hover);
+  font-size: var(--fs-text-xs);
+}
+
+.fl-step.is-active .fl-step__dot, .fl-step.is-done .fl-step__dot {
+  background: var(--lab-fill, var(--color-primary));
+  color: var(--color-text-on-primary);
+}
+
+/* ─── Record page ────────────────────────────────────────────────────────── */
+
+.dt-overview--aside-main { flex-direction: row-reverse; }
+.dt-overview--stacked { flex-direction: column; align-items: stretch; }
+.dt-overview--stacked > * { flex: none; }
+
+.dt-tabs .dt-tab .dt-tab__count--danger.dt-tab__count {
+  background: var(--color-danger-light);
+  color: var(--color-danger);
+}
+
+.fl-anchor { scroll-margin: 80px; }
+
+.fl-text > p {
+  margin: 0;
+  max-width: 80ch;
+  font-size: var(--fs-text-sm);
+  line-height: var(--lh-text-sm);
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+}
+
+.fl-text > p + p { margin-top: var(--space-3); }
+
+.fl-empty-line {
+  margin: 0;
+  font-size: var(--fs-text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* ─── Overview blocks ────────────────────────────────────────────────────── */
+
+.hm-metric {
+  position: relative;
+  padding: calc(16px * var(--lab-density)) 20px;
+}
+
+.hm-metric:hover { border-color: var(--color-border-hover); }
+
+.hm-metric__title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.hm-metric__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* the whole card leads to the page */
+.hm-metric__title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--lab-radius-card);
+}
+
+.hm-metric__title a:focus-visible { outline: none; }
+
+.hm-metric__title a:focus-visible::after {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.hm-metric__value {
+  margin: 4px 0 0;
+  font-size: var(--fs-display-sm);
+  line-height: var(--lh-display-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.hm-metric__waiting {
+  display: inline-block;
+  width: 56px;
+  height: 24px;
+}
+
+.hm-metric__note {
+  margin: 2px 0 0;
+  font-size: var(--fs-text-xs);
+  line-height: var(--lh-text-xs);
+  color: var(--color-text-secondary);
+}
+
+.hm-metric__note .dt-link {
+  position: relative;
+  z-index: 1;
+}
+
+.hm-bars,
+.hm-records,
+.hm-links {
+  margin: 0;
+  padding: calc(6px * var(--lab-density)) 0;
+  list-style: none;
+}
+
+.hm-bar,
+.hm-record,
+.hm-link {
+  color: var(--color-text-primary);
+  font-size: var(--fs-text-sm);
+  text-decoration: none;
+}
+
+a.hm-bar:hover,
+.hm-record:hover,
+.hm-link:hover { background: var(--color-bg-surface-hover); }
+
+a.hm-bar:focus-visible,
+.hm-record:focus-visible,
+.hm-link:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* name, bar and number of one value; every bar starts on the same line and has the same colour */
+.hm-bar {
+  display: grid;
+  grid-template-columns: minmax(104px, 28%) minmax(0, 1fr) minmax(28px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: calc(9px * var(--lab-density)) 20px;
+}
+
+.hm-bar__label { overflow-wrap: break-word; }
+
+.hm-bar__fill {
+  display: block;
+  height: 8px;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--color-primary-hover);
+}
+
+.hm-bar--rest .hm-bar__label { color: var(--color-text-secondary); }
+.hm-bar--rest .hm-bar__fill { background: var(--color-text-tertiary); }
+
+.hm-bar__count {
+  text-align: right;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.hm-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: calc(11px * var(--lab-density)) 20px;
+}
+
+.hm-record__title {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+}
+
+.hm-record__time {
+  min-width: 92px;
+  text-align: right;
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
+.hm-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(9px * var(--lab-density)) 20px;
+}
+
+.hm-link__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface-hover);
+  color: var(--color-text-secondary);
+}
+
+.hm-link:hover .hm-link__icon { color: var(--color-primary-hover); }
+
+.hm-link__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hm-link__label { font-weight: var(--font-weight-medium); }
+
+.hm-link__note {
+  font-size: var(--fs-text-xs);
+  color: var(--color-text-secondary);
+}
+
+.hm-waiting {
+  display: grid;
+  gap: calc(14px * var(--lab-density));
+  padding: calc(18px * var(--lab-density)) 20px;
+}
+
+.hm-failed { padding: 16px 20px; }
+
+/* the time on a line of its own for every record, not only for those with a long name */
+@container (max-width: 440px) {
+  .hm-record__time {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+
+/* ─── Responsive ─────────────────────────────────────────────────────────── */
+
+/* a dialog that fills the screen of a phone has one column */
+@media (max-width: 639.98px) {
+  .fm-dialog--fit .fl-cell { grid-column: span var(--base, 12); }
+}
+
+@media (max-width: 768px) {
+  .fl-nav-group { flex-direction: row; }
+  .fl-nav-group + .fl-nav-group { margin-top: 0; }
+  .fl-nav-group__label { display: none; }
+
+  .fl-bar {
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .fl-section { padding: var(--space-4); }
+
+  .hm-metric,
+  .hm-bar,
+  .hm-record,
+  .hm-link {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}

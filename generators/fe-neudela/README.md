@@ -27,7 +27,7 @@ node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.ya
 
 - **Teks** berasal dari `label`, `plural`, dan `labels` di YAML, dalam bahasa `language` (`id` atau `en`). Tanpa label, nama atributnya yang dipakai. Pengguna tidak pernah melihat id atau istilah TMF.
 - **Aksi** (`actions`) menjadi tombol di halaman record dan di menu tiap baris, hanya yang boleh dan yang mungkin pada status itu. Yang ditanyakan (`ask`, `reason`) tampil sebagai form.
-- **Record terkait:** `detail.related: [{ page, by?, label?, columns? }]` di layout menampilkan record halaman lain yang merujuk record ini sebagai tab. `shell.hidden: [halaman]` mengeluarkan halaman dari menu; alamatnya tetap berlaku.
+- **Record terkait:** `detail.related: [{ page, by?, label?, columns?, first? }]` di layout menampilkan record halaman lain yang merujuk record ini sebagai tab; `first: true` membuat tab itu di depan dan terbuka lebih dulu. `shell.hidden: [halaman]` mengeluarkan halaman dari menu; alamatnya tetap berlaku.
 - **File** (`type: file`) tampil sebagai gambar atau tautan. Gambar diperkecil di browser sebelum dikirim.
 - **Catatan audit dan riwayat status** menampilkan kata, bukan kode: aksi, jenis data, dan status memakai labelnya, dan id record tidak ditampilkan.
 - **Kartu di HP** berjudul nama record. Bila namanya nomor otomatis (`autoNumber`), judulnya hal yang dirujuk record itu, dan nomornya di atasnya.
@@ -188,7 +188,7 @@ form:
 - **Teks:** `label`, `hint` (penjelasan di dekat field), dan `placeholder`. `label` hanya berlaku di form; untuk mengganti nama atribut di semua halaman, pakai overrides.
 - **`options`:** membatasi field teks ke pilihan tertentu, atau menyaring dan mengurutkan pilihan dari API. Labelnya juga tampil di list, halaman record, dan Overview. Nilai lama yang tidak ada di daftar tetap tampil dan tidak berubah.
 - **`optionsFrom`:** teks di dalam daftar menjadi pilihan dari entri daftar lain di form yang sama: `{ list: sectionItems, value: code, label: name }`. Pilihannya tetap sama bila label entrinya berubah, dan ditandai salah bila entrinya dihapus.
-- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`; untuk jam, `06:00` atau `now`; untuk tanggal dan jam, `2026-01-31T06:00`, `todayT17:00`, atau `now`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
+- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`; untuk jam, `06:00` atau `now`; untuk tanggal dan jam, `2026-01-31T06:00`, `todayT17:00`, `nextT17:00` (hari ini, atau besok bila jam itu sudah lewat), atau `now`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
 - **`rows`** untuk tinggi textarea, **`collapsed`** untuk objek yang tertutup sampai dibuka.
 
 ### Gaya
@@ -250,7 +250,7 @@ form:
 | `minLength`, `maxLength` | teks | jumlah karakter; `maxLength` tidak boleh melebihi yang disimpan service |
 | `pattern` + `message` | teks | ekspresi reguler dan pesan bila tidak cocok |
 | `min`, `max` | angka, tanggal, jam, tanggal dan jam, daftar | nilai, hari (`2026-01-31` atau `today`), jam (`06:00` atau `now`), saat (`2026-01-31T06:00`), atau jumlah entri |
-| `notBefore` | angka, tanggal | tidak boleh sebelum (atau di bawah) field ini, yang ada di sebelahnya |
+| `notBefore` | angka, tanggal | tidak boleh sebelum (atau di bawah) field ini, yang ada di sebelahnya. Tanggal dan jam bisa dibandingkan dengan tanggal |
 | `order` | objek | field di dalamnya, dari yang paling awal |
 | `uniqueBy` | daftar | yang membedakan satu entri dari yang lain; relasi memakai `.id` |
 | `unique` | teks milik record sendiri | nilai yang sudah dipakai record lain: `warning` ditanyakan sebelum menyimpan, `error` ditolak dan dijamin database (unique index dari generator Go, lewat `layouts` di `tmfoda.yaml`) |

@@ -202,14 +202,14 @@ check('sari does not decide about hers', (await sari.do('GET', '/access')).permi
 // ── taking rights away works at once (BR-018) ──
 
 console.log('\n── a right is taken away ──');
-const buttons = (...allowed) => admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-reassign', buttons: allowed }] });
-await buttons('checklist.assign');
+const buttons = (assign, cancel) => admin.do('PUT', '/role/role-supervisor/matrix', { rows: [{ feature: 'prm-reassign', buttons: { 'checklist.assign': assign, 'checklist.cancel': cancel } }] });
+await buttons(true, false);
 check('the next request is refused', refusal(await sari.call('POST', '/checklist/chk-0002/cancel', { cancelReason: 'x' })), '403');
 const offered = await sari.do('GET', '/checklist/chk-0002/actions');
 check('and that button is gone, not the one next to it', ['cancel', 'assign'].map((name) => offered.includes(name)), [false, true]);
-await buttons();
+await buttons(false, false);
 check('without either of them', refusal(await sari.call('POST', '/checklist/chk-0002/assign', { assignee: { id: 'usr-budi' }, reason: 'x' })), '403');
-await buttons('checklist.assign', 'checklist.cancel');
+await buttons(true, true);
 check('given again, without signing in again', (await sari.do('POST', '/checklist/chk-0002/assign', { assignee: { id: 'usr-budi' }, reason: 'Pengganti' })).assignee.id, 'usr-budi');
 
 // ── the access review (BR-021 to BR-023) ──
@@ -236,6 +236,14 @@ check('nobody decides about themselves', refusal(await decide(admin, theirs, { d
 await sari.do('POST', `/accessReviewItem/${theirs.id}/decide`, { decision: 'appropriate' });
 check('then it is closed', (await admin.do('POST', `/accessReview/${review.id}/close`)).status, 'closed');
 check('what was decided stays, what became of it is still written down (BR-023)', [refusal(await decide(admin, mine[0], { decision: 'appropriate' })), (await admin.do('POST', `/accessReviewItem/${mine[0].id}/followUp`, { followUpStatus: 'done' })).followUpStatus], ['409 status', 'done']);
+
+// ── a grant ends in one step ──
+
+const [held] = await admin.do('GET', `/userAccessMapping?user.id=${user.id}`);
+check('a grant is only taken away with a reason', refusal(await admin.call('POST', `/userAccessMapping/${held.id}/revoke`, {})), '400');
+await admin.do('POST', `/userAccessMapping/${held.id}/revoke`, { reason: 'Pindah bagian' });
+check('it ends at once', refusal(await tono.call('GET', '/checklist')), '403');
+check('nobody takes their own away', refusal(await admin.call('POST', '/userAccessMapping/acc-admin/revoke', { reason: 'x' })), '403 own-access');
 
 // ── deactivating, locking, and what is written down ──
 
