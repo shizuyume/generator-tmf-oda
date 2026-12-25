@@ -21,12 +21,15 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-{{if or .R.Visible (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
+{{if or .R.Visible (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R) (.C.CheckedAt .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
 {{end}}{{if or .R.Audited .R.History}}	"{{.Module}}/internal/{{.C.Package}}/audit"
 {{end}}{{if or .R.Conditional (.C.Chosen .R)}}	"{{.Module}}/internal/{{.C.Package}}/choice"
 {{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- if .C.Reviews .R}}
 	"{{.Module}}/internal/{{.C.Package}}/review"
+{{- end}}
+{{- if .C.Frees .R false}}
+	"{{.Module}}/internal/{{.C.Package}}/leftover"
 {{- end}}
 {{- if .C.IsUser .R}}
 	"{{.Module}}/internal/platform/account"
@@ -385,10 +388,20 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 			return err
 		}
 {{- end}}
-{{- if or .R.History .R.Audited (.C.Reviews .R) (.C.FilledIn .R)}}
+{{- if or .R.History .R.Audited (.C.Reviews .R) (.C.FilledIn .R) (.C.CheckedAt .R) (.C.Frees .R true)}}
 		if !example {
 {{- if .C.FilledIn .R}}
 			if err := able(ctx, tx, &model.{{.R.Root.Class}}{}, saved); err != nil {
+				return err
+			}
+{{- end}}
+{{- if .C.CheckedAt .R}}
+			if err := checkable(ctx, tx, &model.{{.R.Root.Class}}{}, saved); err != nil {
+				return err
+			}
+{{- end}}
+{{- if .C.Frees .R true}}
+			if err := freed(ctx, tx, nil, saved); err != nil {
 				return err
 			}
 {{- end}}
@@ -600,6 +613,11 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			return err
 		}
 {{- end}}
+{{- if .C.CheckedAt .R}}
+		if err := checkable(ctx, tx, cur, after); err != nil {
+			return err
+		}
+{{- end}}
 {{- if .C.Relocatable .R}}
 		if err := access.Placed(ctx, tx, cur, after); err != nil {
 			return err
@@ -632,6 +650,11 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			return err
 		}
 		if err := access.Kept(ctx, tx); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.Frees .R false}}
+		if err := freed(ctx, tx, cur, after); err != nil {
 			return err
 		}
 {{- end}}
@@ -745,6 +768,11 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 			return apperr.Internal(err)
 		}
 {{- end}}
+{{- if .C.Frees .R false}}
+		if err := freed(ctx, tx, cur, nil); err != nil {
+			return err
+		}
+{{- end}}
 {{- if .R.Audited}}
 		before := to{{.R.Root.Class}}Response(cur, "")
 		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
@@ -831,7 +859,15 @@ func able(ctx context.Context, tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) er
 	if m.{{.Who.FK.Name}} == nil || samePtr(old.{{.Who.FK.Name}}, m.{{.Who.FK.Name}}){{range $.R.Placing}} && samePtr(old.{{.FK.Name}}, m.{{.FK.Name}}){{end}} {
 		return nil
 	}
+{{- if .Release}}
+	// whoever takes this away from them at the same moment waits, or has done it (leftover)
+	if err := tx.Exec({{quote (printf "SELECT 1 FROM %q WHERE id = ? FOR SHARE" .Who.Model.Table)}}, *m.{{.Who.FK.Name}}).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	ok, err := access.Able(ctx, tx, *m.{{.Who.FK.Name}}, m.ID)
+{{- else}}
 	ok, err := access.Can(ctx, tx, *m.{{.Who.FK.Name}}, Segment, "fill", m.ID)
+{{- end}}
 	if err != nil {
 		return apperr.Internal(err)
 	}
@@ -842,6 +878,76 @@ func able(ctx context.Context, tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) er
 	errs.AddCode({{quote .Who.Wire}}, "able", nil, "references %s, who has no right to do this there", *m.{{.Who.FK.Name}})
 	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
 }
+
+{{end -}}
+{{with .C.CheckedAt .R -}}
+// checkable refuses work somebody has to check where nobody else could do that: when it is
+// planned, and when what it is about, where it is{{if .Who}} or who does it{{end}} changes.
+func checkable(ctx context.Context, tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) error {
+	here := {{range $i, $rf := .Refs}}{{if $i}} && {{end}}samePtr(old.{{.FK.Name}}, m.{{.FK.Name}}){{end}}
+	if here{{with .Who}} && (m.{{.FK.Name}} == nil || samePtr(old.{{.FK.Name}}, m.{{.FK.Name}})){{end}} {
+		return nil
+	}
+	places, err := access.Unchecked(ctx, tx, Segment, m.ID)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if len(places) == 0 {
+		return nil
+	}
+	attribute := {{quote (index .Refs 0).Wire}}
+{{- with .Who}}
+	if here {
+		attribute = {{quote .Wire}}
+	}
+{{- end}}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "checker", nil, "leaves nobody else who could check the work at %s", places[0])
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
+{{end -}}
+{{if .C.Frees .R false -}}{{$user := .C.IsUser .R}}{{$s := .C.Security}}
+// freed gives work back that somebody can no longer do since was has become is; nil: there
+// was no such record, or there is none any more.
+func freed(ctx context.Context, tx *gorm.DB, was, is *model.{{.R.Root.Class}}) error {
+{{- if $user}}
+	if is != nil{{range $s.User.Active}} && is.{{.GoName}} != nil && *is.{{.GoName}} == {{.Go}}{{end}} {
+		return nil
+	}
+	return leftover.Of(ctx, tx, was.ID)
+{{- else}}
+{{- if eq $s.Grant.Res.Segment .R.Segment}}
+	return leftover.Of(ctx, tx, those(was, is, func(m *model.{{.R.Root.Class}}) *string { return m.{{$s.Grant.User.FK.Name}} })...)
+{{- else if .C.Places .R}}{{with .C.Places .R}}
+	for _, m := range []*model.{{$.R.Root.Class}}{was, is} {
+		if m == nil || m.{{.User.FK.Name}} == nil || m.{{.Place.FK.Name}} == nil {
+			continue
+		}
+		if err := leftover.Moved(ctx, tx, *m.{{.User.FK.Name}}, *m.{{.Place.FK.Name}}); err != nil {
+			return err
+		}
+	}
+	return nil
+{{- end}}
+{{- else}}
+	return leftover.Grants(ctx, tx, those(was, is, func(m *model.{{.R.Root.Class}}) *string { return m.{{$s.Narrow.Grant.FK.Name}} })...)
+{{- end}}
+{{- end}}
+}
+{{- if not (or $user (.C.Places .R))}}
+
+// those are the ids a record had and has.
+func those(was, is *model.{{.R.Root.Class}}, of func(*model.{{.R.Root.Class}}) *string) []string {
+	var out []string
+	for _, m := range []*model.{{.R.Root.Class}}{was, is} {
+		if m != nil && of(m) != nil {
+			out = append(out, *of(m))
+		}
+	}
+	return out
+}
+{{- end}}
 
 {{end -}}
 {{if .R.Visible -}}

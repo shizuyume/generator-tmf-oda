@@ -927,6 +927,154 @@ func Kept(ctx context.Context, tx *gorm.DB) error {
 	return nil
 }
 
+{{- range $f := .C.Forms}}{{$work := .Record.Root}}{{if .Release}}
+
+// undone are the statuses of work that has still to be done, or done again.
+var undone = []string{ {{- range $i, $status := .Undone}}{{if $i}}, {{end}}{{quote $status}}{{end -}} }
+
+// Undone is the work a person has still to do.
+func Undone(ctx context.Context, db *gorm.DB, person string) *gorm.DB {
+	return db.WithContext(ctx).Table({{quote $work.Table}}).Where(`"deleted_at" IS NULL AND {{sqlIdent .Who.FK.Column}} = ? AND {{sqlIdent .Record.StateField.Column}} IN ?`, person, undone)
+}
+{{- if .Release.Moved}}
+
+// Whether somebody works where their work is: they do, or are going to; or they did, and no
+// longer do. Nothing said about it is neither.
+const (
+	staying   = `{{.Staying $.C.Zone}}`
+	elsewhere = `({{.Elsewhere $.C.Zone}})`
+)
+{{- end}}
+
+// Workers are the people who have work still to do.
+func Workers(ctx context.Context, db *gorm.DB) ([]string, error) {
+	var people []string
+	err := db.WithContext(ctx).Table({{quote $work.Table}}).Where(`"deleted_at" IS NULL AND {{sqlIdent .Who.FK.Column}} IS NOT NULL AND {{sqlIdent .Record.StateField.Column}} IN ?`, undone).
+		Distinct().Order({{quote .Who.FK.Column}}).Pluck({{quote .Who.FK.Column}}, &people).Error
+	return people, err
+}
+
+// Able reports whether whoever has a piece of work can do it at this moment.
+func Able(ctx context.Context, db *gorm.DB, person, id string) (bool, error) {
+	ok, err := Can(ctx, db, person, {{quote .Record.Segment}}, "fill", id)
+{{- if .Release.Moved}}
+	if err != nil || !ok {
+		return false, err
+	}
+	var gone int64
+	err = db.WithContext(ctx).Table({{quote $work.Table}}).Where(`"id" = ?`, id).Where(elsewhere).Count(&gone).Error
+	return gone == 0, err
+{{- else}}
+	return ok, err
+{{- end}}
+}
+
+// Stuck is the work a person has still to do, and cannot do any more.
+func Stuck(ctx context.Context, db *gorm.DB, person string) ([]string, error) {
+	people := NewDirectory(db)
+	p, err := people.ByID(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	q := Undone(ctx, db, person)
+	if p != nil {
+		who, err := people.Principal(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(who.Permissions, {{quote (print $.C.Package ":" .Record.Segment ":fill")}}) {
+			can := Visible(auth.NewContext(ctx, who), Undone(ctx, db, person), {{quote .Record.Segment}}, "fill").Select(`"id"`)
+			q = q.Where(`("id" NOT IN (?){{if .Release.Moved}} OR ` + elsewhere + `{{end}})`, can)
+		}
+	}
+	var ids []string
+	err = q.Order("id").Pluck("id", &ids).Error
+	return ids, err
+}
+{{- if .Release.Moved}}
+
+// Behind is the work a person has at a place where they no longer work, whatever they may
+// still do there.
+func Behind(ctx context.Context, db *gorm.DB, person, place string) ([]string, error) {
+	var ids []string
+	err := Undone(ctx, db, person).Where(`{{.Located}} AND NOT (`+staying+`)`, []string{place}).Order("id").Pluck("id", &ids).Error
+	return ids, err
+}
+{{- end}}
+{{- end}}
+{{- if .Checkers}}
+
+// spots says where what is done with a record of a collection has to be checked, of what kind
+// it is, and who does it; nothing when nobody has to check it.
+var spots = map[string]string{
+{{- range $segment, $sql := .Spots $.C.Zone}}
+	{{quote $segment}}: `{{$sql}}`,
+{{- end}}
+}
+
+// Unchecked names the places where nobody could check what is done with a record, at this
+// moment. Nobody checks their own work.
+func Unchecked(ctx context.Context, db *gorm.DB, collection, id string) ([]string, error) {
+	db = db.WithContext(ctx)
+	var at []struct{ Place, Kind, Who *string }
+	if err := db.Raw(spots[collection], id).Scan(&at).Error; err != nil || len(at) == 0 {
+		return nil, err
+	}
+	const right = {{quote (print .Record.Segment ".approve")}}
+	var rows []model.{{$matrix.Class}}
+	if err := db{{with $s.Matrix.Buttons}}.Preload({{quote .Name}}){{end}}.Where(`"deleted_at" IS NULL`).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var roles []string
+	for role, may := range allowed(rows) {
+		if may[right] {
+			roles = append(roles, role)
+		}
+	}
+	var grants []model.{{$grant.Class}}
+	q := active(inForce(db.Table(`{{sqlIdent $grant.Table}} AS g`).
+		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}} AND r."deleted_at" IS NULL`).
+		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`)))
+	if err := q.Where(`g.{{sqlIdent $s.Grant.Role.FK.Column}} IN ?`, roles).Preload({{quote $s.Grant.Role.Name}}).Select("g.*").Find(&grants).Error; err != nil {
+		return nil, err
+	}
+{{- if and $s.Narrow .Record.Visible .Record.Visible.Kind}}
+	kinds, err := narrowed(db, grants)
+	if err != nil {
+		return nil, err
+	}
+{{- end}}
+	var none []string
+	for _, a := range at {
+{{- with $s.Place}}
+		var place model.{{.Res.Root.Class}}
+		if err := db.Where(`"id" = ?`, text(a.Place)).Limit(1).Find(&place).Error; err != nil {
+			return nil, err
+		}
+{{- end}}
+		if !slices.ContainsFunc(grants, func(m model.{{$grant.Class}}) bool {
+			if m.{{$s.Grant.Role.Name}} == nil || text(m.{{$s.Grant.User.FK.Name}}) == text(a.Who) {
+				return false
+			}
+			g := reachOf(&m)
+			if g.reach != "scoped" {
+				return g.reach == "all"
+			}
+{{- if and $s.Narrow .Record.Visible .Record.Visible.Kind}}
+			if only, narrow := kinds[m.ID]; narrow && !slices.Contains(only, text(a.Kind)) {
+				return false
+			}
+{{- end}}
+			return {{if $s.Place}}g.at(&place){{else}}g.covers{{end}}
+		}) {
+			none = append(none, {{with $s.Place}}{{with .Res.Root.WireField "name"}}text(place.{{.Name}}){{else}}place.ID{{end}}{{else}}id{{end}})
+		}
+	}
+	slices.Sort(none)
+	return slices.Compact(none), nil
+}
+{{- end}}{{end}}
+
 func text(s *string) string {
 	if s == nil {
 		return ""

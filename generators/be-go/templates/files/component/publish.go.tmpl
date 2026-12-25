@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -114,6 +115,13 @@ func (f {{.Record.Camel}}Form) publish(c *gin.Context) {
 		if out, err = {{$def.Package}}Records.Apply(ctx, tx, cur, {{$def.Package}}Records.Change{Action: "publish", To: {{quote .Definition.To}}, Set: set}); err != nil {
 			return err
 		}
+{{- if and .Checkers .Checkers.Plan}}
+		if places, err := access.Unchecked(ctx, tx, {{$def.Package}}Records.Segment, id); err != nil {
+			return apperr.Internal(err)
+		} else if len(places) > 0 {
+			return apperr.Refuse(http.StatusConflict, "no-checker", "Nobody could check what is planned with it at "+strings.Join(places, ", "))
+		}
+{{- end}}
 {{- with .Definition.Activate}}{{$target := $.C.ResourceOf .Model}}
 		if len(earlier) == 0 && cur.{{.FK.Name}} != nil {
 			first, err := {{$target.Package}}Records.Find(ctx, tx, *cur.{{.FK.Name}})

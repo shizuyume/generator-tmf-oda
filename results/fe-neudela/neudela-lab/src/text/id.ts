@@ -196,6 +196,7 @@ export const ID: typeof EN = {
     notAnOption: 'Ini tidak bisa dipilih di sini. Pilih yang lain.',
     notAble: 'Orang ini belum bisa mengerjakannya. Periksa role dan lokasi berlakunya.',
     outside: 'Ini di luar tanggung jawab Anda. Pilih yang lain.',
+    noChecker: 'Belum ada orang lain yang bisa memeriksa hasilnya di lokasi itu. Beri role pemeriksa ke seseorang dulu.',
     fixed: 'Ini sudah tidak bisa diubah.',
     unfit: 'Nilai ini tidak sesuai.',
     wrongForm: 'Penulisannya tidak sesuai.',

@@ -330,7 +330,7 @@ func TestReviewClose(t *testing.T) {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
 	}
-	check(t, "before", w.can("ana", path), "close")
+	check(t, "before", w.can("ana", path), "close handOver")
 	r := w.want(200, "ana", "POST", path+"/close", "")
 	check(t, "closed", []any{r["status"], r["closedAt"] != nil}, []any{"closed", true})
 	w.refused(409, "status", "ana", "POST", path+"/close", "")
@@ -470,4 +470,62 @@ func TestReviewLarge(t *testing.T) {
 	if took > 10*time.Second {
 		t.Errorf("it took %v", took)
 	}
+}
+
+// Whoever reviews can be somebody else from now on: what nobody has decided about goes to them.
+func TestReviewHandOver(t *testing.T) {
+	w := people(t)
+	w.decides("role-check")
+	id := w.open("")
+	path := "/accessReview/" + id
+	who := func() string {
+		t.Helper()
+		var out []string
+		for _, x := range w.items(id) {
+			out = append(out, strings.TrimPrefix(at(x, "roleGrant.id").(string), "grt-")+" "+strings.TrimPrefix(at(x, "reviewer.id").(string), "per-"))
+		}
+		return strings.Join(out, ", ")
+	}
+	to := func(reviewer, second, more string) string {
+		return `{"reviewer":{"id":"` + reviewer + `"},"secondReviewer":{"id":"` + second + `"}` + more + `}`
+	}
+	const why = `,"reason":"Cuti panjang"`
+	check(t, "at first", who(), "admin check, check admin, check-works admin, other admin, work admin")
+	w.want(200, "ana", "POST", "/accessReviewItem/"+w.about(id, "grt-work")["id"].(string)+"/decide", `{"decision":"needs_revoke","note":"x"}`)
+
+	check(t, "what can be done", w.can("ana", path), "close handOver")
+	w.want(403, "wawan", "POST", path+"/handOver", to("per-check", "per-admin", why))
+	check(t, "says why", problems(w.want(400, "ana", "POST", path+"/handOver", to("per-check", "per-admin", ""))), "reason required")
+	check(t, "to somebody who may not decide", problems(w.want(422, "ana", "POST", path+"/handOver", to("per-work", "per-admin", why))), "reviewer choice")
+	check(t, "nobody about themselves", problems(w.refused(409, "own-access", "ana", "POST", path+"/handOver", to("per-check", "per-check", why))), "secondReviewer choice")
+	check(t, "as it was", who(), "admin check, check admin, check-works admin, other admin, work admin")
+
+	r := w.want(200, "ana", "POST", path+"/handOver", to("per-check", "per-admin", why))
+	check(t, "who reviews now", []any{at(r, "reviewer.id"), at(r, "secondReviewer.id"), r["status"]}, []any{"per-check", "per-admin", "open"})
+	check(t, "what was decided stays with who did", who(), "admin check, check admin, check-works admin, other check, work admin")
+	check(t, "in the log", w.logged(w.about(id, "grt-other")["id"].(string)), "handOver Oki Petugas, Petugas by per-admin\nreviewer: Ana Admin → Cika Pemeriksa")
+	check(t, "they decide", w.decide("cika", w.about(id, "grt-other")["id"].(string), `{"decision":"needs_change","note":"x"}`).Code, 200)
+	check(t, "the other one no longer", at(object(w.decide("ana", w.about(id, "grt-other")["id"].(string), `{"decision":"appropriate"}`)), "problem"), "not-yours")
+
+	// what became of a decision can be said by somebody else once its reviewer is gone
+	follow := "/accessReviewItem/" + w.about(id, "grt-other")["id"].(string)
+	w.refused(403, "not-yours", "ana", "POST", follow+"/followUp", `{"followUpStatus":"done"}`)
+	check(t, "while she is there", w.can("ana", follow), "")
+	w.want(200, "ana", "POST", "/person/per-check/deactivate", `{"statusReason":"Keluar"}`)
+	check(t, "once she is gone", w.can("ana", follow), "followUp")
+	w.refused(403, "not-yours", "ana", "POST", follow+"/decide", `{"decision":"appropriate"}`)
+	check(t, "followed up", w.want(200, "ana", "POST", follow+"/followUp", `{"followUpStatus":"done"}`)["followUpStatus"], "done")
+	own := "/accessReviewItem/" + w.about(id, "grt-admin")["id"].(string)
+	w.refused(403, "own-access", "ana", "POST", own+"/followUp", `{"followUpStatus":"done"}`)
+
+	// somebody new takes the rest, and it can be closed
+	w.grant("per-other", "role-check", `"one_region","region":{"id":"reg-east"}`)
+	w.want(200, "ana", "POST", path+"/handOver", to("per-admin", "per-other", why))
+	check(t, "to somebody new", who(), "admin other, check admin, check-works admin, other check, work admin")
+	for grant, login := range map[string]string{"grt-admin": "oki", "grt-check": "ana", "grt-check-works": "ana"} {
+		check(t, login+" decides", w.decide(login, w.about(id, grant)["id"].(string), `{"decision":"appropriate"}`).Code, 200)
+	}
+	w.want(200, "ana", "POST", path+"/close", "")
+	w.refused(409, "status", "ana", "POST", path+"/handOver", to("per-admin", "per-other", why))
+	check(t, "closed", w.can("ana", path), "")
 }

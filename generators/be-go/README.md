@@ -79,6 +79,7 @@ Skema: `internal/domain/domain.schema.json`. Contoh data saja: `internal/domain/
 | `access.review` | tinjauan akses berkala (UAR) |
 | `actions`, `history` pada resource, dan `audit` | satu endpoint per langkah, riwayat status, catatan audit |
 | `forms` | form yang disusun dari data: mengisi, foto, tanda tangan, kirim, periksa, publikasi |
+| `forms[].release`, `expires`, `checkers` | pekerjaan dilepas bila petugasnya tidak bisa lagi, ditutup setelah batas akhirnya, dan hanya direncanakan di tempat yang punya pemeriksa |
 
 Portalnya dibuat dari file yang sama: `tmfgen fe-spec --domain <file>`.
 

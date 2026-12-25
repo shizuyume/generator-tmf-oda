@@ -141,7 +141,7 @@ func TestAuditInWords(t *testing.T) {
 
 // Two records of the same name are not the same.
 func TestAuditOfNamesakes(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	w.exec(`UPDATE person SET name = 'Budi' WHERE id IN ('per-work', 'per-check')`)
 	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-check"}}`)
 	check(t, "assigned", w.logged("ins-1"), "assign CONTOH-1 by per-admin\ninspector: Budi (per-work) → Budi (per-check)")

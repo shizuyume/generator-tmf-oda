@@ -94,6 +94,17 @@ func start(t *testing.T, who func(runtime.Deps) auth.Verifier, env map[string]st
 	return &world{t: t, e: e, d: d}
 }
 
+// checked adds somebody who can check the work of everybody, for scenarios in which work goes to
+// places or people that would leave nobody to do that (leftover_test.go is about those).
+func (w *world) checked() *world {
+	w.t.Helper()
+	w.exec(`INSERT INTO person (id, name, login, status) VALUES ('per-far', 'Dewi Pengawas', 'dewi', 'active')`)
+	w.exec(`INSERT INTO role (id, name, reach, status) VALUES ('role-far', 'Pengawas', 'all', 'active')`)
+	w.exec(`INSERT INTO role_right (id, role_id, feature_id, can_approve) VALUES ('rr-far', 'role-far', 'ftr-check', true)`)
+	w.exec(`INSERT INTO role_grant (id, reaches, reason, start_date, person_id, role_id) VALUES ('grt-far', 'everything', 'Uji', '2026-01-01', 'per-far', 'role-far')`)
+	return w
+}
+
 type byHeader struct{ d runtime.Deps }
 
 func (v byHeader) Verify(r *http.Request) (*auth.Principal, error) {

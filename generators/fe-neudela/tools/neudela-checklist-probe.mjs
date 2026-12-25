@@ -251,6 +251,12 @@ const review = await admin.do('POST', '/accessReview', uar);
 const items = await admin.do('GET', `/accessReviewItem?limit=100&accessReview.id=${review.id}`);
 const grants = (await admin.do('GET', '/userAccessMapping?limit=100')).length;
 check('one item for every grant, one\'s own for somebody else', [items.length, items.filter((i) => i.reviewer.id === 'usr-sari').length], [grants, 1]);
+const handOver = (first, second) => admin.call('POST', `/accessReview/${review.id}/handOver`, { reviewer: { id: first }, secondReviewer: { id: second }, reason: 'Cuti' });
+check('it goes to somebody else, who may decide', problems(await handOver('usr-budi', 'usr-sari')), ['reviewer choice']);
+await handOver('usr-sari', 'usr-admin');
+const handed = await admin.do('GET', `/accessReviewItem?limit=100&accessReview.id=${review.id}`);
+check('with everything that is undecided, but nobody\'s own', handed.filter((i) => i.reviewer.id === 'usr-admin').every((i) => i.userSnapshot === 'Sari') && handed.filter((i) => i.reviewer.id === 'usr-sari').every((i) => i.userSnapshot !== 'Sari'), true);
+await handOver('usr-admin', 'usr-sari');
 check('not closed while something is undecided', refusal(await admin.call('POST', `/accessReview/${review.id}/close`)), '409 open-items');
 const mine = items.filter((i) => i.reviewer.id === 'usr-admin');
 const [theirs] = items.filter((i) => i.reviewer.id === 'usr-sari');
@@ -265,12 +271,47 @@ await sari.do('POST', `/accessReviewItem/${theirs.id}/decide`, { decision: 'appr
 check('then it is closed', (await admin.do('POST', `/accessReview/${review.id}/close`)).status, 'closed');
 check('what was decided stays, what became of it is still written down (BR-023)', [refusal(await decide(admin, mine[0], { decision: 'appropriate' })), (await admin.do('POST', `/accessReviewItem/${mine[0].id}/followUp`, { followUpStatus: 'done' })).followUpStatus], ['409 status', 'done']);
 
+// ── nobody has work they cannot do, or that nobody could check (BR-032, BR-085) ──
+
+console.log('\n── work that would be left ──');
+const nobodyChecks = { ...planned('ver-toilet-a-1'), divisionBuilding: { id: 'map-fac-b' }, area: null, assignee: null };
+check('no checklist where nobody could check it (BR-032)', problems(await admin.call('POST', '/checklist', nobodyChecks)), ['divisionBuilding checker']);
+const schedule = (place) => admin.call('POST', '/templateAssignment', { frequency: 'daily', startDate: '2027-01-01', checklistTemplate: { id: template.id }, divisionBuilding: { id: place }, timeSlot: [{ name: 'Pagi', availableTime: '06:00', dueTime: '09:00' }] });
+check('nor a schedule for one', [problems(await schedule('map-fac-b')), (await schedule('map-ga-a')).status], [['divisionBuilding checker'], 201]);
+const placement = await admin.do('POST', '/userAssignment', { startDate: '2026-01-01', user: { id: user.id }, operationalDomain: { id: 'dom-office-boy' }, divisionBuilding: { id: 'map-ga-a' } });
+const given = async () => { const c = await admin.do('POST', '/checklist', planned(version.id)); return `/checklist/${c.id}`; };
+const whose = async (address) => { const c = await sari.do('GET', address); return [c.assignee?.name ?? null, c.status]; };
+const begun = await given();
+await tono.do('POST', `${begun}/start`);
+await tono.do('PUT', `${begun}/fill`, { answers: { gelas: '7' } });
+await admin.do('PATCH', `/userAssignment/${placement.id}`, { endDate: '2026-02-01' });
+check('work at a place where somebody no longer works waits for another officer', await whose(begun), [null, 'In Progress']);
+check('and they are not asked there again', problems(await sari.call('POST', `${begun}/assign`, { assignee: { id: user.id }, reason: 'x' })), ['assignee able']);
+await admin.do('PATCH', `/userAssignment/${placement.id}`, { endDate: null });
+await sari.do('POST', `${begun}/assign`, { assignee: { id: user.id }, reason: 'Kembali' });
+check('what was filled in is still there', (await tono.do('GET', `${begun}/fill`)).answers.gelas, '7');
+
+const soon = async (is) => { for (let i = 0; i < 60 && !await is(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 250); }); };
+const short = await admin.do('POST', '/checklist', { ...planned(version.id), cutoffAt: new Date(Date.now() + 2000).toISOString() });
+const SHORT = `/checklist/${short.id}`;
+await tono.do('POST', `${SHORT}/start`);
+await soon(async () => (await whose(SHORT))[1] === 'Expired');
+check('a checklist nobody has sent in time is closed by the service (T-10)', [await whose(SHORT), (await sari.do('GET', `/statusHistory?limit=1&sort=-occurredAt&checklist.id=${short.id}`)).map((h) => [h.toStatus, h.actor ?? null, h.reason])],
+  [['Tono Uji', 'Expired'], [['Expired', null, 'Batas akhirnya lewat dan belum dikirim.']]]);
+check('and that is final (BR-058)', [refusal(await tono.call('POST', `${SHORT}/submit`, {})), refusal(await sari.call('POST', `${SHORT}/assign`, { assignee: { id: user.id }, reason: 'x' })), await sari.do('GET', `${SHORT}/actions`)], ['409 status', '409 status', []]);
+
 // ── a grant ends in one step ──
 
 const [held] = await admin.do('GET', `/userAccessMapping?user.id=${user.id}`);
 check('a grant is only taken away with a reason', refusal(await admin.call('POST', `/userAccessMapping/${held.id}/revoke`, {})), '400');
 await admin.do('POST', `/userAccessMapping/${held.id}/revoke`, { reason: 'Pindah bagian' });
 check('it ends at once', refusal(await tono.call('GET', '/checklist')), '403');
+check('and the work goes back, with the reason in its history', [await whose(begun), (await sari.do('GET', `/statusHistory?limit=1&sort=-occurredAt&checklist.id=${begun.split('/').pop()}`)).map((h) => [h.actor.name, h.reason, h.assignee ?? null])],
+  [[null, 'In Progress'], [['Administrator Contoh', 'Petugasnya tidak bisa mengerjakannya lagi.', null]]]);
+check('what is over stays with who had it', await whose(SHORT), ['Tono Uji', 'Expired']);
+// of the two decisions at the same moment either can have been the first: approved it is done, sent back it is work again
+const [by, how] = await whose(C);
+check('what was approved too, but not what was sent back', by, how === 'Completed' ? 'Tono Uji' : null);
 check('nobody takes their own away', refusal(await admin.call('POST', '/userAccessMapping/acc-admin/revoke', { reason: 'x' })), '403 own-access');
 
 // ── deactivating, locking, and what is written down ──
@@ -289,7 +330,7 @@ console.log('\n── what is written down ──');
 const log = await admin.call('GET', '/auditLog?limit=1000');
 check('no password is in the log', [PASSWORD, temporary, 'kata-sandi-tono', 'argon2'].filter((s) => log.text.includes(s)), []);
 const actions = new Set(log.body.map((a) => `${a.objectType} ${a.action}`));
-check('what happened is', ['user create', 'user resetPassword', 'user deactivate', 'templateVersion publish', 'checklist create', 'checklist start', 'checklist submit', 'checklist revise', 'checklist assign', 'rolePermission update', 'accessReview create'].filter((a) => !actions.has(a)), []);
+check('what happened is', ['user create', 'user resetPassword', 'user deactivate', 'templateVersion publish', 'checklist create', 'checklist start', 'checklist submit', 'checklist revise', 'checklist assign', 'checklist release', 'checklist expire', 'rolePermission update', 'accessReview create', 'accessReviewItem handOver'].filter((a) => !actions.has(a)), []);
 const [change] = await admin.do('GET', '/auditLog?limit=1&objectType=checklist&action=submit');
 check('in words people read', change.change.map((c) => `${c.attribute}: ${c.oldValue} → ${c.newValue}`).filter((c) => c.startsWith('Status')), ['Status: Sedang dikerjakan → Menunggu pemeriksaan']);
 check('nobody changes it, the administrator neither (BR-082)', [404, 405].includes((await admin.call('DELETE', `/auditLog/${log.body[0].id}`)).status), true);

@@ -42,6 +42,7 @@ const BY_CODE: Record<string, (params: Params) => string> = {
   choice: () => TEXT.form.notAnOption,
   able: () => TEXT.form.notAble,
   place: () => TEXT.form.outside,
+  checker: () => TEXT.form.noChecker,
   status: () => TEXT.form.fixed,
 };
 

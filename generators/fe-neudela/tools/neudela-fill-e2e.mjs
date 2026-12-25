@@ -98,6 +98,10 @@ async function publish(name, content) {
   return { id: made.id, name };
 }
 const DOOR = { id: 'ver-door-1', name: 'Pintu darurat' };
+// oki works in the east again, and there is somebody else than cika who can check: without either the service plans no work there
+await ana('POST', '/placement', { startDate: '2026-01-01', person: { id: 'per-other' }, site: { id: 'site-c' } });
+const dewi = await ana('POST', '/person', { name: 'Dewi Pengawas', login: `dewi.${TAG}`.replace(/\W+/g, '.').toLowerCase() });
+await ana('POST', '/roleGrant', { person: { id: dewi.id }, role: { id: 'role-check' }, startDate: '2026-01-01T00:00:00Z', reaches: 'everything', reason: TAG });
 const [every, atOnce] = [await publish('Ruang panel', EVERY), await publish('Cek cepat', AT_ONCE)];
 const [SITE_A, SITE_C] = [{ id: 'site-a', name: 'Gedung A' }, { id: 'site-c', name: 'Gedung C' }];
 const [WAWAN, OKI] = [{ id: 'per-work', name: 'Wawan Petugas' }, { id: 'per-other', name: 'Oki Petugas' }];

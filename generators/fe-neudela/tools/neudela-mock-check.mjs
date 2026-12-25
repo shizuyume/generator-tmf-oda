@@ -37,10 +37,10 @@ const resources = definition.resources.map((r) => {
 const domain = { ...definition, resources: definition.resources.map(({ examples: _examples, ...r }) => r) };
 
 let answer;
-/** The service with nothing but its examples; nobody is signed in. */
-const start = () => mockApi({ name: 'mock', backend: 'go', apiBase: BASE, latencyMs: 0, lookups: {}, resources, domain })
+/** A service with the examples of the domain and nothing else. */
+const beginAnew = (tidyEvery) => mockApi({ name: 'mock', backend: 'go', apiBase: BASE, latencyMs: 0, lookups: {}, resources: structuredClone(resources), domain, tidyEvery })
   .configureServer({ config: { logger: { info() {} } }, middlewares: { use: (f) => { answer = f; } } });
-start();
+beginAnew();
 const server = http.createServer((req, res) => answer(req, res, () => { res.statusCode = 404; res.end(); }));
 await new Promise((resolve) => { server.listen(0, resolve); });
 const origin = `http://localhost:${server.address().port}${BASE}`;
@@ -231,7 +231,7 @@ check('locked after five wrong passwords', refusal(await call('y', 'POST', '/ses
 
 // ── what can be chosen, next to what else a record refers to (choice_test.go has the same cases) ──
 
-start();
+beginAnew();
 for (const who of ['ana', 'cika', 'wawan']) await call(who, 'POST', '/session', { login: who, password: PASSWORD });
 const id = (x) => ({ id: x });
 const work2 = (more) => ({ dueAt: '2030-01-01T00:00:00Z', sheetVersion: id('ver-door-1'), site: id('site-a'), ...more });
@@ -275,6 +275,99 @@ check('…as far as it is known', await offered('ana', 'person', 'inspection.ass
 await call('ana', 'PATCH', '/site/site-b', { closedOn: '2026-01-02' });
 check('a site that is closed', [await offered('ana', 'site', 'inspection.create.site'), problems(await create('ana', { site: id('site-b') })), (await call('ana', 'PATCH', '/inspection/ins-2', { dueAt: '2031-01-01T00:00:00Z', site: id('site-b') })).status], ['site-a site-c', ['site choice'], 200]);
 check('who may not do what it is for is told nothing', [await offered('wawan', 'room', 'inspection.create.room'), await offered('ana', 'room', 'inspection.fly.room'), await offered('ana', 'room', 'inspection.create.site'), await offered('ana', 'person', 'roleGrant.create.nobody')], [403, 403, 400, 400]);
+
+// ── work nobody can do any more, or could check ──
+
+let tidyEvery;
+/** What happens to ins-1, wawan's work, in a world of its own: whose it is afterwards. */
+async function afterwards(...changes) {
+  beginAnew(tidyEvery);
+  for (const who of ['ana', 'cika', 'wawan', 'oki']) await call(who, 'POST', '/session', { login: who, password: PASSWORD });
+  for (const change of changes) {
+    const r = await call('ana', ...change);
+    if (r.status >= 400) return `${r.status} ${JSON.stringify(r.body)}`;
+  }
+  return (await call('ana', 'GET', INS)).body.inspector?.id ?? 'nobody';
+}
+const TODAY = new Date().toISOString().slice(0, 10);
+const [GRANT, PLACE] = ['/roleGrant/grt-work', '/placement/plc-work'];
+for (const [what, wanted, ...changes] of [
+  ['a grant that has ended', 'nobody', ['PATCH', GRANT, { endDate: '2026-02-01T00:00:00Z' }]],
+  ['a grant that ends later', 'per-work', ['PATCH', GRANT, { endDate: '2030-01-01T00:00:00Z' }]],
+  ['a grant for another place', 'nobody', ['PATCH', GRANT, { site: { id: 'site-b' } }]],
+  ['a grant for something else', 'nobody', ['POST', '/roleGrantTopic', { roleGrant: { id: 'grt-work' }, topic: { id: 'top-clean' } }]],
+  ['work elsewhere', 'nobody', ['PATCH', PLACE, { endDate: '2026-02-01' }]],
+  ['work here until today', 'per-work', ['PATCH', PLACE, { endDate: TODAY }]],
+  ['moved to another place', 'nobody', ['POST', `${PLACE}/move`, { site: { id: 'site-b' } }]],
+  ['work here by another placement', 'per-work', ['POST', '/placement', { startDate: '2026-01-01', person: { id: 'per-work' }, site: { id: 'site-a' } }], ['PATCH', PLACE, { endDate: '2026-02-01' }]],
+  ['deactivated, and active again', 'nobody', ['POST', '/person/per-work/deactivate', { statusReason: 'x' }], ['POST', '/person/per-work/activate']],
+]) check(`whose work it is: ${what}`, await afterwards(...changes), wanted);
+
+await afterwards();
+await call('wawan', 'POST', `${INS}/start`);
+await call('wawan', 'PUT', `${INS}/fill`, { answers: { jumlah: '3' } });
+await call('ana', 'POST', '/person/per-work/deactivate', { statusReason: 'Keluar' });
+const freed = (await call('cika', 'GET', INS)).body;
+check('what was begun waits for somebody else', [freed.status, freed.inspector], ['In Progress', undefined]);
+const [released] = (await call('cika', 'GET', '/inspectionHistory?limit=1&inspection.id=ins-1')).body;
+check('…and the history says why', [released.fromStatus, released.toStatus, released.inspector, released.actor.id, released.reason], ['In Progress', 'In Progress', undefined, 'per-admin', 'Petugasnya tidak bisa mengerjakannya lagi.']);
+check('…and the log', (await call('ana', 'GET', '/auditEntry?limit=9&objectType=inspection')).body[0].action, 'release');
+await grant('per-other', 'role-work', { reaches: 'one_site', site: { id: 'site-a' } });
+await call('cika', 'POST', `${INS}/assign`, { inspector: { id: 'per-other' } });
+check('somebody else goes on with the answers', (await call('oki', 'GET', `${INS}/fill`)).body.answers, { jumlah: '3' });
+
+await afterwards(['PATCH', PLACE, { endDate: '2026-02-01' }]);
+check('nobody is asked where they no longer work', problems(await call('ana', 'POST', `${INS}/assign`, { inspector: { id: 'per-work' } })), ['inspector able']);
+
+await afterwards();
+check('no work where nobody could check it', problems(await asked('site-c')), ['site checker']);
+check('nor for the only one who could', [problems(await asked('site-a', 'per-check')), problems(await call('ana', 'POST', `${INS}/assign`, { inspector: { id: 'per-check' } }))], [['site checker'], ['inspector checker']]);
+const plan = (site, more) => call('ana', 'POST', '/inspectionPlan', { sheet: { id: 'sht-door' }, site: { id: site }, ...more });
+const west = (await plan('site-a')).body;
+check('nor a plan for it', [problems(await plan('site-c')), problems(await call('ana', 'PATCH', `/inspectionPlan/${west.id}`, { site: { id: 'site-c' } })), (await plan('site-c', { endDate: '2026-01-01' })).status], [['site checker'], ['site checker'], 201]);
+const next = (await call('ana', 'POST', '/sheetVersion/ver-door-1/newVersion')).body;
+await call('ana', 'PATCH', '/roleGrant/grt-check', { region: { id: 'reg-east' } });
+check('a plan can still be ended', (await call('ana', 'PATCH', `/inspectionPlan/${west.id}`, { endDate: '2030-01-01' })).status, 200);
+const publish = () => call('ana', 'POST', `/sheetVersion/${next.id}/publish`, { changeNote: 'x' });
+check('nor a form that is planned there', refusal(await publish()), '409 no-checker');
+await call('ana', 'PATCH', `/sheetVersion/${next.id}`, { reviewMode: 'none' });
+check('unless nobody has to check it', (await publish()).body.status, 'Published');
+
+// what the service does by itself, here all the time
+tidyEvery = 10;
+const soon = async (is) => { for (let i = 0; i < 100 && !await is(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 10); }); };
+const state = async (id) => { const { status, inspector } = (await call('ana', 'GET', `/inspection/${id}`)).body; return `${inspector?.id ?? 'nobody'} ${status}`; };
+await afterwards(['PUT', '/role/role-work/matrix', { rows: [{ feature: 'ftr-work', rights: { update: false } }] }]);
+await soon(async () => await state('ins-1') === 'nobody Not Started');
+check('work of a role that may do it no longer', await state('ins-1'), 'nobody Not Started');
+await afterwards();
+await call('wawan', 'POST', `${INS}/start`);
+await call('ana', 'PATCH', INS, { closesAt: '2026-01-01T00:00:00Z' });
+await call('ana', 'PATCH', '/inspection/ins-2', { closesAt: '2026-01-01T00:00:00Z' });
+await soon(async () => await state('ins-2') === 'nobody Expired');
+check('work whose time is over is closed', [await state('ins-1'), await state('ins-2')], ['per-work Expired', 'nobody Expired']);
+const [over] = (await call('cika', 'GET', '/inspectionHistory?limit=1&inspection.id=ins-1')).body;
+check('…by nobody, and it says why', [over.fromStatus, over.toStatus, over.actor, over.reason], ['In Progress', 'Expired', undefined, 'Batas akhirnya lewat dan belum dikirim.']);
+check('…and that is the end of it', [refusal(await call('ana', 'POST', `${INS}/assign`, { inspector: { id: 'per-work' } })), refusal(await call('wawan', 'POST', `${INS}/submit`, {})), (await call('ana', 'GET', `${INS}/actions`)).body], ['409 status', '409 status', []]);
+tidyEvery = undefined;
+
+// ── a review goes to somebody else ──
+
+await afterwards(['PUT', '/role/role-check/matrix', { rows: [{ feature: 'ftr-review', rights: { read: true, update: true } }] }]);
+const q3 = (await opened()).body;
+const itemsNow = async () => Object.fromEntries((await call('ana', 'GET', `/accessReviewItem?limit=50&accessReview.id=${q3.id}`)).body.map((i) => [i.roleGrant.id, i]));
+const reviewers = async () => Object.entries(await itemsNow()).map(([g, i]) => `${g.slice(4)} ${i.reviewer.id.slice(4)}`).sort().join(', ');
+await decide((await itemsNow())['grt-work'], { decision: 'needs_revoke', note: 'x' });
+const handOver = (reviewer, secondReviewer, reason = 'Cuti') => call('ana', 'POST', `/accessReview/${q3.id}/handOver`, { reviewer: { id: reviewer }, secondReviewer: { id: secondReviewer }, reason });
+check('only to who may decide, and never about themselves', [problems(await handOver('per-work', 'per-admin')), refusal(await handOver('per-check', 'per-check'))], [['reviewer choice'], '409 own-access']);
+check('handed over', (await handOver('per-check', 'per-admin')).body.reviewer.id, 'per-check');
+check('what was decided stays with who did', await reviewers(), 'admin check, check admin, check-works admin, other check, work admin');
+const theirsNow = (await itemsNow())['grt-other'];
+await decide(theirsNow, { decision: 'needs_change', note: 'x' }, 'cika');
+const canNow = async () => (await call('ana', 'GET', `/accessReviewItem/${theirsNow.id}/actions`)).body;
+check('while she is there, nobody else follows it up', [await canNow(), refusal(await call('ana', 'POST', `/accessReviewItem/${theirsNow.id}/followUp`, { followUpStatus: 'done' }))], [[], '403 not-yours']);
+await call('ana', 'POST', '/person/per-check/deactivate', { statusReason: 'Keluar' });
+check('once she is gone, somebody does', [await canNow(), (await call('ana', 'POST', `/accessReviewItem/${theirsNow.id}/followUp`, { followUpStatus: 'done' })).body.followUpStatus], [['followUp'], 'done']);
 
 server.close();
 console.log(failures ? `${failures} of ${passed + failures} checks failed` : `PASS  the mock API of a domain app answers ${passed} cases as the contract says`);

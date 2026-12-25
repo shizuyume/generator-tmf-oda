@@ -41,7 +41,7 @@ func TestApp(t *testing.T) {
 	if len(c.Warnings) > 0 {
 		t.Errorf("warnings: %v", c.Warnings)
 	}
-	if got := strings.Join(c.Parts, " "); got != "access audit choice files forms numbers review" {
+	if got := strings.Join(c.Parts, " "); got != "access audit choice files forms leftover numbers review" {
 		t.Errorf("parts: %s", got)
 	}
 	s := c.Security
@@ -116,7 +116,7 @@ func TestAppRefuses(t *testing.T) {
 		{"a condition on a field of something else", "where: { site: { same: site } }", "where: { site.name: { same: site } }", "Inspection: room.where.site.name: site.name and site do not lead to records of the same resource"},
 		{"an end that is no day", "until: closedOn }", "until: name }", "Inspection: site: Site.name has to be of type date or datetime"},
 		{"somebody nobody refers to", "has: { resource: Placement, by: person,", "has: { resource: Placement, by: site,", "Inspection: contact.has.by: Placement.site refers to Site, not to Person"},
-		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
+		{"now for a text", "to: closed, set: { closedAt: now } }", "to: closed, set: { name: now } }", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
 		{"a file of any kind", "type: file, accept: [image/jpeg, image/png]", "type: file", "Person: photo: a file needs accept"},
 		{"a file that is asked for", "to: inactive, ask: [statusReason]", "to: inactive, ask: [photo]", "Person: actions.deactivate: ask: photo is a file, which has an address of its own"},
 		{"a step the form has already", "      - { name: cancel, label: Batalkan", "      - { name: submit, label: Kirim }\n      - { name: cancel, label: Batalkan", "Inspection.actions.submit: the service has a step of this name itself"},

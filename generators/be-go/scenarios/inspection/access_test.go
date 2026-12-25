@@ -162,7 +162,8 @@ func TestAccessReach(t *testing.T) {
 
 // A narrowed grant is only about some kinds of record.
 func TestAccessNarrowing(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
+	w.exec(`DELETE FROM placement`) // only what people may do counts here
 	sheet := w.cleaning()
 	made := func(site, version string) string {
 		return w.make("ana", "/inspection", strings.Replace(inspect(site, ""), "ver-door-1", version, 1))
@@ -228,7 +229,7 @@ func TestAccessBelongs(t *testing.T) {
 
 // Somebody with two roles never uses the reach of one with the rights of the other.
 func TestAccessTwoRoles(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	may := func(login, action, id string, want bool) {
 		t.Helper()
 		if got, err := access.CanSee(w.as(login), w.d.DB, "inspection", action, id); err != nil || got != want {
@@ -268,7 +269,7 @@ func TestAccessTwoRoles(t *testing.T) {
 // A role for one's own work gives that work where the grant is for, and of the kinds it is
 // for: when the grant for one place ends, another one does not keep it open.
 func TestAccessOwnWork(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	const mine = `UPDATE role_grant SET reaches = ?, site_id = ?, region_id = ?, end_date = NULL WHERE id = 'grt-work'`
 	east := w.make("ana", "/inspection", inspect("site-c", ""))
 	w.exec(`UPDATE inspection SET inspector_id = 'per-work' WHERE id = ?`, east)
@@ -276,7 +277,7 @@ func TestAccessOwnWork(t *testing.T) {
 	w.want(404, "wawan", "POST", "/inspection/"+east+"/start", "")
 
 	// at site a no longer, at site b since then
-	w.want(200, "ana", "PATCH", "/roleGrant/grt-work", `{"endDate":"2026-01-02T00:00:00Z"}`)
+	w.exec(`UPDATE role_grant SET end_date = '2026-01-02' WHERE id = 'grt-work'`) // nobody has done that: the work is still his
 	other := w.grant("per-work", "role-work", `"one_site","site":{"id":"site-b"}`)
 	w.sees("wawan", "/inspection", "")
 	w.want(404, "wawan", "GET", ins, "")
@@ -301,7 +302,7 @@ func TestAccessOwnWork(t *testing.T) {
 	w.exec(`UPDATE inspection SET inspector_id = 'per-work' WHERE id = ?`, clean)
 	w.exec(mine, "one_site", "site-a", nil)
 	w.sees("wawan", "/inspection", "ins-1 "+clean)
-	w.make("ana", "/roleGrantTopic", `{"roleGrant":{"id":"grt-work"},"topic":{"id":"top-clean"}}`)
+	w.exec(`INSERT INTO role_grant_topic (id, role_grant_id, topic_id) VALUES ('only', 'grt-work', 'top-clean')`)
 	w.sees("wawan", "/inspection", clean)
 	w.exec(mine, "everything", nil, nil)
 	w.sees("wawan", "/inspection", clean)
@@ -318,7 +319,7 @@ func TestAccessOwnWork(t *testing.T) {
 // Whoever is asked to do something has to be able to: with a right that reaches the record
 // as it is then, whether they are new to it or the record is.
 func TestAccessAble(t *testing.T) {
-	w := withSystem(t)
+	w := withSystem(t).checked()
 	unable := func(login, method, path, body string) {
 		t.Helper()
 		check(t, path+" "+body, problems(w.want(422, login, method, path, body)), "inspector able")
@@ -370,6 +371,7 @@ func TestAccessAble(t *testing.T) {
 // Only grants that are in force count, of roles that are in use, for people who are active.
 func TestAccessInForce(t *testing.T) {
 	w := people(t)
+	w.exec(`DELETE FROM placement`) // nothing is said about where oki works, so only his grants count
 	w.want(200, "ana", "GET", "/person", "")
 	w.want(200, "cika", "GET", "/person", "")
 	w.want(403, "oki", "GET", "/person", "") // was an administrator until 2025
@@ -471,7 +473,7 @@ func TestAccessCreate(t *testing.T) {
 
 // A record cannot be moved to where the caller does not reach it, nor changed there.
 func TestAccessMove(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	if p, _ := auth.FromContext(w.as("cika")); !slices.Contains(p.Permissions, "insp:inspection:update") {
 		t.Fatal("ftr-plan has to give inspection.update in the test domain")
 	}

@@ -26,14 +26,14 @@ access:
     ftr-places: { all: [region, site, room, topic] }
     ftr-sheets: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
     ftr-plan:
-      create: [inspection, placement]
-      read: [inspection, placement]
-      update: [inspection, inspection.assign, inspection.cancel, placement, placement.move, placement.repeat]
+      create: [inspection, placement, inspectionPlan]
+      read: [inspection, placement, inspectionPlan]
+      update: [inspection, inspection.assign, inspection.cancel, inspectionPlan, placement, placement.move, placement.repeat]
     ftr-work: { read: [inspection], update: [inspection.start, inspection.fill, inspection.submit] }
     ftr-check:
       read: [inspection, inspectionRound, inspectionAnswer, inspectionPhoto, inspectionSignature, inspectionDecision, inspectionHistory]
       approve: [inspection.approve, inspection.revise]
-    ftr-review: { all: [accessReview, accessReviewItem], update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp] }
+    ftr-review: { all: [accessReview, accessReviewItem], update: [accessReview.close, accessReview.handOver, accessReviewItem.decide, accessReviewItem.followUp] }
     ftr-audit: { read: [auditEntry] }
   place:
     resource: Site
@@ -85,6 +85,9 @@ forms:
     due: dueAt
     closes: closesAt
     place: [site]
+    release: { reason: Petugasnya tidak bisa mengerjakannya lagi., moved: true }
+    expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }
+    checkers: { plan: { resource: InspectionPlan, of: sheet, place: site, until: endDate } }
     status: { open: Not Started, filling: In Progress, review: Pending Review, revise: Changes Needed, done: Completed }
     definition:
       resource: SheetVersion
@@ -357,7 +360,7 @@ resources:
     label: Pemeriksaan
     fields:
       - { name: name, label: Nomor, type: string, autoNumber: "INS-{yyyy}{MM}{dd}-{000}", maxLength: 50, unique: true }
-      - { name: status, type: string, required: true, managed: true, initial: Not Started, enum: [Not Started, In Progress, Pending Review, Changes Needed, Completed, Cancelled] }
+      - { name: status, type: string, required: true, managed: true, initial: Not Started, enum: [Not Started, In Progress, Pending Review, Changes Needed, Completed, Expired, Cancelled] }
       - { name: opensAt, type: datetime }
       - { name: dueAt, type: datetime, required: true }
       - { name: closesAt, type: datetime }
@@ -445,6 +448,14 @@ resources:
     operations: [list, retrieve]
     events: [Create]
 
+  # what is done again and again
+  - name: InspectionPlan
+    label: Rencana pemeriksaan
+    fields: [{ name: endDate, label: Direncanakan sampai, type: date }]
+    references: [{ name: sheet, resource: Sheet, required: true }, { name: site, resource: Site, required: true }]
+    visible: { place: site }
+    operations: [list, create, retrieve, update]
+
   # where people work
   - name: Placement
     label: Penempatan
@@ -504,7 +515,9 @@ resources:
       - { name: reviewer, resource: Person, required: true }
       - { name: secondReviewer, resource: Person }
     operations: [list, create, retrieve]
-    actions: [{ name: close, label: Tutup, from: [open], to: closed, set: { closedAt: now } }]
+    actions:
+      - { name: close, label: Tutup, from: [open], to: closed, set: { closedAt: now } }
+      - { name: handOver, label: Ganti peninjau, from: [open], ask: [reviewer, { name: secondReviewer, optional: true }], reason: { label: Alasan } }
   - name: AccessReviewItem
     fields:
       - { name: personSnapshot, type: string, required: true, maxLength: 200 }

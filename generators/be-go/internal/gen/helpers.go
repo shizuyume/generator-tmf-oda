@@ -364,7 +364,7 @@ func (r *Resource) Numbered() []*Field {
 // SeedsAsPosted reports whether an example of r is stored like any new record: there is
 // nothing in one, or to do with a new one, that the service sees to by itself.
 func (c *Component) SeedsAsPosted(r *Resource) bool {
-	return r.SeedProps == nil && !r.Audited && r.History == nil && !c.Reviews(r) && len(r.Conditional()) == 0
+	return r.SeedProps == nil && !r.Audited && r.History == nil && !c.Reviews(r) && len(r.Conditional()) == 0 && !c.Frees(r, true) && c.CheckedAt(r) == nil
 }
 
 // Reviews reports whether a record of r is a period in which all grants are looked at.

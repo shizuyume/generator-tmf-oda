@@ -67,6 +67,17 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
 
   const steps = useSteps({ config, onMessage, onChanged: () => load([]), onCopy: () => {} });
   const follow = config.actions?.find((a) => a.name === review.steps.follow);
+  // whoever has decided may be gone since: then the service lets others say what became of it
+  const [left, setLeft] = useState<string[]>([]);
+  const others = follow && service.actions && may(service, follow.name)
+    ? (items ?? []).filter((x) => ![review.undecided, review.fine].includes(x[review.decision]) && x[review.reviewer]?.id !== me).map((x) => String(x.id)).join(' ') : '';
+  useEffect(() => {
+    if (!others) return undefined;
+    const request = new AbortController();
+    const mayFollow = async (item: string) => ((await service.actions!(item, request.signal)).includes(review.steps.follow!) ? [item] : []);
+    Promise.all(others.split(' ').map(mayFollow)).then((found) => setLeft(found.flat()), () => {});
+    return () => request.abort();
+  }, [others, service, review]);
 
   const decide = async (item: Rec, decision: string, note: string): Promise<boolean> => {
     setBusy(item.id);
@@ -117,7 +128,7 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
             own={!!review.person && item[review.person] === access?.user?.name}
             busy={busy === item.id}
             onDecide={(decision, note) => decide(item, decision, note)}
-            onFollow={follow && item[review.reviewer]?.id === me ? () => steps.start(follow, item) : undefined}
+            onFollow={follow && (item[review.reviewer]?.id === me || left.includes(String(item.id))) ? () => steps.start(follow, item) : undefined}
           />
         ))}
       </ul>

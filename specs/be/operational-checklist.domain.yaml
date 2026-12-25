@@ -60,7 +60,7 @@ access:
       update: [role.deactivate, role.activate, userAccessMapping.revoke]
     prm-uar:
       all: [accessReview, accessReviewItem]
-      update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp]
+      update: [accessReview.close, accessReview.handOver, accessReviewItem.decide, accessReviewItem.followUp]
     prm-location:
       all: [division, building, floor, area]
       update: [division.deactivate, division.activate, building.deactivate, building.activate, floor.deactivate, floor.activate, area.deactivate, area.activate]
@@ -134,6 +134,12 @@ forms:
     due: dueAt
     closes: cutoffAt
     place: [divisionBuilding, floor, area]
+    # BR-085: petugas dinonaktifkan, aksesnya berakhir, atau tidak ditempatkan di lokasinya lagi
+    release: { reason: Petugasnya tidak bisa mengerjakannya lagi., moved: true }
+    # BR-057, T-10: yang belum pernah dikirim sampai batas akhirnya ditutup sendiri (LEFTOVER_INTERVAL)
+    expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }
+    # BR-032: yang harus diperiksa hanya direncanakan di lokasi yang punya pemeriksa lain
+    checkers: { plan: { resource: TemplateAssignment, of: checklistTemplate, place: divisionBuilding, until: endDate } }
     status: { open: Not Started, filling: In Progress, review: Pending Verification, revise: Revision Required, done: Completed }
     definition:
       resource: TemplateVersion
@@ -338,7 +344,7 @@ resources:
       - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
       - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     actions:
-      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Pekerjaan lamanya tetap tampil., done: Pengguna dinonaktifkan. }
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Checklist yang belum dikirimnya dilepas dan menunggu petugas baru. Pekerjaan lamanya tetap tampil., done: Pengguna dinonaktifkan. }
       - { name: activate, label: Aktifkan, icon: UserCheck, from: [inactive], to: active, set: { statusReason: null }, done: Pengguna diaktifkan. }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
@@ -479,7 +485,7 @@ resources:
         tone: danger
         set: { endDate: now }
         reason: { label: Alasan }
-        confirm: Role ini langsung tidak berlaku lagi di lokasi itu.
+        confirm: Role ini langsung tidak berlaku lagi di lokasi itu. Checklist yang jadi tidak bisa dikerjakannya dilepas dan menunggu petugas baru.
         done: Akses dicabut.
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
@@ -576,6 +582,7 @@ resources:
     events: [Create, StateChange]
     actions:
       - { name: close, label: Tutup tinjauan, icon: Lock, from: [open], to: closed, set: { closedAt: now }, confirm: Keputusan tidak bisa diubah lagi setelah tinjauan ditutup., done: Tinjauan ditutup. }
+      - { name: handOver, label: Ganti peninjau, icon: UserCheck, from: [open], ask: [reviewer, { name: secondReviewer, optional: true }], reason: { label: Alasan }, confirm: Yang belum diputuskan pindah ke peninjau baru. Keputusan yang sudah ada tidak berubah., done: Peninjau diganti. }
 
   - name: AccessReviewItem
     label: Butir tinjauan
