@@ -1,0 +1,167 @@
+{{$s := .C.Security}}{{range $f := .C.Forms}}{{$rec := .Record -}}
+// Package leftover sees to it that no {{$rec.Segment}} stays in the lists for ever:
+{{- if .Release}} one that somebody can
+// no longer do goes back to nobody, so that somebody else is asked{{if .Expires}}, and{{end}}{{end}}{{if .Expires}} one whose time is over is
+// closed{{end}} (docs/app-contract.md, 1.6).
+package leftover
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"time"
+
+	"gorm.io/gorm"
+
+	"{{$.Module}}/internal/{{$.C.Package}}/access"
+	"{{$.Module}}/internal/{{$.C.Package}}/{{$rec.Package}}"
+	"{{$.Module}}/internal/{{$.C.Package}}/model"
+	"{{$.Module}}/internal/platform/apperr"
+	"{{$.Module}}/internal/platform/database"
+)
+
+// Run does Tidy now and then, until ctx ends; every = 0: never. Several instances may do so at the
+// same time.
+func Run(ctx context.Context, db *gorm.DB, every time.Duration, log *slog.Logger) error {
+	for every > 0 {
+		if err := Tidy(ctx, db, log); err != nil && ctx.Err() == nil {
+			log.ErrorContext(ctx, "looking for leftover work failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(every):
+		}
+	}
+	return nil
+}
+
+// Tidy does what no request brings about, but the time: {{if .Expires}}it closes what can no longer be sent{{end}}{{if and .Expires .Release}}, and
+// {{end}}{{if .Release}}gives back what people can no longer do because a grant{{if .Release.Moved}} or a placement{{end}} has come to its end, or
+// because their role has changed{{end}}. Each record is a transaction of its own, and what goes wrong
+// with one does not keep the others from their turn. Nobody has done it: the history says so.
+func Tidy(ctx context.Context, db *gorm.DB, log *slog.Logger) error {
+{{- if .Expires}}
+	var late []string
+	if err := db.WithContext(ctx).Table({{quote $rec.Root.Table}}).Where(lapsed, time.Now()).Order({{quote .Closes.Column}}).Pluck("id", &late).Error; err != nil {
+		return err
+	}
+	for _, id := range late {
+		if err := database.WithTx(ctx, db, func(tx *gorm.DB) error { return expire(ctx, tx, id) }); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			log.ErrorContext(ctx, "closing leftover work failed", "id", id, "error", err)
+		}
+	}
+{{- end}}
+{{- if .Release}}
+	people, err := access.Workers(ctx, db)
+	if err != nil {
+		return err
+	}
+	for _, person := range people {
+		ids, err := access.Stuck(ctx, db, person) // most have nothing of the kind: they are not locked for it
+		if err == nil && len(ids) > 0 {
+			err = database.WithTx(ctx, db, func(tx *gorm.DB) error { return Of(ctx, tx, person) })
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			log.ErrorContext(ctx, "giving back leftover work failed", "person", person, "error", err)
+		}
+	}
+{{- end}}
+	return nil
+}
+{{- if .Expires}}
+
+// lapsed is the condition that the time for a record is over, and it was never sent; ? = now.
+const lapsed = `{{.Lapsed}}`
+
+// expire closes a record, unless it has got more time or was sent just now.
+func expire(ctx context.Context, tx *gorm.DB, id string) error {
+	m, err := held(ctx, tx, id, tx.WithContext(ctx).Table({{quote $rec.Root.Table}}).Where(lapsed, time.Now()))
+	if err != nil || m == nil {
+		return err
+	}
+	_, err = {{$rec.Package}}.Apply(ctx, tx, m, {{$rec.Package}}.Change{Action: "expire", To: {{quote .Expires.To}}, Reason: {{quote .Expires.Reason}}})
+	return err
+}
+{{- end}}
+{{- if .Release}}
+
+// reason is why somebody no longer has a piece of work.
+const reason = {{quote .Release.Reason}}
+
+// Of gives back what people can no longer do, in the transaction that brought it about.
+func Of(ctx context.Context, tx *gorm.DB, people ...string) error {
+	return each(ctx, tx, people, func(person string) ([]string, error) { return access.Stuck(ctx, tx, person) })
+}
+
+// Grants is Of for the people who have these grants.
+func Grants(ctx context.Context, tx *gorm.DB, grants ...string) error {
+	var people []string
+	if err := tx.WithContext(ctx).Table({{quote $s.Grant.Res.Root.Table}}).Where("id IN ?", grants).Where({{quote (print $s.Grant.User.FK.Column " IS NOT NULL")}}).Pluck({{quote $s.Grant.User.FK.Column}}, &people).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return Of(ctx, tx, people...)
+}
+{{- if .Release.Moved}}
+
+// Moved gives back what somebody has at a place where they no longer work.
+func Moved(ctx context.Context, tx *gorm.DB, person, place string) error {
+	return each(ctx, tx, []string{person}, func(person string) ([]string, error) { return access.Behind(ctx, tx, person, place) })
+}
+{{- end}}
+
+// each frees the work of each of these people that which finds.
+func each(ctx context.Context, tx *gorm.DB, people []string, which func(person string) ([]string, error)) error {
+	slices.Sort(people) // everybody locks in this order
+	for _, person := range slices.Compact(people) {
+		// from here on nobody asks them to do more: who gives out work waits, and then sees
+		// what has changed (able)
+		if err := tx.WithContext(ctx).Exec({{quote (printf "SELECT 1 FROM %q WHERE id = ? FOR UPDATE" $s.User.Res.Root.Table)}}, person).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		ids, err := which(person)
+		if err != nil {
+			return apperr.Internal(err)
+		}
+		for _, id := range ids {
+			if err := free(ctx, tx, person, id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// free takes a piece of work from a person, unless it is no longer theirs to do.
+func free(ctx context.Context, tx *gorm.DB, person, id string) error {
+	m, err := held(ctx, tx, id, access.Undone(ctx, tx, person))
+	if err != nil || m == nil {
+		return err
+	}
+	_, err = {{$rec.Package}}.Apply(ctx, tx, m, {{$rec.Package}}.Change{Action: "release", Set: map[string]any{ {{- quote .Who.FK.Column}}: nil}, Reason: reason})
+	return err
+}
+{{- end}}
+
+// held is a record nobody else changes from here on; nil when it is no longer among those it was
+// found with.
+func held(ctx context.Context, tx *gorm.DB, id string, among *gorm.DB) (*model.{{$rec.Root.Class}}, error) {
+	if err := tx.WithContext(ctx).Exec({{quote (printf "SELECT 1 FROM %q WHERE id = ? FOR UPDATE" $rec.Root.Table)}}, id).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var still int64
+	if err := among.Where("id = ?", id).Count(&still).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if still == 0 {
+		return nil, nil
+	}
+	return {{$rec.Package}}.Find(ctx, tx, id)
+}
+{{end}}

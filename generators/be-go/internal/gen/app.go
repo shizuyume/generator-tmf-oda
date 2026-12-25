@@ -16,12 +16,13 @@ import (
 // Parts a service can have beyond data and API. They decide which packages and
 // migrations it gets (internal/plan) and are kept in the manifest.
 const (
-	PartAccess  = "access"  // sign-in, the access matrix, how far a grant reaches
-	PartReview  = "review"  // access reviews
-	PartFiles   = "files"   // stored files
-	PartNumbers = "numbers" // automatic numbers
-	PartAudit   = "audit"   // the audit log and the history of a status
-	PartForms   = "forms"   // screens to fill in, made from records
+	PartAccess  = "access"   // sign-in, the access matrix, how far a grant reaches
+	PartReview  = "review"   // access reviews
+	PartFiles   = "files"    // stored files
+	PartNumbers = "numbers"  // automatic numbers
+	PartAudit   = "audit"    // the audit log and the history of a status
+	PartForms   = "forms"    // screens to fill in, made from records
+	PartLeft    = "leftover" // work nobody can do any more
 )
 
 // Attr is an attribute of a resource: a field, or a reference to another one.
@@ -290,6 +291,11 @@ func (c *Component) applyApp(app *ir.App) error {
 	for _, res := range c.Resources { // after access: paths may end at the user
 		if err := r.visible(res, app.Resources[res.Name].Visible); err != nil {
 			return fmt.Errorf("%s.visible: %w", res.Name, err)
+		}
+	}
+	for i := range app.Forms { // after both: it is about who can do what, and where
+		if err := r.leftover(c.Forms[i], &app.Forms[i]); err != nil {
+			return fmt.Errorf("forms.%s.%w", app.Forms[i].Name, err)
 		}
 	}
 	return r.check()
@@ -931,7 +937,8 @@ func (c *Component) ActionsOf(r *Resource) []string {
 
 // Offer is something that can be done with a record, and when: a Go condition over m
 // (the row), status, is(…), theirs (the caller has been asked to fill it in, or to decide),
-// open (a decision still counts) and own (it says what the caller may do).
+// open (a decision still counts), left (whoever has been asked can no longer decide) and own (it
+// says what the caller may do).
 type Offer struct{ Action, When string }
 
 // Offers are what GET /<collection>/{id}/actions looks at, in the order of its answer.
@@ -975,6 +982,9 @@ func (c *Component) Offers(r *Resource) []Offer {
 	if s := c.Security; s != nil && s.Review != nil && s.Review.Item.Res == r {
 		for a := range when {
 			when[a] = "theirs"
+			if s.Review.Period.HandOver != "" {
+				when[a] = "(theirs || left)"
+			}
 		}
 		when[s.Review.Item.Decide] = "theirs && open"
 	}

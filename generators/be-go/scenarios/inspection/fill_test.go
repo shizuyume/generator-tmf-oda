@@ -212,7 +212,7 @@ func TestFillLife(t *testing.T) {
 }
 
 func TestFillWho(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	w.want(404, "oki", "GET", ins+"/fill", "")                // not his
 	w.want(404, "oki", "POST", ins+"/start", "")              // not his either
 	w.want(403, "ana", "POST", ins+"/start", "")              // she plans, she does not inspect
@@ -310,7 +310,7 @@ func TestFillWhen(t *testing.T) {
 
 // Whoever gets the work of somebody else goes on with it, and signs it themselves.
 func TestFillTakenOver(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	w.want(200, "wawan", "POST", ins+"/start", "")
 	w.complete("wawan", ins)
 	w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-check"}}`)
@@ -744,7 +744,7 @@ func TestFillOldScreen(t *testing.T) {
 
 // The work is given to somebody else, and rights are taken away, while it is being done.
 func TestFillGivenAway(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	ctx := context.Background()
 	assign := func(person string) {
 		t.Helper()

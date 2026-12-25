@@ -163,12 +163,12 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 		items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
 		tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
 	}
-	// access/, audit/ and review/ are packages of their own: the resources use them, and the
-	// component package uses the resources.
+	// access/, audit/, review/ and leftover/ are packages of their own: the resources use them,
+	// and the component package uses the resources.
 	for _, x := range []struct{ part, file, template string }{
 		{"access", "access/access.go", "access"}, {"access", "session.go", "session"}, {"access", "matrix.go", "matrix"},
 		{"review", "review/review.go", "review"}, {"audit", "audit/audit.go", "audit"}, {"files", "files.go", "files"},
-		{"forms", "fill.go", "fill"}, {"forms", "filldoc.go", "filldoc"}, {"forms", "publish.go", "publish"},
+		{"forms", "fill.go", "fill"}, {"forms", "filldoc.go", "filldoc"}, {"forms", "publish.go", "publish"}, {"leftover", "leftover/leftover.go", "leftover"},
 	} {
 		if slices.Contains(svc.Own, x.part) {
 			tpl(cdir+"/"+x.file, "component/"+x.template+".go.tmpl", ScopeComponent)
@@ -185,7 +185,7 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 		if pkg == "model" {
 			return nil, fmt.Errorf("resource %s maps to Go package \"model\", which holds the row types", r.Name)
 		}
-		if slices.Contains([]string{"access", "audit", "review"}, pkg) && slices.Contains(svc.Own, pkg) {
+		if slices.Contains([]string{"access", "audit", "review", "leftover"}, pkg) && slices.Contains(svc.Own, pkg) {
 			return nil, fmt.Errorf("resource %s maps to Go package %q, which the generator needs itself; call it something else", r.Name, pkg)
 		}
 		pkgOwner[pkg] = r.Name

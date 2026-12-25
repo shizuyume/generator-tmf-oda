@@ -207,6 +207,7 @@ export const EN = {
     gone: 'This record no longer exists. Pick another one.',
     notAnOption: 'This can’t be chosen here. Pick another one.',
     notAble: 'This person can’t do it yet. Check their role and where it applies.',
+    noChecker: 'Nobody else can check this work there yet. Give somebody the role for it first.',
     fixed: 'This can’t be changed any more.',
     unfit: 'This value doesn’t fit here.',
     wrongForm: 'This isn’t written the way it has to be.',

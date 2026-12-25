@@ -16,6 +16,9 @@ import (
 	{{.Package}}access "{{$.Module}}/internal/{{.Package}}/access"
 	"{{$.Module}}/internal/platform/account"
 {{- end}}
+{{- range .With "leftover"}}
+	{{.Package}}leftover "{{$.Module}}/internal/{{.Package}}/leftover"
+{{- end}}
 	"{{.Module}}/api"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/runtime"
@@ -37,6 +40,11 @@ var components = []component{
 
 {{range .With "access"}}// directory is the API that keeps the people who may sign in.
 func directory(db *gorm.DB) account.Directory { return {{.Package}}access.NewDirectory(db) }
+
+{{end}}{{range .With "leftover"}}// tidy looks for work nobody can do any more, now and then.
+func tidy(ctx context.Context, d runtime.Deps) error {
+	return {{.Package}}leftover.Run(ctx, d.DB, d.Config.LeftoverEvery, d.Logger)
+}
 
 {{end}}// serveSpec serves the OpenAPI contract of a component (parity X-25: the spec
 // file, no bundled UI).

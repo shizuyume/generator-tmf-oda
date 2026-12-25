@@ -54,7 +54,7 @@ func TestActions(t *testing.T) {
 }
 
 func TestActionsOnInspections(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	w.want(422, "ana", "POST", ins+"/assign", `{"inspector":{"id":"nobody"}}`)
 	check(t, "whom", problems(w.want(400, "ana", "POST", ins+"/assign", `{"reason":"Cuti"}`)), "inspector required")
 	out := w.want(200, "ana", "POST", ins+"/assign", `{"inspector":{"id":"per-check"},"reason":"Cuti"}`)
@@ -434,7 +434,7 @@ func TestActionsReasonAlone(t *testing.T) {
 
 // However many change a record at once, its history and the log tell one story.
 func TestActionsHistoryAtOnce(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
 	w.grant("per-other", "role-work", `"one_site","site":{"id":"site-a"}`)
 	who := []string{"per-work", "per-check", "per-other"}
 	for i, rec := range atOnce(24, func(i int) *httptest.ResponseRecorder {

@@ -43,10 +43,10 @@ export const domainIcon = (ir, r) => partIcons(ir).find(([, resource]) => resour
 /** The codes the audit log has → what people read for them. */
 function auditWords(ir) {
   const { audit, access, form } = DOMAIN;
-  const { create, update, delete: gone, resetPassword, publish, ...work } = T.did;
+  const { create, update, delete: gone, resetPassword, publish, release, expire, ...work } = T.did;
   const steps = Object.fromEntries(ir.resources.flatMap((r) => r.actions).map((a) => [a.name, a.label ?? lowerWords(a.name)]));
   return {
-    [audit.action]: { create, update, delete: gone, ...(access ? { resetPassword } : {}), ...(form ? { ...work, publish } : {}), ...steps },
+    [audit.action]: { create, update, delete: gone, ...(access ? { resetPassword } : {}), ...(form ? { ...work, publish } : {}), ...(form?.release ? { release } : {}), ...(form?.expires ? { expire } : {}), ...steps },
     [audit.type]: Object.fromEntries(ir.resources.filter((r) => r.name !== audit.resource).map((r) => [r.pathSegment, namesOf(r).Title])),
   };
 }

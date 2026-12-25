@@ -77,7 +77,8 @@ func TestReach(t *testing.T) {
 
 func TestReachRefuses(t *testing.T) {
 	c, err := inspectionWith(t, "visible: { own: inspector, place: site, kind: sheetVersion.topic }", "visible: { as: last }",
-		"      - { name: site, resource: Site, required: true }\n      - { name: inspector", "      - { name: last, resource: InspectionRound }\n      - { name: site, resource: Site, required: true }\n      - { name: inspector")
+		"      - { name: site, resource: Site, required: true }\n      - { name: inspector", "      - { name: last, resource: InspectionRound }\n      - { name: site, resource: Site, required: true }\n      - { name: inspector",
+		"    release: { reason: Petugasnya tidak bisa mengerjakannya lagi., moved: true }\n    expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }\n    checkers: { plan: { resource: InspectionPlan, of: sheet, place: site, until: endDate } }\n", "")
 	if err != nil {
 		t.Fatal(err)
 	}

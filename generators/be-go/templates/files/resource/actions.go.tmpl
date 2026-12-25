@@ -15,6 +15,9 @@ import (
 	"gorm.io/gorm"
 
 	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- with .C.Security}}{{with .Review}}{{if and .Period.HandOver (eq .Period.Res.Segment $.R.Segment)}}
+	{{.Item.Res.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Item.Res.Package}}"
+{{- end}}{{end}}{{end}}
 	"{{.Module}}/internal/{{.C.Package}}/audit"
 	"{{.Module}}/internal/{{.C.Package}}/model"
 	"{{.Module}}/internal/{{.C.Package}}/review"
@@ -246,8 +249,40 @@ func (s step) change(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, se
 		return nil, err
 	}
 {{- end}}
+{{- if and $period .C.Security.Review.Period.HandOver}}
+	out, err := Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why})
+	if err != nil || s.name != {{quote .C.Security.Review.Period.HandOver}} {
+		return out, err
+	}
+	return out, handOver(ctx, tx, cur.ID, s.name, why)
+{{- else}}
 	return Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why})
+{{- end}}
 }
+{{- if and $period .C.Security.Review.Period.HandOver}}{{$items := printf "%sRecords" .C.Security.Review.Item.Res.Package}}
+
+// handOver gives the items nobody has decided about to whoever reviews from now on.
+func handOver(ctx context.Context, tx *gorm.DB, id, action, why string) error {
+	period, err := Find(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	moves, err := review.Deal(ctx, tx, period)
+	if err != nil {
+		return err
+	}
+	for _, m := range moves {
+		item, err := {{$items}}.Hold(ctx, tx, m.Item)
+		if err != nil {
+			return err
+		}
+		if _, err := {{$items}}.Apply(ctx, tx, item, {{$items}}.Change{Action: action, Set: map[string]any{ {{- quote .C.Security.Review.Item.Reviewer.FK.Column}}: m.To}, Reason: why}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+{{- end}}
 {{- end}}
 {{- if $copies}}
 
@@ -346,6 +381,16 @@ func (s step) add(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, given
 		return nil, err
 	}
 {{- end}}
+{{- if .C.CheckedAt .R}}
+	if err := checkable(ctx, tx, &model.{{$class}}{}, saved); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if .C.Frees .R true}}
+	if err := freed(ctx, tx, nil, saved); err != nil {
+		return nil, err
+	}
+{{- end}}
 	r := to{{$class}}Response(saved, "")
 {{- if .R.History}}
 	if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), why); err != nil {
@@ -435,7 +480,7 @@ func (a actions) possible(c *gin.Context) {
 	_ = own
 {{- end}}
 {{- if $item}}
-	theirs, open, err := review.May(ctx, a.d.DB, m)
+	theirs, open, {{if .C.Security.Review.Period.HandOver}}left, {{end}}err := review.May(ctx, a.d.DB, m)
 	if err != nil {
 		apperr.Write(c, apperr.Internal(err))
 		return

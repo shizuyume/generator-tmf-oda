@@ -94,6 +94,13 @@ access:
 - Sesudah periode ditutup, keputusannya tetap. Tindak lanjut masih bisa dicatat.
 - `indicators` mengenal `no_active_assignment` (perlu `work`), `all_data_scope`, `executor_and_verifier`, dan `role_not_relevant`; yang dipakai hanya yang ada di `enum` atributnya.
 - `item.work` berisi tempat kerja orang itu sekarang, dari `review.work`.
+- **Ganti peninjau.** Aksi pada periode yang meminta (`ask`) atribut `reviewer`, dan bila perlu `second`, mengalihkan butir yang belum diputuskan. Pembagiannya sama seperti saat periode dibuka, termasuk penolakannya. Keputusan yang sudah ada tetap atas nama yang memutuskan. Aksi ini harus `from: [<open>]` dan tanpa `to`.
+- Bila aksi itu ada dan peninjau sebuah butir tidak bisa memutuskan lagi (nonaktif atau haknya dicabut), tindak lanjutnya boleh dicatat siapa pun yang punya hak aksinya, kecuali pemilik akses itu sendiri.
+
+```yaml
+actions:
+  - { name: handOver, label: Ganti peninjau, from: [open], ask: [reviewer, { name: secondReviewer, optional: true }], reason: { label: Alasan } }
+```
 
 **Pemberian role.** Rujukan yang diminta bentuknya (`is`, atau semua yang ada di `where`) wajib diisi, begitu juga `grant.reason` untuk bentuk `all`: 400, kode `required`.
 
@@ -202,6 +209,44 @@ Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` 
 
 `who` boleh kosong. Orang yang ditetapkan harus aktif dan punya izin `fill` yang menjangkau record itu; kalau tidak, 422 dengan kode `able`. Ini juga diperiksa saat recordnya pindah tempat atau berganti form.
 
+### 1.6 Pekerjaan yang tidak bisa dikerjakan atau diperiksa siapa pun
+
+Tiga kunci di `forms[]`, masing-masing boleh tidak ada. Tanpa kuncinya, pekerjaan tetap atas nama petugasnya, tetap terbuka setelah waktunya habis, dan boleh direncanakan di mana saja.
+
+```yaml
+    release: { reason: Petugasnya tidak bisa mengerjakannya lagi., moved: true }
+    expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }
+    checkers: { plan: { resource: TemplateAssignment, of: checklistTemplate, place: divisionBuilding, until: endDate } }
+```
+
+**`release`.** Pekerjaan yang belum dikirim atau dikembalikan (`open`, `filling`, `revise`) dilepas begitu petugasnya tidak bisa mengerjakannya lagi: `who` menjadi kosong, statusnya tetap. Yang sudah dikirim tidak berubah. `reason` masuk ke riwayat dan catatan audit (aksi `release`), atas nama orang yang melakukan perubahannya.
+
+Pelepasan terjadi di transaksi yang sama dengan perubahan ini:
+
+| Perubahan | Yang dilepas |
+|---|---|
+| Orangnya dinonaktifkan atau dihapus | semua pekerjaannya |
+| Pemberian rolenya diubah, dicabut, atau dihapus | yang tidak dijangkau izin `fill`-nya lagi |
+| Batasan `access.narrow` ditambah, diubah, atau dihapus | sama |
+| Dengan `moved: true`, tempat kerjanya (`access.review.work`) berakhir atau dipindah | pekerjaannya di tempat itu, walau izinnya masih ada |
+
+- `moved` hanya berlaku untuk orang yang pernah tercatat bekerja di tempat itu. Orang tanpa catatan tempat kerja di sana dinilai dari izinnya saja. Hari terakhir (`until`) masih dihitung bekerja.
+- Orang yang tidak bekerja di sana lagi juga tidak bisa ditetapkan di sana (`able`).
+- Mengaktifkan atau memberi akses kembali tidak mengembalikan pekerjaannya.
+- Penugasan dan pencabutan yang bersamaan saling menunggu, jadi tidak ada pekerjaan yang tertinggal di antaranya.
+- Yang tidak dimulai oleh sebuah permintaan dilepas pada pemeriksaan berkala (di bawah), tanpa nama orang di riwayatnya: pemberian atau tempat kerja yang berakhir menurut tanggalnya, dan perubahan yang mengenai semua pemegang sebuah role (matriks, role dinonaktifkan) atau sebuah tempat. Jadi izin yang salah dicabut lalu segera dikembalikan tidak membuat semua orang kehilangan pekerjaannya.
+- Pekerjaan yang dilepas tampil di beranda sebagai "Belum ada petugas" bagi yang boleh menetapkan petugas. Jawaban yang sudah tersimpan diteruskan petugas berikutnya; tanda tangan petugas lama tidak.
+
+**`expires`.** Pekerjaan `open` atau `filling` yang lewat `closes` dan belum pernah dikirim mendapat status `to`, tanpa nama orang di riwayatnya (aksi `expire`). Yang sudah pernah dikirim lalu dikembalikan tidak ditutup. Status ini akhir: tidak ada aksi lagi, dan jawabannya masih bisa dibaca petugasnya.
+
+**Pemeriksaan berkala.** Service menjalankannya sendiri setiap `LEFTOVER_INTERVAL` (bawaan `5m`, `0` = tidak pernah), dimulai saat service menyala. Beberapa salinan service boleh menjalankannya bersamaan. Kiriman yang datang sesudah batas akhir tetap ditolak (`closed`) walau pekerjaannya belum sempat ditutup.
+
+**`checkers`.** Pekerjaan yang harus diperiksa (`definition.review`) hanya bisa direncanakan bila ada orang lain yang aktif dan punya izin `approve` untuk tempat dan bidangnya. Kalau tidak: 422, kode `checker`.
+
+- Pada record pekerjaan, ini diperiksa saat dibuat dan saat tempat, form, atau petugasnya berubah. Petugasnya sendiri tidak dihitung sebagai pemeriksa.
+- Pada `plan` (rencana untuk form yang berlaku dari `of`, di `place`, sampai `until`), saat dibuat dan saat tempat atau formnya berubah. Rencana yang sudah lewat tidak diperiksa, dan rencana yang ada selalu bisa diakhiri.
+- Saat versi form dipublikasikan, untuk semua rencana yang masih berlaku: 409 `no-checker`, dengan nama tempatnya di `message`.
+
 ## 2. Kesalahan
 
 Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin) dan, di tiap `errors[]`, `code` serta `params`.
@@ -236,11 +281,12 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `unchanged` | 409 | Dikirim ulang tanpa perubahan dan tanpa penjelasan |
 | `definition` | 400 | Definisi belum bisa dipublikasikan |
 | `open-items` | 409 | Periode UAR masih punya butir yang belum diputuskan |
+| `no-checker` | 409 | Versi form direncanakan di tempat yang belum punya pemeriksa (bagian 1.6) |
 | `file-type`, `file-size`, `file-count` | 400, 413, 409 | File ditolak |
 
 Record di luar batas data dijawab **404**, sama seperti record yang tidak ada.
 
-`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `able` (orang itu belum bisa mengerjakannya di tempat itu), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
+`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `able` (orang itu belum bisa mengerjakannya di tempat itu), `checker` (belum ada orang lain yang bisa memeriksanya di tempat itu), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
 
 ## 3. Sesi dan akun
 

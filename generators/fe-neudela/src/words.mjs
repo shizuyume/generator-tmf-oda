@@ -93,7 +93,7 @@ const EN = {
   /** In the audit log: what was done. Other steps go by their label. */
   did: {
     create: 'Created', update: 'Changed', delete: 'Deleted', resetPassword: 'New password created', start: 'Started', submit: 'Sent', approve: 'Approved',
-    revise: 'Sent back', attach: 'File added', detach: 'File removed', publish: 'Published',
+    revise: 'Sent back', attach: 'File added', detach: 'File removed', publish: 'Published', release: 'Taken from whoever could no longer do it', expire: 'Closed: its time is over',
   },
 
   // ── app ──
@@ -187,7 +187,7 @@ const ID = {
   resetPasswordText: 'Kata sandi lama tidak berlaku lagi, dan orang ini keluar dari semua perangkat.',
   did: {
     create: 'Dibuat', update: 'Diubah', delete: 'Dihapus', resetPassword: 'Kata sandi dibuat ulang', start: 'Mulai dikerjakan', submit: 'Dikirim', approve: 'Disetujui',
-    revise: 'Dikembalikan', attach: 'File ditambahkan', detach: 'File dihapus', publish: 'Dipublikasikan',
+    revise: 'Dikembalikan', attach: 'File ditambahkan', detach: 'File dihapus', publish: 'Dipublikasikan', release: 'Dilepas dari petugasnya', expire: 'Ditutup: lewat batas akhir',
   },
 
   // ── app ──

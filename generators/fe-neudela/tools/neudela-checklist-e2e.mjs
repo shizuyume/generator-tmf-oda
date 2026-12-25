@@ -464,6 +464,20 @@ await section('the access review', async () => {
   const all = await items.count();
   const own = await items.filter({ has: page.getByRole('heading', { name: 'Administrator Contoh' }) }).innerText();
   check('one\'s own access is decided by somebody else, and it says why', own.includes('Ini akses Anda sendiri. Diputuskan oleh Sari.') && !own.includes('Perlu dicabut'), own);
+  const handOver = async (first, second) => {
+    await press((await admin.more()).getByRole('menuitem', { name: 'Ganti peninjau' }));
+    await pick(/^Peninjau(?! kedua)/, first);
+    await pick(/^Peninjau kedua/, second);
+    await dialog.getByLabel(/^Alasan/).fill('Cuti panjang');
+    await press(button('Ganti peninjau', dialog));
+    await admin.toast('Peninjau diganti.').waitFor();
+    await dialog.waitFor({ state: 'detached' });
+    await items.first().waitFor();
+  };
+  await handOver('Sari', 'Administrator Contoh');
+  const mine = await items.filter({ has: page.getByRole('heading', { name: 'Administrator Contoh' }) }).innerText();
+  check('the review goes to somebody else, with what is undecided', mine.includes('Diputuskan oleh Sari') && await items.filter({ has: page.getByRole('heading', { name: 'Budi' }) }).getByRole('button', { name: 'Sesuai' }).count() === 0, mine);
+  await handOver('Administrator Contoh', 'Sari');
   await press(button('Sesuai').first());
   await page.getByText(`1 dari ${all} sudah diputuskan`).first().waitFor();
   await press(button('Perlu dicabut').first());
@@ -556,6 +570,30 @@ await section('a session that ends while somebody types', async () => {
   await admin.go('/checklist/chk-0001/fill');
   check('the administrator sees how far it is, and no answer', await seen(admin.page.getByText('Ini tugas Budi. 2 dari 6 terisi.')) && !(await admin.page.locator('.fi-page').innerText()).includes('Lantai masih basah'));
   await page.context().close();
+});
+
+await section('an officer leaves', async () => {
+  const { page, press, button, dialog } = admin;
+  await admin.go('/user/usr-budi');
+  await admin.heading('Budi').waitFor();
+  await press((await admin.more()).getByRole('menuitem', { name: 'Nonaktifkan' }));
+  check('it says what becomes of the work', (await dialog.innerText()).includes('dilepas dan menunggu petugas baru'), await dialog.innerText());
+  await dialog.getByLabel(/^Alasan nonaktif/).fill('Pindah kerja');
+  await press(button('Nonaktifkan', dialog));
+  await admin.toast('Pengguna dinonaktifkan.').waitFor();
+  await sari.menu('Beranda');
+  const waiting = sari.page.locator('.fi-group', { hasText: 'Belum ada petugas' }).locator('.fi-task', { hasText: 'CONTOH-0001' });
+  check('the supervisor finds it among what has nobody, begun as it is', await seen(waiting) && (await waiting.innerText()).includes('Sedang dikerjakan'), await sari.page.locator('.fi-tasks').innerText());
+  await sari.shot('nobody');
+  await sari.press(waiting);
+  await sari.heading('CONTOH-0001').waitFor();
+  await sari.press((await sari.more()).getByRole('menuitem', { name: 'Tetapkan petugas' }));
+  await sari.pick(/^Petugas/, RINA.name);
+  await sari.dialog.getByLabel(/^Alasan/).fill('Pengganti Budi');
+  await sari.press(sari.button('Tetapkan petugas', sari.dialog));
+  await sari.toast('Petugas ditetapkan.').waitFor();
+  const { body } = await rina.ask('GET', '/checklist/chk-0001/fill');
+  check('somebody else goes on with what was filled in', body.answers.alasan === 'Lantai masih basah' && body.may.includes('fill'), JSON.stringify(body));
 });
 
 // ── 6. every page of the menu ──

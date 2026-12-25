@@ -124,7 +124,7 @@ function Work({ config, page }: Readonly<{ config: ResourceConfig; page: string 
   const revise = useTasks(config, does && status.revise ? { status: [status.revise], who: me, open: true } : null);
   const open = useTasks(config, does ? { status: [status.open, status.filling], who: me, open: true } : null);
   const review = useTasks(config, checks ? { status: [status.review] } : null);
-  const nobody = useTasks(config, assigns ? { status: [status.open], who: null } : null);
+  const nobody = useTasks(config, assigns ? { status: [status.open, status.filling, status.revise], who: null } : null);
   const finished = useTasks(config, does ? { status: [status.review, status.done], who: me } : null, true);
 
   const lists = [revise, open, review, nobody, finished];

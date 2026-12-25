@@ -154,9 +154,10 @@ App yang YAML domainnya punya `access`, `actions`, atau `forms` mendapat kemampu
 | Pengisian form | Diperiksa ulang oleh service; 20 kiriman bersamaan menjadi satu putaran; yang mengerjakan tidak bisa memeriksa | `fill_test.go`, `generators/shared/forms/vectors.json`, `neudela-fill-e2e.mjs` |
 | Publikasi form | Versi yang rusak atau kosong ditolak, begitu juga dua publikasi bersamaan | `publish_test.go`, `neudela-builder-e2e.mjs` |
 | File | Jenisnya dilihat dari isi, gambar disimpan ulang tanpa data lokasi, dan hanya dibuka oleh yang boleh membaca recordnya | `files_test.go` |
-| Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan | `review_test.go` |
+| Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan; yang belum diputuskan bisa dialihkan ke peninjau lain | `review_test.go` |
+| Pekerjaan terlantar | Pekerjaan yang belum dikirim dilepas begitu petugasnya dinonaktifkan, aksesnya berakhir, atau tidak bekerja di lokasinya lagi, di transaksi yang sama; yang lewat batas akhir ditutup sendiri (`Expired`); dan yang harus diperiksa hanya bisa direncanakan di lokasi yang punya pemeriksa lain | `leftover_test.go`, `neudela-mock-check.mjs` |
 
-Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 78 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 52 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
+Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 93 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 57 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau, dialihkan ke peninjau lain, sampai periodenya ditutup; seorang petugas keluar dan pekerjaannya diteruskan orang lain; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
 
 ### Pemeriksaan independen (2026-12-25)
 
@@ -186,9 +187,9 @@ Dikerjakan oleh peninjau yang tidak ikut menulis kodenya, terhadap service check
 - **Form portal** belum menawarkan `version`, walau service sekarang menerimanya.
 - **Aturan BRD aplikasi checklist yang belum ada:**
   - Pilihan belum mengikuti pilihan lain: lantai dan area dari gedung lain masih ditawarkan, begitu juga pasangan divisi dan gedung yang belum dipetakan (BR-026, BR-027, BR-031, BR-037, BR-046). Supervisor ditawari semua lokasi, dan yang di luar jangkauannya baru ditolak saat disimpan. Petugas yang belum bisa mengerjakan juga masih ditawarkan, tetapi ditolak saat disimpan (BR-087).
-  - Pekerjaan petugas yang dinonaktifkan, pindah, atau aksesnya berakhir tetap atas namanya sampai supervisor menggantinya, dan tidak ada yang diberi tahu (BR-085).
-  - Penetapan template tidak memeriksa apakah ada pemeriksa yang aktif (BR-032).
-  - Checklist yang lewat batas akhir tidak menutup sendiri (`Expired`), dan butir tinjauan akses tidak bisa dialihkan bila peninjaunya keluar.
+  - Checklist yang sudah dikirim tetap menunggu bila pemeriksa terakhir di lokasinya dinonaktifkan atau dipindah. Tidak ada peringatan saat itu terjadi (FR-USER-002, E2); yang dicegah baru perencanaan yang berikutnya.
+  - Menonaktifkan pengguna belum menyebut berapa checklist yang akan dilepas (BRD 20.5, FR-USER-002 langkah 2), dan peninjau yang keluar tidak diganti sendiri: periodenya menunggu "Ganti peninjau".
+  - Isian terakhir checklist yang ditutup atau dibatalkan hanya terlihat oleh petugasnya, belum oleh supervisor (BRD 14.7).
 - **Kenyamanan aplikasi checklist**, dari uji sebagai tiga peran, yang paling terasa lebih dulu:
   - Setelah membuat pengguna, tidak ada petunjuk bahwa role dan kata sandinya masih harus dibuat. "Buat kata sandi sementara", "Tetapkan petugas", dan "Buat versi baru" ada di balik tombol "…".
   - Checklist hanya bisa dicari menurut nomor; mencari "toilet" tidak menemukan apa pun.

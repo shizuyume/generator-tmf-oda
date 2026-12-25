@@ -380,6 +380,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 {{- if .Has "files"}}
 	g.Go(func() error { return d.Files.Run(gctx, db) })
 {{- end}}
+{{- if .Has "leftover"}}
+	g.Go(func() error { return tidy(gctx, d) })
+{{- end}}
 	g.Go(func() error {
 		<-gctx.Done()
 		stopping.Store(true)

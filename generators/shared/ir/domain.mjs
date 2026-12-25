@@ -96,6 +96,8 @@ function nameProblems({ resources, access, audit, forms = [] }) {
     const { definition, round, answer, photo, signature, decision } = form;
     inside(at, form, 'reference', 'who', 'place');
     inside(at, form, 'attribute', 'opens', 'due', 'closes');
+    inside(`${at}.checkers.plan`, form.checkers?.plan, 'reference', 'of', 'place');
+    inside(`${at}.checkers.plan`, form.checkers?.plan, 'attribute', 'until');
     inside(`${at}.definition`, { resource: form.record, by: definition.by }, 'reference', 'by');
     inside(`${at}.definition.lists`, { resource: definition.resource, ...definition.lists }, 'collection', ...Object.keys(definition.lists));
     inside(`${at}.definition.publish`, { resource: definition.resource, needs: definition.publish.needs, ask: asks(definition.publish.ask).map((q) => q.name) }, 'attribute', 'needs', 'ask');

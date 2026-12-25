@@ -227,6 +227,25 @@ type FormSpec struct {
 	Due    string   `json:"due"`
 	Closes string   `json:"closes"`
 	Place  []string `json:"place"`
+	// Release gives work back that somebody can no longer do; nil = it stays with them.
+	Release *struct {
+		Reason string `json:"reason"`
+		Moved  bool   `json:"moved"`
+	} `json:"release"`
+	// Expires closes work whose time is over before it was ever sent; nil = it stays as it is.
+	Expires *struct {
+		To     string `json:"to"`
+		Reason string `json:"reason"`
+	} `json:"expires"`
+	// Checkers keeps work from being planned where nobody could look at it.
+	Checkers *struct {
+		Plan *struct {
+			Resource string `json:"resource"`
+			Of       string `json:"of"`
+			Place    string `json:"place"`
+			Until    string `json:"until"`
+		} `json:"plan"`
+	} `json:"checkers"`
 	Status struct {
 		Open    string `json:"open"`
 		Filling string `json:"filling"`

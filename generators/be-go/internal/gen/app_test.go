@@ -41,7 +41,7 @@ func TestApp(t *testing.T) {
 	if len(c.Warnings) > 0 {
 		t.Errorf("warnings: %v", c.Warnings)
 	}
-	if got := strings.Join(c.Parts, " "); got != "access audit files forms numbers review" {
+	if got := strings.Join(c.Parts, " "); got != "access audit files forms leftover numbers review" {
 		t.Errorf("parts: %s", got)
 	}
 	s := c.Security
@@ -110,7 +110,7 @@ func TestAppRefuses(t *testing.T) {
 		{"a reason that is no text", ", reason: reason }", ", reason: startDate }", "access.grant.reason: RoleGrant.startDate has to be string"},
 		{"an entry without what the rules read", "{ name: mimeType, type: string, required: true, maxLength: 100 }", "{ name: mime, type: string }", "forms.fill.definition.lists.files: the entries of fileType need mimeType"},
 		{"a condition no value can meet", "where: { status: Published }", "where: { status: Ready }", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
-		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
+		{"now for a text", "to: closed, set: { closedAt: now } }", "to: closed, set: { name: now } }", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
 		{"a file of any kind", "type: file, accept: [image/jpeg, image/png]", "type: file", "Person: photo: a file needs accept"},
 		{"a file that is asked for", "to: inactive, ask: [statusReason]", "to: inactive, ask: [photo]", "Person: actions.deactivate: ask: photo is a file, which has an address of its own"},
 		{"a step the form has already", "      - { name: cancel, label: Batalkan", "      - { name: submit, label: Kirim }\n      - { name: cancel, label: Batalkan", "Inspection.actions.submit: the service has a step of this name itself"},

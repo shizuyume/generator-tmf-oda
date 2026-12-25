@@ -45,10 +45,10 @@ func Open(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) err
 		if *g.Grant.{{$holder}} == *reviewer {
 {{- if $p.Second}}
 			if reviewer = period.{{$p.Second.FK.Name}}; reviewer == nil || *reviewer == *g.Grant.{{$holder}} {
-				return alone(period, g)
+				return alone(period, {{with $grant.WireField "name"}}value(g.Grant.{{.Name}}){{else}}g.Grant.ID{{end}}, g.Role, g.Where)
 			}
 {{- else}}
-			return alone(period, g)
+			return alone(period, {{with $grant.WireField "name"}}value(g.Grant.{{.Name}}){{else}}g.Grant.ID{{end}}, g.Role, g.Where)
 {{- end}}
 		}
 		at := now.Add(time.Duration(len(items)) * time.Microsecond) // lists have them in this order
@@ -115,8 +115,8 @@ func able(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) err
 
 // alone refuses (own-access) a period in which nobody could decide about a grant of the
 // reviewer.
-func alone(period *model.{{$period.Class}}, g *access.Whole) error {
-	about := fmt.Sprintf("the reviewer's own grant %s (%s)", {{with $grant.WireField "name"}}value(g.Grant.{{.Name}}){{else}}g.Grant.ID{{end}}, strings.Trim(g.Role+", "+g.Where, ", "))
+func alone(period *model.{{$period.Class}}, grant, role, where string) error {
+	about := fmt.Sprintf("the reviewer's own grant %s (%s)", grant, strings.Trim(role+", "+where, ", "))
 	refused := apperr.Refuse(http.StatusConflict, "own-access", "Somebody else has to decide about "+about)
 {{- with $p.Second}}
 	var errs jsonx.Errs
@@ -129,6 +129,44 @@ func alone(period *model.{{$period.Class}}, g *access.Whole) error {
 {{- end}}
 	return refused
 }
+
+{{- if $p.HandOver}}
+
+// Move is an item somebody else is asked about from now on.
+type Move struct{ Item, To string }
+
+// Deal says who is asked about the items of a period nobody has decided about, now that it has
+// other reviewers: as when it was opened, nobody about their own access. What has been decided
+// stays with whoever did. The caller holds the row of the period.
+func Deal(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}}) ([]Move, error) {
+	if err := able(ctx, tx, period); err != nil {
+		return nil, err
+	}
+	var items []model.{{$item.Class}}
+	if err := tx.WithContext(ctx).Preload({{quote $i.Grant.Name}}).Where(`{{sqlIdent $i.Period.FK.Column}} = ? AND "deleted_at" IS NULL AND {{sqlIdent $i.Decision.Column}} = ?`, period.ID, {{quote $i.Undecided}}).Order("id").Find(&items).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var out []Move
+	for _, m := range items {
+		to := value(period.{{$p.Reviewer.FK.Name}})
+		if g := m.{{$i.Grant.Name}}; g != nil && value(g.{{$holder}}) == to {
+			own := to
+{{- if $p.Second}}
+			to = value(period.{{$p.Second.FK.Name}})
+{{- else}}
+			to = ""
+{{- end}}
+			if to == "" || to == own {
+				return nil, alone(period, {{with $grant.WireField "name"}}value(g.{{.Name}}){{else}}g.ID{{end}}, {{with $i.Role}}value(m.{{.Name}}){{else}}""{{end}}, {{with $i.Place}}value(m.{{.Name}}){{else}}""{{end}})
+			}
+		}
+		if to != value(m.{{$i.Reviewer.FK.Name}}) {
+			out = append(out, Move{Item: m.ID, To: to})
+		}
+	}
+	return out, nil
+}
+{{- end}}
 
 // overview is what has to be known of everybody to say something about one grant.
 type overview struct {
@@ -278,10 +316,21 @@ func CheckClose(ctx context.Context, tx *gorm.DB, period *model.{{$period.Class}
 // what follows from it. A decision takes the place of the one before, and so does its note.
 // Once the period is closed it stays, and only what became of it can still be written down.
 func Decide(ctx context.Context, tx *gorm.DB, item *model.{{$item.Class}}, set map[string]any) error {
+	decision, decides := set[{{quote $i.Decision.Column}}]
 	if err := theirs(ctx, tx, item); err != nil {
+{{- if $p.HandOver}}
+		if !decides && apperr.From(err).Problem == "not-yours" { // what became of it, if nobody else is there to say so
+			gone, lost := left(ctx, tx, item)
+			if lost != nil {
+				return apperr.Internal(lost)
+			}
+			if gone {
+				return nil
+			}
+		}
+{{- end}}
 		return err
 	}
-	decision, decides := set[{{quote $i.Decision.Column}}]
 	if !decides {
 		return nil
 	}
@@ -321,6 +370,30 @@ func Decide(ctx context.Context, tx *gorm.DB, item *model.{{$item.Class}}, set m
 	return nil
 }
 
+{{- if $p.HandOver}}
+// May reports whether the caller has been asked about an item, whether a decision still
+// counts, and whether whoever has been asked is no longer there to follow it up.
+func May(ctx context.Context, db *gorm.DB, item *model.{{$item.Class}}) (asked, open, gone bool, err error) {
+	if err := theirs(ctx, db, item); err != nil {
+		switch apperr.From(err).Problem {
+		case "":
+			return false, false, false, err
+		case "not-yours":
+			gone, err = left(ctx, db, item)
+			return false, false, gone, err
+		}
+		return false, false, false, nil
+	}
+	open, err = running(db.WithContext(ctx), item)
+	return true, open, false, err
+}
+
+// left reports whether whoever has been asked about an item can no longer decide in a review.
+func left(ctx context.Context, db *gorm.DB, item *model.{{$item.Class}}) (bool, error) {
+	may, err := access.Can(ctx, db, value(item.{{$i.Reviewer.FK.Name}}), {{quote $i.Res.Segment}}, {{quote $i.Decide}}, "")
+	return !may, err
+}
+{{- else}}
 // May reports whether the caller has been asked about an item, and whether a decision still
 // counts.
 func May(ctx context.Context, db *gorm.DB, item *model.{{$item.Class}}) (asked, open bool, err error) {
@@ -333,6 +406,7 @@ func May(ctx context.Context, db *gorm.DB, item *model.{{$item.Class}}) (asked, 
 	open, err = running(db.WithContext(ctx), item)
 	return true, open, err
 }
+{{- end}}
 
 // theirs refuses everybody but the person who has been asked about an item, and that one
 // too if it is about their own access by now.

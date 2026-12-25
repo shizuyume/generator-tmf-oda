@@ -303,6 +303,7 @@ type Review struct {
 		ClosedAt         *Field // may be nil
 		Reviewer, Second *Ref   // Second may be nil
 		Narrow           []Narrowing
+		HandOver         string // the action that asks for another Reviewer; empty = there is none
 	}
 	Item struct {
 		Res                       *Resource
@@ -773,6 +774,15 @@ func (r *resolver) review(s *Security, a *ir.Access) error {
 	}
 	if o.Decide == "" {
 		return fmt.Errorf("review.item: no action of %s asks for %s and %s, so nobody could decide", o.Res.Name, o.Decision.Wire, o.Note.Wire)
+	}
+	for _, x := range out.Period.Res.Actions {
+		if x.Copy || !x.asks(Attr{Ref: out.Period.Reviewer}) {
+			continue
+		}
+		if len(x.From) != 1 || x.From[0] != p.Open || x.To != "" {
+			return fmt.Errorf("review.period: %s asks for another %s, which is only possible from: [%s], and without to", x.Name, out.Period.Reviewer.Wire, p.Open)
+		}
+		out.Period.HandOver = x.Name
 	}
 	if out.Work, err = r.work(s, a); err != nil {
 		return err

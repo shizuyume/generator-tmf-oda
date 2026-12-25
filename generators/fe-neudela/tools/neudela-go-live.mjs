@@ -84,7 +84,7 @@ if (TESTING) {
   if (!database.pathname.endsWith('_test')) database.pathname += '_test';
   Object.assign(trial, {
     DATABASE_URL: database.toString(), MIGRATE_DATABASE_URL: database.toString(), PORT: '3790', AUTH_MODE: 'password', BROKER: 'none', RATE_LIMIT_RPS: '0',
-    SEED_PASSWORD: `trial-${crypto.randomBytes(9).toString('base64url')}`, SESSION_COOKIE_SECURE: 'false', FILES_DIR: path.join(WORK, 'go-live', 'files'),
+    SEED_PASSWORD: `trial-${crypto.randomBytes(9).toString('base64url')}`, SESSION_COOKIE_SECURE: 'false', LEFTOVER_INTERVAL: '1s', FILES_DIR: path.join(WORK, 'go-live', 'files'),
   });
   Object.assign(env, trial);
 }

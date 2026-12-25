@@ -19,6 +19,9 @@ type Form struct {
 	Open, Filling      string // values of the status
 	ToReview, ToRevise string // empty without Decision
 	DoneStatus         string
+	Release            *Release  // nil: work stays with whoever has it
+	Expires            *Expires  // nil: work that is late for ever stays as it is
+	Checkers           *Checkers // nil: work is planned whether or not somebody can check it
 
 	Definition struct {
 		Res                                                 *Resource
@@ -56,6 +59,39 @@ type Form struct {
 	Photo     *FormPhoto     // nil: no photos
 	Signature *FormSignature // nil: no signatures
 	Decision  *FormDecision  // nil: nobody looks at what was sent
+}
+
+// Release is when work goes back to nobody, for somebody else to be asked.
+type Release struct {
+	Reason string // for the history and the audit log
+	Moved  *Work  // where people work, if it also counts that they no longer do; may be nil
+}
+
+// Expires is what becomes of work whose time is over before it was ever sent.
+type Expires struct {
+	To     string // the status
+	Reason string // for the history and the audit log
+}
+
+// Checkers says that work somebody has to check is only planned where somebody else can.
+type Checkers struct {
+	Plan *Plan // may be nil
+}
+
+// Plan is a record that plans work: with the definition in force of Of, at Place.
+type Plan struct {
+	Res       *Resource
+	Of, Place *Ref
+	Until     *Field // may be nil
+}
+
+// Undone are the statuses of work that has still to be done, or done again.
+func (f *Form) Undone() []string {
+	out := []string{f.Open, f.Filling}
+	if f.ToRevise != "" {
+		out = append(out, f.ToRevise)
+	}
+	return out
 }
 
 // FormPhoto is where the photos and files of an answer are kept.
