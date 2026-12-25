@@ -1,0 +1,11 @@
+package {{.C.Package}}
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// fillRoutes is filling in a form made from records, looking at what was sent, and
+// publishing such a form (docs/app-contract.md, 7).
+func fillRoutes(rg *gin.RouterGroup, d runtime.Deps) {}

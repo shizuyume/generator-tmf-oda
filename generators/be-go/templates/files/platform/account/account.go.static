@@ -1,0 +1,75 @@
+// Package account signs people in: their passwords, their sessions, and who they
+// are. Who they are and what they may do is known by the API that keeps them
+// (Directory); this package only knows ids and logins. The contract with the
+// frontend is docs/app-contract.md, 3, of the generator.
+package account
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+// Person is somebody who can sign in.
+type Person struct {
+	ID, Login, Name string
+	Photo           string // address of the picture; empty = none
+	Active          bool
+}
+
+// Directory is the API that keeps the people (internal/<api>/access).
+type Directory interface {
+	// ByLogin and ByID find a person who has not been deleted; nil when there is none.
+	ByLogin(ctx context.Context, login string) (*Person, error)
+	ByID(ctx context.Context, id string) (*Person, error)
+	// Principal is what the person may do at this moment.
+	Principal(ctx context.Context, p *Person) (*auth.Principal, error)
+	// People are the ids of everybody who is active.
+	People(ctx context.Context) ([]string, error)
+}
+
+// Config is how long things last and how careful to be.
+type Config struct {
+	Idle, Max    time.Duration // a session ends after Idle without a request, and after Max in any case
+	Secure       bool          // the cookie only travels over https
+	MaxFailures  int           // wrong passwords before a login has to wait
+	Lock         time.Duration // for this long
+	MinLength    int           // of a password
+	TemporaryFor time.Duration // a password somebody else has set works for this long
+}
+
+// Service signs people in. It is the auth.Verifier of AUTH_MODE=password.
+type Service struct {
+	db  *gorm.DB
+	dir Directory
+	cfg Config
+	log *slog.Logger
+}
+
+// New returns the service; the tables are those of migrations/account.
+func New(db *gorm.DB, dir Directory, cfg Config, log *slog.Logger) *Service {
+	return &Service{db: db, dir: dir, cfg: cfg, log: log}
+}
+
+var errNotYet = errors.New("account: not implemented yet")
+
+// Verify finds the person behind the session cookie of a request.
+func (s *Service) Verify(*http.Request) (*auth.Principal, error) { return nil, auth.ErrUnauthenticated }
+
+// FromToken lets a gateway sign people in: the token says who it is (claim), and
+// the directory what they may do.
+func (s *Service) FromToken(token auth.Verifier, claim string) auth.Verifier { return s }
+
+// ResetLogin gives the person with this login a temporary password.
+func (s *Service) ResetLogin(ctx context.Context, login string) (password string, until time.Time, err error) {
+	return "", time.Time{}, errNotYet
+}
+
+// SetInitial gives everybody who has none this password (development only).
+func (s *Service) SetInitial(ctx context.Context, password string) (int, error) { return 0, errNotYet }

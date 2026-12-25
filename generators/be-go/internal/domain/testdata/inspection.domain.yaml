@@ -1,0 +1,473 @@
+# A small domain that uses everything of docs/app-contract.md: sign-in, the access matrix, grants per
+# site, actions, history, audit, a form made from records, files and access reviews. The tests of the
+# generator and of the generated services are built on it; keep it small.
+domain: site-inspection
+number: insp
+title: Site Inspection
+version: 1.0.0
+basePath: tmf-api/siteInspection/v1
+language: id
+timeZone: Asia/Jakarta
+
+access:
+  login: { resource: Person, name: login, display: name, photo: photo, active: { status: active } }
+  role: { resource: Role, active: { status: active }, reach: reach }
+  grant: { resource: RoleGrant, user: person, role: role, from: startDate, until: endDate }
+  matrix:
+    resource: RoleRight
+    role: role
+    feature: feature
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete, approve: canApprove }
+    buttons: { list: button, action: action }
+    group: module
+  features:
+    ftr-people: { all: [person, roleGrant], buttons: [person.resetPassword, person.activate, person.deactivate] }
+    ftr-roles: { all: [role, roleRight, roleGrantTopic], read: [feature] }
+    ftr-places: { all: [region, site, topic] }
+    ftr-sheets: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
+    ftr-plan: { create: [inspection], read: [inspection], update: [inspection.assign, inspection.cancel] }
+    ftr-work: { read: [inspection], update: [inspection.start, inspection.fill, inspection.submit] }
+    ftr-check:
+      read: [inspection, inspectionRound, inspectionAnswer, inspectionPhoto, inspectionSignature, inspectionDecision, inspectionHistory]
+      approve: [inspection.approve, inspection.revise]
+    ftr-review: { all: [accessReview, accessReviewItem], update: [accessReview.close, accessReviewItem.decide] }
+    ftr-audit: { read: [auditEntry] }
+  place:
+    resource: Site
+    when: reaches
+    forms:
+      one_site: { is: site }
+      one_region: { where: { region: region } }
+      everything: all
+  narrow: { resource: RoleGrantTopic, grant: roleGrant, to: topic }
+  keep: [ftr-people, ftr-roles]
+  review:
+    period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [region, role] }
+    item:
+      resource: AccessReviewItem
+      period: accessReview
+      grant: roleGrant
+      reviewer: reviewer
+      decision: decision
+      undecided: not_reviewed
+      fine: appropriate
+      note: note
+      decidedAt: decidedAt
+      role: roleSnapshot
+      rights: rightsSnapshot
+      place: placeSnapshot
+      indicators: { list: indicator, code: code }
+
+audit:
+  resource: AuditEntry
+  at: occurredAt
+  action: action
+  type: objectType
+  key: objectKey
+  name: objectName
+  reason: reason
+  by: actor
+  changes: { list: change, attribute: attribute, old: oldValue, new: newValue }
+
+forms:
+  - name: fill
+    record: Inspection
+    who: inspector
+    opens: opensAt
+    due: dueAt
+    closes: closesAt
+    place: [site]
+    status: { open: Not Started, filling: In Progress, review: Pending Review, revise: Changes Needed, done: Completed }
+    definition:
+      resource: SheetVersion
+      by: sheetVersion
+      drafts: draftAllowed
+      review: { reviewMode: once }
+      instruction: instruction
+      lists: { sections: section, fields: field, options: option, files: fileType, rules: rule, conditions: condition }
+      publish:
+        from: Draft
+        to: Published
+        needs: [name, topic]
+        ask: [changeNote]
+        set: { publishedAt: now, publishedBy: me }
+        replaces: { by: sheet, to: Superseded }
+        activates: { ref: sheet, set: { status: active } }
+    round:
+      resource: InspectionRound
+      of: inspection
+      number: number
+      code: name
+      started: startedAt
+      saved: savedAt
+      submitted: submittedAt
+      by: inspector
+      note: note
+      hash: contentHash
+      copy: { siteSnapshot: site.name, inspectorSnapshot: inspector.name }
+    answer: { resource: InspectionAnswer, of: inspectionRound, field: fieldCode, value: value, many: { list: chosen, value: value }, hidden: notApplicable, at: filledAt, by: filledBy }
+    photo: { resource: InspectionPhoto, of: inspectionAnswer, name: fileName, type: fileType, size: fileSize, url: fileUrl, at: uploadedAt, removed: removedAt, by: uploadedBy }
+    signature: { resource: InspectionSignature, of: inspectionAnswer, url: imageUrl, at: signedAt, removed: removedAt, by: signer }
+    decision: { resource: InspectionDecision, of: inspectionRound, what: decision, approve: approve, revise: request_changes, note: note, at: decidedAt, by: reviewer, level: level, fields: { list: flagged, code: fieldCode, note: note } }
+
+resources:
+  # who
+  - name: Person
+    label: Orang
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: login, label: Pengenal masuk, type: string, required: true, maxLength: 100, unique: true }
+      - { name: photo, label: Foto, type: file, accept: [image/jpeg, image/png], maxSizeKb: 2048, public: true }
+      - { name: status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan, type: string, managed: true, maxLength: 500 }
+    operations: [list, create, retrieve, update]
+    actions:
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Orang ini tidak bisa masuk lagi. }
+      - { name: activate, label: Aktifkan, icon: UserCheck, from: [inactive], to: active, set: { statusReason: null } }
+    examples:
+      - { id: per-admin, name: Ana Admin, login: ana, status: active }
+      - { id: per-check, name: Cika Pemeriksa, login: cika, status: active }
+      - { id: per-work, name: Wawan Petugas, login: wawan, status: active }
+      - { id: per-other, name: Oki Petugas, login: oki, status: active }
+  - name: Role
+    label: Peran
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: reach, label: Cakupan, type: string, required: true, enum: [own, scoped, all] }
+      - { name: status, type: string, required: true, initial: active, enum: [active, inactive] }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: role-admin, name: Administrator, reach: all, status: active }
+      - { id: role-check, name: Pemeriksa, reach: scoped, status: active }
+      - { id: role-work, name: Petugas, reach: own, status: active }
+  - name: Feature
+    label: Fitur
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: module, label: Modul, type: string, required: true, enum: [access, master, work] }
+    operations: [list, retrieve]
+    examples:
+      - { id: ftr-people, name: Orang dan perannya, module: access }
+      - { id: ftr-roles, name: Peran dan matriks, module: access }
+      - { id: ftr-review, name: Tinjauan akses, module: access }
+      - { id: ftr-audit, name: Audit, module: access }
+      - { id: ftr-places, name: Lokasi dan topik, module: master }
+      - { id: ftr-sheets, name: Lembar periksa, module: master }
+      - { id: ftr-plan, name: Penugasan, module: work }
+      - { id: ftr-work, name: Pengerjaan sendiri, module: work }
+      - { id: ftr-check, name: Pemeriksaan hasil, module: work }
+  - name: RoleRight
+    fields:
+      - { name: canCreate, type: boolean }
+      - { name: canRead, type: boolean }
+      - { name: canUpdate, type: boolean }
+      - { name: canDelete, type: boolean }
+      - { name: canApprove, type: boolean }
+    collections:
+      - name: button
+        fields: [{ name: action, type: string, required: true, maxLength: 100 }]
+    references:
+      - { name: role, resource: Role, required: true }
+      - { name: feature, resource: Feature, required: true }
+    unique: [[role, feature]]
+    examples:
+      - { role: { id: role-admin }, feature: { id: ftr-people }, canCreate: true, canRead: true, canUpdate: true, button: [{ action: person.resetPassword }, { action: person.activate }, { action: person.deactivate }] }
+      - { role: { id: role-admin }, feature: { id: ftr-roles }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { role: { id: role-admin }, feature: { id: ftr-places }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { role: { id: role-admin }, feature: { id: ftr-sheets }, canCreate: true, canRead: true, canUpdate: true, button: [{ action: sheetVersion.publish }, { action: sheetVersion.newVersion }] }
+      - { role: { id: role-admin }, feature: { id: ftr-plan }, canCreate: true, canRead: true, canUpdate: true }
+      - { role: { id: role-admin }, feature: { id: ftr-review }, canCreate: true, canRead: true, canUpdate: true }
+      - { role: { id: role-admin }, feature: { id: ftr-audit }, canRead: true }
+      - { role: { id: role-check }, feature: { id: ftr-people }, canRead: true }
+      - { role: { id: role-check }, feature: { id: ftr-places }, canRead: true }
+      - { role: { id: role-check }, feature: { id: ftr-sheets }, canRead: true }
+      - { role: { id: role-check }, feature: { id: ftr-plan }, canCreate: true, canRead: true, canUpdate: true }
+      - { role: { id: role-check }, feature: { id: ftr-check }, canRead: true, canApprove: true }
+      - { role: { id: role-work }, feature: { id: ftr-work }, canRead: true, canUpdate: true }
+  - name: RoleGrant
+    label: Pemberian peran
+    fields:
+      - { name: reaches, label: Berlaku untuk, type: string, required: true, enum: [one_site, one_region, everything] }
+      - { name: startDate, type: datetime, required: true }
+      - { name: endDate, type: datetime }
+    references:
+      - { name: person, resource: Person, required: true }
+      - { name: role, resource: Role, required: true }
+      - { name: site, resource: Site }
+      - { name: region, resource: Region }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: grt-admin, reaches: everything, startDate: "2026-01-01T00:00:00Z", person: { id: per-admin }, role: { id: role-admin } }
+      - { id: grt-check, reaches: one_region, startDate: "2026-01-01T00:00:00Z", person: { id: per-check }, role: { id: role-check }, region: { id: reg-west } }
+      - { id: grt-check-works, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-check }, role: { id: role-work }, site: { id: site-a } }
+      - { id: grt-work, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-work }, role: { id: role-work }, site: { id: site-a } }
+      - { id: grt-other, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: per-other }, role: { id: role-work }, site: { id: site-c } }
+      - { id: grt-ended, reaches: everything, startDate: "2025-01-01T00:00:00Z", endDate: "2025-12-31T00:00:00Z", person: { id: per-other }, role: { id: role-admin } }
+  - name: RoleGrantTopic
+    fields: [{ name: note, type: string, maxLength: 200 }]
+    references:
+      - { name: roleGrant, resource: RoleGrant, required: true }
+      - { name: topic, resource: Topic, required: true }
+    unique: [[roleGrant, topic]]
+    examples:
+      - { roleGrant: { id: grt-check }, topic: { id: top-safety } }
+
+  # where and what about
+  - name: Region
+    label: Wilayah
+    fields: [{ name: name, type: string, required: true, maxLength: 150, unique: true }]
+    examples: [{ id: reg-west, name: Barat }, { id: reg-east, name: Timur }]
+  - name: Site
+    label: Lokasi
+    fields:
+      - { name: name, type: string, required: true, maxLength: 150 }
+      - { name: opens, label: Jam buka, type: time }
+      - { name: since, label: Dipakai sejak, type: date }
+    references: [{ name: region, resource: Region, required: true }]
+    unique: [[name, region]]
+    examples:
+      - { id: site-a, name: Gedung A, opens: "07:00", since: "2020-01-31", region: { id: reg-west } }
+      - { id: site-b, name: Gedung B, region: { id: reg-west } }
+      - { id: site-c, name: Gedung C, region: { id: reg-east } }
+  - name: Topic
+    fields: [{ name: name, type: string, required: true, maxLength: 150 }]
+    examples: [{ id: top-safety, name: Keselamatan }, { id: top-clean, name: Kebersihan }]
+
+  # the form
+  - name: Sheet
+    label: Lembar periksa
+    fields:
+      - { name: name, type: string, required: true, maxLength: 150, unique: true }
+      - { name: status, type: string, required: true, managed: true, initial: inactive, enum: [inactive, active] }
+    operations: [list, create, retrieve, update]
+    examples: [{ id: sht-door, name: Pintu darurat, status: active }]
+  - name: SheetVersion
+    label: Versi lembar periksa
+    fields:
+      - { name: name, type: string, required: true, maxLength: 200 }
+      - { name: number, type: integer, required: true, managed: true, initial: 1 }
+      - { name: status, type: string, required: true, managed: true, initial: Draft, enum: [Draft, Published, Superseded] }
+      - { name: instruction, type: text }
+      - { name: reviewMode, type: string, required: true, enum: [none, once] }
+      - { name: draftAllowed, type: boolean }
+      - { name: changeNote, type: text, managed: true }
+      - { name: publishedAt, type: datetime, managed: true }
+    references:
+      - { name: sheet, resource: Sheet, required: true }
+      - { name: topic, resource: Topic }
+      - { name: publishedBy, resource: Person, managed: true }
+    collections:
+      - name: section
+        fields: [{ name: code, type: string, required: true, maxLength: 50 }, { name: name, type: string, required: true, maxLength: 200 }, { name: description, type: string, maxLength: 1000 }]
+      - name: field
+        fields:
+          - { name: code, type: string, required: true, maxLength: 50 }
+          - { name: sectionCode, type: string, required: true, maxLength: 50 }
+          - { name: type, type: string, required: true, maxLength: 50 }
+          - { name: label, type: string, required: true, maxLength: 500 }
+          - { name: content, type: text }
+          - { name: placeholder, type: string }
+          - { name: required, type: boolean }
+          - { name: defaultValue, type: string, maxLength: 1000 }
+          - { name: minValue, type: string, maxLength: 50 }
+          - { name: maxValue, type: string, maxLength: 50 }
+          - { name: unit, type: string, maxLength: 50 }
+          - { name: decimalPlaces, type: integer }
+          - { name: format, type: string }
+          - { name: minFiles, type: integer }
+          - { name: maxFiles, type: integer }
+          - { name: maxFileSizeKb, type: integer }
+      - name: option
+        fields: [{ name: fieldCode, type: string, required: true, maxLength: 50 }, { name: value, type: string, required: true, maxLength: 100 }, { name: label, type: string, required: true }]
+      - name: fileType
+        fields: [{ name: fieldCode, type: string, required: true, maxLength: 50 }, { name: mimeType, type: string, required: true, maxLength: 100 }]
+      - name: rule
+        fields:
+          - { name: code, type: string, required: true, maxLength: 50 }
+          - { name: action, type: string, required: true, enum: [show, hide, require] }
+          - { name: targetFieldCode, type: string, maxLength: 50 }
+          - { name: targetSectionCode, type: string, maxLength: 50 }
+          - { name: conjunction, type: string, enum: [and, or] }
+      - name: condition
+        fields:
+          - { name: ruleCode, type: string, required: true, maxLength: 50 }
+          - { name: triggerFieldCode, type: string, required: true, maxLength: 50 }
+          - { name: operator, type: string, required: true, maxLength: 20 }
+          - { name: value, type: string }
+          - { name: valueTo, type: string }
+    operations: [list, create, retrieve, update]
+    actions:
+      - name: newVersion
+        kind: copy
+        label: Buat versi baru
+        from: [Published]
+        set: { status: Draft, changeNote: null, publishedAt: null, publishedBy: null }
+        next: { number: sheet }
+        once: { status: Draft, by: sheet }
+    examples:
+      - id: ver-door-1
+        name: Pintu darurat
+        number: 1
+        status: Published
+        instruction: Bawa senter.
+        reviewMode: once
+        draftAllowed: true
+        sheet: { id: sht-door }
+        topic: { id: top-safety }
+        section: [{ code: pintu, name: Pintu }, { code: penutup, name: Penutup }]
+        field:
+          - { code: terbuka, sectionCode: pintu, type: pass_fail, label: Pintu bisa dibuka, required: true }
+          - { code: sebab, sectionCode: pintu, type: long_text, label: Sebabnya, required: true }
+          - { code: foto, sectionCode: pintu, type: photo_upload, label: Foto pintu, minFiles: 1, maxFiles: 2 }
+          - { code: jumlah, sectionCode: pintu, type: number, label: Jumlah engsel, required: true, minValue: "1", maxValue: "6" }
+          - { code: ttd, sectionCode: penutup, type: digital_signature, label: Tanda tangan, required: true }
+        fileType: [{ fieldCode: foto, mimeType: image/jpeg }, { fieldCode: foto, mimeType: image/png }]
+        rule: [{ code: r1, action: show, targetFieldCode: sebab }, { code: r2, action: require, targetFieldCode: foto }]
+        condition:
+          - { ruleCode: r1, triggerFieldCode: terbuka, operator: equals, value: fail }
+          - { ruleCode: r2, triggerFieldCode: terbuka, operator: equals, value: fail }
+
+  # the work
+  - name: Inspection
+    label: Pemeriksaan
+    fields:
+      - { name: name, label: Nomor, type: string, autoNumber: "INS-{yyyy}{MM}{dd}-{000}", maxLength: 50, unique: true }
+      - { name: status, type: string, required: true, managed: true, initial: Not Started, enum: [Not Started, In Progress, Pending Review, Changes Needed, Completed, Cancelled] }
+      - { name: opensAt, type: datetime }
+      - { name: dueAt, type: datetime, required: true }
+      - { name: closesAt, type: datetime }
+      - { name: cancelReason, type: text, managed: true }
+    references:
+      - { name: sheetVersion, resource: SheetVersion, required: true, where: { status: Published } }
+      - { name: site, resource: Site, required: true }
+      - { name: inspector, resource: Person, where: { status: active } }
+    visible: { own: inspector, place: site, kind: sheetVersion.topic }
+    history: { resource: InspectionHistory, of: inspection, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { inspector: inspector } }
+    operations: [list, create, retrieve, update]
+    actions:
+      - { name: assign, label: Tetapkan petugas, icon: UserCheck, from: [Not Started, In Progress, Changes Needed], ask: [inspector], reason: { label: Alasan, optional: true } }
+      - { name: cancel, label: Batalkan, icon: Ban, tone: danger, from: [Not Started, In Progress, Changes Needed], to: Cancelled, ask: [cancelReason], confirm: Tidak bisa dikerjakan lagi., done: Dibatalkan. }
+    examples:
+      - { id: ins-1, name: CONTOH-1, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-door-1 }, site: { id: site-a }, inspector: { id: per-work } }
+      - { id: ins-2, name: CONTOH-2, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-door-1 }, site: { id: site-b } }
+      - { id: ins-3, name: CONTOH-3, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-door-1 }, site: { id: site-c }, inspector: { id: per-other } }
+  - name: InspectionRound
+    audit: false
+    fields:
+      - { name: name, type: string, required: true, maxLength: 60 }
+      - { name: number, type: integer, required: true }
+      - { name: startedAt, type: datetime }
+      - { name: savedAt, type: datetime }
+      - { name: submittedAt, type: datetime }
+      - { name: note, type: text }
+      - { name: contentHash, type: string, maxLength: 128 }
+      - { name: siteSnapshot, type: string, maxLength: 200 }
+      - { name: inspectorSnapshot, type: string, maxLength: 200 }
+    references: [{ name: inspection, resource: Inspection, required: true }, { name: inspector, resource: Person, required: true }]
+    unique: [[inspection, number]]
+    visible: { as: inspection }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionAnswer
+    audit: false
+    fields:
+      - { name: fieldCode, type: string, required: true, maxLength: 50 }
+      - { name: value, type: text }
+      - { name: notApplicable, type: boolean }
+      - { name: filledAt, type: datetime }
+    references: [{ name: inspectionRound, resource: InspectionRound, required: true }, { name: filledBy, resource: Person }]
+    collections: [{ name: chosen, fields: [{ name: value, type: string, required: true, maxLength: 100 }] }]
+    unique: [[inspectionRound, fieldCode]]
+    visible: { as: inspectionRound }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionPhoto
+    audit: false
+    fields:
+      - { name: fileName, type: string, required: true }
+      - { name: fileType, type: string, required: true, maxLength: 100 }
+      - { name: fileSize, type: integer }
+      - { name: fileUrl, type: string, required: true, maxLength: 1000 }
+      - { name: uploadedAt, type: datetime, required: true }
+      - { name: removedAt, type: datetime }
+    references: [{ name: inspectionAnswer, resource: InspectionAnswer, required: true }, { name: uploadedBy, resource: Person, required: true }]
+    visible: { as: inspectionAnswer }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionSignature
+    audit: false
+    fields:
+      - { name: imageUrl, type: string, required: true, maxLength: 1000 }
+      - { name: signedAt, type: datetime, required: true }
+      - { name: removedAt, type: datetime }
+    references: [{ name: inspectionAnswer, resource: InspectionAnswer, required: true }, { name: signer, resource: Person, required: true }]
+    visible: { as: inspectionAnswer }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionDecision
+    fields:
+      - { name: decision, type: string, required: true, enum: [approve, request_changes] }
+      - { name: note, type: text }
+      - { name: decidedAt, type: datetime, required: true }
+      - { name: level, type: integer }
+    references: [{ name: inspectionRound, resource: InspectionRound, required: true }, { name: reviewer, resource: Person, required: true }]
+    collections: [{ name: flagged, fields: [{ name: fieldCode, type: string, required: true, maxLength: 50 }, { name: note, type: string, maxLength: 1000 }] }]
+    visible: { as: inspectionRound }
+    operations: [list, retrieve]
+    events: [Create]
+
+  # what happened
+  - name: InspectionHistory
+    audit: false
+    fields:
+      - { name: fromStatus, type: string, maxLength: 50 }
+      - { name: toStatus, type: string, required: true, maxLength: 50 }
+      - { name: occurredAt, type: datetime, required: true }
+      - { name: reason, type: string, maxLength: 1000 }
+    references: [{ name: inspection, resource: Inspection, required: true }, { name: inspector, resource: Person }, { name: actor, resource: Person }]
+    visible: { as: inspection }
+    operations: [list, retrieve]
+    events: []
+  - name: AuditEntry
+    fields:
+      - { name: occurredAt, type: datetime, required: true }
+      - { name: action, type: string, required: true, maxLength: 100 }
+      - { name: objectType, type: string, required: true, maxLength: 100 }
+      - { name: objectKey, type: string, required: true, maxLength: 100 }
+      - { name: objectName, type: string, maxLength: 250 }
+      - { name: reason, type: text }
+    references: [{ name: actor, resource: Person }]
+    collections: [{ name: change, fields: [{ name: attribute, type: string, required: true, maxLength: 100 }, { name: oldValue, type: text }, { name: newValue, type: text }] }]
+    operations: [list, retrieve]
+    events: []
+
+  # is everybody still allowed what they are allowed
+  - name: AccessReview
+    label: Tinjauan akses
+    fields:
+      - { name: name, type: string, required: true, maxLength: 200 }
+      - { name: dueDate, type: datetime, required: true }
+      - { name: status, type: string, required: true, managed: true, initial: open, enum: [open, closed] }
+      - { name: closedAt, type: datetime, managed: true }
+    references:
+      - { name: region, resource: Region }
+      - { name: role, resource: Role }
+      - { name: reviewer, resource: Person, required: true }
+      - { name: secondReviewer, resource: Person }
+    operations: [list, create, retrieve]
+    actions: [{ name: close, label: Tutup, from: [open], to: closed, set: { closedAt: now } }]
+  - name: AccessReviewItem
+    fields:
+      - { name: roleSnapshot, type: string, required: true, maxLength: 150 }
+      - { name: rightsSnapshot, type: text }
+      - { name: placeSnapshot, type: string, maxLength: 500 }
+      - { name: decision, type: string, required: true, enum: [not_reviewed, appropriate, needs_change, needs_revoke] }
+      - { name: note, type: text }
+      - { name: decidedAt, type: datetime }
+    references:
+      - { name: accessReview, resource: AccessReview, required: true }
+      - { name: roleGrant, resource: RoleGrant, required: true }
+      - { name: reviewer, resource: Person, required: true }
+    collections: [{ name: indicator, fields: [{ name: code, type: string, required: true, maxLength: 50 }] }]
+    operations: [list, retrieve]
+    actions: [{ name: decide, label: Putuskan, ask: [decision, { name: note, optional: true }], set: { decidedAt: now } }]

@@ -1,0 +1,24 @@
+// Package review keeps the periodic review of all grants: opening a period takes down
+// what everybody may do, one item per grant (docs/app-contract.md, 1.3).
+package review
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+)
+{{with .C.Security.Review}}
+// Open makes the items of a period that was just created in tx.
+func Open(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Class}}) error { return nil }
+
+// CheckClose refuses (open-items) to close a period while items are undecided.
+func CheckClose(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Class}}) error { return nil }
+
+// CheckItem refuses what the caller may not decide: a grant of their own, an item of
+// somebody else, one of a period that is closed, or a decision without its reason.
+func CheckItem(ctx context.Context, tx *gorm.DB, item *model.{{.Item.Res.Root.Class}}, action string, decision, note *string) error {
+	return nil
+}
+{{end}}

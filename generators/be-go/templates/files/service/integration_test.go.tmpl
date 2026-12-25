@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -24,9 +25,16 @@ import (
 {{- range .Components}}
 	"{{$.Module}}/internal/{{.Package}}"
 {{- end}}
+{{- range .With "access"}}
+	{{.Package}}access "{{$.Module}}/internal/{{.Package}}/access"
+	"{{$.Module}}/internal/platform/account"
+{{- end}}
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .Has "files"}}
+	"{{.Module}}/internal/platform/files"
+{{- end}}
 	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/httpx"
 	"{{.Module}}/internal/platform/migrate"
@@ -73,6 +81,12 @@ func setup(t *testing.T) *gin.Engine {
 	rbac, _ := auth.LoadRBAC("")
 	d := runtime.Deps{DB: db, Logger: observability.NewLogger("warn", "text"), RBAC: rbac,
 		List: httpx.ListConfig{DefaultLimit: 20, MaxLimit: 100}, Filter: filter.DefaultLimits()}
+{{- range .With "access"}}
+	d.Accounts = account.New(db, {{.Package}}access.NewDirectory(db), account.Config{Idle: time.Hour, Max: time.Hour, MaxFailures: 5, Lock: time.Minute, MinLength: 10, TemporaryFor: time.Hour}, d.Logger)
+{{- end}}
+{{- if .Has "files"}}
+	d.Files = files.New(t.TempDir(), 5<<20)
+{{- end}}
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
 	e.NoRoute(apperr.NoRoute)

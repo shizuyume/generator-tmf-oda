@@ -30,14 +30,8 @@ func TestGolden(t *testing.T) {
 		load          func(t *testing.T) *ir.Document
 	}{
 		{"tmf736", "tmf-openapi", doc},
-		{"procurement", "enterprise", func(t *testing.T) *ir.Document {
-			d, err := domain.Load("../domain/testdata/procurement.domain.yaml")
-			if err != nil {
-				t.Fatal(err)
-			}
-			d.IR.Meta.SourceSpec = "../domain/testdata/procurement.domain.yaml"
-			return d
-		}},
+		{"procurement", "enterprise", definition("procurement")},
+		{"inspection", "enterprise", definition("inspection")}, // sign-in, access, actions, forms, files
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -64,6 +58,18 @@ func TestGolden(t *testing.T) {
 				t.Fatalf("generated output differs from %s; review the change and rerun with -update.\n%s", path, diffLines(string(want), got))
 			}
 		})
+	}
+}
+
+func definition(name string) func(t *testing.T) *ir.Document {
+	return func(t *testing.T) *ir.Document {
+		file := "../domain/testdata/" + name + ".domain.yaml"
+		d, err := domain.Load(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.IR.Meta.SourceSpec = file
+		return d
 	}
 }
 

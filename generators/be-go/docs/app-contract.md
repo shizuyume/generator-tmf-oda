@@ -1,0 +1,400 @@
+# Kontrak: login, hak akses, aksi, form dinamis, dan file
+
+Acuan bersama generator Go (`generators/be-go`) dan generator portal (`generators/fe-neudela`) untuk service yang dibuat dari YAML domain (profile `enterprise`). Perubahan di sini harus dilakukan di kedua sisi sekaligus.
+
+- Skema YAML: `internal/domain/domain.schema.json`.
+- Contoh kecil yang memakai semuanya: `internal/domain/testdata/inspection.domain.yaml`.
+- Contoh nyata: `specs/be/operational-checklist.domain.yaml`.
+- Aturan form yang diuji di Go dan di portal dengan data yang sama: `generators/shared/forms/vectors.json`.
+
+Semua alamat di bawah relatif terhadap `/<basePath>`. **Koleksi** = segmen alamat sebuah resource (`user`, `checklist`). **Atribut** = nama field atau referensi di YAML.
+
+## 1. YAML domain
+
+### 1.1 Umum
+
+```yaml
+language: id                 # bahasa portal: id | en (bawaan en)
+timeZone: Asia/Jakarta       # untuk tanggal di dalam nomor otomatis (bawaan UTC)
+```
+
+`label` boleh ada pada resource, field, collection, reference, dan aksi. `labels: { active: Aktif }` memberi nama pada nilai enum. `plural` memberi bentuk jamak pada resource. Tanpa label, portal memakai nama atributnya.
+
+### 1.2 Field
+
+| Kunci | Arti |
+|---|---|
+| `unique: true` | Tidak ada dua record hidup dengan teks yang sama (tanpa beda huruf besar/kecil dan spasi ganda) |
+| `managed: true` | Hanya service yang mengisi. Diabaikan di POST dan PATCH; diisi oleh `initial`, `autoNumber`, atau aksi. Contoh data (`examples`) boleh mengisinya |
+| `initial: <nilai>` | Nilai record baru bila klien tidak mengirimnya |
+| `autoNumber: "CHK-{yyyy}{MM}{dd}-{0000}"` | Nomor dibuat service; berarti juga `managed`. `{0000}` urut per hasil bagian tanggalnya |
+| `type: date` / `type: time` | Tanggal (`2027-01-31`) dan jam (`06:00`), disimpan sebagai teks yang diperiksa bentuknya |
+| `type: file`, `accept: [image/jpeg]`, `maxSizeKb: 2048`, `public: true` | File milik record. Di JSON berupa alamat `/<basePath>/file/<id>`, hanya diubah lewat bagian 6. `public` = boleh dibuka semua yang sudah masuk |
+
+Pada resource: `unique: [[name, building], [role, permission]]` untuk gabungan atribut dan referensi.
+Pada referensi: `where: { status: Published }` membatasi record yang boleh dipilih. Portal menyaring pilihannya, service menolak yang lain dengan 422.
+
+### 1.3 Akses
+
+```yaml
+access:
+  login:
+    resource: AppUser
+    name: loginName              # teks unik
+    display: name
+    photo: photo                 # field type: file, boleh tidak ada
+    active: { status: active }
+  role:
+    resource: Role
+    active: { status: active }
+    reach: dataScope             # own | scoped | all; boleh tidak ada
+  grant:                         # siapa memegang role apa
+    resource: UserAccessMapping
+    user: user
+    role: role
+    from: startDate
+    until: endDate
+  matrix:
+    resource: RolePermission
+    role: role
+    feature: permission          # referensi ke resource fitur
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete, approve: canApprove, export: canExport }
+    buttons: { list: button, action: action }    # collection di baris matriks: tombol yang diizinkan satu per satu
+    group: module                # atribut fitur untuk mengelompokkan baris
+  features:                      # id record fitur -> kolom -> koleksi atau aksi
+    prm-user:         { all: [user, userAssignment], buttons: [user.resetPassword, user.activate, user.deactivate] }
+    prm-execution:    { read: [checklist], update: [checklist.start, checklist.fill, checklist.submit] }
+    prm-verification: { read: [checklist], approve: [checklist.approve, checklist.revise] }
+  place:                         # sejauh mana sebuah pemberian role berlaku; boleh tidak ada
+    resource: DivisionBuilding
+    when: scopeType
+    forms:
+      division_building:      { is: divisionBuilding }
+      division_all_buildings: { where: { division: division } }     # atribut tempat: atribut pemberian
+      building_all_divisions: { where: { building: building } }
+      all_data:               all
+  narrow: { resource: UserAccessDomain, grant: userAccessMapping, to: operationalDomain }   # boleh tidak ada
+  keep: [prm-user, prm-role]     # selalu ada pengguna aktif yang boleh mengubah fitur ini
+  review:                        # UAR; boleh tidak ada
+    period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [division, building, role] }
+    item: { resource: AccessReviewItem, period: accessReview, grant: userAccessMapping, reviewer: reviewer,
+            decision: decision, undecided: not_reviewed, fine: appropriate, note: note, decidedAt: decidedAt,
+            role: roleSnapshot, rights: permissionSnapshot, place: scopeSnapshot, work: assignmentSnapshot,
+            indicators: { list: indicator, code: code }, followUp: followUpStatus, followUpNote: followUpNote }
+```
+
+**Isi `features`.** Kolom `create`, `read`, `update`, `delete` dengan sebuah koleksi memberi operasi itu atas koleksinya (`read` = `list` dan `read`). `all: [x]` sama dengan menulis `x` di keempat kolom itu. Kolom mana pun dengan `koleksi.aksi` memberi aksi itu. `buttons` memberi aksi yang harus diizinkan satu per satu di matriks.
+
+**Batas data**, pada resource:
+
+```yaml
+visible: { own: assignee, place: divisionBuilding, kind: templateVersion.workType.operationalDomain }
+visible: { as: checklist }       # terlihat bila record yang dirujuknya terlihat
+```
+
+`own` = jalur referensi ke pengguna, `place` = ke resource `access.place`, `kind` = ke resource yang dituju `access.narrow.to`. Tanpa `visible`, semua record terlihat oleh yang punya izin `read`.
+
+### 1.4 Aksi, riwayat, audit
+
+```yaml
+actions:
+  - name: cancel
+    label: Batalkan
+    icon: Ban                    # nama ikon lucide
+    tone: danger                 # brand | neutral | danger
+    from: [Not Started, In Progress]   # nilai atribut status; tanpa ini: status apa pun
+    to: Cancelled                # tanpa ini: status tetap
+    ask: [cancelReason, { name: assignee, optional: true }]   # atribut record yang diisi pengguna
+    reason: { label: Alasan, optional: false }                # alasan bebas, masuk riwayat dan audit
+    set: { closedAt: now, closedBy: me, note: null }          # now | me | null | nilai
+    confirm: Checklist yang dibatalkan tidak bisa dikerjakan lagi.
+    done: Checklist dibatalkan.
+  - { name: newVersion, kind: copy, label: Buat versi baru, from: [Published], set: { status: Draft, publishedAt: null },
+      next: { versionNumber: checklistTemplate }, once: { status: Draft, by: checklistTemplate } }
+history: { resource: StatusHistory, of: checklist, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { assignee: assignee } }
+audit: false                     # pada resource: jangan dicatat
+```
+
+Di tingkat atas:
+
+```yaml
+audit: { resource: AuditLog, at: occurredAt, action: action, type: objectType, key: objectKey, name: objectNameSnapshot,
+         reason: reason, by: actor, changes: { list: change, attribute: attribute, old: oldValue, new: newValue } }
+```
+
+Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
+`kind: copy` membuat record baru dari yang ini. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`).
+
+### 1.5 Form dinamis
+
+```yaml
+forms:
+  - name: fill
+    record: ChecklistInstance
+    who: assignee                # hanya pengguna ini yang mengisi
+    opens: availableAt           # boleh tidak ada, sama halnya due dan closes
+    due: dueAt
+    closes: cutoffAt
+    place: [divisionBuilding, floor, area]     # tampil sebagai lokasi
+    status: { open: Not Started, filling: In Progress, review: Pending Verification, revise: Revision Required, done: Completed }
+    definition:
+      resource: TemplateVersion
+      by: templateVersion        # referensi dari record
+      drafts: draftAllowed
+      review: { verificationMode: single_level }     # perlu diperiksa bila atribut ini bernilai ini
+      instruction: instruction
+      lists: { sections: section, fields: field, options: option, files: allowedFileType, rules: rule, conditions: condition }
+      publish:
+        from: Draft
+        to: Published
+        needs: [name, formType, workType]
+        ask: [changeNote]
+        set: { publishedAt: now, publishedBy: me }
+        replaces: { by: checklistTemplate, to: Superseded }            # versi yang berlaku sebelumnya
+        activates: { ref: checklistTemplate, set: { status: active } } # hanya pada publikasi pertama
+    round:     { resource: ChecklistSubmission, of: checklist, number: roundNumber, code: name, started: startedAt, saved: lastSavedAt,
+                 submitted: submittedAt, by: executor, note: note, hash: contentHash,
+                 copy: { divisionSnapshot: divisionBuilding.division.name, executorSnapshot: assignee.name } }
+    answer:    { resource: ChecklistAnswer, of: checklistSubmission, field: fieldCode, value: value, many: { list: selectedOption, value: value },
+                 hidden: notApplicable, at: filledAt, by: filledBy }
+    photo:     { resource: ChecklistAttachment, of: checklistAnswer, name: fileName, type: fileType, size: fileSize, url: fileUrl, at: uploadedAt, removed: removedAt, by: uploadedBy }
+    signature: { resource: DigitalSignature, of: checklistAnswer, url: imageUrl, at: signedAt, removed: removedAt, by: signer }
+    decision:  { resource: Verification, of: checklistSubmission, what: decision, approve: approve, revise: request_revision, note: note, at: decidedAt,
+                 by: verifier, level: level, fields: { list: flaggedField, code: fieldCode, note: note } }
+```
+
+Entri definisi memakai nama atribut ini:
+
+| Daftar | Atribut |
+|---|---|
+| sections | `code`, `name`, `description` |
+| fields | `code`, `sectionCode`, `type`, `label`, `content`, `placeholder`, `required`, `defaultValue`, `minValue`, `maxValue`, `unit`, `decimalPlaces`, `format`, `minFiles`, `maxFiles`, `maxFileSizeKb` |
+| options | `fieldCode`, `value`, `label` |
+| files | `fieldCode`, `mimeType` |
+| rules | `code`, `action`, `targetFieldCode`, `targetSectionCode`, `conjunction` |
+| conditions | `ruleCode`, `triggerFieldCode`, `operator`, `value`, `valueTo` |
+
+Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` pada koleksi record, dan `publish` pada koleksi definisi. Definisi hanya bisa di-PATCH selama statusnya `publish.from`.
+
+## 2. Kesalahan
+
+Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin) dan, di tiap `errors[]`, `code` serta `params`.
+
+```json
+{ "code": "400", "reason": "Bad Request", "status": "400", "message": "…", "problem": "answers",
+  "errors": [{ "path": "sisa_tisu", "code": "min", "params": { "min": "0" }, "message": "must be at least 0" }] }
+```
+
+| `problem` | Status | Kapan |
+|---|---|---|
+| `credentials` | 401 | Pengenal atau kata sandi salah. Sama untuk keduanya |
+| `locked` | 429 + `Retry-After` | Terlalu banyak percobaan. Berlaku juga untuk pengenal yang tidak ada |
+| `inactive` | 403 | Kata sandi benar, akunnya nonaktif |
+| `temporary-expired` | 403 | Kata sandi sementara sudah lewat masanya |
+| `session` | 401 | Belum masuk, atau sesi berakhir |
+| `password-change` | 403 | Kata sandi sementara harus diganti dulu |
+| `password-weak` | 400 | Terlalu pendek, atau sama dengan yang lama atau pengenalnya |
+| `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
+| `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
+| `status` | 409 | Aksi tidak tersedia pada status sekarang |
+| `exists` | 409 | Salinan seperti itu sudah ada |
+| `not-yours` | 403 | Record ini bukan tugas pemanggil |
+| `own-work` | 403 | Memeriksa pekerjaan sendiri |
+| `no-one` | 409 | Belum ada petugasnya |
+| `not-yet`, `closed` | 409 | Belum waktunya, atau batas akhirnya lewat |
+| `drafts` | 409 | Template tidak mengizinkan simpan sementara |
+| `answers` | 400 | Ada jawaban yang belum benar |
+| `unchanged` | 409 | Dikirim ulang tanpa perubahan dan tanpa penjelasan |
+| `definition` | 400 | Definisi belum bisa dipublikasikan |
+| `open-items` | 409 | Periode UAR masih punya butir yang belum diputuskan |
+| `file-type`, `file-size`, `file-count` | 400, 413, 409 | File ditolak |
+
+Record di luar batas data dijawab **404**, sama seperti record yang tidak ada.
+
+## 3. Sesi dan akun
+
+Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Sesi disimpan di cookie `session` (HttpOnly, SameSite=Strict, Path=/, Secure kecuali `SESSION_COOKIE_SECURE=false`).
+
+| Permintaan | Isi | Jawaban |
+|---|---|---|
+| `POST /session` | `{ login, password }` | 200, sama dengan `GET /access`, plus cookie |
+| `DELETE /session` | | 204; sesi berakhir di server |
+| `PUT /session/password` | `{ current, password }` | 204; sesi lain milik pengguna itu berakhir |
+| `GET /access` | | lihat di bawah |
+| `GET /me` | | `{ user: <record pengguna>, grants: [{ role, place, from, until }] }` |
+| `PUT /me/photo`, `DELETE /me/photo` | isi file | 200 `{ photo }`, 204 |
+| `POST /<user>/{id}/resetPassword` | | 200 `{ password, expiresAt }`, tampil satu kali |
+
+```json
+{ "subject": "usr-budi", "name": "Budi", "signIn": "password",
+  "user": { "id": "usr-budi", "name": "Budi", "login": "budi.contoh", "photo": "/tmf-api/…/file/…" },
+  "roles": ["Petugas Operasional"], "mustChangePassword": false, "expiresIn": 1800,
+  "permissions": { "checklist": ["list", "read", "start", "fill", "submit"], "user": [] } }
+```
+
+- Setiap permintaan memperpanjang sesi sampai `SESSION_IDLE`, paling lama `SESSION_MAX`. `expiresIn` = sisa detik bila tidak ada permintaan lagi.
+- Akun dinonaktifkan, kata sandi direset, atau role dicabut: berlaku pada permintaan berikutnya.
+- Selama `mustChangePassword`, hanya `/access`, `/session`, dan `/session/password` yang dijawab.
+- `AUTH_MODE=jwt` tetap bisa: pengguna dicari dari klaim `JWT_LOGIN_CLAIM` (bawaan `preferred_username`), dan haknya tetap dari matriks.
+- Konfigurasi: `SESSION_IDLE=30m`, `SESSION_MAX=12h`, `LOGIN_MAX_FAILURES=5`, `LOGIN_LOCK=15m`, `PASSWORD_MIN_LENGTH=10`, `TEMPORARY_PASSWORD_FOR=24h`, `SEED_PASSWORD`.
+- Perintah: `<service> accounts reset <login>` mencetak kata sandi sementara, untuk admin pertama.
+
+## 4. Matriks akses
+
+| Permintaan | Jawaban |
+|---|---|
+| `GET /<role>/{id}/matrix` | lihat di bawah |
+| `PUT /<role>/{id}/matrix` dengan `{ rows: [{ feature, rights: { create: true }, buttons: ["user.resetPassword"] }] }` | matriks sesudahnya. Satu transaksi; baris yang tidak disebut tidak berubah |
+
+```json
+{ "role": { "id": "role-executor", "name": "Petugas Operasional" }, "users": 12, "own": false,
+  "rows": [{ "feature": "prm-user", "name": "Data pengguna", "group": "user",
+             "rights": { "create": false, "read": true }, "offered": ["create", "read", "update", "delete"],
+             "buttons": [{ "action": "user.resetPassword", "label": "Buat kata sandi sementara", "allowed": false }] }] }
+```
+
+`offered` = kolom yang punya arti untuk fitur itu. `own: true` = pemanggil memegang role ini, jadi tidak bisa mengubahnya. Izinnya `update` atas koleksi matriks.
+
+## 5. Aksi
+
+`POST /{koleksi}/{id}/{aksi}` dengan nilai `ask` dan, bila diminta, `reason`. `If-Match` dan `Idempotency-Key` berlaku seperti biasa. Jawaban 200 berisi record sesudahnya (`kind: copy`: 201 berisi record baru).
+
+`GET /{koleksi}/{id}/actions` menjawab daftar yang bisa dilakukan pemanggil pada record itu sekarang, termasuk `update` dan `delete`: `["update", "cancel"]`.
+
+Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperiksa dengan pemberian role yang memberi izin itu.
+
+## 6. File
+
+| Permintaan | Jawaban |
+|---|---|
+| `PUT /{koleksi}/{id}/{field}` dengan isi file dan `Content-Type`-nya | 200, record. Izin: `update` |
+| `DELETE /{koleksi}/{id}/{field}` | 200, record |
+| `GET /file/{id}` | isi file. Boleh dibuka oleh yang boleh membaca record pemiliknya |
+
+Jenis file ditentukan dari isinya, bukan dari nama atau `Content-Type`. Gambar disimpan ulang tanpa metadata. Lokasi: `FILES_DIR`; batas satu file: `FILE_MAX_BYTES` (bawaan 5 MB).
+
+## 7. Mengisi form
+
+| Permintaan | Isi | Jawaban |
+|---|---|---|
+| `POST /{koleksi}/{id}/start` | | dokumen pengisian. Membuka putaran pertama, atau putaran baru saat revisi (jawaban dan foto disalin, tanda tangan tidak) |
+| `GET /{koleksi}/{id}/fill[?round=1]` | | dokumen pengisian |
+| `PUT /{koleksi}/{id}/fill` | `{ answers: { kode: nilai } }`, `If-Match: <round.revision>` | `{ savedAt, revision }`. Hanya kode yang dikirim yang berubah; `null` menghapus |
+| `POST /{koleksi}/{id}/fill/{kode}/file?name=foto.jpg` | isi file | 201, entri file. Tanda tangan: PNG, menggantikan yang lama |
+| `DELETE /{koleksi}/{id}/fill/{kode}/file/{fileId}` | | 204 |
+| `POST /{koleksi}/{id}/submit` | `{ answers, note? }`, `Idempotency-Key` | dokumen pengisian |
+| `POST /{koleksi}/{id}/approve` | `{ note? }` | dokumen pengisian |
+| `POST /{koleksi}/{id}/revise` | `{ note, fields: [{ code, note? }] }` | dokumen pengisian |
+| `POST /{koleksi definisi}/{id}/publish` | nilai `ask` | record definisi |
+
+```json
+{ "record": { "id": "chk-0002", "name": "CONTOH-0002", "title": "Kebersihan Toilet - Gedung A", "status": "In Progress",
+              "place": ["GA/GDG-A", "Toilet"], "opensAt": "…", "dueAt": "…", "closesAt": "…", "late": false, "who": { "id": "usr-budi", "name": "Budi" } },
+  "form": { "instruction": "…", "drafts": true, "review": false, "sections": [], "fields": [], "options": [], "files": [], "rules": [], "conditions": [] },
+  "round": { "number": 1, "startedAt": "…", "savedAt": "…", "submittedAt": null, "note": null, "by": { "id": "usr-budi", "name": "Budi" }, "revision": "\"3\"" },
+  "answers": { "toilet_bersih": "no", "alat": ["sapu", "pel"] },
+  "notApplicable": ["tindak_lanjut"],
+  "files": { "foto_fasilitas": [{ "id": "…", "name": "foto.jpg", "type": "image/jpeg", "size": 81234, "url": "/tmf-api/…/file/…", "at": "…", "by": "Budi" }] },
+  "progress": { "done": 3, "total": 6 },
+  "decision": { "round": 1, "what": "revise", "note": "…", "fields": [{ "code": "foto_fasilitas", "note": "…" }], "by": "Sari", "at": "…" },
+  "rounds": [{ "number": 1, "submittedAt": "…", "decision": "revise" }],
+  "may": ["fill", "submit"], "why": null }
+```
+
+- `may` ⊂ `start`, `fill`, `submit`, `approve`, `revise`. Bila petugasnya sendiri tidak bisa melanjutkan, `why` = `not-yet`, `closed`, atau `status`.
+- `decision` = keputusan terakhir. `round: null` bila belum dimulai.
+- Selama putaran belum dikirim, hanya petugasnya yang menerima `answers` dan `files`. Yang lain hanya menerima `progress`.
+- Semua waktu adalah waktu server.
+
+## 8. Aturan form
+
+Diuji dengan `generators/shared/forms/vectors.json`. Urutan form = urutan section, lalu urutan field di dalamnya.
+
+**Bentuk jawaban** (selalu teks, kecuali pilih banyak):
+
+| Tipe | Jawaban |
+|---|---|
+| `short_text`, `long_text` | teks |
+| `number`, `rating` | `"4"` |
+| `decimal` | `"12.5"` |
+| `date`, `time`, `date_time` | `"2027-01-31"`, `"06:00"`, `"2027-01-31T06:00"` |
+| `single_select`, `radio_button` | nilai opsi |
+| `multi_select` | daftar nilai opsi |
+| `checkbox` | `"true"` / `"false"` |
+| `yes_no`, `pass_fail` | `"yes"` / `"no"`, `"pass"` / `"fail"` |
+| `photo_upload`, `file_attachment`, `digital_signature` | file |
+| `instruction`, `section_header`, `static_information` | tidak ada |
+
+**Kosong** = tidak ada, teks yang hanya spasi, atau daftar tanpa isi.
+
+**Tampil dan wajib**
+
+1. Aturan terpenuhi bila semua syaratnya (`conjunction: and`, bawaan) atau salah satunya (`or`) terpenuhi.
+2. Target dengan aturan `show` hanya tampil bila salah satunya terpenuhi. Satu aturan `hide` yang terpenuhi selalu menang.
+3. Section yang tersembunyi menyembunyikan semua field di dalamnya.
+4. `require` yang terpenuhi membuat field wajib. Field tersembunyi tidak pernah wajib, begitu juga tipe tanpa jawaban.
+5. Pemicu yang tersembunyi tidak memenuhi syarat apa pun. Pemicu yang tampil tetapi kosong hanya memenuhi `empty`. Checkbox yang belum disentuh dianggap `"false"`.
+6. `equals` dan `not_equals` membandingkan angka sebagai angka. `in_range` memasukkan kedua batasnya.
+7. Jawaban yang bukan bentuk tipenya hanya memenuhi `filled`.
+
+**Kemajuan** (`progress`) menghitung field yang tampil dan bisa dijawab; `done` = yang sudah terisi.
+
+| Tipe pemicu | Operator |
+|---|---|
+| `yes_no`, `pass_fail`, `radio_button`, `single_select` | `equals`, `not_equals`, `filled`, `empty` |
+| `checkbox` | `checked`, `unchecked` |
+| `multi_select` | `contains`, `not_contains`, `filled`, `empty` |
+| `number`, `decimal`, `rating` | `equals`, `not_equals`, `less_than`, `greater_than`, `in_range`, `out_of_range`, `filled`, `empty` |
+| `date`, `time`, `date_time` | `before`, `after`, `equals`, `filled`, `empty` |
+| `short_text`, `long_text` | `filled`, `empty` |
+
+**Pemeriksaan jawaban.** Field yang tersembunyi dilewati. Paling banyak satu kesalahan per field, menurut urutan ini:
+
+| `code` | `params` | Arti |
+|---|---|---|
+| `required` | | wajib dan kosong; checkbox wajib harus dicentang; tanda tangan wajib belum ada. Foto dan file memakai `files-min` |
+| `type` | `type` | bukan bentuk jawaban tipe itu, termasuk tanggal yang tidak ada |
+| `option` | | bukan salah satu opsinya, atau selain ya/tidak dan lulus/tidak lulus |
+| `min-length`, `max-length` | `min` / `max` | jumlah karakter teks |
+| `min`, `max` | `min` / `max` | nilai angka, tanggal, jam, dan skala (`rating` tanpa batas: 1 sampai 5) |
+| `decimals` | `max` | terlalu banyak angka di belakang koma |
+| `choices-min`, `choices-max` | `min` / `max` | jumlah pilihan; pilihan yang sama dihitung satu |
+| `format` | | tidak cocok dengan `format`: ekspresi reguler untuk seluruh teks, tanpa lookaround |
+| `files-min`, `files-max` | `min` / `max` | jumlah foto. Foto wajib tanpa `minFiles`: minimal 1. Foto tidak wajib boleh kosong, tetapi bila ada harus memenuhi minimum |
+
+Jawaban untuk kode yang tidak ada diabaikan.
+
+**Pemeriksaan definisi**, sebelum publikasi. Urutannya: atribut, keseluruhan, section, field, aturan; satu kesalahan per hal, menurut nomor terkecil. `path` = `section.<kode>`, `field.<kode>`, `rule.<kode>`, nama atribut, atau kosong untuk keseluruhan.
+
+| `code` | Arti |
+|---|---|
+| `VP-00` | kode ganda atau kosong, atau field menunjuk section yang tidak ada |
+| `VP-01` | atribut `publish.needs` belum terisi |
+| `VP-02` | belum ada section, atau belum ada field yang bisa dijawab |
+| `VP-03` | section tanpa nama atau tanpa field |
+| `VP-04` | field tanpa label; `instruction` atau `static_information` tanpa isi |
+| `VP-05` | field pilihan dengan kurang dari dua opsi, atau opsi yang sama |
+| `VP-06` | batas yang bukan nilai tipenya, minimum lebih dari maksimum, nilai bawaan yang tidak akan diterima, atau `format` yang bukan ekspresi reguler |
+| `VP-07` | foto atau file tanpa tipe yang diizinkan, `minFiles` lebih dari `maxFiles`, atau wajib dengan `minFiles: 0` |
+| `VP-08` | aturan tanpa syarat, pemicu atau target yang tidak ada, pemicu yang tidak bisa memicu, operator atau nilai yang tidak cocok, `require` untuk section atau field tanpa jawaban |
+| `VP-09` | pemicu tidak berada sebelum targetnya (untuk section: sebelum field pertamanya) |
+
+## 9. Portal
+
+Yang ditulis `fe-spec --domain` ke spec `neudela-fe/v1`. Tipe TypeScript-nya ada di `src/resource/types.ts` app acuan (`results/fe-neudela/neudela-lab`).
+
+| Tempat | Isi |
+|---|---|
+| `app.meta.uiLang` | `language`; menjadi `LANG` di `src/app/env.ts` |
+| `app.api.session` | `/session` bila ada `access.login`; menjadi `SESSION`. Tanpa ini orang masuk di gateway |
+| `pages.<halaman>.config.actions[]` | `ActionConfig`: `name`, `label`, `icon`, `tone`, `from`, `form: { fields, payload }` dari `ask`, `reason`, `confirm`, `toast`, `copy` |
+| `pages.<halaman>.config.related[]` | `RelatedConfig`: `key`, `page`, `by`, `label`. Halaman lain yang merujuk record ini; layout memilihnya lewat `detail.related` |
+| `pages.<halaman>.config.fill` | `FillConfig`: record ini pekerjaan yang diisi |
+| `pages.<halaman>.config.builder` | `BuilderConfig`: record ini form yang disusun |
+| `pages.<halaman>.config.matrix` | `true` pada halaman role |
+| `pages.<halaman>.config.login` | `{ name, photo, reset: resetPassword }` pada halaman pengguna |
+
+- Halaman sebuah resource dinamai dengan segmen alamatnya (`user`, bukan `appUser`), sama dengan koleksi di sini.
+- Alamat di portal: `/checklist/<id>/fill` untuk mengisi, `/template-version/<id>/build` untuk menyusun.
+- Field `managed` tidak masuk form. Field `type: file` tampil sebagai gambar atau tautan dan diubah lewat bagian 6.
+- Teks bagian yang hanya dimiliki sebagian service berada di samping kodenya (`src/session/text.ts`, dan seterusnya) dalam dua bahasa, lewat `pick()` dari `src/text`.

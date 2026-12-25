@@ -6,6 +6,7 @@ import type { ListQuery, Place } from './place';
 // A place as the end of an address, after that of its page, and back:
 //   ?q=fiber&page=2&size=25&sort=-lastUpdate&filter.name=home&is.lifecycleStatus=Active     the list
 //   /new · /offer-001?tab=pricing · /offer-001/edit                          a form, a record, its form
+//   /check-001/fill · /version-001/build                 a form made from records: filled in, put together
 // Somebody may have typed or shortened it: what makes no sense is left out.
 
 const FILTER = 'filter.';
@@ -73,6 +74,8 @@ export function toAddress(place: Place): string {
   return `${id ? `/${segment(id)}` : ''}${form ? `/${form}` : ''}${query && `?${query}`}`;
 }
 
+const FORMS = ['edit', 'fill', 'build'] as const;
+
 /** `behind` = the query of the list a record or form was opened from. */
 export function fromAddress(path: string, query: string, { behind = '', fromList = false } = {}): Place {
   const [first, second] = path.split('/').filter(Boolean);
@@ -81,9 +84,10 @@ export function fromAddress(path: string, query: string, { behind = '', fromList
   if (first === 'new') return { form: 'new', list };
   const said = new URLSearchParams(query);
   const [tab, item] = [said.get('tab'), said.get('item')];
+  const form = FORMS.find((f) => f === second);
   return {
     id: decoded(first),
-    ...(second === 'edit' ? { form: 'edit' as const, ...(fromList ? { fromList } : {}) } : {}),
+    ...(form ? { form, ...(fromList ? { fromList } : {}) } : {}),
     ...(tab ? { tab } : {}),
     ...(tab && item ? { item } : {}),
     list,

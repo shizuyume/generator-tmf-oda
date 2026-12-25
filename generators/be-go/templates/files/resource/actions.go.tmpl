@@ -1,0 +1,10 @@
+package {{.R.Package}}
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// actionRoutes are the steps a record of {{.R.Segment}} can take (docs/app-contract.md, 5).
+func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {}

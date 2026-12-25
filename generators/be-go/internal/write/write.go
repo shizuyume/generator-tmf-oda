@@ -73,7 +73,12 @@ type Component struct {
 	Unique map[string][]string `json:"unique,omitempty"`
 	// Migrations is the number of the last migration written for the component.
 	Migrations int `json:"migrations"`
+	// Parts is what the API has beyond data (internal/gen, Part…): sign-in, files, …
+	Parts []string `json:"parts,omitempty"`
 }
+
+// Has reports whether the API has a part.
+func (c Component) Has(part string) bool { return slices.Contains(c.Parts, part) }
 
 // Result lists what a run did, each list sorted.
 type Result struct {

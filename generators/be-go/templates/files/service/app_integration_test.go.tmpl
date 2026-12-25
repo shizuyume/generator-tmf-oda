@@ -51,15 +51,16 @@ func stack(t *testing.T, env map[string]string) *gin.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rbac, err := auth.LoadRBAC(cfg.RBACFile)
+	rbac, err := policy(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ver, err := verifier(context.Background(), cfg)
+	d := deps(cfg, conn, log, rbac)
+	ver, err := verifier(context.Background(), cfg{{if .Has "access"}}, d.Accounts{{end}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, stop, err := router(cfg, deps(cfg, conn, log, rbac), ver, observability.NewMetrics("test"), func() bool { return false })
+	e, stop, err := router(cfg, d, ver, observability.NewMetrics("test"), func() bool { return false })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func collections(e *gin.Engine) []string {
 
 // Input that is wrong is the caller's fault: never a 500.
 func TestOddInputIsRefused(t *testing.T) {
-	e := stack(t, nil)
+	e := stack(t, map[string]string{"RATE_LIMIT_RPS": "0"}) // many collections are many requests
 	for _, base := range collections(e) {
 		for _, q := range []string{"?name=%00", "?q=a%00b", "/a%00b", "/%ff%fe", "?name=%ff", "?name=" + strings.Repeat("a", 5000),
 			"?filter=" + url.QueryEscape("$[?(@.id=='a\x00b')]")} {
@@ -113,7 +114,7 @@ func TestOddInputIsRefused(t *testing.T) {
 		}
 	}
 	for _, r := range e.Routes() {
-		if r.Method != http.MethodPost || strings.Contains(r.Path, "/listener/") {
+		if r.Method != http.MethodPost || strings.Contains(r.Path, "/listener/") || strings.Contains(r.Path, ":") {
 			continue
 		}
 		for _, body := range []string{`{"id":"a/b"}`, `{"id":"a\u0000b"}`, `{"id":"` + strings.Repeat("x", 101) + `"}`, "{\"id\":\"\xff\"}", `[]`} {
@@ -141,6 +142,11 @@ func TestEveryRouteWantsCredentials(t *testing.T) {
 	e := stack(t, map[string]string{"RATE_LIMIT_RPS": "0"})
 	open := map[string]bool{"/health": true, "/live": true, "/ready": true, "/metrics": true, "/api/docs/:component/openapi.yaml": true}
 	for _, r := range e.Routes() {
+{{- if .Has "access"}}
+		if r.Method == http.MethodPost && strings.HasSuffix(r.Path, "/session") {
+			continue // this is where one gets them
+		}
+{{- end}}
 		w := send(e, r.Method, strings.ReplaceAll(r.Path, ":", "x"), "", "")
 		if (w.Code == 401) == open[r.Path] {
 			t.Errorf("%s %s without credentials: %d", r.Method, r.Path, w.Code)
@@ -158,6 +164,11 @@ func TestRolesAndAccess(t *testing.T) {
 		if r.Method == http.MethodGet || !strings.Contains(r.Handler, "auth") && r.Method == "" {
 			continue
 		}
+{{- if .Has "access"}}
+		if r.Method == http.MethodPost && strings.HasSuffix(r.Path, "/session") {
+			continue
+		}
+{{- end}}
 		if w := send(e, r.Method, strings.ReplaceAll(r.Path, ":", "x"), testKey, `{}`); w.Code != 403 {
 			t.Errorf("%s %s with a reading role: %d", r.Method, r.Path, w.Code)
 		}

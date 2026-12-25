@@ -204,6 +204,11 @@ func verifier(ctx context.Context, cfg *config.Config) (auth.Verifier, error) {
 	}
 }
 
+// policy says what callers may do.
+func policy(cfg *config.Config) (*auth.RBAC, error) {
+	return auth.LoadRBAC(cfg.RBACFile)
+}
+
 func publisher(ctx context.Context, cfg *config.Config, log *slog.Logger) (broker.Publisher, error) {
 	switch cfg.Broker {
 	case "rabbitmq":
@@ -231,7 +236,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			return err
 		}
 	}
-	rbac, err := auth.LoadRBAC(cfg.RBACFile)
+	rbac, err := policy(cfg)
 	if err != nil {
 		return err
 	}

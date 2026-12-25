@@ -22,6 +22,9 @@ CREATE INDEX {{sqlIdent (constraint "ix" $m.Table .FK.Column)}} ON {{sqlIdent $m
 {{- range .Unique}}
 CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table .Column)}} ON {{sqlIdent $m.Table}} ({{uniqueExpr .Column}}) WHERE {{if $m.HasRole "deletedAt"}}"deleted_at" IS NULL AND {{end}}{{sqlIdent .Column}} <> '';
 {{- end}}
+{{- range .UniqueSets}}
+CREATE UNIQUE INDEX {{sqlIdent (constraint "uq" $m.Table (join .Columns "_"))}} ON {{sqlIdent $m.Table}} ({{range $i, $a := .Attrs}}{{if $i}}, {{end}}{{if and .Field (eq .Field.Base "string")}}{{uniqueExpr .Column}}{{else}}{{sqlIdent .Column}}{{end}}{{end}}){{if $m.HasRole "deletedAt"}} WHERE "deleted_at" IS NULL{{end}};
+{{- end}}
 {{- if eq .Kind "root"}}
 {{- if .HasRole "deletedAt"}}
 CREATE INDEX {{sqlIdent (constraint "ix" .Table "live")}} ON {{sqlIdent .Table}} ({{if .HasRole "created"}}"created_date", {{end}}"id") WHERE "deleted_at" IS NULL;

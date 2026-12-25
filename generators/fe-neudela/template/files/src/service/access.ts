@@ -6,7 +6,8 @@ import { ApiError, apiGet, unauthorized } from './api';
 // of the app, so there is nothing secret here: the app asks the service (GET /access) and leaves out
 // what would be refused. The service decides all the same, on every request.
 
-export type Action = 'list' | 'read' | 'create' | 'update' | 'delete';
+/** What can be done with a collection; besides these, the steps of its records (`cancel`). */
+export type Action = 'list' | 'read' | 'create' | 'update' | 'delete' | (string & {});
 
 interface Access {
   subject?: string;

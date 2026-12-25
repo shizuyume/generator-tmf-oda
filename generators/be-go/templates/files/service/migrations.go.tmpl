@@ -4,8 +4,8 @@ package migrations
 
 import "embed"
 
-//go:embed platform/*.sql{{range .Components}} {{.Package}}/*.sql{{end}}
+//go:embed platform/*.sql{{range .PlatformDirs}} {{.}}/*.sql{{end}}{{range .Components}} {{.Package}}/*.sql{{end}}
 var FS embed.FS
 
 // Dirs lists the migration directories in apply order.
-var Dirs = []string{"platform"{{range .Components}}, {{quote .Package}}{{end}}}
+var Dirs = []string{"platform"{{range .PlatformDirs}}, {{quote .}}{{end}}{{range .Components}}, {{quote .Package}}{{end}}}

@@ -1,0 +1,127 @@
+package {{.R.Package}}
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"time"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+	"{{.Module}}/internal/{{.C.Package}}/audit"
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/apperr"
+)
+
+// Change is what a step does to a record.
+type Change struct {
+	Action string         // its name: for the permission and the audit log
+	To     string         // the new status; empty = it stays
+	Set    map[string]any // column → value
+	Reason string         // why, if somebody said so
+}
+
+// Lock reads a record for a step, and keeps others from changing it until tx ends.
+// One the caller may not do action with is not found.
+func Lock(ctx context.Context, tx *gorm.DB, id, action string) (*model.{{.R.Root.Class}}, error) {
+	m, err := repository{}.get(tx, id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+{{- if .C.Has "access"}}
+	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
+		return nil, apperr.Internal(err)
+	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+{{- end}}
+	return m, nil
+}
+
+// Apply carries out c on a record that Lock has read: the row, its history, the
+// audit log and the events, all in tx.
+func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Change) (*{{.R.Root.Class}}Response, error) {
+	before := to{{.R.Root.Class}}Response(cur, "")
+	upd := maps.Clone(c.Set)
+	if upd == nil {
+		upd = map[string]any{}
+	}
+{{- with .R.StateField}}
+	if c.To != "" {
+		upd[{{quote .Column}}] = c.To
+	}
+{{- end}}
+{{- with .R.Root.FieldByRole "updated"}}
+	upd[{{quote .Column}}] = time.Now().UTC()
+{{- end}}
+	upd["row_version"] = gorm.Expr("row_version + 1")
+{{- if .C.RightsOf .R}}
+	if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
+		return nil, err
+	}
+{{- end}}
+	if err := tx.Model(&model.{{.R.Root.Class}}{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
+		return nil, refused(err, cur.ID)
+	}
+	m, err := repository{}.get(tx, cur.ID, false)
+	if err != nil || m == nil {
+		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	}
+	after := to{{.R.Root.Class}}Response(m, "")
+{{- if .C.RightsOf .R}}
+	if err := access.Kept(ctx, tx); err != nil {
+		return nil, err
+	}
+{{- end}}
+	if sameJSON(before, after) {
+		return &after, nil
+	}
+{{- if .R.History}}
+	if !samePtr(before.{{.R.StateField.Name}}, after.{{.R.StateField.Name}}){{range .R.History.Copy}} || !samePtr(cur.{{.From.GoName}}, m.{{.From.GoName}}){{end}} {
+		if err := audit.{{.R.Name}}Status(ctx, tx, m, text(before.{{.R.StateField.Name}}), text(after.{{.R.StateField.Name}}), c.Reason); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+{{- if .R.Audited}}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: c.Action, Type: Segment, Key: cur.ID, Name: called(after), Reason: c.Reason, Before: before, After: after}); err != nil {
+		return nil, err
+	}
+{{- end}}
+	s := &service{}
+	if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, after); err != nil {
+		return nil, err
+	}
+{{- with .R.StateField}}
+	if !samePtr(before.{{.Name}}, after.{{.Name}}) {
+		if err := s.emit(ctx, tx, "StateChange", cur.ID, after); err != nil {
+			return nil, err
+		}
+	}
+{{- end}}
+	return &after, nil
+}
+
+func text(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+var _ = text
+
+// called is what a record is known by.
+func called(r {{.R.Root.Class}}Response) string {
+{{- with .R.Root.WireField "name"}}
+	return text(r.{{.Name}})
+{{- else}}
+	return *r.ID
+{{- end}}
+}
+
+var _ = called

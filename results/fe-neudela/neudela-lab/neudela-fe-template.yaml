@@ -85,6 +85,7 @@ generation:
       - src/App.tsx
       - src/RoutedPlace.tsx                  # tempat pengguna berada = alamat URL
       - src/bootstrap.tsx
+      - src/builder/BuilderPage.tsx
       - src/components/Dialog.tsx
       - src/components/OpenLink.tsx
       - src/components/PageTitle.tsx
@@ -120,6 +121,8 @@ generation:
       - src/components/list-table/format.ts
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
+      - src/fill/FillPage.tsx
+      - src/fill/engine.ts
       - src/fresh.ts                         # memuat ulang sekali setelah versi baru dipasang
       - src/hooks/useCentered.ts
       - src/hooks/useDebouncedValue.ts
@@ -188,7 +191,10 @@ generation:
       - src/service/access.ts
       - src/service/problem.ts
       - src/service/resource.ts
-      - src/text.ts
+      - src/text/capital.ts
+      - src/text/en.ts
+      - src/text/id.ts
+      - src/text/index.ts
       - src/vite-env.d.ts
       - tools/checkLayout.d.mts
       - tools/checkLayout.mjs                # pemeriksa layout; dipakai app dan generator

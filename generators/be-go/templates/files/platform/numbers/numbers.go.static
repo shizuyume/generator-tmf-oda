@@ -1,0 +1,17 @@
+// Package numbers gives records their numbers: CHK-20270131-0001. Two records never
+// get the same one, and a number whose transaction fails is used by the next.
+package numbers
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// Next is the next number of a pattern such as "CHK-{yyyy}{MM}{dd}-{0000}" at now,
+// which has the time zone the dates in it are meant in.
+func Next(ctx context.Context, tx *gorm.DB, pattern string, now time.Time) (string, error) {
+	return "", errors.New("numbers: not implemented yet")
+}

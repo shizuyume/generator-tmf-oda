@@ -20,14 +20,16 @@ import (
 	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 
-	"{{.Module}}/internal/platform/apperr"
+{{if .Has "access"}}	"{{.Module}}/internal/platform/account"
+{{end}}	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/broker"
 	"{{.Module}}/internal/platform/broker/kafka"
 	"{{.Module}}/internal/platform/broker/rabbitmq"
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/database"
-	"{{.Module}}/internal/platform/filter"
+{{if .Has "files"}}	"{{.Module}}/internal/platform/files"
+{{end}}	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/health"
 	"{{.Module}}/internal/platform/httpsec"
 	"{{.Module}}/internal/platform/httpx"
@@ -67,8 +69,12 @@ func Main(args []string) int {
 		err = runSeed(ctx, cfg, log, len(args) > 0 && args[0] == "--force")
 	case "events":
 		err = runEvents(ctx, cfg, log, args)
+{{- if .Has "access"}}
+	case "accounts":
+		err = runAccounts(ctx, cfg, log, args)
+{{- end}}
 	default:
-		err = fmt.Errorf("unknown command %q (serve | migrate up|status|down|force | seed [--force] | events status|requeue)", cmd)
+		err = fmt.Errorf("unknown command %q (serve | migrate up|status|down|force | seed [--force] | events status|requeue{{if .Has "access"}} | accounts reset <login>{{end}})", cmd)
 	}
 	if errors.Is(err, errMigrateUsage) {
 		fmt.Fprintln(os.Stderr, err)
@@ -157,7 +163,31 @@ func runEvents(ctx context.Context, cfg *config.Config, log *slog.Logger, args [
 	return nil
 }
 
-func openDB(ctx context.Context, cfg *config.Config, log *slog.Logger) (*gorm.DB, error) {
+{{if .Has "access"}}// runAccounts gives somebody a new temporary password: the first administrator, or
+// one who can no longer ask another.
+func runAccounts(ctx context.Context, cfg *config.Config, log *slog.Logger, args []string) error {
+	if len(args) != 2 || args[0] != "reset" {
+		return errors.New("usage: accounts reset <login>")
+	}
+	db, err := openDB(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	password, until, err := accounts(cfg, db, log).ResetLogin(ctx, args[1])
+	if err != nil {
+		return err
+	}
+	fmt.Printf("temporary password for %s: %s\nit works until %s and has to be changed at the first sign-in\n", args[1], password, until.Local().Format(time.RFC1123))
+	return nil
+}
+
+// accounts is the service that signs people in.
+func accounts(cfg *config.Config, db *gorm.DB, log *slog.Logger) *account.Service {
+	return account.New(db, directory(db), account.Config{Idle: cfg.SessionIdle, Max: cfg.SessionMax, Secure: cfg.SessionSecure,
+		MaxFailures: cfg.LoginFailures, Lock: cfg.LoginLock, MinLength: cfg.PasswordLength, TemporaryFor: cfg.TemporaryFor}, log)
+}
+
+{{end}}func openDB(ctx context.Context, cfg *config.Config, log *slog.Logger) (*gorm.DB, error) {
 	db, err := database.Open(ctx, database.Config{URL: cfg.DatabaseURL, MaxOpen: cfg.DBMaxOpen, MaxIdle: cfg.DBMaxIdle,
 		ConnMaxLifetime: cfg.DBConnLifetime, StatementTimeout: cfg.DBStatementLimit, LockTimeout: cfg.DBLockLimit, SlowThreshold: time.Second, Logger: log})
 	if err != nil {
@@ -168,6 +198,12 @@ func openDB(ctx context.Context, cfg *config.Config, log *slog.Logger) (*gorm.DB
 
 func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) runtime.Deps {
 	return runtime.Deps{
+{{- if .Has "access"}}
+		Accounts: accounts(cfg, db, log),
+{{- end}}
+{{- if .Has "files"}}
+		Files: files.New(cfg.FilesDir, cfg.FileMaxBytes),
+{{- end}}
 		DB: db, Config: cfg, Logger: log, RBAC: rbac,
 		List: httpx.ListConfig{DefaultLimit: cfg.ListDefaultLimit, MaxLimit: cfg.ListMaxLimit, Partial206: cfg.ListPartial206},
 		Filter: filter.Limits{MaxLength: cfg.FilterMaxLength, MaxParams: cfg.FilterMaxParams,
@@ -187,19 +223,51 @@ func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bo
 			return fmt.Errorf("seed %s: %w", c.name, err)
 		}
 	}
+{{- if .Has "access"}}
+	if cfg.SeedPassword != "" {
+		n, err := d.Accounts.SetInitial(ctx, cfg.SeedPassword)
+		if err != nil {
+			return fmt.Errorf("seed passwords: %w", err)
+		}
+		log.Info("people who can sign in with SEED_PASSWORD now", "people", n)
+	}
+{{- end}}
 	return nil
 }
 
-func verifier(ctx context.Context, cfg *config.Config) (auth.Verifier, error) {
+func verifier(ctx context.Context, cfg *config.Config{{if .Has "access"}}, people *account.Service{{end}}) (auth.Verifier, error) {
 	switch cfg.AuthMode {
+{{- if .Has "access"}}
+	case "password":
+		return people, nil
+{{- end}}
 	case "apikey":
 		return auth.NewAPIKey(cfg.APIKey, cfg.APIKeyPrevious)
 	case "jwt":
+{{- if .Has "access"}}
+		token, err := auth.NewJWT(ctx, auth.JWTConfig{JWKSURL: cfg.JWTJWKSURL, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience,
+			Algorithms: cfg.JWTAlgorithms, Leeway: 30 * time.Second})
+		if err != nil {
+			return nil, err
+		}
+		return people.FromToken(token, cfg.JWTLoginClaim), nil
+{{- else}}
 		return auth.NewJWT(ctx, auth.JWTConfig{JWKSURL: cfg.JWTJWKSURL, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience,
 			Algorithms: cfg.JWTAlgorithms, Leeway: 30 * time.Second, RolesClaim: cfg.JWTRolesClaim, PermissionsClaim: cfg.JWTPermissionsClaim})
+{{- end}}
 	default:
 		return auth.NewNone(), nil
 	}
+}
+
+// policy says what callers may do.
+func policy(cfg *config.Config) (*auth.RBAC, error) {
+{{- if .Has "access"}}
+	if cfg.AuthMode == "password" || cfg.AuthMode == "jwt" {
+		return auth.OwnPermissions(), nil // it is in the access matrix, not in a file
+	}
+{{- end}}
+	return auth.LoadRBAC(cfg.RBACFile)
 }
 
 func publisher(ctx context.Context, cfg *config.Config, log *slog.Logger) (broker.Publisher, error) {
@@ -229,14 +297,16 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			return err
 		}
 	}
-	rbac, err := auth.LoadRBAC(cfg.RBACFile)
+	rbac, err := policy(cfg)
 	if err != nil {
 		return err
 	}
+{{- if not (.Has "access")}}
 	ver, err := verifier(ctx, cfg)
 	if err != nil {
 		return err
 	}
+{{- end}}
 	pub, err := publisher(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -247,6 +317,12 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		log.Warn("AUTH_MODE=none: anyone who reaches this service can read and change everything")
 	}
 	d := deps(cfg, db, log, rbac)
+{{- if .Has "access"}}
+	ver, err := verifier(ctx, cfg, d.Accounts)
+	if err != nil {
+		return err
+	}
+{{- end}}
 	metrics := observability.NewMetrics(cfg.ServiceName)
 	if err := metrics.WatchDB(db, cfg.ServiceName); err != nil {
 		return err
@@ -371,6 +447,9 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 			}
 		}
 	}
+{{- if .Has "access"}}
+	d.Open = guards // who has not signed in yet is counted by address
+{{- end}}
 	guards = append([]gin.HandlerFunc{auth.Middleware(ver, refused)}, guards...)
 
 	health.Register(e, d.DB, cfg.ServiceName, stopping)

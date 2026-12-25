@@ -1,0 +1,10 @@
+package {{.C.Package}}
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// matrixRoutes reads and writes what a role may do (docs/app-contract.md, 4).
+func matrixRoutes(rg *gin.RouterGroup, d runtime.Deps) {}

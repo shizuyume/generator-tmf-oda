@@ -1,0 +1,505 @@
+package gen
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"tmfoda/internal/ir"
+)
+
+// Security is who may sign in and what they may do, kept in the tables of the API
+// (docs/app-contract.md, 1.3).
+type Security struct {
+	User struct {
+		Res            *Resource
+		Login, Display *Field
+		Photo          *Field // may be nil
+		Active         []Cond
+	}
+	Role struct {
+		Res    *Resource
+		Active []Cond
+		Reach  *Field // own, scoped or all; may be nil
+	}
+	Grant struct {
+		Res         *Resource
+		User, Role  *Ref
+		From, Until *Field // may be nil
+	}
+	Matrix struct {
+		Res           *Resource
+		Role, Feature *Ref
+		FeatureRes    *Resource
+		Columns       []Column
+		Buttons       *Child // may be nil
+		Button        *Field // the action in an entry of Buttons
+		Group         *Field // of FeatureRes; may be nil
+	}
+	Features []Feature
+	Place    *Place
+	Narrow   *Narrow
+	Keep     []string // features somebody must always be able to update
+	Review   *Review
+}
+
+// Column is a column of the matrix: create, read, update, delete, approve, export.
+type Column struct {
+	Name  string
+	Field *Field
+}
+
+// Right is what a column of the matrix, or a button, gives: actions of one
+// collection, as the last part of a permission.
+type Right struct {
+	Column  string // empty for a button
+	Segment string
+	Actions []string
+}
+
+// Button is an action that is allowed by itself.
+type Button struct {
+	Segment, Action string
+	Label           string
+}
+
+// Name is how the matrix stores it: "<collection>.<action>".
+func (b Button) Name() string { return b.Segment + "." + b.Action }
+
+// Feature is a row of the matrix.
+type Feature struct {
+	ID      string
+	Rights  []Right
+	Buttons []Button
+}
+
+// Offered are the columns that mean something for the feature, in the order of the
+// matrix.
+func (f Feature) Offered() []string {
+	var out []string
+	for _, c := range columnNames {
+		if slices.ContainsFunc(f.Rights, func(r Right) bool { return r.Column == c }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Place is how far a grant reaches: over records that refer to one of these places.
+type Place struct {
+	Res   *Resource
+	When  *Field // of the grant: which form it has
+	Forms []PlaceForm
+}
+
+// PlaceForm is one way to say how far: everything, one place, or the places whose
+// attributes are those of the grant.
+type PlaceForm struct {
+	Value string // of When
+	All   bool
+	Is    *Ref // of the grant
+	Where []PlaceMatch
+}
+
+// PlaceMatch compares a reference of the place with one of the grant.
+type PlaceMatch struct{ Place, Grant *Ref }
+
+// Narrow limits a grant to some records of ToRes; without a row it is not limited.
+type Narrow struct {
+	Res       *Resource
+	Grant, To *Ref
+	ToRes     *Resource
+}
+
+// Review is the periodic review of all grants.
+type Review struct {
+	Period struct {
+		Res              *Resource
+		Open, Closed     string
+		ClosedAt         *Field // may be nil
+		Reviewer, Second *Ref   // Second may be nil
+		Narrow           []*Ref // which grants: what the period names is what the grant has
+	}
+	Item struct {
+		Res                       *Resource
+		Period, Grant, Reviewer   *Ref
+		Decision, Note            *Field
+		Undecided, Fine           string
+		DecidedAt                 *Field
+		Role, Rights, Place, Work *Field // what the grant was like; may be nil
+		FollowUp, FollowUpNote    *Field // may be nil
+		Indicators                *Child // may be nil
+		Indicator                 *Field
+	}
+}
+
+var columnNames = []string{"create", "read", "update", "delete", "approve", "export"}
+
+func (r *resolver) access(a *ir.Access) error {
+	if a == nil {
+		return nil
+	}
+	s := &Security{}
+	r.c.Security = s
+	r.c.addPart(PartAccess)
+	var err error
+
+	if s.User.Res, err = r.res("login.resource", a.Login.Resource); err != nil {
+		return err
+	}
+	g := &getter{r: r, m: s.User.Res.Root}
+	s.User.Login, s.User.Display = g.field("login.name", a.Login.Name, TString), g.field("login.display", a.Login.Display, TString)
+	s.User.Photo = g.field("login.photo", a.Login.Photo, TString)
+	if g.fail != nil {
+		return g.fail
+	}
+	if s.User.Photo != nil && s.User.Photo.File == nil {
+		return fmt.Errorf("login.photo: %s has to be of type file", a.Login.Photo)
+	}
+	if !slices.Contains(s.User.Res.Root.Unique, s.User.Login) {
+		return fmt.Errorf("login.name: %s has to be unique: true", a.Login.Name)
+	}
+	if s.User.Active, err = r.conditions("login.active", s.User.Res.Root, a.Login.Active); err != nil {
+		return err
+	}
+
+	if s.Role.Res, err = r.res("role.resource", a.Role.Resource); err != nil {
+		return err
+	}
+	if s.Role.Active, err = r.conditions("role.active", s.Role.Res.Root, a.Role.Active); err != nil {
+		return err
+	}
+	if s.Role.Reach, err = r.field("role.reach", s.Role.Res.Root, a.Role.Reach, TString); err != nil {
+		return err
+	}
+	if f := s.Role.Reach; f != nil {
+		for _, v := range f.Enum {
+			if !slices.Contains([]string{"own", "scoped", "all"}, v) {
+				return fmt.Errorf("role.reach: %s may only be own, scoped or all, not %s", f.Wire, v)
+			}
+		}
+	}
+
+	if s.Grant.Res, err = r.res("grant.resource", a.Grant.Resource); err != nil {
+		return err
+	}
+	g = &getter{r: r, m: s.Grant.Res.Root}
+	s.Grant.User, s.Grant.Role = g.ref("grant.user", a.Grant.User, s.User.Res), g.ref("grant.role", a.Grant.Role, s.Role.Res)
+	s.Grant.From, s.Grant.Until = g.field("grant.from", a.Grant.From, TTime), g.field("grant.until", a.Grant.Until, TTime)
+	if g.fail != nil {
+		return g.fail
+	}
+
+	if s.Matrix.Res, err = r.res("matrix.resource", a.Matrix.Resource); err != nil {
+		return err
+	}
+	g = &getter{r: r, m: s.Matrix.Res.Root}
+	s.Matrix.Role, s.Matrix.Feature = g.ref("matrix.role", a.Matrix.Role, s.Role.Res), g.ref("matrix.feature", a.Matrix.Feature, nil)
+	for _, name := range columnNames {
+		if f := g.field("matrix.columns."+name, a.Matrix.Columns[name], TBool); f != nil {
+			s.Matrix.Columns = append(s.Matrix.Columns, Column{Name: name, Field: f})
+		}
+	}
+	if b := a.Matrix.Buttons; b != nil {
+		if s.Matrix.Buttons = g.list("matrix.buttons.list", b.List); s.Matrix.Buttons != nil {
+			s.Matrix.Button = (&getter{r: r, m: s.Matrix.Buttons.Model, err: &g.fail}).field("matrix.buttons.action", b.Action, TString)
+		}
+	}
+	if g.fail != nil {
+		return g.fail
+	}
+	for _, x := range r.c.Resources {
+		if x.Root == s.Matrix.Feature.Model {
+			s.Matrix.FeatureRes = x
+		}
+	}
+	if s.Matrix.Group, err = r.field("matrix.group", s.Matrix.Feature.Model, a.Matrix.Group, TString); err != nil {
+		return err
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(a.Features)) {
+		f, err := r.feature(id, a.Features[id])
+		if err != nil {
+			return err
+		}
+		s.Features = append(s.Features, f)
+	}
+	for _, id := range a.Keep {
+		if a.Features[id] == nil {
+			return fmt.Errorf("keep: there is no feature %s", id)
+		}
+	}
+	s.Keep = a.Keep
+	r.unreachable(s)
+
+	if err := r.reach(s, a); err != nil {
+		return err
+	}
+	return r.review(s, a)
+}
+
+// feature sorts out what each column of a row gives.
+func (r *resolver) feature(id string, given map[string][]string) (Feature, error) {
+	f := Feature{ID: id}
+	bad := func(column, format string, a ...any) error {
+		return fmt.Errorf("features.%s.%s: %s", id, column, fmt.Sprintf(format, a...))
+	}
+	offered := func(column string) bool {
+		return slices.ContainsFunc(r.c.Security.Matrix.Columns, func(c Column) bool { return c.Name == column })
+	}
+	for _, column := range slices.Sorted(maps.Keys(given)) {
+		if column != "all" && column != "buttons" && !offered(column) {
+			return f, bad(column, "the matrix has no such column")
+		}
+		for _, target := range given[column] {
+			segment, action, isAction := strings.Cut(target, ".")
+			res := r.bySegment[segment]
+			if res == nil {
+				return f, bad(column, "there is no collection %s", segment)
+			}
+			if isAction {
+				label, ok := r.actionLabel(res, action)
+				switch {
+				case !ok:
+					return f, bad(column, "%s has no action %s", segment, action)
+				case column == "all":
+					return f, bad(column, "%s: an action belongs to one column, or to buttons", target)
+				case column == "buttons":
+					if r.c.Security.Matrix.Buttons == nil {
+						return f, bad(column, "it needs matrix.buttons")
+					}
+					f.Buttons = append(f.Buttons, Button{Segment: segment, Action: action, Label: label})
+				default:
+					f.Rights = append(f.Rights, Right{Column: column, Segment: segment, Actions: []string{action}})
+				}
+				continue
+			}
+			columns := []string{column}
+			if column == "all" {
+				columns = columnNames[:4]
+			} else if !slices.Contains(columnNames[:4], column) {
+				return f, bad(column, "%s: this column needs an action, <collection>.<action>", target)
+			}
+			for _, col := range columns {
+				actions := map[string][]string{"create": {"create"}, "read": {"list", "read"}, "update": {"update"}, "delete": {"delete"}}[col]
+				actions = slices.DeleteFunc(actions, func(x string) bool { return !slices.Contains(res.Ops.Actions(), x) })
+				if len(actions) == 0 {
+					if column == "all" {
+						continue
+					}
+					return f, bad(column, "%s has no such operation", segment)
+				}
+				if !offered(col) {
+					return f, bad(column, "the matrix has no column %s", col)
+				}
+				f.Rights = append(f.Rights, Right{Column: col, Segment: segment, Actions: actions})
+			}
+		}
+	}
+	return f, nil
+}
+
+// actionLabel finds an action of a resource: one of its own, of a form, or the
+// new password of an account.
+func (r *resolver) actionLabel(res *Resource, name string) (string, bool) {
+	if a := res.Action(name); a != nil {
+		return a.Label, true
+	}
+	id := r.c.Language == "id"
+	pick := func(en, own string) (string, bool) {
+		if id {
+			return own, true
+		}
+		return en, true
+	}
+	if s := r.c.Security; s != nil && res == s.User.Res && name == "resetPassword" {
+		return pick("Create a temporary password", "Buat kata sandi sementara")
+	}
+	for _, f := range r.c.Forms {
+		if res == f.Definition.Res && name == "publish" {
+			return pick("Publish", "Publikasikan")
+		}
+		if res != f.Record || !slices.Contains(f.ActionNames(), name) {
+			continue
+		}
+		switch name {
+		case "start":
+			return pick("Start", "Mulai")
+		case "fill":
+			return pick("Fill in", "Isi")
+		case "submit":
+			return pick("Send", "Kirim")
+		case "approve":
+			return pick("Approve", "Setujui")
+		case "revise":
+			return pick("Ask for changes", "Minta revisi")
+		}
+	}
+	return "", false
+}
+
+// unreachable warns about actions nobody can be given.
+func (r *resolver) unreachable(s *Security) {
+	given := map[string]bool{}
+	for _, f := range s.Features {
+		for _, right := range f.Rights {
+			for _, a := range right.Actions {
+				given[right.Segment+"."+a] = true
+			}
+		}
+		for _, b := range f.Buttons {
+			given[b.Name()] = true
+		}
+	}
+	names := map[*Resource][]string{s.User.Res: {"resetPassword"}}
+	for _, res := range r.c.Resources {
+		for _, a := range res.Actions {
+			names[res] = append(names[res], a.Name)
+		}
+	}
+	for _, f := range r.c.Forms {
+		names[f.Record] = append(names[f.Record], f.ActionNames()...)
+		names[f.Definition.Res] = append(names[f.Definition.Res], "publish")
+	}
+	for _, res := range r.c.Resources {
+		for _, a := range names[res] {
+			if !given[res.Segment+"."+a] {
+				r.c.Warnings = append(r.c.Warnings, fmt.Sprintf("access.features: nothing gives %s.%s, so nobody can do it", res.Segment, a))
+			}
+		}
+	}
+}
+
+func (r *resolver) reach(s *Security, a *ir.Access) error {
+	if p := a.Place; p != nil {
+		out := &Place{}
+		var err error
+		if out.Res, err = r.res("place.resource", p.Resource); err != nil {
+			return err
+		}
+		if out.When, err = r.field("place.when", s.Grant.Res.Root, p.When, TString); err != nil {
+			return err
+		}
+		for _, value := range slices.Sorted(maps.Keys(p.Forms)) {
+			where := "place.forms." + value
+			if len(out.When.Enum) > 0 && !slices.Contains(out.When.Enum, value) {
+				return fmt.Errorf("%s: %s is never %s", where, p.When, value)
+			}
+			f := PlaceForm{Value: value}
+			switch given := p.Forms[value].(type) {
+			case string:
+				f.All = true
+			case map[string]any:
+				if is, ok := given["is"].(string); ok {
+					if f.Is, err = r.ref(where+".is", s.Grant.Res.Root, is, out.Res); err != nil {
+						return err
+					}
+				}
+				match, _ := given["where"].(map[string]any)
+				for _, name := range slices.Sorted(maps.Keys(match)) {
+					other, _ := match[name].(string)
+					m := PlaceMatch{}
+					if m.Place, err = r.ref(where, out.Res.Root, name, nil); err != nil {
+						return err
+					}
+					if m.Grant, err = r.ref(where, s.Grant.Res.Root, other, nil); err != nil {
+						return err
+					}
+					if m.Place.Model != m.Grant.Model {
+						return fmt.Errorf("%s: %s and %s are not of the same kind", where, name, other)
+					}
+					f.Where = append(f.Where, m)
+				}
+			}
+			out.Forms = append(out.Forms, f)
+		}
+		for _, v := range out.When.Enum {
+			if p.Forms[v] == nil {
+				return fmt.Errorf("place.forms: what does %s reach?", v)
+			}
+		}
+		s.Place = out
+	}
+	if n := a.Narrow; n != nil {
+		out := &Narrow{}
+		var err error
+		if out.Res, err = r.res("narrow.resource", n.Resource); err != nil {
+			return err
+		}
+		g := &getter{r: r, m: out.Res.Root}
+		out.Grant, out.To = g.ref("narrow.grant", n.Grant, s.Grant.Res), g.ref("narrow.to", n.To, nil)
+		if g.fail != nil {
+			return g.fail
+		}
+		for _, x := range r.c.Resources {
+			if x.Root == out.To.Model {
+				out.ToRes = x
+			}
+		}
+		s.Narrow = out
+	}
+	return nil
+}
+
+func (r *resolver) review(s *Security, a *ir.Access) error {
+	if a.Review == nil {
+		return nil
+	}
+	p, i := a.Review.Period, a.Review.Item
+	out := &Review{}
+	var err error
+	if out.Period.Res, err = r.res("review.period.resource", p.Resource); err != nil {
+		return err
+	}
+	if err := status("review.period", out.Period.Res, p.Open, p.Closed); err != nil {
+		return err
+	}
+	if !out.Period.Res.StateField.Managed {
+		return fmt.Errorf("review.period: %s has to be managed: true", out.Period.Res.StateField.Wire)
+	}
+	out.Period.Open, out.Period.Closed = p.Open, p.Closed
+	g := &getter{r: r, m: out.Period.Res.Root}
+	out.Period.ClosedAt = g.field("review.period.closedAt", p.ClosedAt, TTime)
+	out.Period.Reviewer, out.Period.Second = g.ref("review.period.reviewer", p.Reviewer, s.User.Res), g.ref("review.period.second", p.Second, s.User.Res)
+	for _, name := range p.Narrow {
+		own := g.ref("review.period.narrow", name, nil)
+		grant := (&getter{r: r, m: s.Grant.Res.Root, err: &g.fail}).ref("review.period.narrow", name, nil)
+		if own != nil && grant != nil && own.Model != grant.Model {
+			return fmt.Errorf("review.period.narrow: %s of the period and of the grant are not of the same kind", name)
+		}
+		out.Period.Narrow = append(out.Period.Narrow, own)
+	}
+	if g.fail != nil {
+		return g.fail
+	}
+
+	if out.Item.Res, err = r.res("review.item.resource", i.Resource); err != nil {
+		return err
+	}
+	g = &getter{r: r, m: out.Item.Res.Root}
+	o := &out.Item
+	o.Period, o.Grant, o.Reviewer = g.ref("review.item.period", i.Period, out.Period.Res), g.ref("review.item.grant", i.Grant, s.Grant.Res), g.ref("review.item.reviewer", i.Reviewer, s.User.Res)
+	o.Decision, o.Note = g.field("review.item.decision", i.Decision, TString), g.field("review.item.note", i.Note, TString)
+	o.Undecided, o.Fine = i.Undecided, i.Fine
+	o.DecidedAt = g.field("review.item.decidedAt", i.DecidedAt, TTime)
+	o.Role, o.Rights = g.field("review.item.role", i.Role, TString), g.field("review.item.rights", i.Rights, TString)
+	o.Place, o.Work = g.field("review.item.place", i.Place, TString), g.field("review.item.work", i.Work, TString)
+	o.FollowUp, o.FollowUpNote = g.field("review.item.followUp", i.FollowUp, TString), g.field("review.item.followUpNote", i.FollowUpNote, TString)
+	if x := i.Indicators; x != nil {
+		if o.Indicators = g.list("review.item.indicators.list", x.List); o.Indicators != nil {
+			o.Indicator = (&getter{r: r, m: o.Indicators.Model, err: &g.fail}).field("review.item.indicators.code", x.Code, TString)
+		}
+	}
+	if g.fail != nil {
+		return g.fail
+	}
+	for _, v := range []string{o.Undecided, o.Fine} {
+		if len(o.Decision.Enum) > 0 && !slices.Contains(o.Decision.Enum, v) {
+			return fmt.Errorf("review.item: %q is no %s", v, o.Decision.Wire)
+		}
+	}
+	s.Review = out
+	r.c.addPart(PartReview)
+	return nil
+}

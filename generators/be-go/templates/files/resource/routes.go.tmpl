@@ -11,6 +11,9 @@ func Register(rg *gin.RouterGroup, d runtime.Deps) {
 	routes(rg, handler{svc: NewService(d), list: d.List}, func(action string) gin.HandlerFunc {
 		return d.Guard(component + ":" + Segment + ":" + action)
 	})
+{{- if .C.StepsOf .R}}
+	actionRoutes(rg, d)
+{{- end}}
 }
 
 func routes(rg *gin.RouterGroup, h handler, guard func(action string) gin.HandlerFunc) {

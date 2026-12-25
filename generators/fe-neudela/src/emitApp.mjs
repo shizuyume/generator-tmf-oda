@@ -214,6 +214,10 @@ function envTs(spec) {
   const what = tmf ? remark(`TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]}`) : remark(spec.app.meta.title);
   return `// API base path of this app's TMF component (${what}).
 export const TMF_BASE = ${quote(spec.app.api.basePath)};
+/** The language of the app. */
+export const LANG: 'en' | 'id' = ${quote(spec.app.meta.uiLang)};
+/** Where one signs in with a password; null = that happens at the gateway in front of the app. */
+export const SESSION: string | null = ${spec.app.api.session ? quote(spec.app.api.session) : 'null'};
 /** Where the service says who the user is and what they may do; null = it does not. */
 export const ACCESS: string | null = ${spec.app.api.access ? quote(spec.app.api.access) : 'null'};
 `;

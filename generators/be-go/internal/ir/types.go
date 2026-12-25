@@ -20,6 +20,8 @@ type Document struct {
 	// CTK is tmfgen's Open API CTK kit (collection, runner, README), paths
 	// relative to the component's ctk/ directory.
 	CTK []TextFile `json:"ctk"`
+	// App is only there for a domain definition.
+	App *App `json:"-"`
 }
 
 // TextFile is a generated text file.

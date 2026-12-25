@@ -1,0 +1,16 @@
+package {{.C.Package}}
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// sessionRoutes is signing in and out, and what belongs to oneself (docs/app-contract.md,
+// 3). open answers people who have not signed in yet.
+func sessionRoutes(open, rg *gin.RouterGroup, d runtime.Deps) {
+	_ = open
+	rg.GET("/access", auth.AccessHandler(d.RBAC, Name, resources, apperr.OnError))
+}

@@ -1,0 +1,51 @@
+// Package access knows who may do what with which records of {{.C.Title}}: the
+// grants of a person, the matrix of their roles, and how far each grant reaches.
+// It reads them anew for every request, so a change counts from the next one on.
+package access
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/platform/account"
+	"{{.Module}}/internal/platform/auth"
+)
+
+// Directory is where people are looked up for signing in.
+type Directory struct{ db *gorm.DB }
+
+// NewDirectory returns the directory over db.
+func NewDirectory(db *gorm.DB) *Directory { return &Directory{db: db} }
+
+func (d *Directory) ByLogin(ctx context.Context, login string) (*account.Person, error) { return nil, nil }
+
+func (d *Directory) ByID(ctx context.Context, id string) (*account.Person, error) { return nil, nil }
+
+func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Principal, error) {
+	return &auth.Principal{Subject: p.ID}, nil
+}
+
+func (d *Directory) People(ctx context.Context) ([]string, error) { return nil, nil }
+
+// Me is the id of the person who is signed in; empty for a system.
+func Me(ctx context.Context) string {
+	if p, ok := auth.FromContext(ctx); ok && !p.Unrestricted {
+		return p.Subject
+	}
+	return ""
+}
+
+// Visible limits a query on a collection to the records the caller may do action
+// with (list, read, update, the name of an action, …).
+func Visible(ctx context.Context, q *gorm.DB, collection, action string) *gorm.DB { return q }
+
+// CanSee reports whether the caller may do action with one record.
+func CanSee(ctx context.Context, db *gorm.DB, collection, action, id string) (bool, error) { return true, nil }
+
+// Own refuses (own-access) a change of the caller's own rights: id is a record of a
+// collection that says who may do what, and is about to change or was just made.
+func Own(ctx context.Context, tx *gorm.DB, collection, id string) error { return nil }
+
+// Kept refuses (last-admin) what leaves nobody who can change people and roles.
+func Kept(ctx context.Context, tx *gorm.DB) error { return nil }

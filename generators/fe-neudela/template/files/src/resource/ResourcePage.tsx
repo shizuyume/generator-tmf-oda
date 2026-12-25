@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Toast, useToast } from '../components/Toast';
 import type { ToastSeverity } from '../components/Toast';
 import { useAccess } from '../service/access';
@@ -10,6 +10,10 @@ import ResourceListPage from './ResourceListPage';
 import { permitted } from './permitted';
 import { PlaceContext, usePlace, useStillHere } from './place';
 import type { ResourceConfig } from './types';
+
+// only some services have records that are forms
+const FillPage = lazy(() => import('../fill/FillPage'));
+const BuilderPage = lazy(() => import('../builder/BuilderPage'));
 
 interface Props {
   config: ResourceConfig;
@@ -27,7 +31,7 @@ export default function ResourcePage(props: Readonly<Props>) {
 function Page({ config: whole, embedded = false, onOpen }: Readonly<Props>) {
   const { may } = useAccess();
   // the answers of `may` change only when the user signs in as somebody else
-  const rights = JSON.stringify((['read', 'create', 'update', 'delete'] as const).map((a) => may(whole.service, a)));
+  const rights = JSON.stringify(['read', 'create', 'update', 'delete', 'fill', ...(whole.actions ?? []).map((a) => a.name)].map((a) => may(whole.service, a)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const config = useMemo(() => permitted(whole, may), [whole, rights]);
   const { place, go, up, unsaved } = usePlace();
@@ -58,13 +62,25 @@ function Page({ config: whole, embedded = false, onOpen }: Readonly<Props>) {
 
   const creating = place.form === 'new' && canCreate;
   const editing = place.form === 'edit' && !!place.fromList && canEdit;
+  const filling = place.form === 'fill' && !!config.fill;
+  const building = place.form === 'build' && !!config.builder;
   // an address of something this page does not have
-  const nowhere = (place.form === 'new' && !canCreate) || (!!place.id && !canOpen && !editing);
+  const nowhere = (place.form === 'new' && !canCreate) || (place.form === 'fill' && !filling) || (place.form === 'build' && !building) || (!!place.id && !canOpen && !editing && !filling);
   useEffect(() => { if (nowhere) go({}, { replace: true }); }, [nowhere, go]);
 
   const formProps = { config, onClose: up, onSaved: saved, onError: fail };
   const formHere = creating ? <ResourceFormDialog {...formProps} open /> : editing ? <RecordForm {...formProps} id={place.id!} /> : null;
   const showsRecord = canOpen && !!place.id && !place.fromList;
+
+  if (filling || building) {
+    const Own = filling ? FillPage : BuilderPage;
+    return (
+      <>
+        <Own key={place.id} config={config} id={place.id!} onClose={up} onMessage={changed} />
+        <Toast toast={toast} onClose={closeToast} />
+      </>
+    );
+  }
 
   return (
     <>

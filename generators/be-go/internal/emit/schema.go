@@ -26,21 +26,50 @@ func Schema(c *gen.Component) map[string]map[string]string {
 func Uniques(c *gen.Component) map[string][]string {
 	out := map[string][]string{}
 	for _, m := range c.Models {
-		for _, f := range m.Unique {
-			out[m.Table] = append(out[m.Table], f.Column)
+		out[m.Table] = append(out[m.Table], uniqueKeys(m)...)
+		if len(out[m.Table]) == 0 {
+			delete(out, m.Table)
 		}
 	}
 	return out
 }
 
-func uniqueIndex(m *gen.Model, column string) (create, drop string) {
-	name := render.SQLIdent(render.Constraint("uq", m.Table, column))
-	live := ""
-	if m.HasRole(gen.RoleDeletedAt) {
-		live = `"deleted_at" IS NULL AND `
+// uniqueKeys names what is unique in a table: a column, or several with + between.
+func uniqueKeys(m *gen.Model) []string {
+	var out []string
+	for _, f := range m.Unique {
+		out = append(out, f.Column)
 	}
-	return fmt.Sprintf("-- Fails while two live rows share a value; look for them first.\nCREATE UNIQUE INDEX %s ON %s (%s) WHERE %s%s <> '';",
-		name, render.SQLIdent(m.Table), render.UniqueExpr(column), live, render.SQLIdent(column)), fmt.Sprintf("DROP INDEX IF EXISTS %s;", name)
+	for _, u := range m.UniqueSets {
+		out = append(out, strings.Join(u.Columns(), "+"))
+	}
+	return out
+}
+
+func uniqueIndex(m *gen.Model, key string) (create, drop string) {
+	var on, where []string
+	if m.HasRole(gen.RoleDeletedAt) {
+		where = append(where, `"deleted_at" IS NULL`)
+	}
+	columns := strings.Split(key, "+")
+	for _, c := range columns {
+		text := slices.ContainsFunc(m.Fields, func(f *gen.Field) bool { return f.Column == c && f.Base == gen.TString && f.Role == "" })
+		if text {
+			on = append(on, render.UniqueExpr(c))
+		} else {
+			on = append(on, render.SQLIdent(c))
+		}
+		if len(columns) == 1 {
+			where = append(where, render.SQLIdent(c)+" <> ''")
+		}
+	}
+	name := render.SQLIdent(render.Constraint("uq", m.Table, strings.Join(columns, "_")))
+	cond := ""
+	if len(where) > 0 {
+		cond = " WHERE " + strings.Join(where, " AND ")
+	}
+	return fmt.Sprintf("-- Fails while two live rows share a value; look for them first.\nCREATE UNIQUE INDEX %s ON %s (%s)%s;",
+		name, render.SQLIdent(m.Table), strings.Join(on, ", "), cond), fmt.Sprintf("DROP INDEX IF EXISTS %s;", name)
 }
 
 func columnDef(f *gen.Field) string {
@@ -116,16 +145,17 @@ func Diff(prev map[string]map[string]string, unique map[string][]string, c *gen.
 	}
 	for _, t := range tables {
 		m := byTable[t]
-		for _, f := range m.Unique {
-			if !slices.Contains(unique[t], f.Column) {
-				create, drop := uniqueIndex(m, f.Column)
+		now := uniqueKeys(m)
+		for _, key := range now {
+			if !slices.Contains(unique[t], key) {
+				create, drop := uniqueIndex(m, key)
 				fks = append(fks, create)
 				d = append([]string{drop}, d...)
 			}
 		}
-		for _, col := range unique[t] {
-			if !slices.ContainsFunc(m.Unique, func(f *gen.Field) bool { return f.Column == col }) {
-				create, drop := uniqueIndex(m, col)
+		for _, key := range unique[t] {
+			if !slices.Contains(now, key) {
+				create, drop := uniqueIndex(m, key)
 				u = append(u, drop)
 				d = append(d, create)
 			}

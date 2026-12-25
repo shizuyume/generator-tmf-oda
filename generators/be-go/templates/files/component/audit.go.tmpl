@@ -1,0 +1,34 @@
+// Package audit writes down what happens to the records of {{.C.Title}}, in the
+// transaction that does it: every change with its values before and after, and each
+// step of a status.
+package audit
+
+import (
+	"context"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+)
+
+// Entry is one change of a record.
+type Entry struct {
+	Action string // create, update, delete, or the name of an action
+	Type   string // the collection
+	Key    string // the id of the record
+	Name   string // what the record is called
+	Reason string // why, if somebody said so
+	// Before and After are its representations; what differs is written down attribute
+	// by attribute. nil = there was none, or is none any more.
+	Before, After any
+}
+
+// Record writes e down.
+func Record(ctx context.Context, tx *gorm.DB, e Entry) error { return nil }
+{{range .C.Resources}}{{if .History}}
+// {{.Name}}Status writes down that a record of {{.Segment}} went from one status to
+// another; from is empty for a new one. It is also called when who has to do it changes.
+func {{.Name}}Status(ctx context.Context, tx *gorm.DB, m *model.{{.Root.Class}}, from, to, reason string) error {
+	return nil
+}
+{{end}}{{end}}

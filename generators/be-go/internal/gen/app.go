@@ -1,0 +1,843 @@
+package gen
+
+import (
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"tmfoda/internal/ir"
+	"tmfoda/internal/naming"
+)
+
+// Parts a service can have beyond data and API. They decide which packages and
+// migrations it gets (internal/plan) and are kept in the manifest.
+const (
+	PartAccess  = "access"  // sign-in, the access matrix, how far a grant reaches
+	PartReview  = "review"  // access reviews
+	PartFiles   = "files"   // stored files
+	PartNumbers = "numbers" // automatic numbers
+	PartAudit   = "audit"   // the audit log and the history of a status
+	PartForms   = "forms"   // screens to fill in, made from records
+)
+
+// Attr is an attribute of a resource: a field, or a reference to another one.
+type Attr struct {
+	Field *Field
+	Ref   *Ref
+}
+
+func (a Attr) IsRef() bool { return a.Ref != nil }
+
+// Wire is its name in the API.
+func (a Attr) Wire() string {
+	if a.Ref != nil {
+		return a.Ref.Wire
+	}
+	return a.Field.Wire
+}
+
+// Column and GoName are where the row keeps it.
+func (a Attr) Column() string { return a.col().Column }
+func (a Attr) GoName() string { return a.col().Name }
+
+func (a Attr) col() *Field {
+	if a.Ref != nil {
+		return a.Ref.FK
+	}
+	return a.Field
+}
+
+// Cond is an attribute with the value it must have.
+type Cond struct {
+	Attr
+	Value any
+}
+
+// Go is the value as a Go expression.
+func (c Cond) Go() string { return goLiteral(c.Value) }
+
+// What a Set writes.
+const (
+	SetNow   = "now"   // the time of the service (a date or time: as text)
+	SetMe    = "me"    // the caller: a reference to them, or their name
+	SetNull  = "null"  // nothing
+	SetValue = "value" // Value
+)
+
+// Set is a value the service fills in by itself.
+type Set struct {
+	Attr
+	Kind  string
+	Value any
+}
+
+// Go is the fixed value as a Go expression.
+func (s Set) Go() string { return goLiteral(s.Value) }
+
+// Hop is a reference on the way to another record: Column of Table holds the id of
+// a row of Target.
+type Hop struct {
+	Table, Column string
+	Target        *Model
+}
+
+// Path leads over references to a record, or to one of its fields.
+type Path struct {
+	Hops  []Hop
+	Field *Field // nil: the record itself
+}
+
+// FileRule is what an attribute of type file accepts.
+type FileRule struct {
+	Accept []string
+	MaxKB  int
+	Public bool // whoever is signed in may open it
+}
+
+// UniqueSet are columns no two live rows share together.
+type UniqueSet struct{ Attrs []Attr }
+
+// Columns are their names, for the index.
+func (u UniqueSet) Columns() []string {
+	out := make([]string, len(u.Attrs))
+	for i, a := range u.Attrs {
+		out[i] = a.Column()
+	}
+	return out
+}
+
+// Ask is an attribute the caller has to send with an action.
+type Ask struct {
+	Attr
+	Optional bool
+}
+
+// Next numbers a copy: one more than the highest Field among the records with the
+// same By.
+type Next struct {
+	Field *Field
+	By    *Ref
+}
+
+// Once refuses a copy while a record with this status and the same By is there.
+type Once struct {
+	Status string
+	By     *Ref
+}
+
+// Action is one step of a record: POST /<collection>/{id}/<Name>.
+type Action struct {
+	Name, Label    string
+	Copy           bool     // makes a new record out of this one
+	From           []string // of the status; none = any
+	To             string   // empty = the status stays
+	Ask            []Ask
+	Reason         bool // the caller may say why
+	ReasonOptional bool
+	Set            []Set
+	Next           *Next
+	Once           *Once
+}
+
+// GoName is the exported name of the action.
+func (a *Action) GoName() string { return naming.Exported(a.Name) }
+
+// History is where the changes of the status of a resource are kept.
+type History struct {
+	Res          *Resource
+	Of           *Ref
+	From, To, At *Field
+	Reason       *Field
+	By           *Ref
+	Copy         []Copied
+}
+
+// Copied is an attribute that is taken over from another record.
+type Copied struct{ From, To Attr }
+
+// Audit is where every change is written down.
+type Audit struct {
+	Res                   *Resource
+	At, Action, Type, Key *Field
+	Name, Reason          *Field
+	By                    *Ref
+	Changes               *Child
+	Attribute, Old, New   *Field
+}
+
+// Visible says which records of a resource a grant reaches; nil = all of them.
+type Visible struct {
+	As               *Ref // those whose As is visible
+	AsResource       *Resource
+	Own, Place, Kind *Path
+}
+
+// applyApp takes over what the domain definition says beyond its data. Names that
+// do not exist, or mean nothing where they stand, are errors that say where.
+func (c *Component) applyApp(app *ir.App) error {
+	if app == nil {
+		return nil
+	}
+	c.Language, c.TimeZone = app.Language, app.TimeZone
+	r := &resolver{c: c, byName: map[string]*Resource{}, bySegment: map[string]*Resource{}}
+	for _, res := range c.Resources {
+		r.byName[res.Name], r.bySegment[res.Segment] = res, res
+	}
+	for _, res := range c.Resources {
+		if err := r.resource(res, app.Resources[res.Name]); err != nil {
+			return fmt.Errorf("%s: %w", res.Name, err)
+		}
+	}
+	if err := r.audit(app.Audit, app.Resources); err != nil {
+		return fmt.Errorf("audit: %w", err)
+	}
+	for i := range app.Forms {
+		if err := r.form(&app.Forms[i]); err != nil {
+			return fmt.Errorf("forms.%s.%w", app.Forms[i].Name, err)
+		}
+	}
+	if err := r.access(app.Access); err != nil {
+		return fmt.Errorf("access.%w", err)
+	}
+	for _, res := range c.Resources { // after access: paths may end at the user
+		if err := r.visible(res, app.Resources[res.Name].Visible); err != nil {
+			return fmt.Errorf("%s.visible: %w", res.Name, err)
+		}
+	}
+	return r.check()
+}
+
+type resolver struct {
+	c                 *Component
+	byName, bySegment map[string]*Resource
+}
+
+// ── names ──
+
+func (r *resolver) res(where, name string) (*Resource, error) {
+	if res := r.byName[name]; res != nil {
+		return res, nil
+	}
+	return nil, fmt.Errorf("%s: there is no resource %s", where, name)
+}
+
+func (r *resolver) attr(where string, m *Model, name string) (Attr, error) {
+	if f := m.WireField(name); f != nil {
+		return Attr{Field: f}, nil
+	}
+	for _, rf := range m.Refs {
+		if rf.Wire == name {
+			return Attr{Ref: rf}, nil
+		}
+	}
+	return Attr{}, fmt.Errorf("%s: %s has no attribute %s", where, m.Class, name)
+}
+
+// field finds a field of one of the base types; name "" (not given) is nil.
+func (r *resolver) field(where string, m *Model, name string, bases ...string) (*Field, error) {
+	if name == "" {
+		return nil, nil
+	}
+	a, err := r.attr(where, m, name)
+	if err != nil {
+		return nil, err
+	}
+	if a.Field == nil || (len(bases) > 0 && !slices.Contains(bases, a.Field.Base)) {
+		return nil, fmt.Errorf("%s: %s.%s has to be %s", where, m.Class, name, strings.Join(bases, " or "))
+	}
+	return a.Field, nil
+}
+
+// ref finds a reference, to target unless that is nil.
+func (r *resolver) ref(where string, m *Model, name string, target *Resource) (*Ref, error) {
+	if name == "" {
+		return nil, nil
+	}
+	a, err := r.attr(where, m, name)
+	if err != nil {
+		return nil, err
+	}
+	if a.Ref == nil || !a.Ref.Resource {
+		return nil, fmt.Errorf("%s: %s.%s is no reference", where, m.Class, name)
+	}
+	if target != nil && a.Ref.Model != target.Root {
+		return nil, fmt.Errorf("%s: %s.%s refers to %s, not to %s", where, m.Class, name, a.Ref.Model.Class, target.Name)
+	}
+	return a.Ref, nil
+}
+
+func (r *resolver) list(where string, m *Model, name string) (*Child, error) {
+	for _, ch := range m.Children {
+		if ch.Wire == name {
+			return ch, nil
+		}
+	}
+	return nil, fmt.Errorf("%s: %s has no collection %s", where, m.Class, name)
+}
+
+func (r *resolver) path(where string, m *Model, text string) (*Path, error) {
+	if text == "" {
+		return nil, nil
+	}
+	p := &Path{}
+	parts := strings.Split(text, ".")
+	for i, name := range parts {
+		a, err := r.attr(where, m, name)
+		if err != nil {
+			return nil, err
+		}
+		if a.Ref == nil || !a.Ref.Resource {
+			if i != len(parts)-1 || a.Field == nil {
+				return nil, fmt.Errorf("%s: %s.%s is no reference", where, m.Class, name)
+			}
+			p.Field = a.Field
+			return p, nil
+		}
+		p.Hops = append(p.Hops, Hop{Table: m.Table, Column: a.Ref.FK.Column, Target: a.Ref.Model})
+		m = a.Ref.Model
+	}
+	return p, nil
+}
+
+// End is the kind of record a path without a field leads to.
+func (p *Path) End() *Model { return p.Hops[len(p.Hops)-1].Target }
+
+func (r *resolver) conditions(where string, m *Model, given ir.Condition) ([]Cond, error) {
+	var out []Cond
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		a, err := r.attr(where, m, name)
+		if err != nil {
+			return nil, err
+		}
+		v, err := valueFor(a, given[name])
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", where, name, err)
+		}
+		out = append(out, Cond{Attr: a, Value: v})
+	}
+	return out, nil
+}
+
+func (r *resolver) sets(where string, m *Model, given map[string]any) ([]Set, error) {
+	var out []Set
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		a, err := r.attr(where, m, name)
+		if err != nil {
+			return nil, err
+		}
+		s := Set{Attr: a}
+		switch given[name] {
+		case nil:
+			s.Kind = SetNull
+		case "now":
+			s.Kind = SetNow
+			if a.Field == nil || (a.Field.Base != TTime && a.Field.Format == "") {
+				return nil, fmt.Errorf("%s.%s: now needs a date or a time", where, name)
+			}
+		case "me":
+			s.Kind = SetMe
+			if a.Field != nil && a.Field.Base != TString {
+				return nil, fmt.Errorf("%s.%s: me needs a reference to the user, or a text for their name", where, name)
+			}
+		default:
+			s.Kind = SetValue
+			if s.Value, err = valueFor(a, given[name]); err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", where, name, err)
+			}
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (r *resolver) asks(where string, m *Model, given []ir.AskSpec) ([]Ask, error) {
+	var out []Ask
+	for _, g := range given {
+		a, err := r.attr(where, m, g.Name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Ask{Attr: a, Optional: g.Optional})
+	}
+	return out, nil
+}
+
+// status checks values of the attribute that holds the status of a resource.
+func status(where string, res *Resource, values ...string) error {
+	if res.StateField == nil {
+		return fmt.Errorf("%s: %s has no attribute status, state or lifecycleStatus", where, res.Name)
+	}
+	for _, v := range values {
+		if v != "" && len(res.StateField.Enum) > 0 && !slices.Contains(res.StateField.Enum, v) {
+			return fmt.Errorf("%s: %q is no %s of %s (%s)", where, v, res.StateField.Wire, res.Name, strings.Join(res.StateField.Enum, ", "))
+		}
+	}
+	return nil
+}
+
+// valueFor is a YAML value as the attribute holds it: string, int64, float64 or bool.
+func valueFor(a Attr, v any) (any, error) {
+	if a.Ref != nil {
+		if s, ok := v.(string); ok {
+			return s, nil
+		}
+		return nil, fmt.Errorf("the id of a record is needed")
+	}
+	f := a.Field
+	switch n := v.(type) {
+	case string:
+		if f.Base == TString {
+			if len(f.Enum) > 0 && !slices.Contains(f.Enum, n) {
+				return nil, fmt.Errorf("%q is not one of %s", n, strings.Join(f.Enum, ", "))
+			}
+			return n, nil
+		}
+	case bool:
+		if f.Base == TBool {
+			return n, nil
+		}
+	case float64: // JSON has only these
+		if f.Base == TInt && n == float64(int64(n)) {
+			return int64(n), nil
+		}
+		if f.Base == TFloat || f.Base == TDecimal {
+			return n, nil
+		}
+	}
+	return nil, fmt.Errorf("%v does not fit an attribute of type %s", v, f.Base)
+}
+
+func goLiteral(v any) string {
+	switch n := v.(type) {
+	case string:
+		return strconv.Quote(n)
+	case bool:
+		return strconv.FormatBool(n)
+	case int64:
+		return "int64(" + strconv.FormatInt(n, 10) + ")"
+	case float64:
+		return "float64(" + strconv.FormatFloat(n, 'g', -1, 64) + ")"
+	}
+	return "nil"
+}
+
+// ── one resource ──
+
+func (r *resolver) resource(res *Resource, own ir.AppResource) error {
+	m := res.Root
+	var hidden []string
+	for _, f := range m.Fields {
+		spec, ok := own.Fields[f.Wire]
+		if !ok || f.Wire == "" {
+			continue
+		}
+		f.Managed, f.AutoNumber, f.Format = spec.Managed, spec.AutoNumber, spec.Format
+		if spec.AutoNumber != "" {
+			if f.Base != TString {
+				return fmt.Errorf("%s: autoNumber needs a text", f.Wire)
+			}
+			c := r.c
+			c.addPart(PartNumbers)
+		}
+		if spec.Format == "file" {
+			f.File = &FileRule{Accept: spec.Accept, MaxKB: spec.MaxSizeKb, Public: spec.Public}
+			if len(spec.Accept) == 0 {
+				return fmt.Errorf("%s: a file needs accept", f.Wire)
+			}
+			res.Files = append(res.Files, f)
+			r.c.addPart(PartFiles)
+		}
+		if spec.Initial != nil {
+			v, err := valueFor(Attr{Field: f}, spec.Initial)
+			if err != nil {
+				return fmt.Errorf("%s: initial: %w", f.Wire, err)
+			}
+			f.Initial = fmt.Sprint(v)
+		}
+		if f.Managed {
+			// only a resource that can be created through the API needs a first value
+			if f.Required && f.Initial == "" && f.AutoNumber == "" && res.Ops.Create {
+				return fmt.Errorf("%s: it is required and managed, so it needs initial or autoNumber", f.Wire)
+			}
+			f.Required = false
+			hidden = append(hidden, f.Wire)
+		}
+		if spec.Unique {
+			if f.Base != TString {
+				return fmt.Errorf("%s: only a text can be unique by itself", f.Wire)
+			}
+			m.Unique = append(m.Unique, f)
+		}
+	}
+	for _, rf := range m.Refs {
+		spec := own.References[rf.Wire]
+		where, err := r.conditions(rf.Wire+".where", rf.Model, spec.Where)
+		if err != nil {
+			return err
+		}
+		rf.Where, rf.Managed = where, spec.Managed
+		if rf.Managed {
+			rf.Required = false
+			hidden = append(hidden, rf.Wire)
+		}
+	}
+	if len(hidden) > 0 {
+		all := []string{}
+		for _, f := range m.WireFields() {
+			all = append(all, f.Wire)
+		}
+		for _, rf := range m.Refs {
+			all = append(all, rf.Wire)
+		}
+		for _, ch := range m.Children {
+			all = append(all, ch.Wire)
+		}
+		res.SeedProps = all
+		res.CreateProps = slices.DeleteFunc(slices.Clone(all), func(w string) bool { return slices.Contains(hidden, w) })
+		res.UpdateProps = slices.DeleteFunc(slices.Clone(res.CreateProps), func(w string) bool { return w == "id" })
+	}
+	for _, names := range own.Unique {
+		var set UniqueSet
+		for _, n := range names {
+			a, err := r.attr("unique", m, n)
+			if err != nil {
+				return err
+			}
+			set.Attrs = append(set.Attrs, a)
+		}
+		m.UniqueSets = append(m.UniqueSets, set)
+	}
+	for _, spec := range own.Actions {
+		a, err := r.action(res, spec)
+		if err != nil {
+			return fmt.Errorf("actions.%s: %w", spec.Name, err)
+		}
+		if res.Action(a.Name) != nil {
+			return fmt.Errorf("actions.%s: there twice", a.Name)
+		}
+		res.Actions = append(res.Actions, a)
+	}
+	if h := own.History; h != nil {
+		hist, err := r.history(res, h)
+		if err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+		res.History = hist
+		r.c.addPart(PartAudit)
+	}
+	return nil
+}
+
+func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
+	m := res.Root
+	a := &Action{Name: spec.Name, Label: spec.Label, Copy: spec.Kind == "copy", From: spec.From, To: spec.To}
+	if a.Label == "" {
+		a.Label = sentence(spec.Name)
+	}
+	if slices.Contains([]string{"list", "read", "create", "update", "delete", "matrix", "actions"}, a.Name) {
+		return nil, fmt.Errorf("the name belongs to the API itself")
+	}
+	if len(spec.From) > 0 || spec.To != "" {
+		if err := status("from, to", res, append(slices.Clone(spec.From), spec.To)...); err != nil {
+			return nil, err
+		}
+	}
+	if spec.To != "" && !res.StateField.Managed {
+		return nil, fmt.Errorf("it changes %s, which has to be managed: true then", res.StateField.Wire)
+	}
+	var err error
+	if a.Ask, err = r.asks("ask", m, spec.Ask); err != nil {
+		return nil, err
+	}
+	if a.Set, err = r.sets("set", m, spec.Set); err != nil {
+		return nil, err
+	}
+	if spec.Reason != nil {
+		a.Reason, a.ReasonOptional = true, spec.Reason.Optional
+	}
+	if !a.Copy && (spec.Next != nil || spec.Once != nil) {
+		return nil, fmt.Errorf("next and once belong to kind: copy")
+	}
+	for field, by := range spec.Next {
+		a.Next = &Next{}
+		if a.Next.Field, err = r.field("next", m, field, TInt); err != nil {
+			return nil, err
+		}
+		if a.Next.By, err = r.ref("next", m, by, nil); err != nil {
+			return nil, err
+		}
+	}
+	if spec.Once != nil {
+		if err := status("once.status", res, spec.Once.Status); err != nil {
+			return nil, err
+		}
+		a.Once = &Once{Status: spec.Once.Status}
+		if a.Once.By, err = r.ref("once.by", m, spec.Once.By, nil); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+func (r *resolver) history(res *Resource, h *ir.HistorySpec) (*History, error) {
+	to, err := r.res("resource", h.Resource)
+	if err != nil {
+		return nil, err
+	}
+	if err := status("resource", res); err != nil {
+		return nil, err
+	}
+	m := to.Root
+	out := &History{Res: to}
+	g := &getter{r: r, m: m}
+	out.Of = g.ref("of", h.Of, res)
+	out.From, out.To = g.field("from", h.From, TString), g.field("to", h.To, TString)
+	out.At, out.Reason = g.field("at", h.At, TTime), g.field("reason", h.Reason, TString)
+	out.By = g.ref("by", h.By, nil)
+	for _, from := range slices.Sorted(maps.Keys(h.Copy)) {
+		out.Copy = append(out.Copy, Copied{From: (&getter{r: r, m: res.Root, err: &g.fail}).attr("copy", from), To: g.attr("copy", h.Copy[from])})
+	}
+	return out, g.fail
+}
+
+func (r *resolver) audit(a *ir.AuditSpec, resources map[string]ir.AppResource) error {
+	if a == nil {
+		return nil
+	}
+	res, err := r.res("resource", a.Resource)
+	if err != nil {
+		return err
+	}
+	g := &getter{r: r, m: res.Root}
+	out := &Audit{Res: res, At: g.field("at", a.At, TTime), Action: g.field("action", a.Action, TString), Type: g.field("type", a.Type, TString),
+		Key: g.field("key", a.Key, TString), Name: g.field("name", a.Name, TString), Reason: g.field("reason", a.Reason, TString), By: g.ref("by", a.By, nil)}
+	if a.Changes != nil {
+		if out.Changes = g.list("changes.list", a.Changes.List); out.Changes != nil {
+			e := &getter{r: r, m: out.Changes.Model, err: &g.fail}
+			out.Attribute, out.Old, out.New = e.field("changes.attribute", a.Changes.Attribute, TString), e.field("changes.old", a.Changes.Old, TString), e.field("changes.new", a.Changes.New, TString)
+		}
+	}
+	if g.fail != nil {
+		return g.fail
+	}
+	r.c.Audit = out
+	r.c.addPart(PartAudit)
+	for _, x := range r.c.Resources {
+		off := resources[x.Name].Audit
+		x.Audited = x != res && (off == nil || *off)
+	}
+	return nil
+}
+
+func (r *resolver) visible(res *Resource, v *ir.VisibleSpec) error {
+	if v == nil {
+		return nil
+	}
+	sec := r.c.Security
+	if sec == nil {
+		return fmt.Errorf("it needs access")
+	}
+	out := &Visible{}
+	var err error
+	if v.As != "" {
+		if out.As, err = r.ref("as", res.Root, v.As, nil); err != nil {
+			return err
+		}
+		for _, x := range r.c.Resources {
+			if x.Root == out.As.Model {
+				out.AsResource = x
+			}
+		}
+		res.Visible = out
+		return nil
+	}
+	ends := func(where, text string, target *Resource) (*Path, error) {
+		p, err := r.path(where, res.Root, text)
+		if err != nil || p == nil {
+			return p, err
+		}
+		if target == nil || p.Field != nil || p.End() != target.Root {
+			return nil, fmt.Errorf("%s: %s does not lead to the resource access.%s names", where, text, map[string]string{"own": "login", "place": "place", "kind": "narrow.to"}[where])
+		}
+		return p, nil
+	}
+	if out.Own, err = ends("own", v.Own, sec.User.Res); err != nil {
+		return err
+	}
+	var place, kind *Resource
+	if sec.Place != nil {
+		place = sec.Place.Res
+	}
+	if sec.Narrow != nil {
+		kind = sec.Narrow.ToRes
+	}
+	if out.Place, err = ends("place", v.Place, place); err != nil {
+		return err
+	}
+	if out.Kind, err = ends("kind", v.Kind, kind); err != nil {
+		return err
+	}
+	res.Visible = out
+	return nil
+}
+
+// check looks at what several blocks say together.
+func (r *resolver) check() error {
+	taken := map[string]string{"session": PartAccess, "me": PartAccess, "file": PartFiles}
+	for _, res := range r.c.Resources {
+		if part := taken[res.Segment]; part != "" && r.c.Has(part) {
+			return fmt.Errorf("%s: the address /%s is needed by the service itself; give the resource another path", res.Name, res.Segment)
+		}
+	}
+	for _, res := range r.c.Resources {
+		if v := res.Visible; v != nil && v.As != nil && (v.AsResource == nil || v.AsResource.Visible == nil) {
+			return fmt.Errorf("%s.visible: %s has no visible of its own", res.Name, v.As.Model.Class)
+		}
+		if res.StateField != nil && len(res.Actions) > 0 && r.c.Security == nil {
+			r.c.Warnings = append(r.c.Warnings, res.Name+": without access, its actions are only guarded by the policy file")
+		}
+	}
+	return nil
+}
+
+// ── the component ──
+
+func (c *Component) addPart(p string) {
+	if !slices.Contains(c.Parts, p) {
+		c.Parts = append(c.Parts, p)
+		slices.Sort(c.Parts)
+	}
+}
+
+// Has reports whether the component has a part (Part…).
+func (c *Component) Has(part string) bool { return slices.Contains(c.Parts, part) }
+
+// Steps are the names of the resources that take steps: they have actions, or a
+// form changes them.
+func (c *Component) Steps() []string {
+	var out []string
+	for _, r := range c.Resources {
+		if c.StepsOf(r) {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
+// ActionsOf names everything that can be done with the records of r, as permissions
+// do: the operations of the API, its own actions, and those of a form.
+func (c *Component) ActionsOf(r *Resource) []string {
+	out := r.Ops.Actions()
+	for _, a := range r.Actions {
+		out = append(out, a.Name)
+	}
+	for _, f := range c.Forms {
+		if f.Record == r {
+			out = append(out, f.ActionNames()...)
+		}
+		if f.Definition.Res == r {
+			out = append(out, "publish")
+		}
+	}
+	if c.Security != nil && c.Security.User.Res == r {
+		out = append(out, "resetPassword")
+	}
+	return out
+}
+
+// RightsOf reports whether the records of r say who may do what, so that nobody may
+// change their own, nor take the last administrator away.
+func (c *Component) RightsOf(r *Resource) bool {
+	s := c.Security
+	if s == nil {
+		return false
+	}
+	return r == s.User.Res || r == s.Role.Res || r == s.Grant.Res || r == s.Matrix.Res || (s.Narrow != nil && r == s.Narrow.Res)
+}
+
+// StepsOf reports whether r takes steps.
+func (c *Component) StepsOf(r *Resource) bool {
+	return len(r.Actions) > 0 || slices.ContainsFunc(c.Forms, func(f *Form) bool { return f.Record == r || f.Definition.Res == r })
+}
+
+// Action finds an action by name.
+func (r *Resource) Action(name string) *Action {
+	for _, a := range r.Actions {
+		if a.Name == name {
+			return a
+		}
+	}
+	return nil
+}
+
+// InitialExpr is the first value of a new record as a Go expression.
+func (f *Field) InitialExpr() string {
+	switch f.Base {
+	case TInt:
+		return "int64(" + f.Initial + ")"
+	case TFloat:
+		return "float64(" + f.Initial + ")"
+	case TBool:
+		return f.Initial
+	}
+	return strconv.Quote(f.Initial)
+}
+
+// getter collects the first problem of a series of lookups in one resource.
+type getter struct {
+	r    *resolver
+	m    *Model
+	fail error
+	err  *error // where to report instead of fail
+}
+
+func (g *getter) keep(err error) {
+	at := &g.fail
+	if g.err != nil {
+		at = g.err
+	}
+	if *at == nil {
+		*at = err
+	}
+}
+
+func (g *getter) field(where, name string, bases ...string) *Field {
+	f, err := g.r.field(where, g.m, name, bases...)
+	g.keep(err)
+	return f
+}
+
+func (g *getter) ref(where, name string, target *Resource) *Ref {
+	rf, err := g.r.ref(where, g.m, name, target)
+	g.keep(err)
+	return rf
+}
+
+func (g *getter) attr(where, name string) Attr {
+	a, err := g.r.attr(where, g.m, name)
+	g.keep(err)
+	return a
+}
+
+func (g *getter) list(where, name string) *Child {
+	ch, err := g.r.list(where, g.m, name)
+	g.keep(err)
+	return ch
+}
+
+func (g *getter) path(where, text string) *Path {
+	p, err := g.r.path(where, g.m, text)
+	g.keep(err)
+	return p
+}
+
+var words = regexp.MustCompile(`-+`)
+
+// sentence is a name in words: resetPassword → "Reset password".
+func sentence(name string) string {
+	s := words.ReplaceAllString(naming.Kebab(name), " ")
+	return strings.ToUpper(s[:1]) + s[1:]
+}

@@ -220,6 +220,12 @@ const gates = [
     summary: out => out.split('\n').find((l) => /checks passed/.test(l)) ?? '',
   },
   {
+    name: 'FE neudela dynamic forms (the portal decides as the Go service does: shared/forms/vectors.json)',
+    cmd: ['fe-neudela/tools/neudela-forms-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
     name: 'FE neudela upgrade (fe-gen emit into an app that is there: new runtime in, own edits kept)',
     cmd: ['fe-neudela/tools/neudela-upgrade-check.mjs'],
     ok: out => /all neudela upgrade checks passed/.test(out),

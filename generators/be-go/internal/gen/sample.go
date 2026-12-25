@@ -76,12 +76,25 @@ func sampleValue(f *Field, m *Model) any {
 	case RoleWireID, RolePK:
 		return "00000000-0000-4000-8000-000000000002"
 	}
-	return "sample " + f.Wire
+	switch f.Format {
+	case "date":
+		return "2024-01-31"
+	case "time":
+		return "06:00"
+	}
+	text := "sample " + f.Wire
+	if n := f.MaxLength(); n > 0 && len(text) > n {
+		return text[:n]
+	}
+	return text
 }
 
 // SampleText is an attribute tests can change at will; nil when there is none.
 func (r *Resource) SampleText() *Field {
 	for _, f := range r.Root.Fields {
+		if n := f.MaxLength(); f.Format != "" || (n > 0 && n < 8) {
+			continue // the values of the tests have to fit
+		}
 		if f.Patchable() && f.Base == TString && len(f.Enum) == 0 && f != r.StateField && (r.UpdateProps == nil || slices.Contains(r.UpdateProps, f.Wire)) {
 			return f
 		}

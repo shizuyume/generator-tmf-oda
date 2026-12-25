@@ -1,10 +1,8 @@
-// What the app itself says, in one place: the wording stays consistent, and another language is one
-// more file. Texts about a resource ("Create product offering") come from its config; the page about
-// the API is for developers and has its own.
+// What the app itself says in English (index.ts picks the language).
 
-export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+import { capital } from './capital';
 
-export const TEXT = {
+export const EN = {
   shell: {
     skip: 'Skip to content',
     menu: 'Main',

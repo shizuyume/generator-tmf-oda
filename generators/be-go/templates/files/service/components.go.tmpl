@@ -5,9 +5,16 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+{{- if .Has "access"}}
+	"gorm.io/gorm"
+{{- end}}
 
 {{- range .Components}}
 	"{{$.Module}}/internal/{{.Package}}"
+{{- end}}
+{{- range .With "access"}}
+	{{.Package}}access "{{$.Module}}/internal/{{.Package}}/access"
+	"{{$.Module}}/internal/platform/account"
 {{- end}}
 	"{{.Module}}/api"
 	"{{.Module}}/internal/platform/apperr"
@@ -28,7 +35,10 @@ var components = []component{
 {{- end}}
 }
 
-// serveSpec serves the OpenAPI contract of a component (parity X-25: the spec
+{{range .With "access"}}// directory is the API that keeps the people who may sign in.
+func directory(db *gorm.DB) account.Directory { return {{.Package}}access.NewDirectory(db) }
+
+{{end}}// serveSpec serves the OpenAPI contract of a component (parity X-25: the spec
 // file, no bundled UI).
 func serveSpec(c *gin.Context) {
 	data, err := api.FS.ReadFile(c.Param("component") + "/openapi.yaml")

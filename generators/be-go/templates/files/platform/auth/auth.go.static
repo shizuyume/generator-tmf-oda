@@ -33,6 +33,11 @@ type Principal struct {
 	Roles       []string
 	Permissions []string
 	Claims      map[string]any
+	// Unrestricted is a system, not a person: which records it may see is not asked.
+	// Without a policy that says so, it still may only do what its role may.
+	Unrestricted bool
+	// Rights is what the API that keeps people and their grants knows about a person.
+	Rights any
 }
 
 // Verifier authenticates a request.
@@ -120,7 +125,7 @@ func (a apiKey) Verify(r *http.Request) (*Principal, error) {
 	if ok != 1 {
 		return nil, ErrUnauthenticated
 	}
-	return &Principal{Subject: APIKeySubject, Roles: []string{APIKeySubject}}, nil
+	return &Principal{Subject: APIKeySubject, Roles: []string{APIKeySubject}, Unrestricted: true}, nil
 }
 
 // --- none ------------------------------------------------------------------
@@ -132,5 +137,5 @@ type none struct{}
 func NewNone() Verifier { return none{} }
 
 func (none) Verify(*http.Request) (*Principal, error) {
-	return &Principal{Subject: AnonymousSubject, Roles: []string{AnonymousSubject}}, nil
+	return &Principal{Subject: AnonymousSubject, Roles: []string{AnonymousSubject}, Unrestricted: true}, nil
 }

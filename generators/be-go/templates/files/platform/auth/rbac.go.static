@@ -58,6 +58,10 @@ func LoadRBAC(path string) (*RBAC, error) {
 	return &RBAC{roles: doc.Roles}, nil
 }
 
+// OwnPermissions is the policy of a service whose callers bring their rights with
+// them (Principal.Permissions): there are no roles here, and nothing is open.
+func OwnPermissions() *RBAC { return &RBAC{} }
+
 func validPattern(p string) bool {
 	if p == "*" {
 		return true

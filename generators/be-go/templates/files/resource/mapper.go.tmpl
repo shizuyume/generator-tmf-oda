@@ -45,8 +45,8 @@ func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
 {{- else}}
 	if in.{{.Name}}.Has() {
 		m.{{.Name}} = ptr(in.{{.Name}}.V)
-	}{{with .Initial}} else {
-		m.{{$f.Name}} = ptr({{quote .}})
+	}{{if .Initial}} else {
+		m.{{$f.Name}} = ptr({{$f.InitialExpr}})
 	}{{end}}
 {{- end}}
 {{- end}}

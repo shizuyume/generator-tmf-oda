@@ -20,7 +20,8 @@ export interface ListQuery {
 export interface Place {
   /** The open record; without one, the list. */
   id?: string;
-  form?: 'new' | 'edit';
+  /** `fill` = the form made from the record is filled in; `build` = the record is such a form, and put together. */
+  form?: 'new' | 'edit' | 'fill' | 'build';
   /** The record is edited from the list, which it goes back to. */
   fromList?: boolean;
   /** The open tab of the record, and the record of a nested resource that is open in it. */
@@ -76,7 +77,7 @@ export function useStillHere(): () => boolean {
 
 /** The place a form or record belongs to. */
 export function above({ id, form, fromList, tab, item, list }: Place): Place {
-  if (form === 'edit' && !fromList) return { id, tab, list };
+  if (id && form && !fromList) return { id, tab, list };
   return item ? { id, tab, list } : { list };
 }
 

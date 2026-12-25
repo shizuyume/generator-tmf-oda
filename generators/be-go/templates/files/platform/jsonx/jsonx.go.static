@@ -31,6 +31,9 @@ func (f Field[T]) Has() bool { return f.Set && !f.Null }
 type Problem struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	// Code and Params say the same to a program, where one is expected to know.
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 // Errs collects validation problems.
@@ -39,6 +42,11 @@ type Errs struct{ list []Problem }
 // Add records a message for a property path.
 func (e *Errs) Add(path, format string, a ...any) {
 	e.list = append(e.list, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+}
+
+// AddCode records a message a program can read as well.
+func (e *Errs) AddCode(path, code string, params map[string]string, format string, a ...any) {
+	e.list = append(e.list, Problem{Path: path, Message: fmt.Sprintf(format, a...), Code: code, Params: params})
 }
 
 // Problems returns what was recorded.

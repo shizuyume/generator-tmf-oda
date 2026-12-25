@@ -1,0 +1,79 @@
+// Package files keeps what people send: photos, signatures, pictures of themselves.
+// The content is in a folder, everything about it in the table stored_file, and each
+// file belongs to one record. Who may open it is asked of the API that has the record.
+// The contract with the frontend is docs/app-contract.md, 6, of the generator.
+package files
+
+import (
+	"context"
+	"errors"
+	"io"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// Owner is the record a file belongs to.
+type Owner struct {
+	Collection string // path segment
+	Record     string // id
+	Field      string // attribute, or the code of a field in a form
+}
+
+// Rule is what may be stored.
+type Rule struct {
+	Accept []string // media types, judged by the content
+	MaxKB  int      // 0 = only the limit of the service
+}
+
+// File is a stored file.
+type File struct {
+	ID         string     `gorm:"column:id;primaryKey"`
+	Collection string     `gorm:"column:collection"`
+	Record     string     `gorm:"column:record_id"`
+	Field      string     `gorm:"column:field"`
+	Name       string     `gorm:"column:name"`
+	Type       string     `gorm:"column:type"`
+	Size       int64      `gorm:"column:size"`
+	SHA256     string     `gorm:"column:sha256"`
+	CreatedBy  string     `gorm:"column:created_by"`
+	CreatedAt  time.Time  `gorm:"column:created_at"`
+	DeletedAt  *time.Time `gorm:"column:deleted_at"`
+}
+
+func (File) TableName() string { return "stored_file" }
+
+// Store is the folder with the files.
+type Store struct {
+	dir string
+	max int64
+}
+
+// New returns the store; the folder is made when the first file comes.
+func New(dir string, maxBytes int64) *Store { return &Store{dir: dir, max: maxBytes} }
+
+var errNotYet = errors.New("files: not implemented yet")
+
+// Save stores the content for owner in tx. A picture is stored without what the
+// camera wrote about it. Refusals are apperr errors: file-type, file-size.
+func (s *Store) Save(ctx context.Context, tx *gorm.DB, owner Owner, name string, rule Rule, by string, content io.Reader) (*File, error) {
+	return nil, errNotYet
+}
+
+// Copy makes the content of a file belong to another record as well.
+func (s *Store) Copy(ctx context.Context, tx *gorm.DB, id string, owner Owner, by string) (*File, error) {
+	return nil, errNotYet
+}
+
+// Find is what is known about a file that has not been removed; nil when there is none.
+func (s *Store) Find(ctx context.Context, db *gorm.DB, id string) (*File, error) { return nil, errNotYet }
+
+// Open reads the content.
+func (s *Store) Open(f *File) (io.ReadSeekCloser, error) { return nil, errNotYet }
+
+// Remove takes a file from its record. The content stays until nobody needs it.
+func (s *Store) Remove(ctx context.Context, tx *gorm.DB, id string) error { return errNotYet }
+
+// Address is where a file can be opened: what the API gives for an attribute of
+// type file.
+func Address(basePath, id string) string { return "/" + basePath + "/file/" + id }

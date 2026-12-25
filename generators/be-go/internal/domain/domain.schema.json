@@ -7,7 +7,7 @@
   "required": ["domain", "version", "basePath", "resources"],
   "$defs": {
     "ident": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
-    "type": { "enum": ["string", "text", "integer", "number", "decimal", "boolean", "datetime", "object", "array"] },
+    "type": { "enum": ["string", "text", "integer", "number", "decimal", "boolean", "datetime", "date", "time", "file", "object", "array"] },
     "field": {
       "type": "object",
       "additionalProperties": false,
@@ -20,7 +20,16 @@
         "precision": { "type": "integer", "minimum": 1, "maximum": 38 },
         "scale": { "type": "integer", "minimum": 0, "maximum": 38 },
         "enum": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-        "description": { "type": "string" }
+        "description": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "labels": { "description": "Enum value to what it is called.", "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+        "unique": { "description": "No two live records share the text.", "type": "boolean" },
+        "managed": { "description": "Only the service writes it: initial, autoNumber or an action.", "type": "boolean" },
+        "initial": { "type": ["string", "number", "boolean"] },
+        "autoNumber": { "type": "string", "pattern": "^[^{}]*(\\{(yyyy|yy|MM|dd)\\}[^{}]*)*\\{0+\\}[^{}]*$" },
+        "accept": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["image/jpeg", "image/png", "application/pdf"] } },
+        "maxSizeKb": { "type": "integer", "minimum": 1 },
+        "public": { "type": "boolean" }
       }
     },
     "collection": {
@@ -31,16 +40,530 @@
         "name": { "$ref": "#/$defs/ident" },
         "description": { "type": "string" },
         "minItems": { "type": "integer", "minimum": 0 },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "minItems": 1 }
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "minItems": 1 },
+        "label": { "type": "string", "minLength": 1 }
       }
+    },
+    "resourceName": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+    "scalar": { "type": ["string", "number", "boolean", "null"] },
+    "condition": {
+      "description": "Attribute to the value it must have.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/ident" },
+      "additionalProperties": { "$ref": "#/$defs/scalar" }
+    },
+    "path": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)*$" },
+    "ask": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/ident" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": { "name": { "$ref": "#/$defs/ident" }, "optional": { "type": "boolean" } }
+          }
+        ]
+      }
+    },
+    "setValue": { "description": "now, me, null, or a value.", "type": ["string", "number", "boolean", "null"] },
+    "set": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/ident" }, "additionalProperties": { "$ref": "#/$defs/setValue" } },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/ident" },
+        "label": { "type": "string", "minLength": 1 },
+        "icon": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+        "tone": { "enum": ["brand", "neutral", "danger"] },
+        "kind": { "enum": ["change", "copy"] },
+        "from": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "to": { "type": "string", "minLength": 1 },
+        "ask": { "$ref": "#/$defs/ask" },
+        "reason": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "label": { "type": "string", "minLength": 1 }, "optional": { "type": "boolean" } }
+        },
+        "set": { "$ref": "#/$defs/set" },
+        "next": {
+          "description": "copy: integer attribute to the reference its number runs in.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/ident" },
+          "additionalProperties": { "$ref": "#/$defs/ident" }
+        },
+        "once": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "by"],
+          "properties": { "status": { "type": "string", "minLength": 1 }, "by": { "$ref": "#/$defs/ident" } }
+        },
+        "confirm": { "type": "string", "minLength": 1 },
+        "done": { "type": "string", "minLength": 1 }
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resource", "of", "to", "at"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/resourceName" },
+        "of": { "$ref": "#/$defs/ident" },
+        "from": { "$ref": "#/$defs/ident" },
+        "to": { "$ref": "#/$defs/ident" },
+        "at": { "$ref": "#/$defs/ident" },
+        "by": { "$ref": "#/$defs/ident" },
+        "reason": { "$ref": "#/$defs/ident" },
+        "copy": { "type": "object", "propertyNames": { "$ref": "#/$defs/ident" }, "additionalProperties": { "$ref": "#/$defs/ident" } }
+      }
+    },
+    "visible": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["as"], "properties": { "as": { "$ref": "#/$defs/ident" } } },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "own": { "$ref": "#/$defs/path" }, "place": { "$ref": "#/$defs/path" }, "kind": { "$ref": "#/$defs/path" } },
+          "minProperties": 1
+        }
+      ]
     }
   },
   "properties": {
     "domain": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-    "number": { "type": "string", "pattern": "^[a-z0-9]{1,10}$", "description": "Component id suffix; the Go package is \"dom\" + number, default the domain name without dashes." },
+    "number": {
+      "type": "string",
+      "pattern": "^[a-z0-9]{1,10}$",
+      "description": "Component id suffix; the Go package is \"dom\" + number, default the domain name without dashes."
+    },
     "title": { "type": "string" },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$" },
     "basePath": { "type": "string", "pattern": "^[a-z0-9][a-zA-Z0-9/_-]*$" },
+    "language": { "enum": ["en", "id"], "description": "Language of the portal; default en." },
+    "timeZone": { "type": "string", "minLength": 1, "description": "For the dates in automatic numbers; default UTC." },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sign-in and access rights kept in the tables of this API (docs/app-contract.md, 1.3).",
+      "required": ["login", "role", "grant", "matrix", "features"],
+      "properties": {
+        "login": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource", "name", "display"],
+          "properties": {
+            "resource": { "$ref": "#/$defs/resourceName" },
+            "name": { "$ref": "#/$defs/ident" },
+            "display": { "$ref": "#/$defs/ident" },
+            "photo": { "$ref": "#/$defs/ident" },
+            "active": { "$ref": "#/$defs/condition" }
+          }
+        },
+        "role": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource"],
+          "properties": { "resource": { "$ref": "#/$defs/resourceName" }, "active": { "$ref": "#/$defs/condition" }, "reach": { "$ref": "#/$defs/ident" } }
+        },
+        "grant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource", "user", "role"],
+          "properties": {
+            "resource": { "$ref": "#/$defs/resourceName" },
+            "user": { "$ref": "#/$defs/ident" },
+            "role": { "$ref": "#/$defs/ident" },
+            "from": { "$ref": "#/$defs/ident" },
+            "until": { "$ref": "#/$defs/ident" }
+          }
+        },
+        "matrix": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource", "role", "feature", "columns"],
+          "properties": {
+            "resource": { "$ref": "#/$defs/resourceName" },
+            "role": { "$ref": "#/$defs/ident" },
+            "feature": { "$ref": "#/$defs/ident" },
+            "columns": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["read"],
+              "properties": {
+                "create": { "$ref": "#/$defs/ident" },
+                "read": { "$ref": "#/$defs/ident" },
+                "update": { "$ref": "#/$defs/ident" },
+                "delete": { "$ref": "#/$defs/ident" },
+                "approve": { "$ref": "#/$defs/ident" },
+                "export": { "$ref": "#/$defs/ident" }
+              }
+            },
+            "buttons": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["list", "action"],
+              "properties": { "list": { "$ref": "#/$defs/ident" }, "action": { "$ref": "#/$defs/ident" } }
+            },
+            "group": { "$ref": "#/$defs/ident" }
+          }
+        },
+        "features": {
+          "description": "Id of a feature record to what each column of the matrix gives.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "create": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "read": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "update": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "delete": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "approve": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "export": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              },
+              "buttons": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*(\\.[a-z][A-Za-z0-9]*)?$" }
+              }
+            }
+          }
+        },
+        "place": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource", "when", "forms"],
+          "properties": {
+            "resource": { "$ref": "#/$defs/resourceName" },
+            "when": { "$ref": "#/$defs/ident" },
+            "forms": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "oneOf": [
+                  { "const": "all" },
+                  { "type": "object", "additionalProperties": false, "required": ["is"], "properties": { "is": { "$ref": "#/$defs/ident" } } },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["where"],
+                    "properties": {
+                      "where": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "propertyNames": { "$ref": "#/$defs/ident" },
+                        "additionalProperties": { "$ref": "#/$defs/ident" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "narrow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resource", "grant", "to"],
+          "properties": { "resource": { "$ref": "#/$defs/resourceName" }, "grant": { "$ref": "#/$defs/ident" }, "to": { "$ref": "#/$defs/ident" } }
+        },
+        "keep": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["period", "item"],
+          "properties": {
+            "period": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["resource", "open", "closed", "reviewer"],
+              "properties": {
+                "resource": { "$ref": "#/$defs/resourceName" },
+                "open": { "type": "string", "minLength": 1 },
+                "closed": { "type": "string", "minLength": 1 },
+                "closedAt": { "$ref": "#/$defs/ident" },
+                "reviewer": { "$ref": "#/$defs/ident" },
+                "second": { "$ref": "#/$defs/ident" },
+                "narrow": { "type": "array", "items": { "$ref": "#/$defs/ident" } }
+              }
+            },
+            "item": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["resource", "period", "grant", "reviewer", "decision", "undecided", "fine", "note"],
+              "properties": {
+                "resource": { "$ref": "#/$defs/resourceName" },
+                "period": { "$ref": "#/$defs/ident" },
+                "grant": { "$ref": "#/$defs/ident" },
+                "reviewer": { "$ref": "#/$defs/ident" },
+                "decision": { "$ref": "#/$defs/ident" },
+                "note": { "$ref": "#/$defs/ident" },
+                "decidedAt": { "$ref": "#/$defs/ident" },
+                "role": { "$ref": "#/$defs/ident" },
+                "rights": { "$ref": "#/$defs/ident" },
+                "place": { "$ref": "#/$defs/ident" },
+                "work": { "$ref": "#/$defs/ident" },
+                "followUp": { "$ref": "#/$defs/ident" },
+                "followUpNote": { "$ref": "#/$defs/ident" },
+                "undecided": { "type": "string", "minLength": 1 },
+                "fine": { "type": "string", "minLength": 1 },
+                "indicators": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["list", "code"],
+                  "properties": { "list": { "$ref": "#/$defs/ident" }, "code": { "$ref": "#/$defs/ident" } }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where every change is written down.",
+      "required": ["resource", "at", "action", "type", "key", "by"],
+      "properties": {
+        "resource": { "$ref": "#/$defs/resourceName" },
+        "at": { "$ref": "#/$defs/ident" },
+        "action": { "$ref": "#/$defs/ident" },
+        "type": { "$ref": "#/$defs/ident" },
+        "key": { "$ref": "#/$defs/ident" },
+        "name": { "$ref": "#/$defs/ident" },
+        "reason": { "$ref": "#/$defs/ident" },
+        "by": { "$ref": "#/$defs/ident" },
+        "changes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["list", "attribute", "old", "new"],
+          "properties": {
+            "list": { "$ref": "#/$defs/ident" },
+            "attribute": { "$ref": "#/$defs/ident" },
+            "old": { "$ref": "#/$defs/ident" },
+            "new": { "$ref": "#/$defs/ident" }
+          }
+        }
+      }
+    },
+    "forms": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A screen to fill in, made from records (docs/app-contract.md, 1.5).",
+        "required": ["name", "record", "who", "status", "definition", "round", "answer"],
+        "properties": {
+          "name": { "const": "fill" },
+          "record": { "$ref": "#/$defs/resourceName" },
+          "who": { "$ref": "#/$defs/ident" },
+          "opens": { "$ref": "#/$defs/ident" },
+          "due": { "$ref": "#/$defs/ident" },
+          "closes": { "$ref": "#/$defs/ident" },
+          "place": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ident" } },
+          "status": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["open", "filling", "done"],
+            "properties": {
+              "open": { "type": "string", "minLength": 1 },
+              "filling": { "type": "string", "minLength": 1 },
+              "review": { "type": "string", "minLength": 1 },
+              "revise": { "type": "string", "minLength": 1 },
+              "done": { "type": "string", "minLength": 1 }
+            }
+          },
+          "definition": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "by", "lists", "publish"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "by": { "$ref": "#/$defs/ident" },
+              "drafts": { "$ref": "#/$defs/ident" },
+              "review": { "$ref": "#/$defs/condition" },
+              "instruction": { "$ref": "#/$defs/ident" },
+              "lists": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["sections", "fields", "options", "files", "rules", "conditions"],
+                "properties": {
+                  "sections": { "$ref": "#/$defs/ident" },
+                  "fields": { "$ref": "#/$defs/ident" },
+                  "options": { "$ref": "#/$defs/ident" },
+                  "files": { "$ref": "#/$defs/ident" },
+                  "rules": { "$ref": "#/$defs/ident" },
+                  "conditions": { "$ref": "#/$defs/ident" }
+                }
+              },
+              "publish": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["from", "to"],
+                "properties": {
+                  "from": { "type": "string", "minLength": 1 },
+                  "to": { "type": "string", "minLength": 1 },
+                  "needs": { "type": "array", "items": { "$ref": "#/$defs/ident" } },
+                  "ask": { "$ref": "#/$defs/ask" },
+                  "set": { "$ref": "#/$defs/set" },
+                  "replaces": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["by", "to"],
+                    "properties": { "by": { "$ref": "#/$defs/ident" }, "to": { "type": "string", "minLength": 1 } }
+                  },
+                  "activates": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["ref", "set"],
+                    "properties": { "ref": { "$ref": "#/$defs/ident" }, "set": { "$ref": "#/$defs/set" } }
+                  }
+                }
+              }
+            }
+          },
+          "round": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "of", "number", "submitted", "by"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "of": { "$ref": "#/$defs/ident" },
+              "number": { "$ref": "#/$defs/ident" },
+              "code": { "$ref": "#/$defs/ident" },
+              "started": { "$ref": "#/$defs/ident" },
+              "saved": { "$ref": "#/$defs/ident" },
+              "submitted": { "$ref": "#/$defs/ident" },
+              "by": { "$ref": "#/$defs/ident" },
+              "note": { "$ref": "#/$defs/ident" },
+              "hash": { "$ref": "#/$defs/ident" },
+              "copy": {
+                "description": "Attribute to a path from the record that is filled in.",
+                "type": "object",
+                "propertyNames": { "$ref": "#/$defs/ident" },
+                "additionalProperties": { "$ref": "#/$defs/path" }
+              }
+            }
+          },
+          "answer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "of", "field", "value", "many"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "of": { "$ref": "#/$defs/ident" },
+              "field": { "$ref": "#/$defs/ident" },
+              "value": { "$ref": "#/$defs/ident" },
+              "hidden": { "$ref": "#/$defs/ident" },
+              "at": { "$ref": "#/$defs/ident" },
+              "by": { "$ref": "#/$defs/ident" },
+              "many": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["list", "value"],
+                "properties": { "list": { "$ref": "#/$defs/ident" }, "value": { "$ref": "#/$defs/ident" } }
+              }
+            }
+          },
+          "photo": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "of", "name", "url"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "of": { "$ref": "#/$defs/ident" },
+              "name": { "$ref": "#/$defs/ident" },
+              "type": { "$ref": "#/$defs/ident" },
+              "size": { "$ref": "#/$defs/ident" },
+              "url": { "$ref": "#/$defs/ident" },
+              "at": { "$ref": "#/$defs/ident" },
+              "removed": { "$ref": "#/$defs/ident" },
+              "by": { "$ref": "#/$defs/ident" }
+            }
+          },
+          "signature": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "of", "url"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "of": { "$ref": "#/$defs/ident" },
+              "url": { "$ref": "#/$defs/ident" },
+              "at": { "$ref": "#/$defs/ident" },
+              "removed": { "$ref": "#/$defs/ident" },
+              "by": { "$ref": "#/$defs/ident" }
+            }
+          },
+          "decision": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["resource", "of", "what", "approve", "revise", "note", "by"],
+            "properties": {
+              "resource": { "$ref": "#/$defs/resourceName" },
+              "of": { "$ref": "#/$defs/ident" },
+              "what": { "$ref": "#/$defs/ident" },
+              "note": { "$ref": "#/$defs/ident" },
+              "at": { "$ref": "#/$defs/ident" },
+              "by": { "$ref": "#/$defs/ident" },
+              "level": { "$ref": "#/$defs/ident" },
+              "approve": { "type": "string", "minLength": 1 },
+              "revise": { "type": "string", "minLength": 1 },
+              "fields": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["list", "code"],
+                "properties": { "list": { "$ref": "#/$defs/ident" }, "code": { "$ref": "#/$defs/ident" }, "note": { "$ref": "#/$defs/ident" } }
+              }
+            }
+          }
+        }
+      }
+    },
     "resources": {
       "type": "array",
       "minItems": 1,
@@ -49,7 +572,7 @@
         "additionalProperties": false,
         "required": ["name", "fields"],
         "properties": {
-          "name": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+          "name": { "$ref": "#/$defs/resourceName" },
           "path": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*$" },
           "description": { "type": "string" },
           "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "minItems": 1 },
@@ -63,13 +586,28 @@
               "properties": {
                 "name": { "$ref": "#/$defs/ident" },
                 "resource": { "type": "string" },
-                "required": { "type": "boolean" }
+                "required": { "type": "boolean" },
+                "label": { "type": "string", "minLength": 1 },
+                "where": { "$ref": "#/$defs/condition" },
+                "managed": { "type": "boolean" }
               }
             }
           },
           "operations": { "type": "array", "items": { "enum": ["list", "create", "retrieve", "update", "delete"] }, "uniqueItems": true },
           "events": { "type": "array", "items": { "enum": ["Create", "AttributeValueChange", "StateChange", "Delete"] }, "uniqueItems": true },
-          "examples": { "type": "array", "items": { "type": "object" } }
+          "examples": { "type": "array", "items": { "type": "object" } },
+          "label": { "type": "string", "minLength": 1 },
+          "plural": { "type": "string", "minLength": 1 },
+          "unique": {
+            "description": "Attributes and references that no two live records share together.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/ident" } }
+          },
+          "visible": { "$ref": "#/$defs/visible" },
+          "actions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/action" } },
+          "history": { "$ref": "#/$defs/history" },
+          "audit": { "description": "false = changes of this resource are not written to the audit log.", "type": "boolean" }
         }
       }
     }

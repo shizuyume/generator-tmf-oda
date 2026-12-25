@@ -2,6 +2,7 @@ package gen
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -140,16 +141,27 @@ func (m *Model) LastUpdate() *Field {
 }
 
 // ApplyUnique marks attributes whose value belongs to one live record only.
-// rules: resource name in camel case → attributes.
+// rules: page of the frontend (the resource in camel case, or its collection) →
+// attributes. A page that is none of these is an error: the rule would promise
+// something nobody keeps.
 func (c *Component) ApplyUnique(rules map[string][]string) error {
+	left := maps.Clone(rules)
 	for _, r := range c.Resources {
-		for _, wire := range rules[r.Camel()] {
-			f := r.Root.WireField(wire)
-			if f == nil || f.Base != TString {
-				return fmt.Errorf("%s.%s: only a text attribute of the resource itself can be unique", r.Name, wire)
+		for _, page := range slices.Compact([]string{r.Camel(), r.Segment}) {
+			for _, wire := range left[page] {
+				f := r.Root.WireField(wire)
+				if f == nil || f.Base != TString {
+					return fmt.Errorf("%s.%s: only a text attribute of the resource itself can be unique", r.Name, wire)
+				}
+				if !slices.Contains(r.Root.Unique, f) {
+					r.Root.Unique = append(r.Root.Unique, f)
+				}
 			}
-			r.Root.Unique = append(r.Root.Unique, f)
+			delete(left, page)
 		}
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("unique: there is no resource for %s", strings.Join(slices.Sorted(maps.Keys(left)), ", "))
 	}
 	return nil
 }
@@ -162,7 +174,7 @@ func (r *Resource) TakesID() bool {
 // VersionAttribute is the wire name of the version a client may change, or "".
 func (r *Resource) VersionAttribute() string {
 	for _, f := range r.Root.Fields {
-		if f.Initial != "" && f.Base == TString && f.Patchable() && (r.UpdateProps == nil || slices.Contains(r.UpdateProps, f.Wire)) {
+		if f.Wire == "version" && f.Initial != "" && f.Base == TString && f.Patchable() && (r.UpdateProps == nil || slices.Contains(r.UpdateProps, f.Wire)) {
 			return f.Wire
 		}
 	}

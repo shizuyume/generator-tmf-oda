@@ -54,8 +54,17 @@ func TestLoadAccess(t *testing.T) {
 	t.Setenv("JWT_JWKS_URL", "https://idp/jwks")
 	t.Setenv("JWT_ISSUER", "https://idp")
 	t.Setenv("JWT_AUDIENCE", "svc")
+{{- if .Has "access"}}
+	t.Setenv("SESSION_MAX", "1m")
+	fails("SESSION_MAX")
+	t.Setenv("SESSION_MAX", "")
+	t.Setenv("SEED_PASSWORD", "short")
+	fails("SEED_PASSWORD")
+	t.Setenv("SEED_PASSWORD", "") // no RBAC_FILE: rights are in the access matrix
+{{- else}}
 	fails("RBAC_FILE is required")
 	t.Setenv("RBAC_FILE", "none")
+{{- end}}
 	t.Setenv("WEBHOOK_ALLOWED_CIDRS", "10.20.0.0/16,10.1.1.1")
 	c, err := Load()
 	if err != nil || len(c.WebhookNets) != 2 || c.WebhookNets[1].Bits() != 32 {

@@ -25,6 +25,9 @@ export interface ResourceService {
   /** Partial update (TMF PATCH, JSON merge): only the changed attributes are sent. */
   patch?: (id: string, body: any, seen?: object) => Promise<unknown>;
   remove?: (id: string) => Promise<unknown>;
+  /** Takes a step with a record (ActionConfig), and what steps the user can take with it now. */
+  act?: (id: string, action: string, body?: object, seen?: object) => Promise<any>;
+  actions?: (id: string, signal?: AbortSignal) => Promise<string[]>;
 }
 
 /** The page of this app a related record is on. */
@@ -545,6 +548,61 @@ export interface DetailConfig {
   nested?: NestedConfig[];
 }
 
+// ── what only some services have: steps, forms made from records, the access matrix ──
+// (generators/be-go/docs/app-contract.md)
+
+/** A step a record can take: a button on its page and in the menu of its row. */
+export interface ActionConfig {
+  /** Its address under the record, and its name in the permissions. */
+  name: string;
+  label: string;
+  icon?: IconRef;
+  tone?: 'brand' | 'neutral' | 'danger';
+  /** Values of the status it is offered at; absent = any. */
+  from?: string[];
+  /** What the user fills in before it is done, and how that is sent. */
+  form?: Pick<FormConfig, 'fields' | 'payload'>;
+  /** Asks why; the answer is kept in the history of the record. */
+  reason?: { label: string; required?: boolean };
+  /** What it does, said before it is done. */
+  confirm?: string;
+  toast: string;
+  /** It makes a new record, which opens. */
+  copy?: boolean;
+}
+
+/** Records of another page that refer to this one, as a tab of its own. */
+export interface RelatedConfig {
+  /** In the address and in the layout. */
+  key: string;
+  page: string;
+  /** Their reference to this record. */
+  by: string;
+  label: string;
+}
+
+/** The record is work to do: a form, made from another record, that somebody fills in (src/fill). */
+export interface FillConfig {
+  status: { field: string; open: string; filling: string; review?: string; revise?: string; done: string };
+  opens?: string;
+  due?: string;
+  closes?: string;
+  /** The reference to the form; its name is what the work is called. */
+  form: string;
+  /** References that say where. */
+  place: string[];
+  who: string;
+}
+
+/** The record is such a form: its lists are put together on a page of their own (src/builder). */
+export interface BuilderConfig {
+  lists: Record<'sections' | 'fields' | 'options' | 'files' | 'rules' | 'conditions', string>;
+  /** Only then may it be changed. */
+  draft: { field: string; value: string };
+  /** The attributes that have to be filled in before it can be published. */
+  needs: string[];
+}
+
 export interface ResourceConfig {
   service: ResourceService;
   lookups: Record<string, LookupFn>;
@@ -554,4 +612,12 @@ export interface ResourceConfig {
   detail?: DetailConfig;
   /** Arrangement from spec/layout.yaml (withLayout); absent = the template's own layout. */
   layout?: ArrangedPage;
+  actions?: ActionConfig[];
+  related?: RelatedConfig[];
+  fill?: FillConfig;
+  builder?: BuilderConfig;
+  /** The records are roles: what each may do is set in the access matrix (src/access). */
+  matrix?: true;
+  /** The records are the people who sign in; `reset` = the action that gives one a new password. */
+  login?: { name: string; photo?: string; reset: string };
 }

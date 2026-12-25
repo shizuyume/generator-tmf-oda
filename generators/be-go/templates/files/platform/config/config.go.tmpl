@@ -46,7 +46,7 @@ type Config struct {
 	CORSOrigins     []string
 	CORSCredentials bool
 
-	AuthMode            string // none | apikey | jwt
+	AuthMode            string // none | apikey | jwt{{if .Has "access"}} | password{{end}}
 	APIKey              string
 	APIKeyPrevious      string // still accepted while callers move to APIKey
 	JWTJWKSURL          string
@@ -56,6 +56,23 @@ type Config struct {
 	JWTRolesClaim       string
 	JWTPermissionsClaim string
 	RBACFile            string
+{{- if .Has "access"}}
+
+	JWTLoginClaim   string        // with jwt: the claim that has the login of the person
+	SessionIdle     time.Duration // a session ends after this without a request
+	SessionMax      time.Duration // and after this in any case
+	SessionSecure   bool          // the cookie is only sent over https
+	LoginFailures   int           // wrong passwords before a login has to wait
+	LoginLock       time.Duration // for this long
+	PasswordLength  int           // fewest characters
+	TemporaryFor    time.Duration // a password somebody else has set works for this long
+	SeedPassword    string        // of the people `seed` creates; empty = they cannot sign in yet
+{{- end}}
+{{- if .Has "files"}}
+
+	FilesDir     string
+	FileMaxBytes int64
+{{- end}}
 
 	TrustedProxies []string // addresses or networks whose X-Forwarded-For is believed
 	RateLimitRPS   float64
@@ -117,7 +134,7 @@ func Load() (*Config, error) {
 		CORSOrigins:     r.list("CORS_ORIGINS"),
 		CORSCredentials: r.bool("CORS_CREDENTIALS", false),
 
-		AuthMode:            r.oneOf("AUTH_MODE", {{quote .AuthMode}}, "none", "apikey", "jwt"),
+		AuthMode:            r.oneOf("AUTH_MODE", {{if .Has "access"}}"password", "password", {{else}}{{quote .AuthMode}}, {{end}}"none", "apikey", "jwt"),
 		APIKey:              r.str("API_KEY", ""),
 		APIKeyPrevious:      r.str("API_KEY_PREVIOUS", ""),
 		JWTJWKSURL:          r.str("JWT_JWKS_URL", ""),
@@ -127,6 +144,23 @@ func Load() (*Config, error) {
 		JWTRolesClaim:       r.str("JWT_ROLES_CLAIM", "roles"),
 		JWTPermissionsClaim: r.str("JWT_PERMISSIONS_CLAIM", "permissions"),
 		RBACFile:            r.str("RBAC_FILE", ""),
+{{- if .Has "access"}}
+
+		JWTLoginClaim:  r.str("JWT_LOGIN_CLAIM", "preferred_username"),
+		SessionIdle:    r.dur("SESSION_IDLE", 30*time.Minute),
+		SessionMax:     r.dur("SESSION_MAX", 12*time.Hour),
+		SessionSecure:  r.bool("SESSION_COOKIE_SECURE", true),
+		LoginFailures:  r.int("LOGIN_MAX_FAILURES", 5),
+		LoginLock:      r.dur("LOGIN_LOCK", 15*time.Minute),
+		PasswordLength: r.int("PASSWORD_MIN_LENGTH", 10),
+		TemporaryFor:   r.dur("TEMPORARY_PASSWORD_FOR", 24*time.Hour),
+		SeedPassword:   r.str("SEED_PASSWORD", ""),
+{{- end}}
+{{- if .Has "files"}}
+
+		FilesDir:     r.str("FILES_DIR", "data/files"),
+		FileMaxBytes: int64(r.int("FILE_MAX_BYTES", 5<<20)),
+{{- end}}
 
 		TrustedProxies: r.nets("TRUSTED_PROXIES"),
 		RateLimitRPS:   r.float("RATE_LIMIT_RPS", 50),
@@ -166,8 +200,19 @@ func Load() (*Config, error) {
 	need(c.AuthMode != "apikey" || c.APIKey != "", "API_KEY is required when AUTH_MODE=apikey (there is no default key)")
 	need(c.AuthMode != "apikey" || c.APIKey == "" || (len(c.APIKey) >= minKey && (c.APIKeyPrevious == "" || len(c.APIKeyPrevious) >= minKey)),
 		fmt.Sprintf("API_KEY and API_KEY_PREVIOUS must have at least %d characters", minKey))
+{{- if .Has "access"}}
+	need(c.SessionIdle >= time.Minute && c.SessionMax >= c.SessionIdle, "SESSION_IDLE must be 1m or more, and SESSION_MAX no less than it")
+	need(c.LoginFailures >= 1 && c.LoginLock > 0, "LOGIN_MAX_FAILURES and LOGIN_LOCK must be positive")
+	need(c.PasswordLength >= 8, "PASSWORD_MIN_LENGTH must be 8 or more")
+	need(c.TemporaryFor > 0, "TEMPORARY_PASSWORD_FOR must be positive")
+	need(c.SeedPassword == "" || len([]rune(c.SeedPassword)) >= c.PasswordLength, "SEED_PASSWORD is shorter than PASSWORD_MIN_LENGTH")
+{{- else}}
 	need(c.AuthMode != "jwt" || c.RBACFile != "",
 		"RBAC_FILE is required when AUTH_MODE=jwt: without a policy every user could do everything (RBAC_FILE=none if that is wanted)")
+{{- end}}
+{{- if .Has "files"}}
+	need(c.FilesDir != "" && c.FileMaxBytes > 0, "FILES_DIR is required, and FILE_MAX_BYTES must be positive")
+{{- end}}
 	need(c.MetricsPort >= 0 && c.MetricsPort < 65536 && c.MetricsPort != c.Port, "METRICS_PORT must be 0 or a port other than PORT")
 	need(c.AuthMode != "jwt" || (c.JWTJWKSURL != "" && c.JWTIssuer != "" && len(c.JWTAudience) > 0),
 		"JWT_JWKS_URL, JWT_ISSUER and JWT_AUDIENCE are required when AUTH_MODE=jwt")

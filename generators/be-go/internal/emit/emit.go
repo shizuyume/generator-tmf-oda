@@ -53,6 +53,33 @@ type Data struct {
 	R          *gen.Resource
 }
 
+// Has reports whether any API of the service has a part (gen.Part…).
+func (d Data) Has(part string) bool {
+	return slices.ContainsFunc(d.Components, func(c write.Component) bool { return c.Has(part) })
+}
+
+// PlatformDirs are the migration directories of the optional platform packages.
+func (d Data) PlatformDirs() []string {
+	var out []string
+	for _, x := range [][2]string{{gen.PartAccess, "account"}, {gen.PartFiles, "files"}, {gen.PartNumbers, "numbers"}} {
+		if d.Has(x[0]) {
+			out = append(out, x[1])
+		}
+	}
+	return out
+}
+
+// With are the APIs of the service that have a part.
+func (d Data) With(part string) []write.Component {
+	var out []write.Component
+	for _, c := range d.Components {
+		if c.Has(part) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Result reports an emit.
 type Result struct {
 	write.Result
@@ -83,7 +110,7 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	}
 	prev := m.Components[comp.Package]
 	entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
-		Package: comp.Package, Exchange: comp.Exchange, Schema: schema, Unique: Uniques(comp), Migrations: max(prev.Migrations, 1)}
+		Package: comp.Package, Exchange: comp.Exchange, Schema: schema, Unique: Uniques(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts}
 	for _, r := range comp.Resources {
 		entry.Resources = append(entry.Resources, r.Name)
 	}
@@ -106,15 +133,20 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	m.Components[comp.Package] = entry
 
 	var comps []write.Component
-	var names []string
+	var names, parts []string
 	for _, c := range m.Components {
 		comps = append(comps, c)
 		names = append(names, c.Package)
+		parts = append(parts, c.Parts...)
+		if c.Has(gen.PartAccess) && c.Package != comp.Package && comp.Has(gen.PartAccess) {
+			return nil, fmt.Errorf("%s and %s both have access.login: a service has one place where people sign in", c.Package, comp.Package)
+		}
 	}
+	slices.Sort(parts)
 	slices.SortFunc(comps, func(a, b write.Component) int { return strings.Compare(a.Package, b.Package) })
 	slices.Sort(names)
 
-	items, err := plan.Build(plan.Service{Name: o.Service, Profile: o.Profile, Components: names}, doc, o.Templates)
+	items, err := plan.Build(plan.Service{Name: o.Service, Profile: o.Profile, Components: names, Parts: slices.Compact(parts), Own: comp.Parts, Steps: comp.Steps()}, doc, o.Templates)
 	if err != nil {
 		return nil, err
 	}

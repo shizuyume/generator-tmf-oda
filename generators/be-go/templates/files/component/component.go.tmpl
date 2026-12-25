@@ -28,7 +28,7 @@ const (
 // resources are the collections of the API and what can be done with them.
 var resources = []auth.Resource{
 {{- range .C.Resources}}
-	{Name: {{quote .Segment}}, Actions: []string{ {{- range $i, $a := .Ops.Actions}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }},
+	{Name: {{quote .Segment}}, Actions: []string{ {{- range $i, $a := $.C.ActionsOf .}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }},
 {{- end}}
 {{- if and .Caps.hub .C.Hub}}
 	{Name: "hub", Actions: []string{"list", "create", "delete"}},
@@ -46,9 +46,18 @@ func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 	webhook.RegisterHub(rg, d.DB, webhook.HubConfig{Component: Name, BasePath: BasePath, SSRF: d.SSRF, List: d.List, TMFType: {{ge .C.VersionMajor 5}}},
 		func(action string) gin.HandlerFunc { return d.Guard(Name + ":hub:" + action) })
 {{- end}}
-{{- if .C.Access}}
+{{- if .C.Has "access"}}
+	sessionRoutes(e.Group("/"+BasePath, d.Open...), rg, d)
+	matrixRoutes(rg, d)
+{{- else if .C.Access}}
 	// what the caller may do here (a house addition, for frontends)
 	rg.GET("/access", auth.AccessHandler(d.RBAC, Name, resources, apperr.OnError))
+{{- end}}
+{{- if .C.Has "files"}}
+	fileRoutes(rg, d)
+{{- end}}
+{{- if .C.Has "forms"}}
+	fillRoutes(rg, d)
 {{- end}}
 {{- if and .Caps.listener .C.Listeners}}
 	// Notifications from other APIs. Answer 204, as the spec declares.

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetList, apiPatch, apiPost } from './api';
+import { apiDelete, apiGet, apiGetList, apiPatch, apiPost, apiSend } from './api';
 import type { ListParams } from './api';
 
 /**
@@ -15,6 +15,10 @@ export function resourceService<T = any, TCreate = any, TUpdate = any>(endpoint:
     create: (body: TCreate, key?: string) => apiPost<T>(endpoint, body, key),
     patch: (id: string, body: TUpdate, seen?: object) => apiPatch<T>(record(id), body, seen),
     remove: (id: string) => apiDelete(record(id)),
+    /** Takes a step with a record, such as `cancel`. */
+    act: (id: string, action: string, body?: object, seen?: object) => apiSend<T>('POST', `${record(id)}/${action}`, body ?? {}, { seen }),
+    /** What the user can do with a record now. */
+    actions: (id: string, signal?: AbortSignal) => apiGet<string[]>(`${record(id)}/actions`, undefined, signal),
   };
 }
 

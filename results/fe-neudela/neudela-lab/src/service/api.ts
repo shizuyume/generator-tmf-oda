@@ -55,6 +55,9 @@ export interface AttributeProblem {
   /** `policy[1].id` */
   path: string;
   message: string;
+  /** The same for a program, where the service says it: `min`, { min: '0' }. */
+  code?: string;
+  params?: Record<string, string>;
 }
 
 /** Called whenever the service answers that it does not know the user (any more). */
@@ -70,8 +73,10 @@ export class ApiError extends Error {
   retryAfterMs?: number;
   /** What is wrong with which attribute, when the service says so one by one. */
   problems?: AttributeProblem[];
+  /** The reason in one word, where the status alone does not tell: `not-yours`, `closed`. */
+  problem?: string;
 
-  constructor(kind: ApiErrorKind, message: string, { status = 0, detail = '', retryAfterMs, problems }: { status?: number; detail?: string; retryAfterMs?: number; problems?: AttributeProblem[] } = {}) {
+  constructor(kind: ApiErrorKind, message: string, { status = 0, detail = '', retryAfterMs, problems, problem }: { status?: number; detail?: string; retryAfterMs?: number; problems?: AttributeProblem[]; problem?: string } = {}) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
@@ -79,6 +84,7 @@ export class ApiError extends Error {
     this.detail = detail;
     this.retryAfterMs = retryAfterMs;
     this.problems = problems;
+    this.problem = problem;
   }
 }
 
@@ -127,6 +133,7 @@ function errorFrom(response: Response, method: string, text: string): ApiError {
     status: response.status,
     detail,
     ...(Array.isArray(body?.errors) ? { problems: body.errors } : {}),
+    ...(typeof body?.problem === 'string' ? { problem: body.problem } : {}),
     ...(kind === 'rate-limited' ? { retryAfterMs: Number(response.headers.get('Retry-After') ?? 1) * 1000 } : {}),
   });
 }
@@ -155,6 +162,7 @@ const versions = new WeakMap<object, string>();
 interface RequestOptions {
   headers?: Record<string, string>;
   method?: string;
+  /** Sent as JSON; a Blob is sent as it is. */
   body?: any;
   params?: QueryParams;
   signal?: AbortSignal;
@@ -187,9 +195,10 @@ function secondTryAfter(error: unknown): number | null {
 
 async function request<T>(endpoint: string, { method = 'GET', body, params, signal, headers }: RequestOptions = {}): Promise<{ data: T; headers: Headers }> {
   const url = `${API_BASE_URL}${TMF_BASE}${endpoint}${buildQueryString(params)}`;
+  const file = body instanceof Blob;
   const init: RequestInit = {
-    headers: { 'Content-Type': 'application/json', ...headers },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'Content-Type': file ? body.type : 'application/json', ...headers },
+    body: file ? body : body ? JSON.stringify(body) : undefined,
   };
 
   let answer: { response: Response; text: string };
@@ -239,6 +248,13 @@ export async function apiPost<T>(endpoint: string, body: any, key?: string): Pro
 export async function apiPatch<T>(endpoint: string, body: any, seen?: object): Promise<T> {
   const version = seen && versions.get(seen);
   const { data } = await request<T>(endpoint, { method: 'PATCH', body, headers: version ? { 'If-Match': version } : undefined });
+  return data;
+}
+
+/** Everything else one can do: an action of a record, a file, the session. `seen` and `key` as above. */
+export async function apiSend<T>(method: 'POST' | 'PUT' | 'DELETE', endpoint: string, body?: any, { key, seen, params, signal }: { key?: string; seen?: string | object; params?: QueryParams; signal?: AbortSignal } = {}): Promise<T> {
+  const version = typeof seen === 'string' ? seen : seen && versions.get(seen);
+  const { data } = await request<T>(endpoint, { method, body, params, signal, headers: { ...(key ? { 'Idempotency-Key': key } : {}), ...(version ? { 'If-Match': version } : {}) } });
   return data;
 }
 

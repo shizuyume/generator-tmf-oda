@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -25,6 +27,8 @@ type Error struct {
 	Message string
 	Err     error           // internal cause, never sent to the client
 	Details []jsonx.Problem // what is wrong with which property
+	Problem string          // the reason in one word, for a program
+	After   time.Duration   // when to try again
 }
 
 func (e *Error) Error() string {
@@ -43,6 +47,12 @@ func BadRequest(msg string) *Error  { return New(http.StatusBadRequest, msg) }
 func Conflict(msg string) *Error    { return New(http.StatusConflict, msg) }
 func Forbidden(msg string) *Error   { return New(http.StatusForbidden, msg) }
 func Unprocessable(msg string) *Error { return New(http.StatusUnprocessableEntity, msg) }
+
+// Refuse is an error whose reason a program can tell from others with the same
+// status.
+func Refuse(status int, problem, message string) *Error {
+	return &Error{Status: status, Message: message, Problem: problem}
+}
 
 // Validation joins field messages the same way the NestJS output does ("; ").
 func Validation(msgs []string) *Error { return BadRequest(strings.Join(msgs, "; ")) }
@@ -85,6 +95,8 @@ type Body struct {
 	Type    string `json:"@type,omitempty"`
 	// Errors lists the refused properties one by one; message has them all in one text.
 	Errors []jsonx.Problem `json:"errors,omitempty"`
+	// Problem tells apart what status alone does not.
+	Problem string `json:"problem,omitempty"`
 }
 
 // statusClientGone is what the log says of a request whose caller did not wait
@@ -157,6 +169,9 @@ func Write(c *gin.Context, err error) {
 	if e.Status == http.StatusServiceUnavailable {
 		c.Header("Retry-After", "1")
 	}
+	if e.After > 0 {
+		c.Header("Retry-After", strconv.Itoa(int(math.Ceil(e.After.Seconds()))))
+	}
 	if e.Status >= 500 {
 		Logger.ErrorContext(c.Request.Context(), "request failed", "status", e.Status, "error", e.Err,
 			"method", c.Request.Method, "route", c.FullPath())
@@ -165,7 +180,7 @@ func Write(c *gin.Context, err error) {
 	if reason == "" {
 		reason = "Unknown"
 	}
-	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details}
+	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details, Problem: e.Problem}
 	if shape == ShapeTMF {
 		b.Type = "Error"
 	}

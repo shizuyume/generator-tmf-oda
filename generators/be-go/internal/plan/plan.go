@@ -49,7 +49,17 @@ type Service struct {
 	// Components already in the service (from the manifest) plus the one being
 	// emitted; service-level files are rendered for all of them.
 	Components []string
+	// Parts any of them has beyond data and API (internal/gen, Part…).
+	Parts []string
+	// Own are the parts of the component being emitted, and Steps its resources
+	// that take steps: actions, or a form that is filled in.
+	Own   []string
+	Steps []string
 }
+
+// optional are the packages under platform/ that only some services need, by the
+// part that needs them. Their migrations have a directory of the same name.
+var optional = map[string]string{"account": "access", "files": "files", "numbers": "numbers", "forms": "forms"}
 
 // ComponentPackage is the Go package of an API inside a service: tmf<number> for
 // a TMF spec, the domain name for an enterprise domain definition.
@@ -104,14 +114,26 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	tpl("internal/app/restart_integration_test.go", "service/restart_integration_test.go.tmpl", ScopeService)
 	tpl(".dockerignore", "service/dockerignore.tmpl", ScopeService)
 	tpl("test/integration/api_test.go", "service/integration_test.go.tmpl", ScopeService)
+	for _, dir := range []string{"account", "files", "numbers"} {
+		if slices.Contains(svc.Parts, optional[dir]) {
+			tpl("migrations/"+dir+"/0001_"+dir+".up.sql", "service/"+dir+".up.sql.tmpl", ScopeService)
+			tpl("migrations/"+dir+"/0001_"+dir+".down.sql", "service/"+dir+".down.sql.tmpl", ScopeService)
+		}
+	}
 	if svc.Profile.Has("odaComponent") {
 		tpl("deploy/oda/component.yaml", "service/oda-component.yaml.tmpl", ScopeService)
 	}
 	err := fs.WalkDir(tmpl, "platform", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
 		}
 		rel := strings.TrimPrefix(p, "platform/")
+		if d.IsDir() {
+			if part := optional[rel]; part != "" && !slices.Contains(svc.Parts, part) {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		switch {
 		case strings.HasSuffix(p, ".tmpl"):
 			items = append(items, Item{Path: "internal/platform/" + strings.TrimSuffix(rel, ".tmpl"), Template: p, Kind: KindTemplate, Scope: ScopeService})
@@ -139,6 +161,16 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
 	tpl("test/integration/"+comp+"_test.go", "component/integration_test.go.tmpl", ScopeComponent)
 	items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
+	// access/, audit/ and review/ are packages of their own: the resources use them, and the
+	// component package uses the resources.
+	for _, x := range []struct{ part, file, template string }{
+		{"access", "access/access.go", "access"}, {"access", "session.go", "session"}, {"access", "matrix.go", "matrix"},
+		{"review", "review/review.go", "review"}, {"audit", "audit/audit.go", "audit"}, {"files", "files.go", "files"}, {"forms", "fill.go", "fill"},
+	} {
+		if slices.Contains(svc.Own, x.part) {
+			tpl(cdir+"/"+x.file, "component/"+x.template+".go.tmpl", ScopeComponent)
+		}
+	}
 
 	// Resource level.
 	pkgOwner := map[string]string{}
@@ -150,6 +182,9 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 		if pkg == "model" {
 			return nil, fmt.Errorf("resource %s maps to Go package \"model\", which holds the row types", r.Name)
 		}
+		if slices.Contains([]string{"access", "audit", "review"}, pkg) && slices.Contains(svc.Own, pkg) {
+			return nil, fmt.Errorf("resource %s maps to Go package %q, which the generator needs itself; call it something else", r.Name, pkg)
+		}
 		pkgOwner[pkg] = r.Name
 		add := func(p, t string, owner write.Owner) {
 			items = append(items, Item{Path: p, Template: t, Kind: KindTemplate, Owner: owner, Scope: ScopeResource, Resource: r.Name})
@@ -159,6 +194,10 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 		for _, f := range []string{"dto.go", "mapper.go", "filter_schema.go", "repository.go", "service.go",
 			"handler.go", "routes.go", "hooks_base.go", "seed.go", "mapper_test.go", "handler_test.go"} {
 			add(rdir+"/"+f, "resource/"+f+".tmpl", write.Generated)
+		}
+		if slices.Contains(svc.Steps, r.Name) {
+			add(rdir+"/steps.go", "resource/steps.go.tmpl", write.Generated)
+			add(rdir+"/actions.go", "resource/actions.go.tmpl", write.Generated)
 		}
 		add(rdir+"/hooks.go", "resource/hooks.go.tmpl", write.User)
 		add(rdir+"/seed_local.go", "resource/seed_local.go.tmpl", write.User)

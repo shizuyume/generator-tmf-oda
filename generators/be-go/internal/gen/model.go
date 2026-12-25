@@ -66,6 +66,12 @@ type Field struct {
 	// Initial is the value of a new record when the client sends none.
 	Initial     string
 	Description string
+
+	// Of a domain definition (app.go).
+	Managed    bool   // only the service writes it
+	AutoNumber string // pattern of its numbers
+	Format     string // date, time or file: how the text is to be read
+	File       *FileRule
 }
 
 // OnWire reports whether the field is part of the JSON representation.
@@ -95,6 +101,10 @@ type Ref struct {
 	TargetSegment string
 	TargetName    *Field
 	TargetClass   string
+
+	// Of a domain definition (app.go).
+	Where   []Cond // what the record referred to has to be like
+	Managed bool   // only the service writes it
 }
 
 // Model is one table / Go struct.
@@ -111,6 +121,7 @@ type Model struct {
 	SoftDelete bool
 	Keys       []string // bridge entity keys that resolved to this class
 	Unique     []*Field // texts no two live records may share
+	UniqueSets []UniqueSet
 }
 
 // Field returns the field with the given role, or nil.
@@ -151,6 +162,14 @@ type Component struct {
 	Warnings      []string
 	SeedOrder     []*Resource
 	modelsByClass map[string]*Model
+
+	// Of a domain definition (app.go, security.go, forms.go).
+	Language string
+	TimeZone string
+	Parts    []string  // Part…
+	Security *Security // nil: callers and their rights come from outside
+	Audit    *Audit
+	Forms    []*Form
 }
 
 // Ops are the operations a resource declares.
@@ -186,6 +205,14 @@ type Resource struct {
 	StateField  *Field
 	Seeds       []string // JSON objects (compact)
 	Preloads    []Preload
+
+	// Of a domain definition (app.go).
+	SeedProps []string // wire properties examples may set, managed ones too (nil = all)
+	Files     []*Field // attributes that hold a file
+	Actions   []*Action
+	History   *History
+	Visible   *Visible
+	Audited   bool
 }
 
 // Preload is one GORM preload path, ordered by sort_order for collections.
@@ -291,6 +318,9 @@ func Build(doc *ir.Document) (*Component, error) {
 				rf.TargetClass = rf.Model.Class
 			}
 		}
+	}
+	if err := c.applyApp(doc.App); err != nil {
+		return nil, err
 	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the

@@ -6,6 +6,7 @@ package domain
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -31,6 +32,13 @@ type Definition struct {
 	Version   string     `json:"version"`
 	BasePath  string     `json:"basePath"`
 	Resources []Resource `json:"resources"`
+
+	// What the service does beyond keeping data (docs/app-contract.md).
+	Language string        `json:"language"`
+	TimeZone string        `json:"timeZone"`
+	Access   *ir.Access    `json:"access"`
+	Audit    *ir.AuditSpec `json:"audit"`
+	Forms    []ir.FormSpec `json:"forms"`
 }
 
 // Resource is one domain resource.
@@ -44,6 +52,12 @@ type Resource struct {
 	Operations  []string         `json:"operations"`
 	Events      []string         `json:"events"`
 	Examples    []map[string]any `json:"examples"`
+
+	Unique  [][]string      `json:"unique"` // attributes and references no two live records share
+	Visible *ir.VisibleSpec `json:"visible"`
+	Actions []ir.ActionSpec `json:"actions"`
+	History *ir.HistorySpec `json:"history"`
+	Audit   *bool           `json:"audit"`
 }
 
 // Field is a scalar or free-form property.
@@ -56,6 +70,14 @@ type Field struct {
 	Scale       int      `json:"scale"`
 	Enum        []string `json:"enum"`
 	Description string   `json:"description"`
+
+	Unique     bool     `json:"unique"`
+	Managed    bool     `json:"managed"` // only the service writes it
+	Initial    any      `json:"initial"`
+	AutoNumber string   `json:"autoNumber"`
+	Accept     []string `json:"accept"` // type file
+	MaxSizeKb  int      `json:"maxSizeKb"`
+	Public     bool     `json:"public"`
 }
 
 // Collection is an owned list of rows.
@@ -71,6 +93,9 @@ type Reference struct {
 	Name     string `json:"name"`
 	Resource string `json:"resource"`
 	Required bool   `json:"required"`
+
+	Where   ir.Condition `json:"where"`
+	Managed bool         `json:"managed"`
 }
 
 // Load reads, validates and converts a domain file.
@@ -169,7 +194,39 @@ func (d *Definition) Document() (*ir.Document, error) {
 	if err := doc.Validate(); err != nil {
 		return nil, err
 	}
+	doc.App = d.app()
 	return doc, nil
+}
+
+// app is what the definition says beyond its data; the names in it are looked up
+// by internal/gen.
+func (d *Definition) app() *ir.App {
+	a := &ir.App{Language: cmp.Or(d.Language, "en"), TimeZone: cmp.Or(d.TimeZone, "UTC"), Access: d.Access, Audit: d.Audit,
+		Forms: d.Forms, Resources: map[string]ir.AppResource{}}
+	for i := range a.Forms {
+		p := &a.Forms[i].Definition.Publish
+		p.Ask = ir.Asks(p.RawAsk)
+	}
+	for _, r := range d.Resources {
+		res := ir.AppResource{Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
+			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}}
+		for i := range res.Actions {
+			res.Actions[i].Ask = ir.Asks(res.Actions[i].RawAsk)
+		}
+		for _, f := range r.Fields {
+			own := ir.AppField{Unique: f.Unique, Managed: f.Managed || f.AutoNumber != "" || f.Type == "file", Initial: f.Initial,
+				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public}
+			if f.Type == "date" || f.Type == "time" || f.Type == "file" {
+				own.Format = f.Type
+			}
+			res.Fields[f.Name] = own
+		}
+		for _, ref := range r.References {
+			res.References[ref.Name] = ir.AppReference{Where: ref.Where, Managed: ref.Managed}
+		}
+		a.Resources[r.Name] = res
+	}
+	return a
 }
 
 func (d *Definition) resource(r Resource, known map[string]bool) (ir.Resource, ir.Plan, error) {
@@ -291,6 +348,12 @@ func column(f Field, root bool) (ir.Column, error) {
 		c.TSType, c.Spec = "boolean", &ir.ColumnSpec{Type: "boolean", Nullable: nullable}
 	case "datetime":
 		c.TSType, c.Spec = "Date", &ir.ColumnSpec{Type: "timestamptz", Nullable: nullable}
+	case "date": // a day or an hour is the same everywhere, so no point in time: its text
+		c.TSType, c.Spec = "string", &ir.ColumnSpec{Type: "varchar", Length: 10, Nullable: nullable}
+	case "time":
+		c.TSType, c.Spec = "string", &ir.ColumnSpec{Type: "varchar", Length: 5, Nullable: nullable}
+	case "file": // the id of a stored file
+		c.TSType, c.Spec = "string", &ir.ColumnSpec{Type: "varchar", Length: 100, Nullable: true}
 	case "object":
 		c.TSType, c.Spec = "Record<string, any>", &ir.ColumnSpec{Type: "jsonb", Nullable: true}
 	case "array":

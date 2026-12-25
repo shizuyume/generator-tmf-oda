@@ -33,4 +33,5 @@ run c921 "$(ls -d documents/tmf921/*/ | head -1)"
 run c632 "$(last tmf632)"
 run geo documents/tmf673/4.0.0 documents/tmf674/4.0.0 documents/tmf675/4.0.0
 run proc generators/be-go/internal/domain/testdata/procurement.domain.yaml
+run insp generators/be-go/internal/domain/testdata/inspection.domain.yaml
 echo "services in $out"
