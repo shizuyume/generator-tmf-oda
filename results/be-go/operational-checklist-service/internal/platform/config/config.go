@@ -89,6 +89,7 @@ type Config struct {
 	WebhookSecret   string
 	WebhookParallel int
 	EventRetention  time.Duration // of delivered events; 0 = for ever
+	LeftoverEvery   time.Duration // between two looks for work nobody can do any more; 0 = never
 	WebhookHTTP     bool          // allow plain http callbacks (development only)
 	WebhookPrivate  bool          // allow private/loopback callback addresses (development only)
 	WebhookHosts    []string
@@ -175,6 +176,7 @@ func Load() (*Config, error) {
 		WebhookSecret:   r.str("WEBHOOK_SECRET", ""),
 		WebhookParallel: r.int("WEBHOOK_CONCURRENCY", 10),
 		EventRetention:  r.dur("EVENT_RETENTION", 30*24*time.Hour),
+		LeftoverEvery:   r.dur("LEFTOVER_INTERVAL", 5*time.Minute),
 		WebhookHTTP:     r.bool("WEBHOOK_ALLOW_HTTP", false),
 		WebhookPrivate:  r.bool("WEBHOOK_ALLOW_PRIVATE", false),
 		WebhookHosts:    r.list("WEBHOOK_ALLOWED_HOSTS"),
@@ -198,6 +200,7 @@ func Load() (*Config, error) {
 	need(c.AuthMode != "apikey" || c.APIKey != "", "API_KEY is required when AUTH_MODE=apikey (there is no default key)")
 	need(c.AuthMode != "apikey" || c.APIKey == "" || (len(c.APIKey) >= minKey && (c.APIKeyPrevious == "" || len(c.APIKeyPrevious) >= minKey)),
 		fmt.Sprintf("API_KEY and API_KEY_PREVIOUS must have at least %d characters", minKey))
+	need(c.LeftoverEvery >= 0, "LEFTOVER_INTERVAL must not be negative")
 	need(c.SessionIdle >= time.Minute && c.SessionMax >= c.SessionIdle, "SESSION_IDLE must be 1m or more, and SESSION_MAX no less than it")
 	need(c.LoginFailures >= 1 && c.LoginLock > 0, "LOGIN_MAX_FAILURES and LOGIN_LOCK must be positive")
 	need(c.PasswordLength >= 8, "PASSWORD_MIN_LENGTH must be 8 or more")

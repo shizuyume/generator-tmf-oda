@@ -19,6 +19,8 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
+	"example.com/tmf/operational-checklist-service/internal/checklist/leftover"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -242,6 +244,9 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 			return err
 		}
 		if !example {
+			if err := freed(ctx, tx, nil, saved); err != nil {
+				return err
+			}
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
 				return err
 			}
@@ -370,6 +375,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 		if err := within(ctx, tx, "update", id); err != nil {
 			return err
 		}
+		if err := freed(ctx, tx, cur, after); err != nil {
+			return err
+		}
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
@@ -418,6 +426,9 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 		if err := tx.Model(&model.UserAssignment{}).Where("id = ?", id).Updates(upd).Error; err != nil {
 			return apperr.Internal(err)
 		}
+		if err := freed(ctx, tx, cur, nil); err != nil {
+			return err
+		}
 		before := toUserAssignmentResponse(cur, "")
 		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
 			return err
@@ -426,47 +437,47 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 	})
 }
 
+// freed gives work back that somebody can no longer do since was has become is; nil: there
+// was no such record, or there is none any more.
+func freed(ctx context.Context, tx *gorm.DB, was, is *model.UserAssignment) error {
+	for _, m := range []*model.UserAssignment{was, is} {
+		if m == nil || m.UserID == nil || m.DivisionBuildingID == nil {
+			continue
+		}
+		if err := leftover.Moved(ctx, tx, *m.UserID, *m.DivisionBuildingID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // within refuses (place) a record that the caller could no longer reach themselves.
 func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	ok, err := access.CanSee(ctx, tx, Segment, action, id)
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.UserAssignment) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"user", "app_user", old.UserID, m.UserID, map[string]any{"status": "active"}},
-		{"operationalDomain", "operational_domain", old.OperationalDomainID, m.OperationalDomainID, map[string]any{"status": "active"}},
-		{"floor", "floor", old.FloorID, m.FloorID, map[string]any{"status": "active"}},
-		{"area", "area", old.AreaID, m.AreaID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.UserAssignment) map[string]*string {
+		return map[string]*string{"user": m.UserID, "operationalDomain": m.OperationalDomainID, "divisionBuilding": m.DivisionBuildingID, "floor": m.FloorID, "area": m.AreaID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

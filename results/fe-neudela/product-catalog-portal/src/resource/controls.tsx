@@ -9,6 +9,7 @@ import DateInput from '../components/form/DateInput';
 import DateTimeInput from '../components/form/DateTimeInput';
 import { OptionalMark } from '../components/form/FormDialog';
 import LookupPicker from '../components/form/LookupPicker';
+import type { PickedRef } from '../components/form/LookupPicker';
 import Rating from '../components/form/Rating';
 import TimeInput from '../components/form/TimeInput';
 import { dayOf, fromDay, fromMoment, isHour } from '../components/form/moments';
@@ -18,6 +19,7 @@ import { at } from './expr';
 import { FormScope } from './formScope';
 import { leftAlone, lengthOf, lowerFirst, plain, problemWith, tooLong } from './rules';
 import type { ItemFieldConfig, LookupFn, NotBefore, ScalarFieldConfig } from './types';
+import { useChoice } from './useChoice';
 import type { LookupState } from './useLookups';
 import { optionsIn, toIsoDay } from './values';
 import type { Values } from './values';
@@ -370,7 +372,8 @@ export function ValueControl({ field, ...props }: ControlProps<ScalarFieldConfig
 
 /**
  * A relation, picked from its lookup (LOV): id + name are filled in together. The picker searches
- * the owning API as the user types; its first page is shared by every picker of the form (useLookups).
+ * the owning API as the user types; its first page is shared by every picker of the form (useLookups), unless
+ * what can be chosen depends on the rest of the form (useChoice).
  */
 export function RelationControl({
   control,
@@ -396,22 +399,26 @@ export function RelationControl({
     !field.required || listRule || picked.id || picked.name ? null : field.required.message
   ));
   const { field: label } = useController({ control, name: `${name}.name` });
+  const pick = (picked: PickedRef) => {
+    id.onChange(picked.id);
+    label.onChange(picked.name);
+  };
+  const choice = useChoice({ control, field, search, picked: String(id.value ?? ''), clear: () => pick({ id: '', name: '' }) });
   return (
     <LookupPicker
       label={field.label}
       placeholder={field.placeholder}
       required={!!field.required || !!listRule}
       value={{ id: String(id.value ?? ''), name: String(label.value ?? '') }}
-      onChange={(picked) => {
-        id.onChange(picked.id);
-        label.onChange(picked.name);
-      }}
+      onChange={pick}
       onBlur={id.onBlur}
-      search={search}
-      initial={lookup}
+      search={choice?.search ?? search}
+      initial={choice?.lookup ?? lookup}
+      waitsFor={choice?.waitsFor}
+      none={choice?.none}
       unavailable={unavailable}
       error={fieldState.error?.message ?? listRule?.error}
-      helperText={field.helperText}
+      helperText={choice?.note ?? field.helperText}
     />
   );
 }

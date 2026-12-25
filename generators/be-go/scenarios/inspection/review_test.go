@@ -321,7 +321,7 @@ func TestReviewClose(t *testing.T) {
 	id := w.open("")
 	path := "/accessReview/" + id
 	for left := 5; left > 0; left-- {
-		check(t, "offered while something is left", w.can("ana", path), "")
+		check(t, "offered while something is left", w.can("ana", path), "handOver")
 		e := w.refused(409, "open-items", "ana", "POST", path+"/close", "")
 		if message, _ := e["message"].(string); !strings.HasPrefix(message, fmt.Sprint(left)+" ") {
 			t.Errorf("%d are left: %s", left, message)
@@ -494,7 +494,7 @@ func TestReviewHandOver(t *testing.T) {
 	check(t, "at first", who(), "admin check, check admin, check-works admin, other admin, work admin")
 	w.want(200, "ana", "POST", "/accessReviewItem/"+w.about(id, "grt-work")["id"].(string)+"/decide", `{"decision":"needs_revoke","note":"x"}`)
 
-	check(t, "what can be done", w.can("ana", path), "close handOver")
+	check(t, "what can be done", w.can("ana", path), "handOver")
 	w.want(403, "wawan", "POST", path+"/handOver", to("per-check", "per-admin", why))
 	check(t, "says why", problems(w.want(400, "ana", "POST", path+"/handOver", to("per-check", "per-admin", ""))), "reason required")
 	check(t, "to somebody who may not decide", problems(w.want(422, "ana", "POST", path+"/handOver", to("per-work", "per-admin", why))), "reviewer choice")

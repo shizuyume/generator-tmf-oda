@@ -54,16 +54,25 @@ func Find(ctx context.Context, tx *gorm.DB, id string) (*model.ChecklistInstance
 // Lock reads a record for a step, and keeps others from changing it until tx ends.
 // One the caller may not do action with is not found.
 func Lock(ctx context.Context, tx *gorm.DB, id, action string) (*model.ChecklistInstance, error) {
-	m, err := repository{}.get(tx, id, true)
+	m, err := Hold(ctx, tx, id)
 	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	if m == nil {
-		return nil, apperr.NotFound(Name, id)
+		return nil, err
 	}
 	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
 		return nil, apperr.Internal(err)
 	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return m, nil
+}
+
+// Hold is Lock for the service itself: it does not matter what the caller may do.
+func Hold(ctx context.Context, tx *gorm.DB, id string) (*model.ChecklistInstance, error) {
+	m, err := repository{}.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
 		return nil, apperr.NotFound(Name, id)
 	}
 	return m, nil
@@ -93,6 +102,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ChecklistInstance, c Cha
 		return nil, err
 	}
 	if err := able(ctx, tx, cur, m); err != nil {
+		return nil, err
+	}
+	if err := checkable(ctx, tx, cur, m); err != nil {
 		return nil, err
 	}
 	after := toChecklistInstanceResponse(m, "")

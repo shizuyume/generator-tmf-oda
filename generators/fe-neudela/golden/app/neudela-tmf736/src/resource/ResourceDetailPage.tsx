@@ -1,8 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowLeft, Layers, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import { NeuronAlert, NeuronButton } from 'neudela';
 import type { BreadcrumbItem } from 'neudela';
+import { PAGES } from '../app/pages';
 import DetailHeader from '../components/detail/DetailHeader';
 import { DetailTabPanel, DetailTabs } from '../components/detail/DetailTabs';
 import type { DetailTab } from '../components/detail/DetailTabs';
@@ -31,7 +32,7 @@ import ResourceFormDialog from './ResourceFormDialog';
 import ResourcePage from './ResourcePage';
 import { at, countOf } from './expr';
 import { recordName, valueNames } from './names';
-import { usePlace, useStillHere } from './place';
+import { LinksContext, usePlace, useStillHere } from './place';
 import { refusalOf } from './refusal';
 import { icon } from './render';
 import { allows, inOrder, offered, screenOf } from './steps';
@@ -48,6 +49,8 @@ import { useAnswer, useSteps } from './useSteps';
 
 /** The table of a role; only services with rights of their own have roles. */
 const MatrixPanel = lazy(() => import('../access/MatrixPanel').catch(loadAgain));
+/** What somebody who signs in still needs; only services that sign people in have them. */
+const Newcomer = lazy(() => import('../access/Newcomer').catch(loadAgain));
 
 type Rec = Record<string, any>;
 
@@ -94,14 +97,29 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
     () => Object.fromEntries((detail.nested ?? []).map((n) => [n.tab, bindNested(n, id)])),
     [detail.nested, id],
   );
+  const links = useContext(LinksContext);
+  /** What it belongs to, if its own list is in no menu: that is where one came from, and goes back to. */
+  const owner = !crumbs && links ? (config.layout?.within ?? []).flatMap(({ page, by, tab }) => {
+    const { id: of, name: called } = data?.[by] ?? {};
+    return of && links.mayOpen(page) ? [{ page, name: String(called ?? capital(PAGES[page].noun[0])), address: links.recordOf(page, String(of), tab) }] : [];
+  })[0] : undefined;
   // from a nested record, one up is this record
-  const leave = onBack ?? (place.item ? () => go({}) : up);
+  const leave = onBack ?? (place.item ? () => go({}) : owner ? () => links!.open(owner.address) : up);
   const answer = useAnswer(config, data);
   const { me, may } = useAccess();
   const { shown: related, counts, recount } = useRelated(config.related, data ? id : undefined);
   /** Steps taken here: they may write something down elsewhere, such as a history, and then the tab with it is read again. */
   const [taken, setTaken] = useState(0);
-  const steps = useSteps({ config, onMessage, onChanged: () => { recount(); setTaken((n) => n + 1); return reload(); }, onCopy: (made) => onNew?.(made) });
+  /** The tab that opens with the form for a new record. */
+  const [creating, setCreating] = useState<string>();
+  /** What can be done with the record may depend on those that refer to it, so it is asked again. */
+  const [around, setAround] = useState(0);
+  const changedAround = useCallback(() => {
+    recount();
+    setAround((n) => n + 1);
+    return reload();
+  }, [recount, reload]);
+  const steps = useSteps({ config, onMessage, onChanged: () => { setCreating(undefined); setTaken((n) => n + 1); return changedAround(); }, onCopy: (made) => onNew?.(made) });
   const [deleting, setDeleting] = useState<'asked' | 'busy' | null>(null);
   // an address may name a tab the layout no longer has
   const matrix = config.matrix && may({ path: config.matrix }, 'read') ? config.matrix : undefined;
@@ -131,10 +149,13 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
   );
 
   const breadcrumbRoot = { label: detail.breadcrumbRoot, href: listHref, onClick: leave };
-  const ancestors = crumbs ?? [breadcrumbRoot];
+  const ancestors = crumbs ?? (owner ? [
+    ...(links!.inMenu(owner.page) ? [{ label: PAGES[owner.page].label, href: links!.hrefTo(PAGES[owner.page].path), onClick: () => links!.open(PAGES[owner.page].path) }] : []),
+    { label: owner.name, href: links!.hrefTo(owner.address), onClick: leave },
+  ] : [breadcrumbRoot]);
   const backButton = (
     <NeuronButton type="button" variant="secondary" leadingIcon={<ArrowLeft size={16} />} onClick={leave}>
-      {crumbs ? TEXT.record.backTo(String(crumbs[crumbs.length - 1].label)) : TEXT.record.backToList}
+      {crumbs ? TEXT.record.backTo(String(crumbs[crumbs.length - 1].label)) : owner ? TEXT.record.backTo(PAGES[owner.page].noun[0]) : TEXT.record.backToList}
     </NeuronButton>
   );
 
@@ -295,7 +316,7 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
       label: r.label,
       icon: <Layers size={16} />,
       ...(r.key in counts ? { count: counts[r.key] } : {}),
-      content: <RelatedRecords key={`${r.key} ${taken}`} related={r} parent={{ id, name: recordTitle!, record: data }} onMessage={onMessage} onChange={recount} />,
+      content: <RelatedRecords key={`${r.key} ${taken} ${creating === r.key}`} related={r} parent={{ id, name: recordTitle!, record: data }} creating={creating === r.key} onMessage={onMessage} onChange={() => void changedAround()} />,
     })),
   ].sort((a, b) => Number(b.key === front) - Number(a.key === front));
 
@@ -309,8 +330,10 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
     remove: config.actions && config.list.delete && config.service.remove && allows(config, data, 'delete', answer)
       ? [{ key: 'delete', label: config.list.delete.confirmLabel, icon: <Trash2 size={16} />, tone: 'danger', onClick: () => setDeleting('asked') }]
       : [],
-    step: (a: ActionConfig) => ({ key: `step-${a.name}`, label: a.label, icon: a.icon && icon(a.icon), tone: a.tone, onClick: () => steps.start(a, data) }),
+    step: (a: ActionConfig) => ({ key: `step-${a.name}`, label: a.label, icon: a.icon && icon(a.icon), tone: a.tone, step: true, onClick: () => steps.start(a, data) }),
   });
+  const reset = config.login && offered(config, data, answer).find((a) => a.name === config.login!.reset);
+  const grants = config.login && related.find((r) => r.page === config.login!.grants.page && r.by === config.login!.grants.by);
   const remove = async () => {
     setDeleting('busy');
     try {
@@ -341,6 +364,19 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
         <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problemOf(error).message} actions={[{ label: TEXT.problems.retry, onClick: () => void reload() }]} />
       )}
 
+      {config.login && (
+        <Suspense fallback={null}>
+          <Newcomer
+            config={config}
+            person={data}
+            name={recordTitle!}
+            changes={around}
+            onRole={grants && (() => { setActiveTab(grants.key); setCreating(grants.key); })}
+            onPassword={reset && (() => steps.start(reset, data))}
+          />
+        </Suspense>
+      )}
+
       {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix) ? overview : ( // one tab is no choice
         <>
           <DetailTabs
@@ -348,7 +384,7 @@ export default function ResourceDetailPage({ config, id, onMessage, onNew, crumb
             ariaLabel={detail.tabsAriaLabel}
             tabs={tabs}
             value={activeTab}
-            onChange={setActiveTab}
+            onChange={(tab) => { setCreating(undefined); setActiveTab(tab); }}
           />
 
           <DetailTabPanel idPrefix={detail.idPrefix} tabKey={activeTab}>

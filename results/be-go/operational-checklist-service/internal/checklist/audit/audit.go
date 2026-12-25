@@ -221,7 +221,7 @@ var terms = map[string]map[string]term{
 	},
 	"checklistTemplate": {
 		"name":         {label: "Nama template"},
-		"status":       {label: "Status", values: map[string]string{"active": "Aktif", "inactive": "Nonaktif"}},
+		"status":       {label: "Status", values: map[string]string{"active": "Aktif", "inactive": "Nonaktif", "new": "Belum punya form"}},
 		"statusReason": {label: "Alasan nonaktif"},
 	},
 	"templateVersion": {

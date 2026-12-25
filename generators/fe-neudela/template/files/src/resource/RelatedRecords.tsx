@@ -1,5 +1,4 @@
 import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { NeuronAlert } from 'neudela';
 import { LOOKUPS } from '../app/lookups';
 import { PAGES } from '../app/pages';
@@ -25,6 +24,8 @@ interface Props {
   onMessage: (message: string, severity?: ToastSeverity) => void;
   /** Something was added, changed or deleted there. */
   onChange: () => void;
+  /** It begins with the form for a new one. */
+  creating?: boolean;
 }
 interface Ways {
   onOpen?: (id: string, form?: Place['form']) => void;
@@ -38,11 +39,9 @@ export default function RelatedRecords(props: Readonly<Props>) {
 }
 
 function Linked({ links, ...props }: Readonly<Props & { links: Links }>) {
-  const navigate = useNavigate();
   const { page } = props.related;
-  const onOpen = useCallback((id: string, form?: Place['form']) => { void navigate(`${links.recordOf(page, id)}${form ? `/${form}` : ''}`); }, [navigate, links, page]);
-  // with the path the app lives at, which navigate() adds itself
-  const hrefOf = useCallback((id: string) => `${links.home.href.replace(/\/$/, '')}${links.recordOf(page, id)}`, [links, page]);
+  const onOpen = useCallback((id: string, form?: Place['form']) => links.open(`${links.recordOf(page, id)}${form ? `/${form}` : ''}`), [links, page]);
+  const hrefOf = useCallback((id: string) => links.hrefTo(links.recordOf(page, id)), [links, page]);
   return <Records {...props} onOpen={onOpen} hrefOf={hrefOf} />;
 }
 
@@ -53,7 +52,7 @@ function offers({ form }: ResourceConfig, by: string, record: Record<string, any
   return !lookup || !('where' in lookup) || Object.entries(lookup.where ?? {}).every(([key, value]) => record[key] === value);
 }
 
-function Records({ related, parent: { id, name, record }, onMessage, onChange, onOpen, hrefOf }: Readonly<Props & Ways>) {
+function Records({ related, parent: { id, name, record }, creating, onMessage, onChange, onOpen, hrefOf }: Readonly<Props & Ways>) {
   const [page, setPage] = useState<ResourceConfig | 'failed' | null>(null);
   useEffect(() => {
     let here = true;
@@ -79,7 +78,7 @@ function Records({ related, parent: { id, name, record }, onMessage, onChange, o
       </Suspense>
     );
   }
-  return <ResourcePage config={config} embedded onOpen={onOpen} hrefOf={hrefOf} onChange={onChange} />;
+  return <ResourcePage config={config} embedded creating={creating} onOpen={onOpen} hrefOf={hrefOf} onChange={onChange} />;
 }
 
 /** The related pages the user may look at, how many records of each refer to this one, and a way to count again. */

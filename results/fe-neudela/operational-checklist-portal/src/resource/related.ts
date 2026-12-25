@@ -5,6 +5,7 @@ import { readBy } from './expr';
 import type { Expr } from './expr';
 import { WORDS } from './text';
 import type { RelatedConfig, ResourceConfig } from './types';
+import { withGiven } from './useChoice';
 
 // The list of another page as a tab of a record: only the records that refer to it, and a new one does so too.
 
@@ -37,7 +38,14 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
   const says = (path?: string) => path !== undefined && path.split('.')[0] !== by;
   const { mobileCard, card } = list;
   const title = says(mobileCard.title) ? mobileCard.title : first.key;
-  const searched = says(card.searchParam) ? {} : {
+  // nobody looks for the name of the record they are at
+  const params = [card.searchParam].flat();
+  const left = params.filter(says);
+  const nameOf = (param: string) => list.filterFields.find((f) => (f.param ?? f.key) === param)?.label;
+  const searched = left.length === params.length ? {} : left.length > 0 ? {
+    searchParam: left.length > 1 ? left : left[0],
+    searchPlaceholder: WORDS.searchIn(card.noun[1], left.flatMap((p) => nameOf(p) ?? []).slice(0, 3), left.length),
+  } : {
     searchParam: list.filterFields.find((f) => f.key === first.key)?.param ?? first.key,
     searchPlaceholder: WORDS.searchBy(card.noun[1], first.label),
   };
@@ -65,7 +73,7 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
         ...form,
         // filled in and fixed: the user reads it, and it is sent along
         description: `${'label' in field ? field.label : by}: ${parent.name}. ${form.description}`,
-        fields: form.fields.filter((f) => f !== field),
+        fields: withGiven(form.fields.filter((f) => f !== field), (name) => (name === by ? parent.id : undefined)),
         guard: form.guard.filter((g) => !('required' in g) || says(g.required)),
       },
     } : {}),

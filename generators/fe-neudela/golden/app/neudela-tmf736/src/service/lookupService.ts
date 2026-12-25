@@ -52,6 +52,12 @@ export interface ExternalLookup extends LookupBase {
 
 export type LookupConfig = OwnLookup | ExternalLookup;
 
+/** What else is asked for: `params` say what it is chosen for (resource/useChoice.ts), `id` = only this one, if it is among them. */
+export interface LookupMore {
+  params?: Record<string, string>;
+  id?: string;
+}
+
 export type LookupErrorReason = 'unconfigured' | 'unavailable';
 
 export class LookupError extends Error {
@@ -64,9 +70,9 @@ export class LookupError extends Error {
   }
 }
 
-async function searchOwn({ path, limit, labelFields, detail, where = {}, noun }: OwnLookup, query: string, signal?: AbortSignal): Promise<LookupOption[]> {
+async function searchOwn({ path, limit, labelFields, detail, where = {}, noun }: OwnLookup, query: string, signal?: AbortSignal, { params, id }: LookupMore = {}): Promise<LookupOption[]> {
   const shown = detail ? [...labelFields, detail] : labelFields;
-  const offered = Object.entries(where).map(([attribute, value]) => isOneOf(attribute, [value])).join(' && ');
+  const offered = Object.entries({ ...where, ...(id ? { id } : {}) }).map(([attribute, value]) => isOneOf(attribute, [value])).join(' && ');
   const found = query && (shown.length ? shown : ['id']).map((f) => contains(f, query)).join(' || ');
   const filter = offered && found ? `${offered} && (${found})` : offered || found;
   try {
@@ -75,6 +81,7 @@ async function searchOwn({ path, limit, labelFields, detail, where = {}, noun }:
       limit,
       fields: [...new Set(['id', ...shown.map((f) => f.split('.')[0])])].join(','),
       ...(filter ? { filter: `$[?(${filter})]` } : {}),
+      ...params,
     }, signal);
     return data.map((d) => ({
       id: String(d.id),
@@ -114,6 +121,6 @@ async function searchExternal(config: ExternalLookup, query: string, signal?: Ab
   }));
 }
 
-export const searchLookup = (config: LookupConfig, query: string, signal?: AbortSignal): Promise<LookupOption[]> => (
-  'own' in config ? searchOwn(config, query.trim(), signal) : searchExternal(config, query.trim(), signal)
+export const searchLookup = (config: LookupConfig, query: string, signal?: AbortSignal, more?: LookupMore): Promise<LookupOption[]> => (
+  'own' in config ? searchOwn(config, query.trim(), signal, more) : searchExternal(config, query.trim(), signal)
 );

@@ -192,7 +192,7 @@ is('reviews: from an item to the grant it is about', app.pages.accessReviewItem.
 is('…and to the review it is of', app.pages.accessReviewItem.config.review.period, { page: 'accessReview', by: 'accessReview', due: 'dueDate' });
 const searched = (page) => [app.pages[page].config.list.card.searchParam, app.pages[page].config.list.card.searchPlaceholder];
 is('search: a name is enough', searched('site'), ['name', 'Cari lokasi menurut name']);
-is('search: a number is not, it is what the record is about', searched('inspection')[0], ['name', 'sheetVersion.name', 'site.name', 'inspector.name']);
+is('search: a number is not, it is what the record is about', searched('inspection')[0], ['name', 'sheetVersion.name', 'site.name', 'room.name', 'inspector.name', 'contact.name']);
 is('search: what the service wrote, by who and why', [searched('inspectionHistory'), searched('auditEntry')], [[['actor.name', 'reason'], 'Cari nama orang atau alasan'], [['objectName', 'actor.name', 'reason'], 'Cari nama data, orang, atau alasan']]);
 is('the log: its values are put into words, on a card as well', (({ columns, card }) => [...columns, ...card.fields].flatMap((x) => (x.value?.logged ? [x.value.logged] : [])))(app.pages.auditEntry.config.detail.collections[0]), ['oldValue', 'newValue', 'oldValue', 'newValue']);
 is('steps: what they ask, and why', (({ from, tone, form, confirm, toast }) => ({ from, tone, asks: form.fields.map((f) => [f.name, !!f.required]), confirm, toast }))(inspection.config.actions.find((a) => a.name === 'cancel')),

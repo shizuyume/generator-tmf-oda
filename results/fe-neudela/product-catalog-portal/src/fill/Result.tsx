@@ -93,6 +93,9 @@ export default function Result({ doc, config, service, banner, hint, beside, und
   }, [view]);
   const decision = view?.decision?.round === round ? view.decision : null;
   const marked = new Map(decision?.fields.map((f) => [f.code, f.note]));
+  /** What had to be corrected in the round before, as long as nobody has said whether this one is right. */
+  const asked = !decision && doc.decision?.what === 'revise' && doc.decision.round === round - 1 ? doc.decision : null;
+  const askedOf = new Map(asked?.fields.map((f) => [f.code, f.note]));
   const by = view?.round?.by ?? record.who;
 
   return (
@@ -110,6 +113,7 @@ export default function Result({ doc, config, service, banner, hint, beside, und
         {record.dueAt && <Fact icon={CalendarCheck} tone={record.late ? 'danger' : 'success'}>{record.late ? T.late : T.onTime}<small><Moment at={record.dueAt} said={T.due} /></small></Fact>}
       </ul>
       {decision && <Decision decision={decision} definition={form} />}
+      {asked && <Decision decision={asked} definition={form} before />}
       {view?.round?.note && <section className="fi-prepare"><h2>{T.note(by?.name ?? '')}</h2><p>{view.round.note}</p></section>}
       {hint && <p className="fi-reason" role="status"><Info size={20} aria-hidden="true" />{hint}</p>}
       {error !== null && <NeuronAlert variant="danger" title={TEXT.problems.failed} description={problemOf(error).message} />}
@@ -121,7 +125,13 @@ export default function Result({ doc, config, service, banner, hint, beside, und
             files={view.files}
             everything={everything}
             beside={beside}
-            under={under ?? ((f) => marked.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.form.remark(marked.get(f.code))}</p>)}
+            under={(f) => (
+              <>
+                {marked.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.form.remark(marked.get(f.code))}</p>}
+                {askedOf.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.decision.askedHere(asked!.round, askedOf.get(f.code))}</p>}
+                {under?.(f)}
+              </>
+            )}
           />
           {hidden > 0 && <button type="button" className="fi-more" aria-expanded={everything} onClick={() => setEverything(!everything)}>{everything ? T.fewer : T.others(hidden)}</button>}
         </>

@@ -251,7 +251,7 @@ Pelepasan terjadi di transaksi yang sama dengan perubahan ini:
 | Batasan `access.narrow` ditambah, diubah, atau dihapus | sama |
 | Dengan `moved: true`, tempat kerjanya (`access.review.work`) berakhir atau dipindah | pekerjaannya di tempat itu, walau izinnya masih ada |
 
-- `moved` hanya berlaku untuk orang yang pernah tercatat bekerja di tempat itu. Orang tanpa catatan tempat kerja di sana dinilai dari izinnya saja. Hari terakhir (`until`) masih dihitung bekerja.
+- `moved` hanya berlaku untuk orang yang pernah tercatat bekerja di tempat itu. Orang tanpa catatan tempat kerja di sana dinilai dari izinnya saja. Hari terakhir (`until`) masih dihitung bekerja. Aturan yang sama dipakai saat menawarkan petugas (`choiceFor`, bagian 5).
 - Orang yang tidak bekerja di sana lagi juga tidak bisa ditetapkan di sana (`able`).
 - Mengaktifkan atau memberi akses kembali tidak mengembalikan pekerjaannya.
 - Penugasan dan pencabutan yang bersamaan saling menunggu, jadi tidak ada pekerjaan yang tertinggal di antaranya.

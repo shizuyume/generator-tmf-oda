@@ -359,11 +359,12 @@ export function domainApi(def: any, world: World) {
     if (person && !giving(person, of, action).length) throw new Refusal(403, 'Forbidden');
     const open = partsOf(of).filter((p) => p.attribute !== attribute && !given[p.attribute]).map((p) => p.says);
     const placed = !!person && partsOf(of).some((p) => p.attribute === attribute && p.says !== 'own');
-    const able = !!person && formOf(of)?.who === attribute;
+    const form = person && formOf(of);
+    const doer = form?.who === attribute;
     return (row) => {
       const by = { ...given, [attribute]: { id: row.id } };
       const reachedBy = (who: Row, step: string) => (about(of)?.visible?.as ? reaches(giving(who, of, step), who, of, by) : giving(who, of, step).some((h) => covers(h, who, of, by, open)));
-      return canBe(r, row, of, given) && (!placed || reachedBy(person!, action)) && (!able || (meets(row, access.login.active) && reachedBy(row, 'fill')));
+      return canBe(r, row, of, given) && (!placed || reachedBy(person!, action)) && (!doer || (meets(row, access.login.active) && reachedBy(row, 'fill') && !gone(form, row, of, given)));
     };
   }
 
@@ -376,13 +377,16 @@ export function domainApi(def: any, world: World) {
     const today = now().slice(0, 10);
     return world.rows(at(work.resource)).some((w) => w[work.user]?.id === person.id && w[work.place]?.id === there?.id && (over || !w[work.until] || w[work.until] >= today));
   }
+  /** Did they work where this piece of work is, and no longer do? */
+  function gone(form: any, person: Row, collection: string, row: Row): boolean {
+    const there = form.release?.moved && follow(collection, row, about(collection).visible.place);
+    return !!there && worked(person, there, true) && !worked(person, there, false);
+  }
   /** Could this person do this piece of work now? */
   function able(form: any, id: string | undefined, row: Row): boolean {
     const collection = at(form.record);
     const person = find(people, id);
-    if (!person || !meets(person, access.login.active) || !reaches(giving(person, collection, 'fill'), person, collection, row)) return false;
-    const there = form.release?.moved && follow(collection, row, about(collection).visible.place);
-    return !there || !worked(person, there, true) || worked(person, there, false);
+    return !!person && meets(person, access.login.active) && reaches(giving(person, collection, 'fill'), person, collection, row) && !gone(form, person, collection, row);
   }
   /** Work goes back to nobody when whoever has it can no longer do it; `left` = it was at a place where they no longer work. */
   function release(by: Row | undefined, who: (string | undefined)[], left?: string) {

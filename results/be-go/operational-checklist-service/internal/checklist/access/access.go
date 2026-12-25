@@ -79,7 +79,7 @@ var gives = map[string]map[string][]string{
 	"prm-uar": {
 		"create": {"accessReview.create"},
 		"read":   {"accessReview.list", "accessReview.read", "accessReviewItem.list", "accessReviewItem.read"},
-		"update": {"accessReview.close", "accessReviewItem.decide", "accessReviewItem.followUp"},
+		"update": {"accessReview.close", "accessReview.handOver", "accessReviewItem.decide", "accessReviewItem.followUp"},
 	},
 	"prm-user": {
 		"create":  {"user.create", "userAssignment.create"},
@@ -109,6 +109,14 @@ type scope struct {
 	kind    string // the kinds, of a grant that covers everywhere
 	nowhere string // the record has no place
 	forms   map[string]form
+	parts   []part // the attributes that decide it, the place first
+}
+
+// part is a reference that decides whether a grant reaches a record.
+type part struct {
+	attribute, column string
+	says              string // own, place or kind; as = the record it refers to does
+	value             string // the id of the person, place or kind, with ? for the reference
 }
 
 // form is a way a grant can say which places it covers, other than everywhere.
@@ -150,6 +158,11 @@ var scopes = map[string]scope{
 				both:   `EXISTS (SELECT 1 FROM (VALUES ?) AS "_grant" ("place", "kind") WHERE "user_assignment"."operational_domain_id" = "_grant"."kind" AND "user_assignment"."division_building_id" = "_grant"."place")`,
 			},
 		},
+		parts: []part{
+			{"divisionBuilding", "division_building_id", "place", `?`},
+			{"operationalDomain", "operational_domain_id", "kind", `?`},
+			{"user", "user_id", "own", `?`},
+		},
 	},
 	"userGroup": {table: "user_group", limited: true,
 		forms: map[string]form{
@@ -163,13 +176,22 @@ var scopes = map[string]scope{
 				places: `"user_group"."division_building_id" IN ?`,
 			},
 		},
+		parts: []part{
+			{"divisionBuilding", "division_building_id", "place", `?`},
+		},
 	},
 	"userGroupMember": {table: "user_group_member", limited: true, of: "userGroup",
 		via: `"user_group_member"."user_group_id" IN (SELECT "user_group"."id" FROM "user_group" WHERE `,
+		parts: []part{
+			{"userGroup", "user_group_id", "as", `?`},
+		},
 	},
 	"accessReview": {table: "access_review"},
 	"accessReviewItem": {table: "access_review_item", limited: true,
 		own: `"access_review_item"."reviewer_id" IN ?`,
+		parts: []part{
+			{"reviewer", "reviewer_id", "own", `?`},
+		},
 	},
 	"checklistTemplate": {table: "checklist_template"},
 	"templateVersion":   {table: "template_version"},
@@ -185,12 +207,21 @@ var scopes = map[string]scope{
 				places: `"template_assignment"."division_building_id" IN ?`,
 			},
 		},
+		parts: []part{
+			{"divisionBuilding", "division_building_id", "place", `?`},
+		},
 	},
 	"templateAssignmentTarget": {table: "template_assignment_target", limited: true, of: "templateAssignment",
 		via: `"template_assignment_target"."template_assignment_id" IN (SELECT "template_assignment"."id" FROM "template_assignment" WHERE `,
+		parts: []part{
+			{"templateAssignment", "template_assignment_id", "as", `?`},
+		},
 	},
 	"templateAssignmentAssignee": {table: "template_assignment_assignee", limited: true, of: "templateAssignment",
 		via: `"template_assignment_assignee"."template_assignment_id" IN (SELECT "template_assignment"."id" FROM "template_assignment" WHERE `,
+		parts: []part{
+			{"templateAssignment", "template_assignment_id", "as", `?`},
+		},
 	},
 	"checklist": {table: "checklist_instance", limited: true,
 		own:     `"checklist_instance"."assignee_id" IN ?`,
@@ -210,31 +241,57 @@ var scopes = map[string]scope{
 				both:   `EXISTS (SELECT 1 FROM (VALUES ?) AS "_grant" ("place", "kind"), "template_version" AS "_kind1", "work_type" AS "_kind2" WHERE "_kind1"."id" = "checklist_instance"."template_version_id" AND "_kind2"."id" = "_kind1"."work_type_id" AND "_kind2"."operational_domain_id" = "_grant"."kind" AND "checklist_instance"."division_building_id" = "_grant"."place")`,
 			},
 		},
+		parts: []part{
+			{"divisionBuilding", "division_building_id", "place", `?`},
+			{"templateVersion", "template_version_id", "kind", `(SELECT "operational_domain_id" FROM "work_type" WHERE "id" = (SELECT "work_type_id" FROM "template_version" WHERE "id" = ?))`},
+			{"assignee", "assignee_id", "own", `?`},
+		},
 	},
 	"statusHistory": {table: "status_history", limited: true, of: "checklist",
 		via: `"status_history"."checklist_id" IN (SELECT "checklist_instance"."id" FROM "checklist_instance" WHERE `,
+		parts: []part{
+			{"checklist", "checklist_id", "as", `?`},
+		},
 	},
 	"checklistSubmission": {table: "checklist_submission", limited: true, of: "checklist",
 		via: `"checklist_submission"."checklist_id" IN (SELECT "checklist_instance"."id" FROM "checklist_instance" WHERE `,
+		parts: []part{
+			{"checklist", "checklist_id", "as", `?`},
+		},
 	},
 	"checklistAnswer": {table: "checklist_answer",
 		sent: `"checklist_answer"."checklist_submission_id" IN (SELECT "id" FROM "checklist_submission" WHERE "submitted_at" IS NOT NULL)`, limited: true, of: "checklist",
 		via: `"checklist_answer"."checklist_submission_id" IN (SELECT "checklist_submission"."id" FROM "checklist_submission" JOIN "checklist_instance" ON "checklist_instance"."id" = "checklist_submission"."checklist_id" WHERE `,
+		parts: []part{
+			{"checklistSubmission", "checklist_submission_id", "as", `?`},
+		},
 	},
 	"checklistAttachment": {table: "checklist_attachment",
 		sent: `"checklist_attachment"."checklist_answer_id" IN (SELECT "id" FROM "checklist_answer" WHERE "checklist_submission_id" IN (SELECT "id" FROM "checklist_submission" WHERE "submitted_at" IS NOT NULL))`, limited: true, of: "checklist",
 		via: `"checklist_attachment"."checklist_answer_id" IN (SELECT "checklist_answer"."id" FROM "checklist_answer" JOIN "checklist_submission" ON "checklist_submission"."id" = "checklist_answer"."checklist_submission_id" JOIN "checklist_instance" ON "checklist_instance"."id" = "checklist_submission"."checklist_id" WHERE `,
+		parts: []part{
+			{"checklistAnswer", "checklist_answer_id", "as", `?`},
+		},
 	},
 	"digitalSignature": {table: "digital_signature",
 		sent: `"digital_signature"."checklist_answer_id" IN (SELECT "id" FROM "checklist_answer" WHERE "checklist_submission_id" IN (SELECT "id" FROM "checklist_submission" WHERE "submitted_at" IS NOT NULL))`, limited: true, of: "checklist",
 		via: `"digital_signature"."checklist_answer_id" IN (SELECT "checklist_answer"."id" FROM "checklist_answer" JOIN "checklist_submission" ON "checklist_submission"."id" = "checklist_answer"."checklist_submission_id" JOIN "checklist_instance" ON "checklist_instance"."id" = "checklist_submission"."checklist_id" WHERE `,
+		parts: []part{
+			{"checklistAnswer", "checklist_answer_id", "as", `?`},
+		},
 	},
 	"verification": {table: "verification", limited: true, of: "checklist",
 		via: `"verification"."checklist_submission_id" IN (SELECT "checklist_submission"."id" FROM "checklist_submission" JOIN "checklist_instance" ON "checklist_instance"."id" = "checklist_submission"."checklist_id" WHERE `,
+		parts: []part{
+			{"checklistSubmission", "checklist_submission_id", "as", `?`},
+		},
 	},
 	"notificationRule": {table: "notification_rule"},
 	"notification": {table: "notification", limited: true,
 		own: `"notification"."recipient_id" IN ?`,
+		parts: []part{
+			{"recipient", "recipient_id", "own", `?`},
+		},
 	},
 	"appConfiguration": {table: "app_configuration"},
 	"auditLog":         {table: "audit_log"},
@@ -429,6 +486,11 @@ func rightsOf(db *gorm.DB, person string, limit func(*gorm.DB) *gorm.DB) ([]gran
 	if err != nil {
 		return nil, err
 	}
+	return withRights(db, held)
+}
+
+// withRights are grants with what they allow, one for each of held.
+func withRights(db *gorm.DB, held []model.UserAccessMapping) ([]grant, error) {
 	rows, err := matrixOf(db, held)
 	if err != nil {
 		return nil, err
@@ -659,6 +721,153 @@ func Can(ctx context.Context, db *gorm.DB, person, collection, action, id string
 		return may, nil
 	}
 	return CanSee(auth.NewContext(ctx, who), db, collection, action, id)
+}
+
+// May reports whether the caller may do action with records of collection at all.
+func May(ctx context.Context, collection, action string) bool {
+	p, ok := auth.FromContext(ctx)
+	return !ok || p.Unrestricted || slices.Contains(p.Permissions, "checklist:"+collection+":"+action)
+}
+
+// leaving are the same rights over the records of s when some parts of them do not count.
+func (r *rights) leaving(s scope, parts ...string) *rights {
+	out := &rights{person: r.person, grants: slices.Clone(r.grants)}
+	for i := range out.grants {
+		g := &out.grants[i]
+		if slices.Contains(parts, "own") && g.reach == "own" {
+			g.reach = "scoped"
+			if s.forms == nil {
+				g.reach = "all"
+			}
+		}
+		if slices.Contains(parts, "place") && g.covers {
+			g.form, g.places = "", nil
+		}
+		g.narrow = g.narrow && !slices.Contains(parts, "kind")
+	}
+	return out
+}
+
+// Within limits a query on table to what a record of collection can have in attribute so that
+// the caller may do action with it. What else it refers to is in given, by attribute; what is
+// not there does not count yet.
+func Within(ctx context.Context, q *gorm.DB, collection, action, attribute, table string, given map[string]*string) *gorm.DB {
+	p, ok := auth.FromContext(ctx)
+	s := scopes[collection]
+	if !ok || p.Unrestricted || !s.limited {
+		return q
+	}
+	mine, ok := p.Rights.(*rights)
+	if !ok {
+		mine = &rights{}
+	}
+	// the record as it would be: a row with the columns the conditions look at
+	var columns, open []string
+	var args []any
+	for i, x := range s.parts {
+		known := x.attribute == attribute || given[x.attribute] != nil
+		if !known {
+			open = append(open, x.says)
+		}
+		if slices.ContainsFunc(s.parts[:i], func(y part) bool { return y.column == x.column }) {
+			continue
+		}
+		if x.attribute == attribute {
+			columns = append(columns, `"`+table+`"."id" AS "`+x.column+`"`)
+			continue
+		}
+		columns, args = append(columns, `?::text AS "`+x.column+`"`), append(args, given[x.attribute])
+	}
+	where, values := mine.leaving(s, open...).reached(s, collection+"."+action)
+	if where == "" {
+		return q
+	}
+	return q.Where("EXISTS (SELECT 1 FROM (SELECT "+strings.Join(columns, ", ")+`) AS "`+s.table+`" WHERE `+where+")", append(args, values...)...)
+}
+
+// Beyond is the attribute that keeps a record out of reach for action: the one that would only
+// have to be another.
+func Beyond(ctx context.Context, db *gorm.DB, collection, action, id string) (string, error) {
+	s := scopes[collection]
+	if p, ok := auth.FromContext(ctx); ok && len(s.parts) > 1 {
+		if mine, ok := p.Rights.(*rights); ok {
+			for _, x := range s.parts {
+				but := auth.NewContext(ctx, &auth.Principal{Subject: p.Subject, Rights: mine.leaving(s, x.says)})
+				if sees, err := CanSee(but, db, collection, action, id); err != nil || sees {
+					return x.attribute, err
+				}
+			}
+		}
+	}
+	return s.parts[0].attribute, nil
+}
+
+// Doers limits a query on people to those who could take a step with a record of collection
+// that is theirs and refers to what is given; what is not there does not count yet.
+func Doers(ctx context.Context, q *gorm.DB, collection, action string, given map[string]*string) (*gorm.DB, error) {
+	db := q.Session(&gorm.Session{NewDB: true, Context: ctx})
+	var held []model.UserAccessMapping
+	err := active(inForce(db.Table(`"user_access_mapping" AS g`).
+		Joins(`JOIN "app_user" AS p ON p."id" = g."user_id"`).
+		Joins(`JOIN "role" AS r ON r."id" = g."role_id" AND r."deleted_at" IS NULL`))).
+		Preload("Role").Select("g.*").Find(&held).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	held = slices.DeleteFunc(held, func(g model.UserAccessMapping) bool { return g.Role == nil })
+	grants, err := withRights(db, held)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	s := scopes[collection]
+	known := map[string]*string{} // the place and the kind, as far as they are said
+	for _, x := range s.parts {
+		if id := given[x.attribute]; id != nil {
+			var value *string
+			if err := db.Raw("SELECT "+x.value, *id).Row().Scan(&value); err != nil {
+				return nil, apperr.Internal(err)
+			}
+			known[x.says] = value
+		}
+	}
+	var there *model.DivisionBuilding
+	if id := known["place"]; id != nil {
+		var places []model.DivisionBuilding
+		if err := db.Where(`"id" = ?`, *id).Limit(1).Find(&places).Error; err != nil {
+			return nil, apperr.Internal(err)
+		}
+		if len(places) > 0 {
+			there = &places[0]
+		}
+	}
+	reaches := func(g grant) bool {
+		switch {
+		case !s.limited || g.reach == "all":
+			return true
+		case g.reach == "own" && s.own == "", s.forms == nil && s.own == "":
+			return false // nothing is anybody's own
+		case s.forms == nil:
+			return true
+		case !g.covers:
+			return false
+		}
+		if _, said := known["place"]; said && !g.anywhere() && (there == nil && g.reach != "own" || there != nil && !g.at(there)) {
+			return false
+		}
+		kind, said := known["kind"]
+		return !said || !g.narrow || s.kind == "" || kind != nil && slices.Contains(g.kinds, *kind)
+	}
+	people := []string{}
+	for i, g := range grants {
+		if g.may[collection+"."+action] && reaches(g) {
+			people = append(people, *held[i].UserID)
+		}
+	}
+	if there := known["place"]; there != nil && collection == "checklist" { // nor those who no longer work there
+		q = q.Where(`NOT (EXISTS (SELECT 1 FROM "user_assignment" AS w WHERE w."deleted_at" IS NULL AND "w"."user_id" = "app_user"."id" AND "w"."division_building_id" = ?) AND NOT EXISTS (SELECT 1 FROM "user_assignment" AS w WHERE w."deleted_at" IS NULL AND "w"."user_id" = "app_user"."id" AND "w"."division_building_id" = ? AND ("w"."end_date" IS NULL OR "w"."end_date" >= to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD'))))`, *there, *there)
+	}
+	slices.Sort(people)
+	return q.Where(`"app_user"."id" IN ?`, slices.Compact(people)), nil
 }
 
 // Held is a grant in words, for the page about oneself.
@@ -1029,6 +1238,135 @@ func Kept(ctx context.Context, tx *gorm.DB) error {
 		return apperr.Refuse(http.StatusConflict, "last-admin", "Nobody would be left who may change "+strings.Join(keep, " and ")+" for good")
 	}
 	return nil
+}
+
+// undone are the statuses of work that has still to be done, or done again.
+var undone = []string{"Not Started", "In Progress", "Revision Required"}
+
+// Undone is the work a person has still to do.
+func Undone(ctx context.Context, db *gorm.DB, person string) *gorm.DB {
+	return db.WithContext(ctx).Table("checklist_instance").Where(`"deleted_at" IS NULL AND "assignee_id" = ? AND "status" IN ?`, person, undone)
+}
+
+// Whether somebody works where their work is: they do, or are going to; or they did, and no
+// longer do. Nothing said about it is neither.
+const (
+	staying   = `"checklist_instance"."division_building_id" IN (SELECT "w"."division_building_id" FROM "user_assignment" AS w WHERE w."deleted_at" IS NULL AND "w"."division_building_id" IS NOT NULL AND "w"."user_id" = "checklist_instance"."assignee_id" AND ("w"."end_date" IS NULL OR "w"."end_date" >= to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')))`
+	elsewhere = `("checklist_instance"."division_building_id" IN (SELECT "w"."division_building_id" FROM "user_assignment" AS w WHERE w."deleted_at" IS NULL AND "w"."division_building_id" IS NOT NULL AND "w"."user_id" = "checklist_instance"."assignee_id") AND NOT ("checklist_instance"."division_building_id" IN (SELECT "w"."division_building_id" FROM "user_assignment" AS w WHERE w."deleted_at" IS NULL AND "w"."division_building_id" IS NOT NULL AND "w"."user_id" = "checklist_instance"."assignee_id" AND ("w"."end_date" IS NULL OR "w"."end_date" >= to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')))))`
+)
+
+// Workers are the people who have work still to do.
+func Workers(ctx context.Context, db *gorm.DB) ([]string, error) {
+	var people []string
+	err := db.WithContext(ctx).Table("checklist_instance").Where(`"deleted_at" IS NULL AND "assignee_id" IS NOT NULL AND "status" IN ?`, undone).
+		Distinct().Order("assignee_id").Pluck("assignee_id", &people).Error
+	return people, err
+}
+
+// Able reports whether whoever has a piece of work can do it at this moment.
+func Able(ctx context.Context, db *gorm.DB, person, id string) (bool, error) {
+	ok, err := Can(ctx, db, person, "checklist", "fill", id)
+	if err != nil || !ok {
+		return false, err
+	}
+	var gone int64
+	err = db.WithContext(ctx).Table("checklist_instance").Where(`"id" = ?`, id).Where(elsewhere).Count(&gone).Error
+	return gone == 0, err
+}
+
+// Stuck is the work a person has still to do, and cannot do any more.
+func Stuck(ctx context.Context, db *gorm.DB, person string) ([]string, error) {
+	people := NewDirectory(db)
+	p, err := people.ByID(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	q := Undone(ctx, db, person)
+	if p != nil {
+		who, err := people.Principal(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(who.Permissions, "checklist:checklist:fill") {
+			can := Visible(auth.NewContext(ctx, who), Undone(ctx, db, person), "checklist", "fill").Select(`"id"`)
+			q = q.Where(`("id" NOT IN (?) OR `+elsewhere+`)`, can)
+		}
+	}
+	var ids []string
+	err = q.Order("id").Pluck("id", &ids).Error
+	return ids, err
+}
+
+// Behind is the work a person has at a place where they no longer work, whatever they may
+// still do there.
+func Behind(ctx context.Context, db *gorm.DB, person, place string) ([]string, error) {
+	var ids []string
+	err := Undone(ctx, db, person).Where(`"checklist_instance"."division_building_id" IN ? AND NOT (`+staying+`)`, []string{place}).Order("id").Pluck("id", &ids).Error
+	return ids, err
+}
+
+// spots says where what is done with a record of a collection has to be checked, of what kind
+// it is, and who does it; nothing when nobody has to check it.
+var spots = map[string]string{
+	"checklist":          `SELECT "checklist_instance"."division_building_id" AS place, (SELECT "_2"."operational_domain_id" FROM "work_type" AS "_2" WHERE "_2"."id" = (SELECT "_1"."work_type_id" FROM "template_version" AS "_1" WHERE "_1"."id" = "checklist_instance"."template_version_id")) AS kind, "checklist_instance"."assignee_id" AS who FROM "checklist_instance" JOIN "template_version" AS d ON "d"."id" = "checklist_instance"."template_version_id" AND d."deleted_at" IS NULL AND "d"."verification_mode" = 'single_level' WHERE "checklist_instance"."id" = ?`,
+	"templateAssignment": `SELECT "p"."division_building_id" AS place, (SELECT "_2"."operational_domain_id" FROM "work_type" AS "_2" WHERE "_2"."id" = "d"."work_type_id") AS kind, NULL AS who FROM "template_assignment" AS p JOIN "template_version" AS d ON "d"."checklist_template_id" = "p"."checklist_template_id" AND "d"."status" = 'Published' AND p."deleted_at" IS NULL AND ("p"."end_date" IS NULL OR "p"."end_date" >= to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AND d."deleted_at" IS NULL AND "d"."verification_mode" = 'single_level' WHERE "p"."id" = ?`,
+	"templateVersion":    `SELECT "p"."division_building_id" AS place, (SELECT "_2"."operational_domain_id" FROM "work_type" AS "_2" WHERE "_2"."id" = "d"."work_type_id") AS kind, NULL AS who FROM "template_assignment" AS p JOIN "template_version" AS d ON "d"."checklist_template_id" = "p"."checklist_template_id" AND "d"."status" = 'Published' AND p."deleted_at" IS NULL AND ("p"."end_date" IS NULL OR "p"."end_date" >= to_char(now() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AND d."deleted_at" IS NULL AND "d"."verification_mode" = 'single_level' WHERE "d"."id" = ?`,
+}
+
+// Unchecked names the places where nobody could check what is done with a record, at this
+// moment. Nobody checks their own work.
+func Unchecked(ctx context.Context, db *gorm.DB, collection, id string) ([]string, error) {
+	db = db.WithContext(ctx)
+	var at []struct{ Place, Kind, Who *string }
+	if err := db.Raw(spots[collection], id).Scan(&at).Error; err != nil || len(at) == 0 {
+		return nil, err
+	}
+	const right = "checklist.approve"
+	var rows []model.RolePermission
+	if err := db.Preload("Button").Where(`"deleted_at" IS NULL`).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var roles []string
+	for role, may := range allowed(rows) {
+		if may[right] {
+			roles = append(roles, role)
+		}
+	}
+	var grants []model.UserAccessMapping
+	q := active(inForce(db.Table(`"user_access_mapping" AS g`).
+		Joins(`JOIN "role" AS r ON r."id" = g."role_id" AND r."deleted_at" IS NULL`).
+		Joins(`JOIN "app_user" AS p ON p."id" = g."user_id"`)))
+	if err := q.Where(`g."role_id" IN ?`, roles).Preload("Role").Select("g.*").Find(&grants).Error; err != nil {
+		return nil, err
+	}
+	kinds, err := narrowed(db, grants)
+	if err != nil {
+		return nil, err
+	}
+	var none []string
+	for _, a := range at {
+		var place model.DivisionBuilding
+		if err := db.Where(`"id" = ?`, text(a.Place)).Limit(1).Find(&place).Error; err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(grants, func(m model.UserAccessMapping) bool {
+			if m.Role == nil || text(m.UserID) == text(a.Who) {
+				return false
+			}
+			g := reachOf(&m)
+			if g.reach != "scoped" {
+				return g.reach == "all"
+			}
+			if only, narrow := kinds[m.ID]; narrow && !slices.Contains(only, text(a.Kind)) {
+				return false
+			}
+			return g.at(&place)
+		}) {
+			none = append(none, text(place.Name))
+		}
+	}
+	slices.Sort(none)
+	return slices.Compact(none), nil
 }
 
 func text(s *string) string {

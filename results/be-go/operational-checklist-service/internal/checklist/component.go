@@ -74,7 +74,7 @@ var resources = []auth.Resource{
 	{Name: "userAssignment", Actions: []string{"list", "read", "create", "update"}},
 	{Name: "userGroup", Actions: []string{"list", "read", "create", "update", "deactivate", "activate"}},
 	{Name: "userGroupMember", Actions: []string{"list", "read", "create", "update"}},
-	{Name: "accessReview", Actions: []string{"list", "read", "create", "close"}},
+	{Name: "accessReview", Actions: []string{"list", "read", "create", "close", "handOver"}},
 	{Name: "accessReviewItem", Actions: []string{"list", "read", "decide", "followUp"}},
 	{Name: "checklistTemplate", Actions: []string{"list", "read", "create", "update", "deactivate", "activate"}},
 	{Name: "templateVersion", Actions: []string{"list", "read", "create", "update", "newVersion", "publish"}},

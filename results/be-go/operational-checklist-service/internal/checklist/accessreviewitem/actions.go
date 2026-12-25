@@ -185,7 +185,7 @@ func (a actions) possible(c *gin.Context) {
 		return
 	}
 	_ = m
-	theirs, open, err := review.May(ctx, a.d.DB, m)
+	theirs, open, left, err := review.May(ctx, a.d.DB, m)
 	if err != nil {
 		apperr.Write(c, apperr.Internal(err))
 		return
@@ -196,7 +196,7 @@ func (a actions) possible(c *gin.Context) {
 		offered bool
 	}{
 		{"decide", theirs && open},
-		{"followUp", theirs},
+		{"followUp", (theirs || left)},
 	} {
 		if !x.offered {
 			continue

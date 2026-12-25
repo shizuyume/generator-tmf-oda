@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari jadwal template menurut nomor',
-      searchParam: 'name',
+      searchParam: ['name', 'checklistTemplate.name', 'divisionBuilding.name'],
+      searchPlaceholder: 'Cari nomor, template…',
       emptyTitle: 'Belum ada jadwal template',
       emptyBody: 'Mulai dengan “Buat jadwal template”.',
       primaryAction: { label: 'Buat jadwal template', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -179,6 +180,7 @@ export const config: ResourceConfig = {
         label: 'Divisi dan gedung',
         placeholder: 'Pilih divisi dan gedung',
         required: { message: 'Pilih divisi dan gedung.' },
+        choice: { of: 'templateAssignment', with: [] },
       },
       {
         kind: 'enum',
@@ -518,5 +520,9 @@ export const config: ResourceConfig = {
       label: 'Petugas jadwal',
       load: () => import('../template-assignment-assignee/config'),
     },
+  ],
+  within: [
+    { page: 'divisionBuilding', by: 'divisionBuilding', tab: 'templateAssignment' },
+    { page: 'checklistTemplate', by: 'checklistTemplate', tab: 'templateAssignment' },
   ],
 };

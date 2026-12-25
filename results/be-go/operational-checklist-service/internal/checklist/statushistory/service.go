@@ -400,10 +400,18 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

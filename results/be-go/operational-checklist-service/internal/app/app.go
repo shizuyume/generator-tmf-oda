@@ -355,6 +355,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}}).Run(gctx)
 	})
 	g.Go(func() error { return d.Files.Run(gctx, db) })
+	g.Go(func() error { return tidy(gctx, d) })
 	g.Go(func() error {
 		<-gctx.Done()
 		stopping.Store(true)

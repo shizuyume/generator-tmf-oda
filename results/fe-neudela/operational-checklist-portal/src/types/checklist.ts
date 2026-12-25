@@ -759,7 +759,7 @@ export interface ChecklistTemplate {
   id: string;
   href?: string;
   name?: string;
-  status?: 'inactive' | 'active';
+  status?: 'new' | 'active' | 'inactive';
   statusReason?: string;
 }
 
@@ -1114,7 +1114,7 @@ export interface AuditLog {
   id: string;
   href?: string;
   occurredAt?: string;
-  action?: 'create' | 'update' | 'delete' | 'resetPassword' | 'start' | 'submit' | 'approve' | 'revise' | 'attach' | 'detach' | 'publish' | 'deactivate' | 'activate' | 'revoke' | 'close' | 'decide' | 'followUp' | 'newVersion' | 'assign' | 'cancel';
+  action?: 'create' | 'update' | 'delete' | 'resetPassword' | 'start' | 'submit' | 'approve' | 'revise' | 'attach' | 'detach' | 'publish' | 'release' | 'expire' | 'deactivate' | 'activate' | 'revoke' | 'close' | 'handOver' | 'decide' | 'followUp' | 'newVersion' | 'assign' | 'cancel';
   objectType?: 'operationalDomain' | 'formType' | 'workType' | 'division' | 'building' | 'floor' | 'area' | 'divisionBuilding' | 'user' | 'role' | 'permission' | 'rolePermission' | 'userAccessMapping' | 'userAccessDomain' | 'userAssignment' | 'userGroup' | 'userGroupMember' | 'accessReview' | 'accessReviewItem' | 'checklistTemplate' | 'templateVersion' | 'templateAssignment' | 'templateAssignmentTarget' | 'templateAssignmentAssignee' | 'checklist' | 'statusHistory' | 'checklistSubmission' | 'checklistAnswer' | 'checklistAttachment' | 'digitalSignature' | 'verification' | 'notificationRule' | 'notification' | 'appConfiguration';
   objectNameSnapshot?: string;
   reason?: string;

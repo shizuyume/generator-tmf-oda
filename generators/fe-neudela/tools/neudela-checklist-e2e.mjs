@@ -527,7 +527,7 @@ await section('the access review', async () => {
   const own = await items.filter({ has: page.getByRole('heading', { name: 'Administrator Contoh' }) }).innerText();
   check('one\'s own access is decided by somebody else, and it says why', own.includes('Ini akses Anda sendiri. Diputuskan oleh Sari.') && !own.includes('Perlu dicabut'), own);
   const handOver = async (first, second) => {
-    await press((await admin.more()).getByRole('menuitem', { name: 'Ganti peninjau' }));
+    await press(button('Ganti peninjau', page.locator('.dt-header__actions')));
     await pick(/^Peninjau(?! kedua)/, first);
     await pick(/^Peninjau kedua/, second);
     await dialog.getByLabel(/^Alasan/).fill('Cuti panjang');
@@ -537,6 +537,7 @@ await section('the access review', async () => {
     await items.first().waitFor();
   };
   await handOver('Sari', 'Administrator Contoh');
+  await press(button('Tampilkan semua')); // one's own come first again
   const mine = await items.filter({ has: page.getByRole('heading', { name: 'Administrator Contoh' }) }).innerText();
   check('the review goes to somebody else, with what is undecided', mine.includes('Diputuskan oleh Sari') && await items.filter({ has: page.getByRole('heading', { name: 'Budi' }) }).getByRole('button', { name: 'Sesuai' }).count() === 0, mine);
   await handOver('Administrator Contoh', 'Sari');

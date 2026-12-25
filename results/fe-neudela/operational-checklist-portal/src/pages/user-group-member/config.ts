@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'userGroup',
-      searchPlaceholder: 'Cari anggota kelompok menurut kelompok pengguna',
-      searchParam: 'userGroup.name',
+      searchParam: ['userGroup.name', 'user.name'],
+      searchPlaceholder: 'Cari kelompok pengguna atau pengguna',
       emptyTitle: 'Belum ada anggota kelompok',
       emptyBody: 'Mulai dengan “Buat anggota kelompok”.',
       primaryAction: { label: 'Buat anggota kelompok', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -103,6 +104,7 @@ export const config: ResourceConfig = {
         label: 'Kelompok pengguna',
         placeholder: 'Pilih kelompok pengguna',
         required: { message: 'Pilih kelompok pengguna.' },
+        choice: { of: 'userGroupMember', with: [] },
       },
       {
         kind: 'ref',
@@ -111,6 +113,11 @@ export const config: ResourceConfig = {
         label: 'Pengguna',
         placeholder: 'Pilih pengguna',
         required: { message: 'Pilih pengguna.' },
+        choice: {
+          of: 'userGroupMember',
+          with: ['userGroup'],
+          first: [{ name: 'userGroup', label: 'kelompok pengguna' }],
+        },
       },
       {
         kind: 'date',
@@ -187,4 +194,8 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [
+    { page: 'user', by: 'user', tab: 'userGroupMember' },
+    { page: 'userGroup', by: 'userGroup', tab: 'userGroupMember' },
+  ],
 };

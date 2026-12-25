@@ -44,7 +44,7 @@ func Open(ctx context.Context, tx *gorm.DB, period *model.AccessReview) error {
 		reviewer := period.ReviewerID
 		if *g.Grant.UserID == *reviewer {
 			if reviewer = period.SecondReviewerID; reviewer == nil || *reviewer == *g.Grant.UserID {
-				return alone(period, g)
+				return alone(period, value(g.Grant.Name), g.Role, g.Where)
 			}
 		}
 		at := now.Add(time.Duration(len(items)) * time.Microsecond) // lists have them in this order
@@ -97,8 +97,8 @@ func able(ctx context.Context, tx *gorm.DB, period *model.AccessReview) error {
 
 // alone refuses (own-access) a period in which nobody could decide about a grant of the
 // reviewer.
-func alone(period *model.AccessReview, g *access.Whole) error {
-	about := fmt.Sprintf("the reviewer's own grant %s (%s)", value(g.Grant.Name), strings.Trim(g.Role+", "+g.Where, ", "))
+func alone(period *model.AccessReview, grant, role, where string) error {
+	about := fmt.Sprintf("the reviewer's own grant %s (%s)", grant, strings.Trim(role+", "+where, ", "))
 	refused := apperr.Refuse(http.StatusConflict, "own-access", "Somebody else has to decide about "+about)
 	var errs jsonx.Errs
 	if period.SecondReviewerID == nil {
@@ -108,6 +108,37 @@ func alone(period *model.AccessReview, g *access.Whole) error {
 	}
 	refused.Details = errs.Problems()
 	return refused
+}
+
+// Move is an item somebody else is asked about from now on.
+type Move struct{ Item, To string }
+
+// Deal says who is asked about the items of a period nobody has decided about, now that it has
+// other reviewers: as when it was opened, nobody about their own access. What has been decided
+// stays with whoever did. The caller holds the row of the period.
+func Deal(ctx context.Context, tx *gorm.DB, period *model.AccessReview) ([]Move, error) {
+	if err := able(ctx, tx, period); err != nil {
+		return nil, err
+	}
+	var items []model.AccessReviewItem
+	if err := tx.WithContext(ctx).Preload("UserAccessMapping").Where(`"access_review_id" = ? AND "deleted_at" IS NULL AND "decision" = ?`, period.ID, "not_reviewed").Order("id").Find(&items).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var out []Move
+	for _, m := range items {
+		to := value(period.ReviewerID)
+		if g := m.UserAccessMapping; g != nil && value(g.UserID) == to {
+			own := to
+			to = value(period.SecondReviewerID)
+			if to == "" || to == own {
+				return nil, alone(period, value(g.Name), value(m.RoleSnapshot), value(m.ScopeSnapshot))
+			}
+		}
+		if to != value(m.ReviewerID) {
+			out = append(out, Move{Item: m.ID, To: to})
+		}
+	}
+	return out, nil
 }
 
 // overview is what has to be known of everybody to say something about one grant.
@@ -221,10 +252,19 @@ func CheckClose(ctx context.Context, tx *gorm.DB, period *model.AccessReview) er
 // what follows from it. A decision takes the place of the one before, and so does its note.
 // Once the period is closed it stays, and only what became of it can still be written down.
 func Decide(ctx context.Context, tx *gorm.DB, item *model.AccessReviewItem, set map[string]any) error {
+	decision, decides := set["decision"]
 	if err := theirs(ctx, tx, item); err != nil {
+		if !decides && apperr.From(err).Problem == "not-yours" { // what became of it, if nobody else is there to say so
+			gone, lost := left(ctx, tx, item)
+			if lost != nil {
+				return apperr.Internal(lost)
+			}
+			if gone {
+				return nil
+			}
+		}
 		return err
 	}
-	decision, decides := set["decision"]
 	if !decides {
 		return nil
 	}
@@ -258,17 +298,27 @@ func Decide(ctx context.Context, tx *gorm.DB, item *model.AccessReviewItem, set 
 	return nil
 }
 
-// May reports whether the caller has been asked about an item, and whether a decision still
-// counts.
-func May(ctx context.Context, db *gorm.DB, item *model.AccessReviewItem) (asked, open bool, err error) {
+// May reports whether the caller has been asked about an item, whether a decision still
+// counts, and whether whoever has been asked is no longer there to follow it up.
+func May(ctx context.Context, db *gorm.DB, item *model.AccessReviewItem) (asked, open, gone bool, err error) {
 	if err := theirs(ctx, db, item); err != nil {
-		if apperr.From(err).Problem != "" {
-			err = nil
+		switch apperr.From(err).Problem {
+		case "":
+			return false, false, false, err
+		case "not-yours":
+			gone, err = left(ctx, db, item)
+			return false, false, gone, err
 		}
-		return false, false, err
+		return false, false, false, nil
 	}
 	open, err = running(db.WithContext(ctx), item)
-	return true, open, err
+	return true, open, false, err
+}
+
+// left reports whether whoever has been asked about an item can no longer decide in a review.
+func left(ctx context.Context, db *gorm.DB, item *model.AccessReviewItem) (bool, error) {
+	may, err := access.Can(ctx, db, value(item.ReviewerID), "accessReviewItem", "decide", "")
+	return !may, err
 }
 
 // theirs refuses everybody but the person who has been asked about an item, and that one

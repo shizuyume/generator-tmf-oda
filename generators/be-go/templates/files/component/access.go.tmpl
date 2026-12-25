@@ -1167,9 +1167,9 @@ func Beyond(ctx context.Context, db *gorm.DB, collection, action, id string) (st
 }
 {{- if .C.Forms}}
 
-// Able limits a query on people to those who could take a step with a record of collection
+// Doers limits a query on people to those who could take a step with a record of collection
 // that is theirs and refers to what is given; what is not there does not count yet.
-func Able(ctx context.Context, q *gorm.DB, collection, action string, given map[string]*string) (*gorm.DB, error) {
+func Doers(ctx context.Context, q *gorm.DB, collection, action string, given map[string]*string) (*gorm.DB, error) {
 	db := q.Session(&gorm.Session{NewDB: true, Context: ctx})
 	var held []model.{{$grant.Class}}
 	err := active(inForce(db.Table(`{{sqlIdent $grant.Table}} AS g`).
@@ -1232,6 +1232,11 @@ func Able(ctx context.Context, q *gorm.DB, collection, action string, given map[
 			people = append(people, *held[i].{{$s.Grant.User.FK.Name}})
 		}
 	}
+{{- range .C.Forms}}{{if .Release}}{{if .Release.Moved}}
+	if there := known["place"]; there != nil && collection == {{quote .Record.Segment}} { // nor those who no longer work there
+		q = q.Where(`NOT ({{.Gone $.C.Zone}})`, *there, *there)
+	}
+{{- end}}{{end}}{{end}}
 	slices.Sort(people)
 	return q.Where(`{{sqlIdent $user.Table}}."id" IN ?`, slices.Compact(people)), nil
 }

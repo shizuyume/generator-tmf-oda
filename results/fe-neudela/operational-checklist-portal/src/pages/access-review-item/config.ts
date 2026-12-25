@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 1016,
       buttonActionVariant: 'menu',
       rowLabel: 'userSnapshot',
-      searchPlaceholder: 'Cari butir tinjauan menurut pengguna',
       searchParam: 'userSnapshot',
+      searchPlaceholder: 'Cari butir tinjauan menurut pengguna',
       emptyTitle: 'Belum ada butir tinjauan',
       emptyBody: 'Butir tinjauan tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -438,5 +439,11 @@ export const config: ResourceConfig = {
     grant: { field: 'userAccessMapping', page: 'userAccessMapping' },
     steps: { decide: 'decide', follow: 'followUp' },
     open: { field: 'status', value: 'open' },
+    period: { page: 'accessReview', by: 'accessReview', due: 'dueDate' },
   },
+  within: [
+    { page: 'user', by: 'reviewer', tab: 'accessReviewItem' },
+    { page: 'userAccessMapping', by: 'userAccessMapping', tab: 'accessReviewItem' },
+    { page: 'accessReview', by: 'accessReview', tab: 'accessReviewItem' },
+  ],
 };

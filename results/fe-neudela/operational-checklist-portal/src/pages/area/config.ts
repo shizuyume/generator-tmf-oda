@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari area menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari area menurut nama',
       emptyTitle: 'Belum ada area',
       emptyBody: 'Mulai dengan “Buat area”.',
       primaryAction: { label: 'Buat area', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -120,6 +121,7 @@ export const config: ResourceConfig = {
         label: 'Lantai',
         placeholder: 'Pilih lantai',
         required: { message: 'Pilih lantai.' },
+        choice: { of: 'area', with: [] },
       },
       {
         kind: 'textarea',
@@ -235,4 +237,5 @@ export const config: ResourceConfig = {
     },
     { key: 'checklist', page: 'checklist', by: 'area', label: 'Checklist', load: () => import('../checklist/config') },
   ],
+  within: [{ page: 'floor', by: 'floor', tab: 'area' }],
 };

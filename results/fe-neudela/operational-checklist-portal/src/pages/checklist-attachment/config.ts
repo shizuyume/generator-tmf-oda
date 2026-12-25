@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'fileName',
-      searchPlaceholder: 'Cari foto dan file menurut nama file',
       searchParam: 'fileName',
+      searchPlaceholder: 'Cari foto dan file menurut nama file',
       emptyTitle: 'Belum ada foto dan file',
       emptyBody: 'Foto dan file tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -154,4 +155,5 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [{ page: 'checklistAnswer', by: 'checklistAnswer', tab: 'checklistAttachment' }],
 };

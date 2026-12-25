@@ -2,6 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { CalendarClock, ChevronRight, CircleCheck, MapPin, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { NeuronAlert } from 'neudela';
+import ReviewsWaiting from '../access/ReviewsWaiting';
+import { itemsPage, waitingReviews } from '../access/waiting';
+import type { WaitingReview } from '../access/waiting';
 import { PAGES } from '../app/pages';
 import { loadAgain, tryAgain } from '../fresh';
 import { toAddress } from '../resource/address';
@@ -56,6 +59,30 @@ function useTasks(config: ResourceConfig, wanted: Wanted | null, latest = false)
     more: () => { size.current += PAGE; void load(); },
     retry: () => { setState({}); void load(); },
   };
+}
+
+/** The access reviews that wait for a decision of this user; read again when somebody comes back to the page. */
+function useReviews(items: ReturnType<typeof itemsPage>, me: string | undefined): { reviews?: WaitingReview[]; error?: string; retry: () => void } {
+  const [state, setState] = useState<{ reviews?: WaitingReview[]; error?: string }>({});
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (!items || !me) return;
+    try {
+      setState({ reviews: await waitingReviews(items, me, signal) });
+    } catch (err) {
+      if (!isAborted(err)) setState((before) => ({ ...before, error: getErrorMessage(err) }));
+    }
+  }, [items, me]);
+  useEffect(() => {
+    const request = new AbortController();
+    void load(request.signal);
+    const look = () => { if (document.visibilityState === 'visible') void load(request.signal); };
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      request.abort();
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [load]);
+  return { ...(items && me ? state : { reviews: [] }), retry: () => { setState({}); void load(); } };
 }
 
 function Card({ config, task: { name, title, place, status, due, opens, who }, to, person }: Readonly<{ config: ResourceConfig; task: Task; to: string; /** Whose work it is. */ person: boolean }>) {
@@ -124,14 +151,18 @@ function Work({ config, page }: Readonly<{ config: ResourceConfig; page: string 
   const revise = useTasks(config, does && status.revise ? { status: [status.revise], who: me, open: true } : null);
   const open = useTasks(config, does ? { status: [status.open, status.filling], who: me, open: true } : null);
   const review = useTasks(config, checks ? { status: [status.review] } : null);
-  const nobody = useTasks(config, assigns ? { status: [status.open], who: null } : null);
+  const nobody = useTasks(config, assigns ? { status: [status.open, status.filling, status.revise], who: null } : null);
   const finished = useTasks(config, does ? { status: [status.review, status.done], who: me } : null, true);
 
+  const items = itemsPage(may);
+  const access = useReviews(items, me);
+
   const lists = [revise, open, review, nobody, finished];
-  const failed = lists.filter((l) => l.error);
+  const failed = [...lists, access].filter((l) => l.error);
   const alert = failed.length > 0 && <NeuronAlert variant="danger" title={T.failed} description={failed[0].error} actions={[{ label: TEXT.problems.retry, onClick: () => failed.forEach((l) => l.retry()) }]} />;
-  if (alert && lists.some((l) => !l.tasks)) return alert;
-  if (lists.some((l) => !l.tasks)) return <div className="fi-tasks" aria-busy="true"><span className="dt-sr-only" role="status">{TEXT.page.loading}</span><div className="dt-skel dt-skel--text" /><div className="dt-skel fi-task__skel" /><div className="dt-skel fi-task__skel" /></div>;
+  const unread = lists.some((l) => !l.tasks) || !(access.reviews ?? access.error);
+  if (alert && unread) return alert;
+  if (unread) return <div className="fi-tasks" aria-busy="true"><span className="dt-sr-only" role="status">{TEXT.page.loading}</span><div className="dt-skel dt-skel--text" /><div className="dt-skel fi-task__skel" /><div className="dt-skel fi-task__skel" /></div>;
 
   const late = open.tasks!.filter((t) => isPast(t.due));
   const begun = open.tasks!.filter((t) => !isPast(t.due) && (!t.opens || isPast(t.opens)));
@@ -141,7 +172,7 @@ function Work({ config, page }: Readonly<{ config: ResourceConfig; page: string 
   const last = [later, today, late].find((list) => list.length > 0);
   const upTo = (list: Task[]) => ({ tasks: list, total: list.length + (list === last ? open.total! - open.tasks!.length : 0), onMore: open.more });
   const waiting = review.tasks!.filter((t) => t.who?.id !== me); // nobody checks their own work
-  const clear = [revise.tasks!, late, today, waiting, nobody.tasks!].every((list) => list.length === 0);
+  const clear = [revise.tasks!, late, today, waiting, nobody.tasks!, access.reviews ?? []].every((list) => list.length === 0);
 
   const address = (form?: 'fill') => (t: Task) => `${PAGES[page].path}${toAddress({ id: t.id, form, list: {} })}`;
   const shared = { config, to: address('fill') };
@@ -154,6 +185,7 @@ function Work({ config, page }: Readonly<{ config: ResourceConfig; page: string 
       {clear && <p className="fi-clear"><CircleCheck size={24} aria-hidden="true" />{does ? T.empty : T.nothing}</p>}
       <Group {...shared} title={T.review} tasks={waiting} total={review.total! - (review.tasks!.length - waiting.length)} glance person onMore={review.more} />
       <Group {...shared} title={T.nobody} tasks={nobody.tasks!} total={nobody.total} glance to={address()} onMore={nobody.more} />
+      {items && <ReviewsWaiting items={items} reviews={access.reviews ?? []} />}
       <Group {...shared} title={clear ? T.next : T.later} {...upTo(later)} glance />
       <Group {...shared} title={T.finished} tasks={finished.tasks!.slice(0, GLANCE)} />
     </div>

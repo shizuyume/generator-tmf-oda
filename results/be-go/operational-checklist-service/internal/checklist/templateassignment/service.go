@@ -19,6 +19,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -100,9 +101,16 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.TemplateAssignment
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(access.Visible(ctx, tx, Segment, "list"), fq, fields, offset, limit)
+		offered, err := choice.Offered(ctx, access.Visible(ctx, tx, Segment, "list"), Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
 		return err
 	})
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -276,6 +284,9 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 			return err
 		}
 		if !example {
+			if err := checkable(ctx, tx, &model.TemplateAssignment{}, saved); err != nil {
+				return err
+			}
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
 				return err
 			}
@@ -443,6 +454,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 		if err := within(ctx, tx, "update", id); err != nil {
 			return err
 		}
+		if err := checkable(ctx, tx, cur, after); err != nil {
+			return err
+		}
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
@@ -499,44 +513,53 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 	})
 }
 
+// checkable refuses work somebody has to check where nobody else could do that: when it is
+// planned, and when what it is about, where it is changes.
+func checkable(ctx context.Context, tx *gorm.DB, old, m *model.TemplateAssignment) error {
+	here := samePtr(old.DivisionBuildingID, m.DivisionBuildingID) && samePtr(old.ChecklistTemplateID, m.ChecklistTemplateID)
+	if here {
+		return nil
+	}
+	places, err := access.Unchecked(ctx, tx, Segment, m.ID)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if len(places) == 0 {
+		return nil
+	}
+	attribute := "divisionBuilding"
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "checker", nil, "leaves nobody else who could check the work at %s", places[0])
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
 // within refuses (place) a record that the caller could no longer reach themselves.
 func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	ok, err := access.CanSee(ctx, tx, Segment, action, id)
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.TemplateAssignment) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"checklistTemplate", "checklist_template", old.ChecklistTemplateID, m.ChecklistTemplateID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.TemplateAssignment) map[string]*string {
+		return map[string]*string{"checklistTemplate": m.ChecklistTemplateID, "divisionBuilding": m.DivisionBuildingID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

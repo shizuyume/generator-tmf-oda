@@ -53,6 +53,7 @@ export function useSteps({ config, onMessage, onChanged, onCopy }: Readonly<{
     setAsked(null);
     if (action.name === config.login?.reset) {
       setPassword({ name: recordName(config, record), password: String(result?.password ?? ''), expiresAt: result?.expiresAt });
+      void onChanged();
       return;
     }
     await onChanged();
@@ -88,7 +89,7 @@ export function useSteps({ config, onMessage, onChanged, onCopy }: Readonly<{
     dialog: (
       <>
         {question && (question.action.form || question.action.reason
-          ? <StepForm key={question.action.name} {...question} config={config} send={(body, key) => send(asked!.action, asked!.record, body, key)} onError={(message) => onMessage(message, 'error')} />
+          ? <StepForm key={question.action.name} {...question} config={config} record={asked!.record} send={(body, key) => send(asked!.action, asked!.record, body, key)} onError={(message) => onMessage(message, 'error')} />
           : <StepQuestion {...question} busy={busy} onConfirm={() => void run(asked!.action, asked!.record)} />)}
         {password && <NewPassword {...password} onClose={() => setPassword(null)} />}
       </>

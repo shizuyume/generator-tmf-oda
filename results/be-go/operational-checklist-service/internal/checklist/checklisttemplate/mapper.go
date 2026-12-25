@@ -37,7 +37,7 @@ func (in *checklistTemplateInput) toModel(b *builder) *model.ChecklistTemplate {
 	if in.Status.Has() {
 		m.Status = ptr(in.Status.V)
 	} else {
-		m.Status = ptr("inactive")
+		m.Status = ptr("new")
 	}
 	if in.StatusReason.Has() {
 		m.StatusReason = ptr(in.StatusReason.V)

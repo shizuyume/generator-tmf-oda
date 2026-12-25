@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 890,
       buttonActionVariant: 'menu',
       rowLabel: 'toStatus',
-      searchPlaceholder: 'Cari riwayat status menurut menjadi',
-      searchParam: 'toStatus',
+      searchParam: ['actor.name', 'reason'],
+      searchPlaceholder: 'Cari nama orang atau alasan',
       emptyTitle: 'Belum ada riwayat status',
       emptyBody: 'Riwayat status tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -215,4 +216,5 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [{ page: 'checklist', by: 'checklist', tab: 'statusHistory' }],
 };

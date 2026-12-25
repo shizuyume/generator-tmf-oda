@@ -137,7 +137,7 @@ func Offered(ctx context.Context, q *gorm.DB, collection string, params url.Valu
 	}
 {{- if .C.Forms}}
 	if r.able != "" {
-		return access.Able(ctx, q, in, r.able, given)
+		return access.Doers(ctx, q, in, r.able, given)
 	}
 {{- end}}
 {{- end}}

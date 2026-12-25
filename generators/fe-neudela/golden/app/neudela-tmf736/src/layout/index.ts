@@ -1,5 +1,6 @@
 import raw from '../../spec/layout.yaml';
-import type { FormConfig, ResourceConfig } from '../resource/types';
+import { PAGES } from '../app/pages';
+import type { FormConfig, OwnerConfig, ResourceConfig } from '../resource/types';
 import { valueLabels, withControls } from './controls';
 import { arrangeDetail, arrangeRelated } from './detail';
 import { arrangeForm } from './form';
@@ -25,6 +26,11 @@ export function nestedForm(form: FormConfig): ArrangedForm | undefined {
   return arranged && { ...arranged, mode: 'dialog', size: arranged.size ?? 'auto' };
 }
 
+/** Where the records of a page belong, if nothing in the menu leads to their list: to those that have a tab with them. */
+const ownersOf = (key: string, within: OwnerConfig[] = []) => (PAGES[key] && SHELL.hidden.includes(PAGES[key].path)
+  ? within.filter((w) => raw.pages?.[w.page]?.detail?.related?.some((r) => r.page === key && (!r.by || r.by === w.by)))
+  : []);
+
 export function withLayout(key: string, config: ResourceConfig): ResourceConfig {
   const page = raw.pages?.[key] ?? {};
   const form = config.form && withRules(withControls(config.form, page.form?.controls), page.form?.rules);
@@ -41,6 +47,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
       afterCreate: page.form?.afterCreate ?? raw.defaults?.form?.afterCreate ?? 'record',
       form: form && arrangeForm(form, page, raw.defaults?.form),
       detail: arranged?.layout ?? { rows: [], tabOf: {} },
+      within: ownersOf(key, config.within),
     },
   };
 }

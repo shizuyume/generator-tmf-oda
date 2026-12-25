@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari lantai menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari lantai menurut nama',
       emptyTitle: 'Belum ada lantai',
       emptyBody: 'Mulai dengan “Buat lantai”.',
       primaryAction: { label: 'Buat lantai', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -237,4 +238,5 @@ export const config: ResourceConfig = {
     },
     { key: 'checklist', page: 'checklist', by: 'floor', label: 'Checklist', load: () => import('../checklist/config') },
   ],
+  within: [{ page: 'building', by: 'building', tab: 'floor' }],
 };

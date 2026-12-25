@@ -1,6 +1,6 @@
 // Relation lookups of this app: one per referenced entity, each calling the API that owns it.
 import { searchLookup } from '../service/lookupService';
-import type { LookupConfig } from '../service/lookupService';
+import type { LookupConfig, LookupMore } from '../service/lookupService';
 
 const S_LAAPI_URL = import.meta.env.VITE_S_LA_API_BASE_URL;
 const SERVICE_CANDIDATE_API_URL = import.meta.env.VITE_SERVICE_CANDIDATE_API_BASE_URL;
@@ -206,5 +206,5 @@ export const LOOKUP_REFS: Record<string, string> = {
 
 /** Stable search functions, one per lookup (the form keeps one state per key). */
 export const LOOKUP_FNS = Object.fromEntries(
-  Object.entries(LOOKUPS).map(([key, config]) => [key, (query: string) => searchLookup(config, query)]),
+  Object.entries(LOOKUPS).map(([key, config]) => [key, (query: string, signal?: AbortSignal, more?: LookupMore) => searchLookup(config, query, signal, more)]),
 );

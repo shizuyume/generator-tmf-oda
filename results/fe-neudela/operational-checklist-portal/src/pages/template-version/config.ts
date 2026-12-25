@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 1026,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari versi template menurut judul form',
       searchParam: 'name',
+      searchPlaceholder: 'Cari versi template menurut judul form',
       emptyTitle: 'Belum ada versi template',
       emptyBody: 'Mulai dengan “Buat versi template”.',
       primaryAction: { label: 'Buat versi template', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -316,6 +317,7 @@ export const config: ResourceConfig = {
         lookup: 'workTypeStatusActive',
         label: 'Jenis pekerjaan',
         placeholder: 'Pilih jenis pekerjaan',
+        choice: { of: 'templateVersion', with: [] },
       },
       {
         kind: 'boolean',
@@ -545,4 +547,9 @@ export const config: ResourceConfig = {
     draft: { field: 'status', value: 'Draft' },
     needs: ['name', 'formType', 'workType'],
   },
+  within: [
+    { page: 'formType', by: 'formType', tab: 'templateVersion' },
+    { page: 'workType', by: 'workType', tab: 'templateVersion' },
+    { page: 'checklistTemplate', by: 'checklistTemplate', tab: 'templateVersion' },
+  ],
 };

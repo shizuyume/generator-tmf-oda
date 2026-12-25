@@ -191,6 +191,15 @@ func (f *Form) Elsewhere(zone string) string {
 	return f.Record.Visible.Place.in(f.works("")) + " AND NOT (" + f.Staying(zone) + ")"
 }
 
+// Gone is the same as Elsewhere for a person who could be given work, in a query on people: they
+// worked at a place, and no longer do. Both ? = that place.
+func (f *Form) Gone(zone string) string {
+	w := f.Release.Moved
+	works := "EXISTS (SELECT 1 FROM " + ident(w.Res.Root.Table) + ` AS w WHERE w."deleted_at" IS NULL AND ` +
+		ident("w", w.User.FK.Column) + " = " + ident(f.Who.Model.Table, "id") + " AND " + ident("w", w.Place.FK.Column) + " = ?"
+	return works + ") AND NOT " + works + " AND " + notOver("w", w.Until, zone) + ")"
+}
+
 // Located is the condition for the place of a record: ? = the ids of places.
 func (f *Form) Located() string { return f.Record.Visible.Place.in("?") }
 

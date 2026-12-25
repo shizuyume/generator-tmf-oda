@@ -10,6 +10,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useAccess } from '../service/access';
 import { getErrorMessage, isAborted } from '../service';
 import type { ListParams } from '../service/api';
+import { contains } from '../service/jsonpath';
 import { problemOf } from '../service/problem';
 import type { Problem } from '../service/problem';
 import { TEXT } from '../text';
@@ -160,8 +161,10 @@ export default function ResourceListPage({
         limit: pageSize,
         ...(fields ? { fields } : {}),
       };
-      // the search box is one more "contains" condition, on card.searchParam
-      const searched: FilterCondition[] = search ? [{ field: card.searchParam, type: 'text', value: search }] : [];
+      // the search box is one more "contains" condition, on card.searchParam: on each of them if there are several
+      const [first, ...more] = [card.searchParam].flat();
+      if (search && more.length > 0) params.filter = `$[?(${[first, ...more].map((attribute) => contains(attribute, search)).join(' || ')})]`;
+      const searched: FilterCondition[] = search && more.length === 0 ? [{ field: first, type: 'text', value: search }] : [];
       appendFilterParams(params, [...searched, ...filters], list.filterFields);
       if (sort) {
         params['sort'] = toSortParam(sort.columnKey, sort.direction);
@@ -333,6 +336,7 @@ export default function ResourceListPage({
         problem={problem}
         onRetry={loadData}
         onRefresh={card.refresh ? loadData : undefined}
+        compact={card.compact}
         onRowClick={card.rowClick === 'open-detail' ? open : undefined}
         rowHref={(r) => hrefOf?.(String(r.id))}
         rowActions={rowActions}

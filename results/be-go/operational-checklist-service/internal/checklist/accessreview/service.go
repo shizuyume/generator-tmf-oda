@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/checklist/review"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
@@ -52,7 +53,7 @@ var eventTypes = map[string]string{
 // nil = all). Other keys are ignored.
 var (
 	createProps = []string{"id", "name", "dueDate", "division", "building", "role", "reviewer", "secondReviewer"}
-	updateProps = []string{"name", "dueDate", "division", "building", "role", "reviewer", "secondReviewer"}
+	updateProps = []string{"name", "dueDate", "division", "building", "role"}
 )
 
 // seedProps are accepted from an example: also what only the service writes.
@@ -438,32 +439,12 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.AccessReview) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"reviewer", "app_user", old.ReviewerID, m.ReviewerID, map[string]any{"status": "active"}},
-		{"secondReviewer", "app_user", old.SecondReviewerID, m.SecondReviewerID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.AccessReview) map[string]*string {
+		return map[string]*string{"division": m.DivisionID, "building": m.BuildingID, "role": m.RoleID, "reviewer": m.ReviewerID, "secondReviewer": m.SecondReviewerID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 1102,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari tinjauan akses menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari tinjauan akses menurut nama',
       emptyTitle: 'Belum ada tinjauan akses',
       emptyBody: 'Mulai dengan “Buat tinjauan akses”.',
       primaryAction: { label: 'Buat tinjauan akses', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -234,6 +235,38 @@ export const config: ResourceConfig = {
       confirm: 'Keputusan tidak bisa diubah lagi setelah tinjauan ditutup.',
       toast: 'Tinjauan ditutup.',
     },
+    {
+      name: 'handOver',
+      label: 'Ganti peninjau',
+      icon: { icon: 'UserCheck', size: 16 },
+      from: ['open'],
+      form: {
+        fields: [
+          {
+            kind: 'ref',
+            name: 'reviewer',
+            lookup: 'userStatusActive',
+            label: 'Peninjau',
+            placeholder: 'Pilih peninjau',
+            required: { message: 'Pilih peninjau.' },
+          },
+          {
+            kind: 'ref',
+            name: 'secondReviewer',
+            lookup: 'userStatusActive',
+            label: 'Peninjau kedua',
+            placeholder: 'Pilih peninjau kedua',
+          },
+        ],
+        payload: {
+          reviewer: { lovRef: 'reviewer', type: 'AppUserRef', referredType: 'AppUser' },
+          secondReviewer: { lovRef: 'secondReviewer', type: 'AppUserRef', referredType: 'AppUser' },
+        },
+      },
+      reason: { label: 'Alasan', required: true, maxLength: 1000 },
+      confirm: 'Yang belum diputuskan pindah ke peninjau baru. Keputusan yang sudah ada tidak berubah.',
+      toast: 'Peninjau diganti.',
+    },
   ],
   related: [
     {
@@ -243,5 +276,12 @@ export const config: ResourceConfig = {
       label: 'Butir tinjauan',
       load: () => import('../access-review-item/config'),
     },
+  ],
+  within: [
+    { page: 'division', by: 'division', tab: 'accessReview' },
+    { page: 'building', by: 'building', tab: 'accessReview' },
+    { page: 'user', by: 'reviewer', tab: 'accessReview-reviewer' },
+    { page: 'user', by: 'secondReviewer', tab: 'accessReview-secondReviewer' },
+    { page: 'role', by: 'role', tab: 'accessReview' },
   ],
 };

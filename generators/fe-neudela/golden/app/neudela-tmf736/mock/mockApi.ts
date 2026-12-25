@@ -75,6 +75,8 @@ export interface MockSpec {
   resources: MockResource[];
   /** The domain definition the service was made from: signing in, rights, steps, forms (mock/domain.ts). */
   domain?: any;
+  /** Milliseconds between two looks for work nobody can do any more (default: 5 minutes, as in the service). */
+  tidyEvery?: number;
 }
 
 /** Go: how often a record was changed (its ETag), and which request made it. */
@@ -324,7 +326,7 @@ function attributePredicates(params: URLSearchParams): Pred[] {
   const preds: Pred[] = [];
   const perList = new Map<string, Pred[]>();
   for (const [key, raw] of params.entries()) {
-    if (RESERVED.has(key) || raw === '') continue;
+    if (RESERVED.has(key) || /^choice(For$|With\.)/.test(key) || raw === '') continue; // what is chosen, for a domain: domain.ts
     const path = key.split('.');
     const op = path.length > 1 && ATTR_OPS[path[path.length - 1]] ? ATTR_OPS[path.pop()!] : '==';
     const anyOf = op === '==' ? raw.split(',') : [raw];
@@ -486,6 +488,7 @@ export function mockApi(spec: MockSpec): Plugin {
     etag,
     change: (collection, id, values) => change(store(collection), store(collection).items.findIndex((i) => i.id === id), values),
   });
+  if (domain) setInterval(domain.tidy, spec.tidyEvery ?? 300_000).unref();
   const ACTIONS: Record<string, string> = { POST: 'create', PATCH: 'update', DELETE: 'delete' };
 
   async function handle(r: Store, asked: Request, res: ServerResponse, id: string | undefined, params: URLSearchParams, parentId?: string) {

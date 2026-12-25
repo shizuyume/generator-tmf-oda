@@ -2,7 +2,7 @@ import type { ListParams } from '../service/api';
 import type { Expr } from './expr';
 import type { ICONS } from '../app/icons';
 import type { SortModel } from '../components/list-table/types';
-import type { LookupOption } from '../service/lookupService';
+import type { LookupMore, LookupOption } from '../service/lookupService';
 import type { ArrangedPage, Scalar } from '../layout/types';
 
 // A resource page described as data. The runtime in src/resource renders it; the generator
@@ -48,7 +48,7 @@ export interface RecordPage {
   orValue?: boolean;
 }
 
-export type LookupFn = (query: string, signal?: AbortSignal) => Promise<LookupOption[]>;
+export type LookupFn = (query: string, signal?: AbortSignal, more?: LookupMore) => Promise<LookupOption[]>;
 
 // ── list ──
 
@@ -123,13 +123,15 @@ export interface ListConfig {
     buttonActionVariant: 'inline' | 'menu';
     rowLabel: string;
     searchPlaceholder: string;
-    /** Query parameter the search box sends. */
-    searchParam: string;
+    /** The attribute the search box looks in; of several, any may have the text. */
+    searchParam: string | string[];
     emptyTitle: string;
     emptyBody: string;
     /** The create button; absent for a read-only resource. */
     primaryAction?: { label: string; icon: IconRef };
     refresh: boolean;
+    /** On a phone the tools of the list are small, so that it begins on the first screen. */
+    compact?: boolean;
     rowClick: 'open-detail' | 'none';
   };
   /** Row field → value read from the API item (raw values; formatting happens in the cell). */
@@ -202,6 +204,20 @@ export interface OptionsFrom {
   label?: string;
 }
 
+/** What can be chosen depends on the rest of the record, and the service says what that is (useChoice.ts). */
+export interface ChoiceConfig {
+  /** The collection the record is in: `checklist`. */
+  of: string;
+  /** The other relations of the record it depends on. */
+  with: string[];
+  /** Those of them that have to be chosen before this one, by what they are called in a sentence. */
+  first?: { name: string; label: string }[];
+  /** Set by the app: the step the form is for (absent: to create or to change a record), … */
+  step?: string;
+  /** … and what the record refers to that is not in the form, or not filled in: ids by relation. */
+  given?: Record<string, string>;
+}
+
 /** A relation picked from its lookup (LOV): id + name, never typed. */
 export interface RefFieldConfig {
   kind: 'ref';
@@ -213,6 +229,8 @@ export interface RefFieldConfig {
   helperText?: string;
   /** The first item carries the group's "select at least one" error instead of its own rule. */
   groupRuleOnFirst?: boolean;
+  /** Only for a relation of the record itself, not in a list. */
+  choice?: ChoiceConfig;
 }
 
 /** One-value controls: usable at the top of a form, inside a group and inside a list item. `default` = what a new one starts with. */
@@ -660,6 +678,9 @@ export interface RelatedConfig {
   load: () => Promise<{ config: ResourceConfig }>;
 }
 
+/** A page with records these ones belong to: `by` = their reference, `tab` = where they are there. */
+export interface OwnerConfig { page: string; by: string; tab: string }
+
 /**
  * The records are the items of an access review: what somebody could do when it began, to be decided one after
  * the other (src/access). All names are attributes of an item.
@@ -688,6 +709,8 @@ export interface ReviewConfig {
   steps: { decide: string; follow?: string };
   /** The review itself is open while its attribute has this value. */
   open: { field: string; value: string };
+  /** Its page, the reference of an item to it, and until when it is to be done. */
+  period: { page: string; by: string; due?: string };
 }
 
 /** The record is work to do: a form, made from another record, that somebody fills in (src/fill). */
@@ -701,6 +724,18 @@ export interface FillConfig {
   /** References that say where. */
   place: string[];
   who: string;
+}
+
+/** The records are the people who sign in. */
+export interface LoginConfig {
+  name: string;
+  photo?: string;
+  /** The action that gives one a new password. */
+  reset: string;
+  /** Who has these values can sign in. */
+  active: Record<string, Scalar>;
+  /** The page with the roles people have: `by` = their reference to the person, `until` = when one ends. */
+  grants: { page: string; by: string; until?: string };
 }
 
 /** The record is such a form: its lists are put together on a page of their own (src/builder). */
@@ -726,11 +761,11 @@ export interface ResourceConfig {
   /** Absent: a record is only edited and deleted, and the service has no list of what can be done with it now. */
   actions?: ActionConfig[];
   related?: RelatedConfig[];
+  within?: OwnerConfig[];
   fill?: FillConfig;
   builder?: BuilderConfig;
   /** The records are roles: the collection that keeps what each may do, which is set in a table (src/access). */
   matrix?: string;
   review?: ReviewConfig;
-  /** The records are the people who sign in; `reset` = the action that gives one a new password. */
-  login?: { name: string; photo?: string; reset: string };
+  login?: LoginConfig;
 }

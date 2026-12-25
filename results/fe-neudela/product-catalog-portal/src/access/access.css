@@ -229,3 +229,42 @@
   .ac-item { grid-template-columns: minmax(0, 1fr); }
   .ac-item__buttons button { min-height: 44px; }
 }
+
+/* What somebody new still needs. */
+
+.ac-newcomer { padding: var(--space-5) var(--space-6); }
+
+.ac-newcomer h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-text-md);
+  line-height: 1.4;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ac-newcomer ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-newcomer li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.ac-newcomer li > svg { flex: none; color: var(--color-text-secondary); }
+.ac-newcomer .is-done > svg { color: var(--color-success); }
+
+.ac-newcomer li > div { flex: 1 1 220px; }
+
+.ac-newcomer strong { font-weight: var(--font-weight-medium); }
+
+.ac-newcomer p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+}

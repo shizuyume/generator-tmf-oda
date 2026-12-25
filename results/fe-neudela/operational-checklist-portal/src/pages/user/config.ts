@@ -15,12 +15,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari pengguna menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari pengguna menurut nama',
       emptyTitle: 'Belum ada pengguna',
       emptyBody: 'Mulai dengan “Buat pengguna”.',
       primaryAction: { label: 'Buat pengguna', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -271,7 +272,7 @@ export const config: ResourceConfig = {
         ],
         payload: { statusReason: { from: 'statusReason' } },
       },
-      confirm: 'Pengguna ini langsung keluar dan tidak bisa masuk lagi. Pekerjaan lamanya tetap tampil.',
+      confirm: 'Pengguna ini langsung keluar dan tidak bisa masuk lagi. Checklist yang belum dikirimnya dilepas dan menunggu petugas baru. Pekerjaan lamanya tetap tampil.',
       toast: 'Pengguna dinonaktifkan.',
     },
     {
@@ -354,5 +355,11 @@ export const config: ResourceConfig = {
       load: () => import('../notification/config'),
     },
   ],
-  login: { name: 'loginName', photo: 'photo', reset: 'resetPassword' },
+  login: {
+    name: 'loginName',
+    photo: 'photo',
+    reset: 'resetPassword',
+    active: { status: 'active' },
+    grants: { page: 'userAccessMapping', by: 'user', until: 'endDate' },
+  },
 };

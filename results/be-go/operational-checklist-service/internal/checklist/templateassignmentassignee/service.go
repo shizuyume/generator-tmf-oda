@@ -19,6 +19,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -410,39 +411,27 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.TemplateAssignmentAssignee) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"user", "app_user", old.UserID, m.UserID, map[string]any{"status": "active"}},
-		{"userGroup", "user_group", old.UserGroupID, m.UserGroupID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.TemplateAssignmentAssignee) map[string]*string {
+		return map[string]*string{"templateAssignment": m.TemplateAssignmentID, "user": m.UserID, "userGroup": m.UserGroupID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

@@ -847,7 +847,7 @@ app:
         id: { type: string, serverManaged: true }
         href: { type: string, serverManaged: true }
         name: { type: string, requiredInFVO: true }
-        status: { type: string, enum: [inactive, active] }
+        status: { type: string, enum: [new, active, inactive] }
         statusReason: { type: string }
       shapes: { FVO: [name], MVO: [name] }
     TemplateVersion:
@@ -1160,10 +1160,13 @@ app:
             - attach
             - detach
             - publish
+            - release
+            - expire
             - deactivate
             - activate
             - revoke
             - close
+            - handOver
             - decide
             - followUp
             - newVersion
@@ -2180,12 +2183,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari bidang operasional menurut nama
             searchParam: name
+            searchPlaceholder: Cari bidang operasional menurut nama
             emptyTitle: Belum ada bidang operasional
             emptyBody: Mulai dengan “Buat bidang operasional”.
             primaryAction: { label: Buat bidang operasional, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -2372,12 +2376,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari jenis form menurut nama
             searchParam: name
+            searchPlaceholder: Cari jenis form menurut nama
             emptyTitle: Belum ada jenis form
             emptyBody: Mulai dengan “Buat jenis form”.
             primaryAction: { label: Buat jenis form, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom: { id: { path: id }, name: { pick: [name], empty: Jenis form }, status: { path: status } }
           columns:
@@ -2533,12 +2538,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari jenis pekerjaan menurut nama
             searchParam: name
+            searchPlaceholder: Cari jenis pekerjaan menurut nama
             emptyTitle: Belum ada jenis pekerjaan
             emptyBody: Mulai dengan “Buat jenis pekerjaan”.
             primaryAction: { label: Buat jenis pekerjaan, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -2722,12 +2728,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari divisi menurut nama
             searchParam: name
+            searchPlaceholder: Cari divisi menurut nama
             emptyTitle: Belum ada divisi
             emptyBody: Mulai dengan “Buat divisi”.
             primaryAction: { label: Buat divisi, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -2900,12 +2907,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari gedung menurut nama
             searchParam: name
+            searchPlaceholder: Cari gedung menurut nama
             emptyTitle: Belum ada gedung
             emptyBody: Mulai dengan “Buat gedung”.
             primaryAction: { label: Buat gedung, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -3137,12 +3145,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari lantai menurut nama
             searchParam: name
+            searchPlaceholder: Cari lantai menurut nama
             emptyTitle: Belum ada lantai
             emptyBody: Mulai dengan “Buat lantai”.
             primaryAction: { label: Buat lantai, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -3315,12 +3324,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari area menurut nama
             searchParam: name
+            searchPlaceholder: Cari area menurut nama
             emptyTitle: Belum ada area
             emptyBody: Mulai dengan “Buat area”.
             primaryAction: { label: Buat area, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -3397,6 +3407,7 @@ app:
               label: Lantai
               placeholder: Pilih lantai
               required: { message: Pilih lantai. }
+              choice: { of: area, with: [] }
             - kind: textarea
               name: description
               label: Deskripsi
@@ -3494,12 +3505,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari divisi per gedung menurut nama
             searchParam: name
+            searchPlaceholder: Cari divisi per gedung menurut nama
             emptyTitle: Belum ada divisi per gedung
             emptyBody: Mulai dengan “Buat divisi per gedung”.
             primaryAction: { label: Buat divisi per gedung, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -3663,12 +3675,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari pengguna menurut nama
             searchParam: name
+            searchPlaceholder: Cari pengguna menurut nama
             emptyTitle: Belum ada pengguna
             emptyBody: Mulai dengan “Buat pengguna”.
             primaryAction: { label: Buat pengguna, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -3862,7 +3875,7 @@ app:
                   required: { message: Isi alasan nonaktif. }
                   maxLength: 500
               payload: { statusReason: { from: statusReason } }
-            confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Pekerjaan lamanya tetap tampil.
+            confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Checklist yang belum dikirimnya dilepas dan menunggu petugas baru. Pekerjaan lamanya tetap tampil.
             toast: Pengguna dinonaktifkan.
           - name: activate
             label: Aktifkan
@@ -3887,7 +3900,12 @@ app:
           - { key: templateAssignmentAssignee, page: templateAssignmentAssignee, by: user, label: Petugas jadwal }
           - { key: checklist, page: checklist, by: assignee, label: Checklist }
           - { key: notification, page: notification, by: recipient, label: Notifikasi }
-        login: { name: loginName, photo: photo, reset: resetPassword }
+        login:
+          name: loginName
+          photo: photo
+          reset: resetPassword
+          active: { status: active }
+          grants: { page: userAccessMapping, by: user, until: endDate }
     role:
       kind: resource
       dir: role
@@ -3908,12 +3926,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari role menurut nama
             searchParam: name
+            searchPlaceholder: Cari role menurut nama
             emptyTitle: Belum ada role
             emptyBody: Mulai dengan “Buat role”.
             primaryAction: { label: Buat role, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -4121,11 +4140,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari fitur menurut nama
             searchParam: name
+            searchPlaceholder: Cari fitur menurut nama
             emptyTitle: Belum ada fitur
             emptyBody: Fitur tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom: { id: { path: id }, name: { pick: [name], empty: Fitur }, module: { path: module } }
           columns:
@@ -4244,12 +4264,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: role
-            searchPlaceholder: Cari matriks akses menurut role
-            searchParam: role.name
+            searchParam: [role.name, permission.name]
+            searchPlaceholder: Cari role atau fitur
             emptyTitle: Belum ada matriks akses
             emptyBody: Mulai dengan “Buat matriks akses”.
             primaryAction: { label: Buat matriks akses, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -4484,12 +4505,13 @@ app:
             minTableWidth: 987
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari akses pengguna menurut nomor
-            searchParam: name
+            searchParam: [name, user.name, role.name, divisionBuilding.name, division.name, building.name]
+            searchPlaceholder: "Cari nomor, pengguna, role…"
             emptyTitle: Belum ada akses pengguna
             emptyBody: Mulai dengan “Buat akses pengguna”.
             primaryAction: { label: Buat akses pengguna, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -4648,6 +4670,7 @@ app:
               lookup: divisionBuilding
               label: Divisi dan gedung
               placeholder: Pilih divisi dan gedung
+              choice: { of: userAccessMapping, with: [] }
             - { kind: ref, name: division, lookup: divisionStatusActive, label: Divisi, placeholder: Pilih divisi }
             - { kind: ref, name: building, lookup: buildingStatusActive, label: Gedung, placeholder: Pilih gedung }
             - kind: textarea
@@ -4732,7 +4755,7 @@ app:
             icon: { icon: UserX, size: 16 }
             tone: danger
             reason: { label: Alasan, required: true, maxLength: 1000 }
-            confirm: Role ini langsung tidak berlaku lagi di lokasi itu.
+            confirm: Role ini langsung tidak berlaku lagi di lokasi itu. Checklist yang jadi tidak bisa dikerjakannya dilepas dan menunggu petugas baru.
             toast: Akses dicabut.
         related:
           - { key: userAccessDomain, page: userAccessDomain, by: userAccessMapping, label: Batasan bidang }
@@ -4757,12 +4780,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: userAccessMapping
-            searchPlaceholder: Cari batasan bidang menurut akses pengguna
-            searchParam: userAccessMapping.name
+            searchParam: [userAccessMapping.name, operationalDomain.name]
+            searchPlaceholder: Cari akses pengguna atau bidang operasional
             emptyTitle: Belum ada batasan bidang
             emptyBody: Mulai dengan “Buat batasan bidang”.
             primaryAction: { label: Buat batasan bidang, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -4922,12 +4946,13 @@ app:
             minTableWidth: 992
             buttonActionVariant: menu
             rowLabel: user
-            searchPlaceholder: Cari penempatan kerja menurut pengguna
-            searchParam: user.name
+            searchParam: [user.name, operationalDomain.name, divisionBuilding.name, floor.name, area.name]
+            searchPlaceholder: "Cari pengguna, bidang operasional, lantai…"
             emptyTitle: Belum ada penempatan kerja
             emptyBody: Mulai dengan “Buat penempatan kerja”.
             primaryAction: { label: Buat penempatan kerja, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -5014,12 +5039,14 @@ app:
               label: Bidang operasional
               placeholder: Pilih bidang operasional
               required: { message: Pilih bidang operasional. }
+              choice: { of: userAssignment, with: [user, divisionBuilding] }
             - kind: ref
               name: divisionBuilding
               lookup: divisionBuilding
               label: Divisi dan gedung
               placeholder: Pilih divisi dan gedung
               required: { message: Pilih divisi dan gedung. }
+              choice: { of: userAssignment, with: [user, operationalDomain] }
             - kind: date
               name: startDate
               dayOnly: true
@@ -5033,8 +5060,24 @@ app:
               placeholder: Pilih tanggal
               helperText: Kosong berarti masih berlaku.
               notBefore: { field: startDate, message: Sampai tidak boleh sebelum mulai. }
-            - { kind: ref, name: floor, lookup: floorStatusActive, label: Lantai, placeholder: Pilih lantai }
-            - { kind: ref, name: area, lookup: areaStatusActive, label: Area, placeholder: Pilih area }
+            - kind: ref
+              name: floor
+              lookup: floorStatusActive
+              label: Lantai
+              placeholder: Pilih lantai
+              choice:
+                of: userAssignment
+                with: [divisionBuilding]
+                first: [{ name: divisionBuilding, label: divisi dan gedung }]
+            - kind: ref
+              name: area
+              lookup: areaStatusActive
+              label: Area
+              placeholder: Pilih area
+              choice:
+                of: userAssignment
+                with: [divisionBuilding, floor]
+                first: [{ name: divisionBuilding, label: divisi dan gedung }]
           guard:
             - { required: startDate, message: Mulai wajib diisi }
             - { required: user.id, message: Pengguna wajib diisi }
@@ -5118,12 +5161,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari kelompok pengguna menurut nama
             searchParam: name
+            searchPlaceholder: Cari kelompok pengguna menurut nama
             emptyTitle: Belum ada kelompok pengguna
             emptyBody: Mulai dengan “Buat kelompok pengguna”.
             primaryAction: { label: Buat kelompok pengguna, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -5196,6 +5240,7 @@ app:
               label: Divisi dan gedung
               placeholder: Pilih divisi dan gedung
               required: { message: Pilih divisi dan gedung. }
+              choice: { of: userGroup, with: [] }
           guard:
             - { required: name, message: Nama wajib diisi }
             - { required: divisionBuilding.id, message: Divisi dan gedung wajib diisi }
@@ -5289,12 +5334,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: userGroup
-            searchPlaceholder: Cari anggota kelompok menurut kelompok pengguna
-            searchParam: userGroup.name
+            searchParam: [userGroup.name, user.name]
+            searchPlaceholder: Cari kelompok pengguna atau pengguna
             emptyTitle: Belum ada anggota kelompok
             emptyBody: Mulai dengan “Buat anggota kelompok”.
             primaryAction: { label: Buat anggota kelompok, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -5358,12 +5404,14 @@ app:
               label: Kelompok pengguna
               placeholder: Pilih kelompok pengguna
               required: { message: Pilih kelompok pengguna. }
+              choice: { of: userGroupMember, with: [] }
             - kind: ref
               name: user
               lookup: userStatusActive
               label: Pengguna
               placeholder: Pilih pengguna
               required: { message: Pilih pengguna. }
+              choice: { of: userGroupMember, with: [userGroup], first: [{ name: userGroup, label: kelompok pengguna }] }
             - kind: date
               name: startDate
               dayOnly: true
@@ -5442,12 +5490,13 @@ app:
             minTableWidth: 1102
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari tinjauan akses menurut nama
             searchParam: name
+            searchPlaceholder: Cari tinjauan akses menurut nama
             emptyTitle: Belum ada tinjauan akses
             emptyBody: Mulai dengan “Buat tinjauan akses”.
             primaryAction: { label: Buat tinjauan akses, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -5609,6 +5658,29 @@ app:
             from: [open]
             confirm: Keputusan tidak bisa diubah lagi setelah tinjauan ditutup.
             toast: Tinjauan ditutup.
+          - name: handOver
+            label: Ganti peninjau
+            icon: { icon: UserCheck, size: 16 }
+            from: [open]
+            form:
+              fields:
+                - kind: ref
+                  name: reviewer
+                  lookup: userStatusActive
+                  label: Peninjau
+                  placeholder: Pilih peninjau
+                  required: { message: Pilih peninjau. }
+                - kind: ref
+                  name: secondReviewer
+                  lookup: userStatusActive
+                  label: Peninjau kedua
+                  placeholder: Pilih peninjau kedua
+              payload:
+                reviewer: { lovRef: reviewer, type: AppUserRef, referredType: AppUser }
+                secondReviewer: { lovRef: secondReviewer, type: AppUserRef, referredType: AppUser }
+            reason: { label: Alasan, required: true, maxLength: 1000 }
+            confirm: Yang belum diputuskan pindah ke peninjau baru. Keputusan yang sudah ada tidak berubah.
+            toast: Peninjau diganti.
         related: [{ key: accessReviewItem, page: accessReviewItem, by: accessReview, label: Butir tinjauan }]
     accessReviewItem:
       kind: resource
@@ -5630,11 +5702,12 @@ app:
             minTableWidth: 1016
             buttonActionVariant: menu
             rowLabel: userSnapshot
-            searchPlaceholder: Cari butir tinjauan menurut pengguna
             searchParam: userSnapshot
+            searchPlaceholder: Cari butir tinjauan menurut pengguna
             emptyTitle: Belum ada butir tinjauan
             emptyBody: Butir tinjauan tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -5950,6 +6023,7 @@ app:
           grant: { field: userAccessMapping, page: userAccessMapping }
           steps: { decide: decide, follow: followUp }
           open: { field: status, value: open }
+          period: { page: accessReview, by: accessReview, due: dueDate }
     checklistTemplate:
       kind: resource
       dir: checklist-template
@@ -5970,12 +6044,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari template checklist menurut nama template
             searchParam: name
+            searchPlaceholder: Cari template checklist menurut nama template
             emptyTitle: Belum ada template checklist
             emptyBody: Mulai dengan “Buat template checklist”.
             primaryAction: { label: Buat template checklist, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom: { id: { path: id }, name: { pick: [name], empty: Template checklist }, status: { path: status } }
           columns:
@@ -5983,10 +6058,10 @@ app:
             - key: status
               label: Status
               sortable: true
-              width: 110
+              width: 154
               render: primary-plain
               empty: em-dash
-              value: { oneOf: status, labels: { inactive: Nonaktif, active: Aktif } }
+              value: { oneOf: status, labels: { new: Belum punya form, active: Aktif, inactive: Nonaktif } }
           optionalColumns:
             - key: statusReason
               label: Alasan nonaktif
@@ -6001,7 +6076,10 @@ app:
             - key: status
               label: Status
               type: options
-              options: [{ value: inactive, label: Nonaktif }, { value: active, label: Aktif }]
+              options:
+                - { value: new, label: Belum punya form }
+                - { value: active, label: Aktif }
+                - { value: inactive, label: Nonaktif }
             - { key: statusReason, label: Alasan nonaktif, type: text }
           rowActions:
             - key: view
@@ -6065,7 +6143,7 @@ app:
                 items:
                   - label: Status
                     path: status
-                    value: { oneOf: status, labels: { inactive: Nonaktif, active: Aktif } }
+                    value: { oneOf: status, labels: { new: Belum punya form, active: Aktif, inactive: Nonaktif } }
                   - { label: Alasan nonaktif, path: statusReason }
             aside: []
           collections: []
@@ -6118,12 +6196,13 @@ app:
             minTableWidth: 1026
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari versi template menurut judul form
             searchParam: name
+            searchPlaceholder: Cari versi template menurut judul form
             emptyTitle: Belum ada versi template
             emptyBody: Mulai dengan “Buat versi template”.
             primaryAction: { label: Buat versi template, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -6348,6 +6427,7 @@ app:
               lookup: workTypeStatusActive
               label: Jenis pekerjaan
               placeholder: Pilih jenis pekerjaan
+              choice: { of: templateVersion, with: [] }
             - kind: boolean
               name: finalRejectionEnabled
               label: Bisa ditolak final
@@ -6537,12 +6617,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari jadwal template menurut nomor
-            searchParam: name
+            searchParam: [name, checklistTemplate.name, divisionBuilding.name]
+            searchPlaceholder: "Cari nomor, template…"
             emptyTitle: Belum ada jadwal template
             emptyBody: Mulai dengan “Buat jadwal template”.
             primaryAction: { label: Buat jadwal template, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -6663,6 +6744,7 @@ app:
               label: Divisi dan gedung
               placeholder: Pilih divisi dan gedung
               required: { message: Pilih divisi dan gedung. }
+              choice: { of: templateAssignment, with: [] }
             - kind: enum
               name: frequency
               label: Frekuensi
@@ -6930,12 +7012,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: templateAssignment
-            searchPlaceholder: Cari lokasi jadwal menurut jadwal template
-            searchParam: templateAssignment.name
+            searchParam: [templateAssignment.name, floor.name, area.name]
+            searchPlaceholder: Cari jadwal template atau lantai atau area
             emptyTitle: Belum ada lokasi jadwal
             emptyBody: Mulai dengan “Buat lokasi jadwal”.
             primaryAction: { label: Buat lokasi jadwal, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -7006,8 +7089,25 @@ app:
               label: Jadwal template
               placeholder: Pilih jadwal template
               required: { message: Pilih jadwal template. }
-            - { kind: ref, name: floor, lookup: floorStatusActive, label: Lantai, placeholder: Pilih lantai }
-            - { kind: ref, name: area, lookup: areaStatusActive, label: Area, placeholder: Pilih area }
+              choice: { of: templateAssignmentTarget, with: [] }
+            - kind: ref
+              name: floor
+              lookup: floorStatusActive
+              label: Lantai
+              placeholder: Pilih lantai
+              choice:
+                of: templateAssignmentTarget
+                with: [templateAssignment]
+                first: [{ name: templateAssignment, label: jadwal template }]
+            - kind: ref
+              name: area
+              lookup: areaStatusActive
+              label: Area
+              placeholder: Pilih area
+              choice:
+                of: templateAssignmentTarget
+                with: [templateAssignment, floor]
+                first: [{ name: templateAssignment, label: jadwal template }]
             - kind: textarea
               name: note
               label: Catatan
@@ -7085,12 +7185,13 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: templateAssignment
-            searchPlaceholder: Cari petugas jadwal menurut jadwal template
-            searchParam: templateAssignment.name
+            searchParam: [templateAssignment.name, user.name, userGroup.name]
+            searchPlaceholder: Cari jadwal template atau pengguna atau kelompok pengguna
             emptyTitle: Belum ada petugas jadwal
             emptyBody: Mulai dengan “Buat petugas jadwal”.
             primaryAction: { label: Buat petugas jadwal, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -7165,12 +7266,25 @@ app:
               label: Jadwal template
               placeholder: Pilih jadwal template
               required: { message: Pilih jadwal template. }
-            - { kind: ref, name: user, lookup: userStatusActive, label: Pengguna, placeholder: Pilih pengguna }
+              choice: { of: templateAssignmentAssignee, with: [] }
+            - kind: ref
+              name: user
+              lookup: userStatusActive
+              label: Pengguna
+              placeholder: Pilih pengguna
+              choice:
+                of: templateAssignmentAssignee
+                with: [templateAssignment]
+                first: [{ name: templateAssignment, label: jadwal template }]
             - kind: ref
               name: userGroup
               lookup: userGroupStatusActive
               label: Kelompok pengguna
               placeholder: Pilih kelompok pengguna
+              choice:
+                of: templateAssignmentAssignee
+                with: [templateAssignment]
+                first: [{ name: templateAssignment, label: jadwal template }]
             - kind: textarea
               name: note
               label: Catatan
@@ -7245,12 +7359,13 @@ app:
             minTableWidth: 1116
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari checklist menurut nomor
-            searchParam: name
+            searchParam: [name, templateVersion.name, divisionBuilding.name, floor.name, area.name, assignee.name]
+            searchPlaceholder: "Cari nomor, form, petugas…"
             emptyTitle: Belum ada checklist
             emptyBody: Mulai dengan “Buat checklist”.
             primaryAction: { label: Buat checklist, icon: { icon: Plus, size: 16 } }
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -7394,12 +7509,14 @@ app:
               label: Form
               placeholder: Pilih form
               required: { message: Pilih form. }
+              choice: { of: checklist, with: [divisionBuilding, assignee] }
             - kind: ref
               name: divisionBuilding
               lookup: divisionBuilding
               label: Divisi dan gedung
               placeholder: Pilih divisi dan gedung
               required: { message: Pilih divisi dan gedung. }
+              choice: { of: checklist, with: [templateVersion, assignee] }
             - kind: date
               name: periodDate
               dayOnly: true
@@ -7419,9 +7536,33 @@ app:
               label: Batas akhir
               placeholder: Pilih tanggal
               helperText: Kosong berarti checklist tetap terbuka setelah tenggat.
-            - { kind: ref, name: floor, lookup: floorStatusActive, label: Lantai, placeholder: Pilih lantai }
-            - { kind: ref, name: area, lookup: areaStatusActive, label: Area, placeholder: Pilih area }
-            - { kind: ref, name: assignee, lookup: userStatusActive, label: Petugas, placeholder: Pilih petugas }
+            - kind: ref
+              name: floor
+              lookup: floorStatusActive
+              label: Lantai
+              placeholder: Pilih lantai
+              choice:
+                of: checklist
+                with: [divisionBuilding]
+                first: [{ name: divisionBuilding, label: divisi dan gedung }]
+            - kind: ref
+              name: area
+              lookup: areaStatusActive
+              label: Area
+              placeholder: Pilih area
+              choice:
+                of: checklist
+                with: [divisionBuilding, floor]
+                first: [{ name: divisionBuilding, label: divisi dan gedung }]
+            - kind: ref
+              name: assignee
+              lookup: userStatusActive
+              label: Petugas
+              placeholder: Pilih petugas
+              choice:
+                of: checklist
+                with: [templateVersion, divisionBuilding]
+                first: [{ name: templateVersion, label: form }, { name: divisionBuilding, label: divisi dan gedung }]
           guard:
             - { required: periodDate, message: Untuk tanggal wajib diisi }
             - { required: dueAt, message: Tenggat wajib diisi }
@@ -7531,6 +7672,12 @@ app:
                   label: Petugas
                   placeholder: Pilih petugas
                   required: { message: Pilih petugas. }
+                  choice:
+                    of: checklist
+                    with: [templateVersion, divisionBuilding]
+                    first:
+                      - { name: templateVersion, label: form }
+                      - { name: divisionBuilding, label: divisi dan gedung }
               payload: { assignee: { lovRef: assignee, type: AppUserRef, referredType: AppUser } }
             reason: { label: Alasan, required: true, maxLength: 1000 }
             toast: Petugas ditetapkan.
@@ -7615,11 +7762,12 @@ app:
             minTableWidth: 890
             buttonActionVariant: menu
             rowLabel: toStatus
-            searchPlaceholder: Cari riwayat status menurut menjadi
-            searchParam: toStatus
+            searchParam: [actor.name, reason]
+            searchPlaceholder: Cari nama orang atau alasan
             emptyTitle: Belum ada riwayat status
             emptyBody: Riwayat status tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -7789,11 +7937,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari pengiriman menurut nomor
             searchParam: name
+            searchPlaceholder: Cari pengiriman menurut nomor
             emptyTitle: Belum ada pengiriman
             emptyBody: Pengiriman tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -7958,11 +8107,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: fieldCode
-            searchPlaceholder: Cari jawaban menurut pertanyaan
             searchParam: fieldCode
+            searchPlaceholder: Cari jawaban menurut pertanyaan
             emptyTitle: Belum ada jawaban
             emptyBody: Jawaban tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8099,11 +8249,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: fileName
-            searchPlaceholder: Cari foto dan file menurut nama file
             searchParam: fileName
+            searchPlaceholder: Cari foto dan file menurut nama file
             emptyTitle: Belum ada foto dan file
             emptyBody: Foto dan file tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8222,11 +8373,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: signer
-            searchPlaceholder: Cari tanda tangan menurut oleh
             searchParam: signer.name
+            searchPlaceholder: Cari tanda tangan
             emptyTitle: Belum ada tanda tangan
             emptyBody: Tanda tangan tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8317,11 +8469,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: checklistSubmission
-            searchPlaceholder: Cari hasil pemeriksaan menurut pengiriman
-            searchParam: checklistSubmission.name
+            searchParam: [checklistSubmission.name, verifier.name]
+            searchPlaceholder: Cari pengiriman…
             emptyTitle: Belum ada hasil pemeriksaan
             emptyBody: Hasil pemeriksaan tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8485,11 +8638,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari aturan notifikasi menurut nama
             searchParam: name
+            searchPlaceholder: Cari aturan notifikasi menurut nama
             emptyTitle: Belum ada aturan notifikasi
             emptyBody: Aturan notifikasi tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8775,11 +8929,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: message
-            searchPlaceholder: Cari notifikasi menurut pesan
             searchParam: message
+            searchPlaceholder: Cari notifikasi menurut pesan
             emptyTitle: Belum ada notifikasi
             emptyBody: Notifikasi tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -8888,11 +9043,12 @@ app:
             minTableWidth: 860
             buttonActionVariant: menu
             rowLabel: name
-            searchPlaceholder: Cari konfigurasi aplikasi menurut nama
             searchParam: name
+            searchPlaceholder: Cari konfigurasi aplikasi menurut nama
             emptyTitle: Belum ada konfigurasi aplikasi
             emptyBody: Konfigurasi aplikasi tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -9059,14 +9215,15 @@ app:
             title: Catatan audit
             description: "Siapa mengubah apa, dan kapan. Tidak bisa diubah siapa pun."
             noun: [catatan audit, catatan audit]
-            minTableWidth: 1058
+            minTableWidth: 1082
             buttonActionVariant: menu
             rowLabel: objectNameSnapshot
-            searchPlaceholder: Cari catatan audit menurut data
-            searchParam: objectNameSnapshot
+            searchParam: [objectNameSnapshot, actor.name, reason]
+            searchPlaceholder: "Cari nama data, orang, atau alasan"
             emptyTitle: Belum ada catatan audit
             emptyBody: Catatan audit tampil di sini begitu ada.
             refresh: true
+            compact: true
             rowClick: open-detail
           rowFrom:
             id: { path: id }
@@ -9082,7 +9239,7 @@ app:
             - key: action
               label: Aksi
               sortable: true
-              width: 228
+              width: 252
               render: primary-plain
               empty: em-dash
               value:
@@ -9099,10 +9256,13 @@ app:
                   attach: File ditambahkan
                   detach: File dihapus
                   publish: Dipublikasikan
+                  release: Dilepas dari petugasnya
+                  expire: "Ditutup: lewat batas akhir"
                   deactivate: Nonaktifkan
                   activate: Aktifkan
                   revoke: Cabut akses
                   close: Tutup tinjauan
+                  handOver: Ganti peninjau
                   decide: Putuskan
                   followUp: Catat tindak lanjut
                   newVersion: Buat versi baru
@@ -9189,10 +9349,13 @@ app:
                 - { value: attach, label: File ditambahkan }
                 - { value: detach, label: File dihapus }
                 - { value: publish, label: Dipublikasikan }
+                - { value: release, label: Dilepas dari petugasnya }
+                - { value: expire, label: "Ditutup: lewat batas akhir" }
                 - { value: deactivate, label: Nonaktifkan }
                 - { value: activate, label: Aktifkan }
                 - { value: revoke, label: Cabut akses }
                 - { value: close, label: Tutup tinjauan }
+                - { value: handOver, label: Ganti peninjau }
                 - { value: decide, label: Putuskan }
                 - { value: followUp, label: Catat tindak lanjut }
                 - { value: newVersion, label: Buat versi baru }
@@ -9263,10 +9426,13 @@ app:
                       attach: File ditambahkan
                       detach: File dihapus
                       publish: Dipublikasikan
+                      release: Dilepas dari petugasnya
+                      expire: "Ditutup: lewat batas akhir"
                       deactivate: Nonaktifkan
                       activate: Aktifkan
                       revoke: Cabut akses
                       close: Tutup tinjauan
+                      handOver: Ganti peninjau
                       decide: Putuskan
                       followUp: Catat tindak lanjut
                       newVersion: Buat versi baru
@@ -9359,10 +9525,13 @@ app:
                         attach: File ditambahkan
                         detach: File dihapus
                         publish: Dipublikasikan
+                        release: Dilepas dari petugasnya
+                        expire: "Ditutup: lewat batas akhir"
                         deactivate: Nonaktifkan
                         activate: Aktifkan
                         revoke: Cabut akses
                         close: Tutup tinjauan
+                        handOver: Ganti peninjau
                         decide: Putuskan
                         followUp: Catat tindak lanjut
                         newVersion: Buat versi baru
@@ -10307,6 +10476,12 @@ app:
             divisionBuilding: { id: map-ga-a }
             area: { id: area-a1-toilet }
             href: /tmf-api/operationalChecklist/v1/userAssignment/asg-budi-toilet
+          - id: asg-sari-b
+            startDate: "2026-01-01"
+            user: { id: usr-sari }
+            operationalDomain: { id: dom-office-boy }
+            divisionBuilding: { id: map-ga-b }
+            href: /tmf-api/operationalChecklist/v1/userAssignment/asg-sari-b
         rules:
           - { field: startDate, kind: required, message: startDate is required }
           - { field: user, kind: required, message: user is required }
@@ -10422,8 +10597,8 @@ app:
           - { field: name, kind: required, message: name is required }
           - field: status
             kind: oneOf
-            values: [inactive, active]
-            message: "status must be one of: inactive, active"
+            values: [new, active, inactive]
+            message: "status must be one of: new, active, inactive"
         references: []
         create: [id, name]
         update: [name]
@@ -10998,16 +11173,19 @@ app:
               - attach
               - detach
               - publish
+              - release
+              - expire
               - deactivate
               - activate
               - revoke
               - close
+              - handOver
               - decide
               - followUp
               - newVersion
               - assign
               - cancel
-            message: "action must be one of: create, update, delete, resetPassword, start, submit, approve, revise, attach, detach, publish, deactivate, activate, revoke, close, decide, followUp, newVersion, assign, cancel"
+            message: "action must be one of: create, update, delete, resetPassword, start, submit, approve, revise, attach, detach, publish, release, expire, deactivate, activate, revoke, close, handOver, decide, followUp, newVersion, assign, cancel"
           - field: objectType
             kind: oneOf
             values:
@@ -11086,7 +11264,7 @@ app:
             update: [role.deactivate, role.activate, userAccessMapping.revoke]
           prm-uar:
             all: [accessReview, accessReviewItem]
-            update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp]
+            update: [accessReview.close, accessReview.handOver, accessReviewItem.decide, accessReviewItem.followUp]
           prm-location:
             all: [division, building, floor, area]
             update:
@@ -11197,6 +11375,10 @@ app:
           due: dueAt
           closes: cutoffAt
           place: [divisionBuilding, floor, area]
+          release: { reason: Petugasnya tidak bisa mengerjakannya lagi., moved: true }
+          expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }
+          checkers:
+            plan: { resource: TemplateAssignment, of: checklistTemplate, place: divisionBuilding, until: endDate }
           status:
             open: Not Started
             filling: In Progress
@@ -11508,7 +11690,12 @@ app:
               enum: [active, inactive]
               labels: { active: Aktif, inactive: Nonaktif }
             - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
-          references: [{ name: floor, label: Lantai, resource: Floor, required: true, where: { status: active } }]
+          references:
+            - name: floor
+              label: Lantai
+              resource: Floor
+              required: true
+              where: { status: active, building.status: active }
           actions:
             - name: deactivate
               label: Nonaktifkan
@@ -11567,7 +11754,7 @@ app:
               from: [active]
               to: inactive
               ask: [statusReason]
-              confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Pekerjaan lamanya tetap tampil.
+              confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Checklist yang belum dikirimnya dilepas dan menunggu petugas baru. Pekerjaan lamanya tetap tampil.
               done: Pengguna dinonaktifkan.
             - name: activate
               label: Aktifkan
@@ -11688,7 +11875,11 @@ app:
           references:
             - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
             - { name: role, label: Role, resource: Role, required: true, where: { status: active } }
-            - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding }
+            - name: divisionBuilding
+              label: Divisi dan gedung
+              resource: DivisionBuilding
+              where: { division.status: active, building.status: active }
+              until: endDate
             - { name: division, label: Divisi, resource: Division, where: { status: active } }
             - { name: building, label: Gedung, resource: Building, where: { status: active } }
           actions:
@@ -11698,7 +11889,7 @@ app:
               tone: danger
               set: { endDate: now }
               reason: { label: Alasan }
-              confirm: Role ini langsung tidak berlaku lagi di lokasi itu.
+              confirm: Role ini langsung tidak berlaku lagi di lokasi itu. Checklist yang jadi tidak bisa dikerjakannya dilepas dan menunggu petugas baru.
               done: Akses dicabut.
           operations: [list, create, retrieve, update]
           events: [Create, AttributeValueChange]
@@ -11727,9 +11918,24 @@ app:
               resource: OperationalDomain
               required: true
               where: { status: active }
-            - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
-            - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-            - { name: area, label: Area, resource: Area, where: { status: active } }
+            - name: divisionBuilding
+              label: Divisi dan gedung
+              resource: DivisionBuilding
+              required: true
+              where: { division.status: active, building.status: active }
+              until: endDate
+            - name: floor
+              label: Lantai
+              resource: Floor
+              where: { status: active, building: { same: divisionBuilding.building } }
+            - name: area
+              label: Area
+              resource: Area
+              where:
+                status: active
+                floor.status: active
+                floor.building: { same: divisionBuilding.building }
+                floor: { same: floor }
           visible: { own: user, place: divisionBuilding, kind: operationalDomain }
           operations: [list, create, retrieve, update]
           events: [Create, AttributeValueChange]
@@ -11746,7 +11952,13 @@ app:
               enum: [active, inactive]
               labels: { active: Aktif, inactive: Nonaktif }
             - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
-          references: [{ name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }]
+          references:
+            - name: divisionBuilding
+              label: Divisi dan gedung
+              resource: DivisionBuilding
+              required: true
+              where: { division.status: active, building.status: active }
+              until: endDate
           actions:
             - name: deactivate
               label: Nonaktifkan
@@ -11778,7 +11990,16 @@ app:
               resource: UserGroup
               required: true
               where: { status: active }
-            - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
+            - name: user
+              label: Pengguna
+              resource: AppUser
+              required: true
+              where: { status: active }
+              has:
+                resource: UserAssignment
+                by: user
+                until: endDate
+                where: { divisionBuilding: { same: userGroup.divisionBuilding } }
           visible: { as: userGroup }
           operations: [list, create, retrieve, update]
           events: [Create, AttributeValueChange]
@@ -11813,6 +12034,14 @@ app:
               set: { closedAt: now }
               confirm: Keputusan tidak bisa diubah lagi setelah tinjauan ditutup.
               done: Tinjauan ditutup.
+            - name: handOver
+              label: Ganti peninjau
+              icon: UserCheck
+              from: [open]
+              ask: [reviewer, { name: secondReviewer, optional: true }]
+              reason: { label: Alasan }
+              confirm: Yang belum diputuskan pindah ke peninjau baru. Keputusan yang sudah ada tidak berubah.
+              done: Peninjau diganti.
         - name: AccessReviewItem
           label: Butir tinjauan
           fields:
@@ -11888,9 +12117,9 @@ app:
               type: string
               required: true
               managed: true
-              initial: inactive
-              enum: [inactive, active]
-              labels: { active: Aktif, inactive: Nonaktif }
+              initial: new
+              enum: [new, active, inactive]
+              labels: { new: Belum punya form, active: Aktif, inactive: Nonaktif }
             - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
           actions:
             - name: deactivate
@@ -11947,7 +12176,10 @@ app:
           references:
             - { name: checklistTemplate, label: Template, resource: ChecklistTemplate, required: true }
             - { name: formType, label: Jenis form, resource: FormType, where: { status: active } }
-            - { name: workType, label: Jenis pekerjaan, resource: WorkType, where: { status: active } }
+            - name: workType
+              label: Jenis pekerjaan
+              resource: WorkType
+              where: { status: active, operationalDomain.status: active }
             - { name: publishedBy, label: Dipublikasikan oleh, resource: AppUser, managed: true }
           collections:
             - name: section
@@ -12126,7 +12358,12 @@ app:
               resource: ChecklistTemplate
               required: true
               where: { status: active }
-            - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+            - name: divisionBuilding
+              label: Divisi dan gedung
+              resource: DivisionBuilding
+              required: true
+              where: { division.status: active, building.status: active }
+              until: endDate
           collections:
             - name: weekday
               label: Hari
@@ -12160,8 +12397,18 @@ app:
           fields: [{ name: note, label: Catatan, type: string, maxLength: 500 }]
           references:
             - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
-            - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-            - { name: area, label: Area, resource: Area, where: { status: active } }
+            - name: floor
+              label: Lantai
+              resource: Floor
+              where: { status: active, building: { same: templateAssignment.divisionBuilding.building } }
+            - name: area
+              label: Area
+              resource: Area
+              where:
+                status: active
+                floor.status: active
+                floor.building: { same: templateAssignment.divisionBuilding.building }
+                floor: { same: floor }
           visible: { as: templateAssignment }
           operations: [list, create, retrieve, update, delete]
           events: [Create, AttributeValueChange, Delete]
@@ -12170,8 +12417,19 @@ app:
           fields: [{ name: note, label: Catatan, type: string, maxLength: 500 }]
           references:
             - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
-            - { name: user, label: Pengguna, resource: AppUser, where: { status: active } }
-            - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, where: { status: active } }
+            - name: user
+              label: Pengguna
+              resource: AppUser
+              where: { status: active }
+              has:
+                resource: UserAssignment
+                by: user
+                until: endDate
+                where: { divisionBuilding: { same: templateAssignment.divisionBuilding } }
+            - name: userGroup
+              label: Kelompok pengguna
+              resource: UserGroup
+              where: { status: active, divisionBuilding: { same: templateAssignment.divisionBuilding } }
           visible: { as: templateAssignment }
           operations: [list, create, retrieve, update, delete]
           events: [Create, AttributeValueChange, Delete]
@@ -12220,12 +12478,38 @@ app:
               label: Form
               resource: TemplateVersion
               required: true
-              where: { status: Published }
+              where: { status: Published, checklistTemplate.status: active, workType.operationalDomain.status: active }
             - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, managed: true }
-            - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
-            - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-            - { name: area, label: Area, resource: Area, where: { status: active } }
-            - { name: assignee, label: Petugas, resource: AppUser, where: { status: active } }
+            - name: divisionBuilding
+              label: Divisi dan gedung
+              resource: DivisionBuilding
+              required: true
+              where: { division.status: active, building.status: active }
+              until: endDate
+            - name: floor
+              label: Lantai
+              resource: Floor
+              where: { status: active, building: { same: divisionBuilding.building } }
+            - name: area
+              label: Area
+              resource: Area
+              where:
+                status: active
+                floor.status: active
+                floor.building: { same: divisionBuilding.building }
+                floor: { same: floor }
+            - name: assignee
+              label: Petugas
+              resource: AppUser
+              where: { status: active }
+              has:
+                resource: UserAssignment
+                by: user
+                from: startDate
+                until: endDate
+                where:
+                  divisionBuilding: { same: divisionBuilding }
+                  operationalDomain: { same: templateVersion.workType.operationalDomain }
           visible: { own: assignee, place: divisionBuilding, kind: templateVersion.workType.operationalDomain }
           history:
             resource: StatusHistory

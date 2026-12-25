@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 992,
       buttonActionVariant: 'menu',
       rowLabel: 'user',
-      searchPlaceholder: 'Cari penempatan kerja menurut pengguna',
-      searchParam: 'user.name',
+      searchParam: ['user.name', 'operationalDomain.name', 'divisionBuilding.name', 'floor.name', 'area.name'],
+      searchPlaceholder: 'Cari pengguna, bidang operasional, lantai…',
       emptyTitle: 'Belum ada penempatan kerja',
       emptyBody: 'Mulai dengan “Buat penempatan kerja”.',
       primaryAction: { label: 'Buat penempatan kerja', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -129,6 +130,7 @@ export const config: ResourceConfig = {
         label: 'Bidang operasional',
         placeholder: 'Pilih bidang operasional',
         required: { message: 'Pilih bidang operasional.' },
+        choice: { of: 'userAssignment', with: ['user', 'divisionBuilding'] },
       },
       {
         kind: 'ref',
@@ -137,6 +139,7 @@ export const config: ResourceConfig = {
         label: 'Divisi dan gedung',
         placeholder: 'Pilih divisi dan gedung',
         required: { message: 'Pilih divisi dan gedung.' },
+        choice: { of: 'userAssignment', with: ['user', 'operationalDomain'] },
       },
       {
         kind: 'date',
@@ -155,8 +158,30 @@ export const config: ResourceConfig = {
         helperText: 'Kosong berarti masih berlaku.',
         notBefore: { field: 'startDate', message: 'Sampai tidak boleh sebelum mulai.' },
       },
-      { kind: 'ref', name: 'floor', lookup: 'floorStatusActive', label: 'Lantai', placeholder: 'Pilih lantai' },
-      { kind: 'ref', name: 'area', lookup: 'areaStatusActive', label: 'Area', placeholder: 'Pilih area' },
+      {
+        kind: 'ref',
+        name: 'floor',
+        lookup: 'floorStatusActive',
+        label: 'Lantai',
+        placeholder: 'Pilih lantai',
+        choice: {
+          of: 'userAssignment',
+          with: ['divisionBuilding'],
+          first: [{ name: 'divisionBuilding', label: 'divisi dan gedung' }],
+        },
+      },
+      {
+        kind: 'ref',
+        name: 'area',
+        lookup: 'areaStatusActive',
+        label: 'Area',
+        placeholder: 'Pilih area',
+        choice: {
+          of: 'userAssignment',
+          with: ['divisionBuilding', 'floor'],
+          first: [{ name: 'divisionBuilding', label: 'divisi dan gedung' }],
+        },
+      },
     ],
     guard: [
       { required: 'startDate', message: 'Mulai wajib diisi' },
@@ -236,4 +261,11 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [
+    { page: 'operationalDomain', by: 'operationalDomain', tab: 'userAssignment' },
+    { page: 'floor', by: 'floor', tab: 'userAssignment' },
+    { page: 'area', by: 'area', tab: 'userAssignment' },
+    { page: 'divisionBuilding', by: 'divisionBuilding', tab: 'userAssignment' },
+    { page: 'user', by: 'user', tab: 'userAssignment' },
+  ],
 };

@@ -158,7 +158,7 @@ App yang YAML domainnya punya `access`, `actions`, atau `forms` mendapat kemampu
 | Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan; yang belum diputuskan bisa dialihkan ke peninjau lain | `review_test.go` |
 | Pekerjaan terlantar | Pekerjaan yang belum dikirim dilepas begitu petugasnya dinonaktifkan, aksesnya berakhir, atau tidak bekerja di lokasinya lagi, di transaksi yang sama; yang lewat batas akhir ditutup sendiri (`Expired`); dan yang harus diperiksa hanya bisa direncanakan di lokasi yang punya pemeriksa lain | `leftover_test.go`, `neudela-mock-check.mjs` |
 
-Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, @@N@@ pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, @@M@@ langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau, dialihkan ke peninjau lain, sampai periodenya ditutup; seorang petugas keluar dan pekerjaannya diteruskan orang lain; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
+Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 106 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 75 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau, dialihkan ke peninjau lain, sampai periodenya ditutup; seorang petugas keluar dan pekerjaannya diteruskan orang lain; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
 
 ### Pemeriksaan independen (2026-12-25)
 

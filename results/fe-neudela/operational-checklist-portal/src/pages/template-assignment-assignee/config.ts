@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'templateAssignment',
-      searchPlaceholder: 'Cari petugas jadwal menurut jadwal template',
-      searchParam: 'templateAssignment.name',
+      searchParam: ['templateAssignment.name', 'user.name', 'userGroup.name'],
+      searchPlaceholder: 'Cari jadwal template atau pengguna atau kelompok pengguna',
       emptyTitle: 'Belum ada petugas jadwal',
       emptyBody: 'Mulai dengan “Buat petugas jadwal”.',
       primaryAction: { label: 'Buat petugas jadwal', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -118,14 +119,31 @@ export const config: ResourceConfig = {
         label: 'Jadwal template',
         placeholder: 'Pilih jadwal template',
         required: { message: 'Pilih jadwal template.' },
+        choice: { of: 'templateAssignmentAssignee', with: [] },
       },
-      { kind: 'ref', name: 'user', lookup: 'userStatusActive', label: 'Pengguna', placeholder: 'Pilih pengguna' },
+      {
+        kind: 'ref',
+        name: 'user',
+        lookup: 'userStatusActive',
+        label: 'Pengguna',
+        placeholder: 'Pilih pengguna',
+        choice: {
+          of: 'templateAssignmentAssignee',
+          with: ['templateAssignment'],
+          first: [{ name: 'templateAssignment', label: 'jadwal template' }],
+        },
+      },
       {
         kind: 'ref',
         name: 'userGroup',
         lookup: 'userGroupStatusActive',
         label: 'Kelompok pengguna',
         placeholder: 'Pilih kelompok pengguna',
+        choice: {
+          of: 'templateAssignmentAssignee',
+          with: ['templateAssignment'],
+          first: [{ name: 'templateAssignment', label: 'jadwal template' }],
+        },
       },
       {
         kind: 'textarea',
@@ -197,4 +215,9 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [
+    { page: 'user', by: 'user', tab: 'templateAssignmentAssignee' },
+    { page: 'userGroup', by: 'userGroup', tab: 'templateAssignmentAssignee' },
+    { page: 'templateAssignment', by: 'templateAssignment', tab: 'templateAssignmentAssignee' },
+  ],
 };

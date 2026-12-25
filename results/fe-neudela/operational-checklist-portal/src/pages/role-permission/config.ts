@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'role',
-      searchPlaceholder: 'Cari matriks akses menurut role',
-      searchParam: 'role.name',
+      searchParam: ['role.name', 'permission.name'],
+      searchPlaceholder: 'Cari role atau fitur',
       emptyTitle: 'Belum ada matriks akses',
       emptyBody: 'Mulai dengan “Buat matriks akses”.',
       primaryAction: { label: 'Buat matriks akses', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -318,4 +319,8 @@ export const config: ResourceConfig = {
       },
     ],
   },
+  within: [
+    { page: 'role', by: 'role', tab: 'rolePermission' },
+    { page: 'permission', by: 'permission', tab: 'rolePermission' },
+  ],
 };

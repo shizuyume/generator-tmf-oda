@@ -86,10 +86,13 @@ generation:
       - src/App.tsx
       - src/RoutedPlace.tsx                  # tempat pengguna berada = alamat URL
       - src/access/MatrixPanel.tsx
+      - src/access/Newcomer.tsx
       - src/access/ReviewPanel.tsx
+      - src/access/ReviewsWaiting.tsx
       - src/access/access.css
       - src/access/matrix.ts
       - src/access/text.ts
+      - src/access/waiting.ts
       - src/bootstrap.tsx
       - src/builder/Bar.tsx
       - src/builder/BuilderPage.tsx
@@ -252,6 +255,7 @@ generation:
       - src/resource/text.ts
       - src/resource/twins.ts
       - src/resource/types.ts
+      - src/resource/useChoice.ts
       - src/resource/useLookups.ts
       - src/resource/useRecord.ts
       - src/resource/useRecordForm.ts
@@ -1039,6 +1043,7 @@ template:
           aria: "WAI-ARIA combobox: input[role=combobox][aria-autocomplete=list][aria-expanded][aria-controls][aria-activedescendant] + div[role=listbox] > div[role=option]"
           wrapper: { element: div, role: group, ariaLabel: "{label} (required) | {label}" }
           search: "ketikan → lookup(query) ke API pemilik entity (queryParam lookup), debounce 300ms, respons basi dibuang (seq); query kosong = halaman pertama bersama (useLookups)"
+          choice: "pilihan yang bergantung pada isian lain (useChoice): service yang menyaring (choiceFor, choiceWith.*), dikosongkan bila tidak cocok lagi; tertutup selama `first` belum dipilih"
           options: "{label: name || id, description: id}; halaman penuh (= limit) → 'Showing the first {limit} — type to search for more.'"
           keys: { ArrowDown/ArrowUp: "buka / pindah", Enter: pilih, Escape: "tutup list saja (tidak menutup dialog)", Tab: tutup }
           states: { loading: "Searching “{q}”… + spinner", empty: "No matches for “{q}”.", error: "{lookup.error}" }
@@ -2630,6 +2635,50 @@ template:
               - select: ".lt-fchips__clear.neuron-btn"
                 decl:
                   margin-left: "0"
+              - select: ".lab-page:has(> .lt--compact) .lab-page__subtitle, .lt--compact .lt-head__title, .lt--compact .lt-head__desc"
+                note: "a compact list begins on the first screen: its tools are signs next to its button, and the page has said its title"
+                decl:
+                  display: "none"
+              - select: ".lt--compact .lt-head"
+                decl:
+                  padding-block: "10px"
+              - select: ".lt--compact .lt-toolbar"
+                decl:
+                  gap: "10px"
+                  padding-block: "10px"
+              - select: ".lt--compact .lt-toolbar__right"
+                decl:
+                  display: "contents"
+              - select: ".lt--compact .lt-toolbar__search"
+                decl:
+                  order: "1"
+              - select: ".lt--compact .lt-toolbar__right > .neuron-btn"
+                decl:
+                  flex: "1 1 0"
+                  min-width: "0"
+                  padding-inline: "12px"
+              - select: ".lt--compact .lt-toolbar__refresh"
+                note: "the browser has a way to do that, and a list is read anew whenever one comes to it"
+                decl:
+                  display: "none"
+              - select: ".lt--compact .lt-toolbar__left"
+                decl:
+                  flex-wrap: "nowrap"
+              - select: ".lt--compact .lt-toolbar__left .neuron-btn:not(.is-active)"
+                decl:
+                  gap: "0"
+                  min-width: "44px"
+                  padding-inline: "0"
+                  justify-content: "center"
+                  font-size: "0"
+              - select: ".lt--compact .lt-toolbar__left svg"
+                decl:
+                  width: "18px"
+                  height: "18px"
+              - select: ".lt--compact .lt-toolbar__left .neuron-btn :has(> svg)"
+                decl:
+                  width: "auto"
+                  height: "auto"
       - id: detail
         file: src/components/detail/Detail.css
         importedBy: [src/components/detail/DetailCard.tsx, src/components/detail/DetailHeader.tsx, src/components/detail/DetailTable.tsx, src/components/detail/OverviewBlocks.tsx, src/components/detail/ViewToggle.tsx]

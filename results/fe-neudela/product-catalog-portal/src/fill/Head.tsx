@@ -59,12 +59,12 @@ export function Fact({ icon: Icon, tone, children }: Readonly<{ icon: LucideIcon
   return <li className={tone && `is-${tone}`}><Icon size={20} aria-hidden="true" /><span>{children}</span></li>;
 }
 
-/** What somebody who checked the work said: about the whole, and about single questions. */
-export function Decision({ decision: { what, note, fields, by, at }, definition }: Readonly<{ decision: NonNullable<FillDocument['decision']>; definition: Definition }>) {
+/** What somebody who checked the work said: about the whole, and about single questions. `before` = about the round before the one on screen. */
+export function Decision({ decision: { what, note, fields, by, at, round }, definition, before = false }: Readonly<{ decision: NonNullable<FillDocument['decision']>; definition: Definition; before?: boolean }>) {
   const Icon = what === 'approve' ? ThumbsUp : Undo2;
   return (
     <section className={`fi-decision is-${what}`}>
-      <h2><Icon size={18} aria-hidden="true" />{WORDS.decision[what](by)}</h2>
+      <h2><Icon size={18} aria-hidden="true" />{before ? WORDS.decision.asked(round, by) : WORDS.decision[what](by)}</h2>
       <p className="fi-decision__at"><Moment at={at} /></p>
       {note && <p className="fi-decision__note">{note}</p>}
       {fields.length > 0 && (

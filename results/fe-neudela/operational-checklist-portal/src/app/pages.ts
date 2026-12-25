@@ -275,6 +275,19 @@ export const PAGES: Record<string, PageInfo> = {
         { value: 'not_executed', label: 'Tidak dilaksanakan' },
       ],
     },
+    review: {
+      reviewer: 'reviewer',
+      decision: 'decision',
+      undecided: 'not_reviewed',
+      decide: 'decide',
+      period: {
+        page: 'accessReview',
+        by: 'accessReview',
+        due: 'dueDate',
+        tab: 'accessReviewItem',
+        open: { field: 'status', value: 'open' },
+      },
+    },
   },
   checklistTemplate: {
     path: '/checklist-template',
@@ -284,7 +297,13 @@ export const PAGES: Record<string, PageInfo> = {
     title: 'name',
     create: 'Buat template checklist',
     labels: { id: 'id', status: 'Status', statusReason: 'Alasan nonaktif' },
-    options: { status: [{ value: 'inactive', label: 'Nonaktif' }, { value: 'active', label: 'Aktif' }] },
+    options: {
+      status: [
+        { value: 'new', label: 'Belum punya form' },
+        { value: 'active', label: 'Aktif' },
+        { value: 'inactive', label: 'Nonaktif' },
+      ],
+    },
   },
   templateVersion: {
     path: '/template-version',
@@ -533,10 +552,13 @@ export const PAGES: Record<string, PageInfo> = {
         { value: 'attach', label: 'File ditambahkan' },
         { value: 'detach', label: 'File dihapus' },
         { value: 'publish', label: 'Dipublikasikan' },
+        { value: 'release', label: 'Dilepas dari petugasnya' },
+        { value: 'expire', label: 'Ditutup: lewat batas akhir' },
         { value: 'deactivate', label: 'Nonaktifkan' },
         { value: 'activate', label: 'Aktifkan' },
         { value: 'revoke', label: 'Cabut akses' },
         { value: 'close', label: 'Tutup tinjauan' },
+        { value: 'handOver', label: 'Ganti peninjau' },
         { value: 'decide', label: 'Putuskan' },
         { value: 'followUp', label: 'Catat tindak lanjut' },
         { value: 'newVersion', label: 'Buat versi baru' },

@@ -2,7 +2,7 @@
  * What a service made from a domain definition does besides keeping records, for `npm run dev:mock`:
  * signing in, the access matrix and how far a grant reaches, steps of a record, files, forms made from
  * records, and access reviews. The contract is generators/be-go/docs/app-contract.md; `def` is the
- * definition itself, as MOCK.domain has it. Everybody signs in with PASSWORD.
+ * definition itself, as MOCK.domain has it. Everybody in the examples signs in with PASSWORD.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { checkAnswers, checkDefinition, evaluate, isEmpty, progressOf, takesFiles } from '../src/fill/engine.ts';
@@ -100,7 +100,9 @@ export function domainApi(def: any, world: World) {
   const failures = new Map<string, { count: number; until: number }>();
   const people = access ? at(access.login.resource) : '';
   const meets = (row: Row | undefined, condition: Row) => !!row && Object.entries(condition).every(([k, v]) => same(row[k], v));
-  const secretOf = (person: Row) => secrets.get(person.id) ?? { password: PASSWORD };
+  /** Whoever was there from the start has PASSWORD; anybody made later has none until they are given one. */
+  const present = new Set(people ? world.rows(people).map((p) => p.id) : []);
+  const secretOf = (person: Row) => secrets.get(person.id) ?? { password: present.has(person.id) ? PASSWORD : randomUUID() };
 
   const tokenOf = (req: Request) => /(?:^|;\s*)session=([\w-]+)/.exec(req.header('cookie') ?? '')?.[1];
   function signedIn(req: Request): Row {
@@ -146,16 +148,18 @@ export function domainApi(def: any, world: World) {
   });
   const giving = (person: Row, collection: string, action: string) => held(person).filter((h) => allows(h.rows, collection, action));
 
-  function covers({ grant, role }: Held, person: Row, collection: string, row: Row): boolean {
+  /** `open` = what of it does not count: own, place, kind. */
+  function covers({ grant, role }: Held, person: Row, collection: string, row: Row, open: string[] = []): boolean {
     const visible = about(collection)?.visible;
     const reach = access.role.reach ? role[access.role.reach] : 'scoped';
     if (!visible || reach === 'all') return true;
-    const own = !!visible.own && follow(collection, row, visible.own)?.id === person.id;
+    const own = !!visible.own && (open.includes('own') || follow(collection, row, visible.own)?.id === person.id);
     if (!visible.place || !access.place) return own;
-    if (reach === 'own' && (!own || !follow(collection, row, visible.place))) return own;
+    const anywhere = open.includes('place');
+    if (reach === 'own' && (!own || (!anywhere && !follow(collection, row, visible.place)))) return own;
     const { narrow } = access;
-    const inReach = isFor(grant, follow(collection, row, visible.place));
-    if (!inReach || !narrow || !visible.kind) return inReach;
+    const inReach = anywhere || isFor(grant, follow(collection, row, visible.place));
+    if (!inReach || !narrow || !visible.kind || open.includes('kind')) return inReach;
     const only = world.rows(at(narrow.resource)).filter((n) => n[narrow.grant]?.id === grant.id);
     const kind = follow(collection, row, visible.kind);
     return only.length === 0 || only.some((n) => n[narrow.to]?.id === kind?.id);
@@ -172,6 +176,18 @@ export function domainApi(def: any, world: World) {
     if (!row) return false;
     if (as) return reaches(by, person, at(refsOf(collection).find((r) => r.name === as).resource), follow(collection, row, as));
     return by.some((h) => covers(h, person, collection, row));
+  }
+
+  /** The references that decide who reaches a record: the place first, or the one it is as visible as. */
+  function partsOf(collection: string): { attribute: string; says: string }[] {
+    const visible = about(collection)?.visible ?? {};
+    return ['as', 'place', 'kind', 'own'].flatMap((says) => (visible[says] ? [{ attribute: visible[says].split('.')[0], says }] : []));
+  }
+  /** A record that would be where the caller does not reach it, with the attribute that would have to be another. */
+  function outside(person: Row, collection: string, action: string, row: Row): Refusal {
+    const parts = partsOf(collection);
+    const { attribute } = parts.find(({ says }) => giving(person, collection, action).some((h) => covers(h, person, collection, row, [says]))) ?? parts[0];
+    return new Refusal(403, 'The record would be out of your reach', 'place', { errors: [{ path: attribute, code: 'place', message: `is outside of what you may ${action}` }] });
   }
 
   const OPERATIONS: Record<string, string> = { list: 'list', retrieve: 'read', create: 'create', update: 'update', delete: 'delete' };
@@ -292,6 +308,160 @@ export function domainApi(def: any, world: World) {
     return result;
   }
 
+  // ── what can be chosen ──
+
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: def.timeZone ?? 'UTC' }).format(new Date());
+  /** Is a record about this moment, by the attributes that say from when and until when? A day counts as a whole. */
+  const counts = (row: Row, { from, until }: { from?: string; until?: string }) => {
+    const [since, end] = [from && row[from], until && row[until]];
+    const moment = (at: string) => (at.length === 10 ? today() : now());
+    return !(since && since > moment(since)) && !(end && (end.length === 10 ? end < today() : end <= now()));
+  };
+  const comparisons = (where: Row = {}) => Object.entries(where).filter(([, v]) => v?.same) as [string, { same: string }][];
+  const fixed = (where: Row = {}) => Object.entries(where).filter(([, v]) => !v?.same);
+  const isLike = (collection: string, row: Row, where?: Row) => fixed(where).every(([path, wanted]) => { const is = follow(collection, row, path); return same(is?.id ?? is, wanted); });
+  /** Does it have in common what it should with the record `by`? What that one does not refer to says nothing. */
+  const goesWith = (collection: string, row: Row, where: Row | undefined, of: string, by: Row) => comparisons(where).every(([path, { same: other }]) => {
+    if (!by[other.split('.')[0]]?.id) return true;
+    const [mine, theirs] = [follow(collection, row, path)?.id, follow(of, by, other)?.id];
+    return mine !== undefined && mine === theirs;
+  });
+  const others = (r: any): string[] => [...comparisons(r.where), ...comparisons(r.has?.where)].map(([, { same: path }]) => path.split('.')[0]);
+  const isReferredTo = (r: any, row: Row, of: string, by: Row) => {
+    const collection = at(r.has.resource);
+    return world.rows(collection).some((x) => x[r.has.by]?.id === row.id && counts(x, r.has) && isLike(collection, x, r.has.where) && goesWith(collection, x, r.has.where, of, by));
+  };
+  /** Can `row` be chosen for a reference of the record `by`: what it is like itself, and what it has to go with. */
+  function canBe(r: any, row: Row, of: string, by: Row, chosen = true): boolean {
+    const asksOthers = comparisons(r.has?.where).length > 0;
+    return (!chosen || (isLike(at(r.resource), row, r.where) && counts(row, r))) && goesWith(at(r.resource), row, r.where, of, by)
+      && (!r.has || (!chosen && !asksOthers) || isReferredTo(r, row, of, by));
+  }
+  /** Refuses what cannot be chosen. What was chosen before stays, unless it no longer goes with something else that has changed. */
+  function choosable(collection: string, before: Row | undefined, after: Row) {
+    const changed = (name: string) => !same(before?.[name]?.id, after[name]?.id);
+    const wrong = refsOf(collection).filter((r) => {
+      const row = after[r.name] && find(at(r.resource), after[r.name].id);
+      return row && (changed(r.name) || others(r).some(changed)) && !canBe(r, row, collection, after, changed(r.name));
+    });
+    if (wrong.length) throw new Refusal(422, wrong.map((r) => `${r.name} references a record that cannot be chosen`).join('; '), undefined, { errors: wrong.map((r) => ({ path: r.name, code: 'choice', message: 'references a record that cannot be chosen' })) });
+  }
+  /** What a list is limited to when it is asked for what can be chosen (choiceFor, choiceWith.…). */
+  function offered(req: Request, collection: string): (row: Row) => boolean {
+    const text = req.params.get('choiceFor');
+    if (!text) return () => true;
+    const [of, action, attribute, ...more] = text.split('.');
+    const r = refsOf(of).find((x) => x.name === attribute && at(x.resource) === collection);
+    if (!r || more.length) throw new Refusal(400, `choiceFor: no ${collection} is chosen there`);
+    const given: Row = {};
+    for (const [key, id] of req.params) if (key.startsWith('choiceWith.') && id) given[key.slice('choiceWith.'.length)] = { id };
+    const person = access && signedIn(req);
+    if (person && !giving(person, of, action).length) throw new Refusal(403, 'Forbidden');
+    const open = partsOf(of).filter((p) => p.attribute !== attribute && !given[p.attribute]).map((p) => p.says);
+    const placed = !!person && partsOf(of).some((p) => p.attribute === attribute && p.says !== 'own');
+    const form = person && formOf(of);
+    const doer = form?.who === attribute;
+    return (row) => {
+      const by = { ...given, [attribute]: { id: row.id } };
+      const reachedBy = (who: Row, step: string) => (about(of)?.visible?.as ? reaches(giving(who, of, step), who, of, by) : giving(who, of, step).some((h) => covers(h, who, of, by, open)));
+      return canBe(r, row, of, given) && (!placed || reachedBy(person!, action)) && (!doer || (meets(row, access.login.active) && reachedBy(row, 'fill') && !gone(form, row, of, given)));
+    };
+  }
+
+  // ── work nobody can do any more, or could check (docs/app-contract.md, 1.6) ──
+
+  const undone = (form: any) => [form.status.open, form.status.filling, form.status.revise];
+  /** Where somebody works or is going to, and where they did: is it this place? */
+  function worked(person: Row, there: Row | undefined, over: boolean): boolean {
+    const { work } = access.review;
+    const today = now().slice(0, 10);
+    return world.rows(at(work.resource)).some((w) => w[work.user]?.id === person.id && w[work.place]?.id === there?.id && (over || !w[work.until] || w[work.until] >= today));
+  }
+  /** Did they work where this piece of work is, and no longer do? */
+  function gone(form: any, person: Row, collection: string, row: Row): boolean {
+    const there = form.release?.moved && follow(collection, row, about(collection).visible.place);
+    return !!there && worked(person, there, true) && !worked(person, there, false);
+  }
+  /** Could this person do this piece of work now? */
+  function able(form: any, id: string | undefined, row: Row): boolean {
+    const collection = at(form.record);
+    const person = find(people, id);
+    return !!person && meets(person, access.login.active) && reaches(giving(person, collection, 'fill'), person, collection, row) && !gone(form, person, collection, row);
+  }
+  /** Work goes back to nobody when whoever has it can no longer do it; `left` = it was at a place where they no longer work. */
+  function release(by: Row | undefined, who: (string | undefined)[], left?: string) {
+    const form = forms.find((f: any) => f.release);
+    if (!form) return;
+    const collection = at(form.record);
+    for (const row of [...world.rows(collection)]) {
+      const person = row[form.who]?.id;
+      if (!who.includes(person) || !undone(form).includes(row[statusOf(collection)])) continue;
+      const there = left && follow(collection, row, about(collection).visible.place);
+      const gone = there ? there.id === left && !worked(find(people, person)!, there, false) : !left && !able(form, person, row);
+      if (gone) noted(collection, 'release', by, row, world.change(collection, row.id, { [form.who]: null }), form.release.reason);
+    }
+  }
+  /** What the time brings about: work that was never sent is closed when its time is over, and people lose work as their grants end. */
+  function tidy() {
+    const form = forms.find((f: any) => f.expires || f.release);
+    if (!form || !access) return;
+    const collection = at(form.record);
+    const status = statusOf(collection)!;
+    const all = [...world.rows(collection)];
+    for (const row of form.expires ? all : []) {
+      if (![form.status.open, form.status.filling].includes(row[status]) || whyNot(form, row) !== 'closed') continue;
+      noted(collection, 'expire', undefined, row, world.change(collection, row.id, { [status]: form.expires.to }), form.expires.reason);
+    }
+    if (form.release) release(undefined, [...new Set(all.flatMap((row) => row[form.who]?.id ?? []))]);
+  }
+  /** What a change of a record means for the work somebody has. */
+  function freed(collection: string, by: Row | undefined, before: Row | undefined, after: Row | undefined) {
+    const form = forms.find((f: any) => f.release);
+    if (!form || !access) return;
+    const { login, grant, narrow, review } = access;
+    const both = [before, after].filter(Boolean) as Row[];
+    if (collection === people && before && !meets(after, login.active)) release(by, [before.id]);
+    if (collection === at(grant.resource) && before) release(by, both.map((g) => g[grant.user]?.id));
+    if (narrow && collection === at(narrow.resource)) release(by, both.map((n) => find(at(grant.resource), n[narrow.grant]?.id)?.[grant.user]?.id));
+    if (form.release.moved && collection === at(review.work.resource)) for (const w of both) release(by, [w[review.work.user]?.id], w[review.work.place]?.id);
+  }
+  /** Could somebody else than `who` check what is done here, of this kind? */
+  function checkable(form: any, there: Row | undefined, kind: Row | undefined, who?: string): boolean {
+    const { role, place, narrow } = access;
+    return world.rows(people).some((p) => p.id !== who && meets(p, access.login.active) && giving(p, at(form.record), 'approve').some((h) => {
+      const reach = role.reach ? h.role[role.reach] : 'scoped';
+      if (reach !== 'scoped') return reach === 'all';
+      const only = narrow ? world.rows(at(narrow.resource)).filter((n) => n[narrow.grant]?.id === h.grant.id) : [];
+      return (!place || isFor(h.grant, there)) && (!only.length || only.some((n) => n[narrow.to]?.id === kind?.id));
+    }));
+  }
+  /** The definition a plan stands for: the one in force. */
+  const inForce = (form: any, plan: Row) => world.rows(at(form.definition.resource)).find((v) => v[statusOf(at(form.definition.resource))] === form.definition.publish.to && v[form.definition.publish.replaces.by]?.id === plan[form.checkers.plan.of]?.id);
+  const kindOf = (form: any, version: Row | undefined) => about(at(form.record)).visible?.kind && follow(at(form.definition.resource), version, about(at(form.record)).visible.kind.split('.').slice(1).join('.'));
+  /** Is this plan for something that has to be checked where nobody could? */
+  function unchecked(form: any, plan: Row): boolean {
+    const p = form.checkers.plan;
+    const version = inForce(form, plan);
+    if ((p.until && plan[p.until] && plan[p.until] < now().slice(0, 10)) || !version || !meets(version, form.definition.review ?? {})) return false;
+    return !checkable(form, find(at(access.place.resource), plan[p.place]?.id), kindOf(form, version));
+  }
+  /** Work that has to be checked is only planned where somebody else can do that. */
+  function checked(collection: string, before: Row | undefined, after: Row) {
+    const form = forms.find((f: any) => f.checkers);
+    if (!form || !access) return;
+    const nobody = (path: string) => new Refusal(422, 'Nobody else could check it there', undefined, { errors: [{ path, code: 'checker', message: 'leaves nobody else who could check the work' }] });
+    const kept = (names: string[]) => !!before && names.every((n) => same(before[n]?.id, after[n]?.id));
+    const p = form.checkers.plan;
+    if (p && collection === at(p.resource) && !kept([p.of, p.place]) && unchecked(form, after)) throw nobody(p.place);
+    if (collection !== at(form.record)) return;
+    const { visible } = about(collection);
+    const where = visible.place.split('.')[0];
+    const here = kept([where, form.definition.by]);
+    if (here && (!after[form.who] || kept([form.who]))) return;
+    const version = follow(collection, after, form.definition.by);
+    if (meets(version, form.definition.review ?? {}) && !checkable(form, follow(collection, after, visible.place), kindOf(form, version), after[form.who]?.id)) throw nobody(here ? form.who : where);
+  }
+
   // ── plain records ──
 
   const counters = new Map<string, number>();
@@ -313,9 +483,8 @@ export function domainApi(def: any, world: World) {
     if (!before) {
       for (const f of fields) if (f.initial !== undefined) out[f.name] ??= f.initial;
     }
-    const missing = refs.filter((r) => r.where && out[r.name] && !same(out[r.name].id, before?.[r.name]?.id) && !meets(find(at(r.resource), out[r.name].id), r.where));
-    if (missing.length) throw new Refusal(422, missing.map((r) => `${r.name} references a record that cannot be chosen`).join('; '), undefined, { errors: missing.map((r) => ({ path: r.name, message: 'references a record that cannot be chosen' })) });
     const all = { ...before, ...out };
+    choosable(collection, before, all);
     const value = (row: Row, attribute: string) => (refs.some((r) => r.name === attribute) ? row[attribute]?.id : norm(row[attribute]));
     for (const set of [...fields.filter((f: any) => f.unique).map((f: any) => [f.name]), ...unique]) {
       const twin = world.rows(collection).find((r) => r.id !== before?.id && set.every((a: string) => value(all, a) && value(r, a) === value(all, a)));
@@ -334,11 +503,11 @@ export function domainApi(def: any, world: World) {
     const form = formOf(collection);
     const who = form && access && after[form.who]?.id;
     if (who && !(before && refsOf(collection).every((r) => same(before[r.name]?.id, after[r.name]?.id)))) {
-      const person = find(people, who);
-      if (!person || !meets(person, access.login.active) || !reaches(giving(person, collection, 'fill'), person, collection, after)) {
+      if (!able(form, who, after)) {
         throw new Refusal(422, 'Whoever is asked has to be able to do it', undefined, { errors: [{ path: form.who, code: 'able', message: 'cannot do it yet' }] });
       }
     }
+    checked(collection, before, after);
     if (access?.place && collection === at(access.grant.resource)) {
       const { grant, place } = access;
       const where = place.forms[after[place.when]];
@@ -417,9 +586,17 @@ export function domainApi(def: any, world: World) {
         if (made) return status === made.definition.publish.from;
         return !form || status === form.status.open || (a === 'update' && FORM.start.concat(FORM.fill).includes(status));
       }
+      if (access?.review && collection === at(access.review.item.resource)) {
+        const { period: p, item: i } = access.review;
+        const decides = asksFor(about(collection).actions.find((x: any) => x.name === a), i.decision);
+        if (personOf(row) === person?.id) return false;
+        if (row[i.reviewer]?.id !== person?.id) return !decides && left(row);
+        return !decides || find(at(p.resource), row[i.period]?.id)?.[statusOf(at(p.resource))] === p.open;
+      }
       if (FORM[a]) return FORM[a].includes(status) && (['approve', 'revise', 'publish'].includes(a) || row[form.who]?.id === person?.id);
-      const from = about(collection).actions?.find((x: any) => x.name === a)?.from;
-      return !from || from.includes(status);
+      const own = about(collection).actions?.find((x: any) => x.name === a);
+      if (own && closes(collection, own) && undecidedIn(row).length > 0) return false;
+      return !own?.from || own.from.includes(status);
     });
   }
 
@@ -430,6 +607,12 @@ export function domainApi(def: any, world: World) {
       return v;
     };
     return Object.fromEntries(Object.entries(set).map(([k, v]) => [k, value(k, v)]));
+  }
+
+  /** A step does not take a record to where the caller does not reach it. */
+  function within(person: Row | undefined, collection: string, action: string, before: Row, after: Row) {
+    const moved = partsOf(collection).some(({ attribute, says }) => says !== 'own' && !same(before[attribute]?.id, after[attribute]?.id));
+    if (person && moved && !reaches(giving(person, collection, action), person, collection, after)) throw outside(person, collection, action, after);
   }
 
   function step(req: Request, collection: string, id: string, action: any, body: Row): Reply {
@@ -450,29 +633,58 @@ export function domainApi(def: any, world: World) {
       const twin = action.once && world.rows(collection).find((r) => r[status] === action.once.status && r[action.once.by]?.id === row[action.once.by]?.id);
       if (twin) throw new Refusal(409, `There is one with the status ${action.once.status} already`, 'exists');
       const next = Object.fromEntries(Object.entries(action.next ?? {}).map(([k, by]) => [k, 1 + Math.max(...world.rows(collection).filter((r) => r[by as string]?.id === row[by as string]?.id).map((r) => Number(r[k]) || 0))]));
+      choosable(collection, row, { ...row, ...values });
+      within(person, collection, action.name, row, { ...row, ...values });
       const { id: _id, href: _href, ...rest } = structuredClone(row);
       const made = record(collection, { ...rest, ...values, ...next });
       noted(collection, action.name, person, undefined, made);
+      freed(collection, person, undefined, made);
       return { status: 201, body: world.show(collection, made), headers: { ETag: world.etag(made) } };
     }
     if (access?.review) reviewed(collection, action, row, values, person);
+    choosable(collection, row, { ...row, ...values });
+    within(person, collection, action.name, row, { ...row, ...values });
+    if (hands(collection, action)) reviewable(collection, { ...row, ...values }, row);
     sound(collection, row, { ...row, ...values });
     const after = keepingRights(collection, person, row, () => { const changed = world.change(collection, id, values); return { row: changed, result: changed }; });
     noted(collection, action.name, person, row, after, reason || undefined);
+    freed(collection, person, row, after);
+    if (hands(collection, action)) handedOver(after, action, person, reason);
     return { status: 200, body: world.show(collection, after), headers: { ETag: world.etag(after) } };
   }
 
   // ── access reviews ──
 
-  /** Whoever is asked to review has to be able to. */
-  function reviewable(collection: string, period: Row) {
+  const asksFor = (action: any, name: string) => (action.ask ?? []).some((q: any) => (q.name ?? q) === name);
+  /** Is this the step that gives a review to somebody else? */
+  const hands = (collection: string, action: any) => !!access?.review && collection === at(access.review.period.resource) && action.kind !== 'copy' && asksFor(action, access.review.period.reviewer);
+  const personOf = (item: Row) => find(at(access.grant.resource), item[access.review.item.grant]?.id)?.[access.grant.user]?.id;
+  /** What nobody has decided about goes to whoever reviews from now on. */
+  function handedOver(period: Row, action: any, person: Row | undefined, reason: string) {
+    const { period: p, item: i } = access.review;
+    for (const x of undecidedIn(period)) {
+      const to = (personOf(x) === period[p.reviewer].id && period[p.second]) || period[p.reviewer];
+      if (to.id !== x[i.reviewer]?.id) noted(at(i.resource), action.name, person, x, world.change(at(i.resource), x.id, { [i.reviewer]: ref(people, find(people, to.id)!) }), reason);
+    }
+  }
+  /** Can whoever has been asked about an item no longer decide? Then others may say what became of it. */
+  function left(item: Row): boolean {
+    const { period: p, item: i } = access.review;
+    const reviewer = find(people, item[i.reviewer]?.id);
+    const decide = named(i.resource).actions.find((a: any) => asksFor(a, i.decision)).name;
+    return named(p.resource).actions.some((a: any) => hands(at(p.resource), a)) && !(reviewer && meets(reviewer, access.login.active) && giving(reviewer, at(i.resource), decide).length);
+  }
+
+  /** Whoever is asked to review has to be able to; `before` = the review there is already, whose open items they get. */
+  function reviewable(collection: string, period: Row, before?: Row) {
     const { period: p, item: i } = access.review;
     if (collection !== at(p.resource)) return;
     const step = named(i.resource).actions.find((a: any) => (a.ask ?? []).some((q: any) => (q.name ?? q) === i.decision)).name;
-    const unable = [p.reviewer, p.second].filter((name) => name && period[name] && !giving(find(people, period[name].id)!, at(i.resource), step).length);
+    const unable = [p.reviewer, p.second].filter((name) => name && period[name] && !(meets(find(people, period[name].id), access.login.active) && giving(find(people, period[name].id)!, at(i.resource), step).length));
     if (unable.length) throw new Refusal(422, 'Whoever reviews has to be allowed to', undefined, { errors: unable.map((path) => ({ path, code: 'choice', message: 'may not decide about access' })) });
     const [first, second] = [period[p.reviewer]?.id, p.second && period[p.second]?.id];
-    if ((!second || second === first) && grantsIn(period).some((g) => g[access.grant.user].id === first)) {
+    const theirs = before ? undecidedIn(before).map(personOf) : grantsIn(period).map((g) => g[access.grant.user].id);
+    if ((!second || second === first) && theirs.includes(first)) {
       throw new Refusal(409, 'Somebody else has to decide about the reviewer\'s own access', 'own-access', p.second ? { errors: [{ path: p.second, code: second ? 'choice' : 'required', message: 'has to be somebody else' }] } : {});
     }
   }
@@ -544,16 +756,22 @@ export function domainApi(def: any, world: World) {
       });
     }
   }
+  /** Is this the step that ends a review? It is not possible while something is undecided. */
+  const closes = (collection: string, action: any) => !!access?.review && collection === at(access.review.period.resource) && action.to === access.review.period.closed;
+  function undecidedIn(period: Row): Row[] {
+    const { item: i } = access.review;
+    return world.rows(at(i.resource)).filter((x) => x[i.period]?.id === period.id && x[i.decision] === i.undecided);
+  }
   function reviewed(collection: string, action: any, row: Row, values: Row, person: Row | undefined) {
     const { period: p, item: i } = access.review;
-    if (collection === at(p.resource) && action.to === p.closed) {
-      const open = world.rows(at(i.resource)).filter((x) => x[i.period]?.id === row.id && x[i.decision] === i.undecided).length;
+    if (closes(collection, action)) {
+      const open = undecidedIn(row).length;
       if (open) throw new Refusal(409, `${open} items are undecided`, 'open-items');
     }
     if (collection !== at(i.resource)) return;
     const grant = find(at(access.grant.resource), row[i.grant]?.id);
     if (grant?.[access.grant.user]?.id === person?.id) throw new Refusal(403, 'Nobody reviews their own access', 'own-access');
-    if (row[i.reviewer]?.id !== person?.id) throw new Refusal(403, 'Somebody else reviews this one', 'not-yours');
+    if (row[i.reviewer]?.id !== person?.id && ((i.decision in values) || !left(row))) throw new Refusal(403, 'Somebody else reviews this one', 'not-yours');
     if (!(i.decision in values)) return;
     if (find(at(p.resource), row[i.period]?.id)?.[statusOf(at(p.resource))] !== p.open) throw new Refusal(409, 'The review is closed', 'status');
     if (values[i.decision] === i.undecided) throw badRequest([{ path: i.decision, code: 'option', message: 'has to be a decision' }]);
@@ -908,6 +1126,14 @@ export function domainApi(def: any, world: World) {
     const asks: string[] = (publish.ask ?? []).map((q: any) => q.name ?? q);
     const missing = asks.filter((n) => isEmpty(body[n]));
     if (missing.length) throw badRequest(missing.map(mandatory));
+    if (form.checkers?.plan) {
+      const { plan } = form.checkers;
+      const { place } = access;
+      const will = { ...row, [status]: publish.to };
+      const where = world.rows(at(plan.resource)).filter((x) => x[plan.of]?.id === row[publish.replaces.by]?.id && !(plan.until && x[plan.until] && x[plan.until] < now().slice(0, 10))
+        && meets(will, form.definition.review ?? {}) && !checkable(form, find(at(place.resource), x[plan.place]?.id), kindOf(form, will)));
+      if (where.length) throw new Refusal(409, `Nobody could check what is planned with it at ${where.map((x) => find(at(place.resource), x[plan.place]?.id)?.name).join(', ')}`, 'no-checker');
+    }
     if (publish.replaces) {
       const { by, to } = publish.replaces;
       for (const r of world.rows(collection).filter((x) => x.id !== id && x[status] === publish.to && x[by]?.id === row[by]?.id)) noted(collection, 'supersede', person, r, world.change(collection, r.id, { [status]: to }));
@@ -991,6 +1217,8 @@ export function domainApi(def: any, world: World) {
   }
 
   return {
+    /** What the service does by itself now and then. */
+    tidy,
     /** Answers what is more than keeping records; undefined = plain records, or nothing the service knows. */
     async answer(req: Request): Promise<Reply | undefined> {
       const [, collection, id, action, ...rest] = req.path.split('/').map(decodeURIComponent);
@@ -998,6 +1226,10 @@ export function domainApi(def: any, world: World) {
         const reply = session(req);
         if (reply) return reply;
         if (collection === at(access.role.resource) && action === 'matrix') return matrixOf(req, id);
+        if (collection === people && action === 'password' && req.method === 'GET') {
+          reached(req, people, id, 'resetPassword');
+          return { status: 200, body: { set: secrets.has(id) || present.has(id) } };
+        }
         if (collection === people && action === 'resetPassword' && req.method === 'POST') {
           const { person, row } = reached(req, people, id, 'resetPassword');
           if (isAbove(row, person)) throw tooHigh();
@@ -1026,16 +1258,16 @@ export function domainApi(def: any, world: World) {
     /** For plain records: who asks, which records they reach, and what the service does along the way. */
     gate(req: Request, collection: string, action: string) {
       const { person, sees } = caller(req, collection, action);
-      const outside = new Refusal(403, 'The record would be out of your reach', 'place');
+      const canBeChosen = action === 'list' ? offered(req, collection) : () => true;
       return {
-        sees,
+        sees: (row: Row) => sees(row) && canBeChosen(row),
         /** The values to store for those of the request. */
         values(given: Row, before?: Row): Row {
           if (before) changeable(collection, before, given);
           const out = prepared(collection, given, before);
           if (!before && access?.review) reviewable(collection, out);
           if (before && collection === people && !same(out[access.login.name] ?? before[access.login.name], before[access.login.name]) && isAbove(before, person)) throw tooHigh();
-          if (!sees({ ...before, ...out })) throw outside;
+          if (!sees({ ...before, ...out })) throw outside(person!, collection, action, { ...before, ...out });
           sound(collection, before, { ...before, ...out });
           // last: a record that is refused uses up no number
           if (!before) for (const f of about(collection).fields) if (f.autoNumber) out[f.name] = numbered(f.autoNumber);
@@ -1045,6 +1277,7 @@ export function domainApi(def: any, world: World) {
         store(before: Row | undefined, act: () => Row): Row {
           const after = keepingRights(collection, person, before, () => { const row = act(); return { row, result: row }; });
           noted(collection, before ? 'update' : 'create', person, before, after);
+          freed(collection, person, before, after);
           if (!before && access?.review) openedReview(collection, after);
           return after;
         },
@@ -1052,6 +1285,7 @@ export function domainApi(def: any, world: World) {
           if (formOf(collection) || definitionOf(collection)) changeable(collection, before);
           keepingRights(collection, person, before, () => { act(); return { result: undefined }; });
           noted(collection, 'delete', person, before, undefined);
+          freed(collection, person, before, undefined);
         },
       };
     },

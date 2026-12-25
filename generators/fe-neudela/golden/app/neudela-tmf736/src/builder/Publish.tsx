@@ -48,7 +48,7 @@ export default function Publish({ config, action, name, keeping, onFound, onStal
   };
 
   const asked = { action: { ...action, confirm: WORDS.publish.confirm }, name, onClose };
-  if (action.form || action.reason) return <StepForm {...asked} config={config} send={send} onError={(message) => onMessage(message, 'error')} />;
+  if (action.form || action.reason) return <StepForm {...asked} config={config} record={keeping.record} send={send} onError={(message) => onMessage(message, 'error')} />;
   const confirm = async () => {
     setBusy(true);
     try {

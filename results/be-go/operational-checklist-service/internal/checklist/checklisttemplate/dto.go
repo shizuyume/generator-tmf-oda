@@ -46,7 +46,7 @@ func (in *checklistTemplateInput) validate(p string, create bool, errs *jsonx.Er
 	jsonx.MaxLength(in.Name, jsonx.Path(p, "name"), 100, errs)
 	jsonx.NotBlank(in.Name, jsonx.Path(p, "name"), errs)
 	jsonx.MaxLength(in.Status, jsonx.Path(p, "status"), 255, errs)
-	jsonx.OneOf(in.Status, jsonx.Path(p, "status"), []string{"inactive", "active"}, errs)
+	jsonx.OneOf(in.Status, jsonx.Path(p, "status"), []string{"new", "active", "inactive"}, errs)
 	jsonx.MaxLength(in.StatusReason, jsonx.Path(p, "statusReason"), 500, errs)
 }
 

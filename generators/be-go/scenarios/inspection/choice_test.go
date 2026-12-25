@@ -130,7 +130,10 @@ func TestChoiceWithinReach(t *testing.T) {
 
 // Whoever is offered can do the work, and whoever is not cannot: the same answer as on saving.
 func TestChoiceOfWhoIsAble(t *testing.T) {
-	w := people(t)
+	w := people(t).checked()
+	check(t, "oki no longer works in the east", w.offered("ana", "person", "inspection.create.inspector", "site", "site-c"), "")
+	check(t, "and is not given work there", problems(w.want(422, "ana", "POST", "/inspection", inspect("site-c", "per-other"))), "inspector able")
+	w.exec(`UPDATE placement SET end_date = NULL WHERE person_id = 'per-other'`)
 	cleaning := w.cleaning()
 	w.grant("per-check", "role-admin", `"one_site","site":{"id":"site-c"}`) // everything, wherever it is given, but for the work itself
 	w.make("ana", "/roleGrantTopic", `{"roleGrant":{"id":"grt-work"},"topic":{"id":"top-safety"}}`)

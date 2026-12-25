@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
+	accessreviewitemRecords "example.com/tmf/operational-checklist-service/internal/checklist/accessreviewitem"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/checklist/review"
@@ -58,6 +59,7 @@ var steps = []step{
 	{name: "close", from: []string{"open"}, to: "closed", set: func(now time.Time, me string) map[string]any {
 		return map[string]any{"closed_at": now}
 	}},
+	{name: "handOver", from: []string{"open"}, required: []string{"reviewer"}, optional: []string{"secondReviewer"}, reason: true, mustSay: true},
 }
 
 // take carries out a step and answers with the record as it is then.
@@ -163,7 +165,33 @@ func (s step) change(ctx context.Context, tx *gorm.DB, cur *model.AccessReview, 
 		}
 		set["closed_at"] = time.Now().UTC()
 	}
-	return Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why})
+	out, err := Apply(ctx, tx, cur, Change{Action: s.name, To: s.to, Set: set, Reason: why})
+	if err != nil || s.name != "handOver" {
+		return out, err
+	}
+	return out, handOver(ctx, tx, cur.ID, s.name, why)
+}
+
+// handOver gives the items nobody has decided about to whoever reviews from now on.
+func handOver(ctx context.Context, tx *gorm.DB, id, action, why string) error {
+	period, err := Find(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	moves, err := review.Deal(ctx, tx, period)
+	if err != nil {
+		return err
+	}
+	for _, m := range moves {
+		item, err := accessreviewitemRecords.Hold(ctx, tx, m.Item)
+		if err != nil {
+			return err
+		}
+		if _, err := accessreviewitemRecords.Apply(ctx, tx, item, accessreviewitemRecords.Change{Action: action, Set: map[string]any{"reviewer_id": m.To}, Reason: why}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // possible answers what the caller can do with a record now. The endpoints decide for
@@ -193,12 +221,19 @@ func (a actions) possible(c *gin.Context) {
 	status := text(m.Status)
 	is := func(any ...string) bool { return slices.Contains(any, status) }
 	_ = is
+	undecided := review.CheckClose(ctx, a.d.DB, m)
+	if undecided != nil && apperr.From(undecided).Problem == "" {
+		apperr.Write(c, undecided)
+		return
+	}
+	_ = undecided
 	out := []string{}
 	for _, x := range []struct {
 		action  string
 		offered bool
 	}{
-		{"close", is("open")},
+		{"close", is("open") && undecided == nil},
+		{"handOver", is("open")},
 	} {
 		if !x.offered {
 			continue

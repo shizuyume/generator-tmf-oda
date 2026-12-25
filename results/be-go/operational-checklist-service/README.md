@@ -92,6 +92,12 @@ somebody left who can change it for others.
 - After `LOGIN_MAX_FAILURES` wrong passwords a login waits for `LOGIN_LOCK`. Sign-ins and refusals are in
   the log, passwords never are.
 
+## Work that would be left
+
+Every `LEFTOVER_INTERVAL` (5 minutes; 0 = never) the service closes work whose time is over, and takes work
+from people who can no longer do it because a grant has come to its end. It is in the history and in the
+audit log, by nobody. Every copy of the service may do so at the same time.
+
 ## Files
 
 Photos, signatures and pictures of people are in `FILES_DIR`, by the hash of their content; what they

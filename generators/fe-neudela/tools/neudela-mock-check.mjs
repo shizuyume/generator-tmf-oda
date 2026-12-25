@@ -262,6 +262,9 @@ const contacts = () => Promise.all(['site-a', 'site-b', 'site-c'].map((site) => 
 check('who has a placement in the region', [await contacts(), problems(await create('ana', { contact: id('per-other') }))], [['per-work', 'per-work', ''], ['contact choice']]);
 await call('ana', 'PATCH', '/placement/plc-work', { endDate: '2026-01-02' });
 check('…now', await contacts(), ['', '', '']);
+const toDo = (site) => offered('ana', 'person', 'inspection.create.inspector', { site });
+check('whoever no longer works somewhere is not offered there', [await toDo('site-a'), await toDo('site-c')], ['per-check', '']);
+for (const x of ['plc-work', 'plc-other']) await call('ana', 'PATCH', `/placement/${x}`, { endDate: null });
 const reach = async (given, list = 'site') => offered('cika', list, `inspection.create.${list}`, given);
 check('only the places somebody reaches', [await reach(), await reach({ sheetVersion: 'ver-door-1' }), await reach({}, 'sheetVersion'), await reach({ site: 'site-c' }, 'sheetVersion'), await offered('ana', 'site', 'inspection.create.site')],
   ['site-a site-b', 'site-a site-b', 'ver-door-1', '', 'site-a site-b site-c']);
@@ -272,7 +275,10 @@ check('a kind of work is out of reach as well', [await reach({ sheetVersion: top
 const able = [];
 for (const site of ['site-a', 'site-b', 'site-c']) {
   const can = [];
-  for (const who of ['per-admin', 'per-check', 'per-other', 'per-work']) if ((await create('ana', { site: id(site), inspector: id(who) })).status === 201) can.push(who);
+  for (const who of ['per-admin', 'per-check', 'per-other', 'per-work']) {
+    const made = await create('ana', { site: id(site), inspector: id(who) });
+    if (made.status === 201 || problems(made).every((p) => p.endsWith(' checker'))) can.push(who); // that nobody else could check it is another matter
+  }
   able.push([await offered('ana', 'person', 'inspection.create.inspector', { site, sheetVersion: 'ver-door-1' }), can.join(' ')]);
 }
 check('whoever is offered can do it there, and nobody else', able, [['per-check per-work', 'per-check per-work'], ['', ''], ['per-other', 'per-other']]);

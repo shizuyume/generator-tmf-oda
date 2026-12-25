@@ -19,6 +19,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -97,9 +98,16 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.Role
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(tx, fq, fields, offset, limit)
+		offered, err := choice.Offered(ctx, tx, Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
 		return err
 	})
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}

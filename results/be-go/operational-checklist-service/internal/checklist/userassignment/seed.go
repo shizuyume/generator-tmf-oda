@@ -14,6 +14,7 @@ import (
 // seedExamples are the request/response examples of the spec.
 var seedExamples = []string{
 	"{\"area\":{\"id\":\"area-a1-toilet\"},\"divisionBuilding\":{\"id\":\"map-ga-a\"},\"id\":\"asg-budi-toilet\",\"operationalDomain\":{\"id\":\"dom-office-boy\"},\"startDate\":\"2026-01-01\",\"user\":{\"id\":\"usr-budi\"}}",
+	"{\"divisionBuilding\":{\"id\":\"map-ga-b\"},\"id\":\"asg-sari-b\",\"operationalDomain\":{\"id\":\"dom-office-boy\"},\"startDate\":\"2026-01-01\",\"user\":{\"id\":\"usr-sari\"}}",
 }
 
 // Seed creates the example rows through the service, so they pass the same

@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -97,9 +98,16 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.Area
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(tx, fq, fields, offset, limit)
+		offered, err := choice.Offered(ctx, tx, Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
 		return err
 	})
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -417,31 +425,12 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.Area) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"floor", "floor", old.FloorID, m.FloorID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.Area) map[string]*string {
+		return map[string]*string{"floor": m.FloorID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

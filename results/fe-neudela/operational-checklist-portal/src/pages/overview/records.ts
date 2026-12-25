@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Scalar } from '../../layout/types';
-import type { ResourceService } from '../../resource/types';
+import type { ResourceService, ReviewConfig } from '../../resource/types';
 import { getErrorMessage } from '../../service';
 import { isOneOf } from '../../service/jsonpath';
 
@@ -22,6 +22,13 @@ export interface PageInfo {
   labels: Record<string, string>;
   /** Attributes with a fixed list of values. */
   options: Record<string, { value: string; label: string }[]>;
+  /** The records are what is decided in access reviews (src/access): by whom, and which review they are of. */
+  review?: Pick<ReviewConfig, 'reviewer' | 'decision' | 'undecided'> & {
+    /** The step that decides. */
+    decide: string;
+    /** The page of the reviews: `by` = the reference to one, `tab` = where its items are, `due` = until when. */
+    period: { page: string; by: string; tab: string; open: ReviewConfig['open']; due?: string };
+  };
 }
 
 type List = ResourceService['list'];

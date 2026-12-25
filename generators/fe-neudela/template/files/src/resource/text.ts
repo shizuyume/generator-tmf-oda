@@ -49,6 +49,8 @@ const EN = {
 
   /** The search box of a list, where it cannot search what it usually does. */
   searchBy: (records: string, label: string) => `Search ${records} by ${label.toLowerCase()}`,
+  /** …and one that looks in several attributes; there is only room to say some of them. */
+  searchIn: (records: string, labels: string[], all: number) => `Search ${(labels.length < all ? labels.join(', ') : labels.join(' or ')).toLowerCase() || records}${labels.length < all && labels.length ? '…' : ''}`,
 };
 
 const ID: typeof EN = {
@@ -93,6 +95,7 @@ const ID: typeof EN = {
   },
 
   searchBy: (records, label) => `Cari ${records} menurut ${label.toLowerCase()}`,
+  searchIn: (records, labels, all) => `Cari ${(labels.length < all ? labels.join(', ') : labels.join(' atau ')).toLowerCase() || records}${labels.length < all && labels.length ? '…' : ''}`,
 };
 
 export const WORDS = pick({ en: EN, id: ID });

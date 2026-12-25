@@ -49,6 +49,8 @@ export interface ListTableProps<T extends Record<string, any>> {
   onRetry: () => void;
   /** Shows a Refresh button in the toolbar, next to Filter and Sort By. */
   onRefresh?: () => void;
+  /** On a phone the tools take little room, and the title is that of the page. */
+  compact?: boolean;
   onRowClick?: (row: T) => void;
   /** The address of the record of a row, if it has one. */
   rowHref?: (row: T) => string | undefined;
@@ -124,6 +126,7 @@ export default function ListTable<T extends Record<string, any>>({
   problem,
   onRetry,
   onRefresh,
+  compact = false,
   onRowClick,
   rowHref,
   rowActions = [],
@@ -360,7 +363,7 @@ export default function ListTable<T extends Record<string, any>>({
   }
 
   return (
-    <section className="lt" aria-labelledby={headingId}>
+    <section className={compact ? 'lt lt--compact' : 'lt'} aria-labelledby={headingId}>
       <header className="lt-head">
         <div className="lt-head__title-row">
           <h2 id={headingId} className="lt-head__title">{title}</h2>

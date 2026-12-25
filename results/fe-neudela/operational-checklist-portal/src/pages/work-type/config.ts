@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari jenis pekerjaan menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari jenis pekerjaan menurut nama',
       emptyTitle: 'Belum ada jenis pekerjaan',
       emptyBody: 'Mulai dengan “Buat jenis pekerjaan”.',
       primaryAction: { label: 'Buat jenis pekerjaan', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -246,4 +247,5 @@ export const config: ResourceConfig = {
       load: () => import('../template-version/config'),
     },
   ],
+  within: [{ page: 'operationalDomain', by: 'operationalDomain', tab: 'workType' }],
 };

@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari konfigurasi aplikasi menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari konfigurasi aplikasi menurut nama',
       emptyTitle: 'Belum ada konfigurasi aplikasi',
       emptyBody: 'Konfigurasi aplikasi tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {

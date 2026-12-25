@@ -233,6 +233,14 @@ type Temporary struct {
 	hash     string
 }
 
+// HasPassword reports whether somebody has a password that works: their own, or a temporary
+// one that is still valid.
+func (s *Service) HasPassword(ctx context.Context, person string) (bool, error) {
+	var n int64
+	err := s.sql(ctx).Raw(`SELECT count(*) FROM "account_password" WHERE "person" = ? AND ("expires_at" IS NULL OR "expires_at" > ?)`, person, time.Now().UTC()).Scan(&n).Error
+	return n > 0, err
+}
+
 // NewTemporary makes one for Reset. It takes a moment, so do it before the transaction.
 func (s *Service) NewTemporary(ctx context.Context) (*Temporary, error) {
 	t := &Temporary{Password: readable(), Until: time.Now().UTC().Add(s.cfg.TemporaryFor).Truncate(time.Second)}

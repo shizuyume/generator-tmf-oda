@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari kelompok pengguna menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari kelompok pengguna menurut nama',
       emptyTitle: 'Belum ada kelompok pengguna',
       emptyBody: 'Mulai dengan “Buat kelompok pengguna”.',
       primaryAction: { label: 'Buat kelompok pengguna', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -116,6 +117,7 @@ export const config: ResourceConfig = {
         label: 'Divisi dan gedung',
         placeholder: 'Pilih divisi dan gedung',
         required: { message: 'Pilih divisi dan gedung.' },
+        choice: { of: 'userGroup', with: [] },
       },
     ],
     guard: [
@@ -228,4 +230,5 @@ export const config: ResourceConfig = {
       load: () => import('../template-assignment-assignee/config'),
     },
   ],
+  within: [{ page: 'divisionBuilding', by: 'divisionBuilding', tab: 'userGroup' }],
 };

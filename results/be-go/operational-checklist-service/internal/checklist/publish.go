@@ -5,6 +5,7 @@ package checklist
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -99,6 +100,11 @@ func (f checklistInstanceForm) publish(c *gin.Context) {
 		}
 		if out, err = templateversionRecords.Apply(ctx, tx, cur, templateversionRecords.Change{Action: "publish", To: "Published", Set: set}); err != nil {
 			return err
+		}
+		if places, err := access.Unchecked(ctx, tx, templateversionRecords.Segment, id); err != nil {
+			return apperr.Internal(err)
+		} else if len(places) > 0 {
+			return apperr.Refuse(http.StatusConflict, "no-checker", "Nobody could check what is planned with it at "+strings.Join(places, ", "))
 		}
 		if len(earlier) == 0 && cur.ChecklistTemplateID != nil {
 			first, err := checklisttemplateRecords.Find(ctx, tx, *cur.ChecklistTemplateID)

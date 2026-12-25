@@ -22,6 +22,8 @@ interface Props {
   embedded?: boolean;
   onOpen?: (id: string, form?: Place['form']) => void;
   hrefOf?: (id: string) => string;
+  /** Embedded: the form for a new one is open. */
+  creating?: boolean;
   /** Embedded: something was added, changed or deleted. */
   onChange?: () => void;
 }
@@ -29,7 +31,7 @@ interface Props {
 /** One resource: its list, a record, or a form, wherever the place says one is. */
 export default function ResourcePage(props: Readonly<Props>) {
   const around = useContext(PlaceContext);
-  return around && !props.embedded ? <Page {...props} /> : <MemoryPlace hrefOf={props.hrefOf}><Page {...props} /></MemoryPlace>;
+  return around && !props.embedded ? <Page {...props} /> : <MemoryPlace hrefOf={props.hrefOf} form={props.creating ? 'new' : undefined}><Page {...props} /></MemoryPlace>;
 }
 
 function Page({ config: whole, embedded = false, onOpen, onChange }: Readonly<Props>) {

@@ -1078,4 +1078,37 @@
   .lt-fchips__clear.neuron-btn {
     margin-left: 0;
   }
+
+  /* a compact list begins on the first screen: its tools are signs next to its button, and the page has said its title */
+  .lab-page:has(> .lt--compact) .lab-page__subtitle,
+  .lt--compact .lt-head__title,
+  .lt--compact .lt-head__desc {
+    display: none;
+  }
+
+  .lt--compact .lt-head { padding-block: 10px; }
+
+  .lt--compact .lt-toolbar { gap: 10px; padding-block: 10px; }
+
+  .lt--compact .lt-toolbar__right { display: contents; }
+
+  .lt--compact .lt-toolbar__search { order: 1; }
+
+  .lt--compact .lt-toolbar__right > .neuron-btn { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+
+  /* the browser has a way to do that, and a list is read anew whenever one comes to it */
+  .lt--compact .lt-toolbar__refresh { display: none; }
+
+  .lt--compact .lt-toolbar__left { flex-wrap: nowrap; }
+
+  .lt--compact .lt-toolbar__left .neuron-btn:not(.is-active) {
+    gap: 0;
+    min-width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+    font-size: 0;
+  }
+
+  .lt--compact .lt-toolbar__left svg { width: 18px; height: 18px; }
+  .lt--compact .lt-toolbar__left .neuron-btn :has(> svg) { width: auto; height: auto; }
 }

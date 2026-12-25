@@ -9,6 +9,7 @@ import (
 	"example.com/tmf/operational-checklist-service/api"
 	"example.com/tmf/operational-checklist-service/internal/checklist"
 	checklistaccess "example.com/tmf/operational-checklist-service/internal/checklist/access"
+	checklistleftover "example.com/tmf/operational-checklist-service/internal/checklist/leftover"
 	"example.com/tmf/operational-checklist-service/internal/platform/account"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/runtime"
@@ -30,6 +31,11 @@ var components = []component{
 
 // directory is the API that keeps the people who may sign in.
 func directory(db *gorm.DB) account.Directory { return checklistaccess.NewDirectory(db) }
+
+// tidy looks for work nobody can do any more, now and then.
+func tidy(ctx context.Context, d runtime.Deps) error {
+	return checklistleftover.Run(ctx, d.DB, d.Config.LeftoverEvery, d.Logger)
+}
 
 // serveSpec serves the OpenAPI contract of a component (parity X-25: the spec
 // file, no bundled UI).

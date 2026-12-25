@@ -6,7 +6,8 @@
     "list",
     "read",
     "create",
-    "close"
+    "close",
+    "handOver"
    ],
    "create": [
     "dueDate",
@@ -257,17 +258,21 @@
    ],
    "create": [
     "closesAt",
+    "contact",
     "dueAt",
     "id",
     "inspector",
     "opensAt",
+    "room",
     "sheetVersion",
     "site"
    ],
    "update": [
     "closesAt",
+    "contact",
     "dueAt",
     "opensAt",
+    "room",
     "sheetVersion",
     "site"
    ],
@@ -292,6 +297,7 @@
       "Pending Review",
       "Changes Needed",
       "Completed",
+      "Expired",
       "Cancelled"
      ]
     },
@@ -319,9 +325,31 @@
     }
    ],
    "references": {
+    "contact": "person",
     "inspector": "person",
+    "room": "room",
     "sheetVersion": "sheetVersion!",
     "site": "site!"
+   },
+   "choices": {
+    "contact": [
+     "site"
+    ],
+    "inspector": [
+     "sheetVersion",
+     "site"
+    ],
+    "room": [
+     "site"
+    ],
+    "sheetVersion": [
+     "site",
+     "inspector"
+    ],
+    "site": [
+     "sheetVersion",
+     "inspector"
+    ]
    }
   },
   "inspectionAnswer": {
@@ -511,6 +539,39 @@
     "uploadedBy": "person!"
    }
   },
+  "inspectionPlan": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "endDate",
+     "type": "date",
+     "maxLength": 10
+    }
+   ],
+   "references": {
+    "sheet": "sheet!",
+    "site": "site!"
+   },
+   "choices": {
+    "site": []
+   }
+  },
   "inspectionRound": {
    "actions": [
     "list",
@@ -673,6 +734,7 @@
     "endDate",
     "id",
     "person",
+    "room",
     "site",
     "startDate"
    ],
@@ -700,7 +762,16 @@
    ],
    "references": {
     "person": "person!",
+    "room": "room",
     "site": "site!"
+   },
+   "choices": {
+    "room": [
+     "site"
+    ],
+    "site": [
+     "person"
+    ]
    }
   },
   "region": {
@@ -921,6 +992,37 @@
       "required": true
      }
     ]
+   }
+  },
+  "room": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    }
+   ],
+   "references": {
+    "site": "site!"
    }
   },
   "sheet": {
@@ -1274,6 +1376,7 @@
     "delete"
    ],
    "create": [
+    "closedOn",
     "id",
     "name",
     "opens",
@@ -1281,6 +1384,7 @@
     "since"
    ],
    "update": [
+    "closedOn",
     "name",
     "opens",
     "region",
@@ -1305,6 +1409,11 @@
     },
     {
      "name": "since",
+     "type": "date",
+     "maxLength": 10
+    },
+    {
+     "name": "closedOn",
      "type": "date",
      "maxLength": 10
     },

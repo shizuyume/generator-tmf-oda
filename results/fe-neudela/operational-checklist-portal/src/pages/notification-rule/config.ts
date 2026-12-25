@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari aturan notifikasi menurut nama',
       searchParam: 'name',
+      searchPlaceholder: 'Cari aturan notifikasi menurut nama',
       emptyTitle: 'Belum ada aturan notifikasi',
       emptyBody: 'Aturan notifikasi tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {

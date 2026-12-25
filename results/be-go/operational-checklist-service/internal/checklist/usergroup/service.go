@@ -19,6 +19,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -97,9 +98,16 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.UserGroup
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(access.Visible(ctx, tx, Segment, "list"), fq, fields, offset, limit)
+		offered, err := choice.Offered(ctx, access.Visible(ctx, tx, Segment, "list"), Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
 		return err
 	})
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -212,6 +220,11 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 		}
 		if !refErrs.Empty() {
 			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
+		}
+		if !example {
+			if err := choosable(tx, &model.UserGroup{}, m); err != nil {
+				return err
+			}
 		}
 		now := time.Now().UTC()
 		_ = now
@@ -342,6 +355,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
 		}
 		out = toUserGroupResponse(after, "")
+		if err := choosable(tx, cur, after); err != nil {
+			return err
+		}
 		if err := within(ctx, tx, "update", id); err != nil {
 			return err
 		}
@@ -412,10 +428,27 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
+}
+
+// choosable refuses a reference that m has and old had not, to a record that cannot be
+// chosen (package choice), and one that no longer goes with what else m refers to.
+func choosable(tx *gorm.DB, old, m *model.UserGroup) error {
+	refers := func(m *model.UserGroup) map[string]*string {
+		return map[string]*string{"divisionBuilding": m.DivisionBuildingID}
+	}
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

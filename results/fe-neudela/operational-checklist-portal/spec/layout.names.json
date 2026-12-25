@@ -1616,8 +1616,9 @@
       },
       "options": {
         "status": [
-          "inactive",
-          "active"
+          "new",
+          "active",
+          "inactive"
         ]
       },
       "stats": [],
@@ -2693,10 +2694,13 @@
           "attach",
           "detach",
           "publish",
+          "release",
+          "expire",
           "deactivate",
           "activate",
           "revoke",
           "close",
+          "handOver",
           "decide",
           "followUp",
           "newVersion",

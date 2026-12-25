@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'signer',
-      searchPlaceholder: 'Cari tanda tangan menurut oleh',
       searchParam: 'signer.name',
+      searchPlaceholder: 'Cari tanda tangan',
       emptyTitle: 'Belum ada tanda tangan',
       emptyBody: 'Tanda tangan tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -118,4 +119,5 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [{ page: 'checklistAnswer', by: 'checklistAnswer', tab: 'digitalSignature' }],
 };

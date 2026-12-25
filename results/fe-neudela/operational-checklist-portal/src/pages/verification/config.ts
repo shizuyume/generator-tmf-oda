@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'checklistSubmission',
-      searchPlaceholder: 'Cari hasil pemeriksaan menurut pengiriman',
-      searchParam: 'checklistSubmission.name',
+      searchParam: ['checklistSubmission.name', 'verifier.name'],
+      searchPlaceholder: 'Cari pengiriman…',
       emptyTitle: 'Belum ada hasil pemeriksaan',
       emptyBody: 'Hasil pemeriksaan tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -222,4 +223,5 @@ export const config: ResourceConfig = {
       },
     ],
   },
+  within: [{ page: 'checklistSubmission', by: 'checklistSubmission', tab: 'verification' }],
 };

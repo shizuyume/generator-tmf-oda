@@ -19,6 +19,8 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
+	"example.com/tmf/operational-checklist-service/internal/checklist/leftover"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/account"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
@@ -100,9 +102,16 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.AppUser
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(tx, fq, fields, offset, limit)
+		offered, err := choice.Offered(ctx, tx, Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
 		return err
 	})
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -383,6 +392,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 				return err
 			}
 		}
+		if err := freed(ctx, tx, cur, after); err != nil {
+			return err
+		}
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
@@ -444,12 +456,24 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 		if err := account.Forget(ctx, tx, id); err != nil {
 			return apperr.Internal(err)
 		}
+		if err := freed(ctx, tx, cur, nil); err != nil {
+			return err
+		}
 		before := toAppUserResponse(cur, "")
 		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
 			return err
 		}
 		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
 	})
+}
+
+// freed gives work back that somebody can no longer do since was has become is; nil: there
+// was no such record, or there is none any more.
+func freed(ctx context.Context, tx *gorm.DB, was, is *model.AppUser) error {
+	if is != nil && is.Status != nil && *is.Status == "active" {
+		return nil
+	}
+	return leftover.Of(ctx, tx, was.ID)
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

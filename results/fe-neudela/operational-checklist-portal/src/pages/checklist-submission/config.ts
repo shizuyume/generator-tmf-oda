@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'name',
-      searchPlaceholder: 'Cari pengiriman menurut nomor',
       searchParam: 'name',
+      searchPlaceholder: 'Cari pengiriman menurut nomor',
       emptyTitle: 'Belum ada pengiriman',
       emptyBody: 'Pengiriman tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -218,4 +219,5 @@ export const config: ResourceConfig = {
       load: () => import('../verification/config'),
     },
   ],
+  within: [{ page: 'checklist', by: 'checklist', tab: 'checklistSubmission' }],
 };

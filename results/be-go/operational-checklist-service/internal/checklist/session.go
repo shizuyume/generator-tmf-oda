@@ -38,6 +38,7 @@ func sessionRoutes(open, rg *gin.RouterGroup, d runtime.Deps) {
 	rg.GET("/me", showMe(d))
 	rg.PUT("/me/photo", myPhoto(d))
 	rg.DELETE("/me/photo", myPhoto(d))
+	rg.GET("/"+people.Segment+"/:id/password", d.Guard(Name+":"+people.Segment+":resetPassword"), hasPassword(d))
 	rg.POST("/"+people.Segment+"/:id/resetPassword", d.Guard(Name+":"+people.Segment+":resetPassword"), resetPassword(d))
 }
 
@@ -236,6 +237,27 @@ func myPhoto(d runtime.Deps) gin.HandlerFunc {
 		default:
 			c.JSON(http.StatusOK, gin.H{"photo": record.Photo})
 		}
+	}
+}
+
+// hasPassword tells whoever may give somebody a password whether they need one.
+func hasPassword(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, id := c.Request.Context(), c.Param("id")
+		ok, err := access.CanSee(ctx, d.DB, people.Segment, "resetPassword", id)
+		if err == nil && !ok {
+			apperr.Write(c, apperr.NotFound(people.Name, id))
+			return
+		}
+		set := false
+		if err == nil {
+			set, err = d.Accounts.HasPassword(ctx, id)
+		}
+		if err != nil {
+			apperr.Write(c, apperr.Internal(err))
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"set": set})
 	}
 }
 

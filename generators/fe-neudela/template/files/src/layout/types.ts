@@ -1,5 +1,5 @@
 import type { DialogSize } from '../components/form/FormDialog';
-import type { OverviewBlockConfig } from '../resource/types';
+import type { OverviewBlockConfig, OwnerConfig } from '../resource/types';
 import type { FieldSettings } from './controls';
 import type { FieldRules } from './rules';
 
@@ -183,4 +183,6 @@ export interface ArrangedPage {
   /** Absent: the dialog of the template, which nobody arranged. */
   form?: ArrangedForm;
   detail: ArrangedDetail;
+  /** Records whose list is in no menu: the ones they are a tab of. */
+  within?: OwnerConfig[];
 }

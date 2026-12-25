@@ -89,7 +89,10 @@ function Shell() {
   const root = useHref('/');
   const { known, may, name, access } = useAccess();
   const links = useMemo<Links>(() => ({
-    recordOf: (page, id) => `${PAGES[page].path}${toAddress({ id, list: {} })}`,
+    recordOf: (page, id, tab) => `${PAGES[page].path}${toAddress({ id, tab, list: {} })}`,
+    hrefTo: (address) => `${root.replace(/\/$/, '')}${address}`,
+    open: (address) => { void navigate(address); },
+    inMenu: (page) => !SHELL.hidden.includes(PAGES[page].path) && may(PAGES[page].service, 'list'),
     mayOpen: (page) => may(PAGES[page].service, 'read'),
     home: { href: root, onClick: () => navigate('/') },
   }), [navigate, root, may]);

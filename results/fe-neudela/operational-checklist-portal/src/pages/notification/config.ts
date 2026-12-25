@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'message',
-      searchPlaceholder: 'Cari notifikasi menurut pesan',
       searchParam: 'message',
+      searchPlaceholder: 'Cari notifikasi menurut pesan',
       emptyTitle: 'Belum ada notifikasi',
       emptyBody: 'Notifikasi tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -141,4 +142,9 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [
+    { page: 'user', by: 'recipient', tab: 'notification' },
+    { page: 'checklist', by: 'checklist', tab: 'notification' },
+    { page: 'notificationRule', by: 'notificationRule', tab: 'notification' },
+  ],
 };

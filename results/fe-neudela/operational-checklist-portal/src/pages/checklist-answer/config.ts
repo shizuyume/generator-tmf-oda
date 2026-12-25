@@ -15,11 +15,12 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'fieldCode',
-      searchPlaceholder: 'Cari jawaban menurut pertanyaan',
       searchParam: 'fieldCode',
+      searchPlaceholder: 'Cari jawaban menurut pertanyaan',
       emptyTitle: 'Belum ada jawaban',
       emptyBody: 'Jawaban tampil di sini begitu ada.',
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -191,4 +192,5 @@ export const config: ResourceConfig = {
       load: () => import('../digital-signature/config'),
     },
   ],
+  within: [{ page: 'checklistSubmission', by: 'checklistSubmission', tab: 'checklistAnswer' }],
 };

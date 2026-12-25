@@ -20,6 +20,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/access"
 	"example.com/tmf/operational-checklist-service/internal/checklist/audit"
+	"example.com/tmf/operational-checklist-service/internal/checklist/choice"
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/apperr"
 	"example.com/tmf/operational-checklist-service/internal/platform/auth"
@@ -281,6 +282,9 @@ func (s *service) create(ctx context.Context, body jsonx.Obj, key string, exampl
 			if err := able(ctx, tx, &model.ChecklistInstance{}, saved); err != nil {
 				return err
 			}
+			if err := checkable(ctx, tx, &model.ChecklistInstance{}, saved); err != nil {
+				return err
+			}
 			if err := audit.ChecklistInstanceStatus(ctx, tx, saved, "", text(saved.Status), ""); err != nil {
 				return err
 			}
@@ -468,6 +472,9 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 		if err := able(ctx, tx, cur, after); err != nil {
 			return err
 		}
+		if err := checkable(ctx, tx, cur, after); err != nil {
+			return err
+		}
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
 			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
@@ -577,7 +584,11 @@ func able(ctx context.Context, tx *gorm.DB, old, m *model.ChecklistInstance) err
 	if m.AssigneeID == nil || samePtr(old.AssigneeID, m.AssigneeID) && samePtr(old.TemplateVersionID, m.TemplateVersionID) && samePtr(old.DivisionBuildingID, m.DivisionBuildingID) {
 		return nil
 	}
-	ok, err := access.Can(ctx, tx, *m.AssigneeID, Segment, "fill", m.ID)
+	// whoever takes this away from them at the same moment waits, or has done it (leftover)
+	if err := tx.Exec("SELECT 1 FROM \"app_user\" WHERE id = ? FOR SHARE", *m.AssigneeID).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	ok, err := access.Able(ctx, tx, *m.AssigneeID, m.ID)
 	if err != nil {
 		return apperr.Internal(err)
 	}
@@ -589,47 +600,56 @@ func able(ctx context.Context, tx *gorm.DB, old, m *model.ChecklistInstance) err
 	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
 }
 
+// checkable refuses work somebody has to check where nobody else could do that: when it is
+// planned, and when what it is about, where it is or who does it changes.
+func checkable(ctx context.Context, tx *gorm.DB, old, m *model.ChecklistInstance) error {
+	here := samePtr(old.DivisionBuildingID, m.DivisionBuildingID) && samePtr(old.TemplateVersionID, m.TemplateVersionID)
+	if here && (m.AssigneeID == nil || samePtr(old.AssigneeID, m.AssigneeID)) {
+		return nil
+	}
+	places, err := access.Unchecked(ctx, tx, Segment, m.ID)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if len(places) == 0 {
+		return nil
+	}
+	attribute := "divisionBuilding"
+	if here {
+		attribute = "assignee"
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "checker", nil, "leaves nobody else who could check the work at %s", places[0])
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
 // within refuses (place) a record that the caller could no longer reach themselves.
 func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	ok, err := access.CanSee(ctx, tx, Segment, action, id)
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
+// chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.ChecklistInstance) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-		{"templateVersion", "template_version", old.TemplateVersionID, m.TemplateVersionID, map[string]any{"status": "Published"}},
-		{"floor", "floor", old.FloorID, m.FloorID, map[string]any{"status": "active"}},
-		{"area", "area", old.AreaID, m.AreaID, map[string]any{"status": "active"}},
-		{"assignee", "app_user", old.AssigneeID, m.AssigneeID, map[string]any{"status": "active"}},
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+	refers := func(m *model.ChecklistInstance) map[string]*string {
+		return map[string]*string{"templateVersion": m.TemplateVersionID, "templateAssignment": m.TemplateAssignmentID, "divisionBuilding": m.DivisionBuildingID, "floor": m.FloorID, "area": m.AreaID, "assignee": m.AssigneeID}
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

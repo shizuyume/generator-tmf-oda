@@ -16,12 +16,13 @@ export const config: ResourceConfig = {
       minTableWidth: 860,
       buttonActionVariant: 'menu',
       rowLabel: 'userAccessMapping',
-      searchPlaceholder: 'Cari batasan bidang menurut akses pengguna',
-      searchParam: 'userAccessMapping.name',
+      searchParam: ['userAccessMapping.name', 'operationalDomain.name'],
+      searchPlaceholder: 'Cari akses pengguna atau bidang operasional',
       emptyTitle: 'Belum ada batasan bidang',
       emptyBody: 'Mulai dengan “Buat batasan bidang”.',
       primaryAction: { label: 'Buat batasan bidang', icon: { icon: 'Plus', size: 16 } },
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     rowFrom: {
@@ -207,4 +208,8 @@ export const config: ResourceConfig = {
     },
     collections: [],
   },
+  within: [
+    { page: 'operationalDomain', by: 'operationalDomain', tab: 'userAccessDomain' },
+    { page: 'userAccessMapping', by: 'userAccessMapping', tab: 'userAccessDomain' },
+  ],
 };
