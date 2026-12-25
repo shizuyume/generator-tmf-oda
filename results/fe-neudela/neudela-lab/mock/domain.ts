@@ -146,16 +146,18 @@ export function domainApi(def: any, world: World) {
   });
   const giving = (person: Row, collection: string, action: string) => held(person).filter((h) => allows(h.rows, collection, action));
 
-  function covers({ grant, role }: Held, person: Row, collection: string, row: Row): boolean {
+  /** `open` = what of it does not count: own, place, kind. */
+  function covers({ grant, role }: Held, person: Row, collection: string, row: Row, open: string[] = []): boolean {
     const visible = about(collection)?.visible;
     const reach = access.role.reach ? role[access.role.reach] : 'scoped';
     if (!visible || reach === 'all') return true;
-    const own = !!visible.own && follow(collection, row, visible.own)?.id === person.id;
+    const own = !!visible.own && (open.includes('own') || follow(collection, row, visible.own)?.id === person.id);
     if (!visible.place || !access.place) return own;
-    if (reach === 'own' && (!own || !follow(collection, row, visible.place))) return own;
+    const anywhere = open.includes('place');
+    if (reach === 'own' && (!own || (!anywhere && !follow(collection, row, visible.place)))) return own;
     const { narrow } = access;
-    const inReach = isFor(grant, follow(collection, row, visible.place));
-    if (!inReach || !narrow || !visible.kind) return inReach;
+    const inReach = anywhere || isFor(grant, follow(collection, row, visible.place));
+    if (!inReach || !narrow || !visible.kind || open.includes('kind')) return inReach;
     const only = world.rows(at(narrow.resource)).filter((n) => n[narrow.grant]?.id === grant.id);
     const kind = follow(collection, row, visible.kind);
     return only.length === 0 || only.some((n) => n[narrow.to]?.id === kind?.id);
@@ -172,6 +174,18 @@ export function domainApi(def: any, world: World) {
     if (!row) return false;
     if (as) return reaches(by, person, at(refsOf(collection).find((r) => r.name === as).resource), follow(collection, row, as));
     return by.some((h) => covers(h, person, collection, row));
+  }
+
+  /** The references that decide who reaches a record: the place first, or the one it is as visible as. */
+  function partsOf(collection: string): { attribute: string; says: string }[] {
+    const visible = about(collection)?.visible ?? {};
+    return ['as', 'place', 'kind', 'own'].flatMap((says) => (visible[says] ? [{ attribute: visible[says].split('.')[0], says }] : []));
+  }
+  /** A record that would be where the caller does not reach it, with the attribute that would have to be another. */
+  function outside(person: Row, collection: string, action: string, row: Row): Refusal {
+    const parts = partsOf(collection);
+    const { attribute } = parts.find(({ says }) => giving(person, collection, action).some((h) => covers(h, person, collection, row, [says]))) ?? parts[0];
+    return new Refusal(403, 'The record would be out of your reach', 'place', { errors: [{ path: attribute, code: 'place', message: `is outside of what you may ${action}` }] });
   }
 
   const OPERATIONS: Record<string, string> = { list: 'list', retrieve: 'read', create: 'create', update: 'update', delete: 'delete' };
@@ -292,6 +306,65 @@ export function domainApi(def: any, world: World) {
     return result;
   }
 
+  // ── what can be chosen ──
+
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: def.timeZone ?? 'UTC' }).format(new Date());
+  /** Is a record about this moment, by the attributes that say from when and until when? A day counts as a whole. */
+  const counts = (row: Row, { from, until }: { from?: string; until?: string }) => {
+    const [since, end] = [from && row[from], until && row[until]];
+    const moment = (at: string) => (at.length === 10 ? today() : now());
+    return !(since && since > moment(since)) && !(end && (end.length === 10 ? end < today() : end <= now()));
+  };
+  const comparisons = (where: Row = {}) => Object.entries(where).filter(([, v]) => v?.same) as [string, { same: string }][];
+  const fixed = (where: Row = {}) => Object.entries(where).filter(([, v]) => !v?.same);
+  const isLike = (collection: string, row: Row, where?: Row) => fixed(where).every(([path, wanted]) => { const is = follow(collection, row, path); return same(is?.id ?? is, wanted); });
+  /** Does it have in common what it should with the record `by`? What that one does not refer to says nothing. */
+  const goesWith = (collection: string, row: Row, where: Row | undefined, of: string, by: Row) => comparisons(where).every(([path, { same: other }]) => {
+    if (!by[other.split('.')[0]]?.id) return true;
+    const [mine, theirs] = [follow(collection, row, path)?.id, follow(of, by, other)?.id];
+    return mine !== undefined && mine === theirs;
+  });
+  const others = (r: any): string[] => [...comparisons(r.where), ...comparisons(r.has?.where)].map(([, { same: path }]) => path.split('.')[0]);
+  const isReferredTo = (r: any, row: Row, of: string, by: Row) => {
+    const collection = at(r.has.resource);
+    return world.rows(collection).some((x) => x[r.has.by]?.id === row.id && counts(x, r.has) && isLike(collection, x, r.has.where) && goesWith(collection, x, r.has.where, of, by));
+  };
+  /** Can `row` be chosen for a reference of the record `by`: what it is like itself, and what it has to go with. */
+  function canBe(r: any, row: Row, of: string, by: Row, chosen = true): boolean {
+    const asksOthers = comparisons(r.has?.where).length > 0;
+    return (!chosen || (isLike(at(r.resource), row, r.where) && counts(row, r))) && goesWith(at(r.resource), row, r.where, of, by)
+      && (!r.has || (!chosen && !asksOthers) || isReferredTo(r, row, of, by));
+  }
+  /** Refuses what cannot be chosen. What was chosen before stays, unless it no longer goes with something else that has changed. */
+  function choosable(collection: string, before: Row | undefined, after: Row) {
+    const changed = (name: string) => !same(before?.[name]?.id, after[name]?.id);
+    const wrong = refsOf(collection).filter((r) => {
+      const row = after[r.name] && find(at(r.resource), after[r.name].id);
+      return row && (changed(r.name) || others(r).some(changed)) && !canBe(r, row, collection, after, changed(r.name));
+    });
+    if (wrong.length) throw new Refusal(422, wrong.map((r) => `${r.name} references a record that cannot be chosen`).join('; '), undefined, { errors: wrong.map((r) => ({ path: r.name, code: 'choice', message: 'references a record that cannot be chosen' })) });
+  }
+  /** What a list is limited to when it is asked for what can be chosen (choiceFor, choiceWith.…). */
+  function offered(req: Request, collection: string): (row: Row) => boolean {
+    const text = req.params.get('choiceFor');
+    if (!text) return () => true;
+    const [of, action, attribute, ...more] = text.split('.');
+    const r = refsOf(of).find((x) => x.name === attribute && at(x.resource) === collection);
+    if (!r || more.length) throw new Refusal(400, `choiceFor: no ${collection} is chosen there`);
+    const given: Row = {};
+    for (const [key, id] of req.params) if (key.startsWith('choiceWith.') && id) given[key.slice('choiceWith.'.length)] = { id };
+    const person = access && signedIn(req);
+    if (person && !giving(person, of, action).length) throw new Refusal(403, 'Forbidden');
+    const open = partsOf(of).filter((p) => p.attribute !== attribute && !given[p.attribute]).map((p) => p.says);
+    const placed = !!person && partsOf(of).some((p) => p.attribute === attribute && p.says !== 'own');
+    const able = !!person && formOf(of)?.who === attribute;
+    return (row) => {
+      const by = { ...given, [attribute]: { id: row.id } };
+      const reachedBy = (who: Row, step: string) => (about(of)?.visible?.as ? reaches(giving(who, of, step), who, of, by) : giving(who, of, step).some((h) => covers(h, who, of, by, open)));
+      return canBe(r, row, of, given) && (!placed || reachedBy(person!, action)) && (!able || (meets(row, access.login.active) && reachedBy(row, 'fill')));
+    };
+  }
+
   // ── plain records ──
 
   const counters = new Map<string, number>();
@@ -313,9 +386,8 @@ export function domainApi(def: any, world: World) {
     if (!before) {
       for (const f of fields) if (f.initial !== undefined) out[f.name] ??= f.initial;
     }
-    const missing = refs.filter((r) => r.where && out[r.name] && !same(out[r.name].id, before?.[r.name]?.id) && !meets(find(at(r.resource), out[r.name].id), r.where));
-    if (missing.length) throw new Refusal(422, missing.map((r) => `${r.name} references a record that cannot be chosen`).join('; '), undefined, { errors: missing.map((r) => ({ path: r.name, message: 'references a record that cannot be chosen' })) });
     const all = { ...before, ...out };
+    choosable(collection, before, all);
     const value = (row: Row, attribute: string) => (refs.some((r) => r.name === attribute) ? row[attribute]?.id : norm(row[attribute]));
     for (const set of [...fields.filter((f: any) => f.unique).map((f: any) => [f.name]), ...unique]) {
       const twin = world.rows(collection).find((r) => r.id !== before?.id && set.every((a: string) => value(all, a) && value(r, a) === value(all, a)));
@@ -432,6 +504,12 @@ export function domainApi(def: any, world: World) {
     return Object.fromEntries(Object.entries(set).map(([k, v]) => [k, value(k, v)]));
   }
 
+  /** A step does not take a record to where the caller does not reach it. */
+  function within(person: Row | undefined, collection: string, action: string, before: Row, after: Row) {
+    const moved = partsOf(collection).some(({ attribute, says }) => says !== 'own' && !same(before[attribute]?.id, after[attribute]?.id));
+    if (person && moved && !reaches(giving(person, collection, action), person, collection, after)) throw outside(person, collection, action, after);
+  }
+
   function step(req: Request, collection: string, id: string, action: any, body: Row): Reply {
     const { person, row } = reached(req, collection, id, action.name);
     const status = statusOf(collection);
@@ -450,12 +528,16 @@ export function domainApi(def: any, world: World) {
       const twin = action.once && world.rows(collection).find((r) => r[status] === action.once.status && r[action.once.by]?.id === row[action.once.by]?.id);
       if (twin) throw new Refusal(409, `There is one with the status ${action.once.status} already`, 'exists');
       const next = Object.fromEntries(Object.entries(action.next ?? {}).map(([k, by]) => [k, 1 + Math.max(...world.rows(collection).filter((r) => r[by as string]?.id === row[by as string]?.id).map((r) => Number(r[k]) || 0))]));
+      choosable(collection, row, { ...row, ...values });
+      within(person, collection, action.name, row, { ...row, ...values });
       const { id: _id, href: _href, ...rest } = structuredClone(row);
       const made = record(collection, { ...rest, ...values, ...next });
       noted(collection, action.name, person, undefined, made);
       return { status: 201, body: world.show(collection, made), headers: { ETag: world.etag(made) } };
     }
     if (access?.review) reviewed(collection, action, row, values, person);
+    choosable(collection, row, { ...row, ...values });
+    within(person, collection, action.name, row, { ...row, ...values });
     sound(collection, row, { ...row, ...values });
     const after = keepingRights(collection, person, row, () => { const changed = world.change(collection, id, values); return { row: changed, result: changed }; });
     noted(collection, action.name, person, row, after, reason || undefined);
@@ -1026,16 +1108,16 @@ export function domainApi(def: any, world: World) {
     /** For plain records: who asks, which records they reach, and what the service does along the way. */
     gate(req: Request, collection: string, action: string) {
       const { person, sees } = caller(req, collection, action);
-      const outside = new Refusal(403, 'The record would be out of your reach', 'place');
+      const canBeChosen = action === 'list' ? offered(req, collection) : () => true;
       return {
-        sees,
+        sees: (row: Row) => sees(row) && canBeChosen(row),
         /** The values to store for those of the request. */
         values(given: Row, before?: Row): Row {
           if (before) changeable(collection, before, given);
           const out = prepared(collection, given, before);
           if (!before && access?.review) reviewable(collection, out);
           if (before && collection === people && !same(out[access.login.name] ?? before[access.login.name], before[access.login.name]) && isAbove(before, person)) throw tooHigh();
-          if (!sees({ ...before, ...out })) throw outside;
+          if (!sees({ ...before, ...out })) throw outside(person!, collection, action, { ...before, ...out });
           sound(collection, before, { ...before, ...out });
           // last: a record that is refused uses up no number
           if (!before) for (const f of about(collection).fields) if (f.autoNumber) out[f.name] = numbered(f.autoNumber);

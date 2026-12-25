@@ -61,7 +61,7 @@ func TestReviewRefuses(t *testing.T) {
 		{"a follow-up that cannot begin", "name: followUpStatus, type: string, enum: [pending, done]", "name: followUpStatus, type: string", "access.review.item.followUp: followUpStatus needs an enum"},
 		{"work nobody knows about", "    work: { resource: Placement, user: person, place: site, from: startDate, until: endDate }\n", "", "access.review.item.work: it needs review.work"},
 		{"work of something else", "user: person, place: site, from", "user: site, place: site, from", "access.review.work.user: Placement.site refers to Site, not to Person"},
-		{"work since a text", "{ name: startDate, label: Mulai, type: date, required: true }", "{ name: startDate, label: Mulai, type: string, required: true }", "access.review.work: startDate has to be of type date or datetime"},
+		{"work since a text", "{ name: startDate, label: Mulai, type: date, required: true }", "{ name: startDate, label: Mulai, type: string, required: true }", "Inspection: contact.has: Placement.startDate has to be of type date or datetime"},
 	} {
 		if _, err := inspectionWith(t, x.old, x.new); err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%s: got %v", x.name, err)
@@ -113,13 +113,13 @@ func TestGrants(t *testing.T) {
 
 // What attributes, their values and those of the entries of a list are called.
 func TestTerms(t *testing.T) {
-	c, err := inspectionWith(t, "{ name: site, resource: Site, required: true }\n      - { name: inspector", "{ name: site, label: Tempat, resource: Site, required: true }\n      - { name: inspector")
+	c, err := inspectionWith(t, "{ name: site, resource: Site, required: true, until: closedOn }", "{ name: site, label: Tempat, resource: Site, required: true, until: closedOn }")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
 		"Person":       "name=Nama login=Pengenal masuk photo=Foto status=(active=Aktif inactive=Nonaktif) statusReason=Alasan",
-		"Inspection":   "name=Nomor letter=Surat tugas site=Tempat",
+		"Inspection":   "name=Nomor letter=Surat tugas site=Tempat contact=Narahubung",
 		"SheetVersion": "section=Bagian[code=Kode name=Nama] rule=[action=Aksi(hide=Sembunyikan require=Wajibkan show=Tampilkan)]",
 		"Topic":        "",
 	} {

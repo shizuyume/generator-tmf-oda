@@ -5,6 +5,7 @@ import { readBy } from './expr';
 import type { Expr } from './expr';
 import { WORDS } from './text';
 import type { RelatedConfig, ResourceConfig } from './types';
+import { withGiven } from './useChoice';
 
 // The list of another page as a tab of a record: only the records that refer to it, and a new one does so too.
 
@@ -65,7 +66,7 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
         ...form,
         // filled in and fixed: the user reads it, and it is sent along
         description: `${'label' in field ? field.label : by}: ${parent.name}. ${form.description}`,
-        fields: form.fields.filter((f) => f !== field),
+        fields: withGiven(form.fields.filter((f) => f !== field), (name) => (name === by ? parent.id : undefined)),
         guard: form.guard.filter((g) => !('required' in g) || says(g.required)),
       },
     } : {}),

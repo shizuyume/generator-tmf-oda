@@ -20,6 +20,9 @@
 #   kunci (versi, code). Rujukan antar-code diperiksa sebelum versi dipublikasikan (VP-00 sampai VP-09).
 # - Data master tidak dihapus, hanya dinonaktifkan (BR-030). Delete hanya ada pada penghubung tanpa masa berlaku.
 # - Status hanya berubah lewat aksi. AuditLog, StatusHistory, jawaban, foto, dan keputusan hanya ditulis service.
+# - Pilihan yang harus sesuai dengan pilihan lain ditulis di referensinya (`where`, `until`, `has`): lantai dan area
+#   mengikuti gedungnya, petugas mengikuti penempatan kerjanya. Portal hanya menawarkan yang sesuai, service menolak
+#   yang lain. Yang sudah dipilih sebelumnya tetap berlaku.
 # - Kata sandi tidak ada di sini: service menyimpannya terpisah dari AppUser.
 #
 # Datanya sudah ada tetapi belum dipakai aplikasi: jadwal (TemplateAssignment*), notifikasi, dan AppConfiguration.
@@ -290,7 +293,7 @@ resources:
       - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
       - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: floor, label: Lantai, resource: Floor, required: true, where: { status: active } }
+      - { name: floor, label: Lantai, resource: Floor, required: true, where: { status: active, building.status: active } }
     actions: *onOff
     unique: [[name, floor]]
     operations: [list, create, retrieve, update]
@@ -465,7 +468,8 @@ resources:
     references:
       - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
       - { name: role, label: Role, resource: Role, required: true, where: { status: active } }
-      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding }
+      # Hanya pasangan yang masih berlaku, dan keduanya aktif (BR-026, BR-031).
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, where: &inUse { division.status: active, building.status: active }, until: endDate }
       - { name: division, label: Divisi, resource: Division, where: { status: active } }
       - { name: building, label: Gedung, resource: Building, where: { status: active } }
     actions:
@@ -508,15 +512,17 @@ resources:
     references:
       - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
       - { name: operationalDomain, label: Bidang operasional, resource: OperationalDomain, required: true, where: { status: active } }
-      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true, where: *inUse, until: endDate }
       # Isi paling banyak satu: floor atau area.
-      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-      - { name: area, label: Area, resource: Area, where: { status: active } }
+      # Yang ada di gedung itu (BR-027).
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active, building: { same: divisionBuilding.building } } }
+      - { name: area, label: Area, resource: Area, where: { status: active, floor.status: active, floor.building: { same: divisionBuilding.building }, floor: { same: floor } } }
     visible: { own: user, place: divisionBuilding, kind: operationalDomain }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
       - { id: asg-budi-toilet, startDate: "2026-01-01", user: { id: usr-budi }, operationalDomain: { id: dom-office-boy }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet } }
+      - { id: asg-sari-b, startDate: "2026-01-01", user: { id: usr-sari }, operationalDomain: { id: dom-office-boy }, divisionBuilding: { id: map-ga-b } }
 
   - name: UserGroup
     label: Kelompok pengguna
@@ -526,7 +532,7 @@ resources:
       - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
       - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true, where: *inUse, until: endDate }
     actions: *onOff
     visible: { place: divisionBuilding }
     operations: [list, create, retrieve, update]
@@ -542,7 +548,8 @@ resources:
       - { name: endDate, label: Sampai, type: date, description: Kosong berarti masih menjadi anggota. }
     references:
       - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, required: true, where: { status: active } }
-      - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
+      # Anggotanya bekerja di divisi dan gedung kelompok itu (FR-USER-004).
+      - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active }, has: { resource: UserAssignment, by: user, until: endDate, where: { divisionBuilding: { same: userGroup.divisionBuilding } } } }
     visible: { as: userGroup }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
@@ -642,7 +649,7 @@ resources:
       - { name: checklistTemplate, label: Template, resource: ChecklistTemplate, required: true }
       # Tidak wajib selama Draft. Kelengkapannya diperiksa saat publikasi (VP-01).
       - { name: formType, label: Jenis form, resource: FormType, where: { status: active } }
-      - { name: workType, label: Jenis pekerjaan, resource: WorkType, where: { status: active } }
+      - { name: workType, label: Jenis pekerjaan, resource: WorkType, where: { status: active, operationalDomain.status: active } }
       - { name: publishedBy, label: Dipublikasikan oleh, resource: AppUser, managed: true }
     collections:
       - name: section
@@ -840,7 +847,7 @@ resources:
       - { name: endDate, label: Sampai, type: date, description: Kosong berarti masih berlaku. }
     references:
       - { name: checklistTemplate, label: Template, resource: ChecklistTemplate, required: true, where: { status: active } }
-      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true, where: *inUse, until: endDate }
     collections:
       - name: weekday
         label: Hari
@@ -877,8 +884,9 @@ resources:
     references:
       - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
       # Isi tepat satu: floor atau area.
-      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-      - { name: area, label: Area, resource: Area, where: { status: active } }
+      # Yang ada di gedung jadwal itu (BR-046).
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active, building: { same: templateAssignment.divisionBuilding.building } } }
+      - { name: area, label: Area, resource: Area, where: { status: active, floor.status: active, floor.building: { same: templateAssignment.divisionBuilding.building }, floor: { same: floor } } }
     visible: { as: templateAssignment }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
@@ -893,8 +901,9 @@ resources:
     references:
       - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
       # Isi tepat satu: user atau userGroup.
-      - { name: user, label: Pengguna, resource: AppUser, where: { status: active } }
-      - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, where: { status: active } }
+      # Yang bekerja di divisi dan gedung jadwal itu (BR-046).
+      - { name: user, label: Pengguna, resource: AppUser, where: { status: active }, has: { resource: UserAssignment, by: user, until: endDate, where: { divisionBuilding: { same: templateAssignment.divisionBuilding } } } }
+      - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, where: { status: active, divisionBuilding: { same: templateAssignment.divisionBuilding } } }
     visible: { as: templateAssignment }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
@@ -927,13 +936,16 @@ resources:
       - { name: cutoffAt, label: Batas akhir, type: datetime, description: Kosong berarti checklist tetap terbuka setelah tenggat. }
       - { name: cancelReason, label: Alasan pembatalan, type: text, managed: true }
     references:
-      - { name: templateVersion, label: Form, resource: TemplateVersion, required: true, where: { status: Published } }
+      # Template dan bidang yang nonaktif tidak membentuk checklist baru (BR-031, BR-037).
+      - { name: templateVersion, label: Form, resource: TemplateVersion, required: true, where: { status: Published, checklistTemplate.status: active, workType.operationalDomain.status: active } }
       - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, managed: true }
       # Lokasi saat checklist dibentuk. Isi paling banyak satu: floor atau area.
-      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
-      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
-      - { name: area, label: Area, resource: Area, where: { status: active } }
-      - { name: assignee, label: Petugas, resource: AppUser, where: { status: active } }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true, where: *inUse, until: endDate }
+      # Yang ada di gedung itu (BR-046).
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active, building: { same: divisionBuilding.building } } }
+      - { name: area, label: Area, resource: Area, where: { status: active, floor.status: active, floor.building: { same: divisionBuilding.building }, floor: { same: floor } } }
+      # Yang ditempatkan di sana untuk bidang form itu (BR-087). Haknya mengerjakan di sana diperiksa service sendiri.
+      - { name: assignee, label: Petugas, resource: AppUser, where: { status: active }, has: { resource: UserAssignment, by: user, from: startDate, until: endDate, where: { divisionBuilding: { same: divisionBuilding }, operationalDomain: { same: templateVersion.workType.operationalDomain } } } }
     visible: { own: assignee, place: divisionBuilding, kind: templateVersion.workType.operationalDomain }
     history: { resource: StatusHistory, of: checklist, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { assignee: assignee } }
     actions:

@@ -41,6 +41,7 @@ const BY_CODE: Record<string, (params: Params) => string> = {
   reference: () => TEXT.form.gone,
   choice: () => TEXT.form.notAnOption,
   able: () => TEXT.form.notAble,
+  place: () => TEXT.form.outside,
   status: () => TEXT.form.fixed,
 };
 

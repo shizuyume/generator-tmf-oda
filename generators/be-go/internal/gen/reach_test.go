@@ -77,7 +77,7 @@ func TestReach(t *testing.T) {
 
 func TestReachRefuses(t *testing.T) {
 	c, err := inspectionWith(t, "visible: { own: inspector, place: site, kind: sheetVersion.topic }", "visible: { as: last }",
-		"      - { name: site, resource: Site, required: true }\n      - { name: inspector", "      - { name: last, resource: InspectionRound }\n      - { name: site, resource: Site, required: true }\n      - { name: inspector")
+		"      - { name: site, resource: Site, required: true, until: closedOn }", "      - { name: last, resource: InspectionRound }\n      - { name: site, resource: Site, required: true, until: closedOn }")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestOwnRules(t *testing.T) {
 	if f := c.FilledIn(ins); strings.Join(f.Times(), " ") != "opensAt dueAt closesAt" || c.FilledIn(version) != nil || c.Defines(version) != f {
 		t.Error("the form of a record")
 	}
-	if len(ins.Conditional()) != 2 || len(ins.Numbered()) != 1 || len(ins.UniqueSent()) != 0 || len(person.UniqueSent()) != 1 {
+	if len(ins.Conditional()) != 5 || len(ins.Numbered()) != 1 || len(ins.UniqueSent()) != 0 || len(person.UniqueSent()) != 1 {
 		t.Error("references with a condition, numbers, unique texts")
 	}
 	if ins.PatchesHistory() || len(c.ActivePatched()) != 0 || c.SeedsAsPosted(region) || !c.SeedsAsPosted(resource(c, "InspectionAnswer")) {
@@ -132,13 +132,13 @@ func TestOwnRules(t *testing.T) {
 	}
 	// a status that is an ordinary attribute
 	if c, err = inspectionWith(t, "{ name: status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }",
-		"{ name: status, type: string, required: true, enum: [active, inactive] }", "from: [active], to: inactive, ask", "ask", "from: [inactive], to: active, set", "set", "timeZone: Asia/Jakarta", "timeZone: Asia/Jakata"); err != nil {
+		"{ name: status, type: string, required: true, enum: [active, inactive] }", "from: [active], to: inactive, ask", "ask", "from: [inactive], to: active, set", "set"); err != nil {
 		t.Fatal(err)
 	}
 	if a := c.ActivePatched(); len(a) != 1 || a[0].Wire() != "status" {
 		t.Errorf("active: %v", a)
 	}
-	if _, err := c.Zone(); err == nil {
+	if _, err := inspectionWith(t, "timeZone: Asia/Jakarta", "timeZone: Asia/Jakata"); err == nil {
 		t.Error("a time zone there is not")
 	}
 }

@@ -99,6 +99,9 @@ type Reference struct {
 	Label    string `json:"label"`
 
 	Where   ir.Condition `json:"where"`
+	From    string       `json:"from"`
+	Until   string       `json:"until"`
+	Has     *ir.HasSpec  `json:"has"`
 	Managed bool         `json:"managed"`
 }
 
@@ -242,7 +245,7 @@ func (d *Definition) app() *ir.App {
 			res.Fields[f.Name] = own
 		}
 		for _, ref := range r.References {
-			res.References[ref.Name] = ir.AppReference{Label: ref.Label, Where: ref.Where, Managed: ref.Managed}
+			res.References[ref.Name] = ir.AppReference{Label: ref.Label, Where: ref.Where, From: ref.From, Until: ref.Until, Has: ref.Has, Managed: ref.Managed}
 		}
 		for _, c := range r.Collections {
 			own := ir.AppCollection{Label: c.Label, Fields: map[string]ir.AppField{}}

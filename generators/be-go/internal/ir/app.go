@@ -47,9 +47,20 @@ type AppField struct {
 
 // AppReference limits which records may be referred to.
 type AppReference struct {
-	Label   string
-	Where   Condition
-	Managed bool
+	Label       string
+	Where       Condition // a value can be {same: path of the record that refers}
+	From, Until string    // attributes that say when it can be
+	Has         *HasSpec
+	Managed     bool
+}
+
+// HasSpec asks for a record that refers to the one that is chosen.
+type HasSpec struct {
+	Resource string    `json:"resource"`
+	By       string    `json:"by"`
+	From     string    `json:"from"`
+	Until    string    `json:"until"`
+	Where    Condition `json:"where"`
 }
 
 // Condition is attribute → the value it must have.

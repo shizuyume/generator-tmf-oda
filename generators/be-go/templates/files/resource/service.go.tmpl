@@ -23,6 +23,7 @@ import (
 
 {{if or .R.Visible (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
 {{end}}{{if or .R.Audited .R.History}}	"{{.Module}}/internal/{{.C.Package}}/audit"
+{{end}}{{if or .R.Conditional (.C.Chosen .R)}}	"{{.Module}}/internal/{{.C.Package}}/choice"
 {{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
 {{- if .C.Reviews .R}}
 	"{{.Module}}/internal/{{.C.Package}}/review"
@@ -123,9 +124,23 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.{{.R.Root.Class}}
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+{{- if .C.Chosen .R}}
+		offered, err := choice.Offered(ctx, {{if .R.Visible}}access.Visible(ctx, tx, Segment, "list"){{else}}tx{{end}}, Segment, q)
+		if err != nil {
+			return err
+		}
+		rows, total, err = s.repo.list(offered, fq, fields, offset, limit)
+		return err
+{{- else}}
 		rows, total, err = s.repo.list({{if .R.Visible}}access.Visible(ctx, tx, Segment, "list"){{else}}tx{{end}}, fq, fields, offset, limit)
 		return err
+{{- end}}
 	})
+{{- if .C.Chosen .R}}
+	if known := (*apperr.Error)(nil); errors.As(err, &known) {
+		return nil, 0, known
+	}
+{{- end}}
 	if err != nil {
 		return nil, 0, apperr.Internal(err)
 	}
@@ -836,42 +851,29 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	if !ok {
-		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	if ok {
+		return nil
 	}
-	return nil
+	attribute, err := access.Beyond(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	var errs jsonx.Errs
+	errs.AddCode(attribute, "place", nil, "is outside of what you may %s", action)
+	refused := apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	refused.Details = errs.Problems()
+	return refused
 }
 
 {{end -}}
-{{with .R.Conditional -}}
+{{if .R.Conditional -}}
 // choosable refuses a reference that m has and old had not, to a record that cannot be
-// chosen (where in the definition).
-func choosable(tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) error {
-	var errs jsonx.Errs
-	for _, r := range []struct {
-		attribute, table string
-		was, is          *string
-		like             map[string]any
-	}{
-{{- range .}}
-		{ {{- quote .Wire}}, {{quote .Model.Table}}, old.{{.FK.Name}}, m.{{.FK.Name}}, map[string]any{ {{- range $i, $c := .Where}}{{if $i}}, {{end}}{{quote .Column}}: {{.Go}}{{end -}} }},
-{{- end}}
-	} {
-		if r.is == nil || samePtr(r.was, r.is) {
-			continue
-		}
-		var n int64
-		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if n == 0 {
-			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
-		}
+// chosen (package choice), and one that no longer goes with what else m refers to.
+func choosable(tx *gorm.DB, old, m *model.{{.R.Root.Class}}) error {
+	refers := func(m *model.{{.R.Root.Class}}) map[string]*string {
+		return map[string]*string{ {{- range $i, $rf := .R.Root.Refs}}{{if $i}}, {{end}}{{quote .Wire}}: m.{{.FK.Name}}{{end -}} }
 	}
-	if errs.Empty() {
-		return nil
-	}
-	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+	return choice.Check(tx, Segment, refers(old), refers(m))
 }
 
 {{end -}}

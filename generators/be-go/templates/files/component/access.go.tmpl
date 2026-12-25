@@ -50,6 +50,14 @@ type scope struct {
 	kind    string // the kinds, of a grant that covers everywhere
 	nowhere string // the record has no place
 	forms   map[string]form
+	parts   []part // the attributes that decide it, the place first
+}
+
+// part is a reference that decides whether a grant reaches a record.
+type part struct {
+	attribute, column string
+	says              string // own, place or kind; as = the record it refers to does
+	value             string // the id of the person, place or kind, with ? for the reference
 }
 
 // form is a way a grant can say which places it covers, other than everywhere.
@@ -89,6 +97,11 @@ var scopes = map[string]scope{
 {{- end}}
 		},
 {{- end}}
+		parts: []part{
+{{- range $r.Parts}}
+			{ {{- quote .Wire}}, {{quote .FK.Column}}, {{quote .Says}}, `{{.Value}}`},
+{{- end}}
+		},
 	{{end}}},
 {{- end}}
 }
@@ -289,6 +302,11 @@ func rightsOf(db *gorm.DB, person string, limit func(*gorm.DB) *gorm.DB) ([]gran
 	if err != nil {
 		return nil, err
 	}
+	return withRights(db, held)
+}
+
+// withRights are grants with what they allow, one for each of held.
+func withRights(db *gorm.DB, held []model.{{$grant.Class}}) ([]grant, error) {
 	rows, err := matrixOf(db, held)
 	if err != nil {
 		return nil, err
@@ -528,6 +546,7 @@ func Can(ctx context.Context, db *gorm.DB, person, collection, action, id string
 	return CanSee(auth.NewContext(ctx, who), db, collection, action, id)
 }
 
+{{template "choices" .}}
 // Held is a grant in words, for the page about oneself.
 type Held struct {
 	Role  string     `json:"role"`
@@ -914,3 +933,160 @@ func text(s *string) string {
 	}
 	return *s
 }
+{{define "choices"}}{{$s := .C.Security}}{{$user := $s.User.Res.Root}}{{$grant := $s.Grant.Res.Root}}
+{{- if .C.Has "choice"}}
+
+// May reports whether the caller may do action with records of collection at all.
+func May(ctx context.Context, collection, action string) bool {
+	p, ok := auth.FromContext(ctx)
+	return !ok || p.Unrestricted || slices.Contains(p.Permissions, {{quote (print .C.Package ":")}}+collection+":"+action)
+}
+{{- end}}
+
+// leaving are the same rights over the records of s when some parts of them do not count.
+func (r *rights) leaving(s scope, parts ...string) *rights {
+	out := &rights{person: r.person, grants: slices.Clone(r.grants)}
+	for i := range out.grants {
+		g := &out.grants[i]
+		if slices.Contains(parts, "own") && g.reach == "own" {
+			g.reach = "scoped"
+			if s.forms == nil {
+				g.reach = "all"
+			}
+		}
+		if slices.Contains(parts, "place") && g.covers {
+			g.form, g.places = "", nil
+		}
+		g.narrow = g.narrow && !slices.Contains(parts, "kind")
+	}
+	return out
+}
+{{- if .C.Has "choice"}}
+
+// Within limits a query on table to what a record of collection can have in attribute so that
+// the caller may do action with it. What else it refers to is in given, by attribute; what is
+// not there does not count yet.
+func Within(ctx context.Context, q *gorm.DB, collection, action, attribute, table string, given map[string]*string) *gorm.DB {
+	p, ok := auth.FromContext(ctx)
+	s := scopes[collection]
+	if !ok || p.Unrestricted || !s.limited {
+		return q
+	}
+	mine, ok := p.Rights.(*rights)
+	if !ok {
+		mine = &rights{}
+	}
+	// the record as it would be: a row with the columns the conditions look at
+	var columns, open []string
+	var args []any
+	for i, x := range s.parts {
+		known := x.attribute == attribute || given[x.attribute] != nil
+		if !known {
+			open = append(open, x.says)
+		}
+		if slices.ContainsFunc(s.parts[:i], func(y part) bool { return y.column == x.column }) {
+			continue
+		}
+		if x.attribute == attribute {
+			columns = append(columns, `"`+table+`"."id" AS "`+x.column+`"`)
+			continue
+		}
+		columns, args = append(columns, `?::text AS "`+x.column+`"`), append(args, given[x.attribute])
+	}
+	where, values := mine.leaving(s, open...).reached(s, collection+"."+action)
+	if where == "" {
+		return q
+	}
+	return q.Where("EXISTS (SELECT 1 FROM (SELECT "+strings.Join(columns, ", ")+`) AS "`+s.table+`" WHERE `+where+")", append(args, values...)...)
+}
+{{- end}}
+
+// Beyond is the attribute that keeps a record out of reach for action: the one that would only
+// have to be another.
+func Beyond(ctx context.Context, db *gorm.DB, collection, action, id string) (string, error) {
+	s := scopes[collection]
+	if p, ok := auth.FromContext(ctx); ok && len(s.parts) > 1 {
+		if mine, ok := p.Rights.(*rights); ok {
+			for _, x := range s.parts {
+				but := auth.NewContext(ctx, &auth.Principal{Subject: p.Subject, Rights: mine.leaving(s, x.says)})
+				if sees, err := CanSee(but, db, collection, action, id); err != nil || sees {
+					return x.attribute, err
+				}
+			}
+		}
+	}
+	return s.parts[0].attribute, nil
+}
+{{- if .C.Forms}}
+
+// Able limits a query on people to those who could take a step with a record of collection
+// that is theirs and refers to what is given; what is not there does not count yet.
+func Able(ctx context.Context, q *gorm.DB, collection, action string, given map[string]*string) (*gorm.DB, error) {
+	db := q.Session(&gorm.Session{NewDB: true, Context: ctx})
+	var held []model.{{$grant.Class}}
+	err := active(inForce(db.Table(`{{sqlIdent $grant.Table}} AS g`).
+		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`).
+		Joins(`JOIN {{sqlIdent $s.Role.Res.Root.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}} AND r."deleted_at" IS NULL`))).
+		Preload({{quote $s.Grant.Role.Name}}).Select("g.*").Find(&held).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	held = slices.DeleteFunc(held, func(g model.{{$grant.Class}}) bool { return g.{{$s.Grant.Role.Name}} == nil })
+	grants, err := withRights(db, held)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	s := scopes[collection]
+	known := map[string]*string{} // the place and the kind, as far as they are said
+	for _, x := range s.parts {
+		if id := given[x.attribute]; id != nil {
+			var value *string
+			if err := db.Raw("SELECT "+x.value, *id).Row().Scan(&value); err != nil {
+				return nil, apperr.Internal(err)
+			}
+			known[x.says] = value
+		}
+	}
+{{- with $s.Place}}
+	var there *model.{{.Res.Root.Class}}
+	if id := known["place"]; id != nil {
+		var places []model.{{.Res.Root.Class}}
+		if err := db.Where(`"id" = ?`, *id).Limit(1).Find(&places).Error; err != nil {
+			return nil, apperr.Internal(err)
+		}
+		if len(places) > 0 {
+			there = &places[0]
+		}
+	}
+{{- end}}
+	reaches := func(g grant) bool {
+		switch {
+		case !s.limited || g.reach == "all":
+			return true
+		case g.reach == "own" && s.own == "", s.forms == nil && s.own == "":
+			return false // nothing is anybody's own
+		case s.forms == nil:
+			return true
+		case !g.covers:
+			return false
+		}
+{{- if $s.Place}}
+		if _, said := known["place"]; said && !g.anywhere() && (there == nil && g.reach != "own" || there != nil && !g.at(there)) {
+			return false
+		}
+{{- end}}
+		kind, said := known["kind"]
+		return !said || !g.narrow || s.kind == "" || kind != nil && slices.Contains(g.kinds, *kind)
+	}
+	people := []string{}
+	for i, g := range grants {
+		if g.may[collection+"."+action] && reaches(g) {
+			people = append(people, *held[i].{{$s.Grant.User.FK.Name}})
+		}
+	}
+	slices.Sort(people)
+	return q.Where(`{{sqlIdent $user.Table}}."id" IN ?`, slices.Compact(people)), nil
+}
+{{- end}}
+
+{{end}}

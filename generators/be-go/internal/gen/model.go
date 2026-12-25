@@ -107,7 +107,9 @@ type Ref struct {
 
 	// Of a domain definition (app.go).
 	Label   string
-	Where   []Cond // what the record referred to has to be like
+	Where   []Cond // values the record referred to has to have
+	Itself  Rule   // which records can be chosen (choice.go), Where among it
+	Beside  Rule   // which of them go with what else the record refers to
 	Managed bool   // only the service writes it
 }
 

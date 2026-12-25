@@ -251,7 +251,7 @@ function lookupsTs(spec) {
   const lines = [
     "// Relation lookups of this app: one per referenced entity, each calling the API that owns it.",
     "import { searchLookup } from '../service/lookupService';",
-    "import type { LookupConfig } from '../service/lookupService';",
+    "import type { LookupConfig, LookupMore } from '../service/lookupService';",
     '',
   ];
   const external = Object.entries(apis).filter(([, api]) => !api.own);
@@ -283,7 +283,7 @@ function lookupsTs(spec) {
   lines.push(`export const LOOKUP_REFS: Record<string, string> = ${tsLiteral(Object.fromEntries(keys.map((k) => [k, items[k].ref])))};`, '');
   lines.push('/** Stable search functions, one per lookup (the form keeps one state per key). */');
   lines.push('export const LOOKUP_FNS = Object.fromEntries(');
-  lines.push('  Object.entries(LOOKUPS).map(([key, config]) => [key, (query: string) => searchLookup(config, query)]),');
+  lines.push('  Object.entries(LOOKUPS).map(([key, config]) => [key, (query: string, signal?: AbortSignal, more?: LookupMore) => searchLookup(config, query, signal, more)]),');
   lines.push(');');
   return `${lines.join('\n')}\n`;
 }

@@ -12,6 +12,7 @@ import type { Question } from './place';
 import { icon } from './render';
 import { WORDS } from './text';
 import type { ActionConfig, FieldConfig, ResourceConfig } from './types';
+import { withGiven } from './useChoice';
 import { useLookups } from './useLookups';
 import { useRecordForm } from './useRecordForm';
 import { useUnsaved } from './useUnsaved';
@@ -29,7 +30,7 @@ const reasonField = ({ label, required, maxLength }: NonNullable<ActionConfig['r
 type Send = (body: object, key?: string) => Promise<unknown>;
 
 /** The step as the form of a record that is created: the form engine sends it once, and puts refusals next to their fields. */
-function asForm(config: ResourceConfig, { name, label, form, reason, toast }: ActionConfig, send: Send): ResourceConfig {
+function asForm(config: ResourceConfig, { name, label, form, reason, toast }: ActionConfig, record: Record<string, any>, send: Send): ResourceConfig {
   return {
     service: { ...config.service, create: send },
     lookups: config.lookups,
@@ -41,7 +42,7 @@ function asForm(config: ResourceConfig, { name, label, form, reason, toast }: Ac
       description: '',
       submitLabel: label,
       validateOn: 'submit',
-      fields: [...(form?.fields ?? []), ...(reason ? [reasonField(reason)] : [])],
+      fields: [...withGiven(form?.fields ?? [], (other) => record[other]?.id, name), ...(reason ? [reasonField(reason)] : [])],
       guard: [],
       payload: { ...form?.payload, ...(reason ? { reason: { from: 'reason', omitEmpty: true } } : {}) },
       toast,
@@ -67,8 +68,8 @@ interface QuestionProps {
   onClose: () => void;
 }
 
-export function StepForm({ config, action, name, send, onClose, onError }: Readonly<QuestionProps & { config: ResourceConfig; send: Send; onError: (message: string) => void }>) {
-  const [asked] = useState(() => asForm(config, action, send)); // one form per question
+export function StepForm({ config, action, name, record, send, onClose, onError }: Readonly<QuestionProps & { config: ResourceConfig; record: Record<string, any>; send: Send; onError: (message: string) => void }>) {
+  const [asked] = useState(() => asForm(config, action, record, send)); // one form per question
   const { form, fields, control, errors, isDirty, attempt, saving, notes, submit, scope } = useRecordForm({
     config: asked,
     open: true,

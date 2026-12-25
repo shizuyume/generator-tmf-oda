@@ -76,7 +76,7 @@ pages:
         templateVersion: { hint: Hanya form yang sudah dipublikasikan. }
         slotName: { placeholder: "Misalnya Pagi" }
         area: { hint: Isi lantai atau area. Kosongkan keduanya bila untuk seluruh gedung. }
-        assignee: { hint: Boleh ditetapkan nanti. }
+        assignee: { hint: Yang ditempatkan di sana untuk bidang form ini. Boleh ditetapkan nanti. }
         availableAt: { hint: Kosong berarti bisa dikerjakan kapan saja. }
         cutoffAt: { hint: Sesudah ini checklist tidak bisa dikirim lagi. Kosong berarti tidak dibatasi. }
         periodDate: { default: today }

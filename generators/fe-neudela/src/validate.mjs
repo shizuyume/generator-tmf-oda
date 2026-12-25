@@ -156,6 +156,9 @@ export function validateSpec(spec) {
         refNames.add(f.name);
         if (!page.lookups) err(`${fp}.lookup`, 'the page uses lookups: set lookups: true');
         if (!lookupKeys.has(f.lookup)) err(`${fp}.lookup`, `unknown lookup "${f.lookup}"`);
+        else if (f.choice && !app.lookups.apis[app.lookups.items[f.lookup].api]?.own) err(`${fp}.choice`, 'only this app\'s own API says what can be chosen');
+        if (f.choice && where !== 'top') err(`${fp}.choice`, 'choice only works at the top of a form');
+        for (const { name } of f.choice?.first ?? []) if (!f.choice.with.includes(name)) err(`${fp}.choice.first`, `"${name}" is not among those it depends on (with)`);
       } else if (!['repeatable', 'group', 'list'].includes(f.kind) && typedIdError(f, where)) {
         err(`${fp}.name`, typedIdError(f, where));
       }

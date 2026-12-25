@@ -136,7 +136,7 @@ const version = await admin.do('POST', '/templateVersion', { name: 'Kebersihan P
 check('it starts as a draft', [version.status, version.versionNumber, template.status], ['Draft', 1, 'inactive']);
 const VERSION = `/templateVersion/${version.id}`;
 const planned = (id) => ({ periodDate: '2027-01-10', dueAt: '2027-12-31T10:00:00Z', templateVersion: { id }, divisionBuilding: { id: 'map-ga-a' }, area: { id: 'area-a1-pantry' }, assignee: { id: user.id } });
-check('nobody works with a draft (BR-001)', (await admin.call('POST', '/checklist', planned(version.id))).status, 422);
+check('nobody works with a draft (BR-001)', problems(await admin.call('POST', '/checklist', planned(version.id))).includes('templateVersion choice'), true);
 check('an empty form is not published', problems(await admin.call('POST', `${VERSION}/publish`, { changeNote: 'x' })), [' VP-02']);
 await admin.do('PATCH', VERSION, { section: [{ code: 's1', name: 'Pemeriksaan' }], field: [{ code: 'a', sectionCode: 'hilang', type: 'yes_no', label: 'Bersih?' }] });
 check('nor one whose question points at a section that is gone', problems(await admin.call('POST', `${VERSION}/publish`, { changeNote: 'x' })).includes('field.a VP-00'), true);
@@ -157,6 +157,34 @@ check('budi cannot publish', refusal(await budi.call('POST', `${VERSION}/publish
 check('published', (await admin.do('POST', `${VERSION}/publish`, { changeNote: 'Versi pertama' })).status, 'Published');
 check('and in use', (await admin.do('GET', `/checklistTemplate/${template.id}`)).status, 'active');
 check('from then on it does not change (BR-033)', refusal(await admin.call('PATCH', VERSION, { name: 'Lain' })), '409 status');
+
+console.log('\n── what can be chosen goes with what else is chosen ──');
+/** The names a form offers for a reference of a checklist, next to what else it has. */
+const offers = async (who, list, what, given = {}) => names(await who.do('GET', `/${list}?limit=100&choiceFor=${what}${Object.entries(given).map(([k, v]) => `&choiceWith.${k}=${v}`).join('')}`));
+const there = { templateVersion: version.id, divisionBuilding: 'map-ga-a' };
+check('nobody gets work where they are not placed (BR-087)', [problems(await admin.call('POST', '/checklist', planned(version.id))), await offers(admin, 'user', 'checklist.create.assignee', there)], [['assignee choice'], ['Budi']]);
+const placement = (more) => ({ startDate: '2026-01-01', user: { id: user.id }, operationalDomain: { id: 'dom-office-boy' }, divisionBuilding: { id: 'map-ga-a' }, ...more });
+check('a placement is in one building (BR-027)', [problems(await admin.call('POST', '/userAssignment', placement({ floor: { id: 'flr-b1' } }))), problems(await admin.call('POST', '/userAssignment', placement({ floor: { id: 'flr-a2' }, area: { id: 'area-a1-toilet' } })))], [['floor choice'], ['area choice']]);
+await admin.do('POST', '/userAssignment', placement());
+check('…then they are offered', await offers(admin, 'user', 'checklist.create.assignee', there), ['Budi', 'Tono Uji']);
+check('where they are placed and have no role, the service says that', problems(await admin.do('POST', '/userAssignment', placement({ divisionBuilding: { id: 'map-ga-b' } })).then(() => admin.call('POST', '/checklist', { ...planned(version.id), divisionBuilding: { id: 'map-ga-b' }, area: null }))), ['assignee able']);
+check('floors and areas of the building (BR-046)', [await offers(admin, 'floor', 'checklist.create.floor', { divisionBuilding: 'map-ga-b' }), await offers(admin, 'area', 'checklist.create.area', { divisionBuilding: 'map-ga-b' }), await offers(admin, 'area', 'checklist.create.area', { divisionBuilding: 'map-ga-a', floor: 'flr-a2' })], [['Lantai 1'], [], ['Ruang Meeting']]);
+check('…and no others', problems(await admin.call('POST', '/checklist', { ...planned(version.id), divisionBuilding: { id: 'map-fac-b' }, assignee: null })), ['area choice']);
+check('sari plans only where she checks', await offers(sari, 'divisionBuilding', 'checklist.create.divisionBuilding'), ['Gedung A - General Affair']);
+check('…and is told which choice is out of her reach', problems(outside), ['divisionBuilding place']);
+const pairing = await admin.do('POST', '/divisionBuilding', { name: 'Gedung C - Facility', startDate: '2026-01-01', division: { id: 'div-fac' }, building: { id: 'bld-c' } });
+const places = () => offers(admin, 'divisionBuilding', 'userAssignment.create.divisionBuilding');
+const before = await places();
+await admin.do('PATCH', `/divisionBuilding/${pairing.id}`, { endDate: '2026-01-31' });
+check('a division that has left a building is not chosen there (BR-026)', [before.includes(pairing.name), (await places()).includes(pairing.name), problems(await admin.call('POST', '/userAssignment', placement({ divisionBuilding: { id: pairing.id } })))], [true, false, ['divisionBuilding choice']]);
+await admin.do('PATCH', `/divisionBuilding/${pairing.id}`, { endDate: null });
+await admin.do('POST', '/building/bld-c/deactivate', { statusReason: 'Direnovasi' });
+check('nor is a building that is not in use (BR-031)', [(await places()).includes(pairing.name), await offers(admin, 'floor', 'area.create.floor')], [false, ['Lantai 1', 'Lantai 1', 'Lantai 2']]);
+const forms = async () => (await offers(admin, 'templateVersion', 'checklist.create.templateVersion')).includes('Kebersihan Pantry');
+const inUse = await forms();
+await admin.do('POST', `/checklistTemplate/${template.id}/deactivate`, { statusReason: 'Diganti' });
+check('a form that is not in use makes no new work (BR-037)', [inUse, await forms(), problems(await admin.call('POST', '/checklist', planned(version.id)))], [true, false, ['templateVersion choice']]);
+await admin.do('POST', `/checklistTemplate/${template.id}/activate`);
 
 console.log('\n── planned, filled in, sent back, sent again, approved ──');
 const checklist = await admin.do('POST', '/checklist', planned(version.id));

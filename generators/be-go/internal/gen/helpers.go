@@ -353,7 +353,7 @@ func (r *Resource) PatchesHistory() bool {
 
 // Conditional are the references that only some records can be chosen for.
 func (r *Resource) Conditional() []*Ref {
-	return slices.DeleteFunc(slices.Clone(r.Root.Refs), func(rf *Ref) bool { return len(rf.Where) == 0 })
+	return slices.DeleteFunc(slices.Clone(r.Root.Refs), func(rf *Ref) bool { return rf.Itself.SQL == "" && rf.Beside.SQL == "" })
 }
 
 // Numbered are the attributes that get a number of their own.

@@ -23,7 +23,7 @@ access:
   features:
     ftr-people: { all: [person, roleGrant], buttons: [person.resetPassword, person.activate, person.deactivate] }
     ftr-roles: { all: [role, roleRight, roleGrantTopic], read: [feature], update: [roleGrantTopic.move, roleGrantTopic.repeat] }
-    ftr-places: { all: [region, site, topic] }
+    ftr-places: { all: [region, site, room, topic] }
     ftr-sheets: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
     ftr-plan:
       create: [inspection, placement]
@@ -235,6 +235,7 @@ resources:
       - { name: name, type: string, required: true, maxLength: 150 }
       - { name: opens, label: Jam buka, type: time }
       - { name: since, label: Dipakai sejak, type: date }
+      - { name: closedOn, label: Dipakai sampai, type: date }
       - { name: plan, label: Denah, type: file, accept: [application/pdf, image/png] }
     references: [{ name: region, resource: Region, required: true }]
     unique: [[name, region]]
@@ -242,6 +243,15 @@ resources:
       - { id: site-a, name: Gedung A, opens: "07:00", since: "2020-01-31", region: { id: reg-west } }
       - { id: site-b, name: Gedung B, region: { id: reg-west } }
       - { id: site-c, name: Gedung C, region: { id: reg-east } }
+  - name: Room
+    label: Ruangan
+    fields: [{ name: name, type: string, required: true, maxLength: 150 }]
+    references: [{ name: site, resource: Site, required: true }]
+    unique: [[name, site]]
+    examples:
+      - { id: room-a1, name: Lobi, site: { id: site-a } }
+      - { id: room-a2, name: Gudang, site: { id: site-a } }
+      - { id: room-b1, name: Lobi, site: { id: site-b } }
   - name: Topic
     fields: [{ name: name, type: string, required: true, maxLength: 150 }]
     examples: [{ id: top-safety, name: Keselamatan }, { id: top-clean, name: Kebersihan }]
@@ -354,9 +364,12 @@ resources:
       - { name: letter, label: Surat tugas, type: file, accept: [application/pdf, image/png] }
       - { name: cancelReason, type: text, managed: true }
     references:
-      - { name: sheetVersion, resource: SheetVersion, required: true, where: { status: Published } }
-      - { name: site, resource: Site, required: true }
+      - { name: sheetVersion, resource: SheetVersion, required: true, where: { status: Published, sheet.status: active } }
+      - { name: site, resource: Site, required: true, until: closedOn }
+      - { name: room, resource: Room, where: { site: { same: site } } }
       - { name: inspector, resource: Person, where: { status: active } }
+      # somebody who is placed in the same region now
+      - { name: contact, label: Narahubung, resource: Person, has: { resource: Placement, by: person, from: startDate, until: endDate, where: { site.region: { same: site.region } } } }
     visible: { own: inspector, place: site, kind: sheetVersion.topic }
     history: { resource: InspectionHistory, of: inspection, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { inspector: inspector } }
     operations: [list, create, retrieve, update]
@@ -441,10 +454,11 @@ resources:
     references:
       - { name: person, resource: Person, required: true, where: { status: active } }
       - { name: site, resource: Site, required: true }
+      - { name: room, resource: Room, where: { site: { same: site } } }
     visible: { own: person, place: site }
     operations: [list, create, retrieve, update]
     actions:
-      - { name: move, label: Pindahkan, ask: [{ name: site, optional: true }, { name: person, optional: true }] }
+      - { name: move, label: Pindahkan, ask: [{ name: site, optional: true }, { name: room, optional: true }, { name: person, optional: true }] }
       - { name: repeat, label: Ulangi, kind: copy, ask: [startDate, { name: site, optional: true }], reason: { label: Alasan, optional: true }, set: { endDate: null } }
     examples:
       - { id: plc-work, startDate: "2026-01-01", person: { id: per-work }, site: { id: site-a } }

@@ -37,8 +37,10 @@ const resources = definition.resources.map((r) => {
 const domain = { ...definition, resources: definition.resources.map(({ examples: _examples, ...r }) => r) };
 
 let answer;
-mockApi({ name: 'mock', backend: 'go', apiBase: BASE, latencyMs: 0, lookups: {}, resources, domain })
+/** The service with nothing but its examples; nobody is signed in. */
+const start = () => mockApi({ name: 'mock', backend: 'go', apiBase: BASE, latencyMs: 0, lookups: {}, resources, domain })
   .configureServer({ config: { logger: { info() {} } }, middlewares: { use: (f) => { answer = f; } } });
+start();
 const server = http.createServer((req, res) => answer(req, res, () => { res.statusCode = 404; res.end(); }));
 await new Promise((resolve) => { server.listen(0, resolve); });
 const origin = `http://localhost:${server.address().port}${BASE}`;
@@ -226,6 +228,53 @@ check('one draft, however it is made', refusal(await call('ana', 'POST', '/sheet
 
 for (let i = 0; i < 5; i += 1) await call('y', 'POST', '/session', { login: 'cika', password: 'no' });
 check('locked after five wrong passwords', refusal(await call('y', 'POST', '/session', { login: 'cika', password: PASSWORD })), '429 locked');
+
+// ── what can be chosen, next to what else a record refers to (choice_test.go has the same cases) ──
+
+start();
+for (const who of ['ana', 'cika', 'wawan']) await call(who, 'POST', '/session', { login: who, password: PASSWORD });
+const id = (x) => ({ id: x });
+const work2 = (more) => ({ dueAt: '2030-01-01T00:00:00Z', sheetVersion: id('ver-door-1'), site: id('site-a'), ...more });
+const create = (who, more) => call(who, 'POST', '/inspection', work2(more));
+/** What a list has when it is asked what can be chosen. */
+const offered = async (who, list, what, given = {}) => {
+  const { status, body } = await call(who, 'GET', `/${list}?choiceFor=${what}${Object.entries(given).map(([k, v]) => `&choiceWith.${k}=${v}`).join('')}`);
+  return status === 200 ? body.map((r) => r.id).sort().join(' ') : status;
+};
+check('a room of another site is refused, whichever of the two changes', await (async () => {
+  const made = (await create('ana', { room: id('room-a1') })).body.id;
+  const change = async (body) => { const r = await call('ana', 'PATCH', `/inspection/${made}`, body); return r.status === 200 ? 200 : problems(r); };
+  return [problems(await create('ana', { room: id('room-b1') })), await change({ site: id('site-b') }), await change({ room: id('room-b1') }), await change({ site: id('site-b'), room: id('room-b1') }), await change({ site: id('site-a'), room: null })];
+})(), [['room choice'], ['room choice'], ['room choice'], 200, 200]);
+check('…by a step and in a copy as well', [
+  (await call('ana', 'POST', '/placement/plc-work/move', { room: id('room-a1') })).status, problems(await call('ana', 'POST', '/placement/plc-work/move', { site: id('site-b') })),
+  problems(await call('ana', 'POST', '/placement/plc-work/repeat', { startDate: '2026-12-01', site: id('site-b') })), (await call('ana', 'POST', '/placement/plc-work/move', { site: id('site-b'), room: id('room-b1') })).status,
+  (await call('ana', 'POST', '/placement/plc-work/move', { site: id('site-a'), room: null })).status,
+], [200, ['room choice'], ['room choice'], 200, 200]);
+check('only the rooms there are offered', [await offered('ana', 'room', 'inspection.create.room', { site: 'site-a' }), await offered('ana', 'room', 'placement.move.room', { site: 'site-b' }), await offered('ana', 'room', 'inspection.create.room'), await offered('ana', 'room', 'inspection.create.room', { site: 'nowhere' })],
+  ['room-a1 room-a2', 'room-b1', 'room-a1 room-a2 room-b1', '']);
+const contacts = () => Promise.all(['site-a', 'site-b', 'site-c'].map((site) => offered('ana', 'person', 'inspection.create.contact', { site })));
+check('who has a placement in the region', [await contacts(), problems(await create('ana', { contact: id('per-other') }))], [['per-work', 'per-work', ''], ['contact choice']]);
+await call('ana', 'PATCH', '/placement/plc-work', { endDate: '2026-01-02' });
+check('…now', await contacts(), ['', '', '']);
+const reach = async (given, list = 'site') => offered('cika', list, `inspection.create.${list}`, given);
+check('only the places somebody reaches', [await reach(), await reach({ sheetVersion: 'ver-door-1' }), await reach({}, 'sheetVersion'), await reach({ site: 'site-c' }, 'sheetVersion'), await offered('ana', 'site', 'inspection.create.site')],
+  ['site-a site-b', 'site-a site-b', 'ver-door-1', '', 'site-a site-b site-c']);
+const far = await create('cika', { site: id('site-c') });
+check('a refusal says what is out of reach', [refusal(far), problems(far), problems(await call('cika', 'PATCH', '/inspection/ins-1', { site: id('site-c') })), problems(await call('cika', 'POST', '/placement/plc-work/move', { site: id('site-c') }))], ['403 place', ['site place'], ['site place'], ['site place']]);
+const topic = { site: 'site-a', sheetVersion: (await call('ana', 'POST', '/sheetVersion', { name: 'Kebersihan', reviewMode: 'none', sheet: id((await call('ana', 'POST', '/sheet', { name: 'Kebersihan' })).body.id), topic: id('top-clean') })).body.id };
+check('a kind of work is out of reach as well', [await reach({ sheetVersion: topic.sheetVersion }), await offered('ana', 'person', 'inspection.create.inspector', topic)], ['', 'per-check per-work']);
+const able = [];
+for (const site of ['site-a', 'site-b', 'site-c']) {
+  const can = [];
+  for (const who of ['per-admin', 'per-check', 'per-other', 'per-work']) if ((await create('ana', { site: id(site), inspector: id(who) })).status === 201) can.push(who);
+  able.push([await offered('ana', 'person', 'inspection.create.inspector', { site, sheetVersion: 'ver-door-1' }), can.join(' ')]);
+}
+check('whoever is offered can do it there, and nobody else', able, [['per-check per-work', 'per-check per-work'], ['', ''], ['per-other', 'per-other']]);
+check('…as far as it is known', await offered('ana', 'person', 'inspection.assign.inspector'), 'per-check per-other per-work');
+await call('ana', 'PATCH', '/site/site-b', { closedOn: '2026-01-02' });
+check('a site that is closed', [await offered('ana', 'site', 'inspection.create.site'), problems(await create('ana', { site: id('site-b') })), (await call('ana', 'PATCH', '/inspection/ins-2', { dueAt: '2031-01-01T00:00:00Z', site: id('site-b') })).status], ['site-a site-c', ['site choice'], 200]);
+check('who may not do what it is for is told nothing', [await offered('wawan', 'room', 'inspection.create.room'), await offered('ana', 'room', 'inspection.fly.room'), await offered('ana', 'room', 'inspection.create.site'), await offered('ana', 'person', 'roleGrant.create.nobody')], [403, 403, 400, 400]);
 
 server.close();
 console.log(failures ? `${failures} of ${passed + failures} checks failed` : `PASS  the mock API of a domain app answers ${passed} cases as the contract says`);

@@ -324,7 +324,7 @@ function attributePredicates(params: URLSearchParams): Pred[] {
   const preds: Pred[] = [];
   const perList = new Map<string, Pred[]>();
   for (const [key, raw] of params.entries()) {
-    if (RESERVED.has(key) || raw === '') continue;
+    if (RESERVED.has(key) || /^choice(For$|With\.)/.test(key) || raw === '') continue; // what is chosen, for a domain: domain.ts
     const path = key.split('.');
     const op = path.length > 1 && ATTR_OPS[path[path.length - 1]] ? ATTR_OPS[path.pop()!] : '==';
     const anyOf = op === '==' ? raw.split(',') : [raw];

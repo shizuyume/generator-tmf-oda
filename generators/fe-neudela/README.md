@@ -371,7 +371,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
 - **Kontrol form** (create dan edit):
   - teks / textarea / url; tanggal (`NeuronDatePicker`, dikirim ISO 8601); enum (`NeuronDropdown`, nilai OAS); boolean (`NeuronCheckbox` dalam satu grup, bukan toggle);
   - number (`as: number`, integer bila `column.type` int) dan JSON (`as: json`, object/list, divalidasi);
-  - relasi = **LOV async** (`LookupPicker`): ketikan dicari ke API pemilik entity, jadi entity di luar halaman pertama tetap bisa dipilih. Berlaku untuk list ref maupun ref tunggal (`*Ref` / `*RefOrValue`, mis. `Category.parent`), beserta atribut milik relasinya (mis. `role`, `relationshipType`);
+  - relasi = **LOV async** (`LookupPicker`): ketikan dicari ke API pemilik entity, jadi entity di luar halaman pertama tetap bisa dipilih. Berlaku untuk list ref maupun ref tunggal (`*Ref` / `*RefOrValue`, mis. `Category.parent`), beserta atribut milik relasinya (mis. `role`, `relationshipType`). Di aplikasi dari YAML domain, pilihan yang bergantung pada isian lain ditanyakan ke service dan dikosongkan bila tidak cocok lagi (`choice`, `useChoice.ts`);
   - objek (TimePeriod `validFor`, Money, Quantity) menjadi satu **group**, juga di dalam item list. Objek opsional yang punya lebih dari 6 atribut atau berisi JSON tampil terlipat;
   - list entri, dengan **satu level list di dalam item** (mis. characteristic → characteristicValueSpecification). String tunggal sebuah entri wajib diisi; bila ada beberapa, hanya yang diwajibkan OAS.
 

@@ -97,10 +97,10 @@ export function optionsIn(entries: unknown, { value, label }: OptionsFrom): Choi
   return texts.filter(([known], i) => known && texts.findIndex(([k]) => k === known) === i).map(([known, name]) => ({ value: known, label: name || known }));
 }
 
-/** Lookups the fields pick from. */
+/** Lookups the fields pick from; one whose choices depend on the rest of the form asks for its own. */
 export function lookupsIn(fields: AnyField[]): string[] {
   return [...new Set(fields.flatMap((f) => {
-    if (f.kind === 'ref') return [f.lookup];
+    if (f.kind === 'ref') return f.choice ? [] : [f.lookup];
     return isList(f) ? lookupsIn(f.item.fields) : [];
   }))];
 }

@@ -22,6 +22,7 @@ const (
 	PartNumbers = "numbers" // automatic numbers
 	PartAudit   = "audit"   // the audit log and the history of a status
 	PartForms   = "forms"   // screens to fill in, made from records
+	PartChoice  = "choice"  // references that only some records can be chosen for
 )
 
 // Attr is an attribute of a resource: a field, or a reference to another one.
@@ -276,6 +277,13 @@ func (c *Component) applyApp(app *ir.App) error {
 			return fmt.Errorf("%s: %w", res.Name, err)
 		}
 	}
+	for _, res := range c.Resources { // after all of them: what they refer to has to be known
+		for _, rf := range res.Root.Refs {
+			if err := r.choice(res, rf, app.Resources[res.Name].References[rf.Wire]); err != nil {
+				return fmt.Errorf("%s: %w", res.Name, err)
+			}
+		}
+	}
 	if err := r.audit(app.Audit, app.Resources); err != nil {
 		return fmt.Errorf("audit: %w", err)
 	}
@@ -291,6 +299,9 @@ func (c *Component) applyApp(app *ir.App) error {
 		if err := r.visible(res, app.Resources[res.Name].Visible); err != nil {
 			return fmt.Errorf("%s.visible: %w", res.Name, err)
 		}
+	}
+	if len(c.Picks()) > 0 {
+		c.addPart(PartChoice)
 	}
 	return r.check()
 }
@@ -559,11 +570,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 	}
 	for _, rf := range m.Refs {
 		spec := own.References[rf.Wire]
-		where, err := r.conditions(rf.Wire+".where", rf.Model, spec.Where)
-		if err != nil {
-			return err
-		}
-		rf.Label, rf.Where, rf.Managed = spec.Label, where, spec.Managed
+		rf.Label, rf.Managed = spec.Label, spec.Managed
 		if rf.Managed {
 			rf.Required = false
 			hidden = append(hidden, rf.Wire)

@@ -67,7 +67,7 @@ Skema: `internal/domain/domain.schema.json`. Contoh data saja: `internal/domain/
 **Data**, per resource:
 - `fields`: tipe `string`, `text`, `integer`, `number`, `decimal`, `boolean`, `datetime`, `date`, `time`, `file`, `object`, `array`; `required`, `maxLength`, `enum`, `precision`/`scale`
 - `collections` (baris milik resource, `minItems`), `references` (ke resource lain), `operations`, `events`, `examples` (dipakai sebagai seed)
-- `unique`, `managed` dan `initial` (hanya diisi service), `autoNumber` (`CHK-{yyyy}{MM}{dd}-{0000}`), `where` pada referensi (record yang boleh dipilih)
+- `unique`, `managed` dan `initial` (hanya diisi service), `autoNumber` (`CHK-{yyyy}{MM}{dd}-{0000}`), `where`, `from`/`until`, dan `has` pada referensi (record yang boleh dipilih, juga yang mengikuti pilihan lain)
 
 **Aplikasi**, dinyalakan bila ditulis. Arti setiap kunci dan bentuk permintaannya ada di [docs/app-contract.md](docs/app-contract.md):
 
