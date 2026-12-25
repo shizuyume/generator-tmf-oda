@@ -1,6 +1,9 @@
+import { fromDay, fromMoment, momentOf } from '../components/form/moments';
+import { isList } from '../layout/fields';
+import type { AnyField } from '../layout/fields';
 import { at } from './expr';
 import { summarize } from './summarize';
-import type { FieldConfig, FormConfig, PayloadNode } from './types';
+import type { FieldConfig, FormConfig, PayloadNode, SentAs } from './types';
 import { isFilled } from './values';
 import type { Values } from './values';
 
@@ -12,19 +15,51 @@ import type { Values } from './values';
 // list element and object is sent back with the attributes it came with.
 
 type Spec = Record<string, PayloadNode>;
+/** What is filled in, and how it is sent: of a form, or of a step (ActionConfig). */
+type Written = Pick<FormConfig, 'fields' | 'payload'>;
 
 /** Where a form item keeps the list element it was read from; an item added in the form has none. */
 export const SOURCE = '__source';
+
+const fieldsIn = (fields: AnyField[], name: string): AnyField[] => {
+  const field = fields.find((f) => f.name === name);
+  if (!field) return [];
+  return isList(field) ? field.item.fields : field.kind === 'group' ? field.fields : [];
+};
+
+function sentAs(field: AnyField | undefined): SentAs | undefined {
+  if (field?.kind === 'date') return field.dayOnly ? 'day' : undefined;
+  return field?.kind === 'datetime' ? 'datetime' : field?.kind === 'time' ? 'hour' : undefined;
+}
+
+/** The payload spec, with `as` where the field is a day, an hour or a point in time. */
+function typed(spec: Spec, fields: AnyField[]): Spec {
+  const nodeOf = (node: PayloadNode, beside: AnyField[]): PayloadNode => {
+    if ('from' in node) {
+      const as = sentAs(beside.find((f) => f.name === node.from));
+      return as ? { ...node, as } : node;
+    }
+    if ('object' in node) return { ...node, item: typed(node.item, fieldsIn(beside, node.object)) };
+    if ('array' in node) {
+      const entry = fieldsIn(beside, node.array);
+      return 'each' in node ? { ...node, each: nodeOf(node.each, entry) } : { ...node, item: typed(node.item, entry) };
+    }
+    return 'lovRef' in node && node.with ? { ...node, with: typed(node.with, beside) } : node;
+  };
+  return Object.fromEntries(Object.entries(spec).map(([key, node]) => [key, nodeOf(node, fields)]));
+}
+const specOf = ({ fields, payload }: Written) => typed(payload, fields);
 
 const trimmed = (v: unknown) => (typeof v === 'string' ? v.trim() : v);
 const isPlainObject = (v: unknown): v is Values => !!v && typeof v === 'object' && !Array.isArray(v);
 const isEmpty = (v: unknown) => v === undefined || v === null || v === ''
   || (Array.isArray(v) && v.length === 0) || (isPlainObject(v) && Object.keys(v).length === 0);
 
-/** A form value as the attribute's JSON type: numbers and JSON text are typed as strings. */
-function converted(v: unknown, as?: 'number' | 'json'): unknown {
-  if (typeof v !== 'string' || v === '' || !as) return v;
+/** A form value as the attribute's JSON type: numbers and JSON text are typed as strings, a point in time is one of the user's clock. */
+function converted(v: unknown, as?: SentAs): unknown {
+  if (typeof v !== 'string' || v === '' || !as || as === 'day' || as === 'hour') return v;
   if (as === 'number') return Number(v);
+  if (as === 'datetime') return fromMoment(v)?.toISOString() ?? v;
   try {
     return JSON.parse(v);
   } catch {
@@ -61,9 +96,11 @@ function nodeValue(node: PayloadNode, values: Values, source?: unknown): [unknow
   if ('const' in node) return [node.const, false];
   if ('now' in node) return [new Date().toISOString(), false];
   if ('from' in node) {
-    const v = converted(trimmed(at(values, node.from)), node.as);
-    // untouched: as the service wrote it ("10" for 10, a space at the end)
-    const untouched = (typeof source === 'string' || typeof source === 'number') && String(source).trim() === String(v ?? '');
+    const entered = trimmed(at(values, node.from));
+    const v = converted(entered, node.as);
+    // untouched: as the service wrote it ("10" for 10, a space at the end, the seconds the form does not show)
+    const untouched = (typeof source === 'string' || typeof source === 'number')
+      && (String(source).trim() === String(v ?? '') || (typeof entered === 'string' && entered !== '' && formValue(source, node.as) === entered));
     return [untouched ? source : v, !!node.omitEmpty];
   }
   if ('object' in node) {
@@ -99,8 +136,8 @@ function build(spec: Spec, values: Values, source?: unknown): Values {
   return out;
 }
 
-export function buildPayload(form: FormConfig, values: Values): Values {
-  return build(form.payload, values);
+export function buildPayload(form: Written, values: Values): Values {
+  return build(specOf(form), values);
 }
 
 // ── edit (PATCH) ──
@@ -121,12 +158,17 @@ const refValue = (r: unknown) => {
   return { id: ref.id ?? '', name: ref.name ?? (ref.id ? '' : summarize(r)) };
 };
 
-/** An attribute value as the form holds it: numbers as text, JSON pretty-printed. */
-function formValue(v: unknown, as?: 'number' | 'json'): unknown {
+/** An attribute value as the form holds it: numbers as text, JSON pretty-printed, a point in time by the user's clock. */
+function formValue(v: unknown, as?: SentAs): unknown {
   if (v === undefined || v === null) return '';
   if (as === 'number') return String(v);
   if (as === 'json') return typeof v === 'string' ? v : JSON.stringify(v, null, 2);
-  return v;
+  if (as === 'day') return /^\d{4}-\d{2}-\d{2}/.exec(String(v))?.[0] ?? v;
+  if (as === 'hour') return /^\d{2}:\d{2}/.exec(String(v))?.[0] ?? v;
+  if (as !== 'datetime') return v;
+  // a day alone is no moment of another time zone
+  const moment = fromDay(String(v)) ?? new Date(String(v));
+  return Number.isNaN(moment.getTime()) ? v : momentOf(moment);
 }
 
 /** The form values of one list element, by the payload node that writes it. */
@@ -158,8 +200,8 @@ function unbuild(spec: Spec, record: Values): Values {
   return out;
 }
 
-export function valuesFromRecord(form: FormConfig, record: Values): Values {
-  return unbuild(form.payload, record);
+export function valuesFromRecord(form: Written, record: Values): Values {
+  return unbuild(specOf(form), record);
 }
 
 /**
@@ -169,8 +211,9 @@ export function valuesFromRecord(form: FormConfig, record: Values): Values {
  */
 export function buildPatch(form: FormConfig, record: Values, initial: Values, values: Values): Values {
   const allowed = new Set(form.edit?.payload ?? []);
-  const before = build(form.payload, initial, record);
-  const after = build(form.payload, values, record);
+  const spec = specOf(form);
+  const before = build(spec, initial, record);
+  const after = build(spec, values, record);
   const keys = Object.keys(form.payload).filter((k) => allowed.has(k));
   const automatic = keys.filter((k) => 'now' in form.payload[k]);
   const out: Values = {};
@@ -190,14 +233,14 @@ export const attributeOf = (form: FormConfig, field: string): string | undefined
   .find((key) => (form.payload[key] as { from?: string }).from === field);
 
 /** The form field a top-level attribute is written from. */
-function fieldOf(form: FormConfig, attribute: string): FieldConfig | undefined {
+function fieldOf(form: Written, attribute: string): FieldConfig | undefined {
   const node = form.payload[attribute] as Partial<Record<'from' | 'array' | 'lovRef' | 'object', string>> | undefined;
   const name = node && (node.from ?? node.array ?? node.lovRef ?? node.object);
   return form.fields.find((f) => f.name === name);
 }
 
 /** What the form calls an attribute, e.g. `productSpecification` → "Product specification". */
-export function attributeLabel(form: FormConfig, attribute: string): string {
+export function attributeLabel(form: Written, attribute: string): string {
   const field = fieldOf(form, attribute);
   if (!field) return attribute;
   return field.kind === 'repeatable' ? field.section.title : field.label;
@@ -207,7 +250,7 @@ export function attributeLabel(form: FormConfig, attribute: string): string {
  * Attribute path in the request → path of the form field it was written from, e.g.
  * `policy[1].id` → `policyItems.2.policy.id` when the second item was left empty (and not sent).
  */
-export function fieldPaths(form: FormConfig, values: Values): Map<string, string> {
+export function fieldPaths(form: Written, values: Values): Map<string, string> {
   const out = new Map<string, string>();
 
   const ofNode = (node: PayloadNode, scope: Values, attribute: string, prefix: string) => {

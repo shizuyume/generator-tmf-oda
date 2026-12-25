@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * The mock API of a portal made from a domain definition (mock/mockApi.ts + mock/domain.ts of the
+ * reference app) against the contract, generators/be-go/docs/app-contract.md: signing in, rights and
+ * how far they reach, steps, files, forms that are filled in, access reviews. The portal is tested with
+ * it, so it has to answer as the Go service does (generators/be-go/scenarios/inspection has the same
+ * cases for that one). No install, no browser.
+ *
+ *   node generators/fe-neudela/tools/neudela-mock-check.mjs
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import url from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import yaml from 'js-yaml';
+import { GENERATORS, NEUDELA_LAB } from '../../shared/paths.mjs';
+
+const mock = (file) => import(url.pathToFileURL(path.join(NEUDELA_LAB, 'mock', file)).href);
+const { mockApi } = await mock('mockApi.ts');
+const { PASSWORD } = await mock('domain.ts');
+const definition = yaml.load(fs.readFileSync(path.join(GENERATORS, 'be-go', 'internal', 'domain', 'testdata', 'inspection.domain.yaml'), 'utf8'));
+
+// ── the mock, served as the dev server does it ──
+
+const BASE = `/${definition.basePath}`;
+const collection = (r) => r.path ?? r.name.charAt(0).toLowerCase() + r.name.slice(1);
+const resources = definition.resources.map((r) => {
+  const own = [...r.fields, ...(r.references ?? []), ...(r.collections ?? [])].map((x) => x.name);
+  return {
+    path: `/${collection(r)}`, label: r.name, patch: true, timestamps: false, rules: [], create: ['id', ...own], update: own,
+    lists: (r.collections ?? []).map((c) => c.name),
+    references: (r.references ?? []).map((x) => ({ field: x.name, path: `/${collection(definition.resources.find((y) => y.name === x.resource))}`, required: x.required })),
+    items: (r.examples ?? []).map((e, i) => ({ id: `${collection(r)}-${i + 1}`, ...e })),
+  };
+});
+const domain = { ...definition, resources: definition.resources.map(({ examples: _examples, ...r }) => r) };
+
+let answer;
+mockApi({ name: 'mock', backend: 'go', apiBase: BASE, latencyMs: 0, lookups: {}, resources, domain })
+  .configureServer({ config: { logger: { info() {} } }, middlewares: { use: (f) => { answer = f; } } });
+const server = http.createServer((req, res) => answer(req, res, () => { res.statusCode = 404; res.end(); }));
+await new Promise((resolve) => { server.listen(0, resolve); });
+const origin = `http://localhost:${server.address().port}${BASE}`;
+
+const cookies = {};
+/** A request of somebody who has signed in, or not; a Buffer goes as a file. */
+async function call(who, method, address, body, headers = {}) {
+  const file = Buffer.isBuffer(body);
+  const res = await fetch(origin + address, {
+    method,
+    headers: { ...(cookies[who] ? { cookie: cookies[who] } : {}), 'content-type': file ? 'image/jpeg' : 'application/json', ...headers },
+    body: body === undefined || file ? body : JSON.stringify(body),
+  });
+  const cookie = res.headers.get('set-cookie');
+  if (cookie) [cookies[who]] = cookie.split(';');
+  const text = await res.text();
+  let said = text;
+  try { said = JSON.parse(text); } catch { /* a file, or nothing */ }
+  return { status: res.status, body: said };
+}
+
+let passed = 0;
+let failures = 0;
+function check(label, got, wanted) {
+  if (isDeepStrictEqual(got, wanted)) {
+    passed += 1;
+    return;
+  }
+  failures += 1;
+  console.log(`FAIL  ${label}\n        wanted ${JSON.stringify(wanted)}\n        got    ${JSON.stringify(got)}`);
+}
+/** `409 status`, or `404` when there is no reason a program could tell. */
+const refusal = ({ status, body }) => (body?.problem ? `${status} ${body.problem}` : String(status));
+const problems = ({ body }) => (body.errors ?? []).map((e) => `${e.path} ${e.code}`);
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+// ── signing in ──
+
+check('nobody has signed in', refusal(await call('x', 'GET', '/access')), '401 session');
+for (const login of ['ana', 'nobody']) check(`${login} with a wrong password`, refusal(await call('x', 'POST', '/session', { login, password: 'nope' })), '401 credentials');
+for (const who of ['ana', 'cika', 'wawan', 'oki']) check(`${who} signs in`, (await call(who, 'POST', '/session', { login: who.toUpperCase(), password: PASSWORD })).status, 200);
+
+// ── rights, and how far they reach ──
+
+const rights = async (who) => (await call(who, 'GET', '/access')).body.permissions;
+check('wawan may do his inspections', (await rights('wawan')).inspection, ['list', 'read', 'start', 'fill', 'submit']);
+check('wawan has nothing to do with people', (await rights('wawan')).person, []);
+check('buttons that are allowed one by one', (await rights('ana')).person, ['list', 'read', 'create', 'update', 'deactivate', 'activate', 'resetPassword']);
+const seen = async (who) => (await call(who, 'GET', '/inspection?limit=50')).body.map((x) => x.id).sort();
+check('ana sees everything', await seen('ana'), ['ins-1', 'ins-2', 'ins-3']);
+check('cika sees the west', await seen('cika'), ['ins-1', 'ins-2']);
+check('wawan sees his own', await seen('wawan'), ['ins-1']);
+check('a record out of reach', refusal(await call('wawan', 'GET', '/inspection/ins-3')), '404');
+check('a collection without a right', refusal(await call('wawan', 'GET', '/person')), '403');
+check('a record made out of reach', refusal(await call('cika', 'POST', '/inspection', { dueAt: '2030-01-01T00:00:00Z', sheetVersion: { id: 'ver-door-1' }, site: { id: 'site-c' } })), '403 place');
+const made = (await call('cika', 'POST', '/inspection', { dueAt: '2030-01-01T00:00:00Z', sheetVersion: { id: 'ver-door-1' }, site: { id: 'site-a' }, status: 'Completed' })).body;
+check('what only the service writes', [made.status, /^INS-\d{8}-001$/.test(made.name)], ['Not Started', true]);
+
+// ── filling in ──
+
+const INS = '/inspection/ins-1';
+const steps = async (who) => (await call(who, 'GET', `${INS}/actions`)).body;
+check('what wawan can do with it', await steps('wawan'), ['start']);
+check('what cika can do with it', await steps('cika'), ['update', 'assign', 'cancel']);
+check('somebody else does not start it', refusal(await call('cika', 'POST', `${INS}/start`)), '404');
+let doc = (await call('wawan', 'POST', `${INS}/start`)).body;
+check('started', [doc.record.status, doc.round.number, doc.may], ['In Progress', 1, ['fill', 'submit']]);
+const { revision } = doc.round;
+check('saved', (await call('wawan', 'PUT', `${INS}/fill`, { answers: { terbuka: 'fail', jumlah: '9' } }, { 'if-match': revision })).status, 200);
+check('saved on an older state', refusal(await call('wawan', 'PUT', `${INS}/fill`, { answers: { jumlah: '3' } }, { 'if-match': revision })), '412');
+doc = (await call('cika', 'GET', `${INS}/fill`)).body;
+check('others only see how far it is', [doc.answers, doc.files, doc.progress], [{}, {}, { done: 2, total: 5 }]);
+let sent = await call('wawan', 'POST', `${INS}/submit`, { answers: {} });
+check('not ready to be sent', [refusal(sent), problems(sent)], ['400 answers', ['sebab required', 'foto files-min', 'jumlah max', 'ttd required']]);
+check('a program called photo.jpg', refusal(await call('wawan', 'POST', `${INS}/fill/foto/file?name=a.jpg`, Buffer.from('MZ program'))), '400 file-type');
+const photo = (await call('wawan', 'POST', `${INS}/fill/foto/file?name=a.jpg`, JPEG)).body;
+check('a photo', [photo.name, photo.type], ['a.jpg', 'image/jpeg']);
+const open = async (who) => (await call(who, 'GET', photo.url.slice(BASE.length))).status;
+check('the photo before it is sent', [await open('wawan'), await open('cika')], [200, 404]);
+await call('wawan', 'POST', `${INS}/fill/ttd/file`, PNG);
+for (let i = 0; i < 2; i += 1) sent = await call('wawan', 'POST', `${INS}/submit`, { answers: { sebab: 'Engsel rusak', jumlah: '3' } }, { 'idempotency-key': 'once' });
+check('sent, and once more with the same key', [sent.status, sent.body.record.status, sent.body.progress], [200, 'Pending Review', { done: 5, total: 5 }]);
+check('the photo after it was sent', [await open('cika'), await open('oki')], [200, 404]);
+
+check('cika decides', (await call('cika', 'GET', `${INS}/fill`)).body.may, ['approve', 'revise']);
+check('sending back needs a note', problems(await call('cika', 'POST', `${INS}/revise`, {})), ['note required']);
+doc = (await call('cika', 'POST', `${INS}/revise`, { note: 'Foto kabur', fields: [{ code: 'foto', note: 'Ulangi' }] })).body;
+check('sent back', [doc.record.status, doc.decision.what], ['Changes Needed', 'revise']);
+doc = (await call('wawan', 'POST', `${INS}/start`)).body;
+check('the second round has the answers and photos, not the signature', [doc.round.number, doc.answers.jumlah, Object.keys(doc.files), doc.decision.fields], [2, '3', ['foto'], [{ code: 'foto', note: 'Ulangi' }]]);
+await call('wawan', 'POST', `${INS}/fill/ttd/file`, PNG);
+check('nothing changed', refusal(await call('wawan', 'POST', `${INS}/submit`, { answers: {} })), '409 unchanged');
+check('nothing changed, but said why', (await call('wawan', 'POST', `${INS}/submit`, { answers: {}, note: 'Sudah benar' })).status, 200);
+doc = (await call('cika', 'POST', `${INS}/approve`)).body;
+check('approved', [doc.record.status, doc.rounds.map((r) => r.decision)], ['Completed', ['revise', 'approve']]);
+check('the history', (await call('cika', 'GET', '/inspectionHistory?limit=50&inspection.id=ins-1')).body.map((h) => h.toStatus).reverse(), ['In Progress', 'Pending Review', 'Changes Needed', 'In Progress', 'Pending Review', 'Completed']);
+
+// ── the matrix, people ──
+
+check('nobody changes their own rights', refusal(await call('ana', 'PUT', '/role/role-admin/matrix', { rows: [{ feature: 'ftr-people', rights: { update: false } }] })), '403 own-access');
+const matrix = await call('ana', 'PUT', '/role/role-work/matrix', { rows: [{ feature: 'ftr-work', rights: { update: false } }] });
+check('a right is taken', matrix.body.rows.find((r) => r.feature === 'ftr-work').rights, { read: true, update: false });
+check('at once', refusal(await call('oki', 'POST', '/inspection/ins-3/start')), '403');
+const { password } = (await call('ana', 'POST', '/person/per-work/resetPassword')).body;
+check('the session ends with a reset', refusal(await call('wawan', 'GET', '/access')), '401 session');
+check('a temporary password', (await call('wawan', 'POST', '/session', { login: 'wawan', password })).body.mustChangePassword, true);
+check('nothing else before it is changed', refusal(await call('wawan', 'GET', '/inspection')), '403 password-change');
+check('changed', (await call('wawan', 'PUT', '/session/password', { current: password, password: 'a-better-one' })).status, 204);
+check('and on', (await call('wawan', 'GET', '/inspection')).status, 200);
+check('deactivated', (await call('ana', 'POST', '/person/per-other/deactivate', { statusReason: 'Pindah' })).body.status, 'inactive');
+check('signed out by that', refusal(await call('oki', 'GET', '/access')), '401 session');
+check('and not in again', refusal(await call('oki', 'POST', '/session', { login: 'oki', password: PASSWORD })), '403 inactive');
+check('not oneself', refusal(await call('ana', 'POST', '/person/per-admin/deactivate', { statusReason: 'x' })), '403 own-access');
+check('the log', (await call('ana', 'GET', '/auditEntry?limit=5&objectType=person')).body.map((a) => a.action), ['deactivate', 'resetPassword']);
+
+// ── putting a form in force, access reviews ──
+
+const version = (await call('ana', 'POST', '/sheetVersion/ver-door-1/newVersion')).body;
+check('a new version', [version.number, version.status], [2, 'Draft']);
+check('one draft at a time', refusal(await call('ana', 'POST', '/sheetVersion/ver-door-1/newVersion')), '409 exists');
+check('what is in force stays as it is', refusal(await call('ana', 'PATCH', '/sheetVersion/ver-door-1', { name: 'x' })), '409 status');
+await call('ana', 'PATCH', `/sheetVersion/${version.id}`, { section: [] });
+const refused = await call('ana', 'POST', `/sheetVersion/${version.id}/publish`, { changeNote: 'x' });
+check('not without sections', [refusal(refused), refused.body.errors[0].code], ['400 definition', 'VP-02']);
+const opened = () => call('ana', 'POST', '/accessReview', { name: 'Q1', dueDate: '2030-01-01T00:00:00Z', reviewer: { id: 'per-admin' }, secondReviewer: { id: 'per-check' } });
+check('nobody reviews who may not decide', [(await opened()).body.errors[0].path, (await opened()).body.errors[0].code], ['secondReviewer', 'choice']);
+await call('ana', 'PUT', '/role/role-check/matrix', { rows: [{ feature: 'ftr-review', rights: { read: true, update: true } }] });
+const review = (await opened()).body;
+const items = (await call('ana', 'GET', `/accessReviewItem?limit=50&accessReview.id=${review.id}`)).body;
+check('one item per grant, their own for somebody else', [items.length, items.filter((i) => i.reviewer.id === 'per-check').length], [5, 1]);
+check('closed too early', refusal(await call('ana', 'POST', `/accessReview/${review.id}/close`)), '409 open-items');
+
+for (let i = 0; i < 5; i += 1) await call('y', 'POST', '/session', { login: 'cika', password: 'no' });
+check('locked after five wrong passwords', refusal(await call('y', 'POST', '/session', { login: 'cika', password: PASSWORD })), '429 locked');
+
+server.close();
+console.log(failures ? `${failures} of ${passed + failures} checks failed` : `PASS  the mock API of a domain app answers ${passed} cases as the contract says`);
+process.exit(failures ? 1 : 0);

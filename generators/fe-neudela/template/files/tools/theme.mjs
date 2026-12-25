@@ -20,11 +20,21 @@ export const NEUDELA = {
   gray: { 25: '#fafafa', 50: '#f5f5f6', 100: '#f0f1f1', 200: '#ececed', 300: '#cecfd2', 400: '#94969c', 500: '#85888e', 600: '#61646c', 700: '#333741', 800: '#1f242f', 900: '#161b26', 950: '#0c111d' },
 };
 
-/** Whole looks to start from; what the YAML says next to `preset` comes on top. */
+/**
+ * Whole looks to start from; what the YAML says next to `preset` comes on top. `night` = the greys of
+ * dark pages, where they are others than on light ones.
+ */
 export const PRESETS = {
   neudela: {},
   ocean: { primary: '#0b6b9d', radius: 'lg', components: { sidebar: { tone: 'dark' } } },
-  forest: { primary: '#2c7a4b', neutral: 'warm', components: { sidebar: { tone: 'tint' } } },
+  forest: {
+    primary: '#2c7a4b',
+    neutral: 'warm',
+    night: 'brand', // a dark warm grey is brown
+    components: { sidebar: { tone: 'tint' } },
+    // the frame of a field can hardly be seen in neudela's dark
+    tokens: { dark: { '--color-border': 'var(--slate-700)', '--color-border-hover': 'var(--slate-600)' } },
+  },
   mono: { primary: '#1d1d20', neutral: 'gray', radius: 'sm', components: { card: { shadow: 'none' } } },
 };
 
@@ -53,11 +63,17 @@ const readableOn = (...backgrounds) => (hex) => backgrounds.every((b) => contras
 /** 0.15 → "26": how a colour says how much of it is seen. */
 const alpha = (hex, share) => `${hex}${Math.round(share * 255).toString(16).padStart(2, '0')}`;
 
-/** The preset with the YAML on top; of the components only what it names. */
-export function wholeTheme({ preset = 'neudela', components = {}, ...own } = {}) {
+/** The preset with the YAML on top; of the components and the tokens only what it names. */
+export function wholeTheme({ preset = 'neudela', components = {}, tokens = {}, ...own } = {}) {
   const base = PRESETS[preset];
   const names = new Set([...Object.keys(base.components ?? {}), ...Object.keys(components)]);
-  return { ...base, ...own, components: Object.fromEntries([...names].map((n) => [n, { ...base.components?.[n], ...components[n] }])) };
+  return {
+    ...base,
+    ...own,
+    night: own.neutral ?? base.night,
+    components: Object.fromEntries([...names].map((n) => [n, { ...base.components?.[n], ...components[n] }])),
+    tokens: { light: { ...base.tokens?.light, ...tokens.light }, dark: { ...base.tokens?.dark, ...tokens.dark } },
+  };
 }
 
 // ── colours ──
@@ -108,20 +124,20 @@ function quietText(grey, direction, grounds) {
 }
 
 /** Everything that is made from the main colour and the greys, for light and dark pages. */
-export function paletteOf({ primary, neutral = 'slate' }) {
+export function paletteOf({ primary, neutral = 'slate', night = neutral }) {
   const main = primary ?? NEUDELA.brand[500];
-  const grey = greysOf(NEUDELA.slate, neutral, main);
-  const light = primary ? lightShades(primary, grey) : NEUDELA.brand;
-  const dark = { ...light, ...(primary ? darkShades(primary, grey) : {}) };
+  const [day, dusk] = [neutral, night].map((tone) => ({ grey: greysOf(NEUDELA.slate, tone, main), gray: greysOf(NEUDELA.gray, tone, main) }));
+  const light = primary ? lightShades(primary, day.grey) : NEUDELA.brand;
+  const dark = { ...light, ...(primary ? darkShades(primary, dusk.grey) : {}) };
+  const [pale, deep] = [day.grey, dusk.grey];
   return {
-    grey,
-    gray: greysOf(NEUDELA.gray, neutral, main),
-    light: { shades: light, ...button(main, grey[950]), text: { first: grey[700], ...quietText(grey, -1, [WHITE, grey[50], light[50]]) } },
-    dark: { shades: dark, ...button(dark[400], grey[950]), text: { first: grey[50], ...quietText(grey, 1, [grey[950], grey[900], grey[800], over(dark[400], 0.15, grey[900])]) } },
+    light: { ...day, shades: light, ...button(main, pale[950]), text: { first: pale[700], ...quietText(pale, -1, [WHITE, pale[50], light[50]]) } },
+    dark: { ...dusk, shades: dark, ...button(dark[400], deep[950]), text: { first: deep[50], ...quietText(deep, 1, [deep[950], deep[900], deep[800], over(dark[400], 0.15, deep[900])]) } },
   };
 }
 
 const scaleTokens = (name, scale) => Object.fromEntries(Object.entries(scale).map(([step, hex]) => [`--${name}-${step}`, hex]));
+const greyTokens = ({ grey, gray }) => ({ ...scaleTokens('slate', grey), ...scaleTokens('gray', gray) });
 const buttonTokens = ({ fill, on, hover, active }) => ({ '--lab-fill': fill, '--lab-fill-hover': hover, '--lab-fill-active': active, '--color-text-on-primary': on });
 const textTokens = ({ second, third }) => ({ '--color-text-secondary': second, '--color-text-tertiary': third });
 /** Success, warning, danger and info keep their colour, but dark or light enough to be text on their own tint (an alert writes at 90%). */
@@ -130,14 +146,14 @@ const statusTokens = (dark, grey) => Object.fromEntries(Object.entries(NEUDELA.s
   : shift(onLight, -1, (hex) => contrast(hex, tint) >= 5.3)]));
 
 /** neudela's own tokens refer to these scales, so most of them follow by themselves. */
-function colourTokens({ primary, neutral = 'slate' }) {
+function colourTokens({ primary, neutral = 'slate', night = neutral }) {
   if (!primary && neutral === 'slate') return { light: {}, dark: {} };
-  const { grey, gray, light, dark } = paletteOf({ primary, neutral });
+  const { light, dark } = paletteOf({ primary, neutral, night });
   const { 200: s200, 300: s300, 400: s400, 500: s500, 600: s600, 700: s700, 800: s800, 900: s900, 950: s950 } = dark.shades;
   return {
     light: {
       ...(primary ? { ...scaleTokens('brand', light.shades), ...buttonTokens(light) } : {}),
-      ...(neutral === 'slate' ? {} : { ...scaleTokens('slate', grey), ...scaleTokens('gray', gray), '--color-hero-bg': grey[100] }),
+      ...(neutral === 'slate' ? {} : { ...greyTokens(light), '--color-hero-bg': light.grey[100] }),
       ...textTokens(light.text),
       ...statusTokens(false),
     },
@@ -148,9 +164,10 @@ function colourTokens({ primary, neutral = 'slate' }) {
         '--color-primary-light': alpha(s400, 0.15),
         '--color-nav-active-bg': alpha(s500, 0.15),
       } : {}),
-      ...(neutral === 'slate' ? {} : { '--color-hero-bg': grey[900] }),
+      ...(night === neutral ? {} : greyTokens(dark)),
+      ...(night === 'slate' ? {} : { '--color-hero-bg': dark.grey[900] }),
       ...textTokens(dark.text),
-      ...statusTokens(true, grey),
+      ...statusTokens(true, dark.grey),
     },
   };
 }
@@ -193,7 +210,7 @@ function onBar(bar, ink, { fill, on }) {
 /** A tone → the tokens within the bar, in light and dark. */
 export const TONES = {
   surface: null,
-  tint: ({ light, dark, grey }) => {
+  tint: ({ light, dark }) => {
     const bar = (direction, { shades, text }, [ground, hover, active, line]) => ({
       '--color-bg-surface': ground, '--color-bg-sidebar': ground, '--color-bg-surface-hover': hover, '--color-border': line,
       '--color-nav-active-bg': active, '--color-nav-active-text': shades[direction < 0 ? 700 : 300],
@@ -201,11 +218,11 @@ export const TONES = {
     });
     return {
       light: bar(-1, light, [50, 100, 100, 200].map((step) => light.shades[step])),
-      dark: bar(1, dark, [0.08, 0.16, 0.28, 0.2].map((share) => over(dark.shades[500], share, grey[900]))),
+      dark: bar(1, dark, [0.08, 0.16, 0.28, 0.2].map((share) => over(dark.shades[500], share, dark.grey[900]))),
     };
   },
-  dark: ({ dark, grey }) => {
-    const { shades, text } = dark;
+  dark: ({ dark }) => {
+    const { shades, text, grey } = dark;
     const bar = (ground) => ({
       ...onBar(ground, grey[50], dark),
       '--color-bg-surface-hover': grey[800], '--color-border': grey[800],
@@ -215,10 +232,10 @@ export const TONES = {
     });
     return { light: bar(grey[900]), dark: bar(grey[950]) };
   },
-  brand: ({ light, dark, grey }) => {
-    const deep = dark.shades[900];
-    return { light: onBar(light.fill, light.on, { fill: light.on, on: light.fill }), dark: onBar(deep, grey[50], { fill: grey[50], on: deep }) };
-  },
+  brand: ({ light, dark: { shades: { 900: deep }, grey: { 50: ink } } }) => ({
+    light: onBar(light.fill, light.on, { fill: light.on, on: light.fill }),
+    dark: onBar(deep, ink, { fill: ink, on: deep }),
+  }),
 };
 const BARS = { topbar: '.lab-topbar', sidebar: '.lab-sidebar' };
 
@@ -240,7 +257,6 @@ const corners = (base) => ({ '--radius-xs': px(base / 2), '--radius-sm': px(base
 /** neudela's distances are steps of a quarter rem; the template has its own in px, times --lab-density. */
 const distances = (scale) => ({ ...Object.fromEntries([1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24].map((n) => [`--space-${n}`, `${(n * scale) / 4}rem`])), '--lab-density': scale });
 
-const FIELD = 36;
 const controls = (field) => [
   ...rule(LIGHT, { '--lab-field': px(field) }),
   ...rule('html .neuron-btn--md', { height: px(field + 4) }),
@@ -278,12 +294,12 @@ function fontOf(font = 'Inter') {
 }
 
 export function themeCss(theme) {
-  const { primary, neutral, radius, density, font, components, tokens = {} } = wholeTheme(theme);
-  const { light, dark } = colourTokens({ primary, neutral });
+  const { primary, neutral, night, radius, density, font, components, tokens } = wholeTheme(theme);
+  const { light, dark } = colourTokens({ primary, neutral, night });
   const family = fontOf(font);
   const room = DENSITIES[density ?? 'normal'];
   const bars = Object.entries(BARS).flatMap(([name, selector]) => {
-    const tone = TONES[components[name]?.tone ?? 'surface']?.(paletteOf({ primary, neutral }));
+    const tone = TONES[components[name]?.tone ?? 'surface']?.(paletteOf({ primary, neutral, night }));
     return tone ? [...rule(`${LIGHT} ${selector}`, { color: 'var(--color-text-primary)', ...tone.light }), ...rule(`${DARK} ${selector}`, tone.dark)] : [];
   });
   const rules = [
@@ -298,9 +314,8 @@ export function themeCss(theme) {
     ...(primary ? Object.entries(FILLED).flatMap(([selector, fill]) => rule(selector, { 'background-color': `var(${fill})`, 'border-color': `var(${fill})`, color: 'var(--color-text-on-primary)' })) : []),
     ...(Object.keys(light).length ? Object.entries(REPAIRS).flatMap(([selector, declarations]) => rule(selector, declarations)) : []),
     ...(radius && radius !== 'md' ? rule('html .neuron-checkbox__box.neuron-checkbox__box', { 'border-radius': 'var(--radius-xs)' }) : []),
-    // on a touch screen a finger needs the normal height
-    ...(room ? controls(Math.max(room.field, FIELD)) : []),
-    ...(room && room.field < FIELD ? inside('@media (pointer: fine)', controls(room.field)) : []),
+    // on a touch screen a finger needs its 44 px (src/index.css), whatever the density
+    ...(room ? inside('@media (pointer: fine)', controls(room.field)) : []),
     ...componentRules(components),
     ...bars,
   ];

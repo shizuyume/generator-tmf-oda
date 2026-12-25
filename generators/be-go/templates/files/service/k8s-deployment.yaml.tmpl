@@ -3,6 +3,10 @@
 #   {{.Service}}-migrate  MIGRATE_DATABASE_URL: an account that may change tables. The one in
 #                         DATABASE_URL then only needs SELECT, INSERT, UPDATE and DELETE.
 # Replace the image tag with the version you roll out, never `latest`.
+{{- if .Has "files"}}
+# The files people send are in the volume {{.Service}}-files, which every copy has to see:
+# it needs a storage class with ReadWriteMany. Back it up together with the database.
+{{- end}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -24,6 +28,9 @@ spec:
       securityContext:
         runAsNonRoot: true
         seccompProfile: { type: RuntimeDefault }
+{{- if .Has "files"}}
+        fsGroup: 65532   # the user of the image, so it may write to the volume
+{{- end}}
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -34,7 +41,12 @@ spec:
           image: {{.Service}}:VERSION
           args: ["serve"]
           ports: [{ name: http, containerPort: {{.Port}} }, { name: metrics, containerPort: 9090 }]
-          env: [{ name: METRICS_PORT, value: "9090" }]   # not part of the Service below
+          env:
+            - { name: METRICS_PORT, value: "9090" }   # not part of the Service below
+{{- if .Has "files"}}
+            - { name: FILES_DIR, value: /data/files }
+          volumeMounts: [{ name: files, mountPath: /data }]
+{{- end}}
           envFrom: [{ secretRef: { name: {{.Service}}-env } }]
           startupProbe: { httpGet: { path: /live, port: http }, periodSeconds: 2, failureThreshold: 30 }
           # often enough to notice within SHUTDOWN_DELAY that this copy is about to stop
@@ -42,11 +54,22 @@ spec:
           livenessProbe: { httpGet: { path: /live, port: http }, periodSeconds: 20, timeoutSeconds: 5 }
           resources:
             requests: { cpu: 100m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            limits: { memory: {{if .Has "files"}}1Gi{{else}}512Mi{{end}} }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+{{- if .Has "files"}}
+      volumes: [{ name: files, persistentVolumeClaim: { claimName: {{.Service}}-files } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{.Service}}-files
+spec:
+  accessModes: [ReadWriteMany]
+  resources: { requests: { storage: 20Gi } }
+{{- end}}
 ---
 apiVersion: v1
 kind: Service

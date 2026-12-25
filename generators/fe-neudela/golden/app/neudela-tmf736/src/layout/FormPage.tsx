@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { FormEventHandler, ReactNode } from 'react';
 import { NeuronBreadcrumb, NeuronButton } from 'neudela';
 import PageTitle from '../components/PageTitle';
@@ -11,8 +12,19 @@ interface Steps {
   onNext: () => void;
 }
 
-// The create / edit form as a page (layout `form.mode: page`): the counterpart of FormDialog,
-// with its actions in a bar that stays at the bottom of the window.
+/** A form that lies over the page it was opened from starts at its own top, and leads back to what opened it. */
+function useOver(over: boolean) {
+  const opener = useRef(document.activeElement as HTMLElement | null); // before the title of the form takes the focus
+  useEffect(() => {
+    if (!over) return undefined;
+    window.scrollTo(0, 0);
+    const from = opener.current;
+    return () => { if (from?.isConnected) from.focus({ preventScroll: true }); };
+  }, [over]);
+}
+
+// The create / edit form as a page (layout `form.mode`): the counterpart of FormDialog, with its
+// actions in a bar that stays at the bottom of the window.
 export function FormPage({
   breadcrumbRoot,
   rootHref,
@@ -27,6 +39,7 @@ export function FormPage({
   notes,
   submitAttempt,
   steps,
+  over = false,
   children,
 }: Readonly<{
   breadcrumbRoot: string;
@@ -43,8 +56,11 @@ export function FormPage({
   notes?: string[];
   submitAttempt: number;
   steps?: Steps;
+  /** The list or the record it was opened from is still there, out of sight (layout.css). */
+  over?: boolean;
   children: ReactNode;
 }>) {
+  useOver(over);
   const last = !steps || steps.index === steps.count - 1;
 
   return (

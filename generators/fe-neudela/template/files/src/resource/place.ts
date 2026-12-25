@@ -46,8 +46,8 @@ export interface Keeper {
   go: (to: Partial<Place>, how?: { replace?: boolean; still?: boolean }) => void;
   /** One up: from a form to what it was opened from, from a record to its list. */
   up: () => void;
-  /** Something typed into a form has not been saved: leaving asks first. */
-  unsaved: MutableRefObject<boolean>;
+  /** Something typed into a form has not been saved: leaving asks first. `tab` = it is on a tab of the record, and opening another one leaves it. */
+  unsaved: MutableRefObject<false | 'record' | 'tab'>;
   /** The question, while it is asked. */
   question: Question | null;
   /** The addresses of a record of this page, and of the list as it is; a page inside another app has none. */

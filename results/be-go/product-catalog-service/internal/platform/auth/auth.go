@@ -70,6 +70,11 @@ func FromContext(ctx context.Context) (*Principal, bool) {
 func Middleware(v Verifier, onErr OnError) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, err := v.Verify(c.Request)
+		if err != nil && !errors.Is(err, ErrUnauthenticated) {
+			// Nobody can tell at the moment; that is no reason to send people away.
+			fail(c, onErr, http.StatusServiceUnavailable, "The service is busy; try again in a moment")
+			return
+		}
 		if err != nil {
 			fail(c, onErr, http.StatusUnauthorized, "Invalid or missing credentials")
 			return

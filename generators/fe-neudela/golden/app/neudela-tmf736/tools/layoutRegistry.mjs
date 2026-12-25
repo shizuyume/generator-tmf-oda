@@ -178,11 +178,11 @@ export const THEME = {
 
 /** `form.controls.<field>`: how the field looks, what it says and what it starts with. */
 export const SETTINGS = {
-  control: about('Bentuk isian; pilihannya tergantung jenis field.', oneOf('input', 'textarea', 'dropdown', 'radio', 'radio-cards', 'segmented', 'checkbox', 'yes-no', 'date-picker', 'picker')),
+  control: about('Bentuk isian; pilihannya tergantung jenis field.', oneOf('input', 'textarea', 'dropdown', 'radio', 'radio-cards', 'segmented', 'checkbox', 'yes-no', 'date-picker', 'picker', 'rating', 'entries', 'checkboxes', 'multi-select')),
   label: text,
   hint: about('Penjelasan singkat di dekat field.', text),
   placeholder: text,
-  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
+  default: about('Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00 atau now. Objek: nilai per field.', { schema: { oneOf: [value, { type: 'object', minProperties: 1, additionalProperties: value }] } }),
   options: about('Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.', {
     schema: {
       type: 'array',
@@ -195,11 +195,14 @@ export const SETTINGS = {
       },
     },
   }),
+  optionsFrom: about('Teks di dalam list: pilihannya diambil dari entri list lain di form ini. value = atribut yang disimpan, label = atribut yang ditampilkan.', {
+    schema: { type: 'object', additionalProperties: false, required: ['list', 'value'], properties: { list: text.schema, value: text.schema, label: text.schema } },
+  }),
   rows: about('Tinggi textarea dalam baris.', upTo(30)),
   collapsed: about('Objek: tertutup sampai dibuka.', flag),
 };
 
-const limit = about('Angka; untuk tanggal: 2026-01-31 atau today; untuk list: jumlah entri.', { schema: { oneOf: [{ type: 'number' }, { type: 'string', pattern: '^(today|\\d{4}-\\d{2}-\\d{2})$' }] } });
+const limit = about('Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, atau 2026-01-31T06:00; untuk list: jumlah entri.', { schema: { oneOf: [{ type: 'number' }, { type: 'string', pattern: '^(today|now|\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$' }] } });
 const characters = { schema: { type: 'integer', minimum: 1 } };
 
 /** `form.rules.<field>`: what the field accepts. */
@@ -223,22 +226,24 @@ const WORDS = ['label', 'hint', 'placeholder'];
 
 /** By the kind of a field: its controls (the first is what it gets by itself), and which settings and rules mean something for it. */
 export const FIELDS = {
-  text: { controls: ['input', 'textarea'], settings: [...WORDS, 'default', 'options', 'rows'], rules: ['required', 'minLength', 'maxLength', 'pattern', 'message', 'unique'] },
+  text: { controls: ['input', 'textarea'], settings: [...WORDS, 'default', 'options', 'optionsFrom', 'rows'], rules: ['required', 'minLength', 'maxLength', 'pattern', 'message', 'unique'] },
   url: { controls: ['input'], settings: [...WORDS, 'default'], rules: ['required', 'minLength', 'maxLength', 'unique'] },
   textarea: { controls: ['textarea', 'input'], settings: [...WORDS, 'default', 'rows'], rules: ['required', 'minLength', 'maxLength', 'pattern', 'message'] },
-  number: { controls: ['input'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
+  number: { controls: ['input', 'rating'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
   date: { controls: ['date-picker'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
+  datetime: { controls: ['date-picker'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
+  time: { controls: ['input'], settings: [...WORDS, 'default'], rules: ['required', 'min', 'max', 'notBefore'] },
   enum: { controls: CHOICES, settings: [...WORDS, 'default', 'options'], rules: ['required'] },
   json: { controls: ['textarea'], settings: WORDS, rules: ['required'] },
   boolean: { controls: ['checkbox', 'yes-no'], settings: ['label', 'hint', 'default'], rules: [] },
   ref: { controls: ['picker'], settings: WORDS, rules: ['required'] },
   group: { controls: [], settings: ['label', 'hint', 'default', 'collapsed'], rules: ['required', 'order'] },
-  list: { controls: [], settings: ['label', 'hint'], rules: ['required', 'min', 'max', 'uniqueBy'] },
+  list: { controls: ['entries', 'checkboxes', 'multi-select'], settings: ['label', 'hint'], rules: ['required', 'min', 'max', 'uniqueBy'] },
 };
 
 /** What a field is once its control is chosen: a text with options is a choice, and takes the rules of one. */
-export function kindWith(kind, { control, options } = {}) {
-  if (kind === 'text' && options) return 'enum';
+export function kindWith(kind, { control, options, optionsFrom } = {}) {
+  if (kind === 'text' && (options || optionsFrom)) return 'enum';
   if (kind === 'text' && control === 'textarea') return 'textarea';
   if (kind === 'textarea' && control === 'input') return 'text';
   return control === 'yes-no' ? 'enum' : kind;

@@ -35,6 +35,12 @@ export const EN = {
     leave: 'Discard changes',
   },
 
+  /** What neudela only says in English. */
+  dialog: {
+    close: 'Close dialog',
+    dismiss: 'Dismiss alert',
+  },
+
   /** A page that is still coming, or that broke. */
   page: {
     loading: 'Loading…',
@@ -49,6 +55,8 @@ export const EN = {
     notRefreshed: 'Refresh failed',
     noSuchList: (records: string) => `The service doesn’t have any list of ${records}. Ask your administrator whether the app is connected to the right one.`,
     notAllowed: (records: string) => `You don’t have permission to see ${records}. Ask your administrator if you need it.`,
+    /** One record in the place of `records`. */
+    this: (record: string) => `this ${record}`,
     retry: 'Try again',
   },
 
@@ -87,6 +95,8 @@ export const EN = {
     attribute: (n: number) => `Filter ${n} field`,
     contains: 'contains',
     between: 'is between',
+    oneOf: 'is one of',
+    choose: 'Choose',
     value: (attribute: string) => `Type ${attribute.toLowerCase()}`,
     period: 'Select a date range',
     periodOf: (attribute: string) => `${attribute} between`,
@@ -100,7 +110,7 @@ export const EN = {
   pages: {
     label: 'Table pagination',
     size: 'Rows per page',
-    range: (from: number, to: number, total: number) => `${from}–${to} of ${total}`,
+    range: (from: string, to: string, total: string) => `${from}–${to} of ${total}`,
     page: (n: number) => `Page ${n}`,
     previous: 'Previous',
     previousPage: 'Previous page',
@@ -126,6 +136,8 @@ export const EN = {
     viewAllOf: (records: string) => `View all ${records}`,
     none: (records: string) => `No ${records}.`,
     nothingFor: 'Nothing recorded for',
+    /** After the first entries of a list. */
+    more: (n: number) => `+${n} more`,
     noMatch: (query: string) => `Nothing matches “${query}”.`,
     view: 'View mode',
     cards: 'Card view',
@@ -179,7 +191,9 @@ export const EN = {
     value: 'Value',
     sections: 'Form sections',
     /** After a number, on the tab of a section. */
-    errors: (n: number) => (n === 1 ? 'error' : 'errors'),
+    errors: (n: number): string => (n === 1 ? 'error' : 'errors'),
+    /** The section of the fields that are no object and no list. */
+    general: 'General',
     /** The section of fields the layout gave no place. */
     otherFields: 'Other',
     details: 'Details',
@@ -187,11 +201,21 @@ export const EN = {
     oneRequired: 'At least one is required',
     needAttention: (n: number) => `${n} ${n === 1 ? 'field needs' : 'fields need'} attention`,
 
-    /** The API refused a value, in the words of a form. */
+    /** The API refused a value, in the words of a form (resource/serverErrors.ts). */
     required: 'This field is required.',
     taken: 'Another record already has this value.',
     gone: 'This record no longer exists. Pick another one.',
+    notAnOption: 'This can’t be chosen here. Pick another one.',
+    fixed: 'This can’t be changed any more.',
+    unfit: 'This value doesn’t fit here.',
+    wrongForm: 'This isn’t written the way it has to be.',
     atLeast: (n: number) => `Add at least ${n}.`,
+    chooseAtLeast: (n: number) => `Choose at least ${n}.`,
+    chooseAtMost: (n: number) => `Choose at most ${n}.`,
+    decimals: (n: number) => (n === 0 ? 'Enter a whole number.' : `Use at most ${n} decimal${n === 1 ? '' : 's'}.`),
+    filesAtLeast: (n: number) => `Add at least ${n} file${n === 1 ? '' : 's'}.`,
+    filesAtMost: (n: number) => `Keep at most ${n} file${n === 1 ? '' : 's'}.`,
+    option: 'Choose one of the options.',
     oneOf: (values: string) => `Choose one of: ${values}.`,
     notAccepted: 'The service didn’t accept this:',
     fixFields: 'Fields with errors are outlined in red.',
@@ -204,7 +228,7 @@ export const EN = {
     jsonList: 'Enter a JSON list, e.g. ["a", "b"].',
     jsonObject: 'Enter a JSON object, e.g. { "key": "value" }.',
     minLength: (min: number) => `Use at least ${min} characters.`,
-    maxLength: (max: number, over: number) => `Use ${max} characters or fewer (${over} too many).`,
+    maxLength: (max: number, over = 0) => `Use ${max} characters or fewer${over > 0 ? ` (${over} too many)` : ''}.`,
     charactersLeft: (n: number) => (n === 1 ? '1 character left' : `${n} characters left`),
     min: (min: string) => `Enter ${min} or more.`,
     max: (max: string) => `Enter ${max} or less.`,
@@ -212,6 +236,12 @@ export const EN = {
     earliest: (day: string) => `Choose ${day} or later.`,
     latest: (day: string) => `Choose ${day} or earlier.`,
     today: 'today',
+    now: 'now',
+    dayWanted: 'Choose a day.',
+    hourWanted: 'Enter a time, e.g. 06:00.',
+    momentWanted: 'Choose a day and enter a time.',
+    hourMissing: 'Enter the time as well, e.g. 06:00.',
+    dayMissing: 'Choose the day as well.',
     notBefore: (label: string) => `This can’t come before “${label}”.`,
     notBelow: (label: string) => `This can’t be lower than “${label}”.`,
     atMost: (n: number) => `Keep at most ${n}.`,
@@ -223,6 +253,19 @@ export const EN = {
     clear: 'Clear',
     yes: 'Yes',
     no: 'No',
+    /** What was chosen came from another list of the form, and was taken out there. */
+    entryGone: 'What was chosen here is no longer in the list. Choose again.',
+
+    /** Choosing several. */
+    chooseSome: 'Choose one or more',
+    chosen: (label: string) => `${label}: chosen`,
+    removeChosen: (name: string) => `Remove ${name}`,
+
+    /** A point in time: its two fields, and what each is read out as. */
+    hour: 'Time',
+    hourFormat: 'hh:mm',
+    dayOf: (label: string) => `${label}: day`,
+    hourOf: (label: string) => `${label}: time`,
 
     /** The same thing twice in one list. */
     alreadyAdded: 'Already added',

@@ -214,6 +214,12 @@ const gates = [
     summary: out => out.split('\n').slice(0, 2).map((l) => l.replace(/\s+/g, ' ')).join(' | '),
   },
   {
+    name: 'FE neudela domain (the portal of a domain YAML agrees with its Go service: inspection.api.json)',
+    cmd: ['fe-neudela/tools/neudela-domain-check.mjs'],
+    ok: out => /^domain OK$/m.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
+  {
     name: 'FE neudela runtime (requests, edits that lose nothing, refusals back to their fields)',
     cmd: ['fe-neudela/tools/neudela-runtime-check.mjs'],
     ok: out => /all neudela runtime checks passed/.test(out),
@@ -222,6 +228,12 @@ const gates = [
   {
     name: 'FE neudela dynamic forms (the portal decides as the Go service does: shared/forms/vectors.json)',
     cmd: ['fe-neudela/tools/neudela-forms-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
+    name: 'FE neudela mock API (sign-in, rights, steps, forms and files as the contract with the Go service says)',
+    cmd: ['fe-neudela/tools/neudela-mock-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },

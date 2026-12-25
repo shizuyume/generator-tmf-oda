@@ -4,13 +4,13 @@ import LeaveQuestion from './LeaveQuestion';
 import { PlaceContext, above } from './place';
 import type { Keeper, Place } from './place';
 
-/** Keeps the place of a page inside another one: another app, or the record a nested list belongs to. */
-export default function MemoryPlace({ children }: Readonly<{ children: ReactNode }>) {
+/** Keeps the place of a page inside another one: another app, or the record a list belongs to. `hrefOf` = where its records have a page of their own. */
+export default function MemoryPlace({ hrefOf, children }: Readonly<{ hrefOf?: (id: string) => string; children: ReactNode }>) {
   const around = useContext(PlaceContext);
   const [place, setPlace] = useState<Place>({ list: {} });
   const [wanted, setWanted] = useState<Place | null>(null);
   // the page around has to know too: its menu leads away from here as well
-  const own = useRef(false);
+  const own = useRef<false | 'record' | 'tab'>(false);
   const unsaved = around?.unsaved ?? own;
 
   const keeper = useMemo<Keeper>(() => {
@@ -27,8 +27,9 @@ export default function MemoryPlace({ children }: Readonly<{ children: ReactNode
         stay: () => setWanted(null),
         leave: () => { unsaved.current = false; setWanted(null); setPlace(wanted); },
       },
+      hrefOf,
     };
-  }, [place, wanted, unsaved]);
+  }, [place, wanted, unsaved, hrefOf]);
 
   return (
     <PlaceContext.Provider value={keeper}>

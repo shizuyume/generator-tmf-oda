@@ -1,15 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import type { FormEventHandler, MouseEvent, ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { NeuronAlert, NeuronButton } from 'neudela';
 import { TEXT } from '../../text';
 import Dialog from '../Dialog';
 import { CONTROL, focusProblem } from './focusProblem';
+import { useGrowing } from './useGrowing';
 import './Form.css';
 
 // Create / edit form in a dialog, after the Neudela Logistics Dashboard "Create shipment"
 // form: title + description, a scrolling body, and a footer with Cancel + the primary action
 // sharing the width. No ✕ in the corner — Cancel (or Escape) closes it.
+
+/** 520, 760 and 1040 px: one, two and three columns of fields. */
+export type DialogSize = 'sm' | 'md' | 'lg';
 
 interface FormDialogProps {
   open: boolean;
@@ -26,7 +30,9 @@ interface FormDialogProps {
   notes?: string[];
   /** Bumps on every failed submit so the summary takes focus again. */
   submitAttempt: number;
-  /** 'wide' (760px) for forms with repeatable groups; 'narrow' (520px) for a few fields. */
+  /** How large it is at least: it grows with what is in it, and on a phone it fills the screen. */
+  size?: DialogSize;
+  /** Without a size, the dialog of the template: 'wide' (760px) for forms with repeatable groups; 'narrow' (520px) for a few fields. */
   width?: 'wide' | 'narrow';
   children: ReactNode;
 }
@@ -76,15 +82,18 @@ export function FormDialog({
   errorCount,
   notes,
   submitAttempt,
+  size,
   width = 'wide',
   children,
 }: Readonly<FormDialogProps>) {
+  const form = useRef<HTMLFormElement>(null);
+  useGrowing(form, open && !!size);
   return (
     <Dialog
       open={open}
       onClose={onClose}
       size="lg"
-      className={`fm-dialog fm-dialog--${width}`}
+      className={size ? `fm-dialog fm-dialog--fit fm-dialog--${size}` : `fm-dialog fm-dialog--${width}`}
       title={title}
       description={description}
       showCloseButton={false}
@@ -96,13 +105,16 @@ export function FormDialog({
         </div>
       }
     >
-      <form id={formId} className="fm-form" noValidate onSubmit={onSubmit}>
+      <form ref={form} id={formId} className="fm-form" noValidate onSubmit={onSubmit}>
         <ErrorSummary errorCount={errorCount} notes={notes} submitAttempt={submitAttempt} />
         {children}
       </form>
     </Dialog>
   );
 }
+
+/** What the heading of a FormSection is, below the headings around it. */
+export const HeadingLevel = createContext<'h2' | 'h3'>('h3');
 
 /** A labelled block of the form; `hint` sits on the right of the label line, `note` under it. */
 export function FormSection({
@@ -112,13 +124,14 @@ export function FormSection({
   note,
   children,
 }: Readonly<{ title: string; required?: boolean; hint?: ReactNode; note?: string; children: ReactNode }>) {
+  const Heading = useContext(HeadingLevel);
   return (
     <section className="fm-section">
       <div className="fm-section__head">
-        <h3 className="fm-section__title">
+        <Heading className="fm-section__title">
           {title}
           {required && <span className="fm-required" aria-hidden="true"> *</span>}
-        </h3>
+        </Heading>
         {hint && <span className="fm-hint">{hint}</span>}
       </div>
       {note && <p className="fm-note">{note}</p>}

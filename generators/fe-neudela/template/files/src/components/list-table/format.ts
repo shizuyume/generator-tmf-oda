@@ -1,9 +1,13 @@
-// Cell formatters shared by list pages. Rows keep raw ISO strings (NeuronTable re-sorts
-// the current page client-side by the raw value); these only format for display.
+// How dates and numbers read. Rows keep raw ISO strings (NeuronTable re-sorts the current page
+// client-side by the raw value); these only format for display.
 
+import { LANG } from '../../app/env';
 import { TEXT } from '../../text';
 
-const DATE_TIME = new Intl.DateTimeFormat(undefined, {
+/** The way of the app's language, as it is written in the user's own country where the browser says so (en-GB). */
+export const LOCALE = navigator.languages.find((l) => l.startsWith(LANG)) ?? { en: 'en-US', id: 'id-ID' }[LANG];
+
+const DATE_TIME = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -11,11 +15,13 @@ const DATE_TIME = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const TIME = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
-const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const DAY = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 
-const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const RELATIVE = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' });
+
+const NUMBER = new Intl.NumberFormat(LOCALE);
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
@@ -40,6 +46,9 @@ export function formatDateTime(value?: string): string {
 export function formatTime(date: Date): string {
   return TIME.format(date);
 }
+
+/** 1234 → "1,234" */
+export const formatNumber = (n: number): string => NUMBER.format(n);
 
 /** "Sep 1, 2026 – Sep 15, 2026", "Sep 1, 2026", "from Sep 1, 2026", "until Sep 15, 2026". */
 export function formatDateRangeLabel(from: Date | null, to: Date | null): string {

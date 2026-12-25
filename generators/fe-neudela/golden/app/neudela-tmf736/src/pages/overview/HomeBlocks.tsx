@@ -4,7 +4,7 @@ import { ArrowRight, ExternalLink, Plus } from 'lucide-react';
 import { NeuronAlert } from 'neudela';
 import { PAGES } from '../../app/pages';
 import { DetailCard } from '../../components/detail/DetailCard';
-import { formatDateTime, formatRelativeTime } from '../../components/list-table/format';
+import { LOCALE, formatDateTime, formatNumber, formatRelativeTime } from '../../components/list-table/format';
 import StatusBadge from '../../components/StatusBadge';
 import { statusFieldOf, valueLabelsOf } from '../../layout';
 import type { HomeBlock, HomeLink } from '../../layout/types';
@@ -22,8 +22,7 @@ import type { PageInfo, Where } from './records';
 
 type Block<K extends HomeBlock['block']> = Extract<HomeBlock, { block: K }>;
 
-const NUMBER = new Intl.NumberFormat();
-const PERCENT = new Intl.NumberFormat(undefined, { style: 'percent' });
+const PERCENT = new Intl.NumberFormat(LOCALE, { style: 'percent' });
 
 const labelOf = (page: PageInfo, attribute: string) => page.labels[attribute] ?? attribute;
 /** What a value of an attribute is called on the page itself. */
@@ -54,7 +53,7 @@ export function Metric({ block: { page: key, title, where, note } }: Readonly<{ 
         <Link to={only(key, where ?? {})}>{title ?? [page.label, values].filter(Boolean).join(': ')}</Link>
       </h2>
       <p className="hm-metric__value" aria-busy={data === undefined && !error}>
-        {data === undefined ? (error ? '—' : <span className="dt-skel hm-metric__waiting" />) : NUMBER.format(data)}
+        {data === undefined ? (error ? '—' : <span className="dt-skel hm-metric__waiting" />) : formatNumber(data)}
       </p>
       {error
         ? <p className="hm-metric__note">{TEXT.home.uncounted}. <button type="button" className="dt-link" title={error} onClick={retry}>{TEXT.home.retry}</button></p>
@@ -89,12 +88,12 @@ export function Breakdown({ block: { page: key, by, title, values } }: Readonly<
       <>
         <span className="hm-bar__label">{label}</span>
         <span className="hm-bar__track" aria-hidden="true"><span className="hm-bar__fill" style={{ width: `${(count / largest) * 100}%` }} /></span>
-        <span className="hm-bar__count">{NUMBER.format(count)}</span>
+        <span className="hm-bar__count">{formatNumber(count)}</span>
       </>
     );
     const describe = (label: string, count: number) => ({
-      title: TEXT.home.percent(PERCENT.format(count / data.total), NUMBER.format(data.total)),
-      'aria-label': TEXT.home.share(label, NUMBER.format(count), NUMBER.format(data.total), page.noun[1]),
+      title: TEXT.home.percent(PERCENT.format(count / data.total), formatNumber(data.total)),
+      'aria-label': TEXT.home.share(label, formatNumber(count), formatNumber(data.total), page.noun[1]),
     });
     body = (
       <ul className="hm-bars">

@@ -1,6 +1,6 @@
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { TEXT } from '../text';
-import { summarize, typeName } from './summarize';
+import { dayText, summarize, typeName } from './summarize';
 
 // Value expressions of a resource config: how a page reads a value out of a record.
 // Pure data (no functions), so the generator writes configs as plain literals and this
@@ -12,6 +12,8 @@ export type Expr =
   | { count: string }
   | { join: string; pick: string[]; sep: string; empty?: string }
   | { dateTime: string; empty?: string }
+  /** A day, `2026-01-31`. */
+  | { day: string; empty?: string }
   | { relativeTime: string; empty?: string }
   | { text: string }
   | { ifAny: string; then: string; else: string }
@@ -22,6 +24,8 @@ export type Expr =
   | { yesNo: string; empty?: string }
   /** An object, a list or a free-form value in a few words (see summarize.ts). */
   | { summary: string; empty?: string }
+  /** The name of a related record, or `text` when it has none of its own. */
+  | { ref: string; text: string }
   | { oneOf: string; labels: Record<string, string>; empty?: string };
 
 type Rec = Record<string, unknown>;
@@ -63,7 +67,7 @@ export function readBy(expr: Expr): string[] {
     if (key === 'parts') return (value as { expr: Expr }[]).flatMap((p) => readBy(p.expr));
     if (key === 'pick') return 'join' in expr ? [] : (value as string[]).map(top);
     if (key === 'sumCount') return (value as string[]).map(top);
-    return ['path', 'count', 'join', 'dateTime', 'relativeTime', 'ifAny', 'yesNo', 'summary', 'oneOf'].includes(key) ? [top(value)] : [];
+    return ['path', 'count', 'join', 'dateTime', 'day', 'relativeTime', 'ifAny', 'yesNo', 'summary', 'ref', 'oneOf'].includes(key) ? [top(value)] : [];
   });
 }
 
@@ -89,6 +93,14 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
   if ('dateTime' in expr) {
     const v = at(record, expr.dateTime) as string | undefined;
     return v ? formatDateTime(v) : expr.empty;
+  }
+  if ('day' in expr) {
+    const v = at(record, expr.day);
+    return present(v) ? dayText(String(v)) : expr.empty;
+  }
+  if ('ref' in expr) {
+    const v = at(record, expr.ref) as { name?: string } | undefined;
+    return v ? v.name || expr.text : undefined;
   }
   if ('relativeTime' in expr) {
     const v = formatRelativeTime(at(record, expr.relativeTime) as string | undefined);

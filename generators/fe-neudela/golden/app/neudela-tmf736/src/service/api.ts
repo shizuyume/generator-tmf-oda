@@ -14,6 +14,8 @@ import { TEXT } from '../text';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 /** No answer after this long counts as none. */
 export const TIMEOUT_MS = 20_000;
+/** A file may go over a slow connection. */
+const FILE_TIMEOUT_MS = 75_000;
 /** A read refused for its rate waits this long at most before its second try. */
 const LONGEST_WAIT_MS = 5_000;
 
@@ -62,6 +64,10 @@ export interface AttributeProblem {
 
 /** Called whenever the service answers that it does not know the user (any more). */
 export const unauthorized = new Set<() => void>();
+/** Called when the user may not do something the app thought they may: their rights have changed. */
+export const forbidden = new Set<() => void>();
+/** When the service last answered somebody who is signed in: every request keeps a session alive. */
+export const contact = { at: 0 };
 
 export class ApiError extends Error {
   kind: ApiErrorKind;
@@ -170,7 +176,7 @@ interface RequestOptions {
 
 /** One try: the answer with its text, or an ApiError. */
 async function send(url: string, method: string, init: RequestInit, signal?: AbortSignal): Promise<{ response: Response; text: string }> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(init.body instanceof Blob ? FILE_TIMEOUT_MS : TIMEOUT_MS);
   let response: Response;
   let text: string;
   try {
@@ -181,8 +187,12 @@ async function send(url: string, method: string, init: RequestInit, signal?: Abo
     if (!timeout.aborted) throw new ApiError('network', TEXT.errors.network, { detail: err instanceof Error ? err.message : '' });
     throw new ApiError('timeout', method === 'GET' ? TEXT.errors.timeout : TEXT.errors[ACCESS ? 'timeout-saving-again' : 'timeout-saving']);
   }
-  if (response.status === 401) unauthorized.forEach((tell) => tell());
-  if (!response.ok) throw errorFrom(response, method, text);
+  const error = response.ok ? null : errorFrom(response, method, text);
+  // a wrong password says nothing about the session
+  if (response.status === 401 && error?.problem !== 'credentials') unauthorized.forEach((tell) => tell());
+  else contact.at = Date.now();
+  if (response.status === 403 && !error?.problem) forbidden.forEach((tell) => tell());
+  if (error) throw error;
   return { response, text };
 }
 

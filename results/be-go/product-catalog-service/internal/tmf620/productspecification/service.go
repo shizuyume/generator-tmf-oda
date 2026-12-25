@@ -140,7 +140,7 @@ func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path 
 			return &id
 		}
 		if required || !lenient {
-			errs.Add(path, "references %s, which does not exist", id)
+			errs.AddCode(path, "reference", nil, "references %s, which does not exist", id)
 		}
 		return nil
 	}
@@ -159,7 +159,7 @@ func refused(err error, id string) error {
 	}
 	if attribute := uniques[database.ConstraintName(err)]; attribute != "" {
 		var errs jsonx.Errs
-		errs.Add(attribute, "is already used by another %s", Name)
+		errs.AddCode(attribute, "taken", nil, "is already used by another %s", Name)
 		return apperr.Problems(http.StatusConflict, &errs)
 	}
 	return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))

@@ -11,8 +11,8 @@ function withFlexible<T extends ColumnConfig>(columns: T[]): T[] {
   return columns.map((c) => (c === flexible ? { ...c, width: undefined } : c));
 }
 
-/** Room for a flexible column (240px) next to the fixed ones and `others`. */
-const widthOf = (columns: ColumnConfig[], others: number) => columns.reduce((sum, c) => sum + (c.width ?? 240), others);
+/** Room for a flexible column (200px) next to the fixed ones and `others`. */
+const widthOf = (columns: ColumnConfig[], others: number) => columns.reduce((sum, c) => sum + (c.width ?? 200), others);
 
 export function arrangeList(list: ListConfig, page: PageLayout): ListConfig {
   const { columns: wanted, filters, view, pageSize, sort } = page.list ?? {};

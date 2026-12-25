@@ -1,0 +1,259 @@
+/* Signing in, and what belongs to oneself. */
+
+.ss-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--color-bg-page, var(--color-bg-app));
+}
+
+.ss-card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ss-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ss-title {
+  margin: 0;
+  font-size: var(--fs-display-xs);
+  line-height: var(--lh-display-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ss-body {
+  margin: calc(-1 * var(--space-3)) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-sm);
+  line-height: var(--lh-text-sm);
+}
+
+/* only once it takes long enough to be noticed */
+.ss-waiting {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  animation: ss-appear 200ms ease-in 600ms both;
+}
+
+@keyframes ss-appear { from { opacity: 0; } }
+
+.ss-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ss-form .neuron-helper-text { margin: 4px 0 0; }
+
+.ss-form__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* what went wrong comes first; as long as nothing did, it takes no room */
+.ss-form > [role='alert']:empty { margin-bottom: calc(-1 * var(--space-4)); }
+
+.ss-field { position: relative; }
+
+.ss-field .neuron-input { min-height: 44px; }
+
+.ss-field:has(.ss-eye) .neuron-input { padding-right: 48px; }
+
+.ss-eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.ss-eye:focus-visible,
+.ss-account__button:focus-visible,
+.ss-menu button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* ── the menu at the top right ── */
+
+.ss-account {
+  position: relative;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.ss-account__button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  max-width: 260px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.ss-account__button:hover { background: var(--color-bg-surface-hover); }
+
+.ss-account__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.ss-menu__who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--fs-text-sm);
+}
+
+.ss-menu__who span {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.ss-menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--fs-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ss-menu button:hover { background: var(--color-bg-surface-hover); }
+
+.ss-menu__state { margin-left: auto; }
+
+/* ── my profile ── */
+
+.ss-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.ss-profile__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+}
+
+.ss-profile__card > .dt-card__title { margin: 0; }
+
+.ss-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.ss-photo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ss-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ss-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.ss-facts dt,
+.ss-grants span {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-text-xs);
+  line-height: var(--lh-text-xs);
+}
+
+.ss-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ss-grants {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ss-grants li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-text-sm);
+}
+
+@media (max-width: 640px) {
+  .ss-page { place-items: start center; padding: 0; background: var(--color-bg-surface); }
+  .ss-card { max-width: none; padding: var(--space-6) var(--space-5); border: 0; border-radius: 0; box-shadow: none; }
+  .ss-account__name { display: none; }
+}

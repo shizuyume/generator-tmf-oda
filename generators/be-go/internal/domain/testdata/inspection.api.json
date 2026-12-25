@@ -68,6 +68,12 @@
      "maxLength": 100
     },
     {
+     "name": "personSnapshot",
+     "type": "string",
+     "maxLength": 200,
+     "required": true
+    },
+    {
      "name": "roleSnapshot",
      "type": "string",
      "maxLength": 150,
@@ -959,6 +965,11 @@
      "type": "bool"
     },
     {
+     "name": "cover",
+     "type": "file",
+     "maxLength": 100
+    },
+    {
      "name": "changeNote",
      "type": "string"
     },
@@ -1185,10 +1196,17 @@
     "delete"
    ],
    "create": [
-    "*"
+    "id",
+    "name",
+    "opens",
+    "region",
+    "since"
    ],
    "update": [
-    "*"
+    "name",
+    "opens",
+    "region",
+    "since"
    ],
    "attributes": [
     {
@@ -1211,6 +1229,11 @@
      "name": "since",
      "type": "date",
      "maxLength": 10
+    },
+    {
+     "name": "plan",
+     "type": "file",
+     "maxLength": 100
     }
    ],
    "references": {

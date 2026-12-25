@@ -1,8 +1,16 @@
 import type { Scalar } from '../layout/types';
+import { capital } from '../text';
+import { at, text } from './expr';
 import type { ResourceConfig } from './types';
 
 // What the page of a resource calls an attribute and its values: for a filter that came with an
 // address, which only has the attribute and the value itself.
+
+/** What a record is called: by its name, by what stands in for one, by its id where the page shows ids, else by what it is. */
+export function recordName({ detail, list }: ResourceConfig, record: Record<string, any>): string {
+  const { title, titleFrom, recordId } = detail?.header ?? { title: list.card.rowLabel };
+  return (titleFrom && text(titleFrom, record)) || String(at(record, title) || (recordId && at(record, recordId)) || capital(list.card.noun[0]));
+}
 
 const factsOf = ({ detail }: ResourceConfig) => (detail ? [...detail.overview.main, ...detail.overview.aside] : []).flatMap((b) => (b.block === 'key-value' ? b.items : []));
 const columnsOf = ({ list }: ResourceConfig) => [...list.columns, ...(list.optionalColumns ?? [])];

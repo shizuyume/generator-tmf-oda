@@ -1,4 +1,5 @@
-// emitSpec.mjs — `tmfgen fe-spec --ui neudela`: TMF IR → neudela-fe/v1 spec (the `app` block).
+// emitSpec.mjs — `tmfgen fe-spec --ui neudela`: the IR of a TMF component, or of a domain definition,
+// → neudela-fe/v1 spec (the `app` block). What only a domain says is in domainPages.mjs.
 //
 // Derives every page from the IR with the patterns the neudela template already has (list card,
 // LOV-only relations, create + edit dialog, record page with one tab per embedded list, event hub,
@@ -16,80 +17,32 @@ import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import yaml from 'js-yaml';
+import { identifierOf } from '../../shared/ir/domain.mjs';
 import { FIELDS } from '../template/files/tools/layoutRegistry.mjs';
+import {
+  AUTOMATIC, BOOL, DATE, DAY, DOMAIN, EDITABLE, ENUM, FORMABLE, INTEGER, JSONF, LONG, MANAGED, NUMBER, RAW_ID, STRING, T, TECHNICAL, TIME,
+  attributeFact, cap, inside, jsonTypeOf, kebab, labelOf, labelled, lastWord, listNames, lowerFirst, lowerWords, namesOf, pluralPhrase, pluralWord, shownAs, speakOf,
+  spoken, titleCase, typedId, typedIdHelp, valueLabel, valueLabels, wire, words,
+} from './attributes.mjs';
+import { actionsOf, apartBy, builderLists, domainDetail, domainIcon, domainList, relatedOf, rowActions, screensOf, takesSteps, titleOf } from './domainPages.mjs';
 import { pageIcon } from './layout.mjs';
+import { an } from './words.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
 const REGISTRY = yaml.load(fs.readFileSync(path.join(here, '..', 'registry', 'ref-registry.yaml'), 'utf8'));
 export const DEFAULT_FIELD_POLICY = path.join(here, '..', 'registry', 'field-policy.yaml');
-/** The field policy of the current emitNeudelaSpec() call (fe-neudela/registry/field-policy.yaml or --field-policy). */
-let POLICY = null;
 
-// ── naming ──
-const words = (s) => s.replace(/^@/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[\s_-]+/).filter(Boolean).map((w) => w.toLowerCase());
-const lowerWords = (s) => words(s).join(' ');
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const titleCase = (s) => s.split(' ').map(cap).join(' ');
-const pluralWord = (w) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
-const pluralPhrase = (p) => { const ws = p.split(' '); ws[ws.length - 1] = pluralWord(ws[ws.length - 1]); return ws.join(' '); };
-const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-const kebab = (s) => words(s).join('-');
 const refKey = (cls) => lowerFirst(cls.replace(/Ref$/, ''));
-const lastWord = (s) => words(s).slice(-1)[0];
 const HUMAN_EVENT = { AttributeValueChange: 'Attribute value change', Create: 'Create', Delete: 'Delete', StateChange: 'State change' };
 /** Descriptions of the OAS that say nothing about the thing itself. */
 const GENERIC_DESC = /^Base (entity|extensible) schema|^REST resource|^A managed .* resource$|^This resource is used to/i;
 
-const STRING = (f) => f.kind === 'scalar' && f.tsType === 'string' && !f.enumValues;
-/** Same rule as the validator: a typed field is never an id / UUID / href. */
-const RAW_ID = /^(id|uuid|href)$|(Id|ID|Uuid|UUID|Href)$/;
-const OWN_ID = /^(id|uuid|href)$/;
-
-/**
- * May the user type this id-looking string attribute? Only an identifier with no *Ref schema
- * (no LOV possible), and only as the field policy says: allow / deny per "Owner.attribute",
- * else the default (required → when the OAS requires it, all, none). Never the own id / href.
- */
-function typedId(owner, f, required) {
-  if (!STRING(f) || OWN_ID.test(f.name)) return false;
-  const key = `${owner}.${f.name}`;
-  const ext = POLICY?.externalIds ?? {};
-  if ((ext.deny ?? []).includes(key)) return false;
-  if ((ext.allow ?? []).includes(key)) return true;
-  if (ext.default === 'all') return true;
-  if (ext.default === 'none') return false;
-  return required;
-}
-
-/** The attribute's name in the API; the IR renames `@valueSchemaLocation` to a plain identifier. */
-const wire = (f) => f.expose ?? f.name;
-/** Schema bookkeeping (`@…`): shown on the record page, never asked for. */
-const TECHNICAL = (f) => wire(f).startsWith('@');
-/** Set by the service, whatever a request says (field policy `serverManaged`): shown, never asked for. */
-const MANAGED = (f) => (POLICY?.serverManaged ?? []).includes(f.name);
-/** Dates the app fills in itself on every save (field policy `automatic.now`). */
-const AUTOMATIC = (f) => DATE(f) && (POLICY?.automatic?.now ?? []).includes(f.name);
-/** A string attribute the form may show as a text input (ids only through the field policy). */
-const EDITABLE = (f, owner, required) => STRING(f) && !TECHNICAL(f) && !MANAGED(f) && (!RAW_ID.test(f.name) || typedId(owner, f, required));
-const DATE = (f) => f.kind === 'scalar' && f.tsType === 'Date';
-const BOOL = (f) => f.kind === 'scalar' && f.tsType === 'boolean';
-const ENUM = (f) => f.kind === 'scalar' && Array.isArray(f.enumValues) && f.enumValues.length > 0;
-/** Attributes the template has a form control for: text/textarea, date picker, checkbox, enum dropdown, number, JSON. */
-const NUMBER = (f) => f.kind === 'scalar' && f.tsType === 'number';
-/** A free-form object / array attribute (no scalar props in the OAS): JSON text in the form. */
-const JSONF = (f) => f.kind === 'json';
-const FORMABLE = (f, owner, required) => !TECHNICAL(f) && !MANAGED(f) && (RAW_ID.test(f.name) ? EDITABLE(f, owner, required) : STRING(f) || DATE(f) || BOOL(f) || ENUM(f) || NUMBER(f) || JSONF(f));
-/** "Source system id" → "Source system ID" */
-const labelOf = (name) => cap(lowerWords(name).replace(/\b(id|url|uri|uuid)\b/g, (w) => w.toUpperCase()));
-const enumLabel = (v) => cap(lowerWords(String(v)));
-/** "a policy", "an alarm type" */
-const an = (phrase) => `${/^[aeiou]/i.test(phrase) ? 'an' : 'a'} ${phrase}`;
 // dialog layout: what the record is called, then short fields (they pair up in two columns), then
 // checkboxes, then text areas; repeatable lists stay last. The payload keeps the OAS order.
-const FIELD_RANK = { text: 0, url: 0, enum: 0, date: 0, number: 0, ref: 0, boolean: 1, textarea: 2, json: 2, group: 2, repeatable: 3 };
-const formRank = (f) => (f.name === 'name' ? -1 : FIELD_RANK[f.kind]);
-const REF_COLS = (fr) => fr.columns.map((c) => c.sourceProp);
+const FIELD_RANK = { text: 0, url: 0, enum: 0, date: 0, datetime: 0, time: 0, number: 0, ref: 0, boolean: 1, textarea: 2, json: 2, group: 2, repeatable: 3 };
+/** In a domain form what the record belongs to comes right after its name. */
+const formRank = (f) => (f.name === 'name' ? -1 : DOMAIN && f.kind === 'ref' && f.required ? -0.5 : FIELD_RANK[f.kind]);
 
 /** Stable UUID-shaped id (same as the template's mock). */
 function seedId(kind, index) {
@@ -138,17 +91,16 @@ export function diffOverrides(base, target) {
 // ── resource model ──
 
 function resourceModel(ir, r, warnings) {
-  const label = lowerWords(r.name);
-  const plural = pluralPhrase(label);
+  const { label, plural, Title, Plural } = namesOf(r);
   const scalars = r.fields.filter((f) => f.kind === 'scalar');
   const has = (n) => scalars.some((f) => f.name === n);
-  const subs = r.subResources ?? [];
+  const subs = (r.subResources ?? []).filter((s) => !builderLists(r).includes(s.propertyName));
   const createProps = new Set(r.createShape?.properties ?? []);
   const required = new Set(r.createShape?.required ?? []);
   for (const f of r.fields.filter((x) => !MANAGED(x) && !AUTOMATIC(x))) {
     if (f.kind === 'scalar' && createProps.has(f.name) && RAW_ID.test(f.name)) {
       if (typedId(r.name, f, required.has(f.name))) {
-        warnings.push(`${r.name}.${f.name}: an id without a *Ref schema (no LOV possible) — typed by hand, per the field policy`);
+        if (!DOMAIN) warnings.push(`${r.name}.${f.name}: an id without a *Ref schema (no LOV possible) — typed by hand, per the field policy`);
       } else {
         warnings.push(`${r.name}.${f.name}: an id without a *Ref schema — no LOV can back it, and the field policy keeps it out of the create form${required.has(f.name) ? ' (REQUIRED by the OAS: allow it in the field policy or creating will fail)' : ''}`);
       }
@@ -165,7 +117,7 @@ function resourceModel(ir, r, warnings) {
     ...refObjects(r).map((fr) => ({ name: fr.name, targetRef: fr.targetRef, named: fr.columns.some((c) => c.sourceProp === 'name') })),
     ...ownReferences(r).map((fr) => ({ ...fr, named: ir.resources.find((x) => x.name === r.resourceRefs.find((y) => y.name === fr.name).targetResource)?.fields.some((f) => f.name === 'name') ?? false })),
   ];
-  return { r, label, plural, scalars, has, subs, required, createProps, references, objects: plainObjects(r) };
+  return { r, label, plural, Title, Plural, scalars, has, subs, required, createProps, references, objects: plainObjects(r), editable: editable(r), title: DOMAIN ? titleOf(ir, r) : has('name') ? ['name'] : [] };
 }
 
 /** A class that only points at a record (the OAS name says so): *Ref / *RefOrValue. */
@@ -193,12 +145,13 @@ function relationsOf(ir) {
     /** The resource of this API behind a class, or null. */
     target,
     known: (cls) => !!target(cls) || !!REGISTRY.refs[refClassOf(cls)],
-    /** Notes that a form picks this class; returns its lookup key and the payload node of a pick. */
-    use(name, cls) {
+    /** Notes that a form picks this class (only the records that are like `where`); returns its lookup key and the payload node of a pick. */
+    use(name, cls, where = {}) {
       const type = refClassOf(cls);
       const resource = target(cls);
-      const key = resource ? resource.camelName : refKey(type);
-      if (!used.has(key)) used.set(key, { cls: type, own: resource });
+      const narrowed = Object.entries(where).flat().map((x) => words(String(x)).map(cap).join('').replace(/\W/g, '')).join('');
+      const key = `${resource ? resource.camelName : refKey(type)}${narrowed}`;
+      if (!used.has(key)) used.set(key, { cls: type, own: resource, where });
       return {
         lookup: key,
         node: {
@@ -214,7 +167,7 @@ function relationsOf(ir) {
 }
 
 /** The single relations the IR resolved to a resource of this API, shaped like the other references. */
-const ownReferences = (r) => (r.resourceRefs ?? []).map((x) => ({ name: x.name, targetRef: x.refSchema ?? `${x.targetResource}Ref`, own: true }));
+const ownReferences = (r) => (r.resourceRefs ?? []).map(({ name, targetResource, refSchema, label, where }) => ({ name, targetRef: refSchema ?? `${targetResource}Ref`, own: true, ...(label ? { label } : {}), ...(where ? { where } : {}) }));
 
 /** What a record is called in a picker: its name, else its description, else its first texts. */
 function labelFields(r) {
@@ -236,9 +189,7 @@ const entryScalars = (sub) => sub.fields.filter((f) => EDITABLE(f, sub.className
 // ── page configs ──
 
 function listConfig(ir, m, opts) {
-  const { r, label, plural } = m;
-  const Title = titleCase(label);
-  const Plural = titleCase(plural);
+  const { r, label, plural, Title, Plural } = m;
   const columns = [{ key: 'id', label: 'ID', width: 170, sortable: true, render: 'id-link' }];
   const rowFrom = { id: { path: 'id' } };
   if (m.has('name')) {
@@ -271,10 +222,10 @@ function listConfig(ir, m, opts) {
   const filterFields = [{ key: 'id', label: 'ID', type: 'text' }];
   for (const f of m.scalars.filter(STRING)) filterFields.push({ key: f.name, label: labelOf(f.name), type: 'text' });
   for (const s of m.subs.filter((x) => x.refLike)) {
-    filterFields.push({ key: s.propertyName, label: titleCase(pluralPhrase(lowerWords(s.propertyName))), type: 'text', list: s.propertyName, param: 'name', placeholder: `${cap(lowerWords(s.propertyName))} name` });
+    filterFields.push({ key: s.propertyName, label: titleCase(pluralPhrase(lowerWords(s.propertyName))), type: 'text', list: s.propertyName, param: 'name', placeholder: T.nameOf(cap(lowerWords(s.propertyName))) });
   }
   for (const fr of m.references.filter((x) => x.named && (!x.own || opts.backend === 'go'))) {
-    filterFields.push({ key: fr.name, label: labelOf(fr.name), type: 'text', param: `${fr.name}.name`, placeholder: `${labelOf(fr.name)} name` });
+    filterFields.push({ key: fr.name, label: labelOf(fr.name), type: 'text', param: `${fr.name}.name`, placeholder: T.nameOf(labelOf(fr.name)) });
   }
   for (const f of m.scalars.filter(DATE)) filterFields.push({ key: f.name, label: titleCase(lowerWords(f.name)), type: 'date' });
   if (opts.timestamps && !m.has('lastUpdate')) filterFields.push({ key: 'lastUpdate', label: 'Last Update', type: 'date' });
@@ -287,7 +238,7 @@ function listConfig(ir, m, opts) {
       sortable: true,
       ...(DATE(f) ? { width: 190, render: 'datetime-stack', from: { path: f.name } }
         : BOOL(f) ? { width: 110, render: 'primary-plain', empty: 'em-dash', from: { yesNo: f.name } }
-          : ENUM(f) ? { width: 150, render: 'primary-plain', empty: 'em-dash', from: { path: f.name }, value: { oneOf: f.name, labels: Object.fromEntries(f.enumValues.map((v) => [String(v), enumLabel(v)])) } }
+          : ENUM(f) ? { width: 150, render: 'primary-plain', empty: 'em-dash', from: { path: f.name }, value: { oneOf: f.name, labels: valueLabels(f) } }
             : f.name === 'version' || NUMBER(f) ? { width: 110, render: 'mono-plain', empty: 'em-dash', from: { path: f.name } }
               : { width: 160, render: 'ellipsis', empty: 'em-dash', from: { path: f.name } }),
     })),
@@ -308,7 +259,7 @@ function listConfig(ir, m, opts) {
   return {
     breadcrumb: [ir.meta.specTitle, Plural],
     title: Plural,
-    subtitle: whatOneCanDo(r, plural, creatable),
+    subtitle: T.canDo({ create: creatable, edit: m.editable, remove: !!r.operations.delete }, plural),
     card: {
       title: Plural,
       description: !r.description || GENERIC_DESC.test(r.description) ? undefined : r.description,
@@ -316,11 +267,11 @@ function listConfig(ir, m, opts) {
       minTableWidth: columns.length >= 5 ? 1000 : 860,
       buttonActionVariant: 'menu',
       rowLabel: nameKey,
-      searchPlaceholder: `Search ${plural} by ${nameKey === 'name' ? 'name' : 'ID'}`,
+      searchPlaceholder: T.searchBy(plural, nameKey === 'name' ? 'name' : 'ID'),
       searchParam: nameKey === 'name' ? 'name' : 'id',
-      emptyTitle: `No ${plural} yet`,
-      emptyBody: creatable ? `Create the first one with “New ${Title}”.` : `${cap(plural)} appear here as soon as there are any.`,
-      ...(creatable ? { primaryAction: { label: `New ${Title}`, icon: { icon: 'Plus', size: 16 } } } : {}),
+      emptyTitle: T.noneYet(plural),
+      emptyBody: creatable ? T.createFirst(T.newOne(Title)) : T.appearHere(cap(plural)),
+      ...(creatable ? { primaryAction: { label: T.newOne(Title), icon: { icon: 'Plus', size: 16 } } } : {}),
       refresh: true,
       rowClick: 'open-detail',
     },
@@ -329,11 +280,7 @@ function listConfig(ir, m, opts) {
     ...(optionalColumns.length ? { optionalColumns } : {}),
     sortOptions,
     filterFields,
-    rowActions: [
-      { key: 'view', label: 'View details', ariaLabel: `View {${nameKey}}`, icon: { icon: 'Eye', size: 16 }, tone: 'brand', action: 'open-detail' },
-      ...(editable(r) ? [{ key: 'edit', label: 'Edit', ariaLabel: `Edit {${nameKey}}`, icon: { icon: 'Pencil', size: 16 }, tone: 'neutral', action: 'open-edit' }] : []),
-      ...(r.operations.delete ? [{ key: 'delete', label: 'Delete', ariaLabel: `Delete {${nameKey}}`, icon: { icon: 'Trash2', size: 16 }, tone: 'danger', action: 'confirm-delete' }] : []),
-    ],
+    rowActions: rowActions(m, nameKey),
     mobileCard: {
       id: 'id',
       title: nameKey === 'name' ? 'name' : flexible ?? 'id',
@@ -343,24 +290,18 @@ function listConfig(ir, m, opts) {
     },
     ...(r.operations.delete ? {
       delete: {
-        title: `Delete ${label}?`,
+        title: T.deleteTitle(label),
         strong: nameKey,
-        text: 'will be permanently removed. This action cannot be undone.',
-        confirmLabel: 'Delete',
-        toast: `${cap(label)} deleted`,
+        text: T.deleteText,
+        confirmLabel: T.delete,
+        toast: T.deleted(cap(label)),
       },
     } : {}),
   };
 }
 
-/** "Find, create, edit and delete categories." */
-function whatOneCanDo(r, plural, creatable) {
-  const more = [...(creatable ? ['create'] : []), ...(editable(r) ? ['edit'] : []), ...(r.operations.delete ? ['delete'] : [])];
-  return more.length ? `${['Find', ...more.slice(0, -1)].join(', ')} and ${more.at(-1)} ${plural}.` : `Look up ${plural}.`;
-}
-
 /** PATCH is offered when the API has an update operation with an _MVO request schema. */
-const editable = (r) => !!(r.operations.update && r.createShape && r.updateShape);
+const editable = (r) => !!(r.operations.update && r.createShape && r.updateShape && !(DOMAIN && r.updateShape.properties.length === 0));
 
 /** The form fields an edit shows: those read by the payload attributes a PATCH may carry. */
 function editFields(form) {
@@ -371,48 +312,54 @@ function editFields(form) {
 
 /** The edit block: the create form's payload attributes that the _MVO allows. */
 function editConfig(m, fields, payload) {
-  const { r, label } = m;
+  const { r, label, title } = m;
   const mvo = new Set(r.updateShape.properties);
   const attrs = Object.keys(payload).filter((k) => !('const' in payload[k]) && mvo.has(k));
   return {
     formId: `edit-${kebab(r.name)}-form`,
-    title: m.has('name') ? 'Edit {name}' : `Edit ${label}`,
-    description: 'Only the fields you change are saved.',
-    submitLabel: 'Save changes',
+    title: T.editOf(title.map((path) => `{${path}}`).join(' · ') || label),
+    description: T.onlyChanges,
+    submitLabel: T.save,
     fields: editFields({ fields, payload, edit: { payload: attrs } }),
     payload: attrs,
-    toast: `${cap(label)} updated successfully`,
-    noChanges: 'No changes to save.',
+    toast: T.updated(cap(label)),
+    noChanges: T.noChanges,
   };
 }
 
-/** OAS integer (the IR's column type), else any number. */
-const INTEGER = (f) => /^(int|integer|bigint|smallint)$/.test(f.column?.type ?? '');
-const jsonTypeOf = (f) => (/\[\]$/.test(f.tsType ?? '') ? 'array' : 'object');
+/** A label in the middle of a generated sentence. */
+const within = (label) => (DOMAIN ? inside(label) : lowerFirst(label));
 
 /**
  * The control + payload node of one scalar attribute (top level, group or list item):
- * checkbox, date, enum, number, JSON or text. `label` and `placeholder` default from the name.
+ * checkbox, date, time, enum, number, JSON or text. `label` and `placeholder` default from the name.
  * Returns { field, node, guard? } — guard only for required ones a dialog checks before sending.
  */
-function scalarControl(f, { req, label = labelOf(f.name), owner, text = 'text', textareaHint }) {
+function scalarControl(f, { req, label = labelled(f), owner, text = 'text', textareaHint }) {
   const opt = req ? {} : { omitEmpty: true };
+  // of a domain definition: the first value the service would give, and what it says about the attribute
+  const start = f.initial === undefined ? {} : { default: f.initial };
+  const more = { ...start, ...(DOMAIN && f.description ? { helperText: f.description } : {}) };
   if (BOOL(f)) {
-    // the OAS description under the checkbox at the top level only: in a list item's grid it crowds the row
-    return { field: { kind: 'boolean', name: f.name, label, ...(req ? { required: true } : {}), ...(f.description && owner ? { description: f.description } : {}) }, node: { from: f.name, ...opt } };
+    // the description under the checkbox at the top level only: in a list item's grid it crowds the row
+    return { field: { kind: 'boolean', name: f.name, label, ...(req ? { required: true } : {}), ...start, ...(f.description && owner ? { description: f.description } : {}) }, node: { from: f.name, ...opt } };
   }
-  const select = req ? { required: { message: `Select ${an(lowerWords(f.name))}.` } } : {};
-  if (DATE(f)) return { field: { kind: 'date', name: f.name, label, placeholder: 'Select a date', ...select }, node: { from: f.name, ...opt }, required: req };
+  // "due at" is no thing to select
+  const select = req ? { required: { message: DOMAIN && !f.label && !ENUM(f) ? T.isRequired(label) : T.pickOne(spoken(f)) } } : {};
+  if (DATE(f) && DOMAIN) return { field: { kind: 'datetime', name: f.name, label, placeholder: T.pickMoment, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
+  if (DATE(f)) return { field: { kind: 'date', name: f.name, label, placeholder: T.pickDate, ...select }, node: { from: f.name, ...opt }, required: req };
+  if (DAY(f)) return { field: { kind: 'date', name: f.name, dayOnly: true, label, placeholder: T.pickDate, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
+  if (TIME(f)) return { field: { kind: 'time', name: f.name, label, placeholder: T.pickTime, ...select, ...more }, node: { from: f.name, ...opt }, required: req };
   if (ENUM(f)) {
     return {
-      field: { kind: 'enum', name: f.name, label, placeholder: `Select ${an(lowerWords(f.name))}`, options: f.enumValues.map((v) => ({ value: String(v), label: enumLabel(v) })), ...select },
+      field: { kind: 'enum', name: f.name, label, placeholder: T.pick(spoken(f)), options: f.enumValues.map((v) => ({ value: String(v), label: valueLabel(f, v) })), ...select, ...more },
       node: { from: f.name, ...opt },
       required: req,
     };
   }
-  const enter = req ? { required: { message: `Enter ${an(lowerFirst(label))}.` } } : {};
+  const enter = req ? { required: { message: T.enter(within(label)) } } : {};
   if (NUMBER(f)) {
-    return { field: { kind: 'number', name: f.name, label, placeholder: INTEGER(f) ? 'e.g. 1' : 'e.g. 1.5', ...(INTEGER(f) ? { integer: true } : {}), ...enter }, node: { from: f.name, as: 'number', ...opt }, required: req };
+    return { field: { kind: 'number', name: f.name, label, placeholder: T.example(INTEGER(f) ? '1' : '1.5'), ...(INTEGER(f) ? { integer: true } : {}), ...enter, ...more }, node: { from: f.name, as: 'number', ...opt }, required: req };
   }
   if (JSONF(f)) {
     const jsonType = jsonTypeOf(f);
@@ -422,11 +369,13 @@ function scalarControl(f, { req, label = labelOf(f.name), owner, text = 'text', 
       required: req,
     };
   }
-  if (text === 'textarea' && (f.name === 'description' || f.column?.type === 'text')) {
-    return { field: { kind: 'textarea', name: f.name, label, placeholder: textareaHint ?? label, autoResize: true, minRows: 2, maxRows: 6, ...enter, ...textLimit(f) }, node: { from: f.name, ...opt }, required: req };
+  if (text === 'textarea' && (f.name === 'description' || LONG(f))) {
+    return { field: { kind: 'textarea', name: f.name, label, placeholder: textareaHint ?? label, autoResize: true, minRows: 2, maxRows: 6, ...enter, ...textLimit(f), ...more }, node: { from: f.name, ...opt }, required: req };
   }
-  const manual = RAW_ID.test(f.name) ? { helperText: (POLICY?.externalIds?.helperText ?? '').replace('{label}', label), manualId: true } : {};
-  return { field: { kind: 'text', name: f.name, label, ariaLabel: label, placeholder: label, ...enter, ...textLimit(f), ...manual }, node: { from: f.name, ...opt }, required: req && !!owner };
+  const help = typedIdHelp(label);
+  const manual = RAW_ID.test(f.name) ? { ...(help ? { helperText: help } : {}), manualId: true } : {};
+  const own = f.unique && owner ? { unique: 'error' } : {};
+  return { field: { kind: 'text', name: f.name, label, ariaLabel: label, placeholder: label, ...enter, ...textLimit(f), ...own, ...manual, ...more }, node: { from: f.name, ...opt }, required: req && !!owner };
 }
 
 /** What the column of a text attribute holds: the services answer a longer one with a database error (docs/neudela-be-gap.md, G23). */
@@ -437,13 +386,13 @@ const textLimit = (f) => (f.column?.type === 'varchar' && f.column.length ? { ma
  * requestedCompletionDate): the end is not before the start, and comes after it in the form.
  */
 function withPeriods(fields) {
-  const dates = new Map(fields.filter((f) => f.kind === 'date').map((f) => [f.name, f]));
+  const dates = new Map(fields.filter((f) => ['date', 'datetime'].includes(f.kind)).map((f) => [f.name, f]));
   const out = [...fields];
   for (const start of dates.values()) {
     const ends = [['start', 'end'], ['Start', 'End'], ['start', 'completion'], ['Start', 'Completion']].map(([a, b]) => start.name.replace(a, b));
     const end = ends.filter((n) => n !== start.name).map((n) => dates.get(n)).find(Boolean);
-    if (!end) continue;
-    out[out.findIndex((f) => f.name === end.name)] = { ...end, notBefore: { field: start.name, message: `The ${lowerFirst(end.label)} can’t be before the ${lowerFirst(start.label)}.` } };
+    if (end?.kind !== start.kind) continue;
+    out[out.findIndex((f) => f.name === end.name)] = { ...end, notBefore: { field: start.name, message: T.notBefore(within(end.label), within(start.label)) } };
     const at = (n) => out.findIndex((f) => f.name === n);
     if (at(start.name) > at(end.name)) out.splice(at(end.name), 0, ...out.splice(at(start.name), 1));
   }
@@ -483,7 +432,7 @@ function objectGroup(fr, req) {
       kind: 'group',
       name: fr.name,
       label,
-      hint: req ? 'Required' : 'Optional',
+      hint: req ? T.required : T.optional,
       ...(req ? { required: { message: `Fill in at least one field of ${an(lowerFirst(label))}.` } } : {}),
       ...(large && !req ? { collapsed: true } : {}),
       fields: withPeriods(fields),
@@ -495,9 +444,12 @@ function objectGroup(fr, req) {
 
 /** A single relation (top level or in an entry): *Ref / *RefOrValue → LOV over the Ref. */
 function refField(fr, req, relations) {
-  const { lookup, node } = relations.use(fr.name, fr.targetRef);
+  const { lookup, node } = relations.use(fr.name, fr.targetRef, fr.where);
+  // "granted by": one selects a person
+  const noun = DOMAIN && !fr.label ? namesOf(relations.target(fr.targetRef)).label : spoken(fr);
+  const required = req ? { required: { message: T.pickOne(noun) } } : {};
   return {
-    field: { kind: 'ref', name: fr.name, lookup, label: cap(lowerWords(fr.name)), placeholder: `Select ${an(lastWord(fr.name))}`, ...(req ? { required: { message: `Select ${an(lowerWords(fr.name))}.` } } : {}) },
+    field: { kind: 'ref', name: fr.name, lookup, label: labelled(fr, cap(lowerWords(fr.name))), placeholder: T.pick(DOMAIN ? noun : lastWord(fr.name)), ...required },
     node,
   };
 }
@@ -516,7 +468,7 @@ function refItem(s, relations, picker) {
   ];
   return {
     fields: [
-      { kind: 'ref', name: s.propertyName, lookup, label: cap(noun), placeholder: `Select ${an(noun)}`, required: { message: `Select ${an(noun)}.` }, ...picker },
+      { kind: 'ref', name: s.propertyName, lookup, label: cap(noun), placeholder: T.pick(noun), required: { message: T.pickOne(noun) }, ...picker },
       ...extras.map((x) => x.field),
     ],
     each: { ...node, ...(extras.length ? { with: Object.fromEntries(extras.map((x) => [x.name, x.node])) } : {}) },
@@ -531,8 +483,7 @@ const itemGrid = (fields) => {
 
 /** The item fields + payload item of one embedded entry (list element), one list level deep. */
 function entryItem(s, relations, warnings, owner, depth) {
-  const noun = lowerWords(s.propertyName);
-  const Noun = cap(noun);
+  const Noun = cap(listNames(s).one);
   const req = new Set(s.requiredFields ?? []);
   const refs = refObjects(s);
   const strings = entryScalars(s);
@@ -540,7 +491,7 @@ function entryItem(s, relations, warnings, owner, depth) {
   // an entry that is little more than its references (a rule variable) makes no sense without them
   const link = strings.length <= 1 && !typed.length;
   const fields = [];
-  const item = { '@type': { const: s.className } };
+  const item = DOMAIN ? {} : { '@type': { const: s.className } };
   const keep = [];
   // payload item order: @type, scalars (OAS order), refs, lists — matches the OAS entry shape
   for (const f of s.fields) {
@@ -559,13 +510,14 @@ function entryItem(s, relations, warnings, owner, depth) {
     keep.push(`${fr.name}.id`);
     item[fr.name] = c.node;
   }
-  // a lone text attribute is the entry's value (required); with several, only the OAS-required ones
-  const mustFill = new Set((strings.length === 1 ? strings : strings.filter((f) => req.has(f.name))).map((f) => f.name));
+  // a lone text attribute is the entry's value (required); with several, only those the OAS (or the definition) requires
+  const mustFill = new Set((strings.length === 1 && !DOMAIN ? strings : strings.filter((f) => req.has(f.name))).map((f) => f.name));
   for (const sc of strings) {
-    if (mustFill.has(sc.name)) {
-      fields.push({ kind: 'value', name: sc.name, ...(sc.name === 'value' ? {} : { label: labelOf(sc.name) }), ariaLabel: `${Noun} {n} ${lowerFirst(labelOf(sc.name))}`, placeholder: labelOf(sc.name), required: { message: `Enter ${an(lowerFirst(labelOf(sc.name)))}.` }, ...textLimit(sc), ...(RAW_ID.test(sc.name) ? { manualId: true } : {}) });
+    if (mustFill.has(sc.name) && !(DOMAIN && LONG(sc))) {
+      const label = labelled(sc);
+      fields.push({ kind: 'value', name: sc.name, ...(sc.name === 'value' && !sc.label ? {} : { label }), ariaLabel: T.ofEntry(Noun, within(label)), placeholder: label, required: { message: T.enter(within(label)) }, ...textLimit(sc), ...(RAW_ID.test(sc.name) ? { manualId: true } : {}) });
     } else {
-      fields.push(scalarControl(sc, { req: false }).field);
+      fields.push(scalarControl(sc, { req: mustFill.has(sc.name), ...(DOMAIN ? { text: 'textarea' } : {}) }).field);
     }
   }
   for (const f of typed) fields.push(scalarControl(f, { req: req.has(f.name) }).field);
@@ -581,7 +533,7 @@ function entryItem(s, relations, warnings, owner, depth) {
       warnings.push(`${owner}.${s.propertyName}.${c.propertyName}: a list nested more than one level is shown, not edited (an edit keeps it as it is)`);
       continue;
     }
-    const childNoun = lowerWords(c.propertyName);
+    const { one: childNoun, many: childNouns, Many: Children } = listNames(c);
     const listName = `${c.propertyName}Items`;
     let sub;
     if (isRefList(c, relations)) {
@@ -595,11 +547,11 @@ function entryItem(s, relations, warnings, owner, depth) {
     fields.push({
       kind: 'list',
       name: listName,
-      title: titleCase(pluralPhrase(childNoun)),
-      emptyText: `No ${pluralPhrase(childNoun)}.`,
-      addLabel: `Add ${childNoun}`,
+      title: Children,
+      emptyText: T.none(childNouns),
+      addLabel: T.add(childNoun),
       ...sub.limits,
-      item: { title: `${cap(childNoun)} {n}`, removeLabel: `Remove ${childNoun} {n}`, ...itemGrid(sub.fields), fields: sub.fields },
+      item: { title: `${cap(childNoun)} {n}`, removeLabel: T.remove(childNoun), ...itemGrid(sub.fields), fields: sub.fields },
     });
     keep.push(listName);
     item[c.propertyName] = sub.node;
@@ -608,10 +560,13 @@ function entryItem(s, relations, warnings, owner, depth) {
   return { fields: withPeriods(fields), item, keep };
 }
 
+/** A domain form with more fields than this has them side by side. */
+const NARROW_FIELDS = 5;
+
 function formConfig(ir, m, relations, warnings) {
   const { r, label } = m;
   const fields = [];
-  const payload = { '@type': { const: r.name } };
+  const payload = DOMAIN ? {} : { '@type': { const: r.name } };
   const guard = [];
   // attributes in OAS order: scalars, JSON values, then single relations and objects
   for (const f of r.fields) {
@@ -627,10 +582,10 @@ function formConfig(ir, m, relations, warnings) {
     }
     if (!FORMABLE(f, r.name, m.required.has(f.name))) continue;
     const req = m.required.has(f.name);
-    const c = scalarControl(f, { req, owner: r.name, text: 'textarea', textareaHint: `What this ${label} is for` });
+    const c = scalarControl(f, { req, owner: r.name, text: 'textarea', textareaHint: DOMAIN && f.name !== 'description' ? undefined : T.whatFor(label) });
     fields.push(c.field);
     payload[f.name] = c.node;
-    if (c.required) guard.push({ required: f.name, message: `${labelOf(f.name)} is required` });
+    if (c.required) guard.push({ required: f.name, message: T.isRequired(labelled(f)) });
   }
   for (const fr of [...(r.flattenedRefs ?? []), ...ownReferences(r)]) {
     if (!m.createProps.has(fr.name)) continue;
@@ -643,7 +598,7 @@ function formConfig(ir, m, relations, warnings) {
       const c = refField(fr, req, relations);
       fields.push(c.field);
       payload[fr.name] = c.node;
-      if (req) guard.push({ required: `${fr.name}.id`, message: `${cap(lowerWords(fr.name))} is required` });
+      if (req) guard.push({ required: `${fr.name}.id`, message: T.isRequired(labelled(fr, cap(lowerWords(fr.name)))) });
       continue;
     }
     const group = objectGroup(fr, req);
@@ -652,8 +607,7 @@ function formConfig(ir, m, relations, warnings) {
     payload[fr.name] = group.node;
   }
   for (const s of m.subs.filter((x) => m.createProps.has(x.propertyName))) {
-    const noun = lowerWords(s.propertyName);
-    const Noun = cap(noun);
+    const { one: noun, many: nouns, Many: title } = listNames(s);
     const name = `${s.propertyName}Items`;
     const min = (s.minItems ?? 0) >= 1;
     // the API wants a required list to be there, even when it may be empty
@@ -661,19 +615,19 @@ function formConfig(ir, m, relations, warnings) {
     const list = {
       kind: 'repeatable',
       name,
-      section: { title: titleCase(pluralPhrase(noun)), ...(min ? { required: true } : {}), hint: 'Optional' },
+      section: { title, ...(min ? { required: true } : {}), hint: T.optional },
       initialItems: min ? 1 : 0,
     };
-    const itemText = { title: `${Noun} {n}`, removeLabel: `Remove ${noun} {n}`, canRemove: min ? 'more-than-one' : 'always' };
+    const itemText = { title: `${cap(noun)} {n}`, removeLabel: T.remove(noun), canRemove: min ? 'more-than-one' : 'always' };
     if (isRefList(s, relations)) {
       const picked = refItem(s, relations, min ? { groupRuleOnFirst: true } : {});
       fields.push({
         ...list,
-        section: { ...list.section, hint: min ? `At least one, from the ${noun} catalogue` : 'Optional' },
-        ...(min ? { minItems: { path: `${s.propertyName}.id`, message: `Select at least one ${noun}.` } } : { emptyText: `No ${pluralPhrase(noun)}.` }),
+        section: { ...list.section, hint: min ? `At least one, from the ${noun} catalogue` : T.optional },
+        ...(min ? { minItems: { path: `${s.propertyName}.id`, message: `Select at least one ${noun}.` } } : { emptyText: T.none(nouns) }),
         ...distinct(picked.fields),
         item: { ...itemText, ...itemGrid(picked.fields), fields: picked.fields },
-        addLabel: `Add ${noun}`,
+        addLabel: T.add(noun),
       });
       payload[s.propertyName] = { array: name, keepWhen: [`${s.propertyName}.id`], ...omit, each: picked.each };
       if (min) guard.push({ anyItem: name, path: `${s.propertyName}.id`, message: `At least one ${noun} with an ID is required` });
@@ -682,10 +636,12 @@ function formConfig(ir, m, relations, warnings) {
       if (!entry) continue;
       fields.push({
         ...list,
-        section: { ...list.section, hint: min ? 'At least one' : 'Optional' },
-        ...(min ? { minItems: { path: entry.keep, message: `Fill in at least one ${noun}.` } } : { emptyText: `No ${pluralPhrase(noun)}.` }),
+        section: { ...list.section, hint: min ? T.atLeastOne : T.optional },
+        ...(min ? { minItems: { path: entry.keep, message: T.fillOne(noun) } } : { emptyText: T.none(nouns) }),
+        // the same day twice in a list of days says nothing new
+        ...(DOMAIN && entry.fields.length === 1 ? distinct(entry.fields) : {}),
         item: { ...itemText, ...itemGrid(entry.fields), fields: entry.fields },
-        addLabel: `Add ${noun}`,
+        addLabel: T.add(noun),
       });
       payload[s.propertyName] = { array: name, keepWhen: entry.keep, ...omit, item: entry.item };
     }
@@ -697,16 +653,16 @@ function formConfig(ir, m, relations, warnings) {
   fields.sort((a, b) => formRank(a) - formRank(b));
   return {
     formId: `create-${kebab(r.name)}-form`,
-    width: m.subs.length || fields.some((f) => f.kind === 'group') ? 'wide' : 'narrow',
-    title: `Create ${label}`,
-    description: 'Fields marked * are required.',
-    submitLabel: `Create ${label}`,
+    width: m.subs.length || fields.some((f) => f.kind === 'group') || (DOMAIN && fields.length > NARROW_FIELDS) ? 'wide' : 'narrow',
+    title: T.create(label),
+    description: T.requiredMark,
+    submitLabel: T.create(label),
     validateOn: 'submit',
     fields: withPeriods(fields),
     guard,
     payload,
-    toast: `${cap(label)} created successfully`,
-    ...(editable(r) ? { edit: editConfig(m, fields, payload) } : {}),
+    toast: T.created(cap(label)),
+    ...(m.editable ? { edit: editConfig(m, fields, payload) } : {}),
   };
 }
 
@@ -724,14 +680,6 @@ function refCardFields(hasVersion) {
 /** Columns of an embedded list's table; more attributes than this start in the card view. */
 const TABLE_COLUMNS = 6;
 
-/** How the value of an attribute reads: Yes / No, a date, an enum label, else as it is. */
-function shownAs(f) {
-  if (BOOL(f)) return { yesNo: f.name };
-  if (DATE(f)) return { dateTime: f.name };
-  if (ENUM(f)) return { oneOf: f.name, labels: Object.fromEntries(f.enumValues.map((v) => [String(v), enumLabel(v)])) };
-  return JSONF(f) ? { summary: f.name } : { path: wire(f) };
-}
-const attributeFact = (f) => ({ label: labelOf(wire(f)), value: shownAs(f) });
 const objectFact = (fr) => ({ label: labelOf(fr.name), value: { summary: fr.name } });
 const listFacts = (s) => (s.children ?? []).map((c) => ({ label: cap(pluralPhrase(lowerWords(c.propertyName))), value: { summary: c.propertyName } }));
 const factColumn = (f) => {
@@ -751,10 +699,10 @@ const moreColumns = (s, columns, all) => {
 };
 
 function detailConfig(ir, m, opts) {
-  const { r, label, plural } = m;
+  const { r, label } = m;
   // what the page is called: the name, else what stands in for one (the page falls back to the id)
   const title = labelFields(r)[0] ?? 'id';
-  const tabs = [{ key: 'overview', label: 'Overview', icon: { icon: 'FileText', size: 15 } }];
+  const tabs = [{ key: 'overview', label: T.overview, icon: { icon: 'FileText', size: 15 } }];
   const collections = [];
   const stats = [];
   for (const s of m.subs) {
@@ -769,9 +717,9 @@ function detailConfig(ir, m, opts) {
       value: { count: s.propertyName },
       hint: s.refLike
         ? { join: s.propertyName, pick: ['name', 'id'], sep: ', ', empty: 'None referenced' }
-        : { ifAny: s.propertyName, then: 'Recorded', else: `No ${nounPlural}` },
+        : { ifAny: s.propertyName, then: T.recorded, else: `No ${nounPlural}` },
       goTo: s.propertyName,
-      ariaLabel: { format: `{0} — open the ${titleCase(nounPlural)} tab`, args: [{ plural: { count: s.propertyName }, one: noun, many: nounPlural }] },
+      ariaLabel: { format: T.openTab(titleCase(nounPlural)), args: [{ plural: { count: s.propertyName }, one: noun, many: nounPlural }] },
     });
     if (isReference(s)) {
       const hasVersion = s.fields.some((f) => f.name === 'version');
@@ -793,7 +741,7 @@ function detailConfig(ir, m, opts) {
         source: s.propertyName,
         title: titleCase(nounPlural),
         count: { one: noun, many: nounPlural },
-        search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
+        search: { label: T.search(nounPlural), placeholder: T.search(nounPlural) },
         defaultView: 'card',
         card: { icon: { icon, size: 18 }, title: { pick: ['name', 'id'] }, subtitle: { pick: ['@referredType'], empty: cap(lowerWords(s.itemRef.replace(/Ref$/, ''))) }, fields: [...extras, ...refCardFields(hasVersion)], ...(page ? { to: page } : {}) },
         columns,
@@ -844,7 +792,7 @@ function detailConfig(ir, m, opts) {
         source: s.propertyName,
         title: cap(nounPlural),
         count: { one: noun, many: nounPlural },
-        search: { label: `Search ${nounPlural}`, placeholder: `Search ${nounPlural}` },
+        search: { label: T.search(nounPlural), placeholder: T.search(nounPlural) },
         defaultView: complete && columns.length ? 'table' : 'card',
         card: {
           icon: { icon, size: 18 },
@@ -872,7 +820,7 @@ function detailConfig(ir, m, opts) {
     ...m.references.map((fr) => ({ label: labelOf(fr.name), path: fr.name, value: { pick: [`${fr.name}.name`, `${fr.name}.id`] }, ...opts.pageOf(fr.targetRef) })),
     ...m.objects.map((fr) => ({ ...objectFact(fr), path: fr.name })),
   ].map(({ label: text, path: from, value, ...page }) => ({ label: text, path: from, ...('path' in value ? {} : { value }), ...page }));
-  const main = facts.length ? [{ block: 'key-value', title: 'Details', wide: true, items: facts }] : [];
+  const main = facts.length ? [{ block: 'key-value', title: T.details, wide: true, items: facts }] : [];
   if (refSub) main.push({
     block: 'entity-rows',
     title: titleCase(pluralPhrase(lowerWords(refSub.propertyName))),
@@ -901,13 +849,13 @@ function detailConfig(ir, m, opts) {
   ] });
   return {
     idPrefix: kebab(lastWord(r.name)),
-    tabsAriaLabel: 'Record sections',
-    breadcrumbRoot: titleCase(plural),
+    tabsAriaLabel: T.sections,
+    breadcrumbRoot: m.Plural,
     header: { title, recordId: 'id', ...(m.has('description') && title !== 'description' ? { description: 'description' } : {}) },
-    loadingText: `Loading ${label}…`,
-    notFound: { title: `${cap(label)} not found`, alertTitle: `There is no ${label} with the ID {id}`, alertDescription: 'It may have been deleted, or the link is incomplete.' },
+    loadingText: T.loading(label),
+    notFound: { title: T.notFound(cap(label)), alertTitle: `There is no ${label} with the ID {id}`, alertDescription: 'It may have been deleted, or the link is incomplete.' },
     tabs,
-    overview: { stats: { label: `${cap(label)} summary`, items: stats }, main, aside },
+    overview: { stats: { label: T.summaryOf(cap(label)), items: stats }, main, aside },
     collections,
   };
 }
@@ -1027,7 +975,9 @@ function hubDetail(ir) {
 
 // ── schemas (types) ──
 
+/** What every object of a TMF API has besides its attributes, and one of a domain does not. */
 const INFRA = { '@type': { type: 'string' }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } };
+const infra = (more = INFRA) => (DOMAIN ? {} : more);
 
 /** `app.schemas` type of an attribute (→ src/types). */
 const typeOf = (f) => ({
@@ -1039,7 +989,7 @@ function schemasFrom(ir, models, opts) {
   const refs = new Map();
   const entries = {};
   const noteRef = (cls, extra = {}) => {
-    if (!refs.has(cls)) refs.set(cls, { kind: 'ref', properties: { id: { type: 'string', required: true }, href: { type: 'string', serverManaged: true }, name: { type: 'string' }, ...extra, ...INFRA, '@referredType': { type: 'string' } } });
+    if (!refs.has(cls)) refs.set(cls, { kind: 'ref', properties: { id: { type: 'string', required: true }, href: { type: 'string', serverManaged: true }, name: { type: 'string' }, ...extra, ...infra(), '@referredType': { type: 'string' } } });
   };
   const resources = {};
   for (const m of models) {
@@ -1055,7 +1005,7 @@ function schemasFrom(ir, models, opts) {
       noteRef(cls);
     }
     for (const fr of m.objects) props[fr.name] = { type: 'object', ...(m.required.has(fr.name) ? { requiredInFVO: true } : {}) };
-    for (const s of m.subs) {
+    for (const s of m.r.subResources ?? []) {
       props[s.propertyName] = { array: s.className === s.itemRef ? s.itemRef : s.className, ...(s.minItems ? { minItems: s.minItems } : {}) };
       if (isReference(s)) {
         noteRef(s.itemRef, {
@@ -1071,11 +1021,15 @@ function schemasFrom(ir, models, opts) {
           noteRef(fr.targetRef);
         }
         for (const x of [...plainObjects(s).map((fr) => ({ name: fr.name, type: 'object' })), ...(s.children ?? []).map((c) => ({ name: c.propertyName, type: 'objects' }))]) ep[x.name] = { type: x.type };
-        Object.assign(ep, { '@type': { type: 'string', requiredInFVO: true }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } });
+        Object.assign(ep, infra({ ...INFRA, '@type': { type: 'string', requiredInFVO: true } }));
         entries[s.className] = { kind: 'entry', properties: ep };
       }
     }
-    Object.assign(props, { '@type': { type: 'string', requiredInFVO: true }, '@baseType': { type: 'string' }, '@schemaLocation': { type: 'string' } });
+    Object.assign(props, infra({ ...INFRA, '@type': { type: 'string', requiredInFVO: true } }));
+    if (DOMAIN) {
+      resources[m.r.name] = { kind: 'resource', properties: props, shapes: { ...(m.r.operations.create ? { FVO: m.r.createShape.properties } : {}), ...(m.r.operations.update ? { MVO: m.r.updateShape.properties } : {}) } };
+      continue;
+    }
     const fvo = [...m.r.fields.filter((f) => FORMABLE(f, m.r.name, m.required.has(f.name)) && m.createProps.has(f.name)).map((f) => f.name), ...[...m.references, ...m.objects].map((x) => x.name).filter((n) => m.createProps.has(n)), ...m.subs.filter((s) => m.createProps.has(s.propertyName)).map((s) => s.propertyName), '@type'];
     resources[m.r.name] = { kind: 'resource', properties: props, shapes: { FVO: fvo, MVO: fvo } };
   }
@@ -1094,11 +1048,14 @@ function lookupsFrom(ir, relations, warnings) {
   const items = {};
   const d = REGISTRY.defaults;
   const limits = { queryParam: d.queryParam, limit: d.limit, labelField: d.labelField, valueField: d.valueField };
-  for (const [key, { cls, own }] of relations.used) {
+  for (const [key, { cls, own, where }] of relations.used) {
     const reg = REGISTRY.refs[cls];
     if (own) {
       apis.own ??= { service: ir.meta.specTitle, own: true, limit: d.limit };
-      items[key] = { api: 'own', path: own.paths.collection, noun: pluralPhrase(lowerWords(own.specName ?? own.name)), ref: `${own.specName ?? own.name}Ref`, labelFields: labelFields(own) };
+      const item = { api: 'own', path: own.paths.collection, noun: DOMAIN ? namesOf(own).plural : pluralPhrase(lowerWords(own.specName ?? own.name)), ref: `${own.specName ?? own.name}Ref` };
+      items[key] = DOMAIN
+        ? { ...item, labelFields: titleOf(ir, own), detail: apartBy(ir, own) ?? '', ...(Object.keys(where).length ? { where } : {}) }
+        : { ...item, labelFields: labelFields(own) };
     } else if (reg) {
       const a = REGISTRY.apis[reg.api];
       apis[reg.api] ??= { service: a.service, baseUrlEnv: a.baseUrlEnv, basePath: a.basePath, ...limits };
@@ -1119,6 +1076,23 @@ function stripServer(v) {
   if (Array.isArray(v)) return v.map(stripServer);
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'href').map(([k, x]) => [k, stripServer(x)]));
   return v;
+}
+
+/** The mock API of a domain app: the examples of the definition, and the definition itself, which says what else the service does. */
+function domainMock(ir, relations) {
+  const resources = ir.resources.map((r) => ({
+    path: r.paths.collection,
+    label: r.name,
+    items: r.seedExamples.map(({ value }) => ({ ...value, href: `/${ir.meta.basePath}${r.paths.collection}/${value.id}` })),
+    rules: mockRules({ r, required: new Set(r.required), subs: r.subResources }, { backend: 'go' }),
+    references: r.resourceRefs.map((x) => ({ field: x.name, path: relations.target(x.refSchema)?.paths.collection ?? `/${x.name}`, ...(x.required ? { required: true } : {}) })),
+    create: r.operations.create ? ['id', ...r.createShape.properties] : [],
+    update: r.operations.update ? r.updateShape.properties : [],
+    lists: r.subResources.map((s) => s.propertyName),
+    patch: !!r.operations.update,
+    timestamps: false,
+  }));
+  return { backend: 'go', latencyMs: 250, lookups: {}, resources, domain: DOMAIN.definition };
 }
 
 /** What the backend checks on create, with the messages it answers. */
@@ -1244,15 +1218,30 @@ function withFlatRoutes(ir, warnings) {
   return { ...ir, resources };
 }
 
+/** What the pages of a domain have besides a list, a form and a record page. */
+function domainExtras(ir, m, relations, pages) {
+  const { r } = m;
+  const controlOf = (name, req) => {
+    const ref = ownReferences(r).find((x) => x.name === name);
+    // the first value of a new record is no answer to what is asked now
+    return ref ? refField(ref, req, relations) : scalarControl({ ...r.fields.find((f) => f.name === name), initial: undefined }, { req, text: 'textarea' });
+  };
+  const related = relatedOf(ir, m, pages);
+  return { ...(takesSteps(r) ? { ...(r.statusField ? { status: r.statusField } : {}), actions: actionsOf(ir, r, controlOf) } : {}), ...(related.length ? { related } : {}), ...screensOf(ir, r) };
+}
+
+/** Where the service listens unless told otherwise: 3000 and the number of the API, as both service generators do. */
+const servicePort = (number) => 3000 + (/^\d+$/.test(number) ? Number(number) % 1000 : 26);
+
 /**
- * @param {object} ir TMF IR (shared/ir/component.mjs)
- * @param {{ overrides?: object, backend?: 'go' | 'nest', fieldPolicy?: object }} options backend = which generated
- *   service answers: the NestJS one is expected to add createdDate / lastUpdate to every record, the Go one
+ * @param {object} ir the IR of a TMF spec (shared/ir/component.mjs), or of a domain definition (shared/ir/domain.mjs)
+ * @param {{ overrides?: object, backend?: 'go' | 'nest', fieldPolicy?: object, apiPort?: number }} options backend = which
+ *   generated service answers: the NestJS one is expected to add createdDate / lastUpdate to every record, the Go one
  *   returns what the OpenAPI spec declares and answers errors in its own words (dev:mock imitates it)
  * @returns {{ spec: object, text: string, warnings: string[] }}
  */
-export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } = {}) {
-  POLICY = fieldPolicy ?? yaml.load(fs.readFileSync(DEFAULT_FIELD_POLICY, 'utf8'));
+export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy, apiPort } = {}) {
+  speakOf(ir, fieldPolicy ?? yaml.load(fs.readFileSync(DEFAULT_FIELD_POLICY, 'utf8')));
   const warnings = [];
   ir = { ...ir, meta: { ...ir.meta, specTitle: spaced(ir.meta.specTitle) } };
   if (backend === 'go') ir = withFlatRoutes(ir, warnings);
@@ -1260,15 +1249,19 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   for (const r of ir.resources.filter((x) => !crud.includes(x) && !x.nested)) {
     warnings.push(`${r.name}: no list + retrieve operation — no page generated`);
   }
-  for (const r of crud) {
+  for (const r of DOMAIN ? [] : crud) {
     if (!r.operations.create) warnings.push(`${r.name}: no create operation — read-only page (no create button, no form)`);
     if (!r.operations.delete) warnings.push(`${r.name}: no delete operation — no delete action`);
   }
   if (!crud.length) throw new Error('no resource with list + retrieve operations in the IR — nothing to generate');
   const models = crud.map((r) => resourceModel(ir, r, warnings));
-  const primary = models[0];
+  const primary = models.find((m) => m.r.name === DOMAIN?.form?.record) ?? models[0];
   const n = ir.meta.tmfNumber;
   const basePath = `/${ir.meta.basePath}`;
+  const apiAddress = `http://localhost:${apiPort ?? servicePort(n)}`;
+  /** An attribute is named as in the API; a service and a file need an identifier. */
+  const serviceOf = (r) => `${identifierOf(r.camelName)}Service`;
+  if (DOMAIN && !basePath.startsWith('/tmf-api/')) warnings.push(`basePath ${basePath}: the app only passes /tmf-api/ on to the service (vite.config.ts, deploy/nginx.conf)`);
   const relations = relationsOf(ir);
   const opts = {
     backend,
@@ -1281,27 +1274,36 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
   };
 
   const pages = {};
-  const navigation = [{ path: '/', label: 'Overview', icon: 'LayoutDashboard', page: 'home' }];
+  const navigation = [{ path: '/', label: T.home, icon: 'LayoutDashboard', page: 'home' }];
   const services = [];
   for (const m of models) {
     const key = m.r.camelName;
-    const form = m.r.operations.create ? formConfig(ir, m, relations, warnings) : null; // first: it decides about the create button
-    const config = { list: listConfig(ir, m, opts), ...(form ? { form } : {}), detail: detailConfig(ir, m, opts) };
+    // first: it decides about the create button
+    const form = m.r.operations.create || (DOMAIN && m.editable) ? formConfig(ir, m, relations, warnings) : null;
+    const [list, detail] = DOMAIN
+      ? [domainList(ir, m), domainDetail(ir, m, opts.pageOf)]
+      : [listConfig(ir, m, opts), detailConfig(ir, m, opts)];
+    const config = { list, ...(form ? { form } : {}), detail, ...(DOMAIN ? domainExtras(ir, m, relations, crud) : {}) };
+    const file = DOMAIN ? words(key).map(cap).join('') : m.r.name;
     pages[key] = {
       kind: 'resource',
       dir: m.r.kebabName,
-      component: `${m.r.name}Page`,
-      comment: `TMF${n} ${m.r.name}: list, create dialog and record page, from config.ts.`,
-      expose: { key: `./${m.r.name}`, file: m.r.name, pageName: m.r.name },
-      service: `${m.r.camelName}Service`,
+      component: `${file}Page`,
+      comment: DOMAIN ? `${m.Plural}: list, form and record page, from config.ts.` : `TMF${n} ${m.r.name}: list, create dialog and record page, from config.ts.`,
+      expose: { key: `./${file}`, file, pageName: file },
+      service: serviceOf(m.r),
       lookups: false,
       config,
     };
-    navigation.push({ path: `/${m.r.kebabName}`, label: titleCase(m.plural), icon: pageIcon(key), page: key });
-    services.push({ name: `${m.r.camelName}Service`, path: m.r.paths.collection, type: m.r.name, create: `${m.r.name}_FVO`, update: `${m.r.name}_MVO` });
+    navigation.push({ path: `/${m.r.kebabName}`, label: m.Plural, icon: DOMAIN ? domainIcon(ir, m.r) : pageIcon(key), page: key });
+    services.push({
+      name: serviceOf(m.r), path: m.r.paths.collection, type: m.r.name,
+      ...(!DOMAIN || m.r.operations.create ? { create: `${m.r.name}_FVO` } : {}),
+      ...(!DOMAIN || m.r.operations.update ? { update: `${m.r.name}_MVO` } : {}),
+    });
   }
-  const usesRef = (form) => JSON.stringify(form?.fields ?? []).includes('"kind":"ref"');
-  for (const m of models) pages[m.r.camelName].lookups = usesRef(pages[m.r.camelName].config.form);
+  const usesRef = (...forms) => JSON.stringify(forms.map((f) => f?.fields ?? [])).includes('"kind":"ref"');
+  for (const page of Object.values(pages)) page.lookups = usesRef(page.config.form, ...(page.config.actions ?? []).map((a) => a.form));
 
   // resources nested under a page's resource (OAS /parent/{id}/child): a tab of the parent's
   // record page lists them live from their own path; a row opens their record page
@@ -1374,34 +1376,33 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
 
   const appName = `${(ir.meta.serviceNameSuggestion ?? `tmf${n}`).replace(/-service$/, '')}-portal`;
   const lookupEnvs = [...new Set(Object.values(lookups.apis).filter((a) => !a.own).map((a) => a.baseUrlEnv))];
+  const title = ir.meta.specTitle;
+  /** The API in the words of its developers. */
+  const api = DOMAIN ? title : `TMF${n} ${title}`;
   const app = {
     meta: {
       name: appName,
       packageName: `@mcs/${appName}`,
       version: '0.1.0',
-      uiLang: 'en',
-      title: `${ir.meta.specTitle} Portal`,
-      description: `TMF${n} ${ir.meta.specTitle} UI on the neudela design system`,
-      packageDescription: `TMF${n} ${ir.meta.specTitle} frontend (neudela, Vite, MFE-ready) generated by tmfgen fe-gen.`,
+      uiLang: DOMAIN?.language ?? 'en',
+      title: DOMAIN ? title : `${title} Portal`,
+      description: DOMAIN ? T.portal(title) : `${api} UI on the neudela design system`,
+      packageDescription: `${api} frontend (neudela, Vite, MFE-ready) generated by tmfgen fe-gen.`,
       favicon: { href: '/favicon.svg', type: 'image/svg+xml' },
-      typesFile: primary.r.camelName,
+      typesFile: identifierOf(primary.r.camelName),
     },
-    tmf: {
-      number: n,
-      specTitle: ir.meta.specTitle,
-      specVersion: ir.meta.specVersion,
-      description: `${ir.meta.specTitle} API (TMF${n} v${ir.meta.specVersion}).`,
-    },
-    brand: { logoLetter: ir.meta.specTitle.charAt(0).toUpperCase(), title: ir.meta.specTitle, caption: `TMF${n} ${ir.meta.specTitle}` },
-    api: { basePath, authHeader: 'X-API-Key', ...(opts.backend === 'go' ? { access: '/access' } : {}) },
+    ...(DOMAIN ? {} : { tmf: { number: n, specTitle: title, specVersion: ir.meta.specVersion, description: `${title} API (TMF${n} v${ir.meta.specVersion}).` } }),
+    brand: { logoLetter: title.charAt(0).toUpperCase(), title, caption: DOMAIN ? T.caption : api },
+    api: { basePath, authHeader: 'X-API-Key', ...(opts.backend === 'go' ? { access: '/access' } : {}), ...(DOMAIN?.access ? { session: '/session' } : {}) },
     environment: {
-      port: 4000 + (Number(n) % 1000),
-      apiProxyTargetDefault: `http://localhost:${3000 + (Number(n) % 1000)}`,
+      port: (apiPort ?? servicePort(n)) + 1000,
+      apiProxyTargetDefault: apiAddress,
+      ...(DOMAIN?.access ? { service: ir.meta.serviceNameSuggestion } : {}),
       lookupMockBase: '/mock-lookup-api',
       variables: [
         { name: 'VITE_API_BASE_URL', value: '', comment: 'Base URL prepended to /tmf-api/... calls. Empty = same origin, which the Vite\ndev server proxies to API_PROXY_TARGET.' },
-        { name: 'API_PROXY_TARGET', value: `http://localhost:${3000 + (Number(n) % 1000)}`, comment: `Where \`npm run dev\` proxies /tmf-api (the TMF${n} backend). Read by vite.config.ts only.` },
-        { name: 'API_KEY', value: '', comment: 'Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. In production people sign in at the gateway and there is no key here.' },
+        { name: 'API_PROXY_TARGET', value: apiAddress, comment: `Where \`npm run dev\` proxies /tmf-api (${DOMAIN ? ir.meta.serviceNameSuggestion : `the TMF${n} backend`}). Read by vite.config.ts only.` },
+        { name: 'API_KEY', value: '', comment: `Key of the backend, when it wants one. The dev server adds it to what it proxies, so it never\nreaches the browser. ${DOMAIN?.access ? 'People sign in with a password, so usually there is none.' : 'In production people sign in at the gateway and there is no key here.'}` },
         ...lookupEnvs.map((env) => ({ name: env, value: '', comment: `${Object.values(lookups.apis).find((a) => a.baseUrlEnv === env).service} service backing the relation pickers. Unset = pickers explain that it is not connected.` })),
       ],
       mock: lookupEnvs.map((env) => ({ name: env, value: '/mock-lookup-api' })),
@@ -1414,12 +1415,12 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
       home: {
         kind: 'overview',
         summary: {
-          apiInfo: { tmfNumber: n, title: ir.meta.specTitle, version: ir.meta.specVersion, description: `${ir.meta.specTitle} API (TMF${n} v${ir.meta.specVersion}).`, basePath, authHeader: 'X-API-Key' },
+          apiInfo: { tmfNumber: DOMAIN ? '' : n, title, version: ir.meta.specVersion, description: DOMAIN ? `${title} API v${ir.meta.specVersion}.` : `${title} API (TMF${n} v${ir.meta.specVersion}).`, basePath, authHeader: 'X-API-Key' },
           resources: models.map((m) => ({
             name: m.r.name,
-            description: GENERIC_DESC.test(m.r.description ?? '') || !m.r.description ? `${cap(m.plural)} of the ${ir.meta.specTitle} API.` : m.r.description,
+            description: GENERIC_DESC.test(m.r.description ?? '') || !m.r.description ? `${cap(m.plural)} of the ${title} API.` : m.r.description,
             route: `/${m.r.kebabName}`,
-            pageLabel: titleCase(m.plural),
+            pageLabel: m.Plural,
             collectionPath: m.r.paths.collection,
             itemPath: m.r.paths.item,
             requiredOnCreate: [...m.required].sort((a, b) => (a.startsWith('@') === b.startsWith('@') ? 0 : a.startsWith('@') ? 1 : -1)),
@@ -1427,13 +1428,13 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
           })),
           operations,
           events,
-          primaryResourceNoun: titleCase(pluralWord(lastWord(primary.r.name))),
-          countService: `${primary.r.camelName}Service`,
+          primaryResourceNoun: DOMAIN ? primary.Plural : titleCase(pluralWord(lastWord(primary.r.name))),
+          countService: serviceOf(primary.r),
         },
       },
       ...pages,
     },
-    mock: mockFrom(ir, models, relations, lookups, opts, nestedModels),
+    mock: DOMAIN ? domainMock(ir, relations) : mockFrom(ir, models, relations, lookups, opts, nestedModels),
   };
 
   const merged = mergeOverrides({ app }, overrides ?? {});
@@ -1448,6 +1449,9 @@ export function emitNeudelaSpec(ir, { overrides, backend = 'go', fieldPolicy } =
     for (const f of form?.fields ?? []) if (!FIELDS[f.kind]?.rules.includes('maxLength')) delete f.maxLength;
   }
   const spec = { apiVersion: 'neudela-fe/v1', kind: 'FrontendApp', ...merged };
-  const header = `# neudela-fe/v1 spec — TMF${n} ${ir.meta.specTitle} (generated by tmfgen fe-spec --ui neudela)\n# Template / generation come from generators/fe-neudela/template/template.yaml.\n`;
+  const source = DOMAIN
+    ? `# neudela-fe/v1 spec — ${title}, generated from ${path.basename(ir.meta.sourceSpec)} by tmfgen fe-spec --domain.\n# Change that file, or give --overrides: this one is written again.\n`
+    : `# neudela-fe/v1 spec — TMF${n} ${title} (generated by tmfgen fe-spec --ui neudela)\n`;
+  const header = `${source}# Template / generation come from generators/fe-neudela/template/template.yaml.\n`;
   return { spec, text: `${header}${yamlLiteral(spec)}`, warnings };
 }

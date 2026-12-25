@@ -8,13 +8,16 @@
  * picker, so the form still opens and explains why the options are missing.
  */
 import { TEXT } from '../text';
+import { at } from '../resource/expr';
 import { TIMEOUT_MS, apiGetList, getErrorMessage, isAborted } from './api';
-import { contains } from './jsonpath';
+import { contains, isOneOf } from './jsonpath';
 
 export interface LookupOption {
   id: string;
   name: string;
   href?: string;
+  /** What tells it apart from another one of that name; undefined = its id does. */
+  detail?: string;
 }
 
 interface LookupBase {
@@ -29,8 +32,12 @@ interface LookupBase {
 /** A resource of this app's own API: the same connection, access and filters as its pages. */
 export interface OwnLookup extends LookupBase {
   own: true;
-  /** The attributes a record is shown and searched by (its name, or what stands in for one). */
+  /** The attributes a record is shown and searched by (its name, or what stands in for one); `person.name` = of a related record. */
   labelFields: string[];
+  /** The attribute on the second line; empty = there is none. */
+  detail?: string;
+  /** Only the records with these values are offered. */
+  where?: Record<string, string | number | boolean>;
 }
 
 export interface ExternalLookup extends LookupBase {
@@ -57,16 +64,24 @@ export class LookupError extends Error {
   }
 }
 
-async function searchOwn({ path, limit, labelFields, noun }: OwnLookup, query: string, signal?: AbortSignal): Promise<LookupOption[]> {
-  const searched = labelFields.length ? labelFields : ['id'];
+async function searchOwn({ path, limit, labelFields, detail, where = {}, noun }: OwnLookup, query: string, signal?: AbortSignal): Promise<LookupOption[]> {
+  const shown = detail ? [...labelFields, detail] : labelFields;
+  const offered = Object.entries(where).map(([attribute, value]) => isOneOf(attribute, [value])).join(' && ');
+  const found = query && (shown.length ? shown : ['id']).map((f) => contains(f, query)).join(' || ');
+  const filter = offered && found ? `${offered} && (${found})` : offered || found;
   try {
     const { data } = await apiGetList<Record<string, any>>(path, {
       offset: 0,
       limit,
-      fields: ['id', ...labelFields].join(','),
-      ...(query ? { filter: `$[?(${searched.map((f) => contains(f, query)).join(' || ')})]` } : {}),
+      fields: [...new Set(['id', ...shown.map((f) => f.split('.')[0])])].join(','),
+      ...(filter ? { filter: `$[?(${filter})]` } : {}),
     }, signal);
-    return data.map((d) => ({ id: String(d.id), name: labelFields.map((f) => d[f]).filter(Boolean).join(' · '), href: d.href }));
+    return data.map((d) => ({
+      id: String(d.id),
+      name: labelFields.map((f) => at(d, f)).filter(Boolean).join(' · '),
+      href: d.href,
+      ...(detail === undefined ? {} : { detail: detail && String(at(d, detail) ?? '') }),
+    }));
   } catch (err) {
     if (isAborted(err)) throw err;
     throw new LookupError('unavailable', TEXT.lookup.notLoaded(noun, getErrorMessage(err)));

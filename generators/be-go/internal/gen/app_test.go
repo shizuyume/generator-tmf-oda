@@ -99,8 +99,9 @@ func TestAppRefuses(t *testing.T) {
 		{"a path into nothing", "kind: sheetVersion.topic }", "kind: sheetVersion.sheet }", "Inspection.visible: kind: sheetVersion.sheet does not lead to the resource access.narrow.to names"},
 		{"an entry without what the rules read", "{ name: mimeType, type: string, required: true, maxLength: 100 }", "{ name: mime, type: string }", "forms.fill.definition.lists.files: the entries of fileType need mimeType"},
 		{"a condition no value can meet", "where: { status: Published }", "where: { status: Ready }", `sheetVersion.where.status: "Ready" is not one of Draft, Published, Superseded`},
-		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs a date or a time"},
+		{"now for a text", "set: { closedAt: now } }]\n  - name: AccessReviewItem", "set: { name: now } }]\n  - name: AccessReviewItem", "AccessReview: actions.close: set.name: now needs an attribute of type datetime"},
 		{"a file of any kind", "type: file, accept: [image/jpeg, image/png]", "type: file", "Person: photo: a file needs accept"},
+		{"an address the service needs itself", "  - name: Topic\n", "  - name: Door\n    path: access\n    fields: [{ name: name, type: string }]\n  - name: Topic\n", "Door: the address /access is needed by the service itself"},
 		{"a word nobody knows", "visible: { own: inspector", "visible: { mine: inspector", "invalid domain definition"},
 	} {
 		if strings.Count(text, c.old) == 0 {

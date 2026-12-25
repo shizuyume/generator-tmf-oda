@@ -6,7 +6,8 @@
  *   node fe-neudela/tools/neudela-layout-check.mjs --update   regenerate specs/fe-neudela/tmf620.yaml and the portal
  *
  *   1. every TMF in the IR cache that yields a neudela spec gets a starter layout that is
- *      deterministic and passes the checker the app runs, and a schema for its own names;
+ *      deterministic and passes the checker the app runs, in English and in Indonesian, and a schema
+ *      for its own names;
  *   2. the checker rejects what would break an app (unknown, duplicate, hidden required…), and the
  *      blocks, controls and rules of tools/layoutRegistry.mjs each have what they need;
  *   3. fe-spec never overwrites a layout, fe-gen emit never overwrites the app's;
@@ -23,6 +24,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { emitNeudelaSpec } from '../src/emitSpec.mjs';
 import { checkLayoutText, layoutFile, layoutNames, starterLayout } from '../src/layout.mjs';
 import { loadSpecFile } from '../src/loadSpec.mjs';
+import { containerFor } from '../template/files/tools/formSize.mjs';
 import { BLOCKS, FIELDS, RULES, SETTINGS } from '../template/files/tools/layoutRegistry.mjs';
 import { readFile, writeFile } from '../src/scaffold.mjs';
 import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
@@ -67,6 +69,7 @@ let count = 0;
 let arranged = 0;
 let skipped = 0;
 const bad = [];
+const MADE_UP = { en: ['General', 'Details', 'Record', 'Related', 'Parties'], id: ['Umum', 'Rincian', 'Data teknis', 'Lainnya', 'Pihak terkait'] };
 for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')).sort()) {
   let generated;
   try {
@@ -83,6 +86,18 @@ for (const file of fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json')
   if (text !== starterLayout(generated)) bad.push(`${file}: two runs differ`);
   for (const p of checkLayoutText(text, generated)) bad.push(`${file}: ${p}`);
   if (!ajv.validateSchema(layoutSchema(layoutNames(generated)))) bad.push(`${file}: its schema: ${ajv.errorsText(ajv.errors)}`);
+  // sections for a form that is a page anyway, and nothing for one that arranges itself in a dialog
+  for (const [key, page] of Object.entries(generated.app.pages)) {
+    const large = !!page.config?.form && containerFor(page.config.form.fields) === 'page';
+    if (large !== !!pages[key]?.form?.sections) bad.push(`${file}: ${key}: ${large ? 'no sections for a large form' : 'sections for a small form'}`);
+  }
+
+  const translated = structuredClone(generated);
+  translated.app.meta.uiLang = 'id';
+  const inIndonesian = starterLayout(translated);
+  for (const p of checkLayoutText(inIndonesian, translated)) bad.push(`${file}, in Indonesian: ${p}`);
+  const titlesOf = (layout) => [...layout.matchAll(/\b(?:title|label|group): ("[^"]*"|[^,}\n]+)/g)].map(([, t]) => t.trim());
+  for (const [layout, other] of [[text, MADE_UP.id], [inIndonesian, MADE_UP.en]]) bad.push(...titlesOf(layout).filter((t) => other.includes(t)).map((t) => `${file}: "${t}" is a title in the other language`));
 }
 if (count === 0) bad.push('no spec was generated');
 check(`starter layout valid and deterministic for ${count} specs (each with an Overview, ${arranged} arrange another page; ${skipped} APIs without a page)`, bad);
@@ -108,6 +123,8 @@ rejects('a field placed twice', '"name" is placed more than once', (p) => p.form
 rejects('a hidden required field', '"name" is required', (p) => { p.form.sections[0].fields.shift(); p.form.hidden = ['name']; });
 rejects('a span over 12', 'must be <= 12', (p) => { p.form.sections[0].fields[0].span = 13; });
 rejects('a column used twice', 'must NOT have duplicate items', (p) => { p.list.columns.push('name'); });
+rejects('a container nobody knows', 'must be equal to one of the allowed values (auto, dialog, page)', (p) => { p.form.mode = 'drawer'; });
+rejects('a size nobody knows, of a dialog', 'must be equal to one of the allowed values (auto, sm, md, lg)', (_p, l) => { l.defaults.form.size = 'xl'; });
 rejects('unplaced fields under unplaced: error', 'not placed: ', (p) => { p.form.unplaced = 'error'; });
 rejects('a tab key of a collection that keeps its own tab', '"policy" is placed more than once', (p) => { p.detail.tabs = [{ key: 'policy', label: 'X', show: ['agreement'] }]; });
 rejects('an unknown page', '"produk" is not a resource page', (_p, l) => { l.pages.produk = {}; });
@@ -196,7 +213,7 @@ rejects('showWhen: of a block, about nothing', '"nama" does not exist', (p) => {
 const rejectsControl = (label, expected, controls, page = OFFER) => rejects(`a control: ${label}`, expected, (_p, l) => { l.pages[page].form.controls = controls; l.pages[page].form.rules = {}; });
 rejectsControl('of an unknown field', '"nama": there is no such field', { nama: { label: 'x' } });
 rejectsControl('nobody knows', 'must be equal to one of the allowed values', { name: { control: 'slider' } });
-rejectsControl('for another kind of field', 'segmented is no control for a number field (input)', { percentage: { control: 'segmented' } }, 'productOfferingPrice');
+rejectsControl('for another kind of field', 'segmented is no control for a number field (input, rating)', { percentage: { control: 'segmented' } }, 'productOfferingPrice');
 rejectsControl('a choice without options', 'radio is no control for a text field (input, textarea); it needs options', { statusReason: { control: 'radio' } });
 rejectsControl('options for a box', 'options is no setting for a boolean field', { isBundle: { options: ['ya'] } });
 rejectsControl('an option the API refuses', 'options: "Aktif" is not a value of the API', { lifecycleStatus: { options: ['Aktif'] } });
@@ -207,6 +224,62 @@ rejectsControl('a default for a relation', 'default is no setting for a ref fiel
 rejectsControl('a default for a day', 'default: a day, 2026-01-31 or today, is needed', { 'validFor.startDateTime': { default: 'besok' } });
 rejectsControl('a default for an object', 'default: a value per field is needed', { validFor: { default: 'today' } });
 rejectsControl('a default for an object, of a field it does not have', 'default: mulai: is not one of its fields', { validFor: { default: { mulai: 'today' } } });
+const PRICE = 'productOfferingPrice';
+const rejectsScale = (label, expected, field, rule) => rejects(`a scale: ${label}`, expected, (_p, l) => {
+  l.pages[PRICE].form.controls = { [field]: { control: 'rating' } };
+  l.pages[PRICE].form.rules = rule ? { [field]: rule } : {};
+});
+rejectsScale('for a number with decimals', 'rating is for whole numbers', 'percentage', { min: 1, max: 5 });
+rejectsScale('without its ends', 'rating needs a min and a max, in form.rules', 'recurringChargePeriodLength', { min: 1 });
+rejectsScale('of too many steps', 'rating shows 11 steps at most', 'recurringChargePeriodLength', { min: 1, max: 12 });
+rejectsControl('checkboxes for entries with more than one field', 'checkboxes is for a list whose entries are one relation, or one value with options (', { productOfferingTermItems: { control: 'checkboxes' } });
+rejectsControl('a list as a date picker', 'date-picker is no control for a list field (entries, checkboxes, multi-select)', { categoryItems: { control: 'date-picker' } });
+
+const SPECIFICATION = 'productSpecification';
+const rejectsLink = (label, expected, optionsFrom, more = {}, path = 'externalIdentifierItems.owner') => rejectsControl(`options out of a list: ${label}`, expected, { [path]: { optionsFrom, ...more } }, SPECIFICATION);
+const FROM = { list: 'productSpecCharacteristicItems', value: 'name' };
+rejectsLink('that is not there', '"sifat" is not a list of the form', { list: 'sifat', value: 'name' });
+rejectsLink('that is no list', '"description" is not a list of the form', { list: 'description', value: 'name' });
+rejectsLink('the one it is in', '"externalIdentifierItems" is the list it is in', { list: 'externalIdentifierItems', value: 'owner' });
+rejectsLink('by something its entries do not have', 'value: "kode" is not a text of its entries (', { ...FROM, value: 'kode' });
+rejectsLink('by something that is no text', 'label: "configurable" is not a text of its entries (', { ...FROM, label: 'configurable' });
+rejectsLink('without saying what is kept', "must have required property 'value'", { list: FROM.list });
+rejectsLink('next to options', 'optionsFrom: options says already what can be chosen, keep one', FROM, { options: ['a'] });
+rejectsLink('for a box', 'optionsFrom is no setting for a boolean field', FROM, {}, 'productSpecCharacteristicItems.configurable');
+
+// an app with hours and points in time, which TMF620 has none of
+const clocks = structuredClone(spec);
+const catalogFields = clocks.app.pages.productCatalog.config.form.fields;
+const become = (fields, name, kind, more = {}) => fields.splice(fields.findIndex((f) => f.name === name), 1, { kind, name, label: name, ...more });
+become(catalogFields, 'catalogType', 'time');
+become(catalogFields, 'lifecycleStatus', 'date', { dayOnly: true });
+const catalogPeriod = catalogFields.find((f) => f.name === 'validFor').fields;
+for (const { name, notBefore } of [...catalogPeriod]) become(catalogPeriod, name, 'datetime', notBefore ? { notBefore } : {});
+/** What is said about this form of the product catalog. */
+const catalogForm = (form) => {
+  const layout = yaml.load(base);
+  layout.pages.productCatalog = { form };
+  return checkLayoutText(yaml.dump(layout), clocks);
+};
+const aboutClocks = (controls, rules = {}) => catalogForm({ controls, rules });
+check('accepts limits and defaults of hours, days and points in time', [
+  ...aboutClocks({ catalogType: { default: 'now' }, lifecycleStatus: { default: 'today' }, 'validFor.startDateTime': { default: '2026-01-31T06:00' }, 'validFor.endDateTime': { default: '2026-01-31' } }, {
+    catalogType: { min: '06:00', max: '22:00', required: true }, 'validFor.startDateTime': { min: 'now' }, 'validFor.endDateTime': { min: 'today', max: '2030-12-31T23:59' },
+  }),
+  ...aboutClocks({ validFor: { default: { startDateTime: 'now' } } }, { validFor: { order: ['startDateTime', 'endDateTime'] } }),
+]);
+for (const [label, expected, controls, rules] of [
+  ['an hour there is not', 'default: an hour, 06:00 or now, is needed', { catalogType: { default: '25:00' } }],
+  ['a day for an hour', 'min: an hour, 06:00 or now is needed', {}, { catalogType: { min: 'today' } }],
+  ['an hour for a point in time', 'max: a point in time, 2026-01-31T06:00, a day, today or now is needed', {}, { 'validFor.startDateTime': { max: '06:00' } }],
+  ['now for a day', 'default: a day, 2026-01-31 or today, is needed', { lifecycleStatus: { default: 'now' } }],
+  ['the last hour before the first', 'min is more than max', {}, { catalogType: { min: '22:00', max: '06:00' } }],
+]) {
+  const problems = aboutClocks(controls, rules);
+  check(`rejects ${label}`, problems.some((p) => p.includes(expected)) ? [] : [`expected "${expected}", got: ${problems.join(' | ') || 'no problem'}`]);
+}
+const asked = catalogForm({ sections: [{ key: 'a', title: 'A', fields: ['name', { field: 'description', showWhen: { field: 'catalogType', equals: '06:00' } }] }] });
+check('rejects a condition about the very hour', asked.some((p) => p.includes('equals cannot be asked of a time field, only filled')) ? [] : asked);
 rejects('a rule for the text a choice no longer is', 'maxLength is no rule for a enum field (required)', (p) => { p.form.controls = { statusReason: { options: ['a'] } }; p.form.rules = { statusReason: { maxLength: 5 } }; });
 
 const rejectsHome = (label, expected, ...blocks) => rejects(`the Overview: ${label}`, expected, (_p, l) => { l.pages.home = { rows: [[{ blocks }]] }; });
@@ -261,6 +334,19 @@ acceptsLayout('every part of a theme', (_p, l) => {
   };
 });
 acceptsLayout('a font of your own', (_p, l) => { l.theme = { font: { name: 'Acme Sans', stylesheet: '/fonts/acme.css' } }; });
+acceptsLayout('every way to show a form', (p, l) => {
+  l.defaults.form = { mode: 'auto', size: 'auto' };
+  p.form.mode = 'auto';
+  l.pages.category.form = { mode: 'dialog', size: 'lg' };
+  l.pages.importJob.form = { mode: 'dialog' };
+});
+acceptsLayout('a scale, lists of choices, and options out of a list', (_p, l) => {
+  l.pages[PRICE].form.controls = { recurringChargePeriodLength: { control: 'rating', default: 3 } };
+  l.pages[PRICE].form.rules = { recurringChargePeriodLength: { min: 0, max: 10 } };
+  l.pages.productCatalog.form = { controls: { categoryItems: { control: 'multi-select' } }, rules: { categoryItems: { required: true, max: 3 } } };
+  l.pages.category.form.controls = { ...l.pages.category.form.controls, productOfferingItems: { control: 'entries' }, subCategoryItems: { control: 'checkboxes' } };
+  l.pages[SPECIFICATION].form.controls = { ...l.pages[SPECIFICATION].form.controls, 'externalIdentifierItems.owner': { optionsFrom: { ...FROM, label: 'description' }, control: 'dropdown' } };
+});
 acceptsLayout('a control for every kind of field', (p, l) => {
   p.form.controls = {
     name: { label: 'x', hint: 'x', placeholder: 'x', default: 'x' }, statusReason: { control: 'segmented', options: ['a', { value: 'b', label: 'B', hint: 'x' }], default: 'b' }, lifecycleStatus: { control: 'radio-cards', options: ['Active'], default: 'Active' },

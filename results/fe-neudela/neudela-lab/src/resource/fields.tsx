@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useFieldArray, useFormState, useWatch } from 'react-hook-form';
+import { useController, useFieldArray, useFormState, useWatch } from 'react-hook-form';
 import { AddItemButton, FormGrid, FormSection, RepeatableItem } from '../components/form/FormDialog';
+import MultiChoice from '../components/form/MultiChoice';
 import { TEXT } from '../text';
 import { RelationControl, ValueControl } from './controls';
 import type { FormControl } from './controls';
@@ -10,11 +11,11 @@ import { FormScope } from './formScope';
 import { leftAlone, listProblem, repeats, tooFew } from './rules';
 import type { useLookups } from './useLookups';
 import type { FieldConfig, GroupFieldConfig, ItemFieldConfig, ListLimits, LookupFn, MinItems } from './types';
-import { hasContent, newItem } from './values';
+import { chosenIn, hasContent, newItem, withChosen } from './values';
 import type { Values } from './values';
 
 // The fields of a form, from its config: single values and relations (controls.tsx), objects with
-// their attributes, and lists of entries.
+// their attributes, and lists of entries, or of choices.
 
 export type Lookups = { state: ReturnType<typeof useLookups>; fns: Record<string, LookupFn> };
 
@@ -62,6 +63,7 @@ function GroupField({
 // ── lists ──
 
 type NestedList = Extract<ItemFieldConfig, { kind: 'list' }>;
+type ListOf = NestedList | Extract<FieldConfig, { kind: 'repeatable' }>;
 type FlatItemField = Exclude<ItemFieldConfig, { kind: 'list' | 'group' }>;
 
 /** The relation that alone tells the entries of a list apart, if there is one. */
@@ -179,7 +181,9 @@ function ItemFields({
           <GroupField control={control} field={g} path={`${base}.${g.name}`} name={`${g.label} ${index + 1}`} />
         </div>
       ))}
-      {lists.map((l) => <NestedListField key={l.name} control={control} field={l} base={base} lookups={lookups} />)}
+      {lists.map((l) => (l.control
+        ? <div key={l.name} className="fm-item__group"><ChoiceListField control={control} field={l} path={`${base}.${l.name}`} lookups={lookups} /></div>
+        : <NestedListField key={l.name} control={control} field={l} base={base} lookups={lookups} />))}
     </>
   );
 }
@@ -225,6 +229,73 @@ function NestedListField({
   );
 }
 
+/** The first message there is for a field, however deep: the service may have refused one entry of a list. */
+function messageIn(errors: unknown): string | undefined {
+  if (!errors || typeof errors !== 'object') return undefined;
+  if ('message' in errors && typeof errors.message === 'string') return errors.message;
+  return Object.values(errors).map(messageIn).find(Boolean);
+}
+
+/** A list whose entries are one choice each: a value of a fixed list, or a relation. Its options are picked together. */
+function ChoiceListField({
+  control,
+  field,
+  path = field.name,
+  lookups,
+}: Readonly<{ control: FormControl; field: ListOf; path?: string; lookups: Lookups }>) {
+  const { opened, settled } = useContext(FormScope);
+  const [choice] = field.item.fields;
+  const relation = choice.kind === 'ref' ? choice : undefined;
+  const { field: f } = useController({
+    control,
+    name: path,
+    rules: {
+      validate: (list: unknown[], values: Values) => leftAlone(opened, values, path) || (tooFew(field.minItems, list) ?? listProblem(field, list) ?? true),
+    },
+  });
+  const { errors } = useFormState({ control, name: path });
+  const entries = (f.value ?? []) as Values[];
+  const chosen = chosenIn(entries, choice);
+
+  // what a relation is called is known from wherever it was seen: the record, the first page, a search
+  const names = useRef(new Map<string, string>());
+  const seen = useCallback(({ id, name }: { id: string; name?: string }) => {
+    if (name) names.current.set(id, name);
+    return { value: id, label: names.current.get(id) ?? id };
+  }, []);
+  const first = relation && lookups.state.get(relation.lookup);
+  const named = [...(first?.options ?? []), ...(relation ? entries.map((e) => e[choice.name] as { id: string; name: string }) : [])].map(seen);
+  const lookup = relation && lookups.fns[relation.lookup];
+  const search = useCallback(async (query: string, signal?: AbortSignal) => (await lookup!(query, signal)).map(seen), [lookup, seen]);
+
+  const options = relation
+    ? named.filter((o, i) => o.value && named.findIndex((x) => x.value === o.value) === i)
+    : choice.kind === 'enum' ? choice.options : [];
+  // a page full of records: there may be more than fit in sight
+  const look = field.control === 'checkboxes' && options.length < 20 ? 'checkboxes' : 'picker';
+  return (
+    <MultiChoice
+      label={field.kind === 'repeatable' ? field.section.title : field.title}
+      look={look}
+      options={options}
+      value={chosen}
+      onChange={(values) => {
+        settled(path);
+        f.onChange(withChosen(entries, choice, values, (id) => seen({ id }).label));
+      }}
+      onBlur={f.onBlur}
+      search={relation && look === 'picker' ? search : undefined}
+      loading={first?.loading}
+      problem={first?.error}
+      max={field.maxItems}
+      placeholder={'placeholder' in choice ? choice.placeholder : undefined}
+      required={!!field.minItems}
+      error={messageIn(at(errors, path))}
+      helperText={field.helperText}
+    />
+  );
+}
+
 function RepeatableField({
   control,
   field,
@@ -259,7 +330,11 @@ function RepeatableField({
 
 /** One field of a form, whatever its kind. */
 export function FormField({ control, field, lookups }: Readonly<{ control: FormControl; field: FieldConfig; lookups: Lookups }>) {
-  if (field.kind === 'repeatable') return <RepeatableField control={control} field={field} lookups={lookups} />;
+  if (field.kind === 'repeatable') {
+    return field.control
+      ? <ChoiceListField control={control} field={field} lookups={lookups} />
+      : <RepeatableField control={control} field={field} lookups={lookups} />;
+  }
   if (field.kind === 'group') return <GroupField control={control} field={field} />;
   if (field.kind === 'ref') {
     return <RelationControl control={control} field={field} name={field.name} lookup={lookups.state.get(field.lookup)} search={lookups.fns[field.lookup]} />;

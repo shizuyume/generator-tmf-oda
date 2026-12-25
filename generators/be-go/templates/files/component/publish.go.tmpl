@@ -1,0 +1,124 @@
+package {{.C.Package}}
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- range .C.Forms}}
+	"{{$.Module}}/internal/{{$.C.Package}}/{{.Definition.Res.Package}}"
+{{- with .Definition.Activate}}
+	"{{$.Module}}/internal/{{$.C.Package}}/{{($.C.ResourceOf .Model).Package}}"
+{{- end}}
+{{- end}}
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/forms"
+	"{{.Module}}/internal/platform/httpx"
+)
+{{range $form := .C.Forms}}{{$def := .Definition.Res}}{{$state := $def.StateField}}{{$to := .Definition.To}}{{$replaceTo := .Definition.ReplaceTo}}
+// publish puts a form in force, if it can be filled in at all: from then on it never
+// changes. {{if .Definition.ReplaceBy}}The one with the same {{.Definition.ReplaceBy.Wire}} that was in force until now is replaced; two
+// published at the same moment leave one.{{end}}
+func (f {{.Record.Camel}}Form) publish(c *gin.Context) {
+	ctx, id := c.Request.Context(), c.Param("id")
+	body, err := httpx.ReadGiven(c)
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	var out *{{$def.Package}}.{{$def.Root.Class}}Response
+	err = database.WithTx(ctx, f.d.DB, func(tx *gorm.DB) error {
+		now, me := time.Now().UTC(), access.Me(ctx)
+{{- with .Definition.ReplaceBy}}
+		// first what the versions have in common, then the version: everybody locks in this order
+		if err := tx.Exec(`SELECT 1 FROM "{{.Model.Table}}" WHERE id = (SELECT "{{.FK.Column}}" FROM "{{$def.Root.Table}}" WHERE id = ?) FOR UPDATE`, id).Error; err != nil {
+			return apperr.Internal(err)
+		}
+{{- end}}
+		cur, err := {{$def.Package}}.Lock(ctx, tx, id, "publish")
+		if err != nil {
+			return err
+		}
+		if seen := httpx.IfMatch(c); seen != nil && !slices.Contains(seen, cur.RowVersion) {
+			return apperr.New(http.StatusPreconditionFailed, "The form has been changed in the meantime")
+		}
+		if value(cur.{{$state.Name}}) != {{quote .Definition.From}} {
+			return apperr.Refuse(http.StatusConflict, "status", "It cannot be published while its status is "+value(cur.{{$state.Name}}))
+		}
+		form := {{.Record.Camel}}Definition(cur)
+		if found := form.Publishable(
+{{- range .Definition.Needs}}
+			forms.Attribute{Name: {{quote .Wire}}, Value: shown(cur.{{.GoName}})},
+{{- end}}
+		); len(found) > 0 {
+			return faults("definition", found)
+		}
+		set, err := {{$def.Package}}.Given(ctx, tx, body, []string{ {{- range .Definition.Ask}}{{if not .Optional}}{{quote .Wire}}, {{end}}{{end -}} }, []string{ {{- range .Definition.Ask}}{{if .Optional}}{{quote .Wire}}, {{end}}{{end -}} })
+		if err != nil {
+			return err
+		}
+{{- range .Definition.Set}}
+		set[{{quote .Column}}] = {{.Expr}}
+{{- end}}
+{{- if or .Definition.ReplaceBy .Definition.Activate}}
+		var earlier []model.{{$def.Root.Class}}
+{{- with or .Definition.ReplaceBy .Definition.Activate}}
+		if cur.{{.FK.Name}} != nil {
+			if err := tx.Select("id", {{quote $state.Column}}).Where({{quote (printf "%s = ? AND id <> ? AND %s IN ? AND deleted_at IS NULL" .FK.Column $state.Column)}}, *cur.{{.FK.Name}}, id, []string{ {{- quote $to}}{{with $replaceTo}}, {{quote .}}{{end -}} }).Order("id").Find(&earlier).Error; err != nil {
+				return apperr.Internal(err)
+			}
+		}
+{{- end}}
+{{- end}}
+{{- if .Definition.ReplaceBy}}
+		for _, e := range earlier {
+			if value(e.{{$state.Name}}) != {{quote .Definition.To}} {
+				continue
+			}
+			old, err := {{$def.Package}}.Find(ctx, tx, e.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := {{$def.Package}}.Apply(ctx, tx, old, {{$def.Package}}.Change{Action: "supersede", To: {{quote .Definition.ReplaceTo}}}); err != nil {
+				return err
+			}
+		}
+{{- end}}
+		if out, err = {{$def.Package}}.Apply(ctx, tx, cur, {{$def.Package}}.Change{Action: "publish", To: {{quote .Definition.To}}, Set: set}); err != nil {
+			return err
+		}
+{{- with .Definition.Activate}}{{$target := $.C.ResourceOf .Model}}
+		if len(earlier) == 0 && cur.{{.FK.Name}} != nil {
+			first, err := {{$target.Package}}.Find(ctx, tx, *cur.{{.FK.Name}})
+			if err != nil {
+				return err
+			}
+			if _, err := {{$target.Package}}.Apply(ctx, tx, first, {{$target.Package}}.Change{Action: "publish", Set: map[string]any{ {{- range $form.Definition.ActivateSet}}{{quote .Column}}: {{.Expr}}, {{end -}} }}); err != nil {
+				return err
+			}
+		}
+{{- end}}
+		return nil
+	})
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	httpx.ETag(c, out.Revision)
+	c.JSON(http.StatusOK, out)
+}
+{{end}}
+// shown is an attribute as somebody reads it; nil when there is none.
+func shown[T any](p *T) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}

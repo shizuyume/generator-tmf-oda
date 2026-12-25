@@ -28,3 +28,8 @@ serverManaged: [version]
 # Go service stores what it is sent without updating it.
 automatic:
   now: [lastUpdate]
+
+# For a domain definition (`fe-spec --domain`) instead of the above. There a relation is a reference and
+# what the service sets is `managed`, so an attribute that only looks like an id is a text like any other.
+domain:
+  externalIds: { default: all }

@@ -112,6 +112,110 @@ type Narrow struct {
 	ToRes     *Resource
 }
 
+// Reach says in SQL how a grant reaches the records of a resource, with ? for what the
+// grant is about. "" = no grant reaches a record that way.
+type Reach struct {
+	// Of is the resource whose record counts for this one, if there is one (visible: as).
+	// Its conditions come between Via and a closing bracket, and there are no others.
+	Of    *Resource
+	Via   string
+	Own   string // ?: the person
+	Kind  string // ?: the kinds of a grant that covers everywhere
+	Forms []ReachForm
+}
+
+// ReachForm is a way a grant can say which places it covers, other than everywhere.
+type ReachForm struct {
+	Value  string
+	Places string // ?: the places of grants
+	Both   string // VALUES ?: the places of grants, each with a kind; "" = records have no kind
+}
+
+// Reach follows visible of r, from record to record; nil = a grant reaches all of them.
+func (c *Component) Reach(r *Resource) (*Reach, error) {
+	if r.Visible == nil {
+		return nil, nil
+	}
+	out := &Reach{}
+	for seen := []*Resource{r}; r.Visible.As != nil; seen = append(seen, r) {
+		from := ident(r.Root.Table, r.Visible.As.FK.Column)
+		if r = r.Visible.AsResource; slices.Contains(seen, r) {
+			return nil, fmt.Errorf("%s.visible: as leads round in circles", r.Name)
+		}
+		table, id := ident(r.Root.Table), ident(r.Root.Table, "id")
+		if out.Via == "" {
+			out.Via = from + " IN (SELECT " + id + " FROM " + table
+		} else {
+			out.Via += " JOIN " + table + " ON " + id + " = " + from
+		}
+	}
+	if out.Via != "" {
+		out.Of, out.Via = r, out.Via+" WHERE "
+		return out, nil
+	}
+	v := r.Visible
+	out.Own, out.Kind = v.Own.in("?"), v.Kind.in("?")
+	if v.Place == nil {
+		return out, nil
+	}
+	table := ident(c.Security.Place.Res.Root.Table)
+	for _, f := range c.Security.Place.Forms {
+		if f.All {
+			continue
+		}
+		form := ReachForm{Value: f.Value, Places: v.Place.in("?")}
+		var same []string // what a place has in common with the grant
+		for _, m := range f.Where {
+			same = append(same, ident(m.Place.FK.Column))
+		}
+		if f.Is == nil {
+			form.Places = v.Place.in(`(SELECT "id" FROM ` + table + " WHERE (" + strings.Join(same, ", ") + ") IN ?)")
+		}
+		if v.Kind != nil {
+			// The grants with their places and kinds, next to the records on the way to both.
+			// The database either looks them up for each record or makes one list of them.
+			from, where := []string{""}, []string{}
+			end := func(name string, p *Path) string {
+				at := ident(p.Hops[0].Table, p.Hops[0].Column)
+				for i, h := range p.Hops[1:] {
+					next := fmt.Sprintf("_%s%d", name, i+1)
+					from, where = append(from, ident(h.Table)+" AS "+ident(next)), append(where, ident(next, "id")+" = "+at)
+					at = ident(next, h.Column)
+				}
+				return at
+			}
+			where = append(where, end("kind", v.Kind)+` = "_grant"."kind"`)
+			place := end("place", v.Place)
+			if f.Is != nil {
+				same, where = []string{`"place"`}, append(where, place+` = "_grant"."place"`)
+			} else {
+				from, where = append(from, table+` AS "_place"`), append(where, `"_place"."id" = `+place)
+				for _, column := range same {
+					where = append(where, `"_place".`+column+` = "_grant".`+column)
+				}
+			}
+			from[0] = `(VALUES ?) AS "_grant" (` + strings.Join(same, ", ") + `, "kind")`
+			form.Both = "EXISTS (SELECT 1 FROM " + strings.Join(from, ", ") + " WHERE " + strings.Join(where, " AND ") + ")"
+		}
+		out.Forms = append(out.Forms, form)
+	}
+	return out, nil
+}
+
+// in is the condition that a path ends at one of the ids in an SQL list.
+func (p *Path) in(list string) string {
+	if p == nil {
+		return ""
+	}
+	for _, h := range slices.Backward(p.Hops[1:]) {
+		list = `(SELECT "id" FROM ` + ident(h.Table) + " WHERE " + ident(h.Column) + " IN " + list + ")"
+	}
+	return ident(p.Hops[0].Table, p.Hops[0].Column) + " IN " + list
+}
+
+// ident quotes the parts of an SQL name.
+func ident(parts ...string) string { return `"` + strings.Join(parts, `"."`) + `"` }
+
 // Review is the periodic review of all grants.
 type Review struct {
 	Period struct {
@@ -127,6 +231,7 @@ type Review struct {
 		Decision, Note            *Field
 		Undecided, Fine           string
 		DecidedAt                 *Field
+		Person                    *Field // whose grant it was, by name; may be nil
 		Role, Rights, Place, Work *Field // what the grant was like; may be nil
 		FollowUp, FollowUpNote    *Field // may be nil
 		Indicators                *Child // may be nil
@@ -229,6 +334,9 @@ func (r *resolver) access(a *ir.Access) error {
 		if a.Features[id] == nil {
 			return fmt.Errorf("keep: there is no feature %s", id)
 		}
+	}
+	if len(a.Keep) > 0 && !slices.ContainsFunc(s.Matrix.Columns, func(c Column) bool { return c.Name == "update" }) {
+		return fmt.Errorf("keep: the matrix has no column update")
 	}
 	s.Keep = a.Keep
 	r.unreachable(s)
@@ -483,6 +591,7 @@ func (r *resolver) review(s *Security, a *ir.Access) error {
 	o.Decision, o.Note = g.field("review.item.decision", i.Decision, TString), g.field("review.item.note", i.Note, TString)
 	o.Undecided, o.Fine = i.Undecided, i.Fine
 	o.DecidedAt = g.field("review.item.decidedAt", i.DecidedAt, TTime)
+	o.Person = g.field("review.item.person", i.Person, TString)
 	o.Role, o.Rights = g.field("review.item.role", i.Role, TString), g.field("review.item.rights", i.Rights, TString)
 	o.Place, o.Work = g.field("review.item.place", i.Place, TString), g.field("review.item.work", i.Work, TString)
 	o.FollowUp, o.FollowUpNote = g.field("review.item.followUp", i.FollowUp, TString), g.field("review.item.followUpNote", i.FollowUpNote, TString)

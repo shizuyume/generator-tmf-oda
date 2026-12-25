@@ -1,10 +1,345 @@
 package {{.C.Package}}
-
+{{$s := .C.Security}}{{$role := $s.Role.Res}}{{$m := $s.Matrix}}{{$row := $m.Res.Root}}{{$feature := $m.FeatureRes.Root}}
 import (
-	"github.com/gin-gonic/gin"
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/{{.C.Package}}/{{$m.Res.Package}}"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/httpx"
+	"{{.Module}}/internal/platform/jsonx"
 	"{{.Module}}/internal/platform/runtime"
 )
 
+// matrix is what a role may do, feature by feature.
+type matrix struct {
+	Role  matrixRole  `json:"role"`
+	Users int64       `json:"users"`
+	Own   bool        `json:"own"` // the caller has the role, so they cannot change it
+	Rows  []matrixRow `json:"rows"`
+}
+
+type matrixRole struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type matrixRow struct {
+	Feature string          `json:"feature"`
+	Name    string          `json:"name"`
+	Group   string          `json:"group,omitempty"`
+	Rights  map[string]bool `json:"rights"  gorm:"-"`
+	Offered []string        `json:"offered" gorm:"-"` // the columns that mean something for it
+	Buttons []matrixButton  `json:"buttons" gorm:"-"`
+}
+
+// matrixButton is an action that is allowed one by one.
+type matrixButton struct {
+	Action  string `json:"action"`
+	Label   string `json:"label"`
+	Allowed bool   `json:"allowed"`
+}
+
+// matrixOffers are the columns and buttons of each feature.
+var matrixOffers = map[string]struct {
+	columns []string
+	buttons []matrixButton
+}{
+{{- range $s.Features}}
+	{{quote .ID}}: { []string{ {{- range $i, $c := .Offered}}{{if $i}}, {{end}}{{quote $c}}{{end -}} }, []matrixButton{ {{- range .Buttons}}
+		{Action: {{quote .Name}}, Label: {{quote .Label}}},{{end}}{{if .Buttons}}
+	{{end}} } },
+{{- end}}
+}
+
+// matrixColumns are the attributes of a stored row, by column.
+var matrixColumns = map[string]string{ {{- range $i, $c := $m.Columns}}{{if $i}}, {{end}}{{quote .Name}}: {{quote .Field.Wire}}{{end -}} }
+
+{{with $m.Group}}{{with .Labels}}
+// matrixGroups is what the groups of features are called.
+var matrixGroups = map[string]string{ {{- range $value, $label := .}}
+	{{quote $value}}: {{quote $label}},{{end}}
+}
+{{end}}{{end}}
 // matrixRoutes reads and writes what a role may do (docs/app-contract.md, 4).
-func matrixRoutes(rg *gin.RouterGroup, d runtime.Deps) {}
+func matrixRoutes(rg *gin.RouterGroup, d runtime.Deps) {
+	const path = "/{{$role.Segment}}/:id/matrix"
+	rg.GET(path, d.Guard(Name+":{{$m.Res.Segment}}:{{if $m.Res.Ops.Retrieve}}read{{else if $m.Res.Ops.List}}list{{else}}update{{end}}"), func(c *gin.Context) {
+		var out *matrix
+		err := database.ReadTx(c.Request.Context(), d.DB, func(tx *gorm.DB) (err error) {
+			out, err = readMatrix(c.Request.Context(), tx, c.Param("id"))
+			return err
+		})
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	rg.PUT(path, d.Guard(Name+":{{$m.Res.Segment}}:update"), func(c *gin.Context) {
+		body, err := httpx.ReadObject(c)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		var errs jsonx.Errs
+		rows := jsonx.GetArray(body, "rows", "", &errs, decodeMatrixChange)
+		jsonx.Required(rows, "rows", &errs)
+		if !errs.Empty() {
+			apperr.Write(c, apperr.Problems(http.StatusBadRequest, &errs))
+			return
+		}
+		out, err := writeMatrix(c.Request.Context(), d, c.Param("id"), rows.V)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, out)
+	})
+}
+
+// matrixOf finds a role. lock keeps others from writing its matrix until tx ends, so that
+// no row is made twice.
+func matrixOf(tx *gorm.DB, id string, lock bool) (*matrix, error) {
+	q := `SELECT "id", {{with $role.Root.WireField "name"}}coalesce({{sqlIdent .Column}}, '') AS "name"{{else}}"id" AS "name"{{end}} FROM {{sqlIdent $role.Root.Table}} WHERE "id" = ? AND "deleted_at" IS NULL`
+	if lock {
+		q += " FOR UPDATE"
+	}
+	var found []matrixRole
+	if err := tx.Raw(q, id).Scan(&found).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if len(found) == 0 {
+		return nil, apperr.NotFound({{quote $role.Name}}, id)
+	}
+	out := &matrix{Role: found[0]}
+	err := tx.Raw(`SELECT "id" AS "feature", {{with $feature.WireField "name"}}coalesce({{sqlIdent .Column}}, '') AS "name"{{else}}"id" AS "name"{{end}}{{with $m.Group}}, coalesce({{sqlIdent .Column}}, '') AS "group"{{end}}
+		FROM {{sqlIdent $feature.Table}} WHERE "id" IN ? AND "deleted_at" IS NULL ORDER BY "created_date", "id"`, slices.Collect(maps.Keys(matrixOffers))).Scan(&out.Rows).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+{{- with $m.Group}}{{if .Labels}}
+	for i, r := range out.Rows {
+		if label := matrixGroups[r.Group]; label != "" {
+			out.Rows[i].Group = label
+		}
+	}
+{{- end}}{{end}}
+	return out, nil
+}
+
+// matrixStored are the rows a role has so far.
+func matrixStored(tx *gorm.DB, role string) ([]model.{{$row.Class}}, error) {
+	var rows []model.{{$row.Class}}
+	err := tx{{with $m.Buttons}}.Preload({{quote .Name}}){{end}}.Where(`{{sqlIdent $m.Role.FK.Column}} = ? AND "deleted_at" IS NULL`, role).Order(`"created_date", "id"`).Find(&rows).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return rows, nil
+}
+
+// matrixGiven is what a stored row allows.
+func matrixGiven(m *model.{{$row.Class}}) (rights map[string]bool, buttons []string) {
+	rights = map[string]bool{}
+	for column, on := range map[string]*bool{ {{- range $m.Columns}}{{quote .Name}}: m.{{.Field.Name}}, {{end -}} } {
+		rights[column] = on != nil && *on
+	}
+{{- with $m.Buttons}}
+	for _, b := range m.{{.Name}} {
+		if b.{{$m.Button.Name}} != nil {
+			buttons = append(buttons, *b.{{$m.Button.Name}})
+		}
+	}
+{{- end}}
+	return rights, buttons
+}
+
+func readMatrix(ctx context.Context, tx *gorm.DB, id string) (*matrix, error) {
+	out, err := matrixOf(tx, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if out.Users, out.Own, err = access.Holders(ctx, tx, id); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	stored, err := matrixStored(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out.Rows {
+		r := &out.Rows[i]
+		offer := matrixOffers[r.Feature]
+		r.Offered, r.Rights, r.Buttons = offer.columns, map[string]bool{}, slices.Clone(offer.buttons)
+		for _, column := range offer.columns {
+			r.Rights[column] = false
+		}
+		for j := range stored {
+			if f := stored[j].{{$m.Feature.FK.Name}}; f == nil || *f != r.Feature {
+				continue
+			}
+			rights, buttons := matrixGiven(&stored[j])
+			for _, column := range offer.columns {
+				r.Rights[column] = r.Rights[column] || rights[column]
+			}
+			for k := range r.Buttons {
+				r.Buttons[k].Allowed = r.Buttons[k].Allowed || slices.Contains(buttons, r.Buttons[k].Action)
+			}
+		}
+	}
+	return out, nil
+}
+
+// matrixChange is a row somebody sends. A column that is not in it stays as it is, and so
+// do the buttons when there is no list of them.
+type matrixChange struct {
+	feature string
+	rights  map[string]bool
+	buttons []string
+}
+
+func decodeMatrixChange(o jsonx.Obj, p string, errs *jsonx.Errs) matrixChange {
+	feature := jsonx.Get[string](o, "feature", p, errs)
+	jsonx.Required(feature, jsonx.Path(p, "feature"), errs)
+	rights := jsonx.GetObject(o, "rights", p, errs, func(o jsonx.Obj, p string, errs *jsonx.Errs) map[string]bool {
+		out := map[string]bool{}
+		for _, column := range slices.Sorted(maps.Keys(o)) {
+			on := jsonx.Get[bool](o, column, p, errs)
+			jsonx.NotNull(on, jsonx.Path(p, column), errs)
+			out[column] = on.V
+		}
+		return out
+	})
+	c := matrixChange{feature: feature.V, rights: rights.V}
+	if raw, ok := o["buttons"]; ok && json.Unmarshal(raw, &c.buttons) != nil {
+		errs.Add(jsonx.Path(p, "buttons"), "must be a list of actions")
+	}
+	return c
+}
+
+// checkMatrix names what is not in the matrix.
+func checkMatrix(m *matrix, changes []matrixChange) error {
+	var errs jsonx.Errs
+	seen := map[string]bool{}
+	for i, c := range changes {
+		p := jsonx.Index("rows", i)
+		if !slices.ContainsFunc(m.Rows, func(r matrixRow) bool { return r.Feature == c.feature }) {
+			errs.Add(jsonx.Path(p, "feature"), "%s is not in the matrix", c.feature)
+			continue
+		}
+		if seen[c.feature] {
+			errs.Add(jsonx.Path(p, "feature"), "%s is there twice", c.feature)
+		}
+		seen[c.feature] = true
+		offer := matrixOffers[c.feature]
+		for _, column := range slices.Sorted(maps.Keys(c.rights)) {
+			if !slices.Contains(offer.columns, column) {
+				errs.Add(jsonx.Path(jsonx.Path(p, "rights"), column), "means nothing for %s; there is: %s", c.feature, strings.Join(offer.columns, ", "))
+			}
+		}
+		for j, action := range c.buttons {
+			if !slices.ContainsFunc(offer.buttons, func(b matrixButton) bool { return b.Action == action }) {
+				errs.Add(jsonx.Index(jsonx.Path(p, "buttons"), j), "%s has no button %s", c.feature, action)
+			}
+		}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusBadRequest, &errs)
+}
+
+// writeMatrix carries out changes of a role and returns what it may do then.
+func writeMatrix(ctx context.Context, d runtime.Deps, id string, changes []matrixChange) (out *matrix, err error) {
+	err = database.WithTx(ctx, d.DB, func(tx *gorm.DB) error {
+		m, err := matrixOf(tx, id, true)
+		if err != nil {
+			return err
+		}
+		if err := checkMatrix(m, changes); err != nil {
+			return err
+		}
+		stored, err := matrixStored(tx.Clauses(clause.Locking{Strength: "UPDATE"}), id)
+		if err != nil {
+			return err
+		}
+		// The rows are changed like any other record, with their events and in the audit
+		// log. Whose rights these are and who is left counts for all of them together.
+		in := d
+		in.DB = tx
+		rows := {{$m.Res.Package}}.NewService(in)
+		for _, c := range changes {
+			if err := c.store(access.Later(ctx), rows, id, stored); err != nil {
+				return err
+			}
+		}
+		if err := access.Own(ctx, tx, {{quote $role.Segment}}, id); err != nil {
+			return err
+		}
+		if err := access.Kept(ctx, tx); err != nil {
+			return err
+		}
+		out, err = readMatrix(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+// store writes a change into the row of its feature, or makes one if there is something
+// to say.
+func (c matrixChange) store(ctx context.Context, rows {{$m.Res.Package}}.Service, role string, stored []model.{{$row.Class}}) error {
+	found := false
+	for i := range stored {
+		if f := stored[i].{{$m.Feature.FK.Name}}; f == nil || *f != c.feature {
+			continue
+		}
+		found = true
+		if body := c.differs(&stored[i]); len(body) > 0 {
+			if _, err := rows.Patch(ctx, stored[i].ID, body, nil); err != nil {
+				return err
+			}
+		}
+	}
+	body := c.differs(&model.{{$row.Class}}{})
+	if found || len(body) == 0 {
+		return nil
+	}
+	body[{{quote $m.Role.Wire}}], _ = json.Marshal(map[string]string{"id": role})
+	body[{{quote $m.Feature.Wire}}], _ = json.Marshal(map[string]string{"id": c.feature})
+	_, err := rows.Create(ctx, body, "")
+	return err
+}
+
+// differs is what has to change in a stored row, as a body for its service.
+func (c matrixChange) differs(m *model.{{$row.Class}}) jsonx.Obj {
+	rights, buttons := matrixGiven(m)
+	body := jsonx.Obj{}
+	for column, on := range c.rights {
+		if rights[column] != on {
+			body[matrixColumns[column]], _ = json.Marshal(on)
+		}
+	}
+{{- with $m.Buttons}}
+	want := slices.Compact(slices.Sorted(slices.Values(c.buttons)))
+	if slices.Sort(buttons); c.buttons != nil && !slices.Equal(buttons, want) {
+		list := make([]map[string]string, len(want))
+		for i, action := range want {
+			list[i] = map[string]string{ {{- quote $m.Button.Wire}}: action}
+		}
+		body[{{quote .Wire}}], _ = json.Marshal(list)
+	}
+{{- else}}
+	_ = buttons
+{{- end}}
+	return body
+}

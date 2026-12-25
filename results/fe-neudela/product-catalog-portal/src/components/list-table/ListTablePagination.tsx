@@ -1,6 +1,7 @@
 import { NeuronButton } from 'neudela';
 import { TEXT } from '../../text';
 import ListTablePageSize from './ListTablePageSize';
+import { formatNumber } from './format';
 
 interface Props {
   /** 0-based */
@@ -44,7 +45,7 @@ export default function ListTablePagination({
     <div className="lt-footer">
       <div className="lt-footer__size">
         <ListTablePageSize value={pageSize} options={pageSizeOptions} onChange={onPageSizeChange} />
-        {!compact && <span className="lt-footer__range">{TEXT.pages.range(from, to, total)}</span>}
+        {!compact && <span className="lt-footer__range">{TEXT.pages.range(formatNumber(from), formatNumber(to), formatNumber(total))}</span>}
       </div>
 
       {!compact && (

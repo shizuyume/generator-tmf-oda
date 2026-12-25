@@ -90,6 +90,11 @@
 /* ─── Form page ──────────────────────────────────────────────────────────── */
 
 .fl-page { min-height: calc(100vh - 60px - 2 * var(--space-8)); }
+
+/* a form that turned out to need a page (container.ts) lies over the list or the record it was opened
+   from: that is still there, and as it was, when the form closes */
+.lab-page:has(~ .fl-page),
+.lab-page:has(> .fl-page) > :not(.fl-page) { display: none; }
 .fl-page > .fm-form { flex: 1; }
 /* a message must not lie on the buttons of the bar */
 body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
@@ -141,6 +146,18 @@ body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
 .fl-section summary { cursor: pointer; }
 .fl-section summary .fl-section__title { display: inline-block; }
 
+/* the object or list that is alone in its section says the title, and needs no box within the box */
+.fl-section--own .fm-section__title {
+  font-size: var(--fs-text-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.fl-section--own .fl-cell--boxed,
+.fl-section--own .fm-details {
+  padding: 0;
+  border: 0;
+}
+
 /* in a dialog the dialog is already the surface */
 .fm-dialog .fl-section {
   padding: 0;
@@ -170,6 +187,13 @@ body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
   .fl-cell { grid-column: span var(--lg, 12); }
 }
 
+/* what opens in a field lies over the fields after it, and over their icons (1) */
+.fl-grid:has([aria-expanded="true"]),
+.fl-cell:has([aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
+}
+
 /* in a narrow cell the fields of an object or an entry go under each other */
 @container (max-width: 540px) {
   .fl-cell .fm-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -190,9 +214,16 @@ body:has(.fl-bar) .lab-toast { bottom: calc(72px + var(--space-4)); }
 
 .fl-cell--boolean {
   align-self: stretch;
-  padding: calc(12px * var(--lab-density)) 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* the whole box is what one ticks */
+.fl-cell--boolean > .neuron-checkbox-wrapper {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding: calc(12px * var(--lab-density)) 14px;
 }
 
 /* ─── Steps ──────────────────────────────────────────────────────────────── */
@@ -465,6 +496,11 @@ a.hm-bar:focus-visible,
 }
 
 /* ─── Responsive ─────────────────────────────────────────────────────────── */
+
+/* a dialog that fills the screen of a phone has one column */
+@media (max-width: 639.98px) {
+  .fm-dialog--fit .fl-cell { grid-column: span var(--base, 12); }
+}
 
 @media (max-width: 768px) {
   .fl-nav-group { flex-direction: row; }

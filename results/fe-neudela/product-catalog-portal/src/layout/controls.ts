@@ -1,5 +1,5 @@
 import type { Expr } from '../resource/expr';
-import type { Choice, ChoiceLook, FormConfig, ItemFieldConfig, Rule, ScalarFieldConfig } from '../resource/types';
+import type { Choice, ChoiceLook, FormConfig, ItemFieldConfig, OptionsFrom, Rule, ScalarFieldConfig } from '../resource/types';
 import { TEXT } from '../text';
 import { changeFields, changed, isList } from './fields';
 import type { AnyField, OneValue } from './fields';
@@ -10,7 +10,7 @@ import type { Scalar } from './types';
 // it says and what it starts with. Which setting fits which field was checked by tools/checkLayout.mjs.
 
 export interface FieldSettings {
-  control?: 'input' | 'textarea' | 'dropdown' | ChoiceLook | 'checkbox' | 'yes-no' | 'date-picker' | 'picker';
+  control?: 'input' | 'textarea' | 'dropdown' | ChoiceLook | 'checkbox' | 'yes-no' | 'date-picker' | 'picker' | 'rating' | 'entries' | 'checkboxes' | 'multi-select';
   label?: string;
   hint?: string;
   placeholder?: string;
@@ -18,6 +18,8 @@ export interface FieldSettings {
   default?: Scalar | Record<string, Scalar>;
   /** A text becomes a choice of these; a choice keeps these, in this order. */
   options?: (string | { value: string; label?: string; hint?: string })[];
+  /** A text becomes a choice of what is in another list of the form. */
+  optionsFrom?: OptionsFrom;
   /** Height of a text area. */
   rows?: number;
   /** An object that stays closed until it is opened. */
@@ -35,8 +37,17 @@ const choices = (options: NonNullable<FieldSettings['options']>, known: Choice[]
 /** The generated message was written for the old name or control ("Enter a name."). */
 const neutral = (required: Rule | undefined) => (required ? { required: { message: TEXT.form.required } } : {});
 
-function asChoice(f: Text, options: NonNullable<FieldSettings['options']>): Kind<'enum'> {
-  return { kind: 'enum', name: f.name, label: f.label ?? TEXT.form.value, placeholder: TEXT.form.choose, options: choices(options), ...neutral(f.required), ...(f.helperText ? { helperText: f.helperText } : {}) };
+function asChoice(f: Text, { options = [], optionsFrom }: FieldSettings): Kind<'enum'> {
+  return {
+    kind: 'enum',
+    name: f.name,
+    label: f.label ?? TEXT.form.value,
+    placeholder: TEXT.form.choose,
+    options: choices(options),
+    ...(optionsFrom ? { optionsFrom } : {}),
+    ...neutral(f.required),
+    ...(f.helperText ? { helperText: f.helperText } : {}),
+  };
 }
 
 /** What a text field and a text area have in common. */
@@ -47,10 +58,11 @@ function shared(f: Text) {
 }
 
 /** The field as another kind, where its control asks for one. */
-function converted(f: OneValue, { control, options }: FieldSettings): OneValue {
+function converted(f: OneValue, settings: FieldSettings): OneValue {
+  const { control, options, optionsFrom } = settings;
   if (f.kind === 'enum') return options ? { ...f, options: choices(options, f.options) } : f;
   if (f.kind === 'text' || f.kind === 'value') {
-    if (options) return asChoice(f, options);
+    if (options || optionsFrom) return asChoice(f, settings);
     return control === 'textarea' ? { ...shared(f), kind: 'textarea', autoResize: true, minRows: 3, maxRows: 10 } as OneValue : f;
   }
   if (f.kind === 'textarea' && control === 'input') return { ...shared(f), kind: 'text', ariaLabel: f.label } as OneValue;
@@ -61,7 +73,7 @@ function withValueSettings(field: OneValue, s: FieldSettings): OneValue {
   const f = converted(field, s);
   return {
     ...changed(f, {
-      ...(['radio', 'radio-cards', 'segmented', 'yes-no'].includes(s.control ?? '') ? { control: s.control } : {}),
+      ...(['radio', 'radio-cards', 'segmented', 'yes-no', 'rating'].includes(s.control ?? '') ? { control: s.control } : {}),
       label: s.label,
       ...(s.label && 'ariaLabel' in f ? { ariaLabel: f.kind === 'value' ? `${s.label} {n}` : s.label } : {}),
       [f.kind === 'boolean' ? 'description' : 'helperText']: s.hint,
@@ -100,7 +112,7 @@ export function withControls(form: FormConfig, controls?: Record<string, FieldSe
   const out = changeFields(form, controls, (field, s) => {
     if (isList(field)) {
       const title = s.label ? (field.kind === 'list' ? { title: s.label } : { section: { ...field.section, title: s.label } }) : {};
-      return changed({ ...field, ...title }, { helperText: s.hint });
+      return changed({ ...field, ...title }, { helperText: s.hint, control: s.control === 'entries' ? false : s.control });
     }
     if (field.kind === 'group') return { ...changed(field, { label: s.label, helperText: s.hint, default: s.default }), ...(s.collapsed === undefined ? {} : { collapsed: s.collapsed }) };
     return withValueSettings(field, s);

@@ -11,6 +11,8 @@ import path from 'node:path';
 import url from 'node:url';
 import yaml from 'js-yaml';
 import { checkLayout } from '../template/files/tools/checkLayout.mjs';
+import { domainStarter } from './domainLayout.mjs';
+import { containerFor } from '../template/files/tools/formSize.mjs';
 import { builtinTemplate } from './loadSpec.mjs';
 import { yamlLiteral } from './yamlLiteral.mjs';
 
@@ -37,28 +39,35 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   shell.navigation   left | top
 #   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
 #   shell.account      signOut: alamat keluar milik gateway SSO; menampilkan nama pengguna di kanan atas
+#   shell.hidden       halaman tanpa menu; alamatnya tetap berlaku
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
-#   form.mode          dialog | page
+#   form.mode          auto (dialog, atau halaman sendiri bila isiannya banyak) | dialog | page
+#   form.size          lebar dialog: auto (mengikuti isinya) | sm | md | lg
 #   form.navigation    scroll | tabs | steps
 #   form.afterCreate   record | list: yang tampil setelah record dibuat
 #   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
 #   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
-#   form.controls      per field: control, label, hint, placeholder, default, options
+#   form.controls      per field: control, label, hint, placeholder, default, options, optionsFrom
 #   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
 #                      notBefore, order, uniqueBy, unique (warning | error)
 #   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
+#   detail.related     halaman lain yang merujuk record ini, sebagai tab: page, by, label, columns
 #   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
 #                      entity-rows, collection, timeline, text, custom
 #   showWhen           syarat tampil untuk section, field, dan blok detail
 `;
 
-/** The layout of an app nobody arranged: the template's own look and ways. */
+/** The look of a new app. */
+const PRESET = 'forest';
+
+/** The layout of an app nobody arranged: the template's own ways. */
 export const DEFAULT_LAYOUT = `${HEADER}apiVersion: neudela-layout/v1
 kind: FrontendLayout
+theme: { preset: ${PRESET} }
 shell: { navigation: left }
-defaults: { form: { afterCreate: list } }
+defaults: { form: { mode: auto, afterCreate: list } }
 `;
 
 const resourcePages = (spec) => Object.entries(spec.app.pages).filter(([, p]) => p.kind === 'resource');
@@ -78,7 +87,17 @@ function formNames(form) {
     fields: Object.fromEntries(form.fields.map((f) => [f.name, fieldRequired(f)])),
     inputs: Object.fromEntries(inputs.map(([path, f]) => [path, INPUT_KINDS[f.kind] ?? f.kind])),
     limits: Object.fromEntries(inputs.filter(([, f]) => f.maxLength).map(([path, f]) => [path, f.maxLength])),
+    ...numbersOf(inputs),
   };
+}
+
+/** What a scale (`control: rating`) needs to know of the numbers. */
+function numbersOf(inputs) {
+  const known = inputs.filter(([, f]) => f.kind === 'number').flatMap(([path, { integer, min, max }]) => {
+    const about = drop({ whole: integer || undefined, min, max });
+    return about ? [[path, about]] : [];
+  });
+  return known.length ? { numbers: Object.fromEntries(known) } : {};
 }
 
 const columnsOf = ({ columns, optionalColumns = [] }) => [...columns, ...optionalColumns];
@@ -88,7 +107,7 @@ const factsOf = (detail) => (detail ? [...detail.overview.main, ...detail.overvi
 /** The dates of a page, those it was given and those the service sets. */
 const datesOf = ({ list, form, detail }) => [...new Set([
   ...columnsOf(list).filter((c) => c.render === 'datetime-stack').map((c) => c.key),
-  ...(form?.fields ?? []).filter((f) => f.kind === 'date').map((f) => f.name),
+  ...(form?.fields ?? []).filter((f) => ['date', 'datetime'].includes(f.kind)).map((f) => f.name),
   ...factsOf(detail).filter((i) => i.value && 'dateTime' in i.value).map((i) => i.path),
 ])];
 
@@ -147,6 +166,7 @@ export function layoutNames(spec) {
         stats: detail?.overview.stats.items.map((s) => s.key) ?? [],
         details: [...new Set(factsOf(detail).map((i) => i.path))],
         collections: Object.fromEntries((detail?.collections ?? []).map((c) => [c.tab, columnsOf(c).map((x) => x.key)])),
+        ...(config.related ? { related: Object.fromEntries(config.related.map((r) => [r.page, config.related.filter((x) => x.page === r.page).map((x) => x.by)])) } : {}),
       }];
     })),
   };
@@ -177,6 +197,9 @@ export function customComponents(text) {
 
 // ── starter layout ──
 
+/** A title in the language of the app. */
+const inWords = (title, spec) => title[spec.app.meta.uiLang] ?? title.en;
+
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 /** Rows of `perRow` equal fields; a shorter last row shares the full width. */
@@ -189,11 +212,12 @@ function grouped(items, nameOf) {
   return groups.filter((g) => g.items.length > 0);
 }
 
-const SHORT = new Set(['text', 'url', 'enum', 'date', 'number']);
+const SHORT = new Set(['text', 'url', 'enum', 'date', 'datetime', 'time', 'number']);
 const themeOf = (name) => RULES.groups.find((g) => matches(g, name));
 
-function starterForm(form, status) {
-  if (form.fields.length < RULES.thresholds.formPage) return undefined;
+/** A form that needs a page of its own gets sections by theme; a dialog arranges itself. */
+function starterForm(form, status, say) {
+  if (containerFor(form.fields) !== 'page') return undefined;
   const of = (...kinds) => form.fields.filter((f) => kinds.includes(f.kind));
   const lead = ['name', 'version', status];
   const short = form.fields.filter((f) => SHORT.has(f.kind)).map((f) => f.name);
@@ -212,7 +236,7 @@ function starterForm(form, status) {
     const lists = g.items.filter((f) => f.kind === 'repeatable');
     return {
       key: g.key,
-      title: g.title,
+      title: say(g.title),
       fields: [
         ...g.items.filter((f) => f.kind === 'group').map((f) => f.name),
         ...inRows(g.items.filter((f) => f.kind === 'ref').map((f) => f.name), 3),
@@ -221,8 +245,8 @@ function starterForm(form, status) {
       ],
     };
   });
-  const sections = [...(general.length ? [{ key: 'general', title: 'General', fields: general }] : []), ...themed];
-  return { mode: 'page', ...(sections.length > 1 ? { navigation: 'tabs' } : {}), sections };
+  const sections = [...(general.length ? [{ key: 'general', title: say(RULES.titles.general), fields: general }] : []), ...themed];
+  return { ...(sections.length > 1 ? { navigation: 'tabs' } : {}), sections };
 }
 
 /** Embedded lists that point at records of this same API (an offering's categories and prices): they say most about a record. */
@@ -231,7 +255,7 @@ function ownRelations(form, lookups) {
   return (form?.fields ?? []).filter(own).map((f) => f.name.replace(/Items$/, ''));
 }
 
-function starterDetail(detail, status, near) {
+function starterDetail(detail, status, near, say) {
   if (detail.collections.length < RULES.thresholds.detailTabs) return undefined;
   const { stats, main, aside } = detail.overview;
   const paths = [...main, ...aside].flatMap((b) => (b.block === 'key-value' ? b.items.map((i) => i.path) : []));
@@ -249,15 +273,15 @@ function starterDetail(detail, status, near) {
     areas: {
       top: [{ block: 'stats', items: [...all.slice(0, 4 - updated.length), ...updated] }],
       main: [
-        ...(facts.length ? [{ block: 'key-value', title: 'Details', items: facts }] : []),
+        ...(facts.length ? [{ block: 'key-value', title: say(RULES.titles.details), items: facts }] : []),
         ...all.slice(0, 2).map((source) => ({ block: 'entity-rows', source })),
       ],
       aside: [
         ...(has('timeline') ? [{ block: 'timeline' }] : []),
-        ...(paths.some(technical) ? [{ block: 'key-value', title: 'Record', items: paths.filter(technical) }] : []),
+        ...(paths.some(technical) ? [{ block: 'key-value', title: say(RULES.titles.record), items: paths.filter(technical) }] : []),
       ],
     },
-    tabs: grouped(detail.collections, (c) => c.tab).map((g) => ({ key: g.key, label: g.title, show: g.items.map((c) => c.tab) })),
+    tabs: grouped(detail.collections, (c) => c.tab).map((g) => ({ key: g.key, label: say(g.title), show: g.items.map((c) => c.tab) })),
   };
 }
 
@@ -277,11 +301,11 @@ function starterList(list, status) {
   return { columns };
 }
 
-function starterMenu(spec) {
+function starterMenu(spec, say) {
   const pages = spec.app.navigation.map((n) => n.page);
   const kinds = pages.filter((p) => spec.app.pages[p].kind === 'resource');
   if (kinds.length < 4) return undefined;
-  const special = RULES.menu.map((g) => ({ group: g.group, pages: kinds.filter((p) => matches(g, p)) }));
+  const special = RULES.menu.map((g) => ({ group: say(g.group), pages: kinds.filter((p) => matches(g, p)) }));
   const main = kinds.filter((p) => !special.some((g) => g.pages.includes(p)));
   const title = (spec.app.tmf?.specTitle ?? spec.app.meta.title).replace(/\s+(Management|API|Portal)\b/gi, '').trim();
   return [
@@ -332,24 +356,30 @@ const drop = (obj) => {
   return kept.length ? Object.fromEntries(kept) : undefined;
 };
 
-/** A first layout for a spec: an Overview, a grouped menu, status badges, long forms and record pages by theme. */
+/** A first layout for a spec: an Overview, a grouped menu, status badges, large forms and record pages by theme. */
 export function starterLayout(spec) {
-  const pages = {};
   const names = layoutNames(spec);
+  if (spec.app.mock.domain) return layoutText(domainStarter(spec, names));
+  const say = (title) => inWords(title, spec);
+  const pages = {};
   for (const [key, { config: { list, form, detail } }] of resourcePages(spec)) {
     const statusField = RULES.statusFields.find((s) => names.pages[key].attributes.includes(s));
     const page = drop({
       statusField,
       list: starterList(list, statusField),
-      form: form && drop({ ...starterForm(form, statusField), ...starterRules(form) }),
-      detail: detail && starterDetail(detail, statusField, ownRelations(form, spec.app.lookups)),
+      form: form && drop({ ...starterForm(form, statusField, say), ...starterRules(form) }),
+      detail: detail && starterDetail(detail, statusField, ownRelations(form, spec.app.lookups), say),
     });
     if (page) pages[key] = page;
   }
   const home = starterHome(spec, names, (key) => pages[key]?.statusField);
-  const head = { apiVersion: 'neudela-layout/v1', kind: 'FrontendLayout', theme: { preset: 'neudela' }, shell: drop({ navigation: 'left', menu: starterMenu(spec) }) };
-  const defaults = { form: { mode: 'dialog', navigation: 'scroll', unplaced: 'append', afterCreate: 'record' }, detail: { template: 'main-aside' } };
-  const blocks = Object.entries({ home, ...pages }).map(([k, v]) => yamlLiteral({ [k]: v }, { indent: 2 }));
+  return layoutText({ shell: drop({ navigation: 'left', menu: starterMenu(spec, say) }), pages: { home, ...pages } });
+}
+
+function layoutText({ shell, pages }) {
+  const head = { apiVersion: 'neudela-layout/v1', kind: 'FrontendLayout', theme: { preset: PRESET }, shell };
+  const defaults = { form: { mode: 'auto', size: 'auto', navigation: 'scroll', unplaced: 'append', afterCreate: 'record' }, detail: { template: 'main-aside' } };
+  const blocks = Object.entries(pages).map(([k, v]) => yamlLiteral({ [k]: v }, { indent: 2 }));
   return `${HEADER}${yamlLiteral(head)}
 # berlaku untuk semua halaman, kecuali ditimpa di pages
 ${yamlLiteral({ defaults })}

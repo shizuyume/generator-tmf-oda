@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"regexp"
@@ -61,8 +62,8 @@ func (c Cond) Go() string { return goLiteral(c.Value) }
 
 // What a Set writes.
 const (
-	SetNow   = "now"   // the time of the service (a date or time: as text)
-	SetMe    = "me"    // the caller: a reference to them, or their name
+	SetNow   = "now"   // the time of the service
+	SetMe    = "me"    // the caller
 	SetNull  = "null"  // nothing
 	SetValue = "value" // Value
 )
@@ -77,6 +78,33 @@ type Set struct {
 // Go is the fixed value as a Go expression.
 func (s Set) Go() string { return goLiteral(s.Value) }
 
+// Expr is what is written, as a Go expression over now (time.Time) and me (the id of the
+// caller; empty for a system).
+func (s Set) Expr() string {
+	switch s.Kind {
+	case SetNow:
+		return "now"
+	case SetMe:
+		return "idOrNil(me)"
+	case SetNull:
+		return "nil"
+	}
+	return s.Go()
+}
+
+// Pointer is the same as a value of the row (all of them are pointers).
+func (s Set) Pointer() string {
+	switch s.Kind {
+	case SetNow:
+		return "&now"
+	case SetMe:
+		return "someone(me)"
+	case SetNull:
+		return "nil"
+	}
+	return "ptr(" + s.Go() + ")"
+}
+
 // Hop is a reference on the way to another record: Column of Table holds the id of
 // a row of Target.
 type Hop struct {
@@ -89,6 +117,10 @@ type Path struct {
 	Hops  []Hop
 	Field *Field // nil: the record itself
 }
+
+// Last is the index of the last hop, and Before that of the one before i.
+func (p *Path) Last() int        { return len(p.Hops) - 1 }
+func (p *Path) Before(i int) int { return i - 1 }
 
 // FileRule is what an attribute of type file accepts.
 type FileRule struct {
@@ -144,6 +176,38 @@ type Action struct {
 
 // GoName is the exported name of the action.
 func (a *Action) GoName() string { return naming.Exported(a.Name) }
+
+// Requires are the attributes it asks for, those that may be left out or the others.
+func (a *Action) Requires(optional bool) []Ask {
+	var out []Ask
+	for _, q := range a.Ask {
+		if q.Optional == optional {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// Because is the attribute it asks for that says why: statusReason, cancelReason.
+func (a *Action) Because() *Field {
+	for _, q := range a.Ask {
+		if !a.Reason && q.Field != nil && q.Field.Base == TString && strings.HasSuffix(strings.ToLower(q.Field.Wire), "reason") {
+			return q.Field
+		}
+	}
+	return nil
+}
+
+// Same is the reference whose record keeps two copies from being made at once.
+func (a *Action) Same() *Ref {
+	if a.Once != nil {
+		return a.Once.By
+	}
+	if a.Next != nil {
+		return a.Next.By
+	}
+	return nil
+}
 
 // History is where the changes of the status of a resource are kept.
 type History struct {
@@ -334,13 +398,13 @@ func (r *resolver) sets(where string, m *Model, given map[string]any) ([]Set, er
 			s.Kind = SetNull
 		case "now":
 			s.Kind = SetNow
-			if a.Field == nil || (a.Field.Base != TTime && a.Field.Format == "") {
-				return nil, fmt.Errorf("%s.%s: now needs a date or a time", where, name)
+			if a.Field == nil || a.Field.Base != TTime {
+				return nil, fmt.Errorf("%s.%s: now needs an attribute of type datetime", where, name)
 			}
 		case "me":
 			s.Kind = SetMe
-			if a.Field != nil && a.Field.Base != TString {
-				return nil, fmt.Errorf("%s.%s: me needs a reference to the user, or a text for their name", where, name)
+			if a.Ref == nil {
+				return nil, fmt.Errorf("%s.%s: me needs a reference to the user", where, name)
 			}
 		default:
 			s.Kind = SetValue
@@ -434,7 +498,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		if !ok || f.Wire == "" {
 			continue
 		}
-		f.Managed, f.AutoNumber, f.Format = spec.Managed, spec.AutoNumber, spec.Format
+		f.Managed, f.AutoNumber, f.Format, f.Labels = spec.Managed, spec.AutoNumber, spec.Format, spec.Labels
 		if spec.AutoNumber != "" {
 			if f.Base != TString {
 				return fmt.Errorf("%s: autoNumber needs a text", f.Wire)
@@ -695,13 +759,16 @@ func (r *resolver) visible(res *Resource, v *ir.VisibleSpec) error {
 
 // check looks at what several blocks say together.
 func (r *resolver) check() error {
-	taken := map[string]string{"session": PartAccess, "me": PartAccess, "file": PartFiles}
+	taken := map[string]string{"access": PartAccess, "session": PartAccess, "me": PartAccess, "file": PartFiles}
 	for _, res := range r.c.Resources {
 		if part := taken[res.Segment]; part != "" && r.c.Has(part) {
 			return fmt.Errorf("%s: the address /%s is needed by the service itself; give the resource another path", res.Name, res.Segment)
 		}
 	}
 	for _, res := range r.c.Resources {
+		if r.c.Has(PartForms) && r.c.Security == nil {
+			return fmt.Errorf("forms need access: they ask who is filling them in")
+		}
 		if v := res.Visible; v != nil && v.As != nil && (v.AsResource == nil || v.AsResource.Visible == nil) {
 			return fmt.Errorf("%s.visible: %s has no visible of its own", res.Name, v.As.Model.Class)
 		}
@@ -757,6 +824,67 @@ func (c *Component) ActionsOf(r *Resource) []string {
 	return out
 }
 
+// Offer is something that can be done with a record, and when: a Go condition over m
+// (the row), status, is(…) and theirs (the caller has been asked to fill it in).
+type Offer struct{ Action, When string }
+
+// Offers are what GET /<collection>/{id}/actions looks at, in the order of its answer.
+func (c *Component) Offers(r *Resource) []Offer {
+	in := func(status ...string) string {
+		quoted := make([]string, len(status))
+		for i, s := range status {
+			quoted[i] = strconv.Quote(s)
+		}
+		return "is(" + strings.Join(quoted, ", ") + ")"
+	}
+	when := map[string]string{"update": "true", "delete": "true"}
+	for _, a := range r.Actions {
+		when[a.Name] = "true"
+		if len(a.From) > 0 {
+			when[a.Name] = in(a.From...)
+		}
+	}
+	for _, f := range c.Forms {
+		if d := f.Definition; d.Res == r {
+			when["update"], when["delete"], when["publish"] = in(d.From), in(d.From), in(d.From)
+		}
+		if f.Record != r {
+			continue
+		}
+		open := []string{f.Open}
+		if f.Decision != nil {
+			open = append(open, f.ToRevise)
+			when["approve"], when["revise"] = "!theirs && "+in(f.ToReview), "!theirs && "+in(f.ToReview)
+		}
+		when["update"], when["delete"] = in(append([]string{f.Filling}, open...)...), in(f.Open)
+		when["start"], when["fill"], when["submit"] = "theirs && "+in(open...), "theirs && "+in(f.Filling), "theirs && "+in(f.Filling)
+	}
+	if s := c.Security; s != nil && s.User.Res == r {
+		var active []string
+		for _, x := range s.User.Active {
+			active = append(active, fmt.Sprintf("m.%s != nil && *m.%s == %s", x.GoName(), x.GoName(), x.Go()))
+		}
+		when["resetPassword"] = cmp.Or(strings.Join(active, " && "), "true")
+	}
+	var out []Offer
+	for _, a := range c.ActionsOf(r) {
+		if w := when[a]; w != "" {
+			out = append(out, Offer{a, w})
+		}
+	}
+	return out
+}
+
+// ResourceOf is the resource whose records are rows of m.
+func (c *Component) ResourceOf(m *Model) *Resource {
+	for _, r := range c.Resources {
+		if r.Root == m {
+			return r
+		}
+	}
+	return nil
+}
+
 // RightsOf reports whether the records of r say who may do what, so that nobody may
 // change their own, nor take the last administrator away.
 func (c *Component) RightsOf(r *Resource) bool {
@@ -769,7 +897,9 @@ func (c *Component) RightsOf(r *Resource) bool {
 
 // StepsOf reports whether r takes steps: something other than its own form changes it.
 func (c *Component) StepsOf(r *Resource) bool {
-	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool { return f.Record == r || f.Definition.Res == r })
+	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
+		return f.Record == r || f.Definition.Res == r || f.Definition.Activate != nil && f.Definition.Activate.Model == r.Root
+	})
 }
 
 // Action finds an action by name.

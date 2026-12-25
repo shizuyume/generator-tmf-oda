@@ -11,9 +11,13 @@ func TestLoadDefaultsAndValidation(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://u:p@localhost:5432/db")
 	t.Setenv("AUTH_MODE", "none")
 	t.Setenv("BROKER", "none")
+	t.Setenv("HOST", "127.0.0.1")
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.Host != "127.0.0.1" {
+		t.Fatalf("HOST: %q", c.Host)
 	}
 	if c.ListDefaultLimit != 20 || c.ListMaxLimit != 1000 || c.BodyLimitBytes != 1<<20 {
 		t.Fatalf("defaults: %+v", c)

@@ -104,6 +104,16 @@ func (r repository) state(tx *gorm.DB, id string) (exists, deleted bool, err err
 {{- end}}
 }
 
+{{range .R.Numbered}}{{if $.R.Root.IsUnique . -}}
+// has{{.Name}} reports whether a live record has this {{.Wire}}, compared as in its unique index.
+func (r repository) has{{.Name}}(tx *gorm.DB, text string) (bool, error) {
+	var n int64
+	err := live(tx.Model(&model.{{$.R.Root.Class}}{})).
+		Where(`{{uniqueExpr .Column}} = lower(regexp_replace(btrim(?), '\s+', ' ', 'g')) AND {{sqlIdent .Column}} <> ''`, text).Count(&n).Error
+	return n > 0, err
+}
+
+{{end}}{{end -}}
 // purge hard-deletes a row and the reference rows it owns (children go by
 // ON DELETE CASCADE).
 func (r repository) purge(tx *gorm.DB, id string) error {

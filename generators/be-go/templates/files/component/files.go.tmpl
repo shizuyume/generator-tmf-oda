@@ -1,10 +1,165 @@
 package {{.C.Package}}
 
 import (
-	"github.com/gin-gonic/gin"
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- if .C.Has "access"}}
+	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- end}}
+{{- range .C.Resources}}{{if .Files}}
+	{{.Package}}Records "{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
+{{- end}}{{end}}
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/files"
+	"{{.Module}}/internal/platform/httpx"
 	"{{.Module}}/internal/platform/runtime"
 )
-
+{{$held := false}}{{range .C.Resources}}{{if .Files}}{{$held = true}}{{end}}{{end}}
 // fileRoutes stores and shows the files of records (docs/app-contract.md, 6).
-func fileRoutes(rg *gin.RouterGroup, d runtime.Deps) {}
+func fileRoutes(rg *gin.RouterGroup, d runtime.Deps) {
+	rg.GET("/file/:id", openFile(d))
+{{- range $r := .C.Resources}}
+{{- range .Files}}
+	rg.PUT("/{{$r.Segment}}/:id/{{.Wire}}", d.Guard(Name+":{{$r.Segment}}:update"), record{{$r.Name}}{{.Name}}(d))
+	rg.DELETE("/{{$r.Segment}}/:id/{{.Wire}}", d.Guard(Name+":{{$r.Segment}}:update"), record{{$r.Name}}{{.Name}}(d))
+{{- end}}
+{{- end}}
+}
+
+// openFile answers with a file, for whoever may read the record it belongs to. For
+// anybody else there is no such file.
+func openFile(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		f, err := d.Files.Find(ctx, d.DB, c.Param("id"))
+		ok := false
+		if err == nil && f != nil {
+			ok, err = mayOpen(ctx, d, f)
+		}
+		if err == nil && !ok {
+			err = apperr.NotFound("File", c.Param("id"))
+		}
+		if err == nil {
+			err = d.Files.Serve(c.Writer, c.Request, f)
+		}
+		if err != nil {
+			apperr.Write(c, err)
+		}
+	}
+}
+
+// mayOpen reports whether the caller may read the record that holds f.
+func mayOpen(ctx context.Context, d runtime.Deps, f *files.File) (bool, error) {
+{{- if .C.Has "forms"}}
+	if known, ok, err := mayOpenAnswer(ctx, d, f); known || err != nil {
+		return ok, err
+	}
+{{- end}}
+{{- if $held}}
+	var holds string // counts the record, as long as this is its file
+	public := false  // whoever is signed in may open it
+	switch f.Collection + "." + f.Field {
+{{- range $r := .C.Resources}}
+{{- range .Files}}
+	case "{{$r.Segment}}.{{.Wire}}":
+		holds, public = `SELECT count(*) FROM {{sqlIdent $r.Root.Table}} WHERE "id" = ? AND {{sqlIdent .Column}} = ?{{if $r.Root.HasRole "deletedAt"}} AND "deleted_at" IS NULL{{end}}`, {{.File.Public}}
+{{- end}}
+{{- end}}
+	default:
+		return false, nil
+	}
+	if !public {
+		who, _ := auth.FromContext(ctx)
+		if !d.RBAC.Allowed(who, Name+":"+f.Collection+":read") {
+			return false, nil
+		}
+{{- if .C.Has "access"}}
+		if ok, err := access.CanSee(ctx, d.DB, f.Collection, "read", f.Record); err != nil || !ok {
+			return false, err
+		}
+{{- end}}
+	}
+	var n int64
+	err := d.DB.WithContext(ctx).Raw(holds, f.Record, f.ID).Scan(&n).Error
+	return n > 0, err
+{{- else}}
+	return false, nil
+{{- end}}
+}
+{{range $r := .C.Resources}}{{range $f := .Files}}
+// record{{$r.Name}}{{.Name}} changes the {{.Wire}} of a record.
+func record{{$r.Name}}{{.Name}}(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, seen := c.Param("id"), httpx.IfMatch(c)
+		r, err := change{{$r.Name}}{{.Name}}(c, d, id, func(tx *gorm.DB) (*model.{{$r.Root.Class}}, error) {
+			m, err := {{$r.Package}}Records.Lock(c.Request.Context(), tx, id, "update")
+			if err == nil && seen != nil && !slices.Contains(seen, m.RowVersion) {
+				err = apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", {{$r.Package}}Records.Name, id))
+			}
+			return m, err
+		})
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		httpx.ETag(c, r.Revision)
+		c.JSON(http.StatusOK, r)
+	}
+}
+
+// change{{$r.Name}}{{.Name}} puts the file that is sent in the place of the one the record has;
+// with DELETE it has none any more. lock reads the record.
+func change{{$r.Name}}{{.Name}}(c *gin.Context, d runtime.Deps, id string, lock func(tx *gorm.DB) (*model.{{$r.Root.Class}}, error)) (*{{$r.Package}}Records.{{$r.Root.Class}}Response, error) {
+	ctx := c.Request.Context()
+	var sent *files.Content
+	if c.Request.Method == http.MethodPut {
+		var err error
+		if sent, err = d.Files.Receive(ctx, files.Rule{Accept: []string{ {{- range $i, $a := .File.Accept}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }, MaxKB: {{.File.MaxKB}}}, c.Request.Body); err != nil {
+			return nil, err
+		}
+		defer sent.Close()
+	}
+	var out *{{$r.Package}}Records.{{$r.Root.Class}}Response
+	err := database.WithTx(ctx, d.DB, func(tx *gorm.DB) error {
+		cur, err := lock(tx)
+		if err != nil {
+			return err
+		}
+{{- range $.C.Forms}}{{if eq .Definition.Res.Segment $r.Segment}}
+		if at := cur.{{$r.StateField.Name}}; at == nil || *at != {{quote .Definition.From}} { // a form that is in use stays as it is
+			return apperr.Refuse(http.StatusConflict, "status", {{quote (printf "%s can only be changed while its %s is %s" $r.Name $r.StateField.Wire .Definition.From)}})
+		}
+{{- end}}{{end}}
+		if sent == nil && cur.{{.Name}} == nil {
+			out, err = {{$r.Package}}Records.Read(ctx, tx, id)
+			return err
+		}
+		if cur.{{.Name}} != nil {
+			if err := d.Files.Remove(ctx, tx, *cur.{{.Name}}); err != nil {
+				return err
+			}
+		}
+		change := {{$r.Package}}Records.Change{Action: "update", Set: map[string]any{ {{- quote .Column}}: nil}}
+		if sent != nil {
+			by, _ := auth.FromContext(ctx)
+			f, err := d.Files.Put(ctx, tx, files.Owner{Collection: {{$r.Package}}Records.Segment, Record: id, Field: {{quote .Wire}}}, {{quote .Wire}}, by.Subject, sent)
+			if err != nil {
+				return err
+			}
+			change.Set[{{quote .Column}}] = f.ID
+		}
+		out, err = {{$r.Package}}Records.Apply(ctx, tx, cur, change)
+		return err
+	})
+	return out, err
+}
+{{end}}{{end}}

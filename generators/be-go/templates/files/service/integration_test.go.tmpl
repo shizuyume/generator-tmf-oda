@@ -146,7 +146,7 @@ func idOf(w *httptest.ResponseRecorder) string {
 func TestCollections(t *testing.T) {
 	e := setup(t)
 	for _, r := range e.Routes() {
-		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access") {
+		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access"){{if .Has "access"}} || strings.HasSuffix(r.Path, "/me"){{end}} {
 			continue
 		}
 		w := call(e, http.MethodGet, r.Path+"?limit=5", "")
@@ -161,7 +161,7 @@ func TestCollections(t *testing.T) {
 func TestListLoadsWhatIsAskedFor(t *testing.T) {
 	e := setup(t)
 	for _, r := range e.Routes() {
-		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access") || strings.HasSuffix(r.Path, "/hub") {
+		if r.Method != http.MethodGet || strings.Contains(r.Path, ":") || strings.HasSuffix(r.Path, "/access") || strings.HasSuffix(r.Path, "/hub"){{if .Has "access"}} || strings.HasSuffix(r.Path, "/me"){{end}} {
 			continue
 		}
 		before := queries.Load()

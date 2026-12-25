@@ -8,14 +8,18 @@ export interface SortModel {
   direction: SortDirection;
 }
 
-export type FilterFieldType = 'text' | 'date';
+export type FilterFieldType = 'text' | 'date' | 'options';
 
-/** A filterable column. `text` → "contains", `date` → "is between" (date range picker). */
+/** A filterable column. `text` → "contains", `date` → "is between" (date range picker), `options` → "is one of". */
 export interface ListTableFilterField {
   /** Column key; also identifies the filter (one condition per field). */
   key: string;
   label: string;
   type: FilterFieldType;
+  /** options: the values the attribute can have, and what they are called. */
+  options?: { value: string; label: string }[];
+  /** date: the attribute is a day (`2026-01-31`), not a moment. */
+  dayOnly?: boolean;
   /** Attribute when it differs from `key`; relative to `list` when set (e.g. 'name'). */
   param?: string;
   /** Embedded list the attribute belongs to (e.g. 'policy'): matches when one element does. */
@@ -27,7 +31,7 @@ export interface ListTableFilterField {
 export type FilterCondition =
   | { field: string; type: 'text'; value: string }
   | { field: string; type: 'date'; from: string | null; to: string | null }
-  /** Exactly one of these values: from an address (a number of the Overview leads to one), not made in the panel. */
+  /** Exactly one of these values: picked in the panel where the field has options, else from an address (a number of the Overview leads to one). */
   | { field: string; type: 'is'; values: Scalar[] };
 
 /** What an attribute and some of its values are called. */

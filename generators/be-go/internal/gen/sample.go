@@ -89,6 +89,12 @@ func sampleValue(f *Field, m *Model) any {
 	return text
 }
 
+// UniqueSent are the unique attributes a client can send. One that only the service writes
+// is different by itself.
+func (r *Resource) UniqueSent() []*Field {
+	return slices.DeleteFunc(slices.Clone(r.Root.Unique), func(f *Field) bool { return r.CreateProps != nil && !slices.Contains(r.CreateProps, f.Wire) })
+}
+
 // SampleText is an attribute tests can change at will; nil when there is none.
 func (r *Resource) SampleText() *Field {
 	for _, f := range r.Root.Fields {

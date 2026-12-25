@@ -175,6 +175,14 @@ func ReadObject(c *gin.Context) (jsonx.Obj, error) {
 	return o, nil
 }
 
+// ReadGiven is ReadObject for a request that may have nothing to say.
+func ReadGiven(c *gin.Context) (jsonx.Obj, error) {
+	if c.Request.ContentLength == 0 {
+		return jsonx.Obj{}, nil
+	}
+	return ReadObject(c)
+}
+
 // IsJSONPatch reports whether the request uses a JSON Patch media type.
 func IsJSONPatch(c *gin.Context) bool {
 	mt, _, _ := mime.ParseMediaType(c.GetHeader("Content-Type"))

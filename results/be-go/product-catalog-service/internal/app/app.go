@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -266,7 +267,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer stopRate()
 
 	srv := &http.Server{
-		Addr: ":" + strconv.Itoa(cfg.Port), Handler: engine,
+		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second,
 		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20,
 	}
@@ -281,7 +282,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if cfg.MetricsEnabled && cfg.MetricsPort > 0 {
 		m := http.NewServeMux()
 		m.Handle("GET /metrics", metrics.HTTPHandler())
-		ms := &http.Server{Addr: ":" + strconv.Itoa(cfg.MetricsPort), Handler: m, ReadHeaderTimeout: 10 * time.Second}
+		ms := &http.Server{Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.MetricsPort)), Handler: m, ReadHeaderTimeout: 10 * time.Second}
 		g.Go(func() error {
 			if err := ms.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				return err

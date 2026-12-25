@@ -7,21 +7,38 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+{{- if .C.FilledIn .R}}
+	"maps"
+{{- end}}
 	"net/http"
 	"net/url"
 	"slices"
+{{- if .R.Root.UniqueSets}}
+	"strings"
+{{- end}}
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"{{.Module}}/internal/{{.C.Package}}/model"
+{{if or .R.Visible (.C.RightsOf .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
+{{end}}{{if or .R.Audited .R.History}}	"{{.Module}}/internal/{{.C.Package}}/audit"
+{{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- if .C.Reviews .R}}
+	"{{.Module}}/internal/{{.C.Package}}/review"
+{{- end}}
+{{- if .C.IsUser .R}}
+	"{{.Module}}/internal/platform/account"
+{{- end}}
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
 	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/idempotency"
 	"{{.Module}}/internal/platform/jsonx"
+{{- if .R.Numbered}}
+	"{{.Module}}/internal/platform/numbers"
+{{- end}}
 	"{{.Module}}/internal/platform/observability"
 	"{{.Module}}/internal/platform/outbox"
 	"{{.Module}}/internal/platform/runtime"
@@ -51,6 +68,16 @@ var (
 	createProps = {{if .R.CreateProps}}[]string{ {{- range $i, $p := .R.CreateProps}}{{if $i}}, {{end}}{{quote $p}}{{end -}} }{{else}}[]string(nil){{end}}
 	updateProps = {{if .R.UpdateProps}}[]string{ {{- range $i, $p := .R.UpdateProps}}{{if $i}}, {{end}}{{quote $p}}{{end -}} }{{else}}[]string(nil){{end}}
 )
+{{- if .R.SeedProps}}
+
+// seedProps are accepted from an example: also what only the service writes.
+var seedProps = []string{ {{- range $i, $p := .R.SeedProps}}{{if $i}}, {{end}}{{quote $p}}{{end -}} }
+{{- end}}
+{{- if .R.Numbered}}
+
+// zone is where the dates in the numbers are meant.
+var zone = numbers.Zone({{quote .C.Zone}})
+{{- end}}
 
 // Service is the use-case layer of {{.R.Name}}. The HTTP handler depends on this
 // interface, so it can be tested with a fake.
@@ -90,7 +117,7 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 	var rows []model.{{.R.Root.Class}}
 	var total int64
 	err = database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		rows, total, err = s.repo.list(tx, fq, fields, offset, limit)
+		rows, total, err = s.repo.list({{if .R.Visible}}access.Visible(ctx, tx, Segment, "list"){{else}}tx{{end}}, fq, fields, offset, limit)
 		return err
 	})
 	if err != nil {
@@ -106,7 +133,7 @@ func (s *service) List(ctx context.Context, q url.Values, fields []string, offse
 func (s *service) Get(ctx context.Context, id string) (*{{.R.Root.Class}}Response, error) {
 	var m *model.{{.R.Root.Class}}
 	err := database.ReadTx(ctx, s.db, func(tx *gorm.DB) (err error) {
-		m, err = s.repo.get(tx, id, false)
+		m, err = s.repo.get({{if .R.Visible}}access.Visible(ctx, tx, Segment, "read"){{else}}tx{{end}}, id, false)
 		return err
 	})
 	if err != nil {
@@ -137,7 +164,7 @@ func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path 
 			return &id
 		}
 		if required || !lenient {
-			errs.Add(path, "references %s, which does not exist", id)
+			errs.AddCode(path, "reference", nil, "references %s, which does not exist", id)
 		}
 		return nil
 	}
@@ -151,6 +178,14 @@ var uniques = map[string]string{
 {{- end}}
 }
 {{end}}
+{{- if .R.Root.UniqueSets}}
+// together are the attributes no two live records may share as a whole, by unique index.
+var together = map[string][]string{
+{{- range .R.Root.UniqueSets}}
+	{{quote (constraint "uq" $.R.Root.Table (join .Columns "_"))}}: { {{- range $i, $a := .Attrs}}{{if $i}}, {{end}}{{quote .Wire}}{{end -}} },
+{{- end}}
+}
+{{end}}
 // refused sorts out what the database said to a write: a value another record
 // already has is a 409 that names the attribute.
 func refused(err error, id string) error {
@@ -160,7 +195,17 @@ func refused(err error, id string) error {
 {{- if .R.Root.Unique}}
 	if attribute := uniques[database.ConstraintName(err)]; attribute != "" {
 		var errs jsonx.Errs
-		errs.Add(attribute, "is already used by another %s", Name)
+		errs.AddCode(attribute, "taken", nil, "is already used by another %s", Name)
+		return apperr.Problems(http.StatusConflict, &errs)
+	}
+{{- end}}
+{{- if .R.Root.UniqueSets}}
+	if set := together[database.ConstraintName(err)]; set != nil {
+		var errs jsonx.Errs
+		for i, attribute := range set {
+			others := slices.Delete(slices.Clone(set), i, i+1)
+			errs.AddCode(attribute, "taken", nil, "is already used by another %s with the same %s", Name, strings.Join(others, " and "))
+		}
 		return apperr.Problems(http.StatusConflict, &errs)
 	}
 {{- end}}
@@ -176,13 +221,27 @@ func matches(cur *model.{{.R.Root.Class}}, match []int64) error {
 }
 
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R.Root.Class}}Response, error) {
+{{- if not (.C.SeedsAsPosted .R)}}
+	return s.create(ctx, body, key, false)
+}
+
+// create makes a record. An example is stored as the definition has it, also what only the
+// service writes: it may be at any point of its life, and nobody has brought it there.
+func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*{{.R.Root.Class}}Response, error) {
+{{- end}}
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	in := decode{{.R.Root.Class}}(jsonx.Keep(body, createProps), "", &errs)
+{{- if .R.SeedProps}}
+	props := createProps
+	if example {
+		props = seedProps
+	}
+{{- end}}
+	in := decode{{.R.Root.Class}}(jsonx.Keep(body, {{if .R.SeedProps}}props{{else}}createProps{{end}}), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
@@ -192,7 +251,7 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R
 		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
 			return err
 		} else if again {
-			first, err := s.repo.get(tx, id, false)
+			first, err := s.repo.get({{if .R.Visible}}access.Visible(ctx, tx, Segment, "create"){{else}}tx{{end}}, id, false)
 			if err != nil {
 				return apperr.Internal(err)
 			}
@@ -211,6 +270,13 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R
 		if !refErrs.Empty() {
 			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
 		}
+{{- if .R.Conditional}}
+		if !example {
+			if err := choosable(tx, &model.{{.R.Root.Class}}{}, m); err != nil {
+				return err
+			}
+		}
+{{- end}}
 {{- with .R.Root.FieldByRole "type"}}
 		if m.{{.Name}} == nil || *m.{{.Name}} == "" {
 			m.{{.Name}} = ptr(Name) // parity B-14
@@ -242,6 +308,23 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R
 				return apperr.Internal(err)
 			}
 		}
+{{- range .R.Numbered}}
+		for m.{{.Name}} == nil {
+			no, err := numbers.Next(ctx, tx, {{quote .AutoNumber}}, now.In(zone))
+			if err != nil {
+				return apperr.Internal(err)
+			}
+{{- if $.R.Root.IsUnique .}}
+			// an example may have it, or a record from before there were numbers
+			if taken, err := s.repo.has{{.Name}}(tx, no); err != nil {
+				return apperr.Internal(err)
+			} else if taken {
+				continue
+			}
+{{- end}}
+			m.{{.Name}} = &no
+		}
+{{- end}}
 		if err := tx.Create(m).Error; err != nil {
 			return refused(err, m.ID)
 		}
@@ -253,6 +336,35 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R
 			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
 		}
 		out = to{{.R.Root.Class}}Response(saved, "")
+{{- if .R.Visible}}
+		if err := within(ctx, tx, "create", m.ID); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.RightsOf .R}}
+		if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
+			return err
+		}
+{{- end}}
+{{- if or .R.History .R.Audited (.C.Reviews .R)}}
+		if !example {
+{{- if .R.History}}
+			if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), ""); err != nil {
+				return err
+			}
+{{- end}}
+{{- if .R.Audited}}
+			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
+				return err
+			}
+{{- end}}
+{{- if .C.Reviews .R}}
+			if err := review.Open(ctx, tx, saved); err != nil {
+				return err
+			}
+{{- end}}
+		}
+{{- end}}
 		return s.emit(ctx, tx, "Create", m.ID, out)
 	})
 	if err != nil {
@@ -271,9 +383,28 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 		if cur == nil {
 			return apperr.NotFound(Name, id)
 		}
+{{- if .R.Visible}}
+		// now that nobody can move it any more
+		if ok, err := access.CanSee(ctx, tx, Segment, "update", id); err != nil {
+			return apperr.Internal(err)
+		} else if !ok {
+			return apperr.NotFound(Name, id)
+		}
+{{- end}}
 		if err := matches(cur, match); err != nil {
 			return err
 		}
+{{- with .C.Defines .R}}
+		if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .Definition.From}} {
+			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
+		}
+{{- end}}
+{{- if and (.C.RightsOf .R) (not (.C.IsUser .R))}}
+		// here and after the change: whose rights these are may be what changes
+		if err := access.Own(ctx, tx, Segment, id); err != nil {
+			return err
+		}
+{{- end}}
 		// The hook runs after the 404 check, with the loaded row (parity X-12).
 		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
 		if err != nil {
@@ -400,6 +531,40 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
 		}
 		out = to{{.R.Root.Class}}Response(after, "")
+{{- if .C.FilledIn .R}}
+		if err := settled(before, out); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .R.Conditional}}
+		if err := choosable(tx, cur, after); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .R.Visible}}
+		if err := within(ctx, tx, "update", id); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.IsUser .R}}
+{{- with .C.ActivePatched}}
+		if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, after.{{.GoName}}){{end}} {
+			if err := access.Own(ctx, tx, Segment, id); err != nil {
+				return err
+			}
+			if err := access.Kept(ctx, tx); err != nil {
+				return err
+			}
+		}
+{{- end}}
+{{- else if .C.RightsOf .R}}
+		if err := access.Own(ctx, tx, Segment, id); err != nil {
+			return err
+		}
+		if err := access.Kept(ctx, tx); err != nil {
+			return err
+		}
+{{- end}}
 		// Events only for a real change (parity X-16, X-17).
 		if !sameJSON(before, out) {
 {{- with .R.Root.LastUpdate}}
@@ -409,10 +574,22 @@ func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []
 			}
 			out.{{.Name}} = &now
 {{- end}}
+{{- if .R.Audited}}
+			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
+				return err
+			}
+{{- end}}
 			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
 				return err
 			}
 		}
+{{- if .R.PatchesHistory}}
+		if !samePtr(cur.{{.R.StateField.Name}}, after.{{.R.StateField.Name}}){{range .R.History.Copy}} || !samePtr(cur.{{.From.GoName}}, after.{{.From.GoName}}){{end}} {
+			if err := audit.{{.R.Name}}Status(ctx, tx, after, text(cur.{{.R.StateField.Name}}), text(after.{{.R.StateField.Name}}), ""); err != nil {
+				return err
+			}
+		}
+{{- end}}
 {{- with .R.StateField}}
 		if !samePtr(before.{{.Name}}, out.{{.Name}}) {
 			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
@@ -437,9 +614,27 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 		if cur == nil {
 			return apperr.NotFound(Name, id)
 		}
+{{- if .R.Visible}}
+		// now that nobody can move it any more
+		if ok, err := access.CanSee(ctx, tx, Segment, "delete", id); err != nil {
+			return apperr.Internal(err)
+		} else if !ok {
+			return apperr.NotFound(Name, id)
+		}
+{{- end}}
 		if err := matches(cur, match); err != nil {
 			return err
 		}
+{{- with .C.DeletesWhile .R}}
+		if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .}} {
+			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
+		}
+{{- end}}
+{{- if .C.RightsOf .R}}
+		if err := access.Own(ctx, tx, Segment, id); err != nil {
+			return err
+		}
+{{- end}}
 		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
 			return err
 		}
@@ -463,10 +658,113 @@ func (s *service) Delete(ctx context.Context, id string, match []int64) error {
 			return apperr.Internal(err)
 		}
 {{- end}}
+{{- if .C.RightsOf .R}}
+		if err := access.Kept(ctx, tx); err != nil {
+			return err
+		}
+{{- end}}
+{{- if .C.IsUser .R}}
+		if err := account.Forget(ctx, tx, id); err != nil {
+			return apperr.Internal(err)
+		}
+{{- end}}
+{{- if .R.Audited}}
+		before := to{{.R.Root.Class}}Response(cur, "")
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+			return err
+		}
+{{- end}}
 		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
 	})
 }
 
+{{with .C.FilledIn .R -}}
+// settled refuses a change the form does not allow any more: the answers belong to what
+// the record was when somebody started, so from then on only its times can be moved, and
+// nothing once it has been sent.
+func settled(before, after {{$.R.Root.Class}}Response) error {
+	status := text(before.{{$.R.StateField.Name}})
+	var may []string
+	switch status {
+	case {{quote .Open}}:
+		return nil
+	case {{quote .Filling}}{{if .ToRevise}}, {{quote .ToRevise}}{{end}}:
+		may = []string{ {{- range $i, $t := .Times}}{{if $i}}, {{end}}{{quote $t}}{{end -}} }
+	}
+	var errs jsonx.Errs
+	for _, attribute := range differing(before, after) {
+		if !slices.Contains(may, attribute) {
+			errs.AddCode(attribute, "status", nil, "cannot be changed while the {{$.R.StateField.Wire}} is %s", status)
+		}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	refused := apperr.Problems(http.StatusConflict, &errs)
+	refused.Problem = "status"
+	return refused
+}
+
+// differing are the attributes in which two representations are not the same.
+func differing(a, b any) []string {
+	attributes := func(v any) (out map[string]json.RawMessage) {
+		data, _ := json.Marshal(v)
+		_ = json.Unmarshal(data, &out)
+		return out
+	}
+	x, y := attributes(a), attributes(b)
+	all := maps.Clone(x)
+	maps.Copy(all, y)
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(k string) bool { return bytes.Equal(x[k], y[k]) })
+}
+
+{{end -}}
+{{if .R.Visible -}}
+// within refuses (place) a record that the caller could no longer reach themselves.
+func within(ctx context.Context, tx *gorm.DB, action, id string) error {
+	ok, err := access.CanSee(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !ok {
+		return apperr.Refuse(http.StatusForbidden, "place", Name+" "+id+" would be outside of what you may "+action)
+	}
+	return nil
+}
+
+{{end -}}
+{{with .R.Conditional -}}
+// choosable refuses a reference that m has and old had not, to a record that cannot be
+// chosen (where in the definition).
+func choosable(tx *gorm.DB, old, m *model.{{$.R.Root.Class}}) error {
+	var errs jsonx.Errs
+	for _, r := range []struct {
+		attribute, table string
+		was, is          *string
+		like             map[string]any
+	}{
+{{- range .}}
+		{ {{- quote .Wire}}, {{quote .Model.Table}}, old.{{.FK.Name}}, m.{{.FK.Name}}, map[string]any{ {{- range $i, $c := .Where}}{{if $i}}, {{end}}{{quote .Column}}: {{.Go}}{{end -}} }},
+{{- end}}
+	} {
+		if r.is == nil || samePtr(r.was, r.is) {
+			continue
+		}
+		var n int64
+		if err := tx.Table(r.table).Where(`"id" = ?`, *r.is).Where(r.like).Count(&n).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		if n == 0 {
+			errs.AddCode(r.attribute, "choice", nil, "references %s, which cannot be chosen", *r.is)
+		}
+	}
+	if errs.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusUnprocessableEntity, &errs)
+}
+
+{{end -}}
 // emit records a notification in the outbox, in the caller's transaction.
 func (s *service) emit(ctx context.Context, tx *gorm.DB, kind, id string, resource any) error {
 	eventType := eventTypes[kind]
@@ -511,3 +809,35 @@ func samePtr[T comparable](a, b *T) bool {
 }
 
 var _ = samePtr[string]
+{{- if and (or .R.Audited .R.History) (not (.C.StepsOf .R))}}
+
+func text(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// called is what a record is known by: its name, or those of the records it is about.
+func called(r {{.R.Root.Class}}Response) string {
+{{- with .R.Root.WireField "name"}}
+	return text(r.{{.Name}})
+{{- else}}
+	name := ""
+{{- with .R.Root.Refs}}
+	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
+		if about != nil && about.Name != nil {
+			if name != "" {
+				name += ", "
+			}
+			name += *about.Name
+		}
+	}
+{{- end}}
+	if name == "" {
+		return *r.ID
+	}
+	return name
+{{- end}}
+}
+{{- end}}

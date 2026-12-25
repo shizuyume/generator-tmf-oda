@@ -6,6 +6,7 @@ import type { RuleItem } from '../components/detail/OverviewBlocks';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { CustomCard, TextCard } from '../layout/SharedBlocks';
 import type { ArrangedBlock } from '../layout/types';
+import FileValue from './FileValue';
 import { isWebAddress } from './address';
 import { at, countOf, text } from './expr';
 import { icon } from './render';
@@ -32,12 +33,15 @@ export default function RecordBlock({
   record,
   goTo,
   renderCollection,
+  onFile,
 }: Readonly<{
   block: ArrangedBlock;
   record: Rec;
   /** Opens the tab of a collection. */
   goTo: (tab: string) => () => void;
   renderCollection: (tab: string) => ReactNode;
+  /** Puts a file in an attribute, or takes it out (null); absent when the user may not. */
+  onFile?: (attribute: string, file: Blob | null) => Promise<void>;
 }>) {
   switch (b.block) {
     case 'stats':
@@ -106,6 +110,11 @@ export default function RecordBlock({
       );
     case 'key-value': {
       const items = b.items.flatMap((kv) => {
+        if (kv.file) {
+          const address = at(record, kv.path) as string | undefined;
+          const change = onFile && !kv.file.fixed ? (file: Blob | null) => onFile(kv.path, file) : undefined;
+          return address || change ? [{ label: kv.label, value: <FileValue address={address} label={kv.label} file={kv.file} onChange={change} /> }] : [];
+        }
         const v = (kv.value ? text(kv.value, record) : at(record, kv.path)) as string | number | undefined;
         if (v === undefined || v === null || v === '') return [];
         const value = kv.link && isWebAddress(String(v))

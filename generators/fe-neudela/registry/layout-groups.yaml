@@ -2,19 +2,26 @@
 # generate: setelah file layout ada, developer yang mengaturnya.
 #
 # `match` = potongan nama (tanpa beda huruf besar/kecil). Aturan pertama yang cocok yang dipakai.
+# Judul ada dalam dua bahasa; yang dipakai mengikuti bahasa aplikasi (`app.meta.uiLang` di spec).
 
 # Section form dan tab detail: mengelompokkan field dan koleksi berdasarkan nama atribut.
 groups:
-  - { key: items, title: Items, match: [item], first: true }   # isi order, cart, quote; juga tampil lebih dulu di Overview
-  - { key: characteristics, title: Characteristics, match: [characteristic, charvalue] }
-  - { key: pricing, title: Pricing, match: [price, pricing, cost, tax, charge, discount] }
-  - { key: composition, title: Composition, match: [relationship, bundled, component, child, parent] }
-  - { key: terms, title: Terms and services, match: [term, agreement, policy, servicelevel, sla, candidate, guarantee] }
-  - { key: parties, title: Parties, match: [party, contact, customer, account] }
-  - { key: catalog, title: Catalog, match: [category, channel, marketsegment, place, catalog] }
-  - { key: records, title: Notes and files, match: [note, attachment, document, external, comment, error] }
+  - { key: items, title: { en: Items, id: Butir }, match: [item], first: true }   # isi order, cart, quote; juga tampil lebih dulu di Overview
+  - { key: characteristics, title: { en: Characteristics, id: Karakteristik }, match: [characteristic, charvalue] }
+  - { key: pricing, title: { en: Pricing, id: Harga }, match: [price, pricing, cost, tax, charge, discount] }
+  - { key: composition, title: { en: Composition, id: Susunan }, match: [relationship, bundled, component, child, parent] }
+  - { key: terms, title: { en: Terms and services, id: Ketentuan dan layanan }, match: [term, agreement, policy, servicelevel, sla, candidate, guarantee] }
+  - { key: parties, title: { en: Parties, id: Pihak terkait }, match: [party, contact, customer, account] }
+  - { key: catalog, title: { en: Catalog, id: Katalog }, match: [category, channel, marketsegment, place, catalog] }
+  - { key: records, title: { en: Notes and files, id: Catatan dan file }, match: [note, attachment, document, external, comment, error] }
 # yang tidak cocok dengan aturan mana pun
-fallback: { key: related, title: Related }
+fallback: { key: related, title: { en: Related, id: Lainnya } }
+
+# Judul lain yang dibuat layout awal: section form yang pertama, dan blok atribut di halaman record.
+titles:
+  general: { en: General, id: Umum }
+  details: { en: Details, id: Rincian }
+  record: { en: Record, id: Data teknis }
 
 # Atribut yang tampil sebagai badge status; yang pertama ada pada resource yang dipakai.
 statusFields: [lifecycleStatus, status, state]
@@ -29,8 +36,8 @@ uniqueFields: [name, callback]
 
 # Kelompok menu berdasarkan nama halaman; sisanya masuk kelompok utama (judul API).
 menu:
-  - { group: Jobs, match: [job] }
-  - { group: Integration, match: [hub] }
+  - { group: { en: Jobs, id: Pekerjaan }, match: [job] }
+  - { group: { en: Integration, id: Integrasi }, match: [hub] }
 
 # Ikon menu (lucide) berdasarkan nama halaman; selain itu `default`.
 icons:
@@ -48,8 +55,8 @@ icons:
     - { icon: MapPin, match: [address, location, site, place] }
     - { icon: Bell, match: [alarm, event] }
 
-# Kapan layout awal menyusun ulang tampilan bawaan.
+# Kapan layout awal menyusun ulang tampilan bawaan. Form yang membutuhkan halaman sendiri diatur
+# aplikasinya: template/files/tools/formSize.mjs.
 thresholds:
-  formPage: 9        # form dengan field sebanyak ini atau lebih menjadi halaman bertab
   detailTabs: 5      # koleksi sebanyak ini atau lebih dikelompokkan per tab
   homeFigures: 4     # jumlah resource yang dihitung di Overview: yang paling banyak atributnya

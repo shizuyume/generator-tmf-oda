@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -111,5 +112,20 @@ func TestPrunePrefixes(t *testing.T) {
 	}
 	if !slices.Contains(got, "internal/tmf736") || !slices.Contains(got, "internal/platform") {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// The rules of forms are tested in the generated service with the cases the portal is
+// tested with too: one file, kept in generators/shared.
+func TestFormCasesAreTheSharedOnes(t *testing.T) {
+	read := func(file string) string {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Skip(err) // the generator without the rest of the repo
+		}
+		return strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
+	if read("../../../shared/forms/vectors.json") != read("../../templates/files/platform/forms/testdata/vectors.json.static") {
+		t.Error("copy generators/shared/forms/vectors.json to templates/files/platform/forms/testdata/vectors.json.static")
 	}
 }

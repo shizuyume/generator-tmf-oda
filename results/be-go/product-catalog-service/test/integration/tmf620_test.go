@@ -344,7 +344,7 @@ func TestTmf620AtOnce(t *testing.T) {
 			switch w.Code {
 			case http.StatusCreated:
 				made++
-				defer remove(idOf(w))
+				remove(idOf(w))
 			case http.StatusConflict:
 				if !strings.Contains(w.Body.String(), `"path":`) {
 					t.Errorf("the conflict names no attribute: %s", w.Body)
@@ -752,7 +752,7 @@ func TestTmf620AtOnce(t *testing.T) {
 			switch w.Code {
 			case http.StatusCreated:
 				made++
-				defer remove(idOf(w))
+				remove(idOf(w))
 			case http.StatusConflict:
 				if !strings.Contains(w.Body.String(), `"path":`) {
 					t.Errorf("the conflict names no attribute: %s", w.Body)

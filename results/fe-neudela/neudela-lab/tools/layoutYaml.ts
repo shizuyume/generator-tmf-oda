@@ -8,7 +8,7 @@ import { contrastProblems, recoloured, themeCss, themedPage } from './theme.mjs'
 import type { Theme } from './theme.mjs';
 
 interface RawLayout {
-  shell?: { navigation?: string; menu?: { group?: string; pages: string[] }[]; aboutApi?: boolean; account?: { signOut: string } };
+  shell?: { navigation?: string; menu?: { group?: string; pages: string[] }[]; aboutApi?: boolean; account?: { signOut: string }; hidden?: string[] };
   theme?: Theme;
 }
 
@@ -55,8 +55,8 @@ export function layoutYaml(): Plugin {
 
       // the menu names pages; the app routes by path
       const menu = (layout.shell?.menu ?? []).map((g) => ({ group: g.group, paths: g.pages.map((p) => names.menu[p]) }));
-      const { navigation = 'left', aboutApi = true, account } = layout.shell ?? {};
-      return `export default ${JSON.stringify({ ...layout, shell: { navigation, menu, aboutApi, account } })};`;
+      const { navigation = 'left', aboutApi = true, account, hidden = [] } = layout.shell ?? {};
+      return `export default ${JSON.stringify({ ...layout, shell: { navigation, menu, aboutApi, account, hidden: hidden.map((p) => names.menu[p]) } })};`;
     },
     transform(code, id) {
       if (!NEUDELA_CSS.test(id.split('?')[0])) return null;

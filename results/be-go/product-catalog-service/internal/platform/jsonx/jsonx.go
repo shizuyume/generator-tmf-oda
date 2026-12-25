@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -138,7 +139,7 @@ func Get[T any](o Obj, key, parent string, errs *Errs) Field[T] {
 		return f
 	}
 	if err := json.Unmarshal(raw, &f.V); err != nil {
-		errs.Add(Path(parent, key), "must be %s", typeName(f.V))
+		errs.AddCode(Path(parent, key), "type", nil, "must be %s", typeName(f.V))
 		f.Set = false
 	}
 	return f
@@ -188,7 +189,7 @@ func GetArray[T any](o Obj, key, parent string, errs *Errs, decode func(Obj, str
 		return f
 	}
 	if len(items) > MaxItems {
-		errs.Add(Path(parent, key), "must contain at most %d items", MaxItems)
+		errs.AddCode(Path(parent, key), "items-max", number("max", MaxItems), "must contain at most %d items", MaxItems)
 		return f
 	}
 	f.V = make([]T, 0, len(items))
@@ -207,22 +208,45 @@ func GetArray[T any](o Obj, key, parent string, errs *Errs, decode func(Obj, str
 // Required records a message when a required property is absent or null.
 func Required[T any](f Field[T], path string, errs *Errs) {
 	if !f.Has() {
-		errs.Add(path, "is required")
+		errs.AddCode(path, "required", nil, "is required")
 	}
 }
+
+// NotBlank refuses a text without a single visible character.
+func NotBlank(f Field[string], path string, errs *Errs) {
+	if f.Has() && strings.TrimSpace(f.V) == "" {
+		errs.AddCode(path, "required", nil, "must not be blank")
+	}
+}
+
+// Shape validates a text that stands for a day (date) or an hour of the day (time).
+func Shape(f Field[string], path, kind string, errs *Errs) {
+	layout, example := time.DateOnly, "2027-01-31"
+	if kind == "time" {
+		layout, example = "15:04", "06:00"
+	}
+	if !f.Has() {
+		return
+	}
+	if _, err := time.Parse(layout, f.V); err != nil || len(f.V) != len(example) {
+		errs.AddCode(path, "type", map[string]string{"type": kind}, "must be a %s such as %s", kind, example)
+	}
+}
+
+func number(name string, n int) map[string]string { return map[string]string{name: strconv.Itoa(n)} }
 
 // NotNull records a message when a property is explicitly null (PATCH on a
 // required property).
 func NotNull[T any](f Field[T], path string, errs *Errs) {
 	if f.Set && f.Null {
-		errs.Add(path, "must not be null")
+		errs.AddCode(path, "required", nil, "must not be null")
 	}
 }
 
 // MaxLength validates that a text fits its column.
 func MaxLength(f Field[string], path string, max int, errs *Errs) {
 	if f.Has() && utf8.RuneCountInString(f.V) > max {
-		errs.Add(path, "must be at most %d characters long", max)
+		errs.AddCode(path, "max-length", number("max", max), "must be at most %d characters long", max)
 	}
 }
 
@@ -241,7 +265,7 @@ func ID(f Field[string], path string, max int, errs *Errs) {
 // OneOf validates an enumerated string.
 func OneOf(f Field[string], path string, allowed []string, errs *Errs) {
 	if f.Has() && !slices.Contains(allowed, f.V) {
-		errs.Add(path, "must be one of: %s", strings.Join(allowed, ", "))
+		errs.AddCode(path, "option", nil, "must be one of: %s", strings.Join(allowed, ", "))
 	}
 }
 
@@ -262,7 +286,7 @@ func JSONKind(f Field[json.RawMessage], path string, array bool, errs *Errs) {
 // MinItems validates the size of a present, non-null array.
 func MinItems[T any](f Field[[]T], path string, min int, errs *Errs) {
 	if min > 0 && f.Has() && len(f.V) < min {
-		errs.Add(path, "must contain at least %d item(s)", min)
+		errs.AddCode(path, "items-min", number("min", min), "must contain at least %d item(s)", min)
 	}
 }
 

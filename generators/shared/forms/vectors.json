@@ -945,6 +945,32 @@
       "errors": [{"path": "field.k", "code": "VP-06"}]
     },
     {
+      "name": "a format that looks ahead",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "k", "sectionCode": "s", "type": "short_text", "label": "k", "format": "(?=.*[0-9])[A-Z0-9]+"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.k", "code": "VP-06"}]
+    },
+    {
+      "name": "a format that refers back",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "k", "sectionCode": "s", "type": "short_text", "label": "k", "format": "([A-Z])\\1"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.k", "code": "VP-06"}]
+    },
+    {
       "name": "a photo of no type",
       "definition": {
         "sections": [{"code": "s", "name": "S"}],

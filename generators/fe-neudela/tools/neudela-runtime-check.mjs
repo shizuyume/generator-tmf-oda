@@ -7,11 +7,11 @@
  *   1. The TMF620 product offering form: the request of a create and of an edit, attribute by attribute.
  *   2. Every example record in the corpus, through every edit form: saving without a change sends
  *      nothing, and taking one element out of a list sends the others exactly as the service had them.
- *   3. What the service refuses lands on the right field: Go and NestJS wording, elements of lists.
+ *   3. What the service refuses lands on the right field: codes, Go and NestJS wording, elements of lists.
  *   4. Values in words.
  *   5. Picking from another service, what a field accepts, records of the same name.
- *   6. What spec/layout.yaml makes of a page: rows, conditions, controls and starting values; the
- *      counts of the Overview.
+ *   6. What spec/layout.yaml makes of a page: what a form is shown in, rows, conditions, controls and
+ *      starting values; the counts of the Overview.
  *   7. The theme: text made from any main colour can be read, in light and dark.
  *   8. Addresses: every place in the app comes back from its address as it was.
  */
@@ -24,8 +24,8 @@ import { builtinTemplate, loadSpecFile } from '../src/loadSpec.mjs';
 import { runtime } from './runtime.mjs';
 
 const { buildPatch, buildPayload, changedMeanwhile, fieldPaths, notKept, valuesFromRecord } = await runtime('resource/payload.ts');
-const { emptyGroups, emptyItem, newItem, withoutUnused } = await runtime('resource/values.ts');
-const { fieldFor, serverProblems } = await runtime('resource/serverErrors.ts');
+const { chosenIn, emptyGroups, emptyItem, newItem, optionsIn, withChosen, withoutUnused } = await runtime('resource/values.ts');
+const { fieldFor, problemText, serverProblems } = await runtime('resource/serverErrors.ts');
 const { summarize } = await runtime('resource/summarize.ts');
 const { ApiError } = await runtime('service/index.ts');
 const { searchLookup } = await runtime('service/lookupService.ts');
@@ -37,9 +37,13 @@ const { itemsOf, only, spansOf } = await runtime('layout/arrange.ts');
 const { hiddenFields, holds } = await runtime('layout/conditions.ts');
 const { arrangeDetail } = await runtime('layout/detail.ts');
 const { arrangeForm } = await runtime('layout/form.ts');
+const { containerOf, selfArranged } = await runtime('layout/container.ts');
 const { arrangeList } = await runtime('layout/list.ts');
 const { countPerValue, countRecords } = await runtime('pages/overview/records.ts');
 const { fromAddress, fromQuery, isUnder, isWebAddress, toAddress, toQuery } = await runtime('resource/address.ts');
+
+/** A module of tools/, which the app shares with the generator. */
+const tool = (file) => import(url.pathToFileURL(path.join(NEUDELA_LAB, 'tools', file)).href);
 
 let passed = 0;
 const failed = [];
@@ -110,6 +114,33 @@ is('saved: a relation the service dropped, and a value it replaced', notKept(for
   { name: 'A', statusReason: 'x', isBundle: false, productSpecification: { id: '1' }, category: [{ id: '1' }, { id: '2' }], lastUpdate: 'now', '@type': 'P' },
   { name: 'A', statusReason: 'y', category: [{ id: '1' }] }), ['statusReason', 'productSpecification', 'category']);
 is('saved: another record than the one picked', notKept(form, { productSpecification: { id: '2' } }, { productSpecification: { id: '1', name: 'Old' } }), ['productSpecification']);
+// days, hours and points in time: what the user reads by the clock on the wall, and what is sent
+const moment = (...parts) => new Date(...parts).toISOString();
+const clockForm = {
+  fields: [
+    { kind: 'datetime', name: 'starts' }, { kind: 'date', dayOnly: true, name: 'day' }, { kind: 'time', name: 'opens' },
+    { kind: 'group', name: 'shift', fields: [{ kind: 'datetime', name: 'from' }, { kind: 'time', name: 'until' }] },
+    { kind: 'repeatable', name: 'breakItems', item: { fields: [{ kind: 'time', name: 'at' }, { kind: 'date', dayOnly: true, name: 'on' }] } },
+  ],
+  payload: {
+    starts: { from: 'starts', omitEmpty: true }, day: { from: 'day', omitEmpty: true }, opens: { from: 'opens', omitEmpty: true },
+    shift: { object: 'shift', item: { from: { from: 'from', omitEmpty: true }, until: { from: 'until', omitEmpty: true } } },
+    breaks: { array: 'breakItems', keepWhen: ['at', 'on'], item: { at: { from: 'at', omitEmpty: true }, on: { from: 'on', omitEmpty: true } } },
+  },
+  edit: { payload: ['starts', 'day', 'opens', 'shift', 'breaks'] },
+};
+const roster = { starts: '2026-01-31T06:00', day: '2026-01-31', opens: '06:00', shift: { from: '2026-01-31T22:30', until: '05:00' }, breakItems: [{ at: '12:00', on: '2026-02-01' }] };
+is('hours: a point in time goes with its zone, a day and an hour as they are', buildPayload(clockForm, roster),
+  { starts: moment(2026, 0, 31, 6), day: '2026-01-31', opens: '06:00', shift: { from: moment(2026, 0, 31, 22, 30), until: '05:00' }, breaks: [{ at: '12:00', on: '2026-02-01' }] });
+const kept = { starts: '2026-01-31T06:00:30+07:00', day: '2026-01-31', opens: '06:00:00', shift: { from: '2026-01-31T22:30:00Z', until: '05:00' }, breaks: [{ at: '12:00:00', on: '2026-02-01T00:00:00Z', note: 'x' }] };
+const read = opened(clockForm, kept);
+const wall = (iso) => { const d = new Date(iso); return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':'); };
+is('hours: read back by the clock of the user, a day never shifts', [read.starts.slice(11), read.day, read.opens, read.shift.from.slice(11), read.breakItems[0].at, read.breakItems[0].on], [wall(kept.starts), '2026-01-31', '06:00', wall(kept.shift.from), '12:00', '2026-02-01']);
+is('hours: untouched, nothing is sent', buildPatch(clockForm, kept, read, structuredClone(read)), {});
+is('hours: what was left alone in an object or a list goes back as the service wrote it', buildPatch(clockForm, kept, read, { ...read, shift: { ...read.shift, until: '06:00' }, breakItems: [...read.breakItems, { at: '15:00', on: '' }] }),
+  { shift: { from: kept.shift.from, until: '06:00' }, breaks: [...kept.breaks, { at: '15:00' }] });
+is('hours: one that was cleared', buildPatch(clockForm, kept, read, { ...read, starts: '', opens: '' }), { starts: null, opens: null });
+
 is('saved: the same moment written differently is kept', notKept(app.pages.exportJob.config.form, { completionDate: '2026-12-01T03:00:00.000Z' }, { completionDate: '2026-12-01T10:00:00+07:00' }), []);
 
 // ── 2. every example record, through its edit form ──
@@ -158,6 +189,18 @@ is('refused: relations that are gone (422)', placed(422, '[productSpecification 
   [['productSpecification.id', 'This record no longer exists. Pick another one.'], ['serviceCandidate.id', 'This record no longer exists. Pick another one.']]);
 is('refused: NestJS wording', placed(400, 'name should not be empty; category.0.id must be a string'), [['name', 'This field is required.'], ['categoryItems.1.category.id', 'Must be a string.']]);
 is('refused: problems listed one by one, whatever is in their text', serverProblems(new ApiError('validation', '', { status: 400, detail: 'x', problems: [{ path: 'policy[1].id', message: 'must be one of: a; b' }] })), [{ attribute: 'policy[1].id', message: 'Choose one of: a; b.' }]);
+// by their codes, whatever the service says in English (be-go/docs/app-contract.md, 8)
+const inOurWords = (code, params) => problemText({ path: 'x', message: 'in the words of the service', code, params });
+is('refused: by code', [
+  ['required'], ['type'], ['type', { type: 'date' }], ['type', { type: 'time' }], ['type', { type: 'date_time' }], ['max-length', { max: '30' }], ['option'],
+  ['items-min', { min: '2' }], ['items-max', { max: '5' }], ['taken'], ['reference'], ['choice'], ['status'], ['min', { min: '3' }], ['max', { max: 'today' }], ['min', { min: '06:00' }],
+].map((p) => inOurWords(...p)), [
+  'This field is required.', 'This value doesn’t fit here.', 'Choose a day.', 'Enter a time, e.g. 06:00.', 'Choose a day and enter a time.', 'Use 30 characters or fewer.', 'Choose one of the options.',
+  'Add at least 2.', 'Keep at most 5.', 'Another record already has this value.', 'This record no longer exists. Pick another one.', 'This can’t be chosen here. Pick another one.', 'This can’t be changed any more.',
+  'Enter 3 or more.', 'Choose today or earlier.', 'Choose 06:00 or later.',
+]);
+is('refused: a code nobody knows, and none', [inOurWords('weather'), inOurWords('toString'), problemText({ message: 'is required' })], ['In the words of the service.', 'In the words of the service.', 'This field is required.']);
+is('refused: …on their fields', serverProblems(new ApiError('validation', '', { status: 400, detail: 'x', problems: [{ path: 'category[0].id', message: 'references c, which does not exist', code: 'reference' }] })), [{ attribute: 'category[0].id', message: 'This record no longer exists. Pick another one.' }]);
 is('refused: a message about no attribute', placed(400, 'request body has trailing data'), [[null, 'Has trailing data.']].map(([f]) => [f, serverProblems(refused(400, 'request body has trailing data'))[0].message]));
 is('refused: anything else is not about fields', serverProblems(new ApiError('exists', '', { status: 409, detail: 'x already exists' })), []);
 
@@ -240,6 +283,12 @@ is('rules: days within limits', verdicts({ kind: 'date', min: '2026-01-10', max:
 const now = new Date();
 const daysAway = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n).toISOString();
 is('rules: from today on', verdicts({ kind: 'date', min: 'today' }, daysAway(0), daysAway(1), daysAway(-1)), [null, null, 'Choose today or later.']);
+const half = { kind: 'datetime', min: '2026-01-10', max: '2026-01-20T18:00', notBefore: { field: 'start', message: 'Before the start.' } };
+is('rules: a point in time needs a day and an hour', verdicts(half, '2026-01-15T06:00', '2026-01-15T', 'T06:00', '2026-01-15T6'), [null, 'Enter the time as well, e.g. 06:00.', 'Choose the day as well.', 'Enter the time as well, e.g. 06:00.']);
+is('rules: …within limits, of which a day is a whole one', verdicts(half, '2026-01-10T00:00', '2026-01-09T23:59', '2026-01-20T18:00').concat(verdicts({ kind: 'datetime', max: '2026-01-20' }, '2026-01-20T23:59', '2026-01-21T00:00')), [null, 'Choose Jan 10, 2026 or later.', null, null, 'Choose Jan 20, 2026 or earlier.']);
+is('rules: …not before another one on the same day', ['2026-01-15T07:00', '2026-01-15T06:59', '2026-01-15T'].map((v) => problemWith(half, v, { start: '2026-01-15T07:00' })).concat(problemWith(half, '2026-01-15T07:00', { start: '2026-01-16T' })), [null, 'Before the start.', 'Enter the time as well, e.g. 06:00.', null]);
+is('rules: an hour', verdicts({ kind: 'time', min: '06:00', max: '22:00' }, '06:00', '22:00', '05:59', '22:01', '6', '24:00'), [null, null, 'Choose 06:00 or later.', 'Choose 22:00 or earlier.', 'Enter a time, e.g. 06:00.', 'Enter a time, e.g. 06:00.']);
+is('rules: a day that is only a day', verdicts({ kind: 'date', dayOnly: true, min: '2026-01-10', notBefore: { field: 'start', message: 'Before the start.' } }, '2026-01-10', '2026-01-09').concat(problemWith({ kind: 'date', dayOnly: true, notBefore: { field: 'start', message: 'Before the start.' } }, '2026-01-09', { start: '2026-01-10' })), [null, 'Choose Jan 10, 2026 or later.', 'Before the start.']);
 is('rules: JSON of the right shape', [['object', '{}'], ['object', '[]'], ['array', '[1]'], ['array', '{'], ['object', 'null']].map(([jsonType, v]) => !problemWith({ kind: 'json', jsonType }, v)), [true, false, true, false, false]);
 is('rules: a required choice, a box that needs no answer', [problemWith({ kind: 'enum', required: { message: 'Pick one.' } }, ''), problemWith({ kind: 'boolean' }, false)], ['Pick one.', null]);
 
@@ -303,7 +352,7 @@ is('layout rules: on a text', (({ maxLength, unique, required }) => ({ maxLength
 is('layout rules: the form itself stays as it was', [fieldOf(form.fields, 'name').unique, fieldOf(form.fields, 'name').maxLength], [undefined, 255]);
 is('layout rules: a list needs entries, and takes no more than', (({ minItems, maxItems, section }) => ({ minItems, maxItems, required: section.required, hint: section.hint }))(fieldOf(ruled({ categoryItems: { min: 2, max: 3 } }), 'categoryItems')),
   { minItems: { path: ['category.id'], count: 2, message: 'Add at least 2.' }, maxItems: 3, required: true, hint: 'At least 2' });
-is('layout rules: a required list', fieldOf(ruled({ categoryItems: { required: true } }), 'categoryItems').minItems.message, 'Add at least 1.');
+is('layout rules: a required list, of entries and of choices', [form, withControls(form, { categoryItems: { control: 'checkboxes' } })].map((f) => fieldOf(withRules(f, { categoryItems: { required: true } }).fields, 'categoryItems').minItems.message), ['Add at least 1.', 'Choose at least 1.']);
 is('layout rules: doubles allowed again', [fieldOf(form.fields, 'categoryItems').uniqueBy, fieldOf(ruled({ categoryItems: { uniqueBy: false } }), 'categoryItems').uniqueBy], [['category.id'], undefined]);
 const period = (rules) => fieldOf(fieldOf(ruled(rules), 'validFor').fields, 'endDateTime').notBefore;
 is('layout rules: the order of a period, given and taken away', [period({})?.field, period({ validFor: { order: false } }), period({ validFor: { order: ['startDateTime', 'endDateTime'] } })],
@@ -349,6 +398,19 @@ is('controls: the names of values, for the pages around the form', valueLabels({
 const yesNo = { kind: 'boolean', control: 'yes-no', required: { message: 'Say it.' } };
 is('controls: a question that needs an answer', [verdicts(yesNo, '', true, false), verdicts({ ...yesNo, required: true }, ''), verdicts({ kind: 'boolean', required: true }, '')], [['Say it.', null, null], ['This field is required.'], [null]]);
 
+is('controls: a scale', pickKeys(withControls(app.pages.productOfferingPrice.config.form, { recurringChargePeriodLength: { control: 'rating' } }).fields.find((f) => f.name === 'recurringChargePeriodLength'), 'kind', 'control', 'integer'), { kind: 'number', control: 'rating', integer: true });
+is('controls: a list of choices, and one of entries again', [looking({ categoryItems: { control: 'multi-select' } }, 'categoryItems').control, 'control' in looking({ categoryItems: { control: 'entries' } }, 'categoryItems')], ['multi-select', false]);
+const specification = app.pages.productSpecification.config.form;
+const fromList = { list: 'productSpecCharacteristicItems', value: 'name', label: 'description' };
+is('controls: a text in a list as a choice out of another one', pickKeys(fieldOf(fieldOf(withControls(specification, { 'externalIdentifierItems.owner': { optionsFrom: fromList } }).fields, 'externalIdentifierItems').item.fields, 'owner'), 'kind', 'options', 'optionsFrom'), { kind: 'enum', options: [], optionsFrom: fromList });
+is('controls: …which are there once each, by their names or else what they are known by', optionsIn([{ name: 'color', description: 'Its colour' }, { name: ' size ', description: '' }, { name: '', description: 'x' }, { name: 'color', description: 'Twice' }], fromList), [{ value: 'color', label: 'Its colour' }, { value: 'size', label: 'size' }]);
+
+const relation = { kind: 'ref', name: 'category' };
+const shelves = [{ category: { id: '1', name: 'One' }, __source: { version: '2' } }, { category: { id: '', name: 'Written out' }, __source: {} }, { category: { id: '2', name: 'Two' } }];
+is('choices: those of a list, one in the place of a relation is none', chosenIn(shelves, relation), ['1', '2']);
+is('choices: what stays keeps all it had, a new one gets its name', withChosen(shelves, relation, ['1', '3'], (id) => `No. ${id}`), [shelves[1], shelves[0], { category: { id: '3', name: 'No. 3' } }]);
+is('choices: of values', withChosen([{ value: 'a' }], { kind: 'enum', name: 'value' }, ['b', 'a'], String), [{ value: 'b' }, { value: 'a' }]);
+
 const started = (controls) => withControls(form, controls).fields;
 const today = new Date();
 const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
@@ -366,7 +428,32 @@ const term = (more) => ({ ...newItem(fieldOf(withTerm, 'productOfferingTermItems
 is('defaults: the same in a new entry of a list, an old one stays as it is', withoutUnused(withTerm, { ...emptyItem(withTerm), productOfferingTermItems: [term({ name: 'New' }), { ...term({ name: 'Old' }), __source: {} }] }, (v) => 'duration' in v && !('__source' in v))
   .productOfferingTermItems.map((t) => t.duration.units), ['', 'month']);
 
-// ── 10. rows and conditions of spec/layout.yaml ──
+const clockwork = newItem([{ kind: 'time', name: 'a', default: 'now' }, { kind: 'time', name: 'b', default: '06:00' }, { kind: 'date', dayOnly: true, name: 'c', default: 'today' }, { kind: 'datetime', name: 'd', default: 'now' }, { kind: 'datetime', name: 'e', default: '2026-01-31' }, { kind: 'datetime', name: 'f', default: '2026-01-31T06:00' }]);
+const minutesAgo = (text) => (Date.now() - new Date(text).getTime()) / 60000;
+is('defaults: now and today, for hours, days and points in time', [clockwork.d.slice(11) === clockwork.a, clockwork.d.slice(0, 10) === clockwork.c, minutesAgo(clockwork.d) >= 0 && minutesAgo(clockwork.d) < 2, clockwork.b, clockwork.e, clockwork.f], [true, true, true, '06:00', '2026-01-31T00:00', '2026-01-31T06:00']);
+
+// ── 10. what a form is shown in; rows and conditions of spec/layout.yaml ──
+
+const { containerFor } = await tool('formSize.mjs');
+const short = (n) => Array.from({ length: n }, (_, i) => ({ kind: 'text', name: `t${i}`, label: `T${i}` }));
+const long = { kind: 'textarea', name: 'long', label: 'Long' };
+const object = (...fields) => ({ kind: 'group', name: 'object', label: 'Object', fields });
+const entries = (name, fields, more = {}) => ({ kind: 'repeatable', name, section: { title: name }, item: { fields }, ...more });
+is('container: by how many inputs there are', [1, 4, 5, 8, 9, 14, 15].map((n) => containerFor(short(n))), ['sm', 'sm', 'md', 'md', 'lg', 'lg', 'page']);
+is('container: a long text needs room; the inputs of an object count one by one', [[long], [object(long)], [...short(2), object(...short(3))], [...short(12), object(...short(3))]].map(containerFor), ['md', 'md', 'md', 'page']);
+is('container: flat lists; three of them, or a list within a list', [
+  [entries('a', short(6))], [entries('a', short(1)), entries('b', short(1))], ['a', 'b', 'c'].map((n) => entries(n, short(1))), [entries('a', [{ kind: 'list', name: 'b', item: { fields: short(1) } }])],
+].map(containerFor), ['lg', 'lg', 'page', 'page']);
+is('container: a list of choices is one input', containerFor(['a', 'b', 'c'].map((n) => entries(n, short(1), { control: 'checkboxes' }))), 'sm');
+const fitting = { mode: 'auto', size: 'auto', navigation: 'scroll', hidden: [] };
+const shownIn = (arranged, n, before) => containerOf({ ...fitting, ...arranged }, short(n), before);
+is('container: an open dialog only grows, and never becomes a page; a page stays one', [shownIn({}, 5, 'sm'), shownIn({}, 1, 'lg'), shownIn({}, 20, 'md'), shownIn({}, 1, 'page')], ['md', 'lg', 'lg', 'page']);
+is('container: what the layout says goes first', [shownIn({ size: 'sm' }, 9), shownIn({ size: 'sm' }, 20), shownIn({ mode: 'dialog' }, 20), shownIn({ mode: 'page' }, 1), shownIn({ navigation: 'steps' }, 1), shownIn({ mode: 'dialog', navigation: 'steps' }, 1)], ['sm', 'page', 'lg', 'page', 'page', 'sm']);
+const widths = (fields, container) => itemsOf(selfArranged(fields, container)).map((s) => [s.key, s.fields.map((f) => [f.field, f.spans.md, f.spans.lg].join(' '))]);
+is('sections: a small dialog has one column; a wider one more, but not for a long text', [widths([...short(2), long], 'sm'), widths([...short(2), long, object(...short(2))], 'md')],
+  [[['fields', ['t0 12 12', 't1 12 12', 'long 12 12']]], [['fields', ['t0 6 4', 't1 6 4', 'long 12 12', 'object 12 12']]]]);
+is('sections: a page has what is general, then each object and each list; two small ones side by side', selfArranged([...short(2), object(...short(2)), entries('a', short(1)), entries('b', short(3)), entries('c', short(1), { control: 'checkboxes' })], 'page').map((r) => r.columns.map((c) => c.items.map((s) => `${s.title}: ${s.fields.map((f) => f.field)}`).join())),
+  [['General: t0,t1,c'], ['Object: object', 'a: a'], ['b: b']]);
 
 is('widths: a number, from where it counts', [spansOf(6, 'md'), spansOf(6, 'lg'), spansOf(undefined, 'lg')], [{ base: 12, md: 6, lg: 6 }, { base: 12, md: 12, lg: 6 }, { base: 12, md: 12, lg: 12 }]);
 is('widths: a size that is not given takes the one below', [spansOf({ base: 6, lg: 3 }, 'lg'), spansOf({ md: 4 }, 'lg')], [{ base: 6, md: 6, lg: 3 }, { base: 12, md: 4, lg: 4 }]);
@@ -389,7 +476,8 @@ const gone = (values) => [...hiddenFields(itemsOf(three.rows), { ...untouched, .
 is('hidden: a field, a section', [gone({}), gone({ isBundle: true, lifecycleStatus: 'Retired', description: 'x' })], [['statusReason', 'bundledProductOfferingItems', 'description', 'policyItems'], []]);
 is('hidden: one that is hidden itself counts as empty', gone({ description: 'x', lifecycleStatus: 'Retired' }), ['bundledProductOfferingItems', 'description', 'policyItems']);
 is('form: fields nobody placed come last, hidden ones not at all', (({ key, fields }) => [key, fields.some((f) => f.field === 'placeItems'), fields.some((f) => f.field === 'channelItems')])(itemsOf(three.rows).at(-1)), ['other', false, true]);
-is('form: a dialog nobody arranged stays as it is', arrangeForm(form, {}), undefined);
+is('form: one nobody arranged fits itself', arrangeForm(form, {}), fitting);
+is('form: a dialog without a size is the one of the template', [arrangeForm(form, {}, { mode: 'dialog' }), arrangeForm(form, { form: { mode: 'dialog' } }, { mode: 'page' }), arrangeForm(form, {}, { mode: 'dialog', size: 'md' })?.size], [undefined, undefined, 'md']);
 const twoColumns = arrangeForm(form, { form: { rows: [[{ span: 8, sections: [{ key: 'a', title: 'A', fields: ['name'] }] }, { span: 4, sticky: true, sections: [{ key: 'b', title: 'B', fields: ['description'] }] }]] } });
 is('form: sections in columns', twoColumns.rows[0].columns.map((c) => [c.spans.lg, c.spans.md, !!c.sticky, c.items.map((s) => s.key)]), [[8, 12, false, ['a']], [4, 12, true, ['b']]]);
 is('rows: what is left empty is gone, the others keep their place', only([{ columns: [{ items: [3] }] }, { columns: [{ items: [3] }, { items: [1, 2] }] }], (n) => n < 2), [{ key: 1, columns: [{ key: 1, items: [1] }] }]);
@@ -439,7 +527,6 @@ is('per value: with many values only the most common are asked about', [question
 
 // ── 12. the theme of spec/layout.yaml ──
 
-const tool = (file) => import(url.pathToFileURL(path.join(NEUDELA_LAB, 'tools', file)).href);
 const { NEUDELA, PRESETS, TONES, contrastProblems, paletteOf, recoloured, themeCss, themedPage, tokensOf } = await tool('theme.mjs');
 const { contrast, fromLch } = await tool('colour.mjs');
 const { palette, colors } = builtinTemplate().template.theme;
@@ -476,6 +563,8 @@ for (const [i, primary] of mainColours.entries()) {
   }
 }
 is(`theme: ${mainColours.length} main colours, on pages and bars`, faint, []);
+is('theme: greys that differ in the dark, until somebody names them', [{ preset: 'forest' }, { preset: 'forest', neutral: 'gray' }].map((t) => { const all = tokensOf([neudela, themeCss(t)]); return all.light['--slate-900'] === all.dark['--slate-900']; }), [false, true]);
+is('theme: a token of the preset, and one of your own over it', [{}, { '--color-border': '#333333' }].map((dark) => tokensOf([neudela, themeCss({ preset: 'forest', neutral: 'slate', tokens: { dark } })]).dark['--color-border']), [slate[700], '#333333']);
 is('theme: a token of your own that cannot be read is told', unreadable({ primary: '#2563eb', tokens: { dark: { '--color-text-secondary': '#444444' } } }).length > 3, true);
 
 const written = '.a{color:#df7e30;box-shadow:0 0 0 3px #df7e3033!important}.b{background:#0b111e;color:#c3571c}:root{--orange-500:#ea580c}';

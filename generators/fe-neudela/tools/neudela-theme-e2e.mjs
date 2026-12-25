@@ -6,9 +6,10 @@
  *   node fe-neudela/tools/neudela-theme-e2e.mjs <base url> <app dir> [--shots <dir>] [--only <name>]
  *
  * For every preset, and for main colours that are hard to write on, in light and dark: all text on the
- * Overview, a list, a form with errors, a dialog with its pickers and a record is measured as it is on
- * screen, against what is behind it (WCAG AA: 4.5, large text 3). Then corners, density, font, the look
- * of components, single tokens, what a mistake in the YAML says, and the app as it is built.
+ * Overview, a list, a form with errors, a dialog with its pickers, a scale, a list of choices and a
+ * record is measured as it is on screen, against what is behind it (WCAG AA: 4.5, large text 3). Then
+ * corners, density, font, the look of components, single tokens, what a mistake in the YAML says, and
+ * the app as it is built.
  */
 import fs from 'node:fs';
 import net from 'node:net';
@@ -30,6 +31,10 @@ const ONLY = option('--only');
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const LAYOUT = path.join(APP, 'spec', 'layout.yaml');
 const original = fs.readFileSync(LAYOUT, 'utf8');
+const { pages, ...layout } = yaml.load(original, { schema: yaml.CORE_SCHEMA });
+// controls the layout of this app has no use for
+pages.productCatalog.form = { controls: { categoryItems: { control: 'multi-select' } } };
+pages.productOfferingPrice.form = { controls: { recurringChargePeriodLength: { control: 'rating' } }, rules: { recurringChargePeriodLength: { min: 1, max: 5 } } };
 
 const results = [];
 const check = (label, ok, info = '') => {
@@ -65,7 +70,7 @@ function wear(theme) {
   turn += 1;
   const marker = `0 0 0 ${turn}px #000`;
   const tokens = { ...theme.tokens, light: { ...theme.tokens?.light, '--shadow-xl': marker } };
-  fs.writeFileSync(LAYOUT, yaml.dump({ ...yaml.load(original, { schema: yaml.CORE_SCHEMA }), theme: { ...theme, tokens } }));
+  fs.writeFileSync(LAYOUT, yaml.dump({ ...layout, pages, theme: { ...theme, tokens } }));
   return async (page, route = '/') => {
     for (const end = Date.now() + 15000; Date.now() < end;) {
       // the page may just be reloading by itself
@@ -165,6 +170,18 @@ async function measure(page, arrive, name) {
   await page.getByRole('dialog').waitFor();
   await page.getByRole('dialog').getByRole('button', { name: /^Create/ }).hover();
   await look('dialog');
+  await page.getByRole('combobox', { name: 'Categories' }).click();
+  await page.getByRole('option').first().click(); // the list stays open for the next one
+  await page.locator('.fm-chosen__item').waitFor();
+  await look('choices');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Discard changes' }).click(); // the app does not let go of it otherwise
+
+  await visit(page, '/product-offering-price/new');
+  await page.getByRole('radio', { name: '3', exact: true }).click();
+  await page.getByRole('radio', { name: '4', exact: true }).hover();
+  await look('scale');
 
   await visit(page, '/product-offering');
   await page.locator('tbody tr').nth(1).locator('.lt-action').click();

@@ -1,4 +1,4 @@
-import type { DetailConfig, KeyValueItemConfig, OverviewBlockConfig } from '../resource/types';
+import type { DetailConfig, KeyValueItemConfig, OverviewBlockConfig, RelatedConfig } from '../resource/types';
 import { TEXT } from '../text';
 import { arrangedRows, fullWidth, itemsOf, templateRow } from './arrange';
 import { valueLabels, withValueLabels } from './controls';
@@ -64,6 +64,11 @@ function withLabels(config: DetailConfig, page: PageLayout): DetailConfig {
   const named = (blocks: OverviewBlockConfig[]) => blocks.map((b) => (b.block === 'key-value' ? { ...b, items: b.items.map((i) => withValueLabels(i, i.path, labels)) } : b));
   return { ...config, overview: { ...config.overview, main: named(config.overview.main), aside: named(config.overview.aside) } };
 }
+
+/** The pages that become a tab of the record page, in the order of the layout. */
+export const arrangeRelated = (related: RelatedConfig[], { detail }: PageLayout): RelatedConfig[] => (detail?.related ?? []).flatMap(({ page, by, label, columns }) => related
+  .filter((r) => r.page === page && (!by || r.by === by))
+  .map((r) => ({ ...r, ...(label ? { label } : {}), ...(columns ? { columns } : {}) })));
 
 /** The record page as arranged: its blocks in rows, and which collections share a tab. */
 export function arrangeDetail(config: DetailConfig, page: PageLayout, template: DetailTemplate): { detail: DetailConfig; layout: ArrangedDetail } {

@@ -1,0 +1,1233 @@
+{
+  "about": "What a form made from records shows, requires and accepts (generators/be-go/docs/app-contract.md, 8). The Go engine (platform/forms) and the portal (src/fill/engine.ts) are both tested with these cases.",
+  "forms": {
+    "toilet": {
+      "definition": {
+        "sections": [
+          { "code": "persiapan", "name": "Persiapan" },
+          { "code": "pemeriksaan", "name": "Pemeriksaan" },
+          { "code": "perlengkapan", "name": "Perlengkapan" },
+          { "code": "penutup", "name": "Penutup" }
+        ],
+        "fields": [
+          {
+            "code": "alat_bahan",
+            "sectionCode": "persiapan",
+            "type": "instruction",
+            "label": "Alat dan bahan",
+            "content": "Sapu, pel, cairan pembersih, dan tisu."
+          },
+          { "code": "toilet_bersih", "sectionCode": "pemeriksaan", "type": "yes_no", "label": "Apakah toilet sudah bersih?", "required": true },
+          { "code": "alasan", "sectionCode": "pemeriksaan", "type": "long_text", "label": "Alasan belum bersih", "required": true },
+          { "code": "kondisi_fasilitas", "sectionCode": "pemeriksaan", "type": "radio_button", "label": "Kondisi fasilitas", "required": true },
+          {
+            "code": "foto_fasilitas",
+            "sectionCode": "pemeriksaan",
+            "type": "photo_upload",
+            "label": "Foto fasilitas",
+            "required": false,
+            "minFiles": 1,
+            "maxFiles": 3
+          },
+          {
+            "code": "sisa_tisu",
+            "sectionCode": "perlengkapan",
+            "type": "number",
+            "label": "Sisa tisu",
+            "required": true,
+            "minValue": "0",
+            "unit": "gulung"
+          },
+          { "code": "tindak_lanjut", "sectionCode": "perlengkapan", "type": "short_text", "label": "Tindak lanjut", "required": true },
+          { "code": "ttd_petugas", "sectionCode": "penutup", "type": "digital_signature", "label": "Tanda tangan petugas", "required": true }
+        ],
+        "options": [
+          { "fieldCode": "kondisi_fasilitas", "value": "baik", "label": "Baik" },
+          { "fieldCode": "kondisi_fasilitas", "value": "perlu_perbaikan", "label": "Perlu perbaikan" }
+        ],
+        "files": [{"fieldCode": "foto_fasilitas", "mimeType": "image/jpeg"}, {"fieldCode": "foto_fasilitas", "mimeType": "image/png"}],
+        "rules": [
+          { "code": "r1", "action": "show", "targetFieldCode": "alasan" },
+          { "code": "r2", "action": "require", "targetFieldCode": "foto_fasilitas" },
+          { "code": "r3", "action": "show", "targetFieldCode": "tindak_lanjut" }
+        ],
+        "conditions": [
+          { "ruleCode": "r1", "triggerFieldCode": "toilet_bersih", "operator": "equals", "value": "no" },
+          { "ruleCode": "r2", "triggerFieldCode": "kondisi_fasilitas", "operator": "equals", "value": "perlu_perbaikan" },
+          { "ruleCode": "r3", "triggerFieldCode": "sisa_tisu", "operator": "less_than", "value": "2" }
+        ]
+      }
+    },
+    "chain": {
+      "definition": {
+        "sections": [{"code": "s1", "name": "S1"}, {"code": "s2", "name": "S2"}, {"code": "s3", "name": "S3"}],
+        "fields": [
+          { "code": "a", "sectionCode": "s1", "type": "yes_no", "label": "a" },
+          { "code": "b", "sectionCode": "s1", "type": "short_text", "label": "b", "required": true },
+          { "code": "c", "sectionCode": "s1", "type": "short_text", "label": "c" },
+          { "code": "d", "sectionCode": "s1", "type": "short_text", "label": "d" },
+          { "code": "e", "sectionCode": "s1", "type": "checkbox", "label": "e" },
+          { "code": "f", "sectionCode": "s1", "type": "short_text", "label": "f" },
+          { "code": "g", "sectionCode": "s1", "type": "short_text", "label": "g" },
+          { "code": "h", "sectionCode": "s2", "type": "short_text", "label": "h", "required": true },
+          { "code": "i", "sectionCode": "s3", "type": "radio_button", "label": "i" },
+          { "code": "j", "sectionCode": "s3", "type": "short_text", "label": "j" },
+          { "code": "k", "sectionCode": "s3", "type": "short_text", "label": "k" },
+          { "code": "l", "sectionCode": "s3", "type": "short_text", "label": "l" },
+          { "code": "m", "sectionCode": "s3", "type": "multi_select", "label": "m" },
+          { "code": "n", "sectionCode": "s3", "type": "short_text", "label": "n" },
+          { "code": "o", "sectionCode": "s3", "type": "short_text", "label": "o" }
+        ],
+        "options": [
+          { "fieldCode": "i", "value": "x", "label": "X" },
+          { "fieldCode": "i", "value": "y", "label": "Y" },
+          { "fieldCode": "m", "value": "p", "label": "P" },
+          { "fieldCode": "m", "value": "q", "label": "Q" },
+          { "fieldCode": "m", "value": "r", "label": "R" }
+        ],
+        "files": [],
+        "rules": [
+          { "code": "b1", "action": "show", "targetFieldCode": "b" },
+          { "code": "c1", "action": "show", "targetFieldCode": "c" },
+          { "code": "d1", "action": "show", "targetFieldCode": "d" },
+          { "code": "f1", "action": "show", "targetFieldCode": "f" },
+          { "code": "g1", "action": "show", "targetFieldCode": "g" },
+          { "code": "s2", "action": "show", "targetSectionCode": "s2" },
+          { "code": "j1", "action": "show", "targetFieldCode": "j" },
+          { "code": "j2", "action": "hide", "targetFieldCode": "j" },
+          { "code": "k1", "action": "show", "targetFieldCode": "k", "conjunction": "or" },
+          { "code": "l1", "action": "show", "targetFieldCode": "l", "conjunction": "and" },
+          { "code": "n1", "action": "show", "targetFieldCode": "n" },
+          { "code": "o1", "action": "show", "targetFieldCode": "o" }
+        ],
+        "conditions": [
+          { "ruleCode": "b1", "triggerFieldCode": "a", "operator": "equals", "value": "yes" },
+          { "ruleCode": "c1", "triggerFieldCode": "b", "operator": "filled" },
+          { "ruleCode": "d1", "triggerFieldCode": "b", "operator": "empty" },
+          { "ruleCode": "f1", "triggerFieldCode": "e", "operator": "unchecked" },
+          { "ruleCode": "g1", "triggerFieldCode": "e", "operator": "checked" },
+          { "ruleCode": "s2", "triggerFieldCode": "a", "operator": "equals", "value": "yes" },
+          { "ruleCode": "j1", "triggerFieldCode": "i", "operator": "equals", "value": "x" },
+          { "ruleCode": "j2", "triggerFieldCode": "e", "operator": "checked" },
+          { "ruleCode": "k1", "triggerFieldCode": "i", "operator": "equals", "value": "y" },
+          { "ruleCode": "k1", "triggerFieldCode": "e", "operator": "checked" },
+          { "ruleCode": "l1", "triggerFieldCode": "i", "operator": "equals", "value": "y" },
+          { "ruleCode": "l1", "triggerFieldCode": "e", "operator": "checked" },
+          { "ruleCode": "n1", "triggerFieldCode": "m", "operator": "contains", "value": "p" },
+          { "ruleCode": "o1", "triggerFieldCode": "m", "operator": "not_contains", "value": "p" }
+        ]
+      }
+    },
+    "compare": {
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "suhu", "sectionCode": "s", "type": "decimal", "label": "suhu" },
+          { "code": "tindak", "sectionCode": "s", "type": "short_text", "label": "tindak" },
+          { "code": "catat", "sectionCode": "s", "type": "short_text", "label": "catat" },
+          { "code": "sama", "sectionCode": "s", "type": "short_text", "label": "sama" },
+          { "code": "beda", "sectionCode": "s", "type": "short_text", "label": "beda" },
+          { "code": "lebih", "sectionCode": "s", "type": "short_text", "label": "lebih" },
+          { "code": "tgl", "sectionCode": "s", "type": "date", "label": "tgl" },
+          { "code": "lewat", "sectionCode": "s", "type": "short_text", "label": "lewat" },
+          { "code": "sebelum", "sectionCode": "s", "type": "short_text", "label": "sebelum" },
+          { "code": "tepat", "sectionCode": "s", "type": "short_text", "label": "tepat" },
+          { "code": "nilai", "sectionCode": "s", "type": "rating", "label": "nilai" },
+          { "code": "rendah", "sectionCode": "s", "type": "short_text", "label": "rendah" }
+        ],
+        "options": [],
+        "files": [],
+        "rules": [
+          { "code": "tindak", "action": "show", "targetFieldCode": "tindak" },
+          { "code": "catat", "action": "show", "targetFieldCode": "catat" },
+          { "code": "sama", "action": "show", "targetFieldCode": "sama" },
+          { "code": "beda", "action": "show", "targetFieldCode": "beda" },
+          { "code": "lebih", "action": "show", "targetFieldCode": "lebih" },
+          { "code": "lewat", "action": "show", "targetFieldCode": "lewat" },
+          { "code": "sebelum", "action": "show", "targetFieldCode": "sebelum" },
+          { "code": "tepat", "action": "show", "targetFieldCode": "tepat" },
+          { "code": "rendah", "action": "show", "targetFieldCode": "rendah" }
+        ],
+        "conditions": [
+          { "ruleCode": "tindak", "triggerFieldCode": "suhu", "operator": "out_of_range", "value": "20", "valueTo": "26" },
+          { "ruleCode": "catat", "triggerFieldCode": "suhu", "operator": "in_range", "value": "20", "valueTo": "26" },
+          { "ruleCode": "sama", "triggerFieldCode": "suhu", "operator": "equals", "value": "22.5" },
+          { "ruleCode": "beda", "triggerFieldCode": "suhu", "operator": "not_equals", "value": "22.5" },
+          { "ruleCode": "lebih", "triggerFieldCode": "suhu", "operator": "greater_than", "value": "26" },
+          { "ruleCode": "lewat", "triggerFieldCode": "tgl", "operator": "after", "value": "2027-01-31" },
+          { "ruleCode": "sebelum", "triggerFieldCode": "tgl", "operator": "before", "value": "2027-01-31" },
+          { "ruleCode": "tepat", "triggerFieldCode": "tgl", "operator": "equals", "value": "2027-01-31" },
+          { "ruleCode": "rendah", "triggerFieldCode": "nilai", "operator": "less_than", "value": "3" }
+        ]
+      }
+    },
+    "types": {
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "info", "sectionCode": "s", "type": "instruction", "label": "info", "content": "Baca dulu." },
+          { "code": "teks", "sectionCode": "s", "type": "short_text", "label": "teks", "required": true, "minValue": "3", "maxValue": "5" },
+          { "code": "kode", "sectionCode": "s", "type": "short_text", "label": "kode", "format": "[A-Z]{2}[0-9]+" },
+          { "code": "cerita", "sectionCode": "s", "type": "long_text", "label": "cerita", "maxValue": "10" },
+          { "code": "jumlah", "sectionCode": "s", "type": "number", "label": "jumlah", "required": true, "minValue": "0", "maxValue": "10" },
+          { "code": "suhu", "sectionCode": "s", "type": "decimal", "label": "suhu", "decimalPlaces": 1, "minValue": "-5", "maxValue": "40" },
+          { "code": "tgl", "sectionCode": "s", "type": "date", "label": "tgl", "minValue": "2027-01-01", "maxValue": "2027-12-31" },
+          { "code": "jam", "sectionCode": "s", "type": "time", "label": "jam", "minValue": "06:00", "maxValue": "18:00" },
+          { "code": "saat", "sectionCode": "s", "type": "date_time", "label": "saat" },
+          { "code": "pilih", "sectionCode": "s", "type": "single_select", "label": "pilih", "required": true },
+          { "code": "banyak", "sectionCode": "s", "type": "multi_select", "label": "banyak", "required": true, "minValue": "2", "maxValue": "2" },
+          { "code": "satu", "sectionCode": "s", "type": "radio_button", "label": "satu" },
+          { "code": "setuju", "sectionCode": "s", "type": "checkbox", "label": "setuju", "required": true },
+          { "code": "ya", "sectionCode": "s", "type": "yes_no", "label": "ya", "required": true },
+          { "code": "lulus", "sectionCode": "s", "type": "pass_fail", "label": "lulus" },
+          { "code": "nilai", "sectionCode": "s", "type": "rating", "label": "nilai" },
+          { "code": "skala", "sectionCode": "s", "type": "rating", "label": "skala", "minValue": "1", "maxValue": "10" },
+          { "code": "foto", "sectionCode": "s", "type": "photo_upload", "label": "foto", "required": true, "minFiles": 2, "maxFiles": 3 },
+          { "code": "foto_bebas", "sectionCode": "s", "type": "photo_upload", "label": "foto_bebas", "minFiles": 2, "maxFiles": 3 },
+          { "code": "foto_wajib", "sectionCode": "s", "type": "photo_upload", "label": "foto_wajib", "required": true },
+          { "code": "ttd", "sectionCode": "s", "type": "digital_signature", "label": "ttd", "required": true }
+        ],
+        "options": [
+          { "fieldCode": "pilih", "value": "a", "label": "A" },
+          { "fieldCode": "pilih", "value": "b", "label": "B" },
+          { "fieldCode": "banyak", "value": "a", "label": "A" },
+          { "fieldCode": "banyak", "value": "b", "label": "B" },
+          { "fieldCode": "banyak", "value": "c", "label": "C" },
+          { "fieldCode": "satu", "value": "a", "label": "A" },
+          { "fieldCode": "satu", "value": "b", "label": "B" }
+        ],
+        "files": [
+          { "fieldCode": "foto", "mimeType": "image/jpeg" },
+          { "fieldCode": "foto_bebas", "mimeType": "image/jpeg" },
+          { "fieldCode": "foto_wajib", "mimeType": "image/jpeg" }
+        ],
+        "rules": [],
+        "conditions": []
+      },
+      "sample": {
+        "answers": {
+          "teks": "abc",
+          "kode": "AB12",
+          "cerita": "baik",
+          "jumlah": "4",
+          "suhu": "36.5",
+          "tgl": "2027-01-31",
+          "jam": "06:00",
+          "saat": "2027-01-31T06:00",
+          "pilih": "a",
+          "banyak": ["a", "b"],
+          "satu": "b",
+          "setuju": "true",
+          "ya": "no",
+          "lulus": "pass",
+          "nilai": "5",
+          "skala": "10"
+        },
+        "files": { "foto": 2, "foto_wajib": 1, "ttd": 1 }
+      }
+    }
+  },
+  "visibility": [
+    {
+      "name": "nothing answered: what depends on an answer is not there",
+      "form": "toilet",
+      "answers": {},
+      "shown": ["alat_bahan", "toilet_bersih", "kondisi_fasilitas", "foto_fasilitas", "sisa_tisu", "ttd_petugas"],
+      "required": ["toilet_bersih", "kondisi_fasilitas", "sisa_tisu", "ttd_petugas"]
+    },
+    {
+      "name": "every condition holds",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "no", "kondisi_fasilitas": "perlu_perbaikan", "sisa_tisu": "1" },
+      "shown": ["alat_bahan", "toilet_bersih", "alasan", "kondisi_fasilitas", "foto_fasilitas", "sisa_tisu", "tindak_lanjut", "ttd_petugas"],
+      "required": ["toilet_bersih", "alasan", "kondisi_fasilitas", "foto_fasilitas", "sisa_tisu", "tindak_lanjut", "ttd_petugas"]
+    },
+    {
+      "name": "no condition holds",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "yes", "kondisi_fasilitas": "baik", "sisa_tisu": "2" },
+      "shown": ["alat_bahan", "toilet_bersih", "kondisi_fasilitas", "foto_fasilitas", "sisa_tisu", "ttd_petugas"],
+      "required": ["toilet_bersih", "kondisi_fasilitas", "sisa_tisu", "ttd_petugas"]
+    },
+    {
+      "name": "numbers are compared as numbers",
+      "form": "toilet",
+      "answers": { "sisa_tisu": "10" },
+      "shown": ["alat_bahan", "toilet_bersih", "kondisi_fasilitas", "foto_fasilitas", "sisa_tisu", "ttd_petugas"],
+      "required": ["toilet_bersih", "kondisi_fasilitas", "sisa_tisu", "ttd_petugas"]
+    },
+    {
+      "name": "an untouched checkbox is not ticked; a hidden or unanswered trigger holds nothing",
+      "form": "chain",
+      "answers": {},
+      "shown": ["a", "e", "f", "i", "m"],
+      "required": []
+    },
+    {
+      "name": "a visible, unanswered trigger holds only empty; a section comes with its fields",
+      "form": "chain",
+      "answers": { "a": "yes" },
+      "shown": ["a", "b", "d", "e", "f", "h", "i", "m"],
+      "required": ["b", "h"]
+    },
+    {
+      "name": "spaces are no answer",
+      "form": "chain",
+      "answers": { "a": "yes", "b": "  " },
+      "shown": ["a", "b", "d", "e", "f", "h", "i", "m"],
+      "required": ["b", "h"]
+    },
+    {
+      "name": "filled",
+      "form": "chain",
+      "answers": { "a": "yes", "b": "x" },
+      "shown": ["a", "b", "c", "e", "f", "h", "i", "m"],
+      "required": ["b", "h"]
+    },
+    {
+      "name": "the answer of a hidden trigger does not count, nor does its being empty",
+      "form": "chain",
+      "answers": { "a": "no", "b": "x" },
+      "shown": ["a", "e", "f", "i", "m"],
+      "required": []
+    },
+    {
+      "name": "hide wins over show; or needs one condition, and needs all",
+      "form": "chain",
+      "answers": { "e": "true", "i": "x" },
+      "shown": ["a", "e", "g", "i", "k", "m"],
+      "required": []
+    },
+    {
+      "name": "show without a hide that holds",
+      "form": "chain",
+      "answers": { "e": "false", "i": "x" },
+      "shown": ["a", "e", "f", "i", "j", "m"],
+      "required": []
+    },
+    {
+      "name": "and with both conditions",
+      "form": "chain",
+      "answers": { "e": "true", "i": "y" },
+      "shown": ["a", "e", "g", "i", "k", "l", "m"],
+      "required": []
+    },
+    { "name": "not_contains needs an answer", "form": "chain", "answers": { "m": ["q"] }, "shown": ["a", "e", "f", "i", "m", "o"], "required": [] },
+    { "name": "contains", "form": "chain", "answers": { "m": ["p", "q"] }, "shown": ["a", "e", "f", "i", "m", "n"], "required": [] },
+    { "name": "an empty list is no answer", "form": "chain", "answers": { "m": [] }, "shown": ["a", "e", "f", "i", "m"], "required": [] },
+    {
+      "name": "a range includes its lower end",
+      "form": "compare",
+      "answers": { "suhu": "20" },
+      "shown": ["suhu", "catat", "beda", "tgl", "nilai"],
+      "required": []
+    },
+    {
+      "name": "a range includes its upper end",
+      "form": "compare",
+      "answers": { "suhu": "26" },
+      "shown": ["suhu", "catat", "beda", "tgl", "nilai"],
+      "required": []
+    },
+    {
+      "name": "out of the range, above",
+      "form": "compare",
+      "answers": { "suhu": "26.1" },
+      "shown": ["suhu", "tindak", "beda", "lebih", "tgl", "nilai"],
+      "required": []
+    },
+    {
+      "name": "out of the range, below; 9 is less than 20",
+      "form": "compare",
+      "answers": { "suhu": "9" },
+      "shown": ["suhu", "tindak", "beda", "tgl", "nilai"],
+      "required": []
+    },
+    {
+      "name": "22.50 equals 22.5",
+      "form": "compare",
+      "answers": { "suhu": "22.50" },
+      "shown": ["suhu", "catat", "sama", "tgl", "nilai"],
+      "required": []
+    },
+    {
+      "name": "an answer that is not of its type holds only filled",
+      "form": "compare",
+      "answers": { "suhu": "panas" },
+      "shown": ["suhu", "tgl", "nilai"],
+      "required": []
+    },
+    { "name": "after", "form": "compare", "answers": { "tgl": "2027-02-01" }, "shown": ["suhu", "tgl", "lewat", "nilai"], "required": [] },
+    { "name": "before", "form": "compare", "answers": { "tgl": "2027-01-30" }, "shown": ["suhu", "tgl", "sebelum", "nilai"], "required": [] },
+    {
+      "name": "the day itself is neither before nor after",
+      "form": "compare",
+      "answers": { "tgl": "2027-01-31" },
+      "shown": ["suhu", "tgl", "tepat", "nilai"],
+      "required": []
+    },
+    { "name": "less than", "form": "compare", "answers": { "nilai": "2" }, "shown": ["suhu", "tgl", "nilai", "rendah"], "required": [] },
+    { "name": "not less than", "form": "compare", "answers": { "nilai": "3" }, "shown": ["suhu", "tgl", "nilai"], "required": [] }
+  ],
+  "answers": [
+    {
+      "name": "nothing filled in: every required field on screen, in the order of the form",
+      "form": "toilet",
+      "answers": {},
+      "files": {},
+      "errors": [
+        { "path": "toilet_bersih", "code": "required" },
+        { "path": "kondisi_fasilitas", "code": "required" },
+        { "path": "sisa_tisu", "code": "required" },
+        { "path": "ttd_petugas", "code": "required" }
+      ]
+    },
+    {
+      "name": "required because of an answer",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "no", "kondisi_fasilitas": "perlu_perbaikan", "sisa_tisu": "1" },
+      "files": {},
+      "errors": [
+        { "path": "alasan", "code": "required" },
+        { "path": "foto_fasilitas", "code": "files-min", "params": { "min": "1" } },
+        { "path": "tindak_lanjut", "code": "required" },
+        { "path": "ttd_petugas", "code": "required" }
+      ]
+    },
+    {
+      "name": "complete",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "yes", "kondisi_fasilitas": "baik", "sisa_tisu": "5" },
+      "files": { "ttd_petugas": 1 },
+      "errors": []
+    },
+    {
+      "name": "a hidden field is not looked at, whatever it holds",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "yes", "alasan": 7, "kondisi_fasilitas": "baik", "sisa_tisu": "5", "tindak_lanjut": ["x"] },
+      "files": { "ttd_petugas": 1 },
+      "errors": []
+    },
+    {
+      "name": "an optional photo may be there",
+      "form": "toilet",
+      "answers": { "toilet_bersih": "yes", "kondisi_fasilitas": "baik", "sisa_tisu": "5" },
+      "files": { "ttd_petugas": 1, "foto_fasilitas": 3 },
+      "errors": []
+    },
+    { "name": "every type, all in order", "form": "types", "change": {}, "errors": [] },
+    { "name": "an answer to no field is ignored", "form": "types", "change": { "answers": { "tidak_ada": "1" } }, "errors": [] },
+    {
+      "name": "a required text left out",
+      "form": "types",
+      "change": { "answers": { "teks": null } },
+      "errors": [{"path": "teks", "code": "required"}]
+    },
+    { "name": "only spaces", "form": "types", "change": { "answers": { "teks": "   " } }, "errors": [{ "path": "teks", "code": "required" }] },
+    {
+      "name": "too short",
+      "form": "types",
+      "change": { "answers": { "teks": "ab" } },
+      "errors": [{"path": "teks", "code": "min-length", "params": {"min": "3"}}]
+    },
+    {
+      "name": "too long",
+      "form": "types",
+      "change": { "answers": { "teks": "abcdef" } },
+      "errors": [{"path": "teks", "code": "max-length", "params": {"max": "5"}}]
+    },
+    { "name": "characters are counted, not bytes", "form": "types", "change": { "answers": { "teks": "😀😀😀" } }, "errors": [] },
+    {
+      "name": "a number is no text",
+      "form": "types",
+      "change": { "answers": { "teks": 12 } },
+      "errors": [{"path": "teks", "code": "type", "params": {"type": "short_text"}}]
+    },
+    { "name": "the format", "form": "types", "change": { "answers": { "kode": "ab1" } }, "errors": [{ "path": "kode", "code": "format" }] },
+    {
+      "name": "the format is about the whole text",
+      "form": "types",
+      "change": { "answers": { "kode": "xAB12" } },
+      "errors": [{"path": "kode", "code": "format"}]
+    },
+    { "name": "an optional text may be empty", "form": "types", "change": { "answers": { "kode": "" } }, "errors": [] },
+    {
+      "name": "a long text that is too long",
+      "form": "types",
+      "change": { "answers": { "cerita": "12345678901" } },
+      "errors": [{"path": "cerita", "code": "max-length", "params": {"max": "10"}}]
+    },
+    {
+      "name": "a whole number",
+      "form": "types",
+      "change": { "answers": { "jumlah": "1.5" } },
+      "errors": [{"path": "jumlah", "code": "type", "params": {"type": "number"}}]
+    },
+    {
+      "name": "digits only",
+      "form": "types",
+      "change": { "answers": { "jumlah": "1e1" } },
+      "errors": [{"path": "jumlah", "code": "type", "params": {"type": "number"}}]
+    },
+    {
+      "name": "below the minimum",
+      "form": "types",
+      "change": { "answers": { "jumlah": "-1" } },
+      "errors": [{"path": "jumlah", "code": "min", "params": {"min": "0"}}]
+    },
+    {
+      "name": "above the maximum",
+      "form": "types",
+      "change": { "answers": { "jumlah": "11" } },
+      "errors": [{"path": "jumlah", "code": "max", "params": {"max": "10"}}]
+    },
+    { "name": "the maximum itself", "form": "types", "change": { "answers": { "jumlah": "10" } }, "errors": [] },
+    { "name": "zero is an answer", "form": "types", "change": { "answers": { "jumlah": "0" } }, "errors": [] },
+    {
+      "name": "too many decimals",
+      "form": "types",
+      "change": { "answers": { "suhu": "36.55" } },
+      "errors": [{"path": "suhu", "code": "decimals", "params": {"max": "1"}}]
+    },
+    {
+      "name": "a comma is no decimal point",
+      "form": "types",
+      "change": { "answers": { "suhu": "36,5" } },
+      "errors": [{"path": "suhu", "code": "type", "params": {"type": "decimal"}}]
+    },
+    { "name": "a negative decimal", "form": "types", "change": { "answers": { "suhu": "-5.0" } }, "errors": [] },
+    {
+      "name": "over the maximum by a decimal",
+      "form": "types",
+      "change": { "answers": { "suhu": "40.1" } },
+      "errors": [{"path": "suhu", "code": "max", "params": {"max": "40"}}]
+    },
+    {
+      "name": "a day that does not exist",
+      "form": "types",
+      "change": { "answers": { "tgl": "2027-02-30" } },
+      "errors": [{"path": "tgl", "code": "type", "params": {"type": "date"}}]
+    },
+    {
+      "name": "another way to write a day",
+      "form": "types",
+      "change": { "answers": { "tgl": "31-01-2027" } },
+      "errors": [{"path": "tgl", "code": "type", "params": {"type": "date"}}]
+    },
+    {
+      "name": "a day too early",
+      "form": "types",
+      "change": { "answers": { "tgl": "2026-12-31" } },
+      "errors": [{"path": "tgl", "code": "min", "params": {"min": "2027-01-01"}}]
+    },
+    {
+      "name": "a day too late",
+      "form": "types",
+      "change": { "answers": { "tgl": "2028-01-01" } },
+      "errors": [{"path": "tgl", "code": "max", "params": {"max": "2027-12-31"}}]
+    },
+    {
+      "name": "an hour that does not exist",
+      "form": "types",
+      "change": { "answers": { "jam": "24:00" } },
+      "errors": [{"path": "jam", "code": "type", "params": {"type": "time"}}]
+    },
+    {
+      "name": "too early in the day",
+      "form": "types",
+      "change": { "answers": { "jam": "05:59" } },
+      "errors": [{"path": "jam", "code": "min", "params": {"min": "06:00"}}]
+    },
+    { "name": "the last minute", "form": "types", "change": { "answers": { "jam": "18:00" } }, "errors": [] },
+    {
+      "name": "a day and time with a space",
+      "form": "types",
+      "change": { "answers": { "saat": "2027-01-31 06:00" } },
+      "errors": [{"path": "saat", "code": "type", "params": {"type": "date_time"}}]
+    },
+    {
+      "name": "not one of the options",
+      "form": "types",
+      "change": { "answers": { "pilih": "z" } },
+      "errors": [{"path": "pilih", "code": "option"}]
+    },
+    {
+      "name": "a list for one choice",
+      "form": "types",
+      "change": { "answers": { "pilih": ["a"] } },
+      "errors": [{"path": "pilih", "code": "type", "params": {"type": "single_select"}}]
+    },
+    {
+      "name": "too few choices",
+      "form": "types",
+      "change": { "answers": { "banyak": ["a"] } },
+      "errors": [{"path": "banyak", "code": "choices-min", "params": {"min": "2"}}]
+    },
+    {
+      "name": "the same choice twice counts once",
+      "form": "types",
+      "change": { "answers": { "banyak": ["a", "a"] } },
+      "errors": [{"path": "banyak", "code": "choices-min", "params": {"min": "2"}}]
+    },
+    {
+      "name": "too many choices",
+      "form": "types",
+      "change": { "answers": { "banyak": ["a", "b", "c"] } },
+      "errors": [{"path": "banyak", "code": "choices-max", "params": {"max": "2"}}]
+    },
+    {
+      "name": "a choice there is not",
+      "form": "types",
+      "change": { "answers": { "banyak": ["a", "z"] } },
+      "errors": [{"path": "banyak", "code": "option"}]
+    },
+    {
+      "name": "one value for several",
+      "form": "types",
+      "change": { "answers": { "banyak": "a" } },
+      "errors": [{"path": "banyak", "code": "type", "params": {"type": "multi_select"}}]
+    },
+    { "name": "no choice at all", "form": "types", "change": { "answers": { "banyak": [] } }, "errors": [{ "path": "banyak", "code": "required" }] },
+    {
+      "name": "a statement that must be confirmed",
+      "form": "types",
+      "change": { "answers": { "setuju": "false" } },
+      "errors": [{"path": "setuju", "code": "required"}]
+    },
+    {
+      "name": "yes, no, or nothing else",
+      "form": "types",
+      "change": { "answers": { "ya": "maybe" } },
+      "errors": [{"path": "ya", "code": "option"}]
+    },
+    { "name": "pass or fail", "form": "types", "change": { "answers": { "lulus": "ok" } }, "errors": [{ "path": "lulus", "code": "option" }] },
+    {
+      "name": "a scale is 1 to 5 by itself",
+      "form": "types",
+      "change": { "answers": { "nilai": "6" } },
+      "errors": [{"path": "nilai", "code": "max", "params": {"max": "5"}}]
+    },
+    {
+      "name": "a scale has no zero",
+      "form": "types",
+      "change": { "answers": { "nilai": "0" } },
+      "errors": [{"path": "nilai", "code": "min", "params": {"min": "1"}}]
+    },
+    {
+      "name": "too few photos",
+      "form": "types",
+      "change": { "files": { "foto": 1 } },
+      "errors": [{"path": "foto", "code": "files-min", "params": {"min": "2"}}]
+    },
+    {
+      "name": "no photo where one is needed",
+      "form": "types",
+      "change": { "files": { "foto": 0 } },
+      "errors": [{"path": "foto", "code": "files-min", "params": {"min": "2"}}]
+    },
+    {
+      "name": "too many photos",
+      "form": "types",
+      "change": { "files": { "foto": 4 } },
+      "errors": [{"path": "foto", "code": "files-max", "params": {"max": "3"}}]
+    },
+    {
+      "name": "some of an optional number of photos",
+      "form": "types",
+      "change": { "files": { "foto_bebas": 1 } },
+      "errors": [{"path": "foto_bebas", "code": "files-min", "params": {"min": "2"}}]
+    },
+    {
+      "name": "a required photo needs one by itself",
+      "form": "types",
+      "change": { "files": { "foto_wajib": 0 } },
+      "errors": [{"path": "foto_wajib", "code": "files-min", "params": {"min": "1"}}]
+    },
+    { "name": "a signature", "form": "types", "change": { "files": { "ttd": 0 } }, "errors": [{ "path": "ttd", "code": "required" }] },
+    {
+      "name": "several at once, in the order of the form",
+      "form": "types",
+      "change": { "answers": { "jumlah": "99", "teks": null }, "files": { "ttd": 0 } },
+      "errors": [{"path": "teks", "code": "required"}, {"path": "jumlah", "code": "max", "params": {"max": "10"}}, {"path": "ttd", "code": "required"}]
+    }
+  ],
+  "definitions": [
+    { "name": "a definition in order", "form": "toilet", "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" }, "errors": [] },
+    { "name": "the chain", "form": "chain", "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" }, "errors": [] },
+    { "name": "comparisons", "form": "compare", "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" }, "errors": [] },
+    { "name": "every type", "form": "types", "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" }, "errors": [] },
+    {
+      "name": "an attribute that is needed",
+      "form": "toilet",
+      "attributes": { "name": "Kebersihan toilet", "formType": null },
+      "errors": [{"path": "formType", "code": "VP-01"}]
+    },
+    {
+      "name": "a name of spaces",
+      "form": "toilet",
+      "attributes": { "name": "  ", "formType": "ft-cleaning" },
+      "errors": [{"path": "name", "code": "VP-01"}]
+    },
+    {
+      "name": "nothing in it",
+      "definition": { "sections": [], "fields": [], "options": [], "files": [], "rules": [], "conditions": [] },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "", "code": "VP-02"}]
+    },
+    {
+      "name": "nothing to answer",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "i", "sectionCode": "s", "type": "instruction", "label": "i", "content": "Baca"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "", "code": "VP-02"}]
+    },
+    {
+      "name": "fields of sections that are gone, rules of fields that are gone",
+      "definition": {
+        "sections": [{"code": "1", "name": "kotak satu"}],
+        "fields": [
+          { "code": "alat_bahan", "sectionCode": "persiapan", "type": "instruction", "label": "alat_bahan", "content": "Sapu" },
+          { "code": "tindak_lanjut", "sectionCode": "perlengkapan", "type": "short_text", "label": "tindak_lanjut", "required": true },
+          { "code": "ttd_petugas", "sectionCode": "penutup", "type": "digital_signature", "label": "ttd_petugas", "required": true }
+        ],
+        "options": [
+          { "fieldCode": "kondisi_fasilitas", "value": "baik", "label": "Baik" },
+          { "fieldCode": "kondisi_fasilitas", "value": "perlu_perbaikan", "label": "Perlu perbaikan" }
+        ],
+        "files": [],
+        "rules": [
+          { "code": "r1", "action": "show", "targetFieldCode": "alasan" },
+          { "code": "r2", "action": "require", "targetFieldCode": "foto_fasilitas" },
+          { "code": "r3", "action": "show", "targetFieldCode": "tindak_lanjut" }
+        ],
+        "conditions": [
+          { "ruleCode": "r1", "triggerFieldCode": "toilet_bersih", "operator": "equals", "value": "no" },
+          { "ruleCode": "r2", "triggerFieldCode": "kondisi_fasilitas", "operator": "equals", "value": "perlu_perbaikan" },
+          { "ruleCode": "r3", "triggerFieldCode": "sisa_tisu", "operator": "less_than", "value": "2" }
+        ]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [
+        { "path": "section.1", "code": "VP-03" },
+        { "path": "field.alat_bahan", "code": "VP-00" },
+        { "path": "field.tindak_lanjut", "code": "VP-00" },
+        { "path": "field.ttd_petugas", "code": "VP-00" },
+        { "path": "rule.r1", "code": "VP-08" },
+        { "path": "rule.r2", "code": "VP-08" },
+        { "path": "rule.r3", "code": "VP-08" }
+      ]
+    },
+    {
+      "name": "a code twice",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "q", "sectionCode": "s", "type": "short_text", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.q", "code": "VP-00"}]
+    },
+    {
+      "name": "a section code twice",
+      "definition": {
+        "sections": [{"code": "s", "name": "Satu"}, {"code": "s", "name": "Dua"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "section.s", "code": "VP-00"}]
+    },
+    {
+      "name": "a section without a name",
+      "definition": {
+        "sections": [{"code": "s", "name": " "}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "section.s", "code": "VP-03"}]
+    },
+    {
+      "name": "a section without a field",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}, {"code": "kosong", "name": "Kosong"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "section.kosong", "code": "VP-03"}]
+    },
+    {
+      "name": "a field without a label",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": ""}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.q", "code": "VP-04"}]
+    },
+    {
+      "name": "an instruction without a text",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "i", "sectionCode": "s", "type": "instruction", "label": "i"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.i", "code": "VP-04"}]
+    },
+    {
+      "name": "one option is no choice",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "p", "sectionCode": "s", "type": "radio_button", "label": "p"}],
+        "options": [{"fieldCode": "p", "value": "a", "label": "A"}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.p", "code": "VP-05"}]
+    },
+    {
+      "name": "the same option twice",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "p", "sectionCode": "s", "type": "single_select", "label": "p"}],
+        "options": [{"fieldCode": "p", "value": "a", "label": "A"}, {"fieldCode": "p", "value": "a", "label": "A"}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.p", "code": "VP-05"}]
+    },
+    {
+      "name": "two options of one name",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "p", "sectionCode": "s", "type": "multi_select", "label": "p"}],
+        "options": [{"fieldCode": "p", "value": "a", "label": "Baik"}, {"fieldCode": "p", "value": "b", "label": " baik "}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.p", "code": "VP-05"}]
+    },
+    {
+      "name": "minimum over maximum",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n", "minValue": "5", "maxValue": "1"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.n", "code": "VP-06"}]
+    },
+    {
+      "name": "9 is less than 10",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n", "minValue": "9", "maxValue": "10"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": []
+    },
+    {
+      "name": "a limit that is no number",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n", "minValue": "satu"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.n", "code": "VP-06"}]
+    },
+    {
+      "name": "a default outside the limits",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n", "maxValue": "10", "defaultValue": "11"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.n", "code": "VP-06"}]
+    },
+    {
+      "name": "a default that is none of the options",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "p", "sectionCode": "s", "type": "single_select", "label": "p", "defaultValue": "z"}],
+        "options": [{"fieldCode": "p", "value": "a", "label": "A"}, {"fieldCode": "p", "value": "b", "label": "B"}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.p", "code": "VP-06"}]
+    },
+    {
+      "name": "a default of another type",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "d", "sectionCode": "s", "type": "date", "label": "d", "defaultValue": "besok"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.d", "code": "VP-06"}]
+    },
+    {
+      "name": "a default that is accepted",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "p", "sectionCode": "s", "type": "single_select", "label": "p", "defaultValue": "b"}],
+        "options": [{"fieldCode": "p", "value": "a", "label": "A"}, {"fieldCode": "p", "value": "b", "label": "B"}],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": []
+    },
+    {
+      "name": "a format that is no expression",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "k", "sectionCode": "s", "type": "short_text", "label": "k", "format": "[A-Z"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.k", "code": "VP-06"}]
+    },
+    {
+      "name": "a format that looks ahead",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "k", "sectionCode": "s", "type": "short_text", "label": "k", "format": "(?=.*[0-9])[A-Z0-9]+"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.k", "code": "VP-06"}]
+    },
+    {
+      "name": "a format that refers back",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "k", "sectionCode": "s", "type": "short_text", "label": "k", "format": "([A-Z])\\1"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.k", "code": "VP-06"}]
+    },
+    {
+      "name": "a photo of no type",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "f", "sectionCode": "s", "type": "photo_upload", "label": "f"}],
+        "options": [],
+        "files": [],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.f", "code": "VP-07"}]
+    },
+    {
+      "name": "more photos at least than at most",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "q", "sectionCode": "s", "type": "yes_no", "label": "q" },
+          { "code": "f", "sectionCode": "s", "type": "photo_upload", "label": "f", "minFiles": 3, "maxFiles": 2 }
+        ],
+        "options": [],
+        "files": [{"fieldCode": "f", "mimeType": "image/jpeg"}],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.f", "code": "VP-07"}]
+    },
+    {
+      "name": "a required photo, but none at least",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "q", "sectionCode": "s", "type": "yes_no", "label": "q" },
+          { "code": "f", "sectionCode": "s", "type": "photo_upload", "label": "f", "required": true, "minFiles": 0 }
+        ],
+        "options": [],
+        "files": [{"fieldCode": "f", "mimeType": "image/jpeg"}],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "field.f", "code": "VP-07"}]
+    },
+    {
+      "name": "only photos are something to answer as well",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "f", "sectionCode": "s", "type": "photo_upload", "label": "f"}],
+        "options": [],
+        "files": [{"fieldCode": "f", "mimeType": "image/jpeg"}],
+        "rules": [],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": []
+    },
+    {
+      "name": "a rule without a condition",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": []
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a rule about nothing",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a rule in order",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": []
+    },
+    {
+      "name": "an operator that does not fit",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "less_than", "value": "2"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a value the trigger never has",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "maybe"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a trigger that is not there",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "zz", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a photo sets off nothing",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "f", "sectionCode": "s", "type": "photo_upload", "label": "f" },
+          { "code": "t", "sectionCode": "s", "type": "short_text", "label": "t" }
+        ],
+        "options": [],
+        "files": [{"fieldCode": "f", "mimeType": "image/jpeg"}],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "f", "operator": "filled"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a range without its end",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "n", "operator": "in_range", "value": "1"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a range the wrong way round",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "n", "operator": "in_range", "value": "5", "valueTo": "1"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a number compared with a word",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "n", "sectionCode": "s", "type": "number", "label": "n"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "n", "operator": "equals", "value": "satu"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "a section cannot be required",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "require", "targetSectionCode": "s"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "an instruction cannot be required",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [
+          { "code": "q", "sectionCode": "s", "type": "yes_no", "label": "q" },
+          { "code": "i", "sectionCode": "s", "type": "instruction", "label": "i", "content": "Baca" }
+        ],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "require", "targetFieldCode": "i"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-08"}]
+    },
+    {
+      "name": "the trigger after its target",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "u", "sectionCode": "s", "type": "short_text", "label": "u"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "u"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "t", "operator": "filled"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-09"}]
+    },
+    {
+      "name": "a field that depends on itself",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "show", "targetFieldCode": "t"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "t", "operator": "filled"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-09"}]
+    },
+    {
+      "name": "a section that depends on its own field",
+      "definition": {
+        "sections": [{"code": "s", "name": "S"}],
+        "fields": [{"code": "q", "sectionCode": "s", "type": "yes_no", "label": "q"}, {"code": "t", "sectionCode": "s", "type": "short_text", "label": "t"}],
+        "options": [],
+        "files": [],
+        "rules": [{"code": "r", "action": "hide", "targetSectionCode": "s"}],
+        "conditions": [{"ruleCode": "r", "triggerFieldCode": "q", "operator": "equals", "value": "yes"}]
+      },
+      "attributes": { "name": "Kebersihan toilet", "formType": "ft-cleaning" },
+      "errors": [{"path": "rule.r", "code": "VP-09"}]
+    }
+  ]
+}

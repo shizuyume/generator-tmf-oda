@@ -34,7 +34,8 @@ spec:
           image: product-catalog-service:VERSION
           args: ["serve"]
           ports: [{ name: http, containerPort: 3620 }, { name: metrics, containerPort: 9090 }]
-          env: [{ name: METRICS_PORT, value: "9090" }]   # not part of the Service below
+          env:
+            - { name: METRICS_PORT, value: "9090" }   # not part of the Service below
           envFrom: [{ secretRef: { name: product-catalog-service-env } }]
           startupProbe: { httpGet: { path: /live, port: http }, periodSeconds: 2, failureThreshold: 30 }
           # often enough to notice within SHUTDOWN_DELAY that this copy is about to stop

@@ -342,6 +342,7 @@
                 "decision": { "$ref": "#/$defs/ident" },
                 "note": { "$ref": "#/$defs/ident" },
                 "decidedAt": { "$ref": "#/$defs/ident" },
+                "person": { "$ref": "#/$defs/ident" },
                 "role": { "$ref": "#/$defs/ident" },
                 "rights": { "$ref": "#/$defs/ident" },
                 "place": { "$ref": "#/$defs/ident" },

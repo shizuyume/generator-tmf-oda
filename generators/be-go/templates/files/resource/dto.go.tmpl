@@ -46,7 +46,9 @@ func decode{{.Class}}(o jsonx.Obj, p string, errs *jsonx.Errs) *{{.InputName}} {
 // properties may be absent but not null.
 func (in *{{.InputName}}) validate(p string, create bool, errs *jsonx.Errs) {
 {{- range .WireFields}}
-{{- if .Required}}
+{{- if and .Required .Initial $.C.Language}}
+	jsonx.NotNull(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs) // a new record gets its first value
+{{- else if .Required}}
 	if create {
 		jsonx.Required(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
 	} else {
@@ -57,6 +59,11 @@ func (in *{{.InputName}}) validate(p string, create bool, errs *jsonx.Errs) {
 	jsonx.ID(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
 {{- else if and (eq .Base "string") .MaxLength}}
 	jsonx.MaxLength(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
+{{- end}}
+{{- if and .Format (ne .Format "file")}}
+	jsonx.Shape(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{quote .Format}}, errs)
+{{- else if and .Required (eq .Base "string") (not .Enum) $.C.Language}}
+	jsonx.NotBlank(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs)
 {{- end}}
 {{- if eq .Base "decimal"}}
 	if in.{{.Name}}.Has() {

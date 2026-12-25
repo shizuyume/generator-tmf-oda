@@ -71,13 +71,14 @@ type Field struct {
 	Enum        []string `json:"enum"`
 	Description string   `json:"description"`
 
-	Unique     bool     `json:"unique"`
-	Managed    bool     `json:"managed"` // only the service writes it
-	Initial    any      `json:"initial"`
-	AutoNumber string   `json:"autoNumber"`
-	Accept     []string `json:"accept"` // type file
-	MaxSizeKb  int      `json:"maxSizeKb"`
-	Public     bool     `json:"public"`
+	Unique     bool              `json:"unique"`
+	Managed    bool              `json:"managed"` // only the service writes it
+	Initial    any               `json:"initial"`
+	AutoNumber string            `json:"autoNumber"`
+	Labels     map[string]string `json:"labels"` // what the values are called
+	Accept     []string          `json:"accept"` // type file
+	MaxSizeKb  int               `json:"maxSizeKb"`
+	Public     bool              `json:"public"`
 }
 
 // Collection is an owned list of rows.
@@ -215,7 +216,7 @@ func (d *Definition) app() *ir.App {
 		}
 		for _, f := range r.Fields {
 			own := ir.AppField{Unique: f.Unique, Managed: f.Managed || f.AutoNumber != "" || f.Type == "file", Initial: f.Initial,
-				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public}
+				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Labels: f.Labels}
 			if f.Type == "date" || f.Type == "time" || f.Type == "file" {
 				own.Format = f.Type
 			}

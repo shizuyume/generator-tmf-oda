@@ -241,9 +241,10 @@ export function progressOf(definition: Definition, answers: Answers, files: File
 
 const twice = (list: string[]) => new Set(list).size !== list.length;
 const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+/** The service knows no looking ahead or behind and no references back. */
 const isPattern = (text: string) => {
   try {
-    return !!new RegExp(`^(?:${text})$`, 'u');
+    return !!new RegExp(`^(?:${text})$`, 'u') && !/\(\?<?[=!]|\\[1-9]/.test(text);
   } catch {
     return false;
   }

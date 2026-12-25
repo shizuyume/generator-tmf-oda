@@ -138,7 +138,7 @@ func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path 
 			return &id
 		}
 		if required || !lenient {
-			errs.Add(path, "references %s, which does not exist", id)
+			errs.AddCode(path, "reference", nil, "references %s, which does not exist", id)
 		}
 		return nil
 	}

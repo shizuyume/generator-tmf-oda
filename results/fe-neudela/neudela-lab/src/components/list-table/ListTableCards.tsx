@@ -8,7 +8,7 @@ interface Props<T> {
   rows: T[];
   getKey: (row: T) => string;
   renderCard: (row: T) => ListTableCard;
-  rowActions: ListTableRowAction<T>[];
+  actionsOf: (row: T) => ListTableRowAction<T>[];
   rowLabel: (row: T) => string;
   onRowClick?: (row: T) => void;
   rowHref?: (row: T) => string | undefined;
@@ -25,11 +25,12 @@ const Field = ({ label, children }: Readonly<{ label: string; children: ReactNod
 // The rows as cards side by side (ListTable view="cards"): for a few records that are easier told
 // apart by what they are than by their columns. The title opens the record, and so does the card
 // around it; the row menu stays on top.
-export default function ListTableCards<T>({ rows, getKey, renderCard, rowActions, rowLabel, onRowClick, rowHref, ariaLabel }: Readonly<Props<T>>) {
+export default function ListTableCards<T>({ rows, getKey, renderCard, actionsOf, rowLabel, onRowClick, rowHref, ariaLabel }: Readonly<Props<T>>) {
   return (
     <ul className="lt-tiles" aria-label={ariaLabel}>
       {rows.map((row) => {
         const card = renderCard(row);
+        const rowActions = actionsOf(row);
         return (
           <li key={getKey(row)} className="lt-tile">
             <div className="lt-tile__head">

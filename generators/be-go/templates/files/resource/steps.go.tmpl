@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -12,6 +15,7 @@ import (
 	"{{.Module}}/internal/{{.C.Package}}/audit"
 	"{{.Module}}/internal/{{.C.Package}}/model"
 	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/jsonx"
 )
 
 // Change is what a step does to a record.
@@ -31,6 +35,18 @@ func Read(ctx context.Context, db *gorm.DB, id string) (*{{.R.Root.Class}}Respon
 	}
 	r := to{{.R.Root.Class}}Response(m, "")
 	return &r, nil
+}
+
+// Find is Read for whoever goes on working with the record.
+func Find(ctx context.Context, tx *gorm.DB, id string) (*model.{{.R.Root.Class}}, error) {
+	m, err := repository{}.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return m, nil
 }
 
 // Lock reads a record for a step, and keeps others from changing it until tx ends.
@@ -88,6 +104,11 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	if err != nil || m == nil {
 		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
 	}
+{{- if .R.Conditional}}
+	if err := choosable(tx, cur, m); err != nil {
+		return nil, err
+	}
+{{- end}}
 	after := to{{.R.Root.Class}}Response(m, "")
 {{- if .C.RightsOf .R}}
 	if err := access.Kept(ctx, tx); err != nil {
@@ -122,6 +143,74 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 {{- end}}
 	return &after, nil
 }
+
+// Given reads attributes from a request as Change.Set has them, checked like those of a
+// PATCH; the required ones have to be there.
+func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional []string) (map[string]any, error) {
+	var errs, refErrs jsonx.Errs
+	var dbErr error
+	in := decode{{.R.Root.Class}}(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
+	in.validate("", false, &errs)
+	out, there := map[string]any{}, map[string]bool{}
+{{- range .R.Root.Fields}}
+{{- if and .Patchable (ne .Base "json")}}
+	if in.{{.Name}}.Set {
+		out[{{quote .Column}}] = nil
+		if in.{{.Name}}.Has(){{if eq .Base "string"}} && strings.TrimSpace(in.{{.Name}}.V) != ""{{end}} {
+			out[{{quote .Column}}], there[{{quote .Wire}}] = in.{{.Name}}.V, true
+		}
+	}
+{{- end}}
+{{- end}}
+	attach := attacher(tx, &refErrs, &dbErr)
+	_ = attach
+{{- range .R.Root.Refs}}
+{{- if .Resource}}
+	if in.{{.Name}}.Set {
+		out[{{quote .FK.Column}}] = nil
+		if in.{{.Name}}.Has() && in.{{.Name}}.V.ID.Has() {
+			there[{{quote .Wire}}] = true
+			if id := attach({{quote .Model.Table}}, in.{{.Name}}.V.ID.V, {{quote .Wire}}, true); id != nil {
+				out[{{quote .FK.Column}}] = *id
+			}
+		}
+	}
+{{- end}}
+{{- end}}
+	for _, name := range required {
+		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
+			errs.AddCode(name, "required", nil, "is required")
+		}
+	}
+	switch {
+	case dbErr != nil:
+		return nil, apperr.Internal(dbErr)
+	case !errs.Empty():
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	case !refErrs.Empty():
+		return nil, apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
+	}
+	return out, nil
+}
+
+func idOrNil(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
+func someone(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
+}
+
+var (
+	_ = idOrNil
+	_ = someone
+)
 
 func text(s *string) string {
 	if s == nil {

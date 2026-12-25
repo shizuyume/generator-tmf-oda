@@ -1,8 +1,10 @@
 import { ApiError } from '../service';
 import { TEXT } from '../text';
+import { tooHigh, tooLow } from './rules';
 
 // What the service refused, back on the fields the user can correct. The generated Go services list the
-// problems one by one (`errors`); others answer 400 with all of them in one message, each naming its attribute:
+// problems one by one (`errors`), each with a code the app has words for; others answer 400 with all of
+// them in one message, each naming its attribute:
 //   "name is required; policy[1].id must be a string"
 // and 422 with the relations that no longer exist:
 //   "[productSpecification references spec-9, which does not exist]"
@@ -15,6 +17,36 @@ export interface ServerProblem {
 
 const NAME = '@?[A-Za-z_]\\w*';
 const ATTRIBUTE = new RegExp(`^(${NAME}(?:\\[\\d+\\])*(?:\\.(?:${NAME}|\\d+)(?:\\[\\d+\\])*)*) (.+)$`);
+
+type Params = Record<string, string>;
+
+/** By its code, what is wrong with a value: of an attribute, or of an answer in a form made from records (generators/be-go/docs/app-contract.md, 8). */
+const BY_CODE: Record<string, (params: Params) => string> = {
+  required: () => TEXT.form.required,
+  type: ({ type }) => ({ number: TEXT.form.number, decimal: TEXT.form.number, rating: TEXT.form.wholeNumber, date: TEXT.form.dayWanted, time: TEXT.form.hourWanted, date_time: TEXT.form.momentWanted })[type] ?? TEXT.form.unfit,
+  option: () => TEXT.form.option,
+  'min-length': ({ min }) => TEXT.form.minLength(Number(min)),
+  'max-length': ({ max }) => TEXT.form.maxLength(Number(max)),
+  min: ({ min }) => tooLow(min),
+  max: ({ max }) => tooHigh(max),
+  decimals: ({ max }) => TEXT.form.decimals(Number(max)),
+  format: () => TEXT.form.wrongForm,
+  'items-min': ({ min }) => TEXT.form.atLeast(Number(min)),
+  'items-max': ({ max }) => TEXT.form.atMost(Number(max)),
+  'choices-min': ({ min }) => TEXT.form.chooseAtLeast(Number(min)),
+  'choices-max': ({ max }) => TEXT.form.chooseAtMost(Number(max)),
+  'files-min': ({ min }) => TEXT.form.filesAtLeast(Number(min)),
+  'files-max': ({ max }) => TEXT.form.filesAtMost(Number(max)),
+  taken: () => TEXT.form.taken,
+  reference: () => TEXT.form.gone,
+  choice: () => TEXT.form.notAnOption,
+  status: () => TEXT.form.fixed,
+};
+
+/** What is wrong, in the words and the language of the app; without a code it knows, in those of the service. */
+export function problemText({ code = '', params = {}, message = '' }: { code?: string; params?: Params; message?: string }): string {
+  return Object.hasOwn(BY_CODE, code) ? BY_CODE[code](params) : inWords(message);
+}
 
 /** The complaint in the words of a form; the service's own words when they are none of the usual ones. */
 function inWords(problem: string): string {
@@ -31,7 +63,7 @@ function inWords(problem: string): string {
 /** The problems a 400 / 422 names; [] for any other error. */
 export function serverProblems(error: unknown): ServerProblem[] {
   if (!(error instanceof ApiError)) return [];
-  if (error.problems) return error.problems.map((p) => ({ attribute: p.path, message: inWords(p.message) }));
+  if (error.problems) return error.problems.map((p) => ({ attribute: p.path, message: problemText(p) }));
   if (!['validation', 'missing-reference'].includes(error.kind) || !error.detail) return [];
   const detail = error.detail.replace(/^\[(.*)\]$/s, '$1').replace(/(does not exist) (?=\S)/g, '$1; ');
   return detail.split(/;\s+/).filter(Boolean).map((part) => {

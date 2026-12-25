@@ -1,3 +1,4 @@
+import type { DialogSize } from '../components/form/FormDialog';
 import type { OverviewBlockConfig } from '../resource/types';
 import type { FieldSettings } from './controls';
 import type { FieldRules } from './rules';
@@ -6,6 +7,8 @@ import type { FieldRules } from './rules';
 // withLayout makes of it for a page.
 
 export type FormNavigation = 'scroll' | 'tabs' | 'steps';
+/** auto = a dialog, or a page of its own where that is too small (container.ts). */
+export type FormMode = 'auto' | 'dialog' | 'page';
 export type DetailTemplate = 'main-aside' | 'aside-main' | 'stacked';
 
 /** How wide the page is, not the window: from which width each counts is in layout.css. */
@@ -77,11 +80,13 @@ export interface PageLayout {
     sort?: string;
   };
   form?: {
-    mode?: 'dialog' | 'page';
+    mode?: FormMode;
+    /** Of a dialog. */
+    size?: 'auto' | DialogSize;
     navigation?: FormNavigation;
     afterCreate?: AfterCreate;
     hidden?: string[];
-    /** Neither sections nor rows: the fields flow as the template lays them out. */
+    /** Neither sections nor rows: the form arranges itself, by what it is shown in. */
     sections?: LayoutSection[];
     rows?: Column<{ sections: LayoutSection[] }>[][];
     /** How the fields look and what they start with, by the path of each field. */
@@ -95,6 +100,8 @@ export interface PageLayout {
     areas?: { top?: RecordBlock[]; main?: RecordBlock[]; aside?: RecordBlock[] };
     tabs?: { key: string; label: string; show: string[] }[];
     collections?: Record<string, { view?: 'table' | 'cards'; columns?: string[] }>;
+    /** Records of other pages that refer to this one, a tab each; `by` = the reference, when there is a choice. */
+    related?: { page: string; by?: string; label?: string; columns?: string[] }[];
   };
 }
 
@@ -106,9 +113,9 @@ export interface HomeLayout {
 }
 
 export interface AppLayout {
-  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean; account?: { signOut: string } };
+  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean; account?: { signOut: string }; /** Addresses of pages without a place in the menu. */ hidden: string[] };
   defaults?: {
-    form?: { mode?: 'dialog' | 'page'; navigation?: FormNavigation; afterCreate?: AfterCreate };
+    form?: { mode?: FormMode; size?: 'auto' | DialogSize; navigation?: FormNavigation; afterCreate?: AfterCreate };
     detail?: { template?: DetailTemplate };
   };
   pages?: { home?: HomeLayout } & Record<string, PageLayout>;
@@ -134,8 +141,23 @@ export interface ArrangedRow<T> {
   columns: ArrangedColumn<T>[];
 }
 
-export interface ArrangedSection extends Omit<LayoutSection, 'fields'> {
+export interface ArrangedSection extends Omit<LayoutSection, 'fields' | 'title'> {
+  /** Absent for the only one of a dialog, which has a title itself. */
+  title?: string;
+  /** Its only field is an object or a list, which says the title. */
+  own?: boolean;
   fields: { field: string; spans: Spans; showWhen?: Condition }[];
+}
+
+export interface ArrangedForm {
+  mode: FormMode;
+  /** Absent: the dialog is as wide as the config says, and stays so. */
+  size?: 'auto' | DialogSize;
+  navigation: FormNavigation;
+  /** Absent: the form arranges itself, by what it is shown in (container.ts). */
+  rows?: ArrangedRow<ArrangedSection>[];
+  /** Fields the layout leaves out. */
+  hidden: string[];
 }
 
 /** A block of a record page with what the config of the page says about it. */
@@ -156,7 +178,7 @@ export interface ArrangedPage {
   /** What the values of the status are called, where the layout says so. */
   statusLabels?: Record<string, string>;
   afterCreate: AfterCreate;
-  /** Absent: a dialog nobody arranged. */
-  form?: { mode: 'dialog' | 'page'; navigation: FormNavigation; rows: ArrangedRow<ArrangedSection>[] };
+  /** Absent: the dialog of the template, which nobody arranged. */
+  form?: ArrangedForm;
   detail: ArrangedDetail;
 }

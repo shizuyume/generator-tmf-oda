@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { layoutSchema } from '../template/files/tools/layoutSchema.mjs';
-import { DEFAULT_LAYOUT, attributesOf, layoutFile, layoutNames } from './layout.mjs';
+import { deployFiles } from './deploy.mjs';
+import { DEFAULT_LAYOUT, attributesOf, layoutFile, layoutNames, starterLayout } from './layout.mjs';
 import { NEUDELA_TEMPLATE_DIR } from './loadSpec.mjs';
 import { code, quote, tsLiteral } from './tsLiteral.mjs';
 
@@ -174,7 +175,8 @@ ${shared}
         : {
             '/tmf-api': {
               target: env.API_PROXY_TARGET || ${quote(environment.apiProxyTargetDefault)},
-              changeOrigin: true,
+              ${spec.app.api.session ? `// as the browser sent it: the service compares Host with the page a request comes from
+              changeOrigin: false` : 'changeOrigin: true'},
               // the key of the backend stays here: only names starting with VITE_ reach the browser
               headers: env.API_KEY ? { ${quote(spec.app.api.authHeader)}: env.API_KEY } : undefined,
             },
@@ -210,9 +212,9 @@ const gitignore = (spec) => `${spec.template.stack.gitignore.join('\n')}\n`;
 // ── src/app ──
 
 function envTs(spec) {
-  const { tmf } = spec.app;
-  const what = tmf ? remark(`TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]}`) : remark(spec.app.meta.title);
-  return `// API base path of this app's TMF component (${what}).
+  const { tmf, meta } = spec.app;
+  const what = tmf ? `TMF component (TMF${tmf.number} ${tmf.specTitle} v${tmf.specVersion.split('.')[0]})` : `service (${meta.title})`;
+  return `// API base path of this app's ${remark(what)}.
 export const TMF_BASE = ${quote(spec.app.api.basePath)};
 /** The language of the app. */
 export const LANG: 'en' | 'id' = ${quote(spec.app.meta.uiLang)};
@@ -258,7 +260,10 @@ function lookupsTs(spec) {
   const lookups = Object.fromEntries(keys.map((k) => {
     const it = items[k];
     const api = apis[it.api];
-    if (api.own) return [k, { noun: it.noun, service: api.service, own: true, path: it.path, limit: api.limit, labelFields: it.labelFields ?? ['name'] }];
+    if (api.own) {
+      const { noun, path: at, labelFields = ['name'], detail, where } = it;
+      return [k, { noun, service: api.service, own: true, path: at, limit: api.limit, labelFields, ...(detail === undefined ? {} : { detail }), ...(where ? { where } : {}) }];
+    }
     return [k, {
       noun: it.noun,
       service: api.service,
@@ -350,7 +355,7 @@ function summaryTs(spec) {
     .filter((n) => pages[n.page].kind === 'resource')
     .map((n) => ({ key: pages[n.page].expose.key, pageName: pages[n.page].expose.pageName, route: n.path, label: n.label }));
   const source = tmf ? `the TMF${tmf.number} IR\n// (meta, resources, hub, listeners), the OAS \`info\` block and this app's exposes.` : 'the API spec and this app\'s exposes.';
-  return `// What the Overview page shows about the TMF API and this frontend: values from ${source}
+  return `// What the ${tmf ? 'Overview page' : 'page for developers'} shows about the ${tmf ? 'TMF ' : ''}API and this frontend: values from ${source}
 import { ${s.countService} } from './services';
 import type { ApiInfo, EventSummary, FederationSummary, ModuleSummary, OperationSummary, ResourceSummary } from '../pages/overview/summary';
 
@@ -428,6 +433,8 @@ function configTs(spec, page) {
     service: code(page.service),
     lookups: usesLookups ? code('LOOKUP_FNS') : {},
     ...config,
+    // read when the tab is opened
+    ...(config.related ? { related: config.related.map((r) => ({ ...r, load: code(`() => import('../${spec.app.pages[r.page].dir}/config')`) })) } : {}),
   };
   lines.push(`export const config: ResourceConfig = ${tsLiteral(value, 0, 'export const config: ResourceConfig = '.length)};`);
   return `${lines.join('\n')}\n`;
@@ -526,6 +533,7 @@ function seedTs(spec) {
     latencyMs: mock.latencyMs,
     lookups: lookupData,
     resources: mock.resources,
+    ...(mock.domain ? { domain: mock.domain } : {}),
   };
   return `// Data of the dev:mock API (mock/mockApi.ts): the seeded records, lookups and create rules.
 // Seeded ids and dates are fixed, so every restart serves the same records.
@@ -556,8 +564,11 @@ function schemaText({ $defs, ...schema }) {
   return `${JSON.stringify(schema, null, 2).replace(/\n\}$/, '')},\n  "$defs": {\n${definitions}\n  }\n}\n`;
 }
 
-/** Every per-app file of the generated app; `layout` = the text of its spec/layout.yaml. */
-export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
+/**
+ * Every per-app file of the generated app; `layout` = the text of its spec/layout.yaml. The look of the template
+ * starts with what a TMF API offers, for its developers: an app for the people of a domain starts with their work.
+ */
+export function emitApp(spec, { layout = spec.app.tmf ? DEFAULT_LAYOUT : starterLayout(spec) } = {}) {
   const files = new Map();
   const put = (p, c) => files.set(p, c);
   put('package.json', packageJson(spec));
@@ -568,6 +579,7 @@ export function emitApp(spec, { layout = DEFAULT_LAYOUT } = {}) {
   put('.env.example', envExample(spec));
   put('.env.mock', envMock(spec));
   put('.gitignore', gitignore(spec));
+  for (const [file, text] of deployFiles(spec)) put(file, text);
   put('src/app/env.ts', envTs(spec));
   put('src/app/services.ts', servicesTs(spec));
   put('src/app/lookups.ts', lookupsTs(spec));

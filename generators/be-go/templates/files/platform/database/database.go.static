@@ -165,6 +165,11 @@ type slogLogger struct {
 	slow time.Duration
 }
 
+// ParamsFilter is how GORM asks for a statement without its values.
+func (slogLogger) ParamsFilter(_ context.Context, sql string, _ ...any) (string, []any) { return sql, nil }
+
+func init() { logger.RecorderParamsFilter = slogLogger{}.ParamsFilter } // Scan does not ask the logger itself
+
 func (l slogLogger) LogMode(logger.LogLevel) logger.Interface { return l }
 func (l slogLogger) Info(ctx context.Context, msg string, a ...any) {
 	l.logger().DebugContext(ctx, fmt.Sprintf(msg, a...))

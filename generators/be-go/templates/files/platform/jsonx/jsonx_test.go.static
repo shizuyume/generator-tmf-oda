@@ -87,3 +87,27 @@ func TestParseObjectRejects(t *testing.T) {
 		}
 	}
 }
+
+// Every refusal says what it is about in a code too, for whoever speaks another language.
+func TestCodes(t *testing.T) {
+	var errs Errs
+	text := func(s string) Field[string] { return Field[string]{Set: true, V: s} }
+	Required(Field[string]{}, "a", &errs)
+	NotBlank(text("  "), "b", &errs)
+	MaxLength(text("abc"), "c", 2, &errs)
+	OneOf(text("x"), "d", []string{"y"}, &errs)
+	Shape(text("2027-02-30"), "e", "date", &errs)
+	Shape(text("24:00"), "f", "time", &errs)
+	MinItems(Field[[]int]{Set: true}, "g", 1, &errs)
+	Get[int64](Obj{"h": []byte(`"1"`)}, "h", "", &errs)
+	Shape(text("2027-02-28"), "ok", "date", &errs)
+	Shape(text("06:00"), "ok", "time", &errs)
+	Shape(Field[string]{Set: true, Null: true}, "ok", "time", &errs)
+	got := ""
+	for _, p := range errs.Problems() {
+		got += p.Path + " " + p.Code + " " + p.Params["max"] + p.Params["min"] + p.Params["type"] + "|"
+	}
+	if want := "a required |b required |c max-length 2|d option |e type date|f type time|g items-min 1|h type |"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

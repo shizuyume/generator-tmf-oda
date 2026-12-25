@@ -79,9 +79,11 @@ access:
     period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [division, building, role] }
     item: { resource: AccessReviewItem, period: accessReview, grant: userAccessMapping, reviewer: reviewer,
             decision: decision, undecided: not_reviewed, fine: appropriate, note: note, decidedAt: decidedAt,
-            role: roleSnapshot, rights: permissionSnapshot, place: scopeSnapshot, work: assignmentSnapshot,
+            person: userSnapshot, role: roleSnapshot, rights: permissionSnapshot, place: scopeSnapshot, work: assignmentSnapshot,
             indicators: { list: indicator, code: code }, followUp: followUpStatus, followUpNote: followUpNote }
 ```
+
+**Tinjauan.** Membuka periode membuat satu butir untuk tiap pemberian role yang berlaku. Butir milik peninjau sendiri jatuh ke `second`; tanpa itu periode ditolak (409 `own-access`). Peninjau yang tidak punya izin memutuskan butir ditolak dengan 422, kode `choice`.
 
 **Isi `features`.** Kolom `create`, `read`, `update`, `delete` dengan sebuah koleksi memberi operasi itu atas koleksinya (`read` = `list` dan `read`). `all: [x]` sama dengan menulis `x` di keempat kolom itu. Kolom mana pun dengan `koleksi.aksi` memberi aksi itu. `buttons` memberi aksi yang harus diizinkan satu per satu di matriks.
 
@@ -176,7 +178,7 @@ Entri definisi memakai nama atribut ini:
 | rules | `code`, `action`, `targetFieldCode`, `targetSectionCode`, `conjunction` |
 | conditions | `ruleCode`, `triggerFieldCode`, `operator`, `value`, `valueTo` |
 
-Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` pada koleksi record, dan `publish` pada koleksi definisi. Definisi hanya bisa di-PATCH selama statusnya `publish.from`.
+Aksi yang tersedia dari `forms`: `start`, `fill`, `submit`, `approve`, `revise` pada koleksi record, dan `publish` pada koleksi definisi. Definisi hanya bisa di-PATCH selama statusnya `publish.from`. Recordnya hanya selama `open`; selama `filling` dan `revise` hanya `opens`, `due`, dan `closes` yang masih bisa diubah, dan sesudahnya tidak ada lagi (409 `status`).
 
 ## 2. Kesalahan
 
@@ -198,6 +200,7 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `password-weak` | 400 | Terlalu pendek, atau sama dengan yang lama atau pengenalnya |
 | `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
 | `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
+| `rights` | 403 | Membuat kata sandi sementara untuk orang yang bisa mengelola akses (`access.keep`), padahal pemanggil tidak bisa |
 | `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil |
 | `cross-site` | 403 | Permintaan yang mengubah data, dikirim browser dari situs lain |
 | `status` | 409 | Aksi tidak tersedia pada status sekarang |
@@ -214,6 +217,8 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `file-type`, `file-size`, `file-count` | 400, 413, 409 | File ditolak |
 
 Record di luar batas data dijawab **404**, sama seperti record yang tidak ada.
+
+`errors[].code` untuk atribut record: `required` (juga untuk teks yang hanya spasi), `type` (`params.type`: `date`, `time`), `max-length` (`max`), `option`, `items-min` (`min`), `items-max` (`max`), `taken` (sudah dipakai record lain), `reference` (yang dirujuk tidak ada), `choice` (yang dirujuk tidak boleh dipilih), `status` (tidak bisa diubah lagi). Jawaban form: bagian 8.
 
 ## 3. Sesi dan akun
 
@@ -252,12 +257,12 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 
 ```json
 { "role": { "id": "role-executor", "name": "Petugas Operasional" }, "users": 12, "own": false,
-  "rows": [{ "feature": "prm-user", "name": "Data pengguna", "group": "user",
+  "rows": [{ "feature": "prm-user", "name": "Data pengguna", "group": "Pengguna",
              "rights": { "create": false, "read": true }, "offered": ["create", "read", "update", "delete"],
              "buttons": [{ "action": "user.resetPassword", "label": "Buat kata sandi sementara", "allowed": false }] }] }
 ```
 
-`offered` = kolom yang punya arti untuk fitur itu. `own: true` = pemanggil memegang role ini, jadi tidak bisa mengubahnya. Izinnya `update` atas koleksi matriks.
+`group` dan `label` = kata yang dibaca orang (`labels` di YAML). `offered` = kolom yang punya arti untuk fitur itu. `own: true` = pemanggil memegang role ini, jadi tidak bisa mengubahnya. Izinnya `update` atas koleksi matriks.
 
 ## 5. Aksi
 
@@ -395,10 +400,12 @@ Yang ditulis `fe-spec --domain` ke spec `neudela-fe/v1`. Tipe TypeScript-nya ada
 | `pages.<halaman>.config.related[]` | `RelatedConfig`: `key`, `page`, `by`, `label`. Halaman lain yang merujuk record ini; layout memilihnya lewat `detail.related` |
 | `pages.<halaman>.config.fill` | `FillConfig`: record ini pekerjaan yang diisi |
 | `pages.<halaman>.config.builder` | `BuilderConfig`: record ini form yang disusun |
-| `pages.<halaman>.config.matrix` | `true` pada halaman role |
+| `pages.<halaman>.config.matrix` | Pada halaman role: koleksi yang menyimpan matriksnya |
+| `pages.<halaman>.config.review` | `ReviewConfig` pada halaman butir tinjauan akses: atribut butir, status periode yang masih dibuka, dan aksi untuk memutuskan |
 | `pages.<halaman>.config.login` | `{ name, photo, reset: resetPassword }` pada halaman pengguna |
 
 - Halaman sebuah resource dinamai dengan segmen alamatnya (`user`, bukan `appUser`), sama dengan koleksi di sini.
 - Alamat di portal: `/checklist/<id>/fill` untuk mengisi, `/template-version/<id>/build` untuk menyusun.
+- Daftar pada `definition.lists` hanya disusun di layar penyusun: tidak ada di form, dan tidak tampil sebagai tabel di halaman record.
 - Field `managed` tidak masuk form. Field `type: file` tampil sebagai gambar atau tautan dan diubah lewat bagian 6.
 - Teks bagian yang hanya dimiliki sebagian service berada di samping kodenya (`src/session/text.ts`, dan seterusnya) dalam dua bahasa, lewat `pick()` dari `src/text`.

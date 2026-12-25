@@ -77,3 +77,23 @@ body {
 *::after {
   box-sizing: border-box;
 }
+
+/* A finger needs 44 px. And a phone zooms into a field whose letters are smaller than 16 px. */
+@media (pointer: coarse) {
+  :root { --lab-field: 44px; }
+
+  html .neuron-input,
+  html .neuron-dropdown__trigger,
+  html .neuron-datepicker-trigger-btn,
+  html .neuron-select__option,
+  html .neuron-btn--sm,
+  html .neuron-btn--md { min-height: 44px; }
+
+  html .neuron-btn--icon-only { min-width: 44px; }
+
+  html .neuron-input,
+  html .neuron-textarea,
+  html .neuron-dropdown__trigger,
+  html .neuron-dropdown__search-inline,
+  html .neuron-datepicker-trigger-btn { font-size: 16px; }
+}

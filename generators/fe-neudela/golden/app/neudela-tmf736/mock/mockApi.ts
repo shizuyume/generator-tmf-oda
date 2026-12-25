@@ -9,12 +9,15 @@
  * `sort=-field,field`, 201 on create, 204 on delete, 404 / 400 / 405 with a `message` body.
  * With `backend: 'go'` it answers as the Go service does: every problem of a body in one message,
  * 422 for a required relation that does not exist, attributes the service sets itself.
+ * With `domain` it also does what a service made from a domain definition does (mock/domain.ts).
  * State resets on restart.
  */
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
+import { Refusal, domainApi } from './domain.ts';
+import type { Reply, Request } from './domain.ts';
 
 type Item = Record<string, any>;
 
@@ -70,6 +73,8 @@ export interface MockSpec {
   /** Lookup collections by full path (e.g. '/mock-policy-api/tmf-api/policyManagement/v5/policy'). */
   lookups: Record<string, { id: string; name: string }[]>;
   resources: MockResource[];
+  /** The domain definition the service was made from: signing in, rights, steps, forms (mock/domain.ts). */
+  domain?: any;
 }
 
 /** Go: how often a record was changed (its ETag), and which request made it. */
@@ -85,16 +90,24 @@ function send(res: ServerResponse, status: number, body?: unknown, headers: Reco
     res.end();
     return;
   }
+  if (Buffer.isBuffer(body)) {
+    res.end(body);
+    return;
+  }
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<any> {
+async function readBody(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  if (chunks.length === 0) return {};
+  return Buffer.concat(chunks);
+}
+
+function asJson(body: Buffer): any {
+  if (body.length === 0) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(body.toString('utf8'));
   } catch {
     return undefined;
   }
@@ -456,15 +469,35 @@ export function mockApi(spec: MockSpec): Plugin {
     return { values };
   }
 
-  async function handle(r: Store, req: IncomingMessage, res: ServerResponse, id: string | undefined, params: URLSearchParams, parentId?: string) {
+  /** An item with other values; null takes one away. It counts as changed once more. */
+  function change(r: Store, index: number, values: Item): Item {
+    const before = r.items[index];
+    const next = { ...before, ...values, ...('lastUpdate' in before ? { lastUpdate: new Date().toISOString() } : {}) };
+    r.items[index] = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null)) as Item;
+    versions.set(r.items[index], (versions.get(before) ?? 0) + 1);
+    return r.items[index];
+  }
+
+  const store = (collection: string) => stores.find((s) => s.path === `/${collection}`)!;
+  const domain = spec.domain && domainApi(spec.domain, {
+    base: spec.apiBase,
+    rows: (collection) => store(collection).items,
+    show: (collection, row) => visible(store(collection), row),
+    etag,
+    change: (collection, id, values) => change(store(collection), store(collection).items.findIndex((i) => i.id === id), values),
+  });
+  const ACTIONS: Record<string, string> = { POST: 'create', PATCH: 'update', DELETE: 'delete' };
+
+  async function handle(r: Store, asked: Request, res: ServerResponse, id: string | undefined, params: URLSearchParams, parentId?: string) {
+    const gate = domain?.gate(asked, r.path.slice(1), ACTIONS[asked.method] ?? (id ? 'read' : 'list'));
     // a nested collection holds the items of one parent record
-    const inScope = (it: Item) => parentId === undefined || it.__parent === parentId;
+    const inScope = (it: Item) => (parentId === undefined || it.__parent === parentId) && (!gate || gate.sees(it));
     const items = r.items;
     const index = id ? items.findIndex((a) => a.id === id && inScope(a)) : -1;
     if (id && index === -1) return refuse(res, 404, `${r.label} ${id} not found`);
     const collection = parentId === undefined ? r.path : r.path.replace(/\{[^}]+\}/, encodeURIComponent(parentId));
 
-    switch (req.method) {
+    switch (asked.method) {
       case 'GET':
         if (id && r.retrieve === false) return refuse(res, 405, 'Method not allowed');
         return id
@@ -472,15 +505,15 @@ export function mockApi(spec: MockSpec): Plugin {
           : listResponse(res, items.filter(inScope).map((it) => visible(r, it)), params);
       case 'POST': {
         if (id) return refuse(res, 405, 'Method not allowed');
-        let body = await readJson(req);
+        let body = asJson(asked.body);
         if (!body) return refuse(res, 400, 'Invalid JSON body');
-        const key = go && req.headers['idempotency-key'];
+        const key = go && asked.header('idempotency-key');
         const first = key && items.find((it) => it.id === made.get(`${r.path} ${key}`));
         if (first) return send(res, 201, visible(r, first), { ETag: etag(first) });
         if (go && r.create) {
           const result = accepted(r, body, true);
           if ('status' in result) return refuse(res, result.status, result.message);
-          body = { ...result.values, ...r.managed };
+          body = { ...(gate ? gate.values(result.values) : result.values), ...r.managed };
         } else {
           const [error] = problems(r.rules, body);
           if (error) return refuse(res, 400, error);
@@ -496,23 +529,25 @@ export function mockApi(spec: MockSpec): Plugin {
               ...(r.type ? { '@type': r.type } : {}),
             }
           : { ...body, id: newId, href, ...(r.timestamps ? { createdDate: now, lastUpdate: now } : {}) };
+        const insert = () => { items.unshift(parentId === undefined ? created : { ...created, __parent: parentId }); return created; };
+        if (gate) gate.store(undefined, insert);
+        else insert();
         if (key) made.set(`${r.path} ${key}`, newId);
-        items.unshift(parentId === undefined ? created : { ...created, __parent: parentId });
         return send(res, 201, visible(r, created), go ? { ETag: '"0"' } : {});
       }
       case 'PATCH': {
         if (!id || !r.patch) return refuse(res, 405, 'Method not allowed');
-        const body = await readJson(req);
+        const body = asJson(asked.body);
         if (!body) return refuse(res, 400, 'Invalid JSON body');
         if (go && r.update) {
-          if (req.headers['if-match'] && req.headers['if-match'] !== etag(items[index])) return refuse(res, 412, `${r.label} ${id} has been changed in the meantime`);
+          const seen = asked.header('if-match');
+          if (seen && seen !== etag(items[index])) return refuse(res, 412, `${r.label} ${id} has been changed in the meantime`);
           const result = accepted(r, body, false);
           if ('status' in result) return refuse(res, result.status, result.message);
-          const next = { ...items[index], ...result.values, ...('lastUpdate' in items[index] ? { lastUpdate: new Date().toISOString() } : {}) };
-          const version = (versions.get(items[index]) ?? 0) + 1;
-          items[index] = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== null)) as Item;
-          versions.set(items[index], version);
-          return send(res, 200, visible(r, items[index]), { ETag: etag(items[index]) });
+          const before = items[index];
+          const values = gate ? gate.values(result.values, before) : result.values;
+          const after = gate ? gate.store(before, () => change(r, index, values)) : change(r, index, values);
+          return send(res, 200, visible(r, after), { ETag: etag(after) });
         }
         const { id: _ignoredId, href: _ignoredHref, createdDate: _ignoredCreated, ...patch } = body;
         items[index] = { ...items[index], ...patch, ...(r.timestamps ? { lastUpdate: new Date().toISOString() } : {}) };
@@ -520,7 +555,8 @@ export function mockApi(spec: MockSpec): Plugin {
       }
       case 'DELETE':
         if (!id) return refuse(res, 405, 'Method not allowed');
-        items.splice(index, 1);
+        if (gate) gate.remove(items[index], () => items.splice(index, 1));
+        else items.splice(index, 1);
         return send(res, 204);
       default:
         return refuse(res, 405, 'Method not allowed');
@@ -547,16 +583,31 @@ export function mockApi(spec: MockSpec): Plugin {
 
         const rel = url.pathname.slice(spec.apiBase.length);
         // the generated Go services say what the caller may do; here that is everything
-        if (rel === '/access' && spec.backend === 'go') return send(res, 200, { subject: 'demo', name: 'Demo User', permissions: {} });
+        if (rel === '/access' && spec.backend === 'go' && !domain) return send(res, 200, { subject: 'demo', name: 'Demo User', permissions: {} });
         await new Promise((r) => setTimeout(r, spec.latencyMs));
+        const body = await readBody(req).catch(() => null);
+        if (!body) return undefined; // the page was left before it had sent everything
+        const asked: Request = { method: req.method ?? 'GET', path: rel, params: url.searchParams, header: (name) => req.headers[name] as string | undefined, body };
+        /** What the service says to a request it does not carry out. */
+        const failed = (err: unknown) => {
+          if (!(err instanceof Refusal)) return send(res, 500, { message: err instanceof Error ? err.message : 'Mock error' });
+          const { status, message, problem, errors, headers } = err;
+          return send(res, status, { code: String(status), reason: STATUS_CODES[status], message, status: String(status), '@type': 'Error', ...(problem ? { problem } : {}), ...(errors ? { errors } : {}) }, headers);
+        };
+        try {
+          const reply: Reply | undefined = await domain?.answer(asked);
+          if (reply) return send(res, reply.status, reply.body, reply.headers);
+        } catch (err) {
+          return failed(err);
+        }
         for (const route of routes) {
           const m = route.re.exec(rel);
           if (!m) continue;
           const [parentId, id] = route.nested ? [decodeURIComponent(m[1]), m[2]] : [undefined, m[1]];
           try {
-            return await handle(route.store, req, res, id, url.searchParams, parentId);
+            return await handle(route.store, asked, res, id, url.searchParams, parentId);
           } catch (err) {
-            return send(res, 500, { message: err instanceof Error ? err.message : 'Mock error' });
+            return failed(err);
           }
         }
         return send(res, 404, { message: `Unknown resource ${rel}` });

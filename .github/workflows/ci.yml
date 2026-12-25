@@ -59,6 +59,11 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet -tags integration ./...
           go test -count=1 -p 1 -race -tags integration ./...
+      - name: Sign-in, access rights, steps, forms and files of a service made from a domain definition
+        working-directory: generators/be-go
+        env:
+          TEST_DATABASE_URL: postgres://ci:ci@localhost:5432/product_catalog_test?sslmode=disable
+        run: bash scripts/scenario.sh /tmp/scenarios
       - name: Known vulnerabilities
         working-directory: ${{ env.SERVICE }}
         run: |

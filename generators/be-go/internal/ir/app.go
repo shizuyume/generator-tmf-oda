@@ -29,7 +29,8 @@ type AppField struct {
 	Managed    bool
 	Initial    any
 	AutoNumber string
-	Format     string // date, time or file: how the text is to be read
+	Labels     map[string]string // what its values are called
+	Format     string            // date, time or file: how the text is to be read
 	Accept     []string
 	MaxSizeKb  int
 	Public     bool
@@ -109,6 +110,7 @@ type Access struct {
 			Fine         string `json:"fine"`
 			Note         string `json:"note"`
 			DecidedAt    string `json:"decidedAt"`
+			Person       string `json:"person"`
 			Role         string `json:"role"`
 			Rights       string `json:"rights"`
 			Place        string `json:"place"`

@@ -25,7 +25,7 @@ access:
     ftr-roles: { all: [role, roleRight, roleGrantTopic], read: [feature] }
     ftr-places: { all: [region, site, topic] }
     ftr-sheets: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
-    ftr-plan: { create: [inspection], read: [inspection], update: [inspection.assign, inspection.cancel] }
+    ftr-plan: { create: [inspection], read: [inspection], update: [inspection, inspection.assign, inspection.cancel] }
     ftr-work: { read: [inspection], update: [inspection.start, inspection.fill, inspection.submit] }
     ftr-check:
       read: [inspection, inspectionRound, inspectionAnswer, inspectionPhoto, inspectionSignature, inspectionDecision, inspectionHistory]
@@ -53,6 +53,7 @@ access:
       fine: appropriate
       note: note
       decidedAt: decidedAt
+      person: personSnapshot
       role: roleSnapshot
       rights: rightsSnapshot
       place: placeSnapshot
@@ -223,6 +224,7 @@ resources:
       - { name: name, type: string, required: true, maxLength: 150 }
       - { name: opens, label: Jam buka, type: time }
       - { name: since, label: Dipakai sejak, type: date }
+      - { name: plan, label: Denah, type: file, accept: [application/pdf, image/png] }
     references: [{ name: region, resource: Region, required: true }]
     unique: [[name, region]]
     examples:
@@ -250,6 +252,7 @@ resources:
       - { name: instruction, type: text }
       - { name: reviewMode, type: string, required: true, enum: [none, once] }
       - { name: draftAllowed, type: boolean }
+      - { name: cover, type: file, accept: [image/png] }
       - { name: changeNote, type: text, managed: true }
       - { name: publishedAt, type: datetime, managed: true }
     references:
@@ -458,6 +461,7 @@ resources:
     actions: [{ name: close, label: Tutup, from: [open], to: closed, set: { closedAt: now } }]
   - name: AccessReviewItem
     fields:
+      - { name: personSnapshot, type: string, required: true, maxLength: 200 }
       - { name: roleSnapshot, type: string, required: true, maxLength: 150 }
       - { name: rightsSnapshot, type: text }
       - { name: placeSnapshot, type: string, maxLength: 500 }

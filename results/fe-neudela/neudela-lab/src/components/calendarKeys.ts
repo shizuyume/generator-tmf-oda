@@ -1,4 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
+import { placePopover } from './popover';
 
 // NEUDELA GAPS: in the calendar of NeuronDatePicker the keyboard only has Tab, day by day, and no way out;
 // a date can only be taken away with the mouse; and the calendar always opens downwards, where it makes
@@ -36,15 +37,9 @@ function goTo(box: HTMLElement, from: HTMLElement, key: string) {
   requestAnimationFrame(() => focusDay(box, day));
 }
 
-/** Opens upwards when there is only room for it above the field. */
 function placeCalendar(box: HTMLElement) {
   const calendar = calendarIn(box);
-  if (!calendar) return;
-  delete box.dataset.calendar;
-  const frame = box.closest('.neuron-modal__body')?.getBoundingClientRect() ?? { top: 60, bottom: window.innerHeight };
-  const bar = box.closest('.fl-page')?.querySelector<HTMLElement>('.fl-bar')?.offsetHeight ?? 0;
-  const [field, needed] = [box.getBoundingClientRect(), calendar.offsetHeight + 12];
-  if (frame.bottom - bar - field.bottom < needed && field.top - frame.top >= needed) box.dataset.calendar = 'up';
+  if (calendar) placePopover(box, box, calendar);
 }
 
 /** For the element around a NeuronDatePicker: `<div {...calendarKeys}>`. */

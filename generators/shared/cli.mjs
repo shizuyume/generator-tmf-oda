@@ -6,6 +6,7 @@ import { loadSpec } from './ingest/loadSpec.mjs';
 import { buildIR } from './ir/buildIR.mjs';
 import { mergeMarkdown } from './ir/mergeMarkdown.mjs';
 import { resolveComponentInputs } from './ir/component.mjs';
+import { DomainError, loadDomain } from './ir/domain.mjs';
 import { allocatePort } from '../be-nest/scaffold/allocatePort.mjs';
 import { scaffoldService } from '../be-nest/scaffold/newService.mjs';
 import { emitResources } from '../be-nest/emit/index.mjs';
@@ -135,6 +136,18 @@ async function buildIrFrom(opts, config) {
   const merge = mergeMarkdown(ir, mdPath);
   if (merge.applied.length) ir.meta.markdownEnrichments = merge.applied;
   return { ir, specPath, mdPath, merge };
+}
+
+/** The IR of a domain definition (`--domain`), or exit 2 with what is wrong with it. */
+function domainIrOrExit(file) {
+  try {
+    return loadDomain(path.resolve(file));
+  } catch (err) {
+    if (!(err instanceof DomainError)) throw err;
+    console.error(`error: --domain ${file}: ${err.problems.length} problem(s)`);
+    for (const p of err.problems) console.error(`  ${p}`);
+    process.exit(2);
+  }
 }
 
 /**
@@ -448,14 +461,26 @@ specOptions(program
   .command('fe-spec')
   .description('Emit a baseline frontend-spec-*.yaml (CRUD per resource, M1) from the OpenAPI spec.'))
   .option('-o, --out <path>', 'output path for the frontend-spec yaml (default: ./frontend-spec-tmfNNN-generated.yaml)')
+  .option('--domain <yaml>', 'a domain definition instead of a TMF spec, as the Go generator takes it (implies --ui neudela)')
   .option('--ui <library>', 'neudela = emit a neudela-fe/v1 spec (Vite adapter) instead of the fe-spec v1 baseline')
   .option('--overrides <yaml>', 'neudela only: overrides deep-merged on top of the generated app block')
   .option('--no-layout', 'neudela only: do not write the starter <out>.layout.yaml (an existing one is never overwritten)')
   .option('--backend <name>', 'neudela only: which generated service answers, go or nest', 'go')
+  .option('--api-port <number>', 'neudela only: port of the service while developing (default: 3000 + the last digits of its number); the app gets the one 1000 higher', v => Number(v))
   .option('--field-policy <yaml>', 'neudela only: which ids without a *Ref may be typed by hand (default: fe-neudela/registry/field-policy.yaml)')
   .action(async (target, opts) => {
     applyTarget(target, opts);
     const config = loadConfig();
+    const refuse = (message) => {
+      console.error(`error: ${message}`);
+      process.exit(2);
+    };
+    if (opts.domain) {
+      if (opts.spec || opts.component) refuse('give either a TMF spec (or component folder) or --domain <yaml>');
+      if ((opts.ui ?? 'neudela') !== 'neudela' || opts.backend !== 'go') refuse('--domain makes a neudela portal of a Go service: it takes no other --ui or --backend');
+      opts.ui = 'neudela';
+    }
+    if (opts.apiPort !== undefined && !(Number.isInteger(opts.apiPort) && opts.apiPort >= 1024 && opts.apiPort <= 64535)) refuse('--api-port: a number from 1024 to 64535 is needed');
 
     // From the OpenAPI spec itself, as the Go and NestJS generators do. The IR cache only stands in
     // on a checkout without documents/ (not in git). tmf685 + friends fail here with a readable
@@ -463,7 +488,10 @@ specOptions(program
     let ir;
     let origin;
     const cached = opts.component && !fs.existsSync(path.resolve(opts.component)) ? cachedIrFile(opts.component) : null;
-    if (cached) {
+    if (opts.domain) {
+      ir = domainIrOrExit(opts.domain);
+      origin = opts.domain;
+    } else if (cached) {
       ir = JSON.parse(fs.readFileSync(cached, 'utf8'));
       origin = `ir-cache (! ${opts.component} not found, so the spec itself was not read)`;
     } else {
@@ -497,7 +525,7 @@ specOptions(program
       }
       let out;
       try {
-        out = emitNeudelaSpec(ir, { overrides, fieldPolicy, backend: opts.backend });
+        out = emitNeudelaSpec(ir, { overrides, fieldPolicy, backend: opts.backend, apiPort: opts.apiPort });
       } catch (err) {
         console.error(`error: neudela spec emission failed (${err.message})`);
         process.exit(10);
@@ -507,14 +535,15 @@ specOptions(program
         console.error(formatNeudelaValidation('generated spec', check));
         process.exit(10);
       }
-      const outPath = path.resolve(opts.out || path.join(process.cwd(), `neudela-spec-tmf${ir.meta.tmfNumber}.yaml`));
+      const suggested = opts.domain ? ir.meta.serviceNameSuggestion.replace(/-service$/, '') : `tmf${ir.meta.tmfNumber}`;
+      const outPath = path.resolve(opts.out || path.join(process.cwd(), `neudela-spec-${suggested}.yaml`));
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       fs.writeFileSync(outPath, out.text, 'utf8');
       const pages = Object.values(out.spec.app.pages).filter((pg) => pg.kind === 'resource').length;
-      console.log(`TMF${ir.meta.tmfNumber}  ${ir.meta.specTitle}  (neudela-fe/v1)`);
+      console.log(`${opts.domain ? '' : `TMF${ir.meta.tmfNumber}  `}${ir.meta.specTitle}  (neudela-fe/v1, ${out.spec.app.meta.uiLang})`);
       console.log(`  IR from       ${origin}`);
       console.log(`  overrides     ${opts.overrides ? toPosix(path.relative(process.cwd(), path.resolve(opts.overrides))) : '-'}`);
-      console.log(`  backend       ${opts.backend}`);
+      console.log(`  backend       ${opts.backend}   ${out.spec.app.environment.apiProxyTargetDefault} while developing, the app on port ${out.spec.app.environment.port}`);
       console.log(`  field policy  ${opts.fieldPolicy ? toPosix(path.relative(process.cwd(), path.resolve(opts.fieldPolicy))) : 'fe-neudela/registry/field-policy.yaml'}`);
       console.log(`  output        ${toPosix(path.relative(process.cwd(), outPath))}`);
       console.log(`  pages         ${pages} resource page(s) + overview`);

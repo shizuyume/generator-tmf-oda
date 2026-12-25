@@ -27,12 +27,12 @@ func Seed(ctx context.Context, d runtime.Deps, force bool) error {
 		d.Logger.InfoContext(ctx, "seed skipped: rows exist", "resource", Name, "rows", n)
 		return nil
 	}
-	svc := NewService(d)
+	svc := NewService(d){{if not (.C.SeedsAsPosted .R)}}.(*service){{end}}
 	for i, raw := range append(append([]string{}, seedExamples...), localSeeds()...) {
 		body, err := jsonx.ParseObject([]byte(raw))
 		if err == nil {
 			// what an example refers to need not be there
-			_, err = svc.Create(database.AllowMissing(ctx), body, "")
+			_, err = svc.{{if .C.SeedsAsPosted .R}}Create(database.AllowMissing(ctx), body, ""){{else}}create(database.AllowMissing(ctx), body, "", true){{end}}
 		}
 		if err != nil {
 			d.Logger.WarnContext(ctx, "seed row skipped", "resource", Name, "index", i, "error", err)

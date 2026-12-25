@@ -6,8 +6,8 @@
  *   node fe-neudela/tools/neudela-controls-e2e.mjs <baseUrl>
  *
  * Checks: required enum / date / single-ref errors in the summary; the enum dropdown and the date picker
- * fill the form; one checkbox group; a required id without a *Ref (sourceSystemId) is a typed
- * field with a helper text (field policy); the POST body carries the OAS enum value, an ISO 8601
+ * fill the form; short fields and boxes to tick share rows; a required id without a *Ref
+ * (sourceSystemId) is a typed field with a helper text (field policy); the POST body carries the OAS enum value, an ISO 8601
  * date (start of the local day) and `true` for the checked box only; the create succeeds; the
  * record page shows enum labels, a formatted date and Yes / No.
  */
@@ -34,49 +34,50 @@ await page.addInitScript(() => localStorage.setItem('alarm-portal:theme', 'light
 
 await page.goto(`${BASE}/alarm`);
 await page.getByRole('button', { name: 'New Alarm' }).click();
-const dlg = page.locator('.fm-dialog');
-await dlg.waitFor();
+const form = page.locator('.fl-page'); // there is too much to fill in for a dialog
+await form.waitFor();
 
-check('short fields share two-column grids', await dlg.locator('.fm-grid--2').count() >= 1);
-check('checkboxes share one group', await dlg.locator('.fm-checks').count() === 1 && await dlg.locator('.fm-checks .neuron-checkbox-wrapper, .fm-checks label').count() >= 3);
+const columns = await form.locator('.fl-grid').first().locator('> *').evaluateAll((cells) => new Set(cells.map((c) => Math.round(c.getBoundingClientRect().left))).size);
+check('short fields share rows of three', columns === 3, columns);
+check('a box to tick is a field like the others', await form.locator('.fl-cell--boolean').getByRole('checkbox').count() >= 3);
 
-check('typed id shows the field-policy helper text', await dlg.getByText('Identifier in the source system — type it as it appears there.').first().isVisible());
+check('typed id shows the field-policy helper text', await form.getByText('Identifier in the source system — type it as it appears there.').first().isVisible());
 
-await dlg.getByRole('button', { name: 'Create alarm' }).click();
+await form.getByRole('button', { name: 'Create alarm' }).click();
 await page.waitForTimeout(300);
-const summary = (await dlg.locator('.fm-summary').innerText().catch(() => '')).replace(/\s+/g, ' ');
+const summary = (await form.locator('.fm-summary').innerText().catch(() => '')).replace(/\s+/g, ' ');
 check('required enum + date + text + typed id + single ref reported', /7 fields need attention/.test(summary), summary);
-const sourceId = dlg.getByLabel('Source system ID', { exact: true });
-check('typed id (field policy): required text input', await sourceId.isVisible() && await dlg.getByText('Enter a source system ID.').isVisible());
-check('date error shown', await dlg.getByText('Select an alarm raised time.').isVisible());
-check('enum error shown', await dlg.getByText('Select an alarm type.').isVisible());
+const sourceId = form.getByLabel('Source system ID', { exact: true });
+check('typed id (field policy): required text input', await sourceId.isVisible() && await form.getByText('Enter a source system ID.').isVisible());
+check('date error shown', await form.getByText('Select an alarm raised time.').isVisible());
+check('enum error shown', await form.getByText('Select an alarm type.').isVisible());
 
 const pick = async (group, option) => {
-  await dlg.getByRole('group', { name: group }).locator('.neuron-dropdown__trigger').click();
+  await form.getByRole('group', { name: group }).locator('.neuron-dropdown__trigger').click();
   await page.getByRole('option', { name: option, exact: true }).first().click();
 };
 await pick('State (required)', 'Raised');
 await pick('Alarm type (required)', 'Quality of service alarm');
 await pick('Perceived severity (required)', 'Major');
-await dlg.getByLabel('Probable cause', { exact: true }).fill('Link down');
+await form.getByLabel('Probable cause', { exact: true }).fill('Link down');
 await sourceId.fill('ems-7');
 // the OAS requires alarmedObject: a single relation, picked from its lookup
-const objBox = dlg.getByRole('group', { name: 'Alarmed object (required)' }).getByRole('combobox');
+const objBox = form.getByRole('group', { name: 'Alarmed object (required)' }).getByRole('combobox');
 await objBox.click();
 await page.getByRole('option').first().click();
-await dlg.getByRole('group', { name: 'Alarm raised time (required)' }).locator('button').first().click();
+await form.getByRole('group', { name: 'Alarm raised time (required)' }).locator('button').first().click();
 await page.locator('.neuron-datepicker-day:not(.neuron-datepicker-day--muted)', { hasText: /^15$/ }).first().click();
 await page.waitForTimeout(200);
-const dateTrigger = dlg.getByRole('group', { name: 'Alarm raised time (required)' }).locator('button[aria-haspopup="dialog"]');
+const dateTrigger = form.getByRole('group', { name: 'Alarm raised time (required)' }).locator('button[aria-haspopup="dialog"]');
 if ((await dateTrigger.getAttribute('aria-expanded')) === 'true') await dateTrigger.click(); // close the popover if it stayed open
 check('date picker shows the picked day', /15, \d{4}/.test(await dateTrigger.innerText()), await dateTrigger.innerText());
-await dlg.getByText('Alarm escalation', { exact: true }).click();
+await form.getByText('Alarm escalation', { exact: true }).click();
 await page.waitForTimeout(200);
-check('summary clears once filled', await dlg.locator('.fm-summary').count() === 0);
+check('summary clears once filled', await form.locator('.fm-summary').count() === 0);
 
 let body = null;
 page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/alarm')) body = r.postDataJSON(); });
-await dlg.getByRole('button', { name: 'Create alarm' }).click();
+await form.getByRole('button', { name: 'Create alarm' }).click();
 await page.waitForTimeout(800);
 const raised = body?.alarmRaisedTime ? new Date(body.alarmRaisedTime) : null;
 check('payload: enum values from the OAS', body?.state === 'raised' && body?.alarmType === 'qualityOfServiceAlarm' && body?.perceivedSeverity === 'major', JSON.stringify(body));
@@ -85,7 +86,7 @@ check('payload: checked box true, unchecked boxes omitted', body?.alarmEscalatio
 check('payload: typed id sent as text', body?.sourceSystemId === 'ems-7');
 check('payload: required single ref from the LOV', !!body?.alarmedObject?.id && !('href' in (body?.alarmedObject ?? {})), JSON.stringify(body?.alarmedObject));
 await page.getByText('Alarm created successfully').waitFor({ timeout: 5000 }).catch(() => {});
-check('create succeeds (dialog closed, toast)', await dlg.count() === 0 && await page.getByText('Alarm created successfully').isVisible());
+check('create succeeds (form closed, toast)', await form.count() === 0 && await page.getByText('Alarm created successfully').isVisible());
 
 // record page: a record with booleans, created through the API
 await page.evaluate(async (base) => {

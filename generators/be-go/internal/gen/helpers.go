@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
+	_ "time/tzdata" // zones have to be known on every computer
 
 	"tmfoda/internal/naming"
 )
@@ -279,6 +281,106 @@ func (c *Component) ModelsReversed() []*Model {
 		out[len(c.Models)-1-i] = m
 	}
 	return out
+}
+
+// FilledIn is the form that the records of r are filled in with, or nil.
+func (c *Component) FilledIn(r *Resource) *Form {
+	for _, f := range c.Forms {
+		if f.Record == r {
+			return f
+		}
+	}
+	return nil
+}
+
+// Defines is the form that the records of r are definitions of, or nil.
+func (c *Component) Defines(r *Resource) *Form {
+	for _, f := range c.Forms {
+		if f.Definition.Res == r {
+			return f
+		}
+	}
+	return nil
+}
+
+// Times are the attributes that say when a form can be filled in.
+func (f *Form) Times() []string {
+	var out []string
+	for _, t := range []*Field{f.Opens, f.Due, f.Closes} {
+		if t != nil {
+			out = append(out, t.Wire)
+		}
+	}
+	return out
+}
+
+// DeletesWhile is the only status in which a record of r can be deleted: nobody has begun
+// to fill it in, or to use it for that. "" = in any.
+func (c *Component) DeletesWhile(r *Resource) string {
+	if f := c.FilledIn(r); f != nil {
+		return f.Open
+	}
+	if f := c.Defines(r); f != nil {
+		return f.Definition.From
+	}
+	return ""
+}
+
+// IsUser reports whether the records of r are the people who sign in.
+func (c *Component) IsUser(r *Resource) bool { return c.Security != nil && c.Security.User.Res == r }
+
+// ActivePatched are the attributes that say whether somebody can sign in, as far as PATCH
+// takes them.
+func (c *Component) ActivePatched() []Attr {
+	var out []Attr
+	for _, a := range c.Security.User.Active {
+		if c.Security.User.Res.Patches(a.Attr) {
+			out = append(out, a.Attr)
+		}
+	}
+	return out
+}
+
+// IsUnique reports whether no two live records share the text of f.
+func (m *Model) IsUnique(f *Field) bool { return slices.Contains(m.Unique, f) }
+
+// Patches reports whether PATCH takes an attribute.
+func (r *Resource) Patches(a Attr) bool {
+	return r.UpdateProps == nil || slices.Contains(r.UpdateProps, a.Wire())
+}
+
+// PatchesHistory reports whether PATCH can change what the history of r is about: its
+// status, or what is copied with it.
+func (r *Resource) PatchesHistory() bool {
+	return r.History != nil && (r.Patches(Attr{Field: r.StateField}) ||
+		slices.ContainsFunc(r.History.Copy, func(c Copied) bool { return r.Patches(c.From) }))
+}
+
+// Conditional are the references that only some records can be chosen for.
+func (r *Resource) Conditional() []*Ref {
+	return slices.DeleteFunc(slices.Clone(r.Root.Refs), func(rf *Ref) bool { return len(rf.Where) == 0 })
+}
+
+// Numbered are the attributes that get a number of their own.
+func (r *Resource) Numbered() []*Field {
+	return slices.DeleteFunc(slices.Clone(r.Root.Fields), func(f *Field) bool { return f.AutoNumber == "" })
+}
+
+// SeedsAsPosted reports whether an example of r is stored like any new record: there is
+// nothing in one, or to do with a new one, that the service sees to by itself.
+func (c *Component) SeedsAsPosted(r *Resource) bool {
+	return r.SeedProps == nil && !r.Audited && r.History == nil && !c.Reviews(r) && len(r.Conditional()) == 0
+}
+
+// Reviews reports whether a record of r is a period in which all grants are looked at.
+func (c *Component) Reviews(r *Resource) bool {
+	return c.Security != nil && c.Security.Review != nil && c.Security.Review.Period.Res == r
+}
+
+// Zone is the time zone of the dates in numbers, if there is one of that name.
+func (c *Component) Zone() (string, error) {
+	_, err := time.LoadLocation(c.TimeZone)
+	return c.TimeZone, err
 }
 
 // RequiresResourceRefs reports whether a create payload must reference other

@@ -17,6 +17,22 @@ cd ../results/fe-neudela/<meta.name> && npm ci && npm run dev:mock
 node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 ```
 
+## App dari YAML domain
+
+Untuk service yang bukan TMF, satu YAML domain menjadi sumber backend Go dan portalnya:
+
+```bash
+node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.yaml --out ../specs/fe-neudela/operational-checklist.yaml
+```
+
+- **Teks** berasal dari `label`, `plural`, dan `labels` di YAML, dalam bahasa `language` (`id` atau `en`). Tanpa label, nama atributnya yang dipakai. Pengguna tidak pernah melihat id atau istilah TMF.
+- **Aksi** (`actions`) menjadi tombol di halaman record dan di menu tiap baris, hanya yang boleh dan yang mungkin pada status itu. Yang ditanyakan (`ask`, `reason`) tampil sebagai form.
+- **Record terkait:** `detail.related: [{ page, by?, label?, columns? }]` di layout menampilkan record halaman lain yang merujuk record ini sebagai tab. `shell.hidden: [halaman]` mengeluarkan halaman dari menu; alamatnya tetap berlaku.
+- **File** (`type: file`) tampil sebagai gambar atau tautan. Gambar diperkecil di browser sebelum dikirim.
+- **Filter** untuk atribut dengan pilihan tetap (`enum`) berupa daftar pilihan. Lebar kolomnya mengikuti nilai terpanjang.
+- **Port:** service 3000 + tiga angka terakhir `number` (3026 bila tidak ada), portal seribu di atasnya. Ubah dengan `fe-spec --api-port` dan `fe-gen scaffold --port`.
+- **Penjaga:** `node fe-neudela/tools/neudela-domain-check.mjs` membandingkan portal domain uji dengan yang diterima dan dijawab service Go (`inspection.api.json`), atribut demi atribut.
+
 ## Layout: susunan tampilan dari YAML
 
 `fe-spec` juga menulis `<spec>.layout.yaml` (`neudela-layout/v1`), dan `fe-gen scaffold` menyalinnya ke
@@ -29,12 +45,12 @@ node shared/cli.mjs fe-gen emit --spec ../specs/fe-neudela/tmf736.yaml
 | `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
 | `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
-| `form` | `dialog` / `page`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`); `afterCreate` `record` / `list` |
+| `form` | `mode` `auto` / `dialog` / `page`; `size`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`); `afterCreate` `record` / `list` |
 | `detail` | `rows`, atau `template` (`main-aside` / `aside-main` / `stacked`) dengan blok per area; tab; tampilan tiap koleksi |
 
 Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 
-- **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form dengan 9 field atau lebih menjadi halaman bertab, dan 5 koleksi atau lebih dikelompokkan per tab. Overview-nya menghitung sampai empat resource utama, dan untuk yang terbesar menampilkan record terbaru serta jumlah per status. `fe-spec --no-layout` melewatinya.
+- **Layout awal** mengelompokkan field dan koleksi dengan aturan di `registry/layout-groups.yaml`. Form yang membutuhkan halaman sendiri mendapat section dan tab; 5 koleksi atau lebih dikelompokkan per tab. Judulnya mengikuti bahasa aplikasi (`app.meta.uiLang`). Overview-nya menghitung sampai empat resource utama, dan untuk yang terbesar menampilkan record terbaru serta jumlah per status. `fe-spec --no-layout` melewatinya.
 - **File layout milik developer.** `fe-spec` tidak menimpanya, dan `fe-gen emit` mempertahankan `spec/layout.yaml` di app kecuali diberi `--layout <yaml>`.
 - **Memperbarui app yang sudah ada:** `fe-gen emit` membawa runtime, per-app file, dan lock file ke versi generator sekarang.
   - `.neudela-manifest.json` (ikut di-commit) mencatat apa yang ditulis generator. File yang diedit tangan disebutkan dan tidak ditimpa, dan perintahnya selesai dengan kode 7. `--force` menimpanya; commit dulu, lalu ambil kembali editan Anda dari diff.
@@ -46,7 +62,7 @@ Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 - **Pemeriksaan:** nama yang tidak ada, field ganda, atau field wajib yang disembunyikan ditolak oleh `fe-gen scaffold`, `vite dev`, dan `vite build`. Pemeriksanya `template/files/tools/checkLayout.mjs`. Daftar nama yang sah ada di `spec/layout.names.json` di app.
 - **Satu daftar untuk semua pilihan:** blok, kontrol, aturan, dan gaya ditulis di `template/files/tools/layoutRegistry.mjs`. Skema dan pemeriksa dibuat darinya. Blok baru = satu entri di sana, ditambah komponennya di `src/`.
 - **Field baru dari spec tidak hilang:** yang belum ditempatkan masuk ke section "Other" (`form.unplaced: append`), atau menggagalkan build (`error`).
-- **Tanpa file layout**, app memakai tampilan bawaan template (`neudela-lab` dijalankan dengan cara ini).
+- **Tanpa file layout**, app memakai preset `forest`, dan tiap form menyesuaikan diri dengan isinya. `neudela-lab` menetapkan tampilan bawaan neudela dan dialog dengan lebar tetap di layout-nya sendiri (`golden/spec/neudela-tmf736.layout.yaml`).
 
 Contoh lengkap: `specs/fe-neudela/tmf620.{yaml,overrides.yaml,layout.yaml}` → `results/fe-neudela/product-catalog-portal`.
 
@@ -107,6 +123,24 @@ form:
 Komponen itu menerima `props` dari YAML, dan `record` bila berada di halaman record (tipe `CustomProps` di `src/layout/custom.tsx`).
 Generator tidak pernah menulis ke `src/custom/`. Bila komponennya gagal, hanya blok itu yang menampilkan pesan kesalahan.
 
+### Dialog atau halaman
+
+Dengan `form.mode: auto` (bawaan), form memilih wadahnya sendiri menurut banyaknya isian:
+
+| Isi form | Wadah |
+|---|---|
+| sampai 4 isian pendek | dialog 520 px, satu kolom |
+| 5 sampai 8 isian, atau ada teks panjang | dialog 760 px, dua kolom |
+| 9 sampai 14 isian, atau ada daftar | dialog 1040 px, tiga kolom |
+| lebih dari itu, daftar di dalam daftar, atau tiga daftar atau lebih | halaman sendiri dengan section |
+
+- Isian di dalam objek dihitung satu per satu; yang disembunyikan `showWhen` tidak dihitung. Form ubah bisa mendapat wadah lain bila isiannya lebih sedikit.
+- Dialog yang terbuka membesar bila isinya bertambah, dan tidak mengecil sampai ditutup. Judul dan tombolnya tetap di tempat; bagian tengahnya yang bergulir.
+- Di layar di bawah 640 px, dialog memenuhi layar dengan satu kolom.
+- Tanpa `sections`, halaman menyusun section-nya sendiri: isian umum dulu, lalu satu section per objek dan daftar.
+- `form.mode: dialog` atau `page` menetapkan wadahnya, `form.size: sm | md | lg` lebar dialognya. Keduanya bisa per halaman atau di `defaults.form`. `mode: dialog` tanpa `size` adalah dialog dengan lebar tetap dari spec.
+- Aturannya di `template/files/tools/formSize.mjs`, dipakai app dan layout awal.
+
 ### Tampil bila perlu
 
 `showWhen` bisa diberikan pada section, field, dan blok halaman record:
@@ -142,11 +176,14 @@ form:
 | teks panjang | `textarea`, `input` |
 | pilihan (enum) | `dropdown`, `radio`, `radio-cards`, `segmented` |
 | ya/tidak | `checkbox`, `yes-no` |
-| angka, tanggal, URL, JSON, relasi | satu bentuk saja |
+| bilangan bulat dengan `min` dan `max` di `rules` | `input`, `rating` (paling banyak 11 langkah) |
+| daftar yang entrinya satu pilihan atau satu relasi | `entries`, `checkboxes`, `multi-select` |
+| tanggal, jam, tanggal dan jam, URL, JSON, relasi | satu bentuk saja |
 
 - **Teks:** `label`, `hint` (penjelasan di dekat field), dan `placeholder`. `label` hanya berlaku di form; untuk mengganti nama atribut di semua halaman, pakai overrides.
 - **`options`:** membatasi field teks ke pilihan tertentu, atau menyaring dan mengurutkan pilihan dari API. Labelnya juga tampil di list, halaman record, dan Overview. Nilai lama yang tidak ada di daftar tetap tampil dan tidak berubah.
-- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
+- **`optionsFrom`:** teks di dalam daftar menjadi pilihan dari entri daftar lain di form yang sama: `{ list: sectionItems, value: code, label: name }`. Pilihannya tetap sama bila label entrinya berubah, dan ditandai salah bila entrinya dihapus.
+- **`default`:** nilai awal saat membuat record atau menambah entri; untuk tanggal, `2026-01-31` atau `today`; untuk jam, `06:00` atau `now`; untuk tanggal dan jam, `2026-01-31T06:00` atau `now`. Nilai awal sebuah field di dalam objek baru dihitung bila isian lain di objek itu terisi, jadi mata uang saja tidak terkirim sebagai harga. Agar objeknya selalu terkirim, beri `default` pada objeknya: `validFor: { default: { startDateTime: today } }`.
 - **`rows`** untuk tinggi textarea, **`collapsed`** untuk objek yang tertutup sampai dibuka.
 
 ### Gaya
@@ -165,7 +202,7 @@ theme:
 
 | Bagian | Pilihan |
 |---|---|
-| `preset` | `neudela`; `ocean` biru dengan menu gelap; `forest` hijau dengan abu-abu hangat; `mono` hitam putih |
+| `preset` | `neudela`; `ocean` biru dengan menu gelap; `forest` hijau dengan abu-abu hangat (di mode gelap kehijauan, dengan garis yang lebih jelas), dipakai setiap app baru; `mono` hitam putih |
 | `primary` | satu warna, ditulis `"#2563eb"` |
 | `neutral` | nada abu-abu: `slate` (bawaan, agak biru), `gray`, `warm`, `brand` (sedikit warna utama) |
 | `radius` | sudut tombol dan field: `none`, `sm`, `md` (bawaan, 8 px), `lg`, `xl`; sudut kartu mengikuti, satu setengah kalinya |
@@ -178,7 +215,7 @@ theme:
 - **Tombol memakai persis warna Anda** di mode terang; di mode gelap warnanya dibuat lebih terang bila perlu. Teks di atasnya dipilih putih atau hitam, mana yang terbaca. Agar putih, pilih warna yang cukup gelap: `#2563eb` putih, `#3b82f6` hitam.
 - **Semua teks terbaca** (WCAG AA, kontras 4,5) di mode terang dan gelap, begitu `primary` atau preset selain `neudela` dipakai. Warna bawaan neudela sendiri tidak memenuhinya: teks putih di tombol oranye hanya 2,9. Itu sengaja dibiarkan.
 - **Token yang Anda timpa sendiri** tidak dijamin. Bila teksnya menjadi sulit dibaca, `npm run dev` dan `npm run build` memberi peringatan.
-- **Kepadatan** tidak mengecilkan field dan tombol di layar sentuh.
+- **Kepadatan** tidak mengubah field dan tombol di layar sentuh: di sana tingginya paling sedikit 44 px.
 - **Halaman yang dimuat aplikasi lain** lewat federation mengikuti tema aplikasi itu.
 - Hitungannya di `template/files/tools/theme.mjs` dan `colour.mjs`. Preset baru = satu entri di `PRESETS`.
 
@@ -207,7 +244,7 @@ form:
 | `required` | semua kecuali centang | `true`, atau teks pesannya |
 | `minLength`, `maxLength` | teks | jumlah karakter; `maxLength` tidak boleh melebihi yang disimpan service |
 | `pattern` + `message` | teks | ekspresi reguler dan pesan bila tidak cocok |
-| `min`, `max` | angka, tanggal, daftar | nilai, hari (`2026-01-31` atau `today`), atau jumlah entri |
+| `min`, `max` | angka, tanggal, jam, tanggal dan jam, daftar | nilai, hari (`2026-01-31` atau `today`), jam (`06:00` atau `now`), saat (`2026-01-31T06:00`), atau jumlah entri |
 | `notBefore` | angka, tanggal | tidak boleh sebelum (atau di bawah) field ini, yang ada di sebelahnya |
 | `order` | objek | field di dalamnya, dari yang paling awal |
 | `uniqueBy` | daftar | yang membedakan satu entri dari yang lain; relasi memakai `.id` |
@@ -252,10 +289,24 @@ Kodenya: `src/resource/place.ts` (di mana pengguna berada), `address.ts` (tempat
 
 ## Login dan hak akses
 
-- **Browser tidak memegang kunci.** Di produksi pengguna masuk lewat SSO di gateway, dan gateway meneruskan token ke service Go. Saat development, `API_KEY` di `.env.local` ditambahkan oleh dev server Vite; nama tanpa awalan `VITE_` tidak pernah masuk ke hasil build.
+Ada dua cara masuk. API TMF memakai SSO di gateway. App dari YAML domain yang punya `access.login` memakai loginnya sendiri.
+
+- **Browser tidak memegang kunci.** Dengan SSO, gateway meneruskan token ke service Go. Dengan login sendiri, sesinya berada di cookie yang tidak bisa dibaca script. Saat development, `API_KEY` di `.env.local` ditambahkan oleh dev server Vite; nama tanpa awalan `VITE_` tidak pernah masuk ke hasil build.
 - **Hak akses datang dari service.** Dengan `--backend go`, aplikasi bertanya ke `GET /access` (`api.access` di spec), lalu menyembunyikan menu, tombol, dan blok Overview yang tidak diizinkan (`src/service/access.ts`, `src/resource/permitted.ts`). Service tetap memeriksa setiap permintaan. Backend tanpa endpoint itu dianggap mengizinkan semua.
 - **Sesi habis (401)** memunculkan dialog login ulang di tab baru (`src/components/SessionDialog.tsx`). Isian form tetap ada, dan aplikasi lanjut sendiri saat pengguna kembali.
+- **Izin yang berubah** langsung berlaku: bila service menolak sesuatu, aplikasi bertanya lagi ke `/access`, lalu tombol atau halamannya hilang tanpa login ulang.
 - **Syarat untuk gateway:** meneruskan `Authorization: Bearer`, dan menjawab 401 untuk `/tmf-api` saat sesi habis, bukan mengalihkan ke halaman login.
+
+**Dengan login sendiri** (`app.api.session` di spec, `SESSION` di `src/app/env.ts`):
+
+- **Halaman masuk** menggantikan seluruh aplikasi sampai orang masuk, lalu membuka alamat yang diminta. Kata sandi sementara harus diganti lebih dulu. Kodenya di `src/session`, dimuat hanya oleh app yang memakainya.
+- **Sesi habis** ditangani di tempat: orang yang sama memasukkan kata sandinya di dialog, dan isian form tetap ada. Dua menit sebelum habis ada pertanyaan "Masih di sini?". Bila orang lain yang masuk, aplikasi dimuat dari awal.
+- **Keluar** berlaku di semua tab. Tanpa koneksi, halamannya tetap ditutup, dan service diberi tahu begitu tersambung lagi.
+- **Menu akun** di kanan atas: foto, profil, tampilan gelap, keluar. Di profil orang mengganti foto dan kata sandi, dan melihat role-nya.
+- **Halaman role** punya tab hak akses (`src/access/MatrixPanel.tsx`): fitur di baris, Lihat sampai Ekspor di kolom, dan tombol yang diizinkan satu per satu.
+- **Tinjauan akses** diputuskan langsung di daftar butirnya (`src/access/ReviewPanel.tsx`).
+- **Web server** app ini juga meneruskan `/tmf-api` ke service, karena tidak ada gateway di depannya. `deploy/nginx.conf` dan `deploy/README.md` app sudah disesuaikan.
+- **Mencoba tanpa service:** `npm run dev:mock` memakai kata sandi `trial-password` untuk semua orang di contoh datanya.
 
 ## Kontrak dengan backend
 
@@ -362,6 +413,7 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
     - `neudela-controls2-e2e.mjs` di TMF620: number / JSON / ref tunggal / value object / list bertingkat + edit;
     - `neudela-nested-e2e.mjs` di TMF673: resource nested;
     - `neudela-layout-e2e.mjs` di `layout`: menu, kolom, form bertab, tab gabungan, dan perubahan `layout.yaml` saat app berjalan (termasuk `rules`, `controls`, `showWhen`, record tanpa tab, dan `src/custom`);
+    - `neudela-forms-e2e.mjs` di `layout`: dialog atau halaman untuk form setiap ukuran di 1440, 768, dan 390 px, dialog yang membesar, jam dan tanggal di beberapa zona waktu, skala, daftar pilihan, ukuran area sentuh, dan app berbahasa Indonesia;
     - `neudela-theme-e2e.mjs` di `layout`: kontras semua teks di layar untuk lima tema, terang dan gelap, lalu sudut, kepadatan, font, komponen, token, dan pesan kesalahannya;
     - `neudela-contract-e2e.mjs` di `layout`: isi request, penolakan, konflik, dan isian yang tidak disimpan service;
     - `neudela-rules-e2e.mjs` di `layout`: nama dan entri ganda, batas isian, dan periode;

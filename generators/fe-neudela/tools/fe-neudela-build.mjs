@@ -12,7 +12,8 @@
  * Cases: tmf736 is the golden spec, with the lab's E2E scripts and its screenshots
  * (e2e/screenshots/before); tmf673, tmf620 and tmf642 are generated from the IR without a layout
  * (the template's own look), each with the script for the controls it has; layout is TMF620 with
- * specs/fe-neudela/tmf620.layout.yaml, for the layout and the API contract.
+ * specs/fe-neudela/tmf620.layout.yaml, for the layout and the API contract; inspection is the app of
+ * a domain definition, the test domain of the Go generator.
  *
  * Dependencies: the apps link the packages of results/fe-neudela/neudela-lab/node_modules (same
  * package.json, so the same tree) into a node_modules of their own, so each has its own Vite
@@ -35,12 +36,17 @@ const WINDOWS = process.platform === 'win32';
 
 const CASES = [
   { name: 'tmf736', spec: path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.yaml'), lab: true },
-  // the first four only touch records of their own and run in pairs; the last two change the layout
+  // the first four only touch records of their own and run in pairs; the last three change the layout
   { name: 'layout', spec: path.join(SPECS, 'fe-neudela', 'tmf620.yaml'), scripts: [
     [['neudela-contract-e2e.mjs', 'requests, refusals, conflicts, data the service drops'], ['neudela-rules-e2e.mjs', 'names and entries that are there already, limits, periods']],
     [['neudela-arrange-e2e.mjs', 'the Overview, rows and columns, conditions, controls, cards'], ['neudela-journey-e2e.mjs', 'addresses, unsaved forms, what cannot be read, the keyboard, a phone']],
     ['neudela-layout-e2e.mjs', 'spec/layout.yaml: menu, columns, form page, record tabs, live change, own components'],
     ['neudela-theme-e2e.mjs', 'theme: every text can be read in every preset, corners, density, font, tokens'],
+    ['neudela-forms-e2e.mjs', 'dialog or page by what is in a form, hours and days, scales, lists of choices, fingers, Indonesian'],
+  ] },
+  { name: 'inspection', domain: path.join(root, 'be-go', 'internal', 'domain', 'testdata', 'inspection.domain.yaml'), scripts: [
+    ['neudela-actions-e2e.mjs', 'steps of a record, related records, files, on a wide screen and a phone'],
+    ['neudela-session-e2e.mjs', 'signing in and out, passwords, the end of a session, permissions of a role, access reviews'],
   ] },
   { name: 'tmf673', ir: 'tmf673-4.0.0', backend: 'nest', scripts: [['neudela-nested-e2e.mjs', 'nested resource: tab, live list, record page, breadcrumbs']] },
   { name: 'tmf620', ir: 'tmf620-5.0.0', scripts: [['neudela-controls2-e2e.mjs', 'number / JSON / single ref / value object / nested list + edit']] },
@@ -178,6 +184,10 @@ async function runCase(c, port) {
       spec = path.join(tmp, `${c.name}.yaml`);
       const out = await cli('fe-spec', '--component', path.join(DOCUMENTS, ...c.ir.split('-')), '--ui', 'neudela', '--backend', c.backend ?? 'go', '--no-layout', '--out', spec);
       note(`      ${c.name}: spec generated (${out.split('\n').filter((l) => l.trim().startsWith('!')).length} warning(s))`);
+    }
+    if (c.domain) {
+      spec = path.join(tmp, `${c.name}.yaml`);
+      await cli('fe-spec', '--domain', c.domain, '--no-layout', '--out', spec);
     }
     const outDir = path.join(tmp, c.name);
     await cli('fe-gen', 'scaffold', '--spec', spec, '--out', outDir, '--port', String(port));

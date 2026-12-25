@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft, Layers, Pencil, ShieldCheck, Trash2 } from 'lucide-react';
 import { NeuronAlert, NeuronButton } from 'neudela';
 import type { BreadcrumbItem } from 'neudela';
 import DetailHeader from '../components/detail/DetailHeader';
@@ -9,29 +9,44 @@ import type { DetailTab } from '../components/detail/DetailTabs';
 import type { ViewMode } from '../components/detail/ViewToggle';
 import type { ToastSeverity } from '../components/Toast';
 import StatusBadge from '../components/StatusBadge';
+import { loadAgain } from '../fresh';
 import { only } from '../layout/arrange';
 import { holds } from '../layout/conditions';
 import { templateRows } from '../layout/detail';
 import { Rows } from '../layout/Rows';
 import type { ArrangedBlock, ArrangedDetail } from '../layout/types';
 import { FormSkeleton } from '../layout/FormPage';
+import { useAccess } from '../service/access';
 import { problemOf } from '../service/problem';
 import { TEXT, capital } from '../text';
 import CollectionCard from './CollectionCard';
+import DeleteQuestion from './DeleteQuestion';
 import MemoryPlace from './MemoryPlace';
+import RecordActions, { screenIcon } from './RecordActions';
+import type { Choice } from './RecordActions';
 import RecordBlock from './RecordBlock';
+import RelatedRecords, { useRelated } from './RelatedRecords';
 import ResourceFormDialog from './ResourceFormDialog';
 import ResourcePage from './ResourcePage';
 import { at, countOf } from './expr';
+import { recordName, valueNames } from './names';
 import { usePlace, useStillHere } from './place';
+import { refusalOf } from './refusal';
 import { icon } from './render';
-import type { NestedConfig, ResourceConfig } from './types';
+import { allows, inOrder, offered, screenOf } from './steps';
+import { WORDS } from './text';
+import type { ActionConfig, NestedConfig, ResourceConfig } from './types';
 import { useRecord } from './useRecord';
+import { useAnswer, useSteps } from './useSteps';
 
 // Record page in the layout of the Neudela Logistics Dashboard shipment detail: header with
 // the copyable id, underlined tabs with counts, an Overview of preview cards + key dates,
 // and one tab per embedded list — all from the resource's detail config. Edit (when the API
-// has an update operation) opens the form dialog prefilled with the record.
+// has an update operation) opens the form dialog prefilled with the record. Where records take steps,
+// the service says which are possible now; records of other pages that refer to this one have tabs too.
+
+/** The table of a role; only services with rights of their own have roles. */
+const MatrixPanel = lazy(() => import('../access/MatrixPanel').catch(loadAgain));
 
 type Rec = Record<string, any>;
 
@@ -40,6 +55,8 @@ interface Props {
   id: string;
   /** Tells the user what happened to the record. */
   onMessage: (message: string, severity?: ToastSeverity) => void;
+  /** Opens a record that was made from this one. */
+  onNew?: (id: string) => void;
   /** A nested record: the parent list, then the parent record, in front of it in the breadcrumb. */
   crumbs?: BreadcrumbItem[];
   onBack?: () => void;
@@ -56,7 +73,7 @@ const bindNested = (n: NestedConfig, parentId: string): ResourceConfig => ({
 
 const keyOf = (b: ArrangedBlock, i: number) => `${b.block}-${i}`;
 
-export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBack }: Readonly<Props>) {
+export default function ResourceDetailPage({ config, id, onMessage, onNew, crumbs, onBack }: Readonly<Props>) {
   const detail = config.detail!;
   const { place, go, up, unsaved, name, hrefOf, listHref } = usePlace();
   const stillHere = useStillHere();
@@ -76,8 +93,14 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
   );
   // from a nested record, one up is this record
   const leave = onBack ?? (place.item ? () => go({}) : up);
+  const answer = useAnswer(config, data);
+  const { me, may } = useAccess();
+  const steps = useSteps({ config, onMessage, onChanged: reload, onCopy: (made) => onNew?.(made) });
+  const { shown: related, counts, recount } = useRelated(config.related, data ? id : undefined);
+  const [deleting, setDeleting] = useState<'asked' | 'busy' | null>(null);
   // an address may name a tab the layout no longer has
-  const activeTab = detail.tabs.find((t) => t.key === place.tab)?.key ?? 'overview';
+  const matrix = config.matrix && may({ path: config.matrix }, 'read') ? config.matrix : undefined;
+  const activeTab = [...detail.tabs, ...related, ...(matrix ? [{ key: 'permissions' }] : [])].find((t) => t.key === place.tab)?.key ?? 'overview';
   const setActiveTab = (tab: string) => go({ id, tab: tab === 'overview' ? undefined : tab }, { replace: true, still: true });
 
   // the record first, then the form closes: it never opens again on what was there before the save
@@ -89,7 +112,7 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
     up();
   }, [reload, onMessage, stillHere, unsaved, up]);
 
-  const recordTitle = data ? String(at(data, detail.header.title) || at(data, detail.header.recordId) || '') : undefined;
+  const recordTitle = data ? recordName(config, data) : undefined;
   useEffect(() => {
     if (crumbs) return undefined; // the record around it names the page
     name?.(recordTitle);
@@ -130,13 +153,13 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
 
   if (!data) {
     const [noun] = config.list.card.noun;
-    const { gone, message, canRetry } = problemOf(error, `this ${noun}`);
+    const { gone, message, canRetry } = problemOf(error, TEXT.problems.this(noun));
     return (
       <div className="lab-page dt-page">
         <DetailHeader breadcrumbs={[...ancestors, { label: id }]} title={gone ? detail.notFound.title : capital(noun)} actions={backButton} />
         <NeuronAlert
           variant="danger"
-          title={gone ? detail.notFound.alertTitle.replace('{id}', id) : TEXT.problems.notLoaded(`this ${noun}`)}
+          title={gone ? detail.notFound.alertTitle.replace('{id}', id) : TEXT.problems.notLoaded(TEXT.problems.this(noun))}
           description={gone ? detail.notFound.alertDescription.replace('{id}', id) : message}
           actions={canRetry ? [{ label: TEXT.problems.retry, onClick: retry }] : undefined}
         />
@@ -195,11 +218,26 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
     </div>
   );
 
-  const shownRows = only(layout.rows, (b) => !b.showWhen || holds(b.showWhen, at(data, b.showWhen.field)));
+  /** Puts a file in the place of the one the record has, or takes it away. */
+  const changeFile = async (attribute: string, file: Blob | null) => {
+    if (file) await config.service.putFile!(id, attribute, file);
+    else await config.service.removeFile!(id, attribute);
+    await reload();
+    onMessage(file ? WORDS.file.saved : WORDS.file.removed);
+  };
+  const canChangeFiles = !!answer?.includes('update') && !!config.service.putFile && !!config.service.removeFile;
+
+  /** A block with nothing in it takes no place: figures without lists, dates and files the record does not have. */
+  const isEmpty = (b: ArrangedBlock) => {
+    if (b.block === 'stats') return b.items.length === 0;
+    if (b.block === 'timeline') return b.items.every((t) => !at(data, t.path));
+    return b.block === 'key-value' && b.items.every((i) => i.file && !at(data, i.path) && (i.file.fixed || !canChangeFiles));
+  };
+  const shownRows = only(layout.rows, (b) => !isEmpty(b) && (!b.showWhen || holds(b.showWhen, at(data, b.showWhen.field))));
   const overview = (
     <Rows
       rows={shownRows}
-      render={(b, i) => <RecordBlock key={keyOf(b, i)} block={b} record={data} goTo={goTo} renderCollection={(tab) => collection(tab, true)} />}
+      render={(b, i) => <RecordBlock key={keyOf(b, i)} block={b} record={data} goTo={goTo} renderCollection={(tab) => collection(tab, true)} onFile={canChangeFiles ? changeFile : undefined} />}
     />
   );
 
@@ -226,32 +264,69 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
     return key === 'overview' ? overview : collection(key);
   };
 
-  const tabs: (DetailTab & { content: ReactNode })[] = detail.tabs.map((t) => ({
-    key: t.key,
-    label: t.label,
-    icon: icon(t.icon),
-    ...(layout.groups?.[t.key]
-      ? { count: layout.groups[t.key].reduce((n, k) => n + (lists[k]?.length ?? 0), 0) }
-      : t.count ? { count: countOf(data, t.count) } : {}),
-    content: tabContent(t.key),
-  }));
+  const tabs: (DetailTab & { content: ReactNode })[] = [
+    ...detail.tabs.map((t) => ({
+      key: t.key,
+      label: t.label,
+      icon: icon(t.icon),
+      ...(layout.groups?.[t.key]
+        ? { count: layout.groups[t.key].reduce((n, k) => n + (lists[k]?.length ?? 0), 0) }
+        : t.count ? { count: countOf(data, t.count) } : {}),
+      content: tabContent(t.key),
+    })),
+    ...(matrix ? [{
+      key: 'permissions',
+      label: WORDS.permissions,
+      icon: <ShieldCheck size={16} />,
+      content: (
+        <Suspense fallback={<div className="dt-skel dt-skel--card" aria-busy="true" />}>
+          <MatrixPanel roles={config.service.path!} kept={matrix} id={id} onMessage={onMessage} />
+        </Suspense>
+      ),
+    }] : []),
+    ...related.map((r) => ({
+      key: r.key,
+      label: r.label,
+      icon: <Layers size={16} />,
+      ...(r.key in counts ? { count: counts[r.key] } : {}),
+      content: <RelatedRecords key={r.key} related={r} parent={{ id, name: recordTitle!, record: data }} onMessage={onMessage} onChange={recount} />,
+    })),
+  ];
 
-  const actions = canEdit ? (
-    <>
-      {backButton}
-      <NeuronButton type="button" variant="primary" leadingIcon={<Pencil size={16} />} onClick={() => go({ id, form: 'edit', tab: place.tab }, { still: !asPage })}>
-        {TEXT.record.edit}
-      </NeuronButton>
-    </>
-  ) : backButton;
+  const screen = config.actions ? screenOf(config, data, { me, answer }) : null;
+  const choices = inOrder<Choice>({
+    screen: screen ? [{ key: screen.form, label: screen.label, icon: screenIcon(screen.purpose), quiet: screen.purpose === 'view', onClick: () => go({ id, form: screen.form }) }] : [],
+    steps: offered(config, data, answer),
+    edit: canEdit && allows(config, data, 'update', answer)
+      ? [{ key: 'edit', label: TEXT.record.edit, icon: <Pencil size={16} />, onClick: () => go({ id, form: 'edit', tab: place.tab }, { still: !asPage }) }]
+      : [],
+    remove: config.actions && config.list.delete && config.service.remove && allows(config, data, 'delete', answer)
+      ? [{ key: 'delete', label: config.list.delete.confirmLabel, icon: <Trash2 size={16} />, tone: 'danger', onClick: () => setDeleting('asked') }]
+      : [],
+    step: (a: ActionConfig) => ({ key: `step-${a.name}`, label: a.label, icon: a.icon && icon(a.icon), tone: a.tone, onClick: () => steps.start(a, data) }),
+  });
+  const remove = async () => {
+    setDeleting('busy');
+    try {
+      await config.service.remove!(id);
+      onMessage(config.list.delete!.toast);
+      leave();
+    } catch (err) {
+      const { message, stale } = refusalOf(err);
+      setDeleting(null);
+      if (stale) await reload();
+      onMessage(message, 'error');
+    }
+  };
+  const actions = <>{backButton}<RecordActions name={recordTitle!} choices={choices} /></>;
 
   return (
     <div className="lab-page dt-page">
       <DetailHeader
         breadcrumbs={[...ancestors, { label: recordTitle! }]}
         title={recordTitle!}
-        badges={status ? <StatusBadge status={status} label={statusLabels?.[status]} /> : undefined}
-        recordId={at(data, detail.header.recordId) as string | undefined}
+        badges={status ? <StatusBadge status={status} label={statusLabels?.[status] ?? valueNames(config, statusField!, [status])[0]} /> : undefined}
+        recordId={detail.header.recordId && (at(data, detail.header.recordId) as string | undefined)}
         description={detail.header.description ? (at(data, detail.header.description) as string | undefined) : undefined}
         actions={actions}
       />
@@ -260,7 +335,7 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
         <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problemOf(error).message} actions={[{ label: TEXT.problems.retry, onClick: () => void reload() }]} />
       )}
 
-      {layout.onePage ? overview : (
+      {layout.onePage && related.length === 0 && !matrix ? overview : (
         <>
           <DetailTabs
             idPrefix={detail.idPrefix}
@@ -277,6 +352,8 @@ export default function ResourceDetailPage({ config, id, onMessage, crumbs, onBa
       )}
 
       {form}
+      {steps.dialog}
+      {deleting && <DeleteQuestion config={config.list.delete!} name={recordTitle} open busy={deleting === 'busy'} onClose={() => setDeleting(null)} onConfirm={remove} />}
     </div>
   );
 }

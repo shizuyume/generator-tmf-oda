@@ -92,7 +92,7 @@ func Test{{exported .C.Package}}AtOnce(t *testing.T) {
 		payload := func(mark string) string {
 			var o map[string]any
 			_ = json.Unmarshal([]byte({{quote .SamplePayload}}), &o)
-{{- range .Root.Unique}}
+{{- range .UniqueSent}}
 			o[{{quote .Wire}}] = "Once " + mark
 {{- end}}
 			_ = mark
@@ -120,7 +120,7 @@ func Test{{exported .C.Package}}AtOnce(t *testing.T) {
 		for id := range ids {
 			remove(id)
 		}
-{{- if .Root.Unique}}
+{{- if .UniqueSent}}
 
 		// twenty different requests for one value that must be unique
 		made := 0
@@ -134,7 +134,7 @@ func Test{{exported .C.Package}}AtOnce(t *testing.T) {
 			switch w.Code {
 			case http.StatusCreated:
 				made++
-				defer remove(idOf(w))
+				remove(idOf(w))
 			case http.StatusConflict:
 				if !strings.Contains(w.Body.String(), `"path":`) {
 					t.Errorf("the conflict names no attribute: %s", w.Body)

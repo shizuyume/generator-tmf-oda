@@ -6,4 +6,5 @@ bin/
 ctk/
 deploy/
 coverage.out
-*_test.go
+{{if .Has "files"}}data/
+{{end}}*_test.go

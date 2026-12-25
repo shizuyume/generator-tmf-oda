@@ -45,6 +45,7 @@ export const SHEETS = [
   ['detail', 'src/components/detail/Detail.css', 'Halaman detail: header, tabs, grid overview, card, key-value, entity card, view toggle, skeleton.'],
   ['overview', 'src/components/detail/Overview.css', 'Block overview: stat strip, rule flow (When/Then), entity rows, timeline.'],
   ['form', 'src/components/form/Form.css', 'Form dialog: panel, section, grid, repeatable item, tombol tambah.'],
+  ['resource', 'src/resource/Resource.css', 'Yang hanya dimiliki sebagian record: menu aksi, gambar dan file, kata sandi sementara.'],
   ['layout', 'src/layout/layout.css', 'Yang diatur spec/layout.yaml: kelompok menu, menu atas, halaman form, section, langkah, area detail.'],
 ];
 

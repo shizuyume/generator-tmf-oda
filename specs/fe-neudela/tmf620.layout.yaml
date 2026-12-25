@@ -7,13 +7,14 @@
 #   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
 #   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
 #   list               columns, filters, view (table | cards), pageSize, sort
-#   form.mode          dialog | page
+#   form.mode          auto (dialog, atau halaman sendiri bila isiannya banyak) | dialog | page
+#   form.size          lebar dialog: auto (mengikuti isinya) | sm | md | lg
 #   form.navigation    scroll | tabs | steps
 #   form.afterCreate   record | list: yang tampil setelah record dibuat
 #   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
 #   form.rows          section dalam baris dan kolom, pengganti sections
 #   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
-#   form.controls      per field: control, label, hint, placeholder, default, options
+#   form.controls      per field: control, label, hint, placeholder, default, options, optionsFrom
 #   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
 #                      notBefore, order, uniqueBy, unique (warning | error)
 #   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
@@ -24,7 +25,7 @@ apiVersion: neudela-layout/v1
 kind: FrontendLayout
 
 theme:                              # gaya seluruh app; hapus tanda # untuk mencoba
-  preset: neudela                   # neudela | ocean | forest | mono; pilihan di bawahnya menimpa isinya
+  preset: forest                    # neudela | ocean | forest | mono; pilihan di bawahnya menimpa isinya
   # primary: "#2563eb"              # warna utama sendiri; turunannya dibuat otomatis dan selalu terbaca
   # neutral: slate                  # abu-abu: slate | gray | warm | brand
   # radius: md                      # sudut: none | sm | md | lg | xl
@@ -50,7 +51,9 @@ shell:
       pages: [hub]
 
 defaults:                           # semua halaman resource
-  form: { mode: dialog, navigation: scroll, unplaced: append, afterCreate: record }   # record baru langsung dibuka; atau list
+  # auto: form kecil di dialog sebesar isinya, form besar di halaman sendiri
+  # afterCreate: record baru langsung dibuka; atau list
+  form: { mode: auto, size: auto, navigation: scroll, unplaced: append, afterCreate: record }
   detail: { template: main-aside }
 
 pages:
@@ -82,7 +85,7 @@ pages:
       sort: -lastUpdate             # yang terakhir diubah lebih dulu
 
     form:
-      mode: page                    # dialog | page
+      mode: page                    # auto | dialog | page
       navigation: tabs              # scroll | tabs | steps
       controls:                     # bentuk, teks, dan nilai awal per field
         lifecycleStatus: { default: In design }

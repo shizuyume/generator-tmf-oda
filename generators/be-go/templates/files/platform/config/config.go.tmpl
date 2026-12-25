@@ -16,6 +16,7 @@ import (
 // Config is the runtime configuration.
 type Config struct {
 	ServiceName     string
+	Host            string // address to listen on, also for METRICS_PORT; empty = every network
 	Port            int
 	ShutdownDelay   time.Duration // not ready, but still answering, before the service stops
 	ShutdownTimeout time.Duration
@@ -70,8 +71,9 @@ type Config struct {
 {{- end}}
 {{- if .Has "files"}}
 
-	FilesDir     string
-	FileMaxBytes int64
+	FilesDir      string
+	FileMaxBytes  int64
+	UploadTimeout time.Duration // of a request that brings a file, instead of RequestTimeout
 {{- end}}
 
 	TrustedProxies []string // addresses or networks whose X-Forwarded-For is believed
@@ -104,6 +106,7 @@ func Load() (*Config, error) {
 	r := reader{errs: &errs}
 	c := &Config{
 		ServiceName:     r.str("SERVICE_NAME", {{quote .Service}}),
+		Host:            r.str("HOST", ""),
 		Port:            r.int("PORT", {{.Port}}),
 		ShutdownDelay:   r.dur("SHUTDOWN_DELAY", 5*time.Second),
 		ShutdownTimeout: r.dur("SHUTDOWN_TIMEOUT", 20*time.Second),
@@ -158,8 +161,9 @@ func Load() (*Config, error) {
 {{- end}}
 {{- if .Has "files"}}
 
-		FilesDir:     r.str("FILES_DIR", "data/files"),
-		FileMaxBytes: int64(r.int("FILE_MAX_BYTES", 5<<20)),
+		FilesDir:      r.str("FILES_DIR", "data/files"),
+		FileMaxBytes:  int64(r.int("FILE_MAX_BYTES", 5<<20)),
+		UploadTimeout: r.dur("UPLOAD_TIMEOUT", time.Minute),
 {{- end}}
 
 		TrustedProxies: r.nets("TRUSTED_PROXIES"),
@@ -211,7 +215,7 @@ func Load() (*Config, error) {
 		"RBAC_FILE is required when AUTH_MODE=jwt: without a policy every user could do everything (RBAC_FILE=none if that is wanted)")
 {{- end}}
 {{- if .Has "files"}}
-	need(c.FilesDir != "" && c.FileMaxBytes > 0, "FILES_DIR is required, and FILE_MAX_BYTES must be positive")
+	need(c.FilesDir != "" && c.FileMaxBytes > 0 && c.UploadTimeout > 0, "FILES_DIR is required, and FILE_MAX_BYTES and UPLOAD_TIMEOUT must be positive")
 {{- end}}
 	need(c.MetricsPort >= 0 && c.MetricsPort < 65536 && c.MetricsPort != c.Port, "METRICS_PORT must be 0 or a port other than PORT")
 	need(c.AuthMode != "jwt" || (c.JWTJWKSURL != "" && c.JWTIssuer != "" && len(c.JWTAudience) > 0),

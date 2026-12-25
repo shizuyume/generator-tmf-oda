@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import { countErrors } from '../components/form/FormDialog';
+import { HeadingLevel, countErrors } from '../components/form/FormDialog';
 import { DetailTabs } from '../components/detail/DetailTabs';
 import type { FieldConfig } from '../resource/types';
 import { TEXT } from '../text';
@@ -8,9 +8,9 @@ import { itemsOf } from './arrange';
 import { Rows, spanStyle } from './Rows';
 import type { ArrangedRow, ArrangedSection, FormNavigation } from './types';
 
-/** A list and a checkbox sit in a box of their own; yes / no is a field like the others. */
+/** A list and a checkbox sit in a box of their own; yes / no is a field like the others, and so is a list of choices. */
 function cellClass(field: FieldConfig): string {
-  if (field.kind === 'repeatable') return 'fl-cell fl-cell--boxed';
+  if (field.kind === 'repeatable' && !field.control) return 'fl-cell fl-cell--boxed';
   return field.kind === 'boolean' && !field.control ? 'fl-cell fl-cell--boolean' : 'fl-cell';
 }
 
@@ -39,19 +39,20 @@ function Section({ section: s, fields, navigation, active, idPrefix, errors, ren
       })}
     </div>
   );
+  const titled = !!s.title && !s.own;
   const heading = (
     <>
-      <h2 className="fl-section__title" id={`${idPrefix}-title-${s.key}`}>{s.title}</h2>
+      {titled && <h2 className="fl-section__title" id={`${idPrefix}-title-${s.key}`}>{s.title}</h2>}
       {s.description && <p className="fl-section__desc">{s.description}</p>}
     </>
   );
   return (
     <section
-      className="fl-section"
+      className={s.own ? 'fl-section fl-section--own' : 'fl-section'}
       hidden={navigation !== 'scroll' && s.key !== active}
       {...(tab
         ? { role: 'tabpanel', id: `${idPrefix}-panel-${s.key}`, 'aria-labelledby': `${idPrefix}-tab-${s.key}` }
-        : { 'aria-labelledby': `${idPrefix}-title-${s.key}` })}
+        : titled ? { 'aria-labelledby': `${idPrefix}-title-${s.key}` } : { 'aria-label': s.title })}
     >
       {/* a tab already names its section */}
       {navigation === 'scroll' && s.collapsed ? (
@@ -62,7 +63,7 @@ function Section({ section: s, fields, navigation, active, idPrefix, errors, ren
       ) : (
         <>
           {tab ? s.description && <p className="fl-section__desc">{s.description}</p> : heading}
-          {body}
+          {s.own ? <HeadingLevel.Provider value="h2">{body}</HeadingLevel.Provider> : body}
         </>
       )}
     </section>
@@ -108,7 +109,7 @@ export function SectionPanels({
           ariaLabel={TEXT.form.sections}
           value={active}
           onChange={onActiveChange}
-          tabs={sections.map((s) => ({ key: s.key, label: s.title, ...(errorsIn(s) ? { count: errorsIn(s), danger: true } : {}) }))}
+          tabs={sections.map((s) => ({ key: s.key, label: s.title!, ...(errorsIn(s) ? { count: errorsIn(s), danger: true } : {}) }))}
         />
       )}
 

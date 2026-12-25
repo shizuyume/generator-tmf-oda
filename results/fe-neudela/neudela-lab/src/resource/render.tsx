@@ -5,6 +5,7 @@ import { ICONS } from '../app/icons';
 import { OpenLink, RecordLink } from '../components/OpenLink';
 import StatusBadge from '../components/StatusBadge';
 import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
+import { FilePreview } from './FileValue';
 import { at, evaluate, plural } from './expr';
 import type { ColumnConfig, IconRef, IconName, RecordPage } from './types';
 
@@ -72,6 +73,8 @@ export function renderCell(col: ColumnConfig, row: Record<string, any>): ReactNo
       );
     case 'status':
       return value ? <StatusBadge status={String(at(row, col.key) ?? value)} label={String(value)} /> : empty();
+    case 'file':
+      return value ? <FilePreview address={value} label={col.label} file={col.file!} small /> : empty();
     case 'ref-stack':
       return <RefCell refValue={value} to={col} />;
     default:

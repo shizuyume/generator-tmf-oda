@@ -1,20 +1,25 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useController, useWatch } from 'react-hook-form';
 import type { Control } from 'react-hook-form';
 import { TriangleAlert } from 'lucide-react';
-import { NeuronCheckbox, NeuronDatePicker, NeuronDropdown, NeuronInput, NeuronTextArea } from 'neudela';
-import { calendarKeys } from '../components/calendarKeys';
+import { NeuronCheckbox, NeuronDropdown, NeuronInput, NeuronTextArea } from 'neudela';
 import ChoiceGroup from '../components/form/ChoiceGroup';
+import DateInput from '../components/form/DateInput';
+import DateTimeInput from '../components/form/DateTimeInput';
 import { OptionalMark } from '../components/form/FormDialog';
 import LookupPicker from '../components/form/LookupPicker';
+import Rating from '../components/form/Rating';
+import TimeInput from '../components/form/TimeInput';
+import { dayOf, fromDay, fromMoment, isHour } from '../components/form/moments';
+import { placePopover } from '../components/popover';
 import { TEXT } from '../text';
 import { at } from './expr';
 import { FormScope } from './formScope';
 import { leftAlone, lengthOf, lowerFirst, plain, problemWith, tooLong } from './rules';
 import type { ItemFieldConfig, LookupFn, NotBefore, ScalarFieldConfig } from './types';
 import type { LookupState } from './useLookups';
-import { toIsoDay } from './values';
+import { optionsIn, toIsoDay } from './values';
 import type { Values } from './values';
 
 // One control per kind of value, on neudela's inputs. Values live in react-hook-form; what a value
@@ -36,8 +41,11 @@ const parentOf = (name: string) => name.split('.').slice(0, -1).join('.');
 /** The path of the field a rule compares this one with. */
 const comparedWith = (name: string, notBefore?: NotBefore) => (notBefore ? [parentOf(name), notBefore.field].filter(Boolean).join('.') : name);
 
-/** A field of the form with its rules. One that an edit leaves as it was is not checked. */
-function useField(control: FormControl, name: string, check: (value: unknown, beside: Values) => string | null, notBefore?: NotBefore) {
+/**
+ * A field of the form with its rules; `beside` = the values next to it, `values` = those of the whole form.
+ * One that an edit leaves as it was is not checked, unless what it is `compared` with has changed.
+ */
+function useField(control: FormControl, name: string, check: (value: unknown, beside: Values, values: Values) => string | null, compared = name) {
   const { opened } = useContext(FormScope);
   return useController({
     control,
@@ -45,7 +53,7 @@ function useField(control: FormControl, name: string, check: (value: unknown, be
     rules: {
       validate: (value: unknown, values: Values) => {
         const parent = parentOf(name);
-        return leftAlone(opened, values, name, comparedWith(name, notBefore)) || (check(value, (parent ? at(values, parent) : values) as Values) ?? true);
+        return leftAlone(opened, values, name, compared) || (check(value, (parent ? at(values, parent) : values) as Values, values) ?? true);
       },
     },
   });
@@ -181,63 +189,73 @@ function BooleanControl({ control, field, name, ariaLabel }: ControlProps<'boole
   );
 }
 
-const fromIso = (v: unknown) => {
-  const d = typeof v === 'string' && v ? new Date(v) : null;
-  return d && !Number.isNaN(d.getTime()) ? d : null;
-};
+/** The user's day of an ISO 8601 moment; what is a day already (`dayOnly`) stays that day. */
+function dayIn(value: string): string {
+  if (!value || fromDay(value)) return value;
+  const moment = new Date(value);
+  return Number.isNaN(moment.getTime()) ? '' : dayOf(moment);
+}
+
+/** What days and hours have in common: limits, checked as soon as there is a whole one, and again when the field it is compared with changes. */
+function useClock(control: FormControl, field: Kind<'date' | 'datetime' | 'time'>, name: string) {
+  const { recheck } = useContext(FormScope);
+  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside), comparedWith(name, field.notBefore));
+  useCompared(control, name, field.notBefore, () => { if (f.value) recheck(name); });
+  return {
+    value: String(f.value ?? ''),
+    change: (value: string, whole = true) => {
+      f.onChange(value);
+      if (whole && (field.min || field.max || field.notBefore)) recheck(name);
+    },
+    shared: { onBlur: f.onBlur, placeholder: field.placeholder, required: !!field.required, error: fieldState.error?.message, helperText: field.helperText },
+  };
+}
 
 function DateControl({ control, field, name, ariaLabel }: ControlProps<'date'>) {
-  const { recheck } = useContext(FormScope);
-  const box = useRef<HTMLDivElement>(null);
-  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside), field.notBefore);
-  useCompared(control, name, field.notBefore, () => { if (f.value) recheck(name); });
-  // NEUDELA GAPS: NeuronDatePicker
-  // - has no required / aria props: the group names the field;
-  // - with minDate / maxDate only ignores a click on another day, without a word: any day can be
-  //   picked here, and the message under the field says what is wrong with it;
-  // - keeps its calendar open over that message: a picked day closes it, as a click elsewhere does.
-  const closeCalendar = () => {
-    document.dispatchEvent(new MouseEvent('mousedown'));
-    box.current?.querySelector<HTMLButtonElement>('button[aria-haspopup]')?.focus();
-  };
-  return (
-    <div
-      ref={box}
-      role="group"
-      aria-label={field.required ? TEXT.form.mandatoryLabel(ariaLabel ?? field.label) : ariaLabel ?? field.label}
-      className={field.required ? 'fm-date fm-date--required' : 'fm-date'}
-      {...calendarKeys}
-    >
-      <NeuronDatePicker
-        mode="single"
-        trigger="popover"
-        size="md"
-        placement="auto"
-        showTodayButton
-        showActions={false}
-        label={field.label}
-        placeholder={field.placeholder}
-        value={fromIso(f.value)}
-        onChange={(d) => {
-          f.onChange(toIsoDay(d));
-          f.onBlur();
-          closeCalendar();
-          if (field.min || field.max || field.notBefore) recheck(name);
-        }}
-        error={!!fieldState.error}
-        errorMessage={fieldState.error?.message}
-        helperText={field.helperText}
-      />
-    </div>
-  );
+  const { value, change, shared } = useClock(control, field, name);
+  return <DateInput {...shared} label={field.label} ariaLabel={ariaLabel} value={dayIn(value)} onChange={(day) => change(field.dayOnly ? day : toIsoDay(fromDay(day)))} />;
+}
+
+function DateTimeControl({ control, field, name, ariaLabel }: ControlProps<'datetime'>) {
+  const { value, change, shared } = useClock(control, field, name);
+  return <DateTimeInput {...shared} label={field.label} ariaLabel={ariaLabel} value={value} onChange={(v) => change(v, !!fromMoment(v))} />;
+}
+
+function TimeControl({ control, field, name, ariaLabel }: ControlProps<'time'>) {
+  const { value, change, shared } = useClock(control, field, name);
+  const limit = (hour?: string) => (hour === 'now' ? undefined : hour);
+  return <TimeInput {...shared} label={field.label} ariaLabel={ariaLabel} min={limit(field.min)} max={limit(field.max)} value={value} onChange={(v) => change(v, isHour(v))} />;
+}
+
+// NEUDELA GAPS: the list of NeuronDropdown always opens downwards, and the Escape that closes it reaches
+// the dialog around it as well.
+const dropdownKeys = {
+  onClick: ({ currentTarget: box }: MouseEvent<HTMLElement>) => { requestAnimationFrame(() => placeList(box)); },
+  onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+    const box = e.currentTarget;
+    if (e.key === 'Escape' && box.querySelector('[role="listbox"]')) e.preventDefault();
+    else requestAnimationFrame(() => placeList(box));
+  },
+};
+function placeList(box: HTMLElement) {
+  const list = box.querySelector<HTMLElement>('[role="listbox"]');
+  if (!list) delete box.dataset.popover;
+  // the dialog of the template (`mode: dialog` without a size) scrolls to it as it always did
+  else if (!box.dataset.popover && !box.closest('.fm-dialog:not(.fm-dialog--fit)')) placePopover(box, list.parentElement!, list);
 }
 
 function EnumControl({ control, field, name, ariaLabel }: ControlProps<'enum'>) {
   const { opened } = useContext(FormScope);
-  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside));
+  const { optionsFrom: from } = field;
+  /** The entry it was chosen from has gone. */
+  const gone = (value: unknown, entries: unknown) => (from && value && !optionsIn(entries, from).some((o) => o.value === value) ? TEXT.form.entryGone : null);
+  const { field: f, fieldState } = useField(control, name, (v, beside, values) => problemWith(field, v, beside) ?? gone(v, from && at(values, from.list)), from?.list);
+  const entries = useWatch({ control, name: from?.list ?? name, disabled: !from });
+  const known = from ? optionsIn(entries, from) : field.options;
   // what the record has stays a choice, also when it is none of the options
-  const others = [...new Set([at(opened, name), f.value].map((v) => String(v ?? '')))].filter((v) => v && !field.options.some((o) => o.value === v));
-  const options = [...field.options, ...others.map((v) => ({ value: v, label: v }))];
+  const others = [...new Set([from ? '' : at(opened, name), f.value].map((v) => String(v ?? '')))].filter((v) => v && !known.some((o) => o.value === v));
+  const options = [...known, ...others.map((v) => ({ value: v, label: v }))];
+  const error = fieldState.error?.message ?? gone(f.value, entries) ?? undefined;
   if (field.control) {
     return (
       <ChoiceGroup
@@ -249,21 +267,21 @@ function EnumControl({ control, field, name, ariaLabel }: ControlProps<'enum'>) 
         value={String(f.value ?? '')}
         onChange={f.onChange}
         onBlur={f.onBlur}
-        error={fieldState.error?.message}
+        error={error}
         helperText={field.helperText}
       />
     );
   }
   return (
-    <div role="group" aria-label={field.required ? TEXT.form.mandatoryLabel(ariaLabel ?? field.label) : ariaLabel ?? field.label}>
+    <div role="group" aria-label={field.required ? TEXT.form.mandatoryLabel(ariaLabel ?? field.label) : ariaLabel ?? field.label} {...dropdownKeys}>
       <NeuronDropdown
         label={field.label}
         placeholder={field.placeholder}
         required={!!field.required}
         options={options}
         value={f.value || undefined}
-        state={fieldState.error ? 'error' : 'default'}
-        helperText={fieldState.error?.message ?? field.helperText}
+        state={error ? 'error' : 'default'}
+        helperText={error ?? field.helperText}
         onChange={(selected) => f.onChange(Array.isArray(selected) ? selected[0] ?? '' : selected)}
       />
     </div>
@@ -297,8 +315,24 @@ function JsonControl({ control, field, name, ariaLabel }: ControlProps<'json'>) 
 
 function NumberControl({ control, field, name, ariaLabel }: ControlProps<'number'>) {
   const { recheck } = useContext(FormScope);
-  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside), field.notBefore);
+  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside), comparedWith(name, field.notBefore));
   useCompared(control, name, field.notBefore, () => { if (fieldState.error) recheck(name); });
+  if (field.control === 'rating') {
+    return (
+      <Rating
+        min={field.min ?? 1}
+        max={field.max ?? 5}
+        label={field.label}
+        ariaLabel={ariaLabel}
+        required={!!field.required}
+        value={String(f.value ?? '')}
+        onChange={f.onChange}
+        onBlur={f.onBlur}
+        error={fieldState.error?.message}
+        helperText={field.helperText}
+      />
+    );
+  }
   return (
     <NeuronInput
       label={field.label}
@@ -319,25 +353,6 @@ function NumberControl({ control, field, name, ariaLabel }: ControlProps<'number
   );
 }
 
-function ClockControl({ control, field, name, ariaLabel }: ControlProps<'datetime' | 'time'>) {
-  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside));
-  return (
-    <NeuronInput
-      label={field.label}
-      aria-label={ariaLabel ?? field.label}
-      required={!!field.required}
-      aria-required={!!field.required}
-      aria-invalid={!!fieldState.error}
-      type={field.kind === 'time' ? 'time' : 'datetime-local'}
-      value={String(f.value ?? '')}
-      onChange={f.onChange}
-      onBlur={f.onBlur}
-      state={fieldState.error ? 'error' : 'default'}
-      helperText={fieldState.error?.message ?? field.helperText}
-    />
-  );
-}
-
 /** The control of any one-value field. */
 export function ValueControl({ field, ...props }: ControlProps<ScalarFieldConfig['kind'] | 'value'>) {
   switch (field.kind) {
@@ -347,8 +362,8 @@ export function ValueControl({ field, ...props }: ControlProps<ScalarFieldConfig
     case 'textarea': return <TextAreaControl field={field} {...props} />;
     case 'json': return <JsonControl field={field} {...props} />;
     case 'number': return <NumberControl field={field} {...props} />;
-    case 'datetime':
-    case 'time': return <ClockControl field={field} {...props} />;
+    case 'datetime': return <DateTimeControl field={field} {...props} />;
+    case 'time': return <TimeControl field={field} {...props} />;
     default: return <TextControl field={field} {...props} />;
   }
 }

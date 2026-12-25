@@ -2,7 +2,7 @@
 export GOTOOLCHAIN = local
 export GOFLAGS = -p=2
 
-.PHONY: build test verify golden-update render-sweep build-sweep
+.PHONY: build test verify golden-update render-sweep build-sweep scenario
 
 build:
 	go build -o bin/tmfoda ./cmd/tmfoda
@@ -25,3 +25,7 @@ render-sweep:
 # OUT must be an empty directory, e.g. make build-sweep OUT=/tmp/tmfoda-sweep
 build-sweep:
 	bash scripts/build-sweep.sh $(OUT)
+
+# TEST_DATABASE_URL has to be a disposable database, e.g. make scenario DIR=/tmp/scenarios
+scenario:
+	bash scripts/scenario.sh $(DIR)

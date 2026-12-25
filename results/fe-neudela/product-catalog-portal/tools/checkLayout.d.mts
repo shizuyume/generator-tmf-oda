@@ -19,12 +19,16 @@ export interface LayoutNames {
     inputs?: Record<string, string>;
     /** Text field → the most characters the API stores. */
     limits?: Record<string, number>;
+    /** Number field → whether it takes whole numbers only, and the limits of the API. */
+    numbers?: Record<string, { whole?: boolean; min?: number; max?: number }>;
     /** Attribute or field with a fixed list of values → those values. */
     options?: Record<string, string[]>;
     stats: string[];
     details: string[];
     /** Collection → the columns its table can have. */
     collections: Record<string, string[]>;
+    /** Page whose records refer to this one → by which references. */
+    related?: Record<string, string[]>;
   }>;
   /** The components of src/custom; unknown outside an app. */
   custom?: string[];

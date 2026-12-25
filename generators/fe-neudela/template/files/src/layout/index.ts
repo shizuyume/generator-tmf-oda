@@ -1,10 +1,11 @@
 import raw from '../../spec/layout.yaml';
-import type { ResourceConfig } from '../resource/types';
+import type { FormConfig, ResourceConfig } from '../resource/types';
 import { valueLabels, withControls } from './controls';
-import { arrangeDetail } from './detail';
+import { arrangeDetail, arrangeRelated } from './detail';
 import { arrangeForm } from './form';
 import { arrangeList } from './list';
 import { withRules } from './rules';
+import type { ArrangedForm } from './types';
 
 // Applies spec/layout.yaml to the generated page configs. The names in it were checked by
 // tools/checkLayout.mjs, so lookups by name succeed here.
@@ -18,6 +19,12 @@ export const HOME = raw.pages?.home;
 export const statusFieldOf = (page: string) => raw.pages?.[page]?.statusField;
 export const valueLabelsOf = (page: string) => valueLabels(raw.pages?.[page]?.form?.controls);
 
+/** The form of a nested resource: always a dialog, over the record it belongs to. */
+export function nestedForm(form: FormConfig): ArrangedForm | undefined {
+  const arranged = arrangeForm(form, {}, raw.defaults?.form);
+  return arranged && { ...arranged, mode: 'dialog', size: arranged.size ?? 'auto' };
+}
+
 export function withLayout(key: string, config: ResourceConfig): ResourceConfig {
   const page = raw.pages?.[key] ?? {};
   const form = config.form && withRules(withControls(config.form, page.form?.controls), page.form?.rules);
@@ -27,6 +34,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
     list: arrangeList(config.list, page),
     ...(form ? { form } : {}),
     ...(arranged ? { detail: arranged.detail } : {}),
+    ...(config.related ? { related: arrangeRelated(config.related, page) } : {}),
     layout: {
       statusField: page.statusField,
       statusLabels: page.statusField ? valueLabels(page.form?.controls)[page.statusField] : undefined,

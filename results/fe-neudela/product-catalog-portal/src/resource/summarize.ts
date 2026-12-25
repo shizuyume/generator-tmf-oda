@@ -1,4 +1,4 @@
-import { formatDateRangeLabel, formatDateTime } from '../components/list-table/format';
+import { LOCALE, formatDateRangeLabel, formatDateTime } from '../components/list-table/format';
 import { TEXT, capital } from '../text';
 
 // Any value of an API response in a few words, by its shape: a period, an amount of money, a
@@ -15,6 +15,11 @@ type Obj = Record<string, unknown>;
 const words = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
 /** "ProductOfferingRef" → "Product offering" */
 export const typeName = (type: string) => capital(words(type.replace(/(?<=.)Ref$/, '')));
+/** "2026-01-31" → "Jan 31, 2026"; anything else stays. */
+export function dayText(value: string): string {
+  const day = new Date(`${value}T00:00:00`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(day.getTime()) ? formatDateRangeLabel(day, day) : value;
+}
 const only = (o: Obj, ...keys: string[]) => Object.keys(o).length > 0 && Object.keys(o).every((k) => keys.includes(k));
 
 /** Whole days read as days; anything finer keeps its time. */
@@ -28,7 +33,7 @@ function period(start?: string, end?: string): string {
 
 function money(value: number, unit: string): string {
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: unit }).format(value);
+    return new Intl.NumberFormat(LOCALE, { style: 'currency', currency: unit }).format(value);
   } catch {
     return `${value} ${unit}`; // not a currency code
   }
@@ -59,11 +64,11 @@ const inline = (value: unknown): string => summarize(value).replace(/\n/g, '; ')
 export function summarize(value: unknown): string {
   if (value === undefined || value === null) return '';
   if (typeof value === 'boolean') return (value ? TEXT.form.yes : TEXT.form.no).toLowerCase();
-  if (typeof value === 'string') return DATE_TIME.test(value) ? formatDateTime(value) : value.trim();
+  if (typeof value === 'string') return DATE_TIME.test(value) ? formatDateTime(value) : dayText(value.trim());
   if (Array.isArray(value)) {
     const parts = value.map(inline).filter(Boolean);
     const more = parts.length - SHOWN;
-    return [...parts.slice(0, SHOWN), ...(more > 0 ? [`+${more} more`] : [])].join('\n');
+    return [...parts.slice(0, SHOWN), ...(more > 0 ? [TEXT.record.more(more)] : [])].join('\n');
   }
   return typeof value === 'object' ? object(value as Obj) : String(value);
 }

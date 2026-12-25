@@ -1,16 +1,277 @@
 package {{.C.Package}}
 
 import (
-	"github.com/gin-gonic/gin"
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- if and (.C.Has "audit") .C.Security.User.Res.Audited}}
+	"{{.Module}}/internal/{{.C.Package}}/audit"
+{{- end}}
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	people "{{.Module}}/internal/{{.C.Package}}/{{.C.Security.User.Res.Package}}"
+	"{{.Module}}/internal/platform/account"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/httpx"
+	"{{.Module}}/internal/platform/jsonx"
 	"{{.Module}}/internal/platform/runtime"
 )
-
+{{$user := .C.Security.User.Res}}
 // sessionRoutes is signing in and out, and what belongs to oneself (docs/app-contract.md,
 // 3). open answers people who have not signed in yet.
 func sessionRoutes(open, rg *gin.RouterGroup, d runtime.Deps) {
-	_ = open
-	rg.GET("/access", auth.AccessHandler(d.RBAC, Name, resources, apperr.OnError))
+	if d.Config != nil { // some tests have none
+		d.Accounts.Trust(d.Config.CORSOrigins)
+	}
+	open.POST("/session", d.Accounts.SameSite(), signIn(d))
+	rg.DELETE("/session", signOut(d))
+	rg.PUT("/session/password", changePassword(d))
+	rg.GET("/access", showCaller(d))
+	rg.GET("/me", showMe(d))
+{{- with .C.Security.User.Photo}}
+	rg.PUT("/me/photo", myPhoto(d))
+	rg.DELETE("/me/photo", myPhoto(d))
+{{- end}}
+	rg.POST("/"+people.Segment+"/:id/resetPassword", d.Guard(Name+":"+people.Segment+":resetPassword"), resetPassword(d))
+}
+
+func signIn(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		login, password, err := twoTexts(c, "login", "password")
+		if err == nil && d.Config.AuthMode != "password" {
+			err = apperr.New(http.StatusNotFound, "People do not sign in here with a password")
+		}
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		ctx := c.Request.Context()
+		token, who, err := d.Accounts.SignIn(ctx, login, password)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		answer, err := callerOf(auth.NewContext(ctx, who), d)
+		if err == nil {
+			err = d.Accounts.SignOut(c.Request) // the session this browser had before
+		}
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		d.Accounts.SetCookie(c.Writer, token)
+		c.JSON(http.StatusOK, answer)
+	}
+}
+
+// noSession refuses, and says so, what only somebody can do who has signed in here.
+func noSession(c *gin.Context) bool {
+	if account.SessionOf(c) != nil {
+		return false
+	}
+	apperr.Write(c, apperr.Forbidden("You did not sign in here with a password"))
+	return true
+}
+
+func signOut(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if noSession(c) {
+			return
+		}
+		if err := d.Accounts.SignOut(c.Request); err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		d.Accounts.SetCookie(c.Writer, "")
+		c.Status(http.StatusNoContent)
+	}
+}
+
+func changePassword(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if noSession(c) {
+			return
+		}
+		current, next, err := twoTexts(c, "current", "password")
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		token, err := d.Accounts.ChangePassword(c.Request.Context(), current, next)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		d.Accounts.SetCookie(c.Writer, token)
+		c.Status(http.StatusNoContent)
+	}
+}
+
+// twoTexts reads a body in which both attributes have to be.
+func twoTexts(c *gin.Context, a, b string) (string, string, error) {
+	body, err := httpx.ReadObject(c)
+	if err != nil {
+		return "", "", err
+	}
+	var errs jsonx.Errs
+	read := func(name string) string {
+		f := jsonx.Get[string](body, name, "", &errs)
+		if strings.TrimSpace(f.V) == "" {
+			errs.Add(name, "is required")
+		}
+		return f.V
+	}
+	x, y := read(a), read(b)
+	if !errs.Empty() {
+		return "", "", apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return x, y, nil
+}
+
+// callerInfo is what a frontend has to know about whoever is using it.
+type callerInfo struct {
+	Subject            string              `json:"subject"`
+	Name               string              `json:"name,omitempty"`
+	SignIn             string              `json:"signIn"` // password; empty = people do not sign in here
+	User               *callerUser         `json:"user,omitempty"`
+	Roles              []string            `json:"roles"`
+	MustChangePassword bool                `json:"mustChangePassword"`
+	ExpiresIn          *int                `json:"expiresIn,omitempty"` // seconds, if nothing else is asked
+	Permissions        map[string][]string `json:"permissions"`
+}
+
+type callerUser struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Login string `json:"login"`
+	Photo string `json:"photo,omitempty"`
+}
+
+// callerOf is the answer to signing in and to /access.
+func callerOf(ctx context.Context, d runtime.Deps) (*callerInfo, error) {
+	who, ok := auth.FromContext(ctx)
+	if !ok {
+		return nil, apperr.New(http.StatusUnauthorized, "Invalid or missing credentials")
+	}
+	out := &callerInfo{Subject: who.Subject, Roles: []string{}, Permissions: auth.Permissions(d.RBAC, who, Name, resources)}
+	if s := account.SessionOf(ctx); s != nil {
+		left := int(time.Until(s.Until).Seconds())
+		out.SignIn, out.MustChangePassword, out.ExpiresIn = "password", s.MustChange, &left
+	}
+	me := access.Me(ctx)
+	if me == "" {
+		return out, nil
+	}
+	p, err := access.NewDirectory(d.DB).ByID(ctx, me)
+	if err != nil || p == nil {
+		return out, err
+	}
+	out.Name, out.User = p.Name, &callerUser{ID: p.ID, Name: p.Name, Login: p.Login, Photo: p.Photo}
+	held, err := access.Grants(ctx, d.DB, me)
+	for _, g := range held {
+		if !slices.Contains(out.Roles, g.Role) {
+			out.Roles = append(out.Roles, g.Role)
+		}
+	}
+	return out, err
+}
+
+func showCaller(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		answer, err := callerOf(c.Request.Context(), d)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, answer)
+	}
+}
+
+// showMe is the record of the caller, and what they have been given.
+func showMe(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		me := access.Me(ctx)
+		record, err := people.Read(ctx, d.DB, me)
+		if err == nil && record == nil {
+			err = apperr.New(http.StatusNotFound, "You are not one of the people here")
+		}
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		held, err := access.Grants(ctx, d.DB, me)
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"user": record, "grants": append([]access.Held{}, held...)})
+	}
+}
+{{with .C.Security.User.Photo}}
+// myPhoto changes the picture of the caller, for which nobody needs a permission.
+func myPhoto(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		me := access.Me(ctx)
+		if me == "" {
+			apperr.Write(c, apperr.Forbidden("You are not one of the people here"))
+			return
+		}
+		record, err := change{{$user.Name}}{{.Name}}(c, d, me, func(tx *gorm.DB) (*model.{{$user.Root.Class}}, error) {
+			// whether they may see people is not the question
+			return people.Lock(auth.NewContext(ctx, &auth.Principal{Unrestricted: true}), tx, me, "update")
+		})
+		switch {
+		case err != nil:
+			apperr.Write(c, err)
+		case c.Request.Method == http.MethodDelete:
+			c.Status(http.StatusNoContent)
+		default:
+			c.JSON(http.StatusOK, gin.H{"photo": record.{{.Name}}})
+		}
+	}
+}
+{{end}}
+// resetPassword gives somebody a temporary password; the answer is the only place where
+// it can be read.
+func resetPassword(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		t, err := d.Accounts.NewTemporary(ctx)
+		if err == nil {
+			err = database.WithTx(ctx, d.DB, func(tx *gorm.DB) error {
+				m, err := people.Lock(ctx, tx, c.Param("id"), "resetPassword")
+				if err != nil {
+					return err
+				}
+				p, err := access.NewDirectory(tx).ByID(ctx, m.ID)
+				if err != nil {
+					return err
+				}
+				by, _ := auth.FromContext(ctx)
+{{- if and (.C.Has "audit") $user.Audited}}
+				if err := d.Accounts.Reset(ctx, tx, p, t, by.Subject); err != nil {
+					return err
+				}
+				return audit.Record(ctx, tx, audit.Entry{Action: "resetPassword", Type: people.Segment, Key: p.ID, Name: p.Name})
+{{- else}}
+				return d.Accounts.Reset(ctx, tx, p, t, by.Subject)
+{{- end}}
+			})
+		}
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"password": t.Password, "expiresAt": t.Until})
+	}
 }

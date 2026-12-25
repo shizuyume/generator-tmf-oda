@@ -16,9 +16,8 @@ func Open(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Cla
 // CheckClose refuses (open-items) to close a period while items are undecided.
 func CheckClose(ctx context.Context, tx *gorm.DB, period *model.{{.Period.Res.Root.Class}}) error { return nil }
 
-// CheckItem refuses what the caller may not decide: a grant of their own, an item of
-// somebody else, one of a period that is closed, or a decision without its reason.
-func CheckItem(ctx context.Context, tx *gorm.DB, item *model.{{.Item.Res.Root.Class}}, action string, decision, note *string) error {
-	return nil
-}
+// Decide checks what is about to be said about an item, set (column → value), and adds
+// what follows from it. It refuses a grant of the caller's own, an item of somebody else,
+// one of a period that is closed, and a decision without its reason.
+func Decide(ctx context.Context, tx *gorm.DB, item *model.{{.Item.Res.Root.Class}}, set map[string]any) error { return nil }
 {{end}}

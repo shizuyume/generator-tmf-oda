@@ -11,7 +11,7 @@ export interface FieldRules {
   required?: true | string;
   minLength?: number;
   maxLength?: number;
-  /** A number; a day (`2026-01-31`, `today`) for a date; entries for a list. */
+  /** A number; for a date a day (`2026-01-31`, `today`), for a time an hour (`06:00`, `now`), for a point in time either or both; entries for a list. */
   min?: number | string;
   max?: number | string;
   /** A regular expression, with the message for a value that does not match. */
@@ -56,7 +56,7 @@ function withListRules<T extends ListField>(field: T, r: FieldRules): T {
   const minItems: MinItems | undefined = least === undefined ? undefined : {
     path: field.minItems?.path ?? contents(field.item.fields),
     count: least,
-    message: typeof r.required === 'string' ? r.required : TEXT.form.atLeast(least),
+    message: typeof r.required === 'string' ? r.required : TEXT.form[field.control ? 'chooseAtLeast' : 'atLeast'](least),
   };
   const out = changed(field, { maxItems: r.max, uniqueBy: r.uniqueBy, minItems });
   return minItems && out.kind === 'repeatable' ? { ...out, section: { ...out.section, required: true, hint: TEXT.form.leastHint(least!) } } : out;

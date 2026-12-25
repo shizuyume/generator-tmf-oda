@@ -1,14 +1,23 @@
 // Package audit writes down what happens to the records of {{.C.Title}}, in the
 // transaction that does it: every change with its values before and after, and each
-// step of a status.
+// step of a status. If it cannot be written down, nothing happens.
 package audit
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"{{.Module}}/internal/{{.C.Package}}/access"
 	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/apperr"
 )
 
 // Entry is one change of a record.
@@ -22,13 +31,218 @@ type Entry struct {
 	// by attribute. nil = there was none, or is none any more.
 	Before, After any
 }
+{{- with .C.Audit}}{{$log := .Res.Root}}
 
-// Record writes e down.
-func Record(ctx context.Context, tx *gorm.DB, e Entry) error { return nil }
-{{range .C.Resources}}{{if .History}}
-// {{.Name}}Status writes down that a record of {{.Segment}} went from one status to
-// another; from is empty for a new one. It is also called when who has to do it changes.
-func {{.Name}}Status(ctx context.Context, tx *gorm.DB, m *model.{{.Root.Class}}, from, to, reason string) error {
+// Record writes e down. An update that changed nothing leaves no trace.
+func Record(ctx context.Context, tx *gorm.DB, e Entry) error {
+	changes, err := differences(e.Before, e.After)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if e.Before != nil && e.After != nil && len(changes) == 0 {
+		return nil
+	}
+	now := time.Now().UTC()
+	row := model.{{$log.Class}}{ID: uuid.NewString(), {{with $log.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $log.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.At.Name}}: &now,
+		{{.Action.Name}}: cut(e.Action, {{.Action.MaxLength}}), {{.Type.Name}}: cut(e.Type, {{.Type.MaxLength}}), {{.Key.Name}}: cut(e.Key, {{.Key.MaxLength}}){{with .Name}}, {{.Name}}: cut(e.Name, {{.MaxLength}}){{end}}{{with .Reason}}, {{.Name}}: cut(e.Reason, {{.MaxLength}}){{end}}{{with .By}}, {{.FK.Name}}: somebody(ctx){{end}}}
+{{- if .Changes}}
+	for i, d := range changes {
+		row.{{.Changes.Name}} = append(row.{{.Changes.Name}}, model.{{.Changes.Model.Class}}{ID: uuid.NewString(), SortOrder: at(i), {{.Attribute.Name}}: cut(d.attribute, {{.Attribute.MaxLength}}), {{.Old.Name}}: cut(d.before, {{.Old.MaxLength}}), {{.New.Name}}: cut(d.after, {{.New.MaxLength}}), {{.Changes.Model.Owner.Name}}: row.ID})
+	}
+{{- end}}
+	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
+		return apperr.Internal(fmt.Errorf("audit log: %w", err))
+	}
 	return nil
 }
-{{end}}{{end}}
+{{- else}}
+
+// Record does nothing: the definition names no log.
+func Record(ctx context.Context, tx *gorm.DB, e Entry) error { return nil }
+{{- end}}
+{{- range .C.Resources}}{{$r := .}}{{with .History}}{{$h := .Res.Root}}
+
+// {{$r.Name}}Status writes down that a record of {{$r.Segment}} went from one status to
+// another; from is empty for a new one. It is also called when who has to do it changes.
+func {{$r.Name}}Status(ctx context.Context, tx *gorm.DB, m *model.{{$r.Root.Class}}, from, to, reason string) error {
+	now := time.Now().UTC()
+	row := model.{{$h.Class}}{ID: uuid.NewString(), {{with $h.FieldByRole "created"}}{{.Name}}: &now, {{end}}{{with $h.FieldByRole "updated"}}{{.Name}}: &now, {{end}}{{.Of.FK.Name}}: &m.ID, {{with .From}}{{.Name}}: cut(from, {{.MaxLength}}), {{end}}{{.To.Name}}: cut(to, {{.To.MaxLength}}), {{.At.Name}}: &now
+{{- with .By}}, {{.FK.Name}}: somebody(ctx){{end}}{{with .Reason}}, {{.Name}}: cut(reason, {{.MaxLength}}){{end}}{{range .Copy}}, {{.To.GoName}}: m.{{.From.GoName}}{{end}}}
+	if err := tx.WithContext(ctx).Create(&row).Error; err != nil {
+		return apperr.Internal(fmt.Errorf("history: %w", err))
+	}
+	return nil
+}
+{{- end}}{{end}}
+
+// somebody is the person who is signed in; nil = the service itself.
+func somebody(ctx context.Context) *string {
+{{- if .C.Has "access"}}
+	if me := access.Me(ctx); me != "" {
+		return &me
+	}
+{{- end}}
+	return nil
+}
+
+func at(i int) *int64 { n := int64(i); return &n }
+
+// cut is a text that fits, or nil for none; most = 0: no limit but a sensible one.
+func cut(s string, most int) *string {
+	if s = strings.TrimSpace(s); s == "" {
+		return nil
+	}
+	if most == 0 {
+		most = 4000
+	}
+	if r := []rune(s); len(r) > most {
+		s = string(r[:most-1]) + "…"
+	}
+	return &s
+}
+
+type difference struct{ attribute, before, after string }
+
+// differences are the attributes in which two representations differ, as somebody reads
+// them, in the order of the representation.
+func differences(before, after any) ([]difference, error) {
+	names, was, err := attributes(before)
+	if err != nil {
+		return nil, err
+	}
+	later, is, err := attributes(after)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range later {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	var out []difference
+	for _, n := range names {
+		if n == "id" || n == "href" || strings.HasPrefix(n, "@") || bytes.Equal(was[n], is[n]) {
+			continue
+		}
+		d := difference{attribute: n}
+		var a, b []json.RawMessage
+		if list(was[n], &a) && list(is[n], &b) {
+			// of a list only what was added, taken away or changed; all of it if that is the order
+			if d.before, d.after = lines(without(a, b)), lines(without(b, a)); d.before == "" && d.after == "" {
+				d.before, d.after = lines(a), lines(b)
+			}
+		} else {
+			d.before, d.after = words(was[n]), words(is[n])
+		}
+		if d.before != d.after {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// attributes splits a representation, in its own order.
+func attributes(v any) ([]string, map[string]json.RawMessage, error) {
+	if v == nil {
+		return nil, nil, nil
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	return object(data)
+}
+
+func object(data []byte) (names []string, values map[string]json.RawMessage, err error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, nil, err
+	}
+	values = map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, nil, err
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return nil, nil, err
+		}
+		name, _ := t.(string)
+		names, values[name] = append(names, name), raw
+	}
+	return names, values, nil
+}
+
+// list reads a list; nothing there counts as an empty one.
+func list(raw json.RawMessage, to *[]json.RawMessage) bool {
+	return len(raw) == 0 || raw[0] == '[' && json.Unmarshal(raw, to) == nil
+}
+
+// without are the entries of a that are not in b. Their ids say nothing: a list is
+// stored anew as a whole.
+func without(a, b []json.RawMessage) []json.RawMessage {
+	there := map[string]bool{}
+	for _, e := range b {
+		there[words(e)] = true
+	}
+	return slices.DeleteFunc(slices.Clone(a), func(e json.RawMessage) bool { return there[words(e)] })
+}
+
+const mostLines = 20
+
+func lines(entries []json.RawMessage) string {
+	var out []string
+	for i, e := range entries {
+		if i == mostLines {
+			out = append(out, fmt.Sprintf("… %d more", len(entries)-i))
+			break
+		}
+		out = append(out, *orEmpty(cut(words(e), 300)))
+	}
+	return strings.Join(out, "\n")
+}
+
+func orEmpty(s *string) *string {
+	if s == nil {
+		return new(string)
+	}
+	return s
+}
+
+// words is a value as somebody reads it: a text without quotes, a reference by the name
+// of its record, an entry as "code: a, name: b".
+func words(raw json.RawMessage) string {
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return ""
+	}
+	switch raw[0] {
+	case '"':
+		var s string
+		_ = json.Unmarshal(raw, &s)
+		return s
+	case '[':
+		var entries []json.RawMessage
+		_ = json.Unmarshal(raw, &entries)
+		return lines(entries)
+	case '{':
+		names, values, err := object(raw)
+		if err != nil {
+			return ""
+		}
+		if _, refers := values["@referredType"]; refers {
+			if name := words(values["name"]); name != "" {
+				return name
+			}
+			return words(values["id"])
+		}
+		var out []string
+		for _, n := range names {
+			if w := words(values[n]); w != "" && !strings.HasPrefix(n, "@") && n != "href" && n != "id" {
+				out = append(out, n+": "+w)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	return string(raw)
+}

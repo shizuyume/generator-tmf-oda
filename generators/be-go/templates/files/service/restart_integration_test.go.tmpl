@@ -39,7 +39,7 @@ func startInstance(t *testing.T) *instance {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Port, cfg.ShutdownDelay = port, 700*time.Millisecond
+	cfg.Host, cfg.Port, cfg.ShutdownDelay = "127.0.0.1", port, 700*time.Millisecond
 	ctx, stop := context.WithCancel(context.Background())
 	in := &instance{url: "http://127.0.0.1:" + strconv.Itoa(port), stop: stop, done: make(chan error, 1)}
 	go func() { in.done <- serve(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil))) }()

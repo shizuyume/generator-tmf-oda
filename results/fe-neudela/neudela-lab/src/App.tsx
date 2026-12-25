@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { NavLink, Route, Routes, ScrollRestoration, createBrowserRouter, useHref, useLocation, useNavigate } from 'react-router';
@@ -9,10 +9,14 @@ import './App.css';
 import './app/theme.css'; // per-app token / layout overrides (generated), after the template styles
 import './layout/layout.css';
 import '../spec/layout.yaml?theme.css'; // `theme` of the layout, on top of all of them (tools/theme.mjs)
+import { SESSION } from './app/env';
 import { PAGES } from './app/pages';
 import { BRAND, NAV_ITEMS, THEME_STORAGE_KEY } from './app/shell';
 import type { NavItem } from './app/shell';
+import ErrorBoundary from './components/ErrorBoundary';
 import SessionDialog from './components/SessionDialog';
+import { createProtectedPage } from './federation/createProtectedPage';
+import { loadAgain } from './fresh';
 import { useCentered } from './hooks/useCentered';
 import { HOME, SHELL } from './layout';
 import NotFoundPage from './pages/NotFoundPage';
@@ -53,6 +57,19 @@ function applyTheme(dark: boolean) {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-switching')));
 }
 
+/** What only an app has whose service signs people in. Fetched at once: nothing is shown before it. */
+const session = SESSION ? import('./session') : null;
+type SessionPart = keyof typeof import('./session');
+const partOf = <K extends SessionPart>(name: K) => lazy(() => session!.then((m) => ({ default: m[name] })).catch(loadAgain));
+const pageOf = (name: SessionPart) => createProtectedPage(() => session!.then((m) => ({ default: m[name] })), { pageName: name });
+const Gate = partOf('Gate');
+const AccountMenu = partOf('AccountMenu');
+const SessionEnd = partOf('SessionEnd');
+const ProfilePage = pageOf('ProfilePage');
+const SignOutPage = pageOf('SignOutPage');
+const NoAccessPage = pageOf('NoAccessPage');
+const DeniedPage = pageOf('DeniedPage');
+
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /** Menu groups of the layout; pages it does not name follow in a last, untitled group. */
@@ -75,8 +92,12 @@ function Shell() {
     home: { href: root, onClick: () => navigate('/') },
   }), [navigate, root]);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
-  const { known, may, name } = useAccess();
-  const menu = menuOf(NAV_ITEMS.filter(({ path }) => !serviceAt.has(path) || (known && may(serviceAt.get(path)!, 'list'))));
+  const { known, may, name, access } = useAccess();
+  /** Signed in, but nobody has given them anything to do yet. */
+  const rights = Object.values(access?.permissions ?? {});
+  const without = !!SESSION && rights.length > 0 && rights.every((all) => all.length === 0);
+  const closed = (path: string) => !!SESSION && serviceAt.has(path) && !may(serviceAt.get(path)!, 'list') && !may(serviceAt.get(path)!, 'read');
+  const menu = menuOf(NAV_ITEMS.filter(({ path }) => !SHELL.hidden.includes(path) && (!serviceAt.has(path) || (known && may(serviceAt.get(path)!, 'list')))));
   const nav = useRef<HTMLElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -123,7 +144,9 @@ function Shell() {
             <a className="lab-account__out" href={SHELL.account.signOut}>{TEXT.shell.signOut}</a>
           </div>
         )}
-        <NeuronToggle size="sm" checked={darkMode} onChange={changeTheme} label={TEXT.shell.darkMode} />
+        {SESSION
+          ? <Suspense fallback={null}><AccountMenu dark={darkMode} onDark={changeTheme} /></Suspense>
+          : <NeuronToggle size="sm" checked={darkMode} onChange={changeTheme} label={TEXT.shell.darkMode} />}
       </header>
 
       <div className="lab-body">
@@ -155,17 +178,20 @@ function Shell() {
         <main ref={main} id="main" tabIndex={-1} className="lab-content">
           <LinksContext.Provider value={links}>
             <Routes>
-              {NAV_ITEMS.map(({ path, label, page: Page }) => (path === '/'
-                ? <Route key={path} path={path} element={<Titled title={label}><Page /></Titled>} />
+              {SESSION && <Route path="/profile" element={<ProfilePage />} />}
+              {SESSION && <Route path="/sign-out" element={<SignOutPage />} />}
+              {without && <Route path="*" element={<NoAccessPage />} />}
+              {!without && NAV_ITEMS.map(({ path, label, page: Page }) => (path === '/' || closed(path)
+                ? <Route key={path} path={path === '/' ? path : `${path}/*`} element={<Titled title={label}>{closed(path) ? <DeniedPage /> : <Page />}</Titled>} />
                 // key: pages are the same kind of element, and nothing of one stays for the next
                 : <Route key={path} path={`${path}/*`} element={<RoutedPlace key={path} base={path} title={label}><Page /></RoutedPlace>} />))}
               {ABOUT_API && <Route path={ABOUT_API} element={<Titled title={TEXT.shell.aboutApi}><ApiOverview /></Titled>} />}
-              <Route path="*" element={<Titled title={TEXT.notFound.title}><NotFoundPage /></Titled>} />
+              {!without && <Route path="*" element={<Titled title={TEXT.notFound.title}><NotFoundPage /></Titled>} />}
             </Routes>
           </LinksContext.Provider>
         </main>
       </div>
-      <SessionDialog />
+      {SESSION ? <Suspense fallback={null}><SessionEnd /></Suspense> : <SessionDialog />}
       <ScrollRestoration />
     </div>
   );
@@ -177,7 +203,8 @@ function Titled({ title, children }: Readonly<{ title: string; children: ReactNo
 }
 
 // BASE_PATH of the build: the app may live at /catalog/
-const router = createBrowserRouter([{ path: '*', element: <Shell /> }], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });
+const app = SESSION ? <Suspense fallback={null}><Gate><Shell /></Gate></Suspense> : <Shell />;
+const router = createBrowserRouter([{ path: '*', element: <ErrorBoundary onRetry={() => window.location.reload()}>{app}</ErrorBoundary> }], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });
 
 export default function App() {
   // no transition: a click on a sort order shows at once

@@ -1,13 +1,14 @@
 import { NeuronButton, NeuronCheckbox } from 'neudela';
 import { TEXT } from '../../text';
 import { OpenLink } from '../OpenLink';
+import ListTableRowMenu from './ListTableRowMenu';
 import type { ListTableMobileCard, ListTableRowAction } from './types';
 
 interface Props<T> {
   rows: T[];
   getKey: (row: T) => string;
   renderCard: (row: T) => ListTableMobileCard;
-  rowActions: ListTableRowAction<T>[];
+  actionsOf: (row: T) => ListTableRowAction<T>[];
   selectable: boolean;
   /** When set (and not selectable), each card leads with its row number. */
   rowNumberOffset?: number;
@@ -24,7 +25,7 @@ export default function ListTableMobileList<T>({
   rows,
   getKey,
   renderCard,
-  rowActions,
+  actionsOf,
   selectable,
   rowNumberOffset,
   selectedKeys,
@@ -33,11 +34,15 @@ export default function ListTableMobileList<T>({
   rowHref,
   ariaLabel,
 }: Readonly<Props<T>>) {
+  // more than a card has room for: the first one as a button, the others behind "⋯", the same in every card
+  const roomy = rows.every((row) => actionsOf(row).length <= 3);
   return (
     <ul className="lt-cards" aria-label={ariaLabel}>
       {rows.map((row, index) => {
         const key = getKey(row);
         const card = renderCard(row);
+        const all = actionsOf(row);
+        const rowActions = roomy ? all : all.slice(0, 1);
         const selected = selectedKeys.includes(key);
         const main = (
           <>
@@ -83,6 +88,7 @@ export default function ListTableMobileList<T>({
                       {a.label}
                     </NeuronButton>
                   ))}
+                  {all.length > rowActions.length && <ListTableRowMenu row={row} actions={all.slice(rowActions.length)} label={TEXT.list.actionsFor(card.title)} />}
                 </div>
               )}
             </div>

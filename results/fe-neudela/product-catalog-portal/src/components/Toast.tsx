@@ -42,7 +42,8 @@ export function Toast({
   if (!toast) return null;
 
   return (
-    <div className="lab-toast" aria-live="polite">
+    // the ✕ of NeuronAlert only has an English name
+    <div ref={(box) => box?.querySelector('.neuron-alert__close')?.setAttribute('aria-label', TEXT.dialog.dismiss)} className="lab-toast" aria-live="polite">
       {/* key remounts the alert so a new message is never stuck in its dismissed state */}
       <NeuronAlert
         key={toast.id}

@@ -99,7 +99,10 @@ type byHeader struct{ d runtime.Deps }
 func (v byHeader) Verify(r *http.Request) (*auth.Principal, error) {
 	dir := directory(v.d.DB)
 	p, err := dir.ByLogin(r.Context(), r.Header.Get("X-Login"))
-	if err != nil || p == nil || !p.Active {
+	if err != nil {
+		panic(err) // not somebody unknown: a fault of the test
+	}
+	if p == nil || !p.Active {
 		return nil, auth.ErrUnauthenticated
 	}
 	return dir.Principal(r.Context(), p)
@@ -192,6 +195,14 @@ func atOnce(n int, send func(i int) *httptest.ResponseRecorder) []*httptest.Resp
 	close(begin)
 	wg.Wait()
 	return out
+}
+
+// exec changes something behind the back of the service.
+func (w *world) exec(sql string, args ...any) {
+	w.t.Helper()
+	if err := w.d.DB.Exec(sql, args...).Error; err != nil {
+		w.t.Fatal(err)
+	}
 }
 
 // count runs a query that gives one number.

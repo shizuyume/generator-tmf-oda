@@ -15,9 +15,12 @@ cp .env.example .env            # then set DATABASE_URL and API_KEY
 set -a; . ./.env; set +a
 make migrate-up                 # versioned SQL migrations (no AutoMigrate)
 make seed                       # optional: create the spec examples
-make run                        # serves on :$PORT
+make run                        # serves on $HOST:$PORT
 curl -H "x-api-key: $API_KEY" localhost:$PORT/tmf-api/productCatalogManagement/v5/...
 ```
+
+`HOST=127.0.0.1` in `.env` lets only this computer connect, so Windows Firewall does not ask. Leave
+`HOST` empty where others have to reach the service: a server, a container, a phone on the same network.
 
 Probes: `/health`, `/live`, `/ready` (database). Metrics: `/metrics` (Prometheus).
 

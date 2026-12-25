@@ -18,6 +18,7 @@ import (
 // Config is the runtime configuration.
 type Config struct {
 	ServiceName     string
+	Host            string // address to listen on, also for METRICS_PORT; empty = every network
 	Port            int
 	ShutdownDelay   time.Duration // not ready, but still answering, before the service stops
 	ShutdownTimeout time.Duration
@@ -89,6 +90,7 @@ func Load() (*Config, error) {
 	r := reader{errs: &errs}
 	c := &Config{
 		ServiceName:     r.str("SERVICE_NAME", "product-catalog-service"),
+		Host:            r.str("HOST", ""),
 		Port:            r.int("PORT", 3620),
 		ShutdownDelay:   r.dur("SHUTDOWN_DELAY", 5*time.Second),
 		ShutdownTimeout: r.dur("SHUTDOWN_TIMEOUT", 20*time.Second),

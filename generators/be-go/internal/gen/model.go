@@ -68,9 +68,10 @@ type Field struct {
 	Description string
 
 	// Of a domain definition (app.go).
-	Managed    bool   // only the service writes it
-	AutoNumber string // pattern of its numbers
-	Format     string // date, time or file: how the text is to be read
+	Managed    bool              // only the service writes it
+	AutoNumber string            // pattern of its numbers
+	Labels     map[string]string // what its values are called
+	Format     string            // date, time or file: how the text is to be read
 	File       *FileRule
 }
 

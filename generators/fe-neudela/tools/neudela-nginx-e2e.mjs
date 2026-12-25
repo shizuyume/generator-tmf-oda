@@ -7,6 +7,9 @@
  * In front of it stands what a gateway does: /tmf-api to the service (here the mock), the rest to
  * nginx. Every violation of the security policy, every request to another host and every error in
  * the page is a failure.
+ *
+ * Then the checklist portal, whose service signs people in itself: no gateway, its own nginx passes
+ * requests on.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -56,11 +59,12 @@ const children = [];
 const stopChild = (c) => { if (WINDOWS) spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F']); else c.kill('SIGTERM'); };
 
 const MIME = 'types { text/html html; text/css css; text/javascript js; application/json json; image/svg+xml svg; font/woff2 woff2; text/plain txt; }';
-function serve(root, base) {
-  const dir = `${tmp}/run${base.replaceAll('/', '-')}`;
+function serve(root, base, { app = APP, service } = {}) {
+  const dir = `${tmp}/run-${path.basename(app)}${base.replaceAll('/', '-')}`;
   for (const d of ['logs', 'temp']) fs.mkdirSync(`${dir}/${d}`, { recursive: true });
-  // the file of the app as it is; only the three lines a deployment sets are changed
-  const own = fs.readFileSync(path.join(APP, 'deploy', 'nginx.conf'), 'utf8')
+  // the file of the app as it is; only the lines a deployment sets are changed
+  const own = fs.readFileSync(path.join(app, 'deploy', 'nginx.conf'), 'utf8')
+    .replace(/(upstream service \{ server )[^;]+;/, `$1${service};`)
     .replace('listen 8080;', `listen 127.0.0.1:${PORT.nginx};`)
     .replace('root /usr/share/nginx/html;', `root ${root};`)
     .replace('set $base /;', `set $base ${base};`);
@@ -83,8 +87,8 @@ const gateway = http.createServer((req, res) => {
   req.pipe(on);
 });
 
-const build = (base, outDir) => new Promise((resolve, reject) => {
-  const c = spawn(process.execPath, [VITE, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], { cwd: APP, env: { ...process.env, BASE_PATH: base }, windowsHide: true });
+const build = (base, outDir, app = APP) => new Promise((resolve, reject) => {
+  const c = spawn(process.execPath, [path.join(app, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], { cwd: app, env: { ...process.env, BASE_PATH: base }, windowsHide: true });
   let out = '';
   for (const s of [c.stdout, c.stderr]) s.on('data', (d) => { out += d; });
   c.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(out))));
@@ -193,6 +197,57 @@ async function drive(browser, base, root) {
   await context.close();
 }
 
+// ── a portal with its own sign-in ──
+
+const OWN = path.join(RESULTS, 'fe-neudela', 'operational-checklist-portal');
+/** A service that says what reached it. */
+const echo = http.createServer((req, res) => {
+  let size = 0;
+  req.on('data', (d) => { size += d.length; });
+  req.on('end', () => {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    res.end(JSON.stringify({ host: req.headers.host, client: req.headers['x-forwarded-for'], size }));
+  });
+});
+
+async function passesOn() {
+  const HOST = `http://127.0.0.1:${PORT.nginx}`;
+  const send = (method, size = 0) => fetch(`${HOST}/tmf-api/x/v1/file`, { method, ...(size ? { body: Buffer.alloc(size), headers: { 'Content-Type': 'image/jpeg' } } : {}) });
+  const got = await send('GET');
+  const { host, client } = await got.json();
+  check('own sign-in: the service sees the host the browser asked, and who asks', host === `127.0.0.1:${PORT.nginx}` && client === '127.0.0.1', `${host} ${client}`);
+  check('own sign-in: what the service says about caching and types stands once, its own policy too', got.headers.get('cache-control') === 'private, no-cache' && got.headers.get('x-content-type-options') === 'nosniff'
+    && got.headers.get('x-frame-options') === 'DENY' && got.headers.get('content-security-policy').includes('sandbox'), JSON.stringify([...got.headers]));
+  check('own sign-in: a photo of 5 MB gets through', (await (await send('PUT', 5 << 20)).json()).size === 5 << 20);
+  check('own sign-in: more than the service takes does not', (await send('PUT', 8 << 20).then((r) => r.status, () => 413)) === 413);
+}
+
+async function signedIn(browser) {
+  const HOST = `http://127.0.0.1:${PORT.nginx}`;
+  const page = await (await browser.newContext()).newPage();
+  page.setDefaultTimeout(10000);
+  const faults = [];
+  page.on('pageerror', (e) => faults.push(e.message));
+  page.on('console', (m) => { if (/content security/i.test(m.text())) faults.push(m.text()); });
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`Content Security Policy: ${e.violatedDirective} ${e.blockedURI} ${e.sample}`)));
+  await page.goto(`${HOST}/profile`);
+  await page.getByLabel('Nama login').fill('admin.contoh');
+  await page.getByLabel('Kata sandi', { exact: true }).fill('trial-password');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { level: 1, name: 'Profil saya' }).waitFor();
+  check('own sign-in: signing in works without a gateway', new URL(page.url()).pathname === '/profile', page.url());
+  const shown = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    const image = new Image();
+    image.src = URL.createObjectURL(await new Promise((r) => { canvas.toBlob(r); }));
+    return image.decode().then(() => true, () => false);
+  });
+  check('own sign-in: pictures the browser made itself can be shown, and nothing else is in the way', shown && faults.length === 0, faults.join(' | '));
+  await page.context().close();
+}
+
+const listening = (server) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => resolve(server.address().port)); });
+
 let browser;
 try {
   const roots = { '/': `${tmp}/root`, '/catalog/': `${tmp}/sub` };
@@ -214,7 +269,22 @@ try {
     stopChild(server);
     await sleep(500);
   }
+  if (fs.existsSync(path.join(OWN, 'node_modules', 'vite'))) {
+    const root = `${tmp}/own`;
+    await build('/', `${root}/`, OWN);
+    const port = await freePort();
+    children.push(spawn(process.execPath, [path.join(OWN, 'node_modules', 'vite', 'bin', 'vite.js'), '--mode', 'mock', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: OWN, stdio: 'ignore', windowsHide: true }));
+    await up(`http://127.0.0.1:${port}/`);
+    for (const [service, run] of [[`127.0.0.1:${await listening(echo)}`, passesOn], [`127.0.0.1:${port}`, () => signedIn(browser)]]) {
+      const server = serve(root, '/', { app: OWN, service });
+      await up(`http://127.0.0.1:${PORT.nginx}/healthz`);
+      await run().catch((e) => check(`own sign-in: ${e.message.split('\n').slice(0, 5).join(' ')}`, false));
+      stopChild(server);
+      await sleep(500);
+    }
+  } else console.log(`SKIP  ${path.basename(OWN)} has no packages (npm ci)`);
 } finally {
+  echo.close();
   await browser?.close();
   children.forEach(stopChild);
   gateway.closeAllConnections();

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Loader2, X } from 'lucide-react';
 import type { LookupOption } from '../../service/lookupService';
 import { TEXT } from '../../text';
+import { hangs, placePopover } from '../popover';
 import './Form.css';
 
 // A relation picker (LOV) that searches the owning API as the user types — the typed text goes
@@ -33,6 +34,9 @@ interface Props {
   helperText?: string;
   /** Ids that cannot be picked: another entry of the list has them. They stay in the list, so it is clear why. */
   unavailable?: ReadonlySet<string>;
+  /** For picking several (MultiChoice): those there are, above the field, which stays open for the next. */
+  chosen?: ReactNode;
+  disabled?: boolean;
   /** Results per request: a full page means there may be more — the list says to type. */
   pageSize?: number;
   debounceMs?: number;
@@ -55,6 +59,8 @@ export default function LookupPicker({
   error,
   helperText,
   unavailable,
+  chosen,
+  disabled,
   pageSize = 20,
   debounceMs = 300,
 }: Readonly<Props>) {
@@ -102,7 +108,16 @@ export default function LookupPicker({
   useEffect(() => {
     const field = rootRef.current;
     const menu = menuRef.current;
-    if (!open || !field || !menu) return;
+    if (!field) return;
+    if (!open || !menu) {
+      delete field.dataset.popover;
+      return;
+    }
+    if (hangs(field)) {
+      // above the field it stays there, however short the search makes it
+      if (!field.dataset.popover) placePopover(field, menu.parentElement!, menu);
+      return;
+    }
     let box = field.parentElement;
     while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
     const area = box?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
@@ -117,6 +132,9 @@ export default function LookupPicker({
     setQuery('');
   }, []);
 
+  // the last one that was allowed has been picked: there is nothing more to choose
+  useEffect(() => { if (disabled) close(); }, [disabled, close]);
+
   // a click anywhere else closes the list (the popover renders inline, no portal)
   useEffect(() => {
     if (!open) return undefined;
@@ -130,7 +148,11 @@ export default function LookupPicker({
   const pick = (o: LookupOption) => {
     if (!free(o)) return;
     onChange({ id: o.id, name: o.name });
-    close();
+    if (chosen === undefined) close();
+    else {
+      setQuery('');
+      setMoved(null); // on to the first one that is left
+    }
     inputRef.current?.focus();
   };
 
@@ -166,8 +188,7 @@ export default function LookupPicker({
   // a failed lookup explains itself first: it is why the field cannot be filled
   const picked = !!(value.id || value.name);
   let helper: string | undefined = initial.error ?? error;
-  if (!helper && !open && initial.loading && !picked) helper = TEXT.lookup.loading;
-  else if (!helper && !open && !initial.loading && !initial.error && initial.options.length === 0 && !picked) helper = TEXT.lookup.none;
+  if (!helper && !open && !initial.loading && initial.options.length === 0 && !picked) helper = TEXT.lookup.none;
   helper ??= helperText;
 
   const selectedLabel = value.name || value.id;
@@ -177,6 +198,7 @@ export default function LookupPicker({
     'lp',
     open && 'neuron-dropdown--open neuron-select--open neuron-dropdown--focused neuron-select--focused',
     error && 'neuron-dropdown--error neuron-select--error',
+    disabled && 'neuron-dropdown--disabled neuron-select--disabled',
   ].filter(Boolean).join(' ');
 
   let listStatus: string | null = null;
@@ -190,12 +212,14 @@ export default function LookupPicker({
         {label}
         {required && <span className="neuron-label__required"> *</span>}
       </label>
+      {chosen}
       <div className={rootClass}>
         {/* the trigger is the box; the input inside it is the combobox */}
         <div
           className={`${nd('trigger')} lp-trigger`}
           onMouseDown={(e) => {
             if (e.target !== inputRef.current) e.preventDefault();
+            if (disabled) return;
             setOpen(true);
             inputRef.current?.focus();
           }}
@@ -214,7 +238,9 @@ export default function LookupPicker({
             aria-activedescendant={open && options[active] ? `${uid}-opt-${active}` : undefined}
             autoComplete="off"
             spellCheck={false}
-            placeholder={open ? selectedLabel || placeholder : placeholder}
+            disabled={disabled}
+            // not in a line under the field, which would move all the others when it is gone
+            placeholder={initial.loading && !open ? TEXT.lookup.loading : (open && selectedLabel) || placeholder}
             value={open ? query : selectedLabel}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -225,7 +251,7 @@ export default function LookupPicker({
             onKeyDown={onKeyDown}
           />
           {status.loading && open && <Loader2 className="lp-spinner" size={16} aria-hidden="true" />}
-          {!required && picked && !open && (
+          {!required && !disabled && picked && !open && (
             <button
               type="button"
               className="lp-clear"
@@ -266,7 +292,7 @@ export default function LookupPicker({
                     <div className={nd('option-header')}>
                       <span className={nd('option-label')}>{o.name || o.id}</span>
                     </div>
-                    <span className={nd('option-desc')}>{taken ? TEXT.form.alreadyAdded : o.id}</span>
+                    <span className={nd('option-desc')}>{taken ? TEXT.form.alreadyAdded : o.detail ?? o.id}</span>
                   </div>
                 </div>
               );

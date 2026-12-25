@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ComponentProps } from 'react';
 import { NeuronModal } from 'neudela';
+import { TEXT } from '../text';
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
@@ -24,7 +25,8 @@ function keepInside(e: KeyboardEvent) {
 // NEUDELA GAPS: NeuronModal lets the keyboard walk out into the page behind it, forgets where the focus
 // came from, closes every open dialog on one Escape, and gives every title the same id, so that a
 // second dialog is read out by the name of the first. Here the keyboard stays inside, the focus goes
-// back, only the dialog on top hears Escape, and each has its own title.
+// back, only the dialog on top hears Escape, each has its own title, and the ✕ speaks the language of
+// the app.
 export default function Dialog({ closeOnEscape = true, onClose, ...modal }: ComponentProps<typeof NeuronModal>) {
   const { open } = modal;
   const titleId = useId();
@@ -43,6 +45,7 @@ export default function Dialog({ closeOnEscape = true, onClose, ...modal }: Comp
       title.id = titleId;
       own.setAttribute('aria-labelledby', titleId);
     }
+    own.querySelector('.neuron-modal__close')?.setAttribute('aria-label', TEXT.dialog.close);
     if (stack.length === 0) document.addEventListener('keydown', keepInside);
     stack.push(own);
     const onKey = (e: KeyboardEvent) => {

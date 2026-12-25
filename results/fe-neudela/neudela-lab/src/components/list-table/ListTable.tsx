@@ -13,6 +13,7 @@ import ListTableMobileList from './ListTableMobileList';
 import ListTableFilterPanel from './ListTableFilterPanel';
 import ListTableFilterChips from './ListTableFilterChips';
 import ListTableRowMenu from './ListTableRowMenu';
+import { formatNumber } from './format';
 import type {
   FilterCondition,
   ListTableBulkAction,
@@ -51,7 +52,8 @@ export interface ListTableProps<T extends Record<string, any>> {
   onRowClick?: (row: T) => void;
   /** The address of the record of a row, if it has one. */
   rowHref?: (row: T) => string | undefined;
-  rowActions?: ListTableRowAction<T>[];
+  /** The same for every row, or what can be done with each. */
+  rowActions?: ListTableRowAction<T>[] | ((row: T) => ListTableRowAction<T>[]);
   /**
    * How row actions render in the table: 'inline' = every action as an icon button (default),
    * 'menu' = one "⋯" button opening the actions as a menu. Mobile cards always show buttons.
@@ -166,6 +168,9 @@ export default function ListTable<T extends Record<string, any>>({
   const labelOf = rowLabel ?? getKey;
 
   const rowNumberOffset = page * pageSize;
+  const actionsOf = useMemo(() => (typeof rowActions === 'function' ? rowActions : () => rowActions), [rowActions]);
+  const noActions = typeof rowActions !== 'function' && rowActions.length === 0;
+  const mostActions = typeof rowActions === 'function' ? Math.max(0, ...rows.map((row) => rowActions(row).length)) : rowActions.length;
 
   const tableColumns = useMemo<NeuronTableColumn<T>[]>(() => {
     const numberColumn: NeuronTableColumn<T>[] = showRowNumbers
@@ -177,7 +182,7 @@ export default function ListTable<T extends Record<string, any>>({
           render: (_value, _row: T, index: number) => <span className="lt-cell-no">{rowNumberOffset + index + 1}.</span>,
         }]
       : [];
-    if (rowActions.length === 0) return [...numberColumn, ...columns];
+    if (noActions) return [...numberColumn, ...columns];
     return [
       ...numberColumn,
       ...columns,
@@ -187,18 +192,18 @@ export default function ListTable<T extends Record<string, any>>({
         align: 'right',
         sticky: 'right',
         // 32px buttons + 4px gap + cell padding
-        width: buttonActionVariant === 'menu' ? 80 : 40 + rowActions.length * 36,
+        width: buttonActionVariant === 'menu' ? 80 : 40 + mostActions * 36,
         render: (_value, row: T) => (buttonActionVariant === 'menu' ? (
           <div className="lt-actions">
             <ListTableRowMenu
               row={row}
-              actions={rowActions}
+              actions={actionsOf(row)}
               label={TEXT.list.actionsFor(rowLabel ? rowLabel(row) : String(row[rowKey]))}
             />
           </div>
         ) : (
           <div className="lt-actions">
-            {rowActions.map((a) => (
+            {actionsOf(row).map((a) => (
               <NeuronButton
                 key={a.key}
                 type="button"
@@ -220,7 +225,7 @@ export default function ListTable<T extends Record<string, any>>({
         )),
       },
     ];
-  }, [columns, rowActions, showRowNumbers, rowNumberOffset, buttonActionVariant, rowLabel, rowKey]);
+  }, [columns, actionsOf, noActions, mostActions, showRowNumbers, rowNumberOffset, buttonActionVariant, rowLabel, rowKey]);
 
   // NEUDELA GAP: the header of a column sorts on a click only
   const table = useRef<HTMLDivElement>(null);
@@ -298,7 +303,7 @@ export default function ListTable<T extends Record<string, any>>({
               rows={rows}
               getKey={getKey}
               renderCard={renderMobileCard}
-              rowActions={rowActions}
+              actionsOf={actionsOf}
               selectable={!!bulkAction}
               rowNumberOffset={showRowNumbers ? rowNumberOffset : undefined}
               selectedKeys={selectedKeys}
@@ -318,7 +323,7 @@ export default function ListTable<T extends Record<string, any>>({
               rows={rows}
               getKey={getKey}
               renderCard={renderCard}
-              rowActions={rowActions}
+              actionsOf={actionsOf}
               rowLabel={labelOf}
               onRowClick={onRowClick}
               rowHref={rowHref}
@@ -359,7 +364,7 @@ export default function ListTable<T extends Record<string, any>>({
       <header className="lt-head">
         <div className="lt-head__title-row">
           <h2 id={headingId} className="lt-head__title">{title}</h2>
-          {!(problem && !hasRows) && <span className="lt-chip">{total} {total === 1 ? noun[0] : noun[1]}</span>}
+          {!(problem && !hasRows) && <span className="lt-chip">{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}</span>}
         </div>
         {description && <p className="lt-head__desc">{description}</p>}
       </header>

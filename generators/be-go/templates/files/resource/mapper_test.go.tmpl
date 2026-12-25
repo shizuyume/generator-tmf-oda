@@ -52,7 +52,7 @@ func TestEmptyPayload(t *testing.T) {
 	in := decode{{.R.Root.Class}}(jsonx.Obj{}, "", &errs)
 	in.validate("", true, &errs)
 	required := 0
-{{- range .R.Root.WireFields}}{{if .Required}}
+{{- range .R.Root.WireFields}}{{if and .Required (not (and .Initial $.C.Language))}}
 	required++ // {{.Wire}}
 {{- end}}{{end}}
 	if got := len(errs.Messages()); got < required {

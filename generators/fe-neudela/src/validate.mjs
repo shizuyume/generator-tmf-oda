@@ -34,11 +34,14 @@ const typedIdError = (f, where) => (OWN_ID.test(f.name) && !(where === 'group' &
 /** Paths of the values within a list entry; a relation is its id. */
 const valuesIn = (fields) => fields.flatMap((x) => (x.kind === 'ref' ? [`${x.name}.id`] : [x.name, ...(x.kind === 'group' ? x.fields.map((g) => `${x.name}.${g.name}`) : [])]));
 
+/** A moment and an hour take what a day takes, unless the registry of the layout says otherwise. */
+const rulesOf = (kind) => (FIELDS[kind] ?? FIELDS.date).rules;
+
 /** What a field accepts, in the spec itself: the same rules as `form.rules` of a layout (FIELDS), in the words of the config. */
 function limitProblems(f, where, beside) {
   const kind = { repeatable: 'list', value: 'text' }[f.kind] ?? f.kind;
   const rules = { minLength: 'minLength', maxLength: 'maxLength', min: 'min', max: 'max', unique: 'unique', notBefore: 'notBefore', uniqueBy: 'uniqueBy', maxItems: 'max' };
-  const out = Object.keys(rules).filter((k) => k in f && !FIELDS[kind]?.rules.includes(rules[k])).map((k) => `${k} is no rule for a ${f.kind} field`);
+  const out = Object.keys(rules).filter((k) => k in f && !rulesOf(kind).includes(rules[k])).map((k) => `${k} is no rule for a ${f.kind} field`);
   if (f.unique && where !== 'top') out.push('unique only works at the top of a form');
   if (f.pattern?.regex) {
     try {
@@ -93,13 +96,17 @@ export function validateSpec(spec) {
 
   // lookups → apis
   for (const [k, it] of Object.entries(app.lookups.items)) {
-    if (!app.lookups.apis[it.api]) err(`app.lookups.items.${k}.api`, `unknown lookup api "${it.api}"`);
+    const api = app.lookups.apis[it.api];
+    if (!api) err(`app.lookups.items.${k}.api`, `unknown lookup api "${it.api}"`);
+    else if (!api.own && ('where' in it || 'detail' in it)) err(`app.lookups.items.${k}`, 'where and detail only work for this app\'s own API');
   }
+  /** The attributes of the records of a page: what the API answers. */
+  const attributesOf = (key) => app.schemas[app.services.find((s) => s.name === pages[key]?.service)?.type]?.properties;
 
   for (const [key, page] of Object.entries(pages)) {
     if (page.kind !== 'resource') continue;
     const base = `app.pages.${key}`;
-    const { list, form, detail } = page.config;
+    const { list, form, detail, actions = [], related = [], fill, builder, login } = page.config;
     if (!services.has(page.service)) err(`${base}.service`, `unknown service "${page.service}"`);
 
     // list
@@ -173,6 +180,45 @@ export function validateSpec(spec) {
     walk(form?.payload ?? {}, `${base}.config.form.payload`, (_v, p) => {
       if (/\.href$/.test(p)) err(p, 'href is set by the backend, never sent');
     });
+
+    // the steps of a record: each once, with fields like those of the form
+    for (const [i, a] of actions.entries()) {
+      const ap = `${base}.config.actions[${i}]`;
+      if (actions.findIndex((x) => x.name === a.name) !== i) err(`${ap}.name`, `"${a.name}" is there twice`);
+      const picked = new Set((a.form?.fields ?? []).filter((f) => f.kind === 'ref').map((f) => f.name));
+      for (const [j, f] of (a.form?.fields ?? []).entries()) checkField(f, `${ap}.form.fields[${j}]`, 'top', a.form.fields);
+      for (const [k, node] of Object.entries(a.form?.payload ?? {})) if ('lovRef' in node && !picked.has(node.lovRef)) err(`${ap}.form.payload.${k}`, `lovRef "${node.lovRef}" is not a ref field of the action`);
+      if (a.reason && a.form?.fields.some((f) => f.name === 'reason')) err(`${ap}.reason`, 'the action already asks for an attribute of that name');
+    }
+
+    // what other pages and screens read of a record
+    const own = attributesOf(key) ?? {};
+    const wants = (name, where, kind = 'attribute') => {
+      const is = { attribute: name in own, reference: !!own[name]?.ref, list: !!own[name]?.array }[kind];
+      if (!is) err(where, `the records of this page have no ${kind} "${name}"`);
+    };
+    if (page.config.status) wants(page.config.status, `${base}.config.status`);
+    else if (actions.some((a) => a.from)) err(`${base}.config.status`, 'actions with `from` need the attribute it is about');
+    for (const [i, r] of related.entries()) {
+      const rp = `${base}.config.related[${i}]`;
+      if (related.findIndex((x) => x.key === r.key) !== i || detail?.tabs.some((t) => t.key === r.key)) err(`${rp}.key`, `"${r.key}" is a tab already`);
+      if (pages[r.page]?.kind !== 'resource') err(`${rp}.page`, `unknown page "${r.page}"`);
+      else if (!attributesOf(r.page)?.[r.by]?.ref) err(`${rp}.by`, `the records of "${r.page}" have no reference "${r.by}"`);
+    }
+    if (fill) {
+      const { status, opens, due, closes, place, who } = fill;
+      for (const [k, name] of Object.entries({ 'status.field': status.field, opens, due, closes })) if (name) wants(name, `${base}.config.fill.${k}`);
+      for (const [k, name] of [['form', fill.form], ['who', who], ...place.map((p, i) => [`place[${i}]`, p])]) wants(name, `${base}.config.fill.${k}`, 'reference');
+      if (!Object.values(pages).some((p) => p.config?.builder)) err(`${base}.config.fill.form`, 'no page has the builder of such forms');
+    }
+    if (builder) {
+      for (const [k, name] of Object.entries(builder.lists)) wants(name, `${base}.config.builder.lists.${k}`, 'list');
+      for (const name of [builder.draft.field, ...builder.needs]) wants(name, `${base}.config.builder`);
+    }
+    if (login) {
+      wants(login.name, `${base}.config.login.name`);
+      if (!actions.some((a) => a.name === login.reset)) err(`${base}.config.login.reset`, `"${login.reset}" is not one of the actions`);
+    }
 
     // detail: tab references
     if (detail) {

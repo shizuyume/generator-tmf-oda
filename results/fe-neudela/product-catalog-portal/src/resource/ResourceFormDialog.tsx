@@ -1,8 +1,10 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 import { FormDialog, FormGrid, countErrors } from '../components/form/FormDialog';
 import { focusProblem } from '../components/form/focusProblem';
 import type { ToastSeverity } from '../components/Toast';
+import { nestedForm } from '../layout';
 import { itemsOf } from '../layout/arrange';
+import { selfArranged, useContainer } from '../layout/container';
 import { FormPage } from '../layout/FormPage';
 import { SectionPanels } from '../layout/SectionedForm';
 import { useShown } from '../layout/useShown';
@@ -16,13 +18,15 @@ import { fillRow } from './render';
 import type { FieldConfig, RefFieldConfig, ResourceConfig, ScalarFieldConfig } from './types';
 import { useLookups } from './useLookups';
 import { useRecordForm } from './useRecordForm';
+import { useUnsaved } from './useUnsaved';
 import { lookupsIn } from './values';
 import type { Values } from './values';
 
-// The create / edit form of a resource, from its form config: in a dialog, or as a page when the
-// layout says so. Create follows the resource's FVO, edit (given a record) its MVO: the user never
-// types an id, UUID or href — every reference is picked from its lookup (LOV), which fills id +
-// name. @type / @referredType come from the payload spec; id and href from the backend.
+// The create / edit form of a resource, from its form config: in a dialog or on a page of its own, by
+// what the layout says or how much there is to fill in (layout/container.ts). Create follows the
+// resource's FVO, edit (given a record) its MVO: the user never types an id, UUID or href — every
+// reference is picked from its lookup (LOV), which fills id + name. @type / @referredType come from
+// the payload spec; id and href from the backend.
 
 type TopFieldConfig = ScalarFieldConfig | RefFieldConfig;
 type FieldGroup =
@@ -30,10 +34,10 @@ type FieldGroup =
   | { kind: 'grid'; fields: TopFieldConfig[] }
   | { kind: 'checks'; fields: TopFieldConfig[] };
 
-const SHORT = new Set(['text', 'url', 'enum', 'date', 'number', 'ref']);
+const SHORT = new Set(['text', 'url', 'enum', 'date', 'datetime', 'time', 'number', 'ref']);
 
 /**
- * Layout of the dialog body: consecutive short fields (text, url, enum, date, number, ref) share
+ * Layout of the dialog of the template: consecutive short fields (text, url, enum, date, number, ref) share
  * a two-column grid in a wide dialog, consecutive checkboxes share one box; everything else is
  * one row. A lone short field keeps the full width.
  */
@@ -66,21 +70,6 @@ function groupFields(fields: FieldConfig[], width: 'wide' | 'narrow'): FieldGrou
   return out;
 }
 
-/** Leaving asks first while something is not saved; closing the tab makes the browser ask. */
-function useUnsaved(dirty: boolean) {
-  const { unsaved } = usePlace();
-  useEffect(() => {
-    unsaved.current = dirty;
-    if (!dirty) return undefined;
-    const hold = (e: BeforeUnloadEvent) => { if (unsaved.current) e.preventDefault(); };
-    window.addEventListener('beforeunload', hold);
-    return () => {
-      window.removeEventListener('beforeunload', hold);
-      unsaved.current = false;
-    };
-  }, [dirty, unsaved]);
-}
-
 function ResourceFormDialog({
   config,
   open,
@@ -98,7 +87,8 @@ function ResourceFormDialog({
   onSaved: (toast: string, severity?: ToastSeverity, record?: Values) => Promise<void>;
   onError: (message: string) => void;
 }>) {
-  const layout = config.layout?.form;
+  // a nested resource has no page in the layout
+  const layout = config.layout ? config.layout.form : nestedForm(config.form!);
   // the first section with an error opens, so the outlined field is on screen
   const [activeSection, setActiveSection] = useState<string>();
   const { form, edit, fields: all, control, errors, isDirty, trigger, clearErrors, attempt, saving, notes, submit, scope, conflict, settle, taken, settleTwin } = useRecordForm({
@@ -115,8 +105,13 @@ function ResourceFormDialog({
   });
   useUnsaved(open && isDirty);
   const { listHref } = usePlace();
-  const { fields, rows } = useShown(control, clearErrors, all, layout?.rows);
+  const offered = layout ? all.filter((f) => !layout.hidden.includes(f.name)) : all;
+  const { fields, rows: arranged } = useShown(control, clearErrors, offered, layout?.rows);
+  const container = useContainer(layout, fields, open);
+  const rows = container && !layout!.rows ? selfArranged(fields, container) : arranged;
   const sections = itemsOf(rows);
+  // one section alone needs no tab
+  const navigation = layout && (layout.rows || sections.length > 1) ? layout.navigation : 'scroll';
   const lookups: Lookups = { state: useLookups(config.lookups, lookupsIn(fields), open), fns: config.lookups };
   const active = sections.some((s) => s.key === activeSection) ? activeSection! : sections[0]?.key;
 
@@ -140,11 +135,11 @@ function ResourceFormDialog({
     <SectionPanels
       rows={rows}
       fields={fields}
-      navigation={layout.navigation}
+      navigation={navigation}
       active={active}
       onActiveChange={setActiveSection}
       idPrefix={shared.formId}
-      errors={attempt > 0 || layout.navigation === 'steps' ? errors : {}}
+      errors={attempt > 0 || navigation === 'steps' ? errors : {}}
       renderField={renderField}
     />
   );
@@ -155,8 +150,7 @@ function ResourceFormDialog({
     </>
   );
 
-  if (layout?.mode === 'page') {
-    if (!open) return null;
+  if (container === 'page') {
     const step = sections.findIndex((s) => s.key === active);
     return (
       <FormScope.Provider value={scope}>
@@ -164,7 +158,8 @@ function ResourceFormDialog({
           {...shared}
           breadcrumbRoot={config.detail?.breadcrumbRoot ?? config.list.title}
           rootHref={listHref}
-          steps={layout.navigation === 'steps' ? {
+          over={layout!.mode === 'auto'}
+          steps={navigation === 'steps' ? {
             index: step,
             count: sections.length,
             onBack: () => setActiveSection(sections[step - 1].key),
@@ -183,7 +178,7 @@ function ResourceFormDialog({
 
   return (
     <FormScope.Provider value={scope}>
-      <FormDialog {...shared} open={open} width={form.width}>
+      <FormDialog {...shared} open={open} size={container} width={form.width}>
         {panels || groupFields(fields, form.width).map((group) => {
           if (group.kind === 'single') return renderField(group.field);
           const inside = group.fields.map(renderField);

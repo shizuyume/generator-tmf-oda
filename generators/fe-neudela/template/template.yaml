@@ -69,6 +69,7 @@ generation:
     # File TETAP: disalin verbatim dari generators/fe-neudela/template/files (= salinan file lab ini;
     # dijaga sama oleh generators/fe-neudela/tools/neudela-yaml-sync.mjs). Tidak berisi nama domain apa pun.
     fixed:
+      - mock/domain.ts
       - mock/mockApi.ts
       - .dockerignore
       - deploy/Dockerfile
@@ -84,15 +85,22 @@ generation:
       - src/App.css
       - src/App.tsx
       - src/RoutedPlace.tsx                  # tempat pengguna berada = alamat URL
+      - src/access/MatrixPanel.tsx
+      - src/access/ReviewPanel.tsx
+      - src/access/access.css
+      - src/access/matrix.ts
+      - src/access/text.ts
       - src/bootstrap.tsx
       - src/builder/BuilderPage.tsx
       - src/components/Dialog.tsx
+      - src/components/ErrorBoundary.tsx
       - src/components/OpenLink.tsx
       - src/components/PageTitle.tsx
       - src/components/StatusBadge.tsx
       - src/components/calendarKeys.ts
       - src/components/SessionDialog.tsx
       - src/components/Toast.tsx
+      - src/components/popover.ts
       - src/components/detail/CopyButton.tsx
       - src/components/detail/Detail.css
       - src/components/detail/DetailCard.tsx
@@ -103,10 +111,17 @@ generation:
       - src/components/detail/OverviewBlocks.tsx
       - src/components/detail/ViewToggle.tsx
       - src/components/form/ChoiceGroup.tsx
+      - src/components/form/DateInput.tsx
+      - src/components/form/DateTimeInput.tsx
       - src/components/form/Form.css
       - src/components/form/FormDialog.tsx
       - src/components/form/LookupPicker.tsx
+      - src/components/form/MultiChoice.tsx
+      - src/components/form/Rating.tsx
+      - src/components/form/TimeInput.tsx
       - src/components/form/focusProblem.ts
+      - src/components/form/moments.ts
+      - src/components/form/useGrowing.ts
       - src/components/list-table/ListTable.css
       - src/components/list-table/ListTable.tsx
       - src/components/list-table/ListTableCards.tsx
@@ -122,7 +137,9 @@ generation:
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
       - src/fill/FillPage.tsx
+      - src/fill/FormView.tsx
       - src/fill/engine.ts
+      - src/fill/types.ts
       - src/fresh.ts                         # memuat ulang sekali setelah versi baru dipasang
       - src/hooks/useCentered.ts
       - src/hooks/useDebouncedValue.ts
@@ -135,6 +152,7 @@ generation:
       - src/layout/SharedBlocks.tsx
       - src/layout/arrange.ts
       - src/layout/conditions.ts
+      - src/layout/container.ts
       - src/layout/controls.ts
       - src/layout/custom.tsx
       - src/layout/detail.ts
@@ -156,14 +174,20 @@ generation:
       - src/pages/overview/summary.ts
       - src/resource/CollectionCard.tsx
       - src/resource/ConflictDialog.tsx
+      - src/resource/DeleteQuestion.tsx
+      - src/resource/FileValue.tsx
       - src/resource/LeaveQuestion.tsx
       - src/resource/MemoryPlace.tsx         # tempat yang sama, di memori: di dalam aplikasi lain
+      - src/resource/RecordActions.tsx
       - src/resource/RecordBlock.tsx
       - src/resource/RecordForm.tsx
+      - src/resource/RelatedRecords.tsx
+      - src/resource/Resource.css
       - src/resource/ResourceDetailPage.tsx
       - src/resource/ResourceFormDialog.tsx
       - src/resource/ResourceListPage.tsx
       - src/resource/ResourcePage.tsx
+      - src/resource/StepDialog.tsx
       - src/resource/TwinDialog.tsx
       - src/resource/address.ts              # tempat ⇄ alamat
       - src/resource/controls.tsx
@@ -178,19 +202,42 @@ generation:
       - src/resource/serverErrors.ts
       - src/resource/summarize.ts
       - src/resource/permitted.ts
+      - src/resource/refusal.ts
+      - src/resource/related.ts
+      - src/resource/steps.ts
+      - src/resource/text.ts
       - src/resource/twins.ts
       - src/resource/types.ts
       - src/resource/useLookups.ts
       - src/resource/useRecord.ts
       - src/resource/useRecordForm.ts
+      - src/resource/useSteps.tsx
+      - src/resource/useUnsaved.ts
       - src/resource/values.ts
       - src/service/api.ts
       - src/service/index.ts
       - src/service/jsonpath.ts
       - src/service/lookupService.ts
       - src/service/access.ts
+      - src/service/picture.ts
       - src/service/problem.ts
       - src/service/resource.ts
+      - src/service/session.ts
+      - src/service/text.ts
+      - src/session/AccountMenu.tsx
+      - src/session/Gate.tsx
+      - src/session/PasswordField.tsx
+      - src/session/PasswordForm.tsx
+      - src/session/ProfilePage.tsx
+      - src/session/SessionEnd.tsx
+      - src/session/SignInForm.tsx
+      - src/session/TextField.tsx
+      - src/session/index.ts
+      - src/session/pages.tsx
+      - src/session/refusal.ts
+      - src/session/session.css
+      - src/session/text.ts
+      - src/session/useSecondsTo.ts
       - src/text/capital.ts
       - src/text/en.ts
       - src/text/id.ts
@@ -199,6 +246,8 @@ generation:
       - tools/checkLayout.d.mts
       - tools/checkLayout.mjs                # pemeriksa layout; dipakai app dan generator
       - tools/colour.mjs                     # hitungan warna dan kontras
+      - tools/formSize.d.mts
+      - tools/formSize.mjs
       - tools/layoutRegistry.mjs             # daftar blok, kontrol, aturan, dan gaya yang bisa dipakai layout
       - tools/layoutSchema.mjs               # skema spec/layout.yaml (neudela-layout/v1), dari daftar itu
       - tools/layoutYaml.ts                  # plugin Vite: spec/layout.yaml → data dan CSS temanya
@@ -1143,6 +1192,21 @@ template:
           - select: "*, *::before, *::after"
             decl:
               box-sizing: "border-box"
+          - media: "(pointer: coarse)"
+            note: "A finger needs 44 px. And a phone zooms into a field whose letters are smaller than 16 px."
+            rules:
+              - select: ":root"
+                decl:
+                  "--lab-field": "44px"
+              - select: "html .neuron-input, html .neuron-dropdown__trigger, html .neuron-datepicker-trigger-btn, html .neuron-select__option, html .neuron-btn--sm, html .neuron-btn--md"
+                decl:
+                  min-height: "44px"
+              - select: "html .neuron-btn--icon-only"
+                decl:
+                  min-width: "44px"
+              - select: "html .neuron-input, html .neuron-textarea, html .neuron-dropdown__trigger, html .neuron-dropdown__search-inline, html .neuron-datepicker-trigger-btn"
+                decl:
+                  font-size: "16px"
       - id: shell
         file: src/App.css
         importedBy: [src/App.tsx, src/federation/createProtectedPage.tsx]
@@ -1322,11 +1386,17 @@ template:
             note: "Page it takes the focus when the page opens; there is nothing to do with it"
             decl:
               outline: "none"
-          - select: "[data-calendar=\"up\"] .neuron-datepicker-dropdown"
-            note: "a calendar near the bottom opens upwards (components/calendarKeys.ts)"
+          - select: "[data-popover=\"up\"] .neuron-datepicker-dropdown, [data-popover=\"up\"] .neuron-dropdown__menu"
+            note: "near the bottom a calendar or a list opens upwards (components/popover.ts)"
             decl:
               top: "auto"
               bottom: "calc(100% + 4px)"
+          - media: "(prefers-reduced-motion: reduce)"
+            note: "neudela swings a dialog in: not for whoever wants less movement"
+            rules:
+              - select: ".neuron-modal"
+                decl:
+                  animation: "none"
           - media: "(pointer: coarse)"
             note: "A finger instead of a mouse what looks small keeps its looks, and is large enough to be touched"
             rules:
@@ -1339,17 +1409,14 @@ template:
                   position: "absolute"
                   top: "50%"
                   left: "50%"
-                  width: "max(100%, 40px)"
-                  height: "40px"
+                  width: "max(100%, 44px)"
+                  height: "44px"
                   transform: "translate(-50%, -50%)"
               - select: ".lt-cell-primary:has(> .lab-relation), .lt-cell-ellipsis:has(> .lab-relation), .dt-erow__title:has(> .lab-relation)"
                 note: "a name that may be cut short: the room around it is inside what is cut"
                 decl:
-                  margin-block: "-10px"
-                  padding-block: "10px"
-              - select: ".lab-relation::after"
-                decl:
-                  height: "36px"
+                  margin-block: "-12px"
+                  padding-block: "12px"
           - select: ".lab-page"
             note: "Fluid: the page always spans the content area edge to edge — no max-width cap, so a zoomed-out (wide) viewport is filled instead of leaving empty gutters left and right."
             decl:
@@ -1591,6 +1658,15 @@ template:
               - select: ".lab-kpi-grid"
                 decl:
                   grid-template-columns: "1fr"
+          - media: "(max-width: 480px)"
+            note: "a phone has no room for a name, of which two letters say nothing; if need be the title takes two lines"
+            rules:
+              - select: ".lab-account__name"
+                decl:
+                  display: "none"
+              - select: ".lab-topbar .neuron-toggle-label"
+                decl:
+                  white-space: "nowrap"
       - id: listTable
         file: src/components/list-table/ListTable.css
         importedBy: [src/components/detail/DetailCard.tsx, src/components/detail/DetailTable.tsx, src/components/list-table/ListTable.tsx]
@@ -3311,7 +3387,7 @@ template:
                   text-align: "left"
       - id: form
         file: src/components/form/Form.css
-        importedBy: [src/components/form/ChoiceGroup.tsx, src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx]
+        importedBy: [src/components/form/ChoiceGroup.tsx, src/components/form/DateInput.tsx, src/components/form/DateTimeInput.tsx, src/components/form/FormDialog.tsx, src/components/form/LookupPicker.tsx, src/components/form/MultiChoice.tsx, src/components/form/TimeInput.tsx]
         note: "Form dialog: panel, section, grid, repeatable item, tombol tambah."
         rules:
           - select: ".fm-dialog"
@@ -3328,6 +3404,33 @@ template:
           - select: ".fm-dialog--narrow"
             decl:
               max-width: "{{template.components.formDialog.widths.narrow}}"
+          - select: ".fm-dialog--sm"
+            note: "As large as what is in it: one, two or three columns of fields (layout/container.ts), as high as it has been so far (useGrowing.ts). Only when the window has no more room its middle scrolls; until then a calendar or a list hangs over the edge instead of being squeezed into it."
+            decl:
+              max-width: "520px"
+          - select: ".fm-dialog--md"
+            decl:
+              max-width: "760px"
+          - select: ".fm-dialog--lg"
+            decl:
+              max-width: "1040px"
+          - select: ".fm-dialog--fit"
+            decl:
+              max-height: "calc(100dvh - 2 * var(--space-6))"
+              min-height: "min(var(--fm-tallest, 0px), 100dvh - 2 * var(--space-6))"
+          - select: ".fm-dialog--fit:not([data-scrolls]):not([data-growing]), .fm-dialog--fit:not([data-scrolls]):not([data-growing]) .neuron-modal__body"
+            decl:
+              overflow: "visible"
+          - select: ".fm-dialog--fit[data-growing] .neuron-modal__body"
+            decl:
+              overflow: "hidden"
+          - select: ".fm-dialog--fit.fm-dialog--sm .fm-grid"
+            note: "no more columns within an object or an entry than the dialog has"
+            decl:
+              grid-template-columns: "1fr"
+          - select: ".fm-dialog--fit.fm-dialog--md .fm-grid--3"
+            decl:
+              grid-template-columns: "repeat(2, minmax(0, 1fr))"
           - select: ".fm-dialog .neuron-modal__top-bar:empty"
             note: "no icon and no ✕ → the top bar is empty"
             decl:
@@ -3374,6 +3477,13 @@ template:
             decl:
               flex: "1 1 0"
               justify-content: "center"
+          - select: ".fm-dialog--fit .fm-actions"
+            note: "a small dialog, a long label: more room for that button, or a line of its own"
+            decl:
+              flex-wrap: "wrap"
+          - select: ".fm-dialog--fit .fm-actions > .neuron-btn"
+            decl:
+              min-width: "fit-content"
           - select: ".fm-form"
             note: "Layout"
             decl:
@@ -3453,6 +3563,25 @@ template:
             note: "the picker's message sits 8px (wrap gap) + 2px below; the other fields use ~4px"
             decl:
               margin-top: "-4px"
+          - select: ".fm-time__field"
+            note: "An hour, and a day with an hour"
+            decl:
+              position: "relative"
+          - select: ".fm-time__list"
+            decl:
+              margin: "0"
+              list-style: "none"
+          - select: ".fm-time__list > li"
+            decl:
+              font-variant-numeric: "tabular-nums"
+              scroll-margin: "var(--space-2)"
+          - select: ".fm-moment"
+            note: "the message of a point in time is under both"
+            decl:
+              display: "grid"
+              grid-template-columns: "minmax(0, 1fr) 112px"
+              gap: "8px"
+              align-items: "start"
           - select: ".fm-checks"
             note: "Checkbox group (yes/no attributes)"
             decl:
@@ -3595,18 +3724,184 @@ template:
             decl:
               outline: "2px solid var(--color-primary)"
               outline-offset: "-2px"
-          - select: ".fm-choice__options--radio.is-invalid input, .fm-choice__options--radio-cards.is-invalid .fm-choice__option, .fm-choice__options--segmented.is-invalid"
+          - select: ".fm-choice__options--checkboxes"
+            note: "several of them: boxes with a tick, in columns as wide as a word or two needs"
+            decl:
+              display: "grid"
+              grid-template-columns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))"
+              gap: "0 20px"
+          - select: ".fm-choice__options--checkboxes .fm-choice__option"
+            decl:
+              padding: "6px 0"
+          - select: ".fm-choice__options--checkboxes input"
+            decl:
+              display: "grid"
+              place-content: "center"
+              border-radius: "min(var(--radius-xs), 6px)"
+          - select: ".fm-choice__options--checkboxes input:checked"
+            decl:
+              border: "1px solid var(--color-primary)"
+              background: "var(--color-primary)"
+          - select: ".fm-choice__options--checkboxes input:checked::before"
+            decl:
+              content: "\"\""
+              width: "5px"
+              height: "10px"
+              margin-top: "-2px"
+              border: "solid var(--color-text-on-primary)"
+              border-width: "0 2px 2px 0"
+              transform: "rotate(45deg)"
+          - select: ".fm-choice__options--rating"
+            note: "the steps of a scale: numbers to press, the one chosen with a tick"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              gap: "8px"
+          - select: ".fm-choice__options--rating .fm-choice__option"
+            decl:
+              position: "relative"
+              align-items: "center"
+              justify-content: "center"
+              gap: "4px"
+              min-width: "48px"
+              height: "40px"
+              padding: "0 8px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--lab-radius-field)"
+              background: "var(--color-bg-surface)"
+              font-variant-numeric: "tabular-nums"
+          - select: ".fm-choice__options--rating .fm-choice__option:hover"
+            decl:
+              border-color: "var(--color-primary)"
+          - select: ".fm-choice__options--rating .fm-choice__option:has(input:checked)"
+            decl:
+              border-color: "var(--lab-fill, var(--color-primary))"
+              background: "var(--lab-fill, var(--color-primary))"
+              color: "var(--color-text-on-primary)"
+          - select: ".fm-choice__options--rating input"
+            decl:
+              position: "absolute"
+              inset: "0"
+              width: "100%"
+              height: "100%"
+              opacity: "0"
+          - select: ".fm-choice__options--rating .fm-choice__option:has(input:focus-visible)"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".fm-choice__check"
+            decl:
+              flex: "none"
+          - select: ".fm-choice__option:has(input:disabled)"
+            decl:
+              opacity: "0.6"
+              cursor: "not-allowed"
+          - select: ".fm-choice__options--radio.is-invalid input, .fm-choice__options--checkboxes.is-invalid input, .fm-choice__options--radio-cards.is-invalid .fm-choice__option, .fm-choice__options--rating.is-invalid .fm-choice__option, .fm-choice__options--segmented.is-invalid"
             decl:
               border-color: "var(--color-danger)"
+          - select: ".fm-chosen"
+            note: "what is chosen, above the field that adds to it"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              gap: "6px"
+              margin: "0 0 2px"
+              padding: "0"
+              list-style: "none"
+          - select: ".fm-chosen__item"
+            decl:
+              display: "inline-flex"
+              align-items: "center"
+              max-width: "100%"
+              min-height: "28px"
+              padding-left: "10px"
+              border: "1px solid var(--color-primary-border)"
+              border-radius: "var(--lab-radius-badge)"
+              background: "var(--color-primary-light)"
+              color: "var(--color-nav-active-text)"
+              font-size: "var(--fs-text-sm)"
+          - select: ".fm-chosen__text"
+            decl:
+              min-width: "0"
+              padding-right: "10px"
+              overflow: "hidden"
+              text-overflow: "ellipsis"
+              white-space: "nowrap"
+          - select: ".fm-chosen__text:not(:last-child)"
+            decl:
+              padding-right: "2px"
+          - select: ".fm-chosen__remove"
+            decl:
+              position: "relative"
+              display: "grid"
+              flex: "none"
+              place-items: "center"
+              width: "28px"
+              height: "28px"
+              padding: "0"
+              border: "0"
+              border-radius: "var(--radius-full)"
+              background: "none"
+              color: "inherit"
+              cursor: "pointer"
+          - select: ".fm-chosen__remove:hover"
+            decl:
+              background: "var(--color-bg-surface)"
+          - select: ".fm-chosen__remove:focus-visible"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "-2px"
           - media: "(pointer: coarse)"
-            note: "a finger needs more room than a mouse"
+            note: "a finger needs more room than a mouse: 44 px, in what is seen or around it"
             rules:
-              - select: ".fm-choice__options--segmented .fm-choice__option"
-                decl:
-                  min-height: "44px"
               - select: ".fm-choice__options--radio"
                 decl:
-                  gap: "18px 24px"
+                  gap: "0 24px"
+                  padding: "0"
+              - select: ".fm-choice__options--radio .fm-choice__option, .fm-choice__options--radio-cards .fm-choice__option, .fm-choice__options--segmented .fm-choice__option, .fm-choice__options--checkboxes .fm-choice__option, .fm-chosen__item"
+                decl:
+                  min-height: "44px"
+              - select: ".fm-choice__options--radio .fm-choice__option"
+                decl:
+                  align-items: "center"
+              - select: ".fm-choice__options--checkboxes .fm-choice__option"
+                decl:
+                  padding: "12px 0"
+              - select: ".fm-choice__options--rating .fm-choice__option"
+                decl:
+                  min-width: "48px"
+                  height: "48px"
+              - select: ".fm-chosen__remove"
+                decl:
+                  width: "44px"
+                  height: "44px"
+              - select: ".fm-choice__clear, .lp-clear, .fm-date .neuron-datepicker-trigger-clear"
+                decl:
+                  position: "relative"
+              - select: ".fm-choice__clear::after, .lp-clear::after, .fm-date .neuron-datepicker-trigger-clear::after"
+                decl:
+                  content: "\"\""
+                  position: "absolute"
+                  top: "50%"
+                  left: "50%"
+                  width: "max(100%, 44px)"
+                  height: "44px"
+                  transform: "translate(-50%, -50%)"
+              - select: ".fm-date .neuron-datepicker-main"
+                decl:
+                  width: "min(340px, 100vw - 34px)"
+                  padding: "12px"
+              - select: ".fm-date .neuron-datepicker-header, .fm-date .neuron-datepicker-day-wrapper"
+                decl:
+                  height: "44px"
+              - select: ".fm-date .neuron-datepicker-day, .fm-date .neuron-datepicker-nav-btn"
+                decl:
+                  width: "100%"
+                  max-width: "44px"
+                  height: "44px"
+              - select: ".fm-date .neuron-datepicker-month-btn, .fm-date .neuron-datepicker-my-year-title, .fm-date .neuron-datepicker-my-cell, .fm-date .neuron-datepicker-my-back-btn"
+                decl:
+                  min-height: "44px"
           - select: ".fm-note"
             note: "What a list or an object is for, under its heading"
             decl:
@@ -3893,6 +4188,22 @@ template:
               border-top: "1px solid var(--color-border)"
               font-size: "var(--fs-text-xs)"
               color: "var(--color-text-tertiary)"
+          - media: "(max-width: 639.98px)"
+            note: "a dialog fills the screen of a phone"
+            rules:
+              - select: ".neuron-modal-backdrop:has(> .fm-dialog--fit)"
+                decl:
+                  padding: "0"
+              - select: ".neuron-modal.fm-dialog--fit"
+                decl:
+                  max-width: "none"
+                  height: "100dvh"
+                  max-height: "none"
+                  border: "0"
+                  border-radius: "0"
+              - select: ".fm-dialog--fit.fm-dialog--fit .fm-grid"
+                decl:
+                  grid-template-columns: "1fr"
           - media: "(max-width: {{template.layout.breakpoints.formStack}})"
             rules:
               - select: ".fm-grid--2, .fm-grid--3"
@@ -3905,6 +4216,125 @@ template:
                 decl:
                   padding-left: "16px"
                   padding-right: "16px"
+      - id: resource
+        file: src/resource/Resource.css
+        importedBy: [src/resource/FileValue.tsx, src/resource/RecordActions.tsx, src/resource/StepDialog.tsx]
+        note: "Yang hanya dimiliki sebagian record: menu aksi, gambar dan file, kata sandi sementara."
+        rules:
+          - select: ".rs-more .lt-action--menu.neuron-btn, .lt-card__actions .lt-action--menu.neuron-btn"
+            note: "What only some records have: steps, files, a new password. The menu next to the first button of a record: on its page, and on a card in a list"
+            decl:
+              width: "40px"
+              height: "40px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--lab-radius-field)"
+              background: "var(--color-bg-surface)"
+          - select: ".lt-card__actions .lt-action--menu.neuron-btn"
+            decl:
+              width: "44px"
+              height: "44px"
+          - select: ".rs-picture"
+            note: "Files"
+            decl:
+              display: "block"
+              padding: "0"
+              overflow: "hidden"
+              width: "120px"
+              height: "120px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--lab-radius-field)"
+              background: "var(--color-bg-subtle)"
+              cursor: "zoom-in"
+          - select: ".rs-picture img"
+            decl:
+              display: "block"
+              width: "100%"
+              height: "100%"
+              object-fit: "cover"
+          - select: ".rs-picture--small"
+            decl:
+              width: "40px"
+              height: "40px"
+          - select: ".rs-picture:focus-visible"
+            decl:
+              outline: "2px solid var(--color-primary)"
+              outline-offset: "2px"
+          - select: ".neuron-modal.rs-viewer"
+            note: "as large as the picture, or as there is room for"
+            decl:
+              width: "fit-content"
+              min-width: "min(320px, 100%)"
+              max-width: "min(1000px, 100%)"
+          - select: ".rs-large"
+            decl:
+              display: "block"
+              max-width: "100%"
+              max-height: "calc(100dvh - 180px)"
+              margin: "0 auto"
+          - select: ".rs-file"
+            decl:
+              display: "inline-flex"
+              align-items: "center"
+              gap: "6px"
+          - select: ".rs-filefield"
+            decl:
+              display: "flex"
+              flex-direction: "column"
+              align-items: "flex-end"
+              gap: "8px"
+          - select: ".rs-filefield__actions"
+            decl:
+              display: "flex"
+              flex-wrap: "wrap"
+              justify-content: "flex-end"
+              gap: "4px"
+          - select: ".dt-kv__row:has(.rs-filefield)"
+            note: "the label next to the top of a picture, not to its end"
+            decl:
+              align-items: "flex-start"
+          - select: ".dt-kv--wide .rs-filefield"
+            note: "in the main column a value is under its label"
+            decl:
+              align-items: "flex-start"
+          - select: ".dt-kv--wide .rs-filefield__actions"
+            decl:
+              justify-content: "flex-start"
+          - select: ".rs-note"
+            decl:
+              display: "inline-flex"
+              align-items: "center"
+              gap: "6px"
+              margin: "0"
+              font-size: "13px"
+              font-weight: "var(--font-weight-regular)"
+              color: "var(--color-text-secondary)"
+          - select: ".rs-spin"
+            decl:
+              animation: "rs-spin 1s linear infinite"
+          - keyframes: rs-spin
+            frames:
+              - select: "to"
+                decl:
+                  transform: "rotate(360deg)"
+          - select: ".rs-password"
+            note: "A new password"
+            decl:
+              display: "flex"
+              align-items: "center"
+              justify-content: "space-between"
+              gap: "8px"
+              margin: "0 0 8px"
+              padding: "12px 16px"
+              border: "1px solid var(--color-border)"
+              border-radius: "var(--lab-radius-field)"
+              background: "var(--color-bg-subtle)"
+          - select: ".rs-password code"
+            decl:
+              font-family: "var(--lab-font-mono)"
+              font-size: "var(--fs-text-lg)"
+              color: "var(--color-text-primary)"
+              overflow-wrap: "anywhere"
+              user-select: "all"
       - id: layout
         file: src/layout/layout.css
         importedBy: [src/App.tsx, src/federation/createProtectedPage.tsx]
@@ -4004,6 +4434,10 @@ template:
             note: "Form page"
             decl:
               min-height: "calc(100vh - 60px - 2 * var(--space-8))"
+          - select: ".lab-page:has(~ .fl-page), .lab-page:has(> .fl-page) > :not(.fl-page)"
+            note: "a form that turned out to need a page (container.ts) lies over the list or the record it was opened from: that is still there, and as it was, when the form closes"
+            decl:
+              display: "none"
           - select: ".fl-page > .fm-form"
             decl:
               flex: "1"
@@ -4059,6 +4493,15 @@ template:
           - select: ".fl-section summary .fl-section__title"
             decl:
               display: "inline-block"
+          - select: ".fl-section--own .fm-section__title"
+            note: "the object or list that is alone in its section says the title, and needs no box within the box"
+            decl:
+              font-size: "var(--fs-text-md)"
+              font-weight: "var(--font-weight-semibold)"
+          - select: ".fl-section--own .fl-cell--boxed, .fl-section--own .fm-details"
+            decl:
+              padding: "0"
+              border: "0"
           - select: ".fm-dialog .fl-section"
             note: "in a dialog the dialog is already the surface"
             decl:
@@ -4087,6 +4530,11 @@ template:
               - select: ".fl-cell"
                 decl:
                   grid-column: "span var(--lg, 12)"
+          - select: ".fl-grid:has([aria-expanded=\"true\"]), .fl-cell:has([aria-expanded=\"true\"])"
+            note: "what opens in a field lies over the fields after it, and over their icons (1)"
+            decl:
+              position: "relative"
+              z-index: "2"
           - media: "@container (max-width: 540px)"
             note: "in a narrow cell the fields of an object or an entry go under each other"
             rules:
@@ -4108,9 +4556,15 @@ template:
           - select: ".fl-cell--boolean"
             decl:
               align-self: "stretch"
-              padding: "calc(12px * var(--lab-density)) 14px"
               border: "1px solid var(--color-border)"
               border-radius: "var(--radius-md)"
+          - select: ".fl-cell--boolean > .neuron-checkbox-wrapper"
+            note: "the whole box is what one ticks"
+            decl:
+              display: "flex"
+              width: "100%"
+              height: "100%"
+              padding: "calc(12px * var(--lab-density)) 14px"
           - select: ".fl-steps"
             note: "Steps"
             decl:
@@ -4365,8 +4819,13 @@ template:
                 decl:
                   flex-basis: "100%"
                   text-align: "left"
+          - media: "(max-width: 639.98px)"
+            note: "Responsive a dialog that fills the screen of a phone has one column"
+            rules:
+              - select: ".fm-dialog--fit .fl-cell"
+                decl:
+                  grid-column: "span var(--base, 12)"
           - media: "(max-width: {{template.layout.breakpoints.shellCollapse}})"
-            note: "Responsive"
             rules:
               - select: ".fl-nav-group"
                 decl:

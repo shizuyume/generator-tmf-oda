@@ -165,7 +165,8 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	// component package uses the resources.
 	for _, x := range []struct{ part, file, template string }{
 		{"access", "access/access.go", "access"}, {"access", "session.go", "session"}, {"access", "matrix.go", "matrix"},
-		{"review", "review/review.go", "review"}, {"audit", "audit/audit.go", "audit"}, {"files", "files.go", "files"}, {"forms", "fill.go", "fill"},
+		{"review", "review/review.go", "review"}, {"audit", "audit/audit.go", "audit"}, {"files", "files.go", "files"},
+		{"forms", "fill.go", "fill"}, {"forms", "filldoc.go", "filldoc"}, {"forms", "publish.go", "publish"},
 	} {
 		if slices.Contains(svc.Own, x.part) {
 			tpl(cdir+"/"+x.file, "component/"+x.template+".go.tmpl", ScopeComponent)

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import { NeuronButton, NeuronDatePicker, NeuronDropdown, NeuronInput } from 'neudela';
+import { LANG } from '../../app/env';
 import { TEXT } from '../../text';
 import { calendarKeys } from '../calendarKeys';
 import { emptyCondition, fromYmd, isComplete, toYmd } from './filters';
@@ -14,24 +15,23 @@ interface Props {
   onCancel: () => void;
 }
 
-type Draft = Exclude<FilterCondition, { type: 'is' }>;
-
 // Advanced filter builder: one row per condition (field → operator → value), any number
 // of rows, one condition per field. Edits stay in a draft until "Apply filters" (or Enter),
 // so several conditions go out as one request and the chips always mean "applied".
 export default function ListTableFilterPanel({ fields, applied, onApply, onCancel }: Readonly<Props>) {
-  // what the page was opened with is no row here: its chip takes it away
-  const given = applied.filter((c) => c.type === 'is');
+  // what the page was opened with, and cannot be chosen here, is no row: its chip takes it away
+  const isGiven = (c: FilterCondition) => c.type === 'is' && fields.find((f) => f.key === c.field)?.type !== 'options';
+  const given = applied.filter(isGiven);
   const usable = fields.filter((f) => !given.some((c) => c.field === f.key));
-  const [drafts, setDrafts] = useState<Draft[]>(() => {
-    const made = applied.filter((c) => c.type !== 'is');
+  const [drafts, setDrafts] = useState<FilterCondition[]>(() => {
+    const made = applied.filter((c) => !isGiven(c));
     return made.length > 0 ? made.map((c) => ({ ...c })) : usable.slice(0, 1).map(emptyCondition);
   });
 
   const fieldOf = (key: string) => usable.find((f) => f.key === key) ?? usable[0];
   const unused = usable.filter((f) => !drafts.some((d) => d.field === f.key));
 
-  const update = (index: number, next: Draft) =>
+  const update = (index: number, next: FilterCondition) =>
     setDrafts((ds) => ds.map((d, i) => (i === index ? next : d)));
 
   const changeField = (index: number, key: string) => {
@@ -69,22 +69,36 @@ export default function ListTableFilterPanel({ fields, applied, onApply, onCance
                   onChange={(v) => changeField(i, String(Array.isArray(v) ? v[0] : v))}
                 />
               </div>
-              <span className="lt-filters__op">{field.type === 'date' ? TEXT.filters.between : TEXT.filters.contains}</span>
+              <span className="lt-filters__op">{{ date: TEXT.filters.between, text: TEXT.filters.contains, options: TEXT.filters.oneOf }[field.type]}</span>
               <div className="lt-filters__value">
-                {d.type === 'text' ? (
+                {d.type === 'is' && (
+                  <div role="group" aria-label={field.label}>
+                    <NeuronDropdown
+                      size="sm"
+                      multiple
+                      options={field.options!}
+                      placeholder={TEXT.filters.choose}
+                      value={d.values.map(String)}
+                      onChange={(v) => update(i, { ...d, values: [v].flat() })}
+                    />
+                  </div>
+                )}
+                {d.type === 'text' && (
                   <NeuronInput
                     aria-label={TEXT.list.contains(field.label)}
                     placeholder={field.placeholder ?? TEXT.filters.value(field.label)}
                     value={d.value}
                     onChange={(e) => update(i, { ...d, value: e.target.value })}
                   />
-                ) : (
+                )}
+                {d.type === 'date' && (
                   <div role="group" aria-label={TEXT.filters.periodOf(field.label)} {...calendarKeys}>
                     <NeuronDatePicker
                       mode="range"
                       trigger="popover"
                       size="sm"
                       placement="auto"
+                      locale={LANG}
                       showPresets
                       placeholder={TEXT.filters.period}
                       rangeValue={{ startDate: fromYmd(d.from), endDate: fromYmd(d.to) }}

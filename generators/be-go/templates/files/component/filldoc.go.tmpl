@@ -1,0 +1,653 @@
+package {{.C.Package}}
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- range .C.Forms}}
+	"{{$.Module}}/internal/{{$.C.Package}}/{{.Record.Package}}"
+{{- end}}
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/files"
+	"{{.Module}}/internal/platform/forms"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// What a form that is filled in looks like to a client (docs/app-contract.md, 7).
+
+type fillPerson struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type fillDocument struct {
+	Record struct {
+		ID       string      `json:"id"`
+		Name     string      `json:"name"`
+		Title    string      `json:"title"`
+		Status   string      `json:"status"`
+		Place    []string    `json:"place"`
+		OpensAt  *time.Time  `json:"opensAt"`
+		DueAt    *time.Time  `json:"dueAt"`
+		ClosesAt *time.Time  `json:"closesAt"`
+		Late     bool        `json:"late"`
+		Who      *fillPerson `json:"who"`
+	} `json:"record"`
+	Form struct {
+		Instruction string `json:"instruction"`
+		Drafts      bool   `json:"drafts"`
+		Review      bool   `json:"review"`
+		forms.Definition
+	} `json:"form"`
+	Round         *fillRound             `json:"round"`
+	Answers       forms.Answers          `json:"answers"`
+	NotApplicable []string               `json:"notApplicable"`
+	Files         map[string][]fillEntry `json:"files"`
+	Progress      struct {
+		Done  int `json:"done"`
+		Total int `json:"total"`
+	} `json:"progress"`
+	Decision *fillDecision `json:"decision"`
+	Rounds   []fillSent    `json:"rounds"`
+	May      []string      `json:"may"`
+	Why      *string       `json:"why"`
+
+	revision int64
+}
+
+type fillRound struct {
+	Number      int64       `json:"number"`
+	StartedAt   *time.Time  `json:"startedAt"`
+	SavedAt     *time.Time  `json:"savedAt"`
+	SubmittedAt *time.Time  `json:"submittedAt"`
+	Note        *string     `json:"note"`
+	By          *fillPerson `json:"by"`
+	Revision    string      `json:"revision"`
+}
+
+// fillEntry is a file of an answer: a photo, another file or a signature.
+type fillEntry struct {
+	ID   string     `json:"id"` // of the row that says who added it when
+	Name string     `json:"name"`
+	Type string     `json:"type"`
+	Size int64      `json:"size"`
+	URL  string     `json:"url"`
+	At   *time.Time `json:"at"`
+	By   string     `json:"by"`
+
+	code, answer, file, sum string
+	by                      string // the id of who added it
+	signature               bool
+}
+
+type fillDecision struct {
+	Round  int64       `json:"round"`
+	What   string      `json:"what"` // approve or revise
+	Note   *string     `json:"note"`
+	Fields []fillFlag  `json:"fields"`
+	By     string      `json:"by"`
+	At     *time.Time  `json:"at"`
+}
+
+type fillFlag struct {
+	Code string `json:"code"`
+	Note string `json:"note,omitempty"`
+}
+
+type fillSent struct {
+	Number      int64      `json:"number"`
+	SubmittedAt *time.Time `json:"submittedAt"`
+	Decision    *string    `json:"decision"`
+}
+
+// revision is the ETag of a round.
+func revision(n int64) string { return `"` + strconv.FormatInt(n, 10) + `"` }
+
+func same(a, b any) bool { return forms.Empty(a) && forms.Empty(b) || reflect.DeepEqual(a, b) }
+
+// counted says how many files each field has.
+func counted(held []fillEntry) map[string]int {
+	out := map[string]int{}
+	for _, e := range held {
+		out[e.code]++
+	}
+	return out
+}
+
+func fileOf(address string) string { return address[strings.LastIndex(address, "/")+1:] }
+
+// mayOpenAnswer reports whether the caller may open a photo or signature of a form that
+// is filled in; known is false for a file that is not one. Until a round is sent, only
+// the person who fills it in sees what is in it.
+func mayOpenAnswer(ctx context.Context, d runtime.Deps, f *files.File) (known, ok bool, err error) {
+	switch f.Collection {
+{{- range .C.Forms}}
+	case {{.Record.Package}}.Segment:
+		return {{.Record.Camel}}Form{d}.mayOpen(ctx, f)
+{{- end}}
+	}
+	return false, false, nil
+}
+{{$display := .C.Security.User.Display.Name}}
+{{range $f := .C.Forms}}{{$rec := .Record}}{{$form := printf "%sForm" .Record.Camel}}{{$work := printf "%sWork" .Record.Camel}}{{$round := .Round.Res.Root}}{{$answer := .Answer.Res.Root}}{{$def := .Definition.Res.Root}}
+{{$state := $rec.StateField.Name}}
+// {{$work}} is a record with the form it is made with and its rounds.
+type {{$work}} struct {
+	rec    *model.{{$rec.Root.Class}}
+	def    *model.{{$def.Class}}
+	form   forms.Definition
+	rounds []model.{{$round.Class}} // by number
+}
+
+// round is the one that is worked on, or was last; nil when nobody has started.
+func (w *{{$work}}) round() *model.{{$round.Class}} {
+	if len(w.rounds) == 0 {
+		return nil
+	}
+	return &w.rounds[len(w.rounds)-1]
+}
+
+func (w *{{$work}}) name() string { return {{with $rec.Root.WireField "name"}}value(w.rec.{{.Name}}){{else}}w.rec.ID{{end}} }
+
+// drafts reports whether what is filled in is kept before it is sent.
+func (w *{{$work}}) drafts() bool { return {{with .Definition.Drafts}}value(w.def.{{.Name}}){{else}}true{{end}} }
+{{- if .Decision}}
+
+// reviewed reports whether somebody else decides about what was sent.
+func (w *{{$work}}) reviewed() bool {
+	return {{range $i, $c := .Definition.Review}}{{if $i}} && {{end}}w.def.{{$c.GoName}} != nil && *w.def.{{$c.GoName}} == {{$c.Go}}{{else}}false{{end}}
+}
+{{- end}}
+
+// whyNot says why nobody can fill it in now: status, not-yet or closed; empty = they can.
+func (w *{{$work}}) whyNot(now time.Time) string {
+	if !slices.Contains([]string{ {{- quote .Open}}, {{quote .Filling}}{{with .ToRevise}}, {{quote .}}{{end -}} }, value(w.rec.{{$state}})) {
+		return "status"
+	}
+{{- with .Opens}}
+	if t := w.rec.{{.Name}}; t != nil && t.After(now) {
+		return "not-yet"
+	}
+{{- end}}
+{{- with .Closes}}
+	if t := w.rec.{{.Name}}; t != nil && !t.After(now) {
+		return "closed"
+	}
+{{- end}}
+	return ""
+}
+
+func (w *{{$work}}) field(code string) *forms.Field {
+	for i := range w.form.Fields {
+		if w.form.Fields[i].Code == code {
+			return &w.form.Fields[i]
+		}
+	}
+	return nil
+}
+{{- if or .Photo .Signature}}
+
+// files is the field with this code, if it takes files.
+func (w *{{$work}}) files(code string) (*forms.Field, error) {
+	if f := w.field(code); f != nil && forms.TakesFiles(f.Type) {
+		return f, nil
+	}
+	return nil, apperr.NotFound("field with files", code)
+}
+
+// rule is what a field takes: a signature is always a PNG.
+func (w *{{$work}}) rule(f *forms.Field) files.Rule {
+	if f.Type == "digital_signature" {
+		return files.Rule{Accept: []string{"image/png"}}
+	}
+	r := files.Rule{MaxKB: int(value(f.MaxFileSizeKb))}
+	for _, x := range w.form.Files {
+		if x.FieldCode == f.Code {
+			r.Accept = append(r.Accept, x.MimeType)
+		}
+	}
+	return r
+}
+
+func (w *{{$work}}) owner(code string) files.Owner {
+	return files.Owner{Collection: {{$rec.Package}}.Segment, Record: w.rec.ID, Field: code}
+}
+{{- end}}
+
+// fingerprint is a hash over what a round says, in the order of the form.
+func (w *{{$work}}) fingerprint(answers forms.Answers, held []fillEntry, signatures bool) string {
+	type part struct {
+		Code   string
+		Answer any
+		Files  []string
+	}
+	parts := []part{}
+	for _, field := range w.form.InOrder() {
+		if !forms.TakesAnswer(field.Type) || (field.Type == "digital_signature" && !signatures) {
+			continue
+		}
+		p := part{Code: field.Code, Files: []string{}}
+		if !forms.Empty(answers[field.Code]) {
+			p.Answer = answers[field.Code]
+		}
+		for _, e := range held {
+			if e.code == field.Code {
+				p.Files = append(p.Files, e.sum)
+			}
+		}
+		parts = append(parts, p)
+	}
+	data, _ := json.Marshal([]any{w.def.ID, parts})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// load reads what belongs to a record.
+func (f {{$form}}) load(ctx context.Context, tx *gorm.DB, rec *model.{{$rec.Root.Class}}) (*{{$work}}, error) {
+	w := &{{$work}}{rec: rec, def: &model.{{$def.Class}}{}}
+	q := tx.WithContext(ctx)
+	for _, list := range []string{ {{- quote .Definition.Sections.Name}}, {{quote .Definition.Fields.Name}}, {{quote .Definition.Options.Name}}, {{quote .Definition.Files.Name}}, {{quote .Definition.Rules.Name}}, {{quote .Definition.Conditions.Name -}} } {
+		q = q.Preload(list, func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") })
+	}
+	if err := q.Where("id = ?", value(rec.{{.Definition.By.FK.Name}})).Take(w.def).Error; err != nil {
+		return nil, apperr.Internal(fmt.Errorf("the form of {{$rec.Segment}} %s: %w", rec.ID, err))
+	}
+	w.form = {{$rec.Camel}}Definition(w.def)
+	if err := tx.WithContext(ctx).Where({{quote (printf "%s = ? AND deleted_at IS NULL" .Round.Of.FK.Column)}}, rec.ID).Order({{quote .Round.Number.Column}}).Preload({{quote .Round.By.Name}}).Find(&w.rounds).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return w, nil
+}
+
+// {{$rec.Camel}}Definition is the form as its rules read it.
+func {{$rec.Camel}}Definition(m *model.{{$def.Class}}) forms.Definition {
+	d := forms.Definition{Sections: []forms.Section{}, Fields: []forms.Field{}, Options: []forms.Option{}, Files: []forms.FileType{}, Rules: []forms.Rule{}, Conditions: []forms.Condition{}}
+{{- with .Definition.Sections}}
+	for _, x := range m.{{.Name}} {
+		d.Sections = append(d.Sections, forms.Section{Code: value(x.{{(.Model.WireField "code").Name}}), Name: value(x.{{(.Model.WireField "name").Name}}){{with .Model.WireField "description"}}, Description: value(x.{{.Name}}){{end}}})
+	}
+{{- end}}
+{{- with .Definition.Fields}}{{$m := .Model}}
+	for _, x := range m.{{.Name}} {
+		d.Fields = append(d.Fields, forms.Field{Code: value(x.{{($m.WireField "code").Name}}), SectionCode: value(x.{{($m.WireField "sectionCode").Name}}), Type: value(x.{{($m.WireField "type").Name}}),
+			Label: value(x.{{($m.WireField "label").Name}}), Content: value(x.{{($m.WireField "content").Name}}), Placeholder: value(x.{{($m.WireField "placeholder").Name}}), Required: value(x.{{($m.WireField "required").Name}}),
+			DefaultValue: value(x.{{($m.WireField "defaultValue").Name}}), MinValue: value(x.{{($m.WireField "minValue").Name}}), MaxValue: value(x.{{($m.WireField "maxValue").Name}}), Unit: value(x.{{($m.WireField "unit").Name}}),
+			DecimalPlaces: x.{{($m.WireField "decimalPlaces").Name}}, Format: value(x.{{($m.WireField "format").Name}}), MinFiles: x.{{($m.WireField "minFiles").Name}}, MaxFiles: x.{{($m.WireField "maxFiles").Name}}, MaxFileSizeKb: x.{{($m.WireField "maxFileSizeKb").Name}}})
+	}
+{{- end}}
+{{- with .Definition.Options}}
+	for _, x := range m.{{.Name}} {
+		d.Options = append(d.Options, forms.Option{FieldCode: value(x.{{(.Model.WireField "fieldCode").Name}}), Value: value(x.{{(.Model.WireField "value").Name}}), Label: value(x.{{(.Model.WireField "label").Name}})})
+	}
+{{- end}}
+{{- with .Definition.Files}}
+	for _, x := range m.{{.Name}} {
+		d.Files = append(d.Files, forms.FileType{FieldCode: value(x.{{(.Model.WireField "fieldCode").Name}}), MimeType: value(x.{{(.Model.WireField "mimeType").Name}})})
+	}
+{{- end}}
+{{- with .Definition.Rules}}{{$m := .Model}}
+	for _, x := range m.{{.Name}} {
+		d.Rules = append(d.Rules, forms.Rule{Code: value(x.{{($m.WireField "code").Name}}), Action: value(x.{{($m.WireField "action").Name}}), TargetFieldCode: value(x.{{($m.WireField "targetFieldCode").Name}}),
+			TargetSectionCode: value(x.{{($m.WireField "targetSectionCode").Name}}), Conjunction: value(x.{{($m.WireField "conjunction").Name}})})
+	}
+{{- end}}
+{{- with .Definition.Conditions}}{{$m := .Model}}
+	for _, x := range m.{{.Name}} {
+		d.Conditions = append(d.Conditions, forms.Condition{RuleCode: value(x.{{($m.WireField "ruleCode").Name}}), TriggerFieldCode: value(x.{{($m.WireField "triggerFieldCode").Name}}), Operator: value(x.{{($m.WireField "operator").Name}}),
+			Value: value(x.{{($m.WireField "value").Name}}), ValueTo: value(x.{{($m.WireField "valueTo").Name}})})
+	}
+{{- end}}
+	return d
+}
+
+func (f {{$form}}) answers(tx *gorm.DB, round string) ([]model.{{$answer.Class}}, error) {
+	var rows []model.{{$answer.Class}}
+	err := tx.Where({{quote (printf "%s = ? AND deleted_at IS NULL" .Answer.Of.FK.Column)}}, round).
+		Preload({{quote .Answer.Many.Name}}, func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") }).Order("id").Find(&rows).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return rows, nil
+}
+
+// answerOf{{$answer.Class}} is an answer as the rules read it; nil = none.
+func answerOf{{$answer.Class}}(a *model.{{$answer.Class}}) any {
+	if len(a.{{.Answer.Many.Name}}) > 0 {
+		many := make([]string, len(a.{{.Answer.Many.Name}}))
+		for i, m := range a.{{.Answer.Many.Name}} {
+			many[i] = value(m.{{.Answer.ManyValue.Name}})
+		}
+		return many
+	}
+	if a.{{.Answer.Value.Name}} == nil {
+		return nil
+	}
+	return *a.{{.Answer.Value.Name}}
+}
+
+// entries are the files of a round, the oldest first.
+func (f {{$form}}) entries(ctx context.Context, tx *gorm.DB, round string) ([]fillEntry, error) {
+{{- if or .Photo .Signature}}
+	rows, err := f.answers(tx, round)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	codes, ids := map[string]string{}, []string{}
+	for _, a := range rows {
+		codes[a.ID], ids = value(a.{{.Answer.Field.Name}}), append(ids, a.ID)
+	}
+	var out []fillEntry
+{{- with .Photo}}
+	var photos []model.{{.Res.Root.Class}}
+	if err := tx.WithContext(ctx).Preload({{quote .By.Name}}).Where({{quote (printf "%s IN ? AND %s IS NULL AND deleted_at IS NULL" .Of.FK.Column .Removed.Column)}}, ids).Order({{quote (printf "%s, created_date, id" .At.Column)}}).Find(&photos).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	for _, p := range photos {
+		e := fillEntry{ID: p.ID, Name: value(p.{{.Name.Name}}), URL: value(p.{{.URL.Name}}), At: p.{{.At.Name}}, answer: value(p.{{.Of.FK.Name}}), by: value(p.{{.By.FK.Name}})}
+		if p.{{.By.Name}} != nil {
+			e.By = value(p.{{.By.Name}}.{{$display}})
+		}
+		out = append(out, e)
+	}
+{{- end}}
+{{- with .Signature}}
+	var signatures []model.{{.Res.Root.Class}}
+	if err := tx.WithContext(ctx).Preload({{quote .By.Name}}).Where({{quote (printf "%s IN ? AND %s IS NULL AND deleted_at IS NULL" .Of.FK.Column .Removed.Column)}}, ids).Order({{quote (printf "%s, created_date, id" .At.Column)}}).Find(&signatures).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	for _, s := range signatures {
+		e := fillEntry{ID: s.ID, Name: "signature.png", URL: value(s.{{.URL.Name}}), At: s.{{.At.Name}}, answer: value(s.{{.Of.FK.Name}}), by: value(s.{{.By.FK.Name}}), signature: true}
+		if s.{{.By.Name}} != nil {
+			e.By = value(s.{{.By.Name}}.{{$display}})
+		}
+		out = append(out, e)
+	}
+{{- end}}
+	var stored []files.File
+	at := map[string]int{}
+	for i := range out {
+		out[i].code, out[i].file = codes[out[i].answer], fileOf(out[i].URL)
+		at[out[i].file] = i
+	}
+	if len(at) > 0 {
+		if err := tx.WithContext(ctx).Where("id IN ?", slices.Collect(maps.Keys(at))).Find(&stored).Error; err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
+	for _, s := range stored {
+		e := &out[at[s.ID]]
+		e.Type, e.Size, e.sum = s.Type, s.Size, s.SHA256
+	}
+	return out, nil
+{{- else}}
+	return nil, nil
+{{- end}}
+}
+
+// filled is everything in a round: its answers and its files.
+func (f {{$form}}) filled(ctx context.Context, tx *gorm.DB, round string) (forms.Answers, []fillEntry, error) {
+	rows, err := f.answers(tx, round)
+	if err != nil {
+		return nil, nil, err
+	}
+	answers := forms.Answers{}
+	for i := range rows {
+		if v := answerOf{{$answer.Class}}(&rows[i]); !forms.Empty(v) {
+			answers[value(rows[i].{{.Answer.Field.Name}})] = v
+		}
+	}
+	held, err := f.entries(ctx, tx, round)
+	return answers, held, err
+}
+
+// snapshot is what the record says at this moment, for the round to keep.
+func (f {{$form}}) snapshot(tx *gorm.DB, id string) (map[string]any, error) {
+{{- if .Round.Copy}}
+	out := map[string]any{}
+	err := tx.Raw(`SELECT {{range $i, $c := .Round.Copy}}{{if $i}}, {{end}}c{{$i}}_{{$c.From.Last}}."{{$c.From.Field.Column}}" AS "{{$c.To.Column}}"{{end}}
+		FROM "{{$rec.Root.Table}}" r
+{{- range $i, $c := .Round.Copy}}{{range $j, $h := $c.From.Hops}}
+		LEFT JOIN "{{$h.Target.Table}}" c{{$i}}_{{$j}} ON c{{$i}}_{{$j}}.id = {{if $j}}c{{$i}}_{{$c.From.Before $j}}{{else}}r{{end}}."{{$h.Column}}"
+{{- end}}{{end}}
+		WHERE r.id = ?`, id).Take(&out).Error
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+{{- else}}
+	return map[string]any{}, nil
+{{- end}}
+}
+
+// show answers the document of a record, of its last round or of ?round=n.
+func (f {{$form}}) show(c *gin.Context) {
+	ctx, id := c.Request.Context(), c.Param("id")
+	if ok, err := access.CanSee(ctx, f.d.DB, {{$rec.Package}}.Segment, "read", id); err != nil || !ok {
+		if err == nil {
+			err = apperr.NotFound({{$rec.Package}}.Name, id)
+		}
+		apperr.Write(c, err)
+		return
+	}
+	number := 0
+	if text := c.Query("round"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 {
+			apperr.Write(c, apperr.BadRequest("round must be a number from 1"))
+			return
+		}
+		number = n
+	}
+	f.answer(c, id, number)
+}
+
+func (f {{$form}}) answer(c *gin.Context, id string, number int) {
+	ctx := c.Request.Context()
+	var doc *fillDocument
+	err := database.ReadTx(ctx, f.d.DB, func(tx *gorm.DB) error {
+		rec, err := {{$rec.Package}}.Find(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		w, err := f.load(ctx, tx, rec)
+		if err != nil {
+			return err
+		}
+		doc, err = f.document(ctx, tx, w, number)
+		return err
+	})
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	if doc.Round != nil {
+		c.Header("ETag", doc.Round.Revision)
+	}
+	c.JSON(http.StatusOK, doc)
+}
+
+func (f {{$form}}) document(ctx context.Context, tx *gorm.DB, w *{{$work}}, number int) (*fillDocument, error) {
+	me, now, rec, round := access.Me(ctx), time.Now().UTC(), w.rec, w.round()
+	if number > 0 {
+		i := slices.IndexFunc(w.rounds, func(r model.{{$round.Class}}) bool { return value(r.{{.Round.Number.Name}}) == int64(number) })
+		if i < 0 {
+			return nil, apperr.NotFound("round", strconv.Itoa(number))
+		}
+		round = &w.rounds[i]
+	}
+	doc := &fillDocument{Answers: forms.Answers{}, NotApplicable: []string{}, Files: map[string][]fillEntry{}, Rounds: []fillSent{}, May: []string{}}
+
+	r := &doc.Record
+	r.ID, r.Name, r.Title, r.Status, r.Place = rec.ID, w.name(), {{with $def.WireField "name"}}value(w.def.{{.Name}}){{else}}""{{end}}, value(rec.{{$state}}), []string{}
+{{- range .Place}}{{$place := .}}{{with .Model.WireField "name"}}
+	if rec.{{$place.Name}} != nil {
+		r.Place = append(r.Place, value(rec.{{$place.Name}}.{{.Name}}))
+	}
+{{- end}}{{end}}
+	{{with .Opens}}r.OpensAt = rec.{{.Name}}{{end}}
+	{{with .Closes}}r.ClosesAt = rec.{{.Name}}{{end}}
+{{- with .Due}}
+	if r.DueAt = rec.{{.Name}}; r.DueAt != nil {
+		sent := &now
+		if len(w.rounds) > 0 && w.rounds[0].{{$f.Round.Submitted.Name}} != nil {
+			sent = w.rounds[0].{{$f.Round.Submitted.Name}}
+		}
+		r.Late = sent.After(*r.DueAt)
+	}
+{{- end}}
+	mine := me != "" && value(rec.{{.Who.FK.Name}}) == me
+	if rec.{{.Who.Name}} != nil {
+		r.Who = &fillPerson{ID: rec.{{.Who.Name}}.ID, Name: value(rec.{{.Who.Name}}.{{$display}})}
+	}
+
+	doc.Form.Definition, doc.Form.Drafts = w.form, w.drafts()
+	{{with .Definition.Instruction}}doc.Form.Instruction = value(w.def.{{.Name}}){{end}}
+	{{if .Decision}}doc.Form.Review = w.reviewed(){{end}}
+
+	answers, held := forms.Answers{}, []fillEntry(nil)
+	if round != nil {
+		var err error
+		if answers, held, err = f.filled(ctx, tx, round.ID); err != nil {
+			return nil, err
+		}
+		sent := round.{{.Round.Submitted.Name}} != nil
+		if !sent { // of the person before this one
+			held = slices.DeleteFunc(held, func(e fillEntry) bool { return e.signature && e.by != value(rec.{{.Who.FK.Name}}) })
+		}
+		doc.Round = &fillRound{Number: value(round.{{.Round.Number.Name}}), StartedAt: round.{{.Round.Started.Name}}, SavedAt: round.{{.Round.Saved.Name}}, SubmittedAt: round.{{.Round.Submitted.Name}},
+			{{with .Round.Note}}Note: round.{{.Name}}, {{end}}Revision: revision(round.RowVersion)}
+		if round.{{.Round.By.Name}} != nil {
+			doc.Round.By = &fillPerson{ID: round.{{.Round.By.Name}}.ID, Name: value(round.{{.Round.By.Name}}.{{$display}})}
+		}
+		if mine || sent {
+			doc.Answers = answers
+			for _, e := range held {
+				doc.Files[e.code] = append(doc.Files[e.code], e)
+			}
+			on := w.form.Evaluate(answers)
+			for _, field := range w.form.InOrder() {
+				if !on.Fields[field.Code] {
+					doc.NotApplicable = append(doc.NotApplicable, field.Code)
+				}
+			}
+		}
+	}
+	doc.Progress.Done, doc.Progress.Total = w.form.Progress(answers, counted(held))
+{{- if .Decision}}
+
+	said, err := f.decisions(ctx, tx, w)
+	if err != nil {
+		return nil, err
+	}
+{{- end}}
+	for _, x := range w.rounds {
+		s := fillSent{Number: value(x.{{.Round.Number.Name}}), SubmittedAt: x.{{.Round.Submitted.Name}}}
+{{- if .Decision}}
+		if d := said[x.ID]; d != nil {
+			s.Decision, doc.Decision = &d.What, d
+		}
+{{- end}}
+		doc.Rounds = append(doc.Rounds, s)
+	}
+
+	why := w.whyNot(now)
+	var offered []string
+	switch status := value(rec.{{$state}}); {
+	case mine && why == "" && status == {{quote .Filling}}:
+		offered = []string{"fill", "submit"}
+	case mine && why == "":
+		offered = []string{"start"}
+{{- if .Decision}}
+	case !mine && status == {{quote .ToReview}} && w.round() != nil && value(w.round().{{.Round.By.FK.Name}}) != me:
+		offered = []string{"approve", "revise"}
+{{- end}}
+	}
+	for _, action := range offered {
+		ok, err := access.CanSee(ctx, tx, {{$rec.Package}}.Segment, action, rec.ID)
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+		if ok {
+			doc.May = append(doc.May, action)
+		}
+	}
+	if mine && why != "" {
+		doc.Why = &why
+	}
+	return doc, nil
+}
+{{- with .Decision}}
+
+// decisions are what was said about each round, by the id of the round.
+func (f {{$form}}) decisions(ctx context.Context, tx *gorm.DB, w *{{$work}}) (map[string]*fillDecision, error) {
+	numbers := map[string]int64{}
+	for _, r := range w.rounds {
+		numbers[r.ID] = value(r.{{$f.Round.Number.Name}})
+	}
+	var rows []model.{{.Res.Root.Class}}
+	if len(numbers) > 0 {
+		q := tx.WithContext(ctx).Preload({{quote .By.Name}}){{with .Fields}}.Preload({{quote .Name}}, func(db *gorm.DB) *gorm.DB { return db.Order("sort_order, id") }){{end}}
+		if err := q.Where({{quote (printf "%s IN ? AND deleted_at IS NULL" .Of.FK.Column)}}, slices.Collect(maps.Keys(numbers))).Order("created_date, id").Find(&rows).Error; err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
+	out := map[string]*fillDecision{}
+	for _, x := range rows {
+		d := &fillDecision{Round: numbers[value(x.{{.Of.FK.Name}})], What: "revise", Note: x.{{.Note.Name}}, Fields: []fillFlag{}{{with .At}}, At: x.{{.Name}}{{end}}}
+		if value(x.{{.What.Name}}) == {{quote .Approve}} {
+			d.What = "approve"
+		}
+		if x.{{.By.Name}} != nil {
+			d.By = value(x.{{.By.Name}}.{{$display}})
+		}
+{{- if .Fields}}
+		for _, y := range x.{{.Fields.Name}} {
+			d.Fields = append(d.Fields, fillFlag{Code: value(y.{{.FieldCode.Name}}){{with .FieldNote}}, Note: value(y.{{.Name}}){{end}}})
+		}
+{{- end}}
+		out[value(x.{{.Of.FK.Name}})] = d
+	}
+	return out, nil
+}
+{{- end}}
+
+// mayOpen decides about one file.
+func (f {{$form}}) mayOpen(ctx context.Context, file *files.File) (known, ok bool, err error) {
+	var sent []bool
+{{- if or .Photo .Signature}}
+	address := files.Address(BasePath, file.ID)
+	err = f.d.DB.WithContext(ctx).Raw(`{{with .Photo}}SELECT r."{{$f.Round.Submitted.Column}}" IS NOT NULL FROM "{{.Res.Root.Table}}" x JOIN "{{$answer.Table}}" a ON a.id = x."{{.Of.FK.Column}}" JOIN "{{$round.Table}}" r ON r.id = a."{{$f.Answer.Of.FK.Column}}"
+		WHERE x."{{.URL.Column}}" = ?{{end}}{{if and .Photo .Signature}} UNION ALL {{end}}{{with .Signature}}SELECT r."{{$f.Round.Submitted.Column}}" IS NOT NULL FROM "{{.Res.Root.Table}}" x JOIN "{{$answer.Table}}" a ON a.id = x."{{.Of.FK.Column}}" JOIN "{{$round.Table}}" r ON r.id = a."{{$f.Answer.Of.FK.Column}}"
+		WHERE x."{{.URL.Column}}" = ?{{end}}`, address{{if and .Photo .Signature}}, address{{end}}).Scan(&sent).Error
+{{- end}}
+	if err != nil || len(sent) == 0 {
+		return false, false, err
+	}
+	ok, err = access.CanSee(ctx, f.d.DB, {{$rec.Package}}.Segment, "read", file.Record)
+	if err != nil || !ok || sent[0] {
+		return true, ok, err
+	}
+	rec, err := {{$rec.Package}}.Find(ctx, f.d.DB, file.Record)
+	if err != nil {
+		return true, false, err
+	}
+	me := access.Me(ctx)
+	return true, me != "" && value(rec.{{.Who.FK.Name}}) == me, nil
+}
+{{end}}

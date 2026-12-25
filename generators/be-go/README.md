@@ -62,15 +62,25 @@ overrides: {}               # key sama dengan tmfgen.config.json (nama tabel/kel
 
 ## Domain enterprise
 
-Skema: `internal/domain/domain.schema.json`. Contoh: `internal/domain/testdata/procurement.domain.yaml`.
+Skema: `internal/domain/domain.schema.json`. Contoh data saja: `internal/domain/testdata/procurement.domain.yaml`. Contoh yang memakai semuanya: `internal/domain/testdata/inspection.domain.yaml`. Aplikasi nyata: `specs/be/operational-checklist.domain.yaml`.
 
-Isi definisi domain:
-- `resources[]`: `fields` (tipe `string`, `text`, `integer`, `number`, `decimal`, `boolean`, `datetime`, `object`, `array`; `required`, `maxLength`, `enum`, `precision`/`scale`)
-- `collections` (baris milik resource, `minItems`)
-- `references` (ke resource lain)
-- `operations`
-- `events`
-- `examples` (dipakai sebagai seed)
+**Data**, per resource:
+- `fields`: tipe `string`, `text`, `integer`, `number`, `decimal`, `boolean`, `datetime`, `date`, `time`, `file`, `object`, `array`; `required`, `maxLength`, `enum`, `precision`/`scale`
+- `collections` (baris milik resource, `minItems`), `references` (ke resource lain), `operations`, `events`, `examples` (dipakai sebagai seed)
+- `unique`, `managed` dan `initial` (hanya diisi service), `autoNumber` (`CHK-{yyyy}{MM}{dd}-{0000}`), `where` pada referensi (record yang boleh dipilih)
+
+**Aplikasi**, dinyalakan bila ditulis. Arti setiap kunci dan bentuk permintaannya ada di [docs/app-contract.md](docs/app-contract.md):
+
+| Kunci | Yang didapat service |
+|---|---|
+| `access.login` | masuk dengan kata sandi, sesi, reset, profil, foto; `accounts reset <login>` |
+| `access.matrix`, `role`, `grant`, `features` | hak dari matriks akses di database, berlaku pada permintaan berikutnya |
+| `access.place`, `narrow`, dan `visible` pada resource | setiap orang hanya melihat data dalam jangkauannya |
+| `access.review` | tinjauan akses berkala (UAR) |
+| `actions`, `history` pada resource, dan `audit` | satu endpoint per langkah, riwayat status, catatan audit |
+| `forms` | form yang disusun dari data: mengisi, foto, tanda tangan, kirim, periksa, publikasi |
+
+Portalnya dibuat dari file yang sama: `tmfgen fe-spec --domain <file>`.
 
 ## Gate generator
 
@@ -78,6 +88,7 @@ Isi definisi domain:
 make verify                 # gofmt + vet + semua unit test, termasuk golden hash (golden/*.sha256)
 make golden-update          # setelah perubahan template yang disengaja; review diff golden/
 make render-sweep           # render semua komponen di ../../documents (dry run)
-make build-sweep OUT=<dir>  # generate + build + vet + test 12 service contoh
+make build-sweep OUT=<dir>  # generate + build + vet + test 13 service contoh
+TEST_DATABASE_URL=… scripts/scenario.sh <dir>   # skenario login, hak akses, aksi, dan form di PostgreSQL (scenarios/)
 API_KEY=… node scripts/load-test.mjs <url API> <resource>   # 50 pengguna, 60 detik; pakai database uji
 ```

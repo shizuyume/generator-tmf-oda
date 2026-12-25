@@ -302,6 +302,17 @@
         "name": 255,
         "lifecycleStatus": 50
       },
+      "numbers": {
+        "productOfferingItems.bundledProductOfferingOption.numberRelOfferDefault": {
+          "whole": true
+        },
+        "productOfferingItems.bundledProductOfferingOption.numberRelOfferLowerLimit": {
+          "whole": true
+        },
+        "productOfferingItems.bundledProductOfferingOption.numberRelOfferUpperLimit": {
+          "whole": true
+        }
+      },
       "stats": [
         "productOffering",
         "subCategory",
@@ -915,6 +926,65 @@
         "externalIdentifierItems.owner": 255,
         "externalIdentifierItems.externalIdentifierType": 100
       },
+      "numbers": {
+        "productOfferingTermItems.duration.amount": {
+          "whole": true
+        },
+        "bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferDefault": {
+          "whole": true
+        },
+        "bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferLowerLimit": {
+          "whole": true
+        },
+        "bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferUpperLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledGroupProductOfferingOption.numberRelOfferLowerLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledGroupProductOfferingOption.numberRelOfferUpperLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferDefault": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferLowerLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledProductOfferingItems.bundledProductOfferingOption.numberRelOfferUpperLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledGroupProductOfferingItems.bundledGroupProductOfferingOption.numberRelOfferLowerLimit": {
+          "whole": true
+        },
+        "bundledGroupProductOfferingItems.bundledGroupProductOfferingItems.bundledGroupProductOfferingOption.numberRelOfferUpperLimit": {
+          "whole": true
+        },
+        "productOfferingCharacteristicItems.minCardinality": {
+          "whole": true
+        },
+        "productOfferingCharacteristicItems.maxCardinality": {
+          "whole": true
+        },
+        "productOfferingCharacteristicItems.characteristicValueSpecificationItems.valueFrom": {
+          "whole": true
+        },
+        "productOfferingCharacteristicItems.characteristicValueSpecificationItems.valueTo": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.minCardinality": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.maxCardinality": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.productSpecCharacteristicValueItems.valueFrom": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.productSpecCharacteristicValueItems.valueTo": {
+          "whole": true
+        }
+      },
       "options": {
         "lifecycleStatus": [
           "In study",
@@ -1294,6 +1364,26 @@
         "externalIdentifierItems.owner": 255,
         "externalIdentifierItems.externalIdentifierType": 100
       },
+      "numbers": {
+        "recurringChargePeriodLength": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.minCardinality": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.maxCardinality": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.productSpecCharacteristicValueItems.valueFrom": {
+          "whole": true
+        },
+        "prodSpecCharValueUseItems.productSpecCharacteristicValueItems.valueTo": {
+          "whole": true
+        },
+        "productOfferingTermItems.duration.amount": {
+          "whole": true
+        }
+      },
       "stats": [
         "bundledPopRelationship",
         "popRelationship",
@@ -1579,6 +1669,20 @@
         "attachmentItems.size.units": 255,
         "externalIdentifierItems.owner": 255,
         "externalIdentifierItems.externalIdentifierType": 100
+      },
+      "numbers": {
+        "productSpecCharacteristicItems.minCardinality": {
+          "whole": true
+        },
+        "productSpecCharacteristicItems.maxCardinality": {
+          "whole": true
+        },
+        "productSpecCharacteristicItems.characteristicValueSpecificationItems.valueFrom": {
+          "whole": true
+        },
+        "productSpecCharacteristicItems.characteristicValueSpecificationItems.valueTo": {
+          "whole": true
+        }
       },
       "stats": [
         "category",

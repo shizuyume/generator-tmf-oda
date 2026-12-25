@@ -2,49 +2,186 @@
 # Input generator Go (profile enterprise). Jalankan dari generators/be-go:
 #   bin/tmfoda --profile enterprise emit --domain ../../specs/be/operational-checklist.domain.yaml -p 3720
 #
-# Pasangannya: specs/fe-neudela/operational-checklist.yaml. Nama field dan nilai enum di kedua file harus sama.
+# File ini satu-satunya sumber data, label, hak akses, aksi, dan form aplikasi checklist. Portalnya dibuat dari file
+# yang sama; susunan tampilannya di specs/fe-neudela/operational-checklist.layout.yaml:
+#   ./tmfgen fe-spec --domain specs/be/operational-checklist.domain.yaml -o specs/fe-neudela/operational-checklist.yaml
+# Arti setiap kunci: generators/be-go/docs/app-contract.md.
 #
 # Normalisasi (3NF):
 # - Relasi banyak ke banyak memakai resource penghubung dengan foreign key (RolePermission, UserAccessDomain,
 #   UserGroupMember, TemplateAssignmentTarget, TemplateAssignmentAssignee).
-# - Nilai yang bisa dihitung tidak disimpan: terlambat, terlambat disubmit, progres, ad-hoc, terkunci, tanpa
-#   verifikator, dan submit pertama. Sumbernya ditulis di deskripsi resource terkait.
-# - Lokasi disimpan di tingkat terendah saja: jika area diisi, floor dikosongkan, karena area menentukan lantai
-#   dan lantai menentukan gedung. Pasangan divisi dan gedung selalu lewat DivisionBuilding (BR-026, BR-046).
+# - Nilai yang bisa dihitung tidak disimpan: terlambat, progres, dan submit pertama.
 # - Field ber-akhiran Snapshot sengaja disimpan. Isinya fakta pada satu waktu yang tidak boleh ikut berubah
-#   ketika data master berubah (BR-084), jadi tidak bergantung pada nilai master saat ini.
-# - `name` pada ChecklistTemplate, DivisionBuilding, UserAccessMapping, TemplateAssignment, ChecklistInstance, dan
-#   ChecklistSubmission adalah kode unik (candidate key), bukan gabungan nama dari tabel lain. Service hanya
-#   menampilkan `name` pada relasi, karena itu kodenya disimpan di field tersebut.
+#   ketika data master berubah (BR-084).
+# - Service menampilkan `name` pada relasi, jadi `name` harus bisa dibaca orang dan unik.
 #
 # Keputusan pemodelan:
-# - basePath memakai awalan /tmf-api karena proxy dan mock app neudela hanya melayani awalan itu.
 # - Isi form (section, field, option, rule, condition, allowedFileType) adalah tabel anak TemplateVersion dengan
-#   kunci (versi, code). Satu versi disimpan dan dikunci sebagai satu kesatuan (BR-033), jadi rujukan antar-code
-#   diperiksa di hooks.go, bukan oleh foreign key. Urutan baris = urutan tampil.
-# - Operasi delete hanya ada pada resource penghubung yang tidak punya masa berlaku. Data lain dinonaktifkan
-#   (BR-030), karena service hasil generate tidak memeriksa referensi saat menghapus.
-# - AuditLog, StatusHistory, dan Notification hanya bisa dibaca (BR-082). Verification tidak bisa diubah (BR-072).
-# - AppUser tidak menyimpan kredensial. Login ditangani penyedia identitas (AUTH_MODE=jwt).
+#   kunci (versi, code). Rujukan antar-code diperiksa sebelum versi dipublikasikan (VP-00 sampai VP-09).
+# - Data master tidak dihapus, hanya dinonaktifkan (BR-030). Delete hanya ada pada penghubung tanpa masa berlaku.
+# - Status hanya berubah lewat aksi. AuditLog, StatusHistory, jawaban, foto, dan keputusan hanya ditulis service.
+# - Kata sandi tidak ada di sini: service menyimpannya terpisah dari AppUser.
 #
-# YAML ini mendefinisikan data dan API. Aturan proses (transisi T-01..T-11, validasi VP dan V, keunikan
-# kode/nama, scope akses, pembentukan checklist terjadwal, pengisian audit) ditulis di hooks.go atau worker.
+# Datanya sudah ada tetapi belum dipakai aplikasi: jadwal (TemplateAssignment*), notifikasi, dan AppConfiguration.
 domain: operational-checklist
 number: checklist
-title: Operational Checklist Management
+title: Checklist Operasional
 version: 1.0.0
 basePath: tmf-api/operationalChecklist/v1
+language: id
+timeZone: Asia/Jakarta
+
+# ── Masuk dan hak akses (BRD 9 dan 10) ──
+access:
+  login: { resource: AppUser, name: loginName, display: name, photo: photo, active: { status: active } }
+  role: { resource: Role, active: { status: active }, reach: dataScope }
+  grant: { resource: UserAccessMapping, user: user, role: role, from: startDate, until: endDate }
+  matrix:
+    resource: RolePermission
+    role: role
+    feature: permission
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete, approve: canApprove, export: canExport }
+    buttons: { list: button, action: action }
+    group: module
+  # Isi setiap fitur di matriks. Fitur yang tidak ada di sini belum punya layar (beranda, laporan, notifikasi, konfigurasi).
+  features:
+    prm-user:
+      all: [user, userAssignment]
+      buttons: [user.resetPassword, user.deactivate, user.activate]
+    prm-user-group:
+      all: [userGroup, userGroupMember]
+      update: [userGroup.deactivate, userGroup.activate]
+    prm-role:
+      all: [role, rolePermission, userAccessMapping, userAccessDomain]
+      read: [permission]
+      update: [role.deactivate, role.activate]
+    prm-uar:
+      all: [accessReview, accessReviewItem]
+      update: [accessReview.close, accessReviewItem.decide, accessReviewItem.followUp]
+    prm-location:
+      all: [division, building, floor, area]
+      update: [division.deactivate, division.activate, building.deactivate, building.activate, floor.deactivate, floor.activate, area.deactivate, area.activate]
+    prm-mapping: { all: [divisionBuilding] }
+    prm-template:
+      all: [checklistTemplate, templateVersion]
+      buttons: [templateVersion.publish, templateVersion.newVersion, checklistTemplate.deactivate, checklistTemplate.activate]
+    prm-assignment: { all: [templateAssignment, templateAssignmentTarget, templateAssignmentAssignee] }
+    prm-classification:
+      all: [operationalDomain, formType, workType]
+      update: [operationalDomain.deactivate, operationalDomain.activate, formType.deactivate, formType.activate, workType.deactivate, workType.activate]
+    prm-execution: { read: [checklist, statusHistory], update: [checklist.start, checklist.fill, checklist.submit] }
+    prm-monitoring: { read: [checklist, statusHistory, checklistSubmission, checklistAnswer, checklistAttachment, digitalSignature, verification] }
+    prm-adhoc: { create: [checklist], update: [checklist] }
+    prm-reassign: { update: [checklist.assign, checklist.cancel] }
+    prm-verification:
+      read: [checklist, statusHistory, checklistSubmission, checklistAnswer, checklistAttachment, digitalSignature, verification]
+      approve: [checklist.approve, checklist.revise]
+    prm-audit: { read: [auditLog] }
+  # Sejauh mana sebuah pemberian role berlaku (BR-015).
+  place:
+    resource: DivisionBuilding
+    when: scopeType
+    forms:
+      division_building: { is: divisionBuilding }
+      division_all_buildings: { where: { division: division } }
+      building_all_divisions: { where: { building: building } }
+      all_data: all
+  narrow: { resource: UserAccessDomain, grant: userAccessMapping, to: operationalDomain }
+  keep: [prm-user, prm-role] # BR-019
+  review:
+    period: { resource: AccessReview, open: open, closed: closed, closedAt: closedAt, reviewer: reviewer, second: secondReviewer, narrow: [division, building, role] }
+    item:
+      resource: AccessReviewItem
+      period: accessReview
+      grant: userAccessMapping
+      reviewer: reviewer
+      decision: decision
+      undecided: not_reviewed
+      fine: appropriate
+      note: note
+      decidedAt: decidedAt
+      person: userSnapshot
+      role: roleSnapshot
+      rights: permissionSnapshot
+      place: scopeSnapshot
+      work: assignmentSnapshot
+      indicators: { list: indicator, code: code }
+      followUp: followUpStatus
+      followUpNote: followUpNote
+
+# ── Catatan audit (BRD 21) ──
+audit:
+  resource: AuditLog
+  at: occurredAt
+  action: action
+  type: objectType
+  key: objectKey
+  name: objectNameSnapshot
+  reason: reason
+  by: actor
+  changes: { list: change, attribute: attribute, old: oldValue, new: newValue }
+
+# ── Pengisian checklist (BRD 12 sampai 17) ──
+forms:
+  - name: fill
+    record: ChecklistInstance
+    who: assignee
+    opens: availableAt
+    due: dueAt
+    closes: cutoffAt
+    place: [divisionBuilding, floor, area]
+    status: { open: Not Started, filling: In Progress, review: Pending Verification, revise: Revision Required, done: Completed }
+    definition:
+      resource: TemplateVersion
+      by: templateVersion
+      drafts: draftAllowed
+      review: { verificationMode: single_level }
+      instruction: instruction
+      lists: { sections: section, fields: field, options: option, files: allowedFileType, rules: rule, conditions: condition }
+      publish:
+        from: Draft
+        to: Published
+        needs: [name, formType, workType]
+        ask: [changeNote]
+        set: { publishedAt: now, publishedBy: me }
+        replaces: { by: checklistTemplate, to: Superseded }
+        activates: { ref: checklistTemplate, set: { status: active } }
+    round:
+      resource: ChecklistSubmission
+      of: checklist
+      number: roundNumber
+      code: name
+      started: startedAt
+      saved: lastSavedAt
+      submitted: submittedAt
+      by: executor
+      note: note
+      hash: contentHash
+      copy:
+        divisionSnapshot: divisionBuilding.division.name
+        buildingSnapshot: divisionBuilding.building.name
+        floorSnapshot: floor.name
+        areaSnapshot: area.name
+        executorSnapshot: assignee.name
+    answer: { resource: ChecklistAnswer, of: checklistSubmission, field: fieldCode, value: value, many: { list: selectedOption, value: value }, hidden: notApplicable, at: filledAt, by: filledBy }
+    photo: { resource: ChecklistAttachment, of: checklistAnswer, name: fileName, type: fileType, size: fileSize, url: fileUrl, at: uploadedAt, removed: removedAt, by: uploadedBy }
+    signature: { resource: DigitalSignature, of: checklistAnswer, url: imageUrl, at: signedAt, removed: removedAt, by: signer }
+    decision: { resource: Verification, of: checklistSubmission, what: decision, approve: approve, revise: request_revision, note: note, at: decidedAt, by: verifier, level: level, fields: { list: flaggedField, code: fieldCode, note: note } }
 
 resources:
   # ── Bidang dan klasifikasi (BRD 13.3, FR-ORG-007, FR-TPL-011) ──
   - name: OperationalDomain
-    description: Bidang operasional, misalnya Office Boy atau Security. Nama harus unik (BR-024).
+    label: Bidang operasional
+    description: Bidang pekerjaan, misalnya Office Boy atau Security.  # BR-024
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: description, type: text }
-      - { name: executorTitle, type: string, required: true, maxLength: 100, description: Sebutan petugas yang tampil di layar. }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
-      - { name: statusReason, type: string, maxLength: 500, description: Wajib diisi saat menonaktifkan. }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: executorTitle, label: Sebutan petugas, type: string, required: true, maxLength: 100, description: Sebutan petugas yang tampil di layar. }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: &onOff
+      - { name: deactivate, label: Nonaktifkan, icon: CircleOff, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Data yang nonaktif tidak bisa dipilih lagi. Data lama tetap tampil., done: Sudah dinonaktifkan. }
+      - { name: activate, label: Aktifkan, icon: CircleCheck, from: [inactive], to: active, set: { statusReason: null }, done: Sudah diaktifkan. }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -52,11 +189,14 @@ resources:
       - { id: dom-security, name: Security, description: Contoh bidang lain (ilustrasi)., executorTitle: Security, status: inactive, statusReason: Belum diputuskan (OQ-29) }
 
   - name: FormType
-    description: Jenis form sebagai label klasifikasi template. Nama harus unik (BR-024).
+    label: Jenis form
+    description: Untuk mengelompokkan template menurut jenis formnya.  # BR-024
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: description, type: text }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -70,13 +210,16 @@ resources:
       - { id: ft-custom, name: Custom Checklist, status: active }
 
   - name: WorkType
-    description: Jenis pekerjaan. Setiap jenis pekerjaan dimiliki satu bidang (BR-086).
+    label: Jenis pekerjaan
+    description: Pekerjaan di dalam satu bidang operasional.  # BR-086
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: description, type: text }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: operationalDomain, resource: OperationalDomain, required: true }
+      - { name: operationalDomain, label: Bidang operasional, resource: OperationalDomain, required: true, where: { status: active } }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -85,13 +228,15 @@ resources:
 
   # ── Organisasi dan lokasi (BRD 8, FR-ORG-001 sampai FR-ORG-004) ──
   - name: Division
-    description: Divisi perusahaan. Kode harus unik (BR-024).
+    label: Divisi
+    description: Divisi yang bertanggung jawab atas pekerjaan di gedung.  # BR-024
     fields:
-      - { name: code, type: string, required: true, maxLength: 50 }
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: description, type: text }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
-      - { name: statusReason, type: string, maxLength: 500, description: Wajib diisi saat menonaktifkan. }
+      - { name: code, label: Kode, type: string, required: true, maxLength: 50, unique: true }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -99,14 +244,16 @@ resources:
       - { id: div-fac, code: FAC, name: Facility, status: active }
 
   - name: Building
-    description: Gedung. Kode harus unik (BR-024). Jadwal dan tenggat mengikuti zona waktunya (BR-061).
+    label: Gedung
+    description: Jadwal dan tenggat mengikuti zona waktu gedungnya.  # BR-024, BR-061
     fields:
-      - { name: code, type: string, required: true, maxLength: 50 }
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: address, type: text }
-      - { name: timeZone, type: string, required: true, enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura] }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
-      - { name: statusReason, type: string, maxLength: 500, description: Wajib diisi saat menonaktifkan. }
+      - { name: code, label: Kode, type: string, required: true, maxLength: 50, unique: true }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: address, label: Alamat, type: text }
+      - { name: timeZone, label: Zona waktu, type: string, required: true, enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura], labels: { Asia/Jakarta: WIB (Jakarta), Asia/Makassar: WITA (Makassar), Asia/Jayapura: WIT (Jayapura) } }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -115,13 +262,17 @@ resources:
       - { id: bld-c, code: GDG-C, name: Gedung C, timeZone: Asia/Jakarta, status: active }
 
   - name: Floor
-    description: Lantai gedung. Nama unik dalam satu gedung. Area di luar bangunan memakai lantai khusus.
+    label: Lantai
+    description: Lantai di dalam gedung. Untuk area di luar bangunan, buat lantai khusus.
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: sequence, type: integer, required: true, description: Urutan lantai di dalam gedung. }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: sequence, label: Urutan, type: integer, required: true, description: Urutan lantai di dalam gedung. }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: building, resource: Building, required: true }
+      - { name: building, label: Gedung, resource: Building, required: true, where: { status: active } }
+    actions: *onOff
+    unique: [[name, building]]
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -130,13 +281,17 @@ resources:
       - { id: flr-b1, name: Lantai 1, sequence: 1, status: active, building: { id: bld-b } }
 
   - name: Area
-    description: Area atau ruangan. Nama unik dalam satu lantai (BR-024, BR-025).
+    label: Area
+    description: Ruangan atau area di dalam satu lantai.  # BR-024, BR-025
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: description, type: text }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: floor, resource: Floor, required: true }
+      - { name: floor, label: Lantai, resource: Floor, required: true, where: { status: active } }
+    actions: *onOff
+    unique: [[name, floor]]
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -146,34 +301,41 @@ resources:
       - { id: area-a2-meeting, name: Ruang Meeting, status: active, floor: { id: flr-a2 } }
 
   - name: DivisionBuilding
-    description: Mapping divisi ke gedung beserta masa berlakunya (FR-ORG-004, BR-029).
+    label: Divisi per gedung
+    description: Divisi yang bertugas di sebuah gedung, dan sejak kapan.  # FR-ORG-004, BR-029
     fields:
-      - { name: name, type: string, required: true, maxLength: 100, description: "Kode mapping yang unik, misalnya GA/GDG-A." }
-      - { name: startDate, type: datetime, required: true }
-      - { name: endDate, type: datetime, description: Kosong berarti masih berlaku. }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 100, unique: true, description: Dipakai di seluruh aplikasi sebagai nama lokasi. }
+      - { name: startDate, label: Berlaku mulai, type: date, required: true }
+      - { name: endDate, label: Berlaku sampai, type: date, description: Kosong berarti masih berlaku. }
     references:
-      - { name: division, resource: Division, required: true }
-      - { name: building, resource: Building, required: true }
+      - { name: division, label: Divisi, resource: Division, required: true, where: { status: active } }
+      - { name: building, label: Gedung, resource: Building, required: true, where: { status: active } }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
-      - { id: map-ga-a, name: GA/GDG-A, startDate: "2027-01-01T00:00:00Z", division: { id: div-ga }, building: { id: bld-a } }
-      - { id: map-ga-b, name: GA/GDG-B, startDate: "2027-01-01T00:00:00Z", division: { id: div-ga }, building: { id: bld-b } }
-      - { id: map-fac-b, name: FAC/GDG-B, startDate: "2027-01-01T00:00:00Z", division: { id: div-fac }, building: { id: bld-b } }
+      - { id: map-ga-a, name: Gedung A - General Affair, startDate: "2026-01-01", division: { id: div-ga }, building: { id: bld-a } }
+      - { id: map-ga-b, name: Gedung B - General Affair, startDate: "2026-01-01", division: { id: div-ga }, building: { id: bld-b } }
+      - { id: map-fac-b, name: Gedung B - Facility, startDate: "2026-01-01", division: { id: div-fac }, building: { id: bld-b } }
 
   # ── Pengguna dan akses (BRD 7, 9, 10) ──
   # Bernama AppUser karena `user` adalah kata khusus di PostgreSQL. Path API-nya tetap /user.
+
   - name: AppUser
+    label: Pengguna
     path: user
-    description: Akun pengguna. Pengenal login harus unik (BR-009). Kredensial tidak disimpan di sini.
+    description: Orang yang bisa masuk ke aplikasi ini.  # BR-009
     fields:
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: employeeNumber, type: string, required: true, maxLength: 50 }
-      - { name: loginName, type: string, required: true, maxLength: 150, description: Bentuk pengenal login menunggu OQ-19. }
-      - { name: email, type: string, maxLength: 320 }
-      - { name: phone, type: string, maxLength: 30 }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
-      - { name: statusReason, type: string, maxLength: 500, description: Wajib diisi saat menonaktifkan. }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: employeeNumber, label: Nomor pegawai, type: string, required: true, maxLength: 50, unique: true }
+      - { name: loginName, label: Nama login, type: string, required: true, maxLength: 150, unique: true }
+      - { name: email, label: Email, type: string, maxLength: 320 }
+      - { name: photo, label: Foto, type: file, accept: [image/jpeg, image/png], maxSizeKb: 2048, public: true }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions:
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Pekerjaan lamanya tetap tampil., done: Pengguna dinonaktifkan. }
+      - { name: activate, label: Aktifkan, icon: UserCheck, from: [inactive], to: active, set: { statusReason: null }, done: Pengguna diaktifkan. }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -182,12 +344,15 @@ resources:
       - { id: usr-budi, name: Budi, employeeNumber: CONTOH-003, loginName: budi.contoh, status: active }
 
   - name: Role
-    description: Role pengguna. Izinnya ada di RolePermission.
+    label: Role
+    description: Kumpulan hak akses yang diberikan ke pengguna.
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: description, type: text }
-      - { name: dataScope, type: string, required: true, enum: [own, scoped, all], description: Kepemilikan data yang boleh diakses role ini. }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: dataScope, label: Jangkauan data, type: string, required: true, enum: [own, scoped, all], labels: { own: Milik sendiri, scoped: Sesuai divisi dan gedung, all: Seluruh data }, description: Data siapa yang terlihat dengan role ini. }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -196,62 +361,71 @@ resources:
       - { id: role-executor, name: Petugas Operasional, description: Mengerjakan checklist yang ditugaskan kepadanya. Berlaku untuk semua bidang., dataScope: own, status: active }
 
   - name: Permission
-    description: Menu atau fitur yang dapat diberi izin (BRD 10.4). Setiap fitur berada di satu modul.
+    label: Fitur
+    description: Bagian aplikasi yang dapat diberi izin.  # BRD 10.4
     fields:
-      - { name: name, type: string, required: true, maxLength: 150, description: Nama menu atau fitur yang unik. }
-      - { name: module, type: string, required: true, enum: [dashboard, user, access, organization, template, checklist, verification, report, notification, audit] }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, description: Nama menu atau fitur yang unik. }
+      - { name: module, label: Modul, type: string, required: true, enum: [dashboard, user, access, organization, template, checklist, verification, report, notification, audit], labels: { dashboard: Beranda, user: Pengguna, access: Akses, organization: Organisasi, template: Template, checklist: Checklist, verification: Verifikasi, report: Laporan, notification: Notifikasi, audit: Audit } }
+    operations: [list, retrieve]
+    events: []
     examples:
-      - { id: prm-dashboard, module: dashboard, name: Dashboard sesuai role }
-      - { id: prm-user, module: user, name: Data pengguna dan penempatan kerja }
+      - { id: prm-dashboard, module: dashboard, name: Beranda }
+      - { id: prm-user, module: user, name: Pengguna dan penempatan kerja }
       - { id: prm-user-group, module: user, name: Kelompok pengguna }
-      - { id: prm-role, module: access, name: "Role, permission, dan scope" }
-      - { id: prm-uar, module: access, name: User Access Review }
-      - { id: prm-location, module: organization, name: "Divisi, gedung, lantai, area" }
-      - { id: prm-mapping, module: organization, name: Mapping divisi-gedung dan penetapan supervisor }
+      - { id: prm-role, module: access, name: "Role, matriks akses, dan akses pengguna" }
+      - { id: prm-uar, module: access, name: Tinjauan akses (UAR) }
+      - { id: prm-location, module: organization, name: "Divisi, gedung, lantai, dan area" }
+      - { id: prm-mapping, module: organization, name: Divisi per gedung }
       - { id: prm-config, module: organization, name: Konfigurasi aplikasi }
-      - { id: prm-template, module: template, name: "Template, form builder, publikasi, dan aktivasi" }
-      - { id: prm-assignment, module: template, name: Assignment dan jadwal }
+      - { id: prm-template, module: template, name: Template dan penyusunan form }
+      - { id: prm-assignment, module: template, name: Jadwal template }
       - { id: prm-classification, module: template, name: "Bidang operasional, jenis form, dan jenis pekerjaan" }
-      - { id: prm-execution, module: checklist, name: Pengerjaan dan riwayat sendiri }
-      - { id: prm-monitoring, module: checklist, name: Monitoring checklist }
-      - { id: prm-reassign, module: checklist, name: "Penetapan, pengalihan, dan pembatalan" }
-      - { id: prm-adhoc, module: checklist, name: Checklist ad-hoc }
-      - { id: prm-verification, module: verification, name: Antrean dan keputusan verifikasi }
-      - { id: prm-report, module: report, name: Laporan dan detail hasil }
+      - { id: prm-execution, module: checklist, name: Mengerjakan checklist sendiri }
+      - { id: prm-monitoring, module: checklist, name: Melihat checklist semua petugas }
+      - { id: prm-reassign, module: checklist, name: Menetapkan petugas dan membatalkan }
+      - { id: prm-adhoc, module: checklist, name: Membuat checklist }
+      - { id: prm-verification, module: verification, name: Memeriksa hasil checklist }
+      - { id: prm-report, module: report, name: Laporan }
       - { id: prm-notification, module: notification, name: Aturan notifikasi }
-      - { id: prm-audit, module: audit, name: Audit trail }
+      - { id: prm-audit, module: audit, name: Catatan audit }
 
   - name: RolePermission
-    description: Matriks UAM, satu baris per pasangan role dan fitur. Aksi tanpa izin eksplisit ditolak (BR-013).
+    label: Matriks akses
+    description: Yang boleh dilakukan setiap role di setiap fitur. Yang tidak dicentang tidak boleh.  # UAM, BR-013
     fields:
-      - { name: canCreate, type: boolean }
-      - { name: canRead, type: boolean }
-      - { name: canUpdate, type: boolean }
-      - { name: canDelete, type: boolean }
-      - { name: canApprove, type: boolean }
-      - { name: canExport, type: boolean }
+      - { name: canCreate, label: Buat, type: boolean }
+      - { name: canRead, label: Lihat, type: boolean }
+      - { name: canUpdate, label: Ubah, type: boolean }
+      - { name: canDelete, label: Hapus, type: boolean }
+      - { name: canApprove, label: Setujui, type: boolean }
+      - { name: canExport, label: Ekspor, type: boolean }
+    collections:
+      - name: button
+        label: Tombol
+        description: Tombol yang diizinkan satu per satu.
+        fields:
+          - { name: action, label: Tombol, type: string, required: true, maxLength: 100 }
     references:
-      - { name: role, resource: Role, required: true }
-      - { name: permission, resource: Permission, required: true }
+      - { name: role, label: Role, resource: Role, required: true }
+      - { name: permission, label: Fitur, resource: Permission, required: true }
+    unique: [[role, permission]]
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
     examples:
       - { id: rp-admin-dashboard, role: { id: role-admin }, permission: { id: prm-dashboard }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-admin-user, role: { id: role-admin }, permission: { id: prm-user }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
+      - { id: rp-admin-user, role: { id: role-admin }, permission: { id: prm-user }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false, button: [{ action: user.resetPassword }, { action: user.deactivate }, { action: user.activate }] }
       - { id: rp-admin-user-group, role: { id: role-admin }, permission: { id: prm-user-group }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-role, role: { id: role-admin }, permission: { id: prm-role }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-uar, role: { id: role-admin }, permission: { id: prm-uar }, canCreate: true, canRead: true, canUpdate: true, canDelete: false, canApprove: false, canExport: true }
       - { id: rp-admin-location, role: { id: role-admin }, permission: { id: prm-location }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-mapping, role: { id: role-admin }, permission: { id: prm-mapping }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-config, role: { id: role-admin }, permission: { id: prm-config }, canCreate: false, canRead: true, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-admin-template, role: { id: role-admin }, permission: { id: prm-template }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
+      - { id: rp-admin-template, role: { id: role-admin }, permission: { id: prm-template }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false, button: [{ action: templateVersion.publish }, { action: templateVersion.newVersion }, { action: checklistTemplate.deactivate }, { action: checklistTemplate.activate }] }
       - { id: rp-admin-assignment, role: { id: role-admin }, permission: { id: prm-assignment }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-classification, role: { id: role-admin }, permission: { id: prm-classification }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: false, canExport: false }
       - { id: rp-admin-monitoring, role: { id: role-admin }, permission: { id: prm-monitoring }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-admin-reassign, role: { id: role-admin }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-admin-adhoc, role: { id: role-admin }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
+      - { id: rp-admin-adhoc, role: { id: role-admin }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-admin-report, role: { id: role-admin }, permission: { id: prm-report }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: true }
       - { id: rp-admin-notification, role: { id: role-admin }, permission: { id: prm-notification }, canCreate: false, canRead: true, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-admin-audit, role: { id: role-admin }, permission: { id: prm-audit }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: true }
@@ -265,184 +439,216 @@ resources:
       - { id: rp-supervisor-classification, role: { id: role-supervisor }, permission: { id: prm-classification }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-monitoring, role: { id: role-supervisor }, permission: { id: prm-monitoring }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-reassign, role: { id: role-supervisor }, permission: { id: prm-reassign }, canCreate: false, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
-      - { id: rp-supervisor-adhoc, role: { id: role-supervisor }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
+      - { id: rp-supervisor-adhoc, role: { id: role-supervisor }, permission: { id: prm-adhoc }, canCreate: true, canRead: false, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-supervisor-verification, role: { id: role-supervisor }, permission: { id: prm-verification }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: true, canExport: false }
       - { id: rp-supervisor-report, role: { id: role-supervisor }, permission: { id: prm-report }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: true }
       - { id: rp-executor-dashboard, role: { id: role-executor }, permission: { id: prm-dashboard }, canCreate: false, canRead: true, canUpdate: false, canDelete: false, canApprove: false, canExport: false }
       - { id: rp-executor-execution, role: { id: role-executor }, permission: { id: prm-execution }, canCreate: false, canRead: true, canUpdate: true, canDelete: false, canApprove: false, canExport: false }
 
   - name: UserAccessMapping
-    description: Pemberian role beserta scope, termasuk penetapan supervisor (FR-ACCESS-002, FR-ORG-005).
+    label: Akses pengguna
+    description: Role yang dipegang pengguna, dan di lokasi mana berlakunya.  # FR-ACCESS-002, FR-ORG-005
     fields:
-      - { name: name, type: string, required: true, maxLength: 100, description: "Kode pemberian akses yang unik, misalnya ACC-0001." }
+      - { name: name, label: Nomor, type: string, autoNumber: "ACC-{0000}", maxLength: 100, unique: true }
       # Tidak disimpulkan dari divisi dan gedung yang kosong: akses ke seluruh data harus dinyatakan eksplisit (BR-016).
       - name: scopeType
+        label: Berlaku untuk
+        labels: { division_building: Satu divisi di satu gedung, division_all_buildings: Semua gedung satu divisi, building_all_divisions: Semua divisi di satu gedung, all_data: Seluruh data }
         type: string
         required: true
         enum: [division_building, division_all_buildings, building_all_divisions, all_data]
-        description: Menentukan rujukan yang diisi, yaitu divisionBuilding, division, building, atau tidak ada (BR-015).
-      - { name: startDate, type: datetime, required: true }
-      - { name: endDate, type: datetime, description: Kosong berarti masih berlaku. }
-      - { name: reason, type: text, description: Wajib untuk scope seluruh data (BR-016). }
+        description: Lokasi yang bisa dilihat dan dikerjakan dengan role ini.  # BR-015: menentukan rujukan yang diisi
+      - { name: startDate, label: Berlaku mulai, type: datetime, required: true }
+      - { name: endDate, label: Berlaku sampai, type: datetime, description: Kosong berarti masih berlaku. }
+      - { name: reason, label: Alasan, type: text, description: Wajib diisi bila aksesnya untuk seluruh data. }  # BR-016
     references:
-      - { name: user, resource: AppUser, required: true }
-      - { name: role, resource: Role, required: true }
-      - { name: divisionBuilding, resource: DivisionBuilding }
-      - { name: division, resource: Division }
-      - { name: building, resource: Building }
-      - { name: grantedBy, resource: AppUser }
+      - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
+      - { name: role, label: Role, resource: Role, required: true, where: { status: active } }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding }
+      - { name: division, label: Divisi, resource: Division, where: { status: active } }
+      - { name: building, label: Gedung, resource: Building, where: { status: active } }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
-      - { id: acc-admin, name: ACC-0001, scopeType: all_data, startDate: "2027-01-01T00:00:00Z", reason: Akses awal untuk penyiapan aplikasi, user: { id: usr-admin }, role: { id: role-admin } }
-      - { id: acc-sari-a, name: ACC-0002, scopeType: division_building, startDate: "2027-01-01T00:00:00Z", user: { id: usr-sari }, role: { id: role-supervisor }, divisionBuilding: { id: map-ga-a }, grantedBy: { id: usr-admin } }
-      - { id: acc-sari-b, name: ACC-0003, scopeType: division_building, startDate: "2027-01-01T00:00:00Z", user: { id: usr-sari }, role: { id: role-executor }, divisionBuilding: { id: map-ga-b }, grantedBy: { id: usr-admin } }
-      - { id: acc-budi-a, name: ACC-0004, scopeType: division_building, startDate: "2027-01-01T00:00:00Z", user: { id: usr-budi }, role: { id: role-executor }, divisionBuilding: { id: map-ga-a }, grantedBy: { id: usr-admin } }
+      - { id: acc-admin, name: CONTOH-ACC-1, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", reason: Akses awal untuk penyiapan aplikasi, user: { id: usr-admin }, role: { id: role-admin } }
+      - { id: acc-sari-a, name: CONTOH-ACC-2, scopeType: division_building, startDate: "2026-01-01T00:00:00Z", user: { id: usr-sari }, role: { id: role-supervisor }, divisionBuilding: { id: map-ga-a } }
+      - { id: acc-sari-b, name: CONTOH-ACC-3, scopeType: division_building, startDate: "2026-01-01T00:00:00Z", user: { id: usr-sari }, role: { id: role-executor }, divisionBuilding: { id: map-ga-b } }
+      - { id: acc-budi-a, name: CONTOH-ACC-4, scopeType: division_building, startDate: "2026-01-01T00:00:00Z", user: { id: usr-budi }, role: { id: role-executor }, divisionBuilding: { id: map-ga-a } }
 
   - name: UserAccessDomain
-    description: Bidang yang membatasi satu pemberian akses. Tanpa baris di sini, akses berlaku untuk semua bidang.
+    label: Batasan bidang
+    description: Akses hanya berlaku untuk bidang ini. Tanpa batasan, berlaku untuk semua bidang.
     fields:
-      - { name: note, type: string, maxLength: 500 }
+      - { name: note, label: Catatan, type: string, maxLength: 500 }
     references:
-      - { name: userAccessMapping, resource: UserAccessMapping, required: true }
-      - { name: operationalDomain, resource: OperationalDomain, required: true }
+      - { name: userAccessMapping, label: Akses pengguna, resource: UserAccessMapping, required: true }
+      - { name: operationalDomain, label: Bidang operasional, resource: OperationalDomain, required: true, where: { status: active } }
+    unique: [[userAccessMapping, operationalDomain]]
     operations: [list, create, retrieve, update, delete]
     events: [Create, Delete]
     examples:
       - { id: acd-budi-ob, userAccessMapping: { id: acc-budi-a }, operationalDomain: { id: dom-office-boy } }
 
   - name: UserAssignment
-    description: Penempatan kerja pengguna. Dipakai untuk menentukan petugas checklist (FR-USER-003).
+    label: Penempatan kerja
+    description: Lokasi dan bidang tempat pengguna bekerja.  # FR-USER-003
     fields:
-      - { name: startDate, type: datetime, required: true }
-      - { name: endDate, type: datetime, description: Kosong berarti masih berlaku. }
+      - { name: startDate, label: Mulai, type: date, required: true }
+      - { name: endDate, label: Sampai, type: date, description: Kosong berarti masih berlaku. }
     references:
-      - { name: user, resource: AppUser, required: true }
-      - { name: operationalDomain, resource: OperationalDomain, required: true }
-      - { name: divisionBuilding, resource: DivisionBuilding, required: true }
+      - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
+      - { name: operationalDomain, label: Bidang operasional, resource: OperationalDomain, required: true, where: { status: active } }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
       # Isi paling banyak satu: floor atau area.
-      - { name: floor, resource: Floor }
-      - { name: area, resource: Area }
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
+      - { name: area, label: Area, resource: Area, where: { status: active } }
+    visible: { own: user, place: divisionBuilding, kind: operationalDomain }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
-      - { id: asg-budi-toilet, startDate: "2027-01-01T00:00:00Z", user: { id: usr-budi }, operationalDomain: { id: dom-office-boy }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet } }
+      - { id: asg-budi-toilet, startDate: "2026-01-01", user: { id: usr-budi }, operationalDomain: { id: dom-office-boy }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet } }
 
   - name: UserGroup
-    description: Kelompok pengguna untuk assignment template (FR-USER-004, Phase 2).
+    label: Kelompok pengguna
+    description: Beberapa pengguna yang ditugaskan bersama.  # FR-USER-004, Phase 2
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: status, type: string, required: true, enum: [active, inactive] }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     references:
-      - { name: divisionBuilding, resource: DivisionBuilding, required: true }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+    actions: *onOff
+    visible: { place: divisionBuilding }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
       - { id: grp-pagi-a, name: Tim Pagi, status: active, divisionBuilding: { id: map-ga-a } }
 
   - name: UserGroupMember
-    description: Keanggotaan pengguna dalam kelompok. Diakhiri dengan tanggal berakhir agar histori tersimpan (BR-029).
+    label: Anggota kelompok
+    description: Anggota kelompok, sejak kapan dan sampai kapan.  # BR-029
     fields:
-      - { name: startDate, type: datetime, required: true }
-      - { name: endDate, type: datetime, description: Kosong berarti masih menjadi anggota. }
+      - { name: startDate, label: Mulai, type: date, required: true }
+      - { name: endDate, label: Sampai, type: date, description: Kosong berarti masih menjadi anggota. }
     references:
-      - { name: userGroup, resource: UserGroup, required: true }
-      - { name: user, resource: AppUser, required: true }
+      - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, required: true, where: { status: active } }
+      - { name: user, label: Pengguna, resource: AppUser, required: true, where: { status: active } }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
-      - { id: grm-budi, startDate: "2027-01-01T00:00:00Z", userGroup: { id: grp-pagi-a }, user: { id: usr-budi } }
+      - { id: grm-budi, startDate: "2026-01-01", userGroup: { id: grp-pagi-a }, user: { id: usr-budi } }
 
   # ── User Access Review (BRD 10.6, Phase 2) ──
   - name: AccessReview
-    description: Periode UAR. Hanya dapat ditutup jika semua butir sudah diputuskan (BR-023). Peninjau ada di tiap butir.
+    label: Tinjauan akses
+    description: Pemeriksaan berkala apakah akses setiap pengguna masih sesuai. Bisa ditutup setelah semuanya diputuskan.  # UAR, BR-023
     fields:
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: dueDate, type: datetime, required: true }
-      - { name: status, type: string, required: true, enum: [open, closed] }
-      - { name: closedAt, type: datetime }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: dueDate, label: Batas waktu, type: date, required: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: open, enum: [open, closed], labels: { open: Dibuka, closed: Ditutup } }
+      - { name: closedAt, label: Ditutup pada, type: datetime, managed: true }
     references:
-      - { name: division, resource: Division }
-      - { name: building, resource: Building }
-      - { name: role, resource: Role }
-    operations: [list, create, retrieve, update]
+      - { name: division, label: Hanya divisi, resource: Division }
+      - { name: building, label: Hanya gedung, resource: Building }
+      - { name: role, label: Hanya role, resource: Role }
+      - { name: reviewer, label: Peninjau, resource: AppUser, required: true, where: { status: active } }
+      # Untuk butir milik peninjau sendiri (BR-021).
+      - { name: secondReviewer, label: Peninjau kedua, resource: AppUser, where: { status: active } }
+    operations: [list, create, retrieve]
     events: [Create, StateChange]
+    actions:
+      - { name: close, label: Tutup tinjauan, icon: Lock, from: [open], to: closed, set: { closedAt: now }, confirm: Keputusan tidak bisa diubah lagi setelah tinjauan ditutup., done: Tinjauan ditutup. }
 
   - name: AccessReviewItem
-    description: Satu butir review untuk satu pemberian role. Tidak mengubah akses secara langsung (BR-022).
+    label: Butir tinjauan
+    description: Satu akses pengguna yang ditinjau. Keputusannya tidak langsung mengubah akses.  # BR-022
     fields:
-      - { name: roleSnapshot, type: string, required: true, maxLength: 150, description: Role saat periode dibuka. }
-      - { name: permissionSnapshot, type: text, description: Izin role saat periode dibuka. }
-      - { name: scopeSnapshot, type: string, required: true, maxLength: 500, description: Scope saat periode dibuka. }
-      - { name: assignmentSnapshot, type: text, description: Penempatan kerja saat periode dibuka. }
-      - { name: decision, type: string, required: true, enum: [not_reviewed, appropriate, needs_change, needs_revoke] }
-      - { name: note, type: text, description: Wajib untuk keputusan selain Sesuai. }
-      - { name: decidedAt, type: datetime }
-      - { name: followUpStatus, type: string, enum: [pending, done, not_executed] }
-      - { name: followUpNote, type: text, description: Wajib jika tindak lanjut tidak dilaksanakan. }
+      - { name: userSnapshot, label: Pengguna, type: string, required: true, maxLength: 200, description: Pengguna saat periode dibuka. }
+      - { name: roleSnapshot, label: Role, type: string, required: true, maxLength: 150, description: Role saat periode dibuka. }
+      - { name: permissionSnapshot, label: Izin, type: text, description: Izin role saat periode dibuka. }
+      - { name: scopeSnapshot, label: Berlaku untuk, type: string, required: true, maxLength: 500, description: Lokasi yang dicakup saat periode dibuka. }
+      - { name: assignmentSnapshot, label: Penempatan kerja, type: text, description: Penempatan kerja saat periode dibuka. }
+      - { name: decision, label: Keputusan, type: string, required: true, enum: [not_reviewed, appropriate, needs_change, needs_revoke], labels: { not_reviewed: Belum ditinjau, appropriate: Sesuai, needs_change: Perlu diubah, needs_revoke: Perlu dicabut } }
+      - { name: note, label: Catatan, type: text, description: Wajib untuk keputusan selain Sesuai. }
+      - { name: decidedAt, label: Diputuskan pada, type: datetime }
+      - { name: followUpStatus, label: Tindak lanjut, type: string, enum: [pending, done, not_executed], labels: { pending: Menunggu, done: Selesai, not_executed: Tidak dilaksanakan } }
+      - { name: followUpNote, label: Catatan tindak lanjut, type: text, description: Wajib jika tindak lanjut tidak dilaksanakan. }
     references:
-      - { name: accessReview, resource: AccessReview, required: true }
-      - { name: userAccessMapping, resource: UserAccessMapping, required: true }
-      - { name: reviewer, resource: AppUser, required: true }
+      - { name: accessReview, label: Tinjauan akses, resource: AccessReview, required: true }
+      - { name: userAccessMapping, label: Akses pengguna, resource: UserAccessMapping, required: true }
+      - { name: reviewer, label: Peninjau, resource: AppUser, required: true }
     collections:
       - name: indicator
-        description: Indikator akses berlebih (BRD 10.7).
+        label: Perlu dicermati
+        description: Tanda bahwa akses ini mungkin berlebihan.  # BRD 10.7
         fields:
           - name: code
+            label: Indikator
+            labels: { no_active_assignment: Tidak punya penempatan kerja aktif, all_data_scope: Menjangkau seluruh data, executor_and_verifier: Mengerjakan dan memeriksa di tempat yang sama, role_not_relevant: Role nonaktif atau tanpa izin, no_login_activity: Lama tidak masuk }
             type: string
             required: true
             enum: [no_active_assignment, all_data_scope, executor_and_verifier, role_not_relevant, no_login_activity]
-          - { name: note, type: string, maxLength: 500 }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
+          - { name: note, label: Catatan, type: string, maxLength: 500 }
+    visible: { own: reviewer }
+    operations: [list, retrieve]
+    events: []
+    actions:
+      - { name: decide, label: Putuskan, icon: ClipboardCheck, ask: [decision, { name: note, optional: true }], set: { decidedAt: now }, done: Keputusan tersimpan. }
+      - { name: followUp, label: Catat tindak lanjut, icon: ListChecks, ask: [followUpStatus, { name: followUpNote, optional: true }], done: Tindak lanjut tersimpan. }
 
   # ── Template dan form builder (BRD 12, 13) ──
   - name: ChecklistTemplate
-    description: Identitas template. Nama tampil, deskripsi, dan isi form mengikuti versinya (BRD 13.2).
+    label: Template checklist
+    description: Form yang diisi petugas. Isi formnya disusun di versinya.  # BRD 13.2
     fields:
-      - { name: name, type: string, required: true, maxLength: 100, description: "Kode template yang unik, misalnya TPL-TOILET-A." }
-      - { name: status, type: string, required: true, enum: [inactive, active], description: Aktif otomatis saat publikasi pertama. }
-      - { name: statusReason, type: string, maxLength: 500, description: Wajib diisi saat menonaktifkan. }
+      - { name: name, label: Nama template, type: string, required: true, maxLength: 100, unique: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: inactive, enum: [inactive, active], labels: { active: Aktif, inactive: Nonaktif }, description: Aktif saat versi pertamanya dipublikasikan. }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions: *onOff
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
-      - { id: tpl-toilet-a, name: TPL-TOILET-A, status: active }
+      - { id: tpl-toilet-a, name: Kebersihan Toilet, status: active }
 
   - name: TemplateVersion
-    description: Isi form, instruksi, dan alur kerja pada satu versi. Hanya versi Draft yang dapat diubah (BR-033).
+    label: Versi template
+    description: Isi form dan aturannya. Hanya versi draf yang bisa diubah.  # BR-033
     fields:
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: versionNumber, type: integer, required: true }
-      - { name: status, type: string, required: true, enum: [Draft, Published, Superseded] }
-      - { name: description, type: text }
-      - { name: instruction, type: text, description: Instruksi umum sebelum petugas mulai mengerjakan. }
-      - { name: verificationMode, type: string, required: true, enum: [none, single_level] }
-      - { name: finalRejectionEnabled, type: boolean, description: Hanya untuk template dengan verifikasi (BR-076). }
-      - { name: draftAllowed, type: boolean, description: Petugas dapat menyimpan progres dan melanjutkannya. }
-      - { name: adHocAllowed, type: boolean, description: Template dapat dipakai untuk checklist ad-hoc. }
-      - { name: maxRevision, type: integer, description: Berlaku jika penolakan final aktif. Nilainya menunggu TBD-16. }
-      - { name: defaultFrequency, type: string, enum: [daily, weekly, monthly] }
-      - { name: changeNote, type: text, description: Wajib diisi saat publikasi. }
-      - { name: publishedAt, type: datetime }
+      - { name: name, label: Judul form, type: string, required: true, maxLength: 200 }
+      - { name: versionNumber, label: Versi, type: integer, required: true, managed: true, initial: 1 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: Draft, enum: [Draft, Published, Superseded], labels: { Draft: Draf, Published: Berlaku, Superseded: Digantikan } }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: instruction, label: Petunjuk umum, type: text, description: Instruksi umum sebelum petugas mulai mengerjakan. }
+      - { name: verificationMode, label: Pemeriksaan hasil, type: string, required: true, initial: single_level, enum: [none, single_level], labels: { none: Tidak perlu diperiksa, single_level: Diperiksa supervisor } }
+      - { name: finalRejectionEnabled, label: Bisa ditolak final, type: boolean, description: Hanya untuk form yang diperiksa supervisor. }  # BR-076
+      - { name: draftAllowed, label: Boleh disimpan dulu, type: boolean, initial: true, description: Petugas dapat menyimpan progres dan melanjutkannya. }
+      - { name: adHocAllowed, label: Boleh dipakai sewaktu-waktu, type: boolean, description: Bisa dipakai untuk checklist di luar jadwal. }
+      - { name: maxRevision, label: Batas revisi, type: integer, description: Berapa kali boleh diperbaiki sebelum ditolak. }  # TBD-16
+      - { name: defaultFrequency, label: Frekuensi bawaan, type: string, enum: [daily, weekly, monthly], labels: { daily: Harian, weekly: Mingguan, monthly: Bulanan } }
+      - { name: changeNote, label: Catatan perubahan, type: text, managed: true }
+      - { name: publishedAt, label: Dipublikasikan pada, type: datetime, managed: true }
     references:
-      - { name: checklistTemplate, resource: ChecklistTemplate, required: true }
+      - { name: checklistTemplate, label: Template, resource: ChecklistTemplate, required: true }
       # Tidak wajib selama Draft. Kelengkapannya diperiksa saat publikasi (VP-01).
-      - { name: formType, resource: FormType }
-      - { name: workType, resource: WorkType }
-      - { name: publishedBy, resource: AppUser }
+      - { name: formType, label: Jenis form, resource: FormType, where: { status: active } }
+      - { name: workType, label: Jenis pekerjaan, resource: WorkType, where: { status: active } }
+      - { name: publishedBy, label: Dipublikasikan oleh, resource: AppUser, managed: true }
     collections:
       - name: section
-        description: Kelompok field.
+        label: Bagian
+        description: Bagian form.
         fields:
-          - { name: code, type: string, required: true, maxLength: 50 }
-          - { name: name, type: string, required: true, maxLength: 200 }
-          - { name: description, type: string, maxLength: 1000 }
+          - { name: code, label: Kode, type: string, required: true, maxLength: 50 }
+          - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+          - { name: description, label: Deskripsi, type: string, maxLength: 1000 }
       - name: field
-        description: Pertanyaan, bukti, atau informasi. Atribut yang berlaku mengikuti tipe (BRD 12.4).
+        label: Pertanyaan
+        description: Pertanyaan, bukti, atau keterangan di dalam form.  # BRD 12.4
         fields:
-          - { name: code, type: string, required: true, maxLength: 50 }
-          - { name: sectionCode, type: string, required: true, maxLength: 50 }
+          - { name: code, label: Kode, type: string, required: true, maxLength: 50 }
+          - { name: sectionCode, label: Bagian, type: string, required: true, maxLength: 50 }
           - name: type
+            label: Jenis
             type: string
             required: true
             enum:
@@ -466,50 +672,67 @@ resources:
               - instruction
               - section_header
               - static_information
-          - { name: label, type: string, required: true, maxLength: 500 }
-          - { name: content, type: text, description: "Instruksi field, atau isi untuk tipe Instruction dan Static Information." }
-          - { name: placeholder, type: string, maxLength: 255 }
-          - { name: required, type: boolean }
-          - { name: defaultValue, type: string, maxLength: 1000 }
-          - { name: minValue, type: string, maxLength: 50, description: "Nilai, panjang teks, tanggal, waktu, atau jumlah pilihan minimum." }
-          - { name: maxValue, type: string, maxLength: 50, description: "Nilai, panjang teks, tanggal, waktu, atau jumlah pilihan maksimum." }
-          - { name: unit, type: string, maxLength: 50 }
-          - { name: decimalPlaces, type: integer }
-          - { name: format, type: string, maxLength: 255, description: Pola isian atau format tampilan. }
-          - { name: minFiles, type: integer }
-          - { name: maxFiles, type: integer }
-          - { name: maxFileSizeKb, type: integer }
-          - { name: photoStage, type: string, enum: [before, after], description: Penanda foto sebelum atau sesudah (FR-FILE-003). }
+          - { name: label, label: Pertanyaan, type: string, required: true, maxLength: 500 }
+          - { name: content, label: Petunjuk atau isi, type: text, description: "Instruksi field, atau isi untuk tipe Instruction dan Static Information." }
+          - { name: placeholder, label: Contoh isian, type: string, maxLength: 255 }
+          - { name: required, label: Wajib diisi, type: boolean }
+          - { name: defaultValue, label: Nilai awal, type: string, maxLength: 1000 }
+          - { name: minValue, label: Minimum, type: string, maxLength: 50, description: "Nilai, panjang teks, tanggal, waktu, atau jumlah pilihan minimum." }
+          - { name: maxValue, label: Maksimum, type: string, maxLength: 50, description: "Nilai, panjang teks, tanggal, waktu, atau jumlah pilihan maksimum." }
+          - { name: unit, label: Satuan, type: string, maxLength: 50 }
+          - { name: decimalPlaces, label: Angka di belakang koma, type: integer }
+          - { name: format, label: Pola isian, type: string, maxLength: 255, description: Pola isian atau format tampilan. }
+          - { name: minFiles, label: Jumlah file minimum, type: integer }
+          - { name: maxFiles, label: Jumlah file maksimum, type: integer }
+          - { name: maxFileSizeKb, label: Ukuran file maksimum (KB), type: integer }
+          - { name: photoStage, label: Tahap foto, type: string, enum: [before, after], labels: { before: Sebelum, after: Sesudah }, description: Foto keadaan sebelum atau sesudah dikerjakan. }  # FR-FILE-003
       - name: option
+        label: Pilihan
         description: Pilihan jawaban, atau label skala untuk tipe Rating.
         fields:
-          - { name: fieldCode, type: string, required: true, maxLength: 50 }
-          - { name: value, type: string, required: true, maxLength: 100 }
-          - { name: label, type: string, required: true, maxLength: 255 }
+          - { name: fieldCode, label: Pertanyaan, type: string, required: true, maxLength: 50 }
+          - { name: value, label: Kode, type: string, required: true, maxLength: 100 }
+          - { name: label, label: Pilihan, type: string, required: true, maxLength: 255 }
       - name: allowedFileType
+        label: Jenis file
         description: Tipe file yang diizinkan untuk field foto dan file, satu baris per tipe.
         fields:
-          - { name: fieldCode, type: string, required: true, maxLength: 50 }
-          - { name: mimeType, type: string, required: true, maxLength: 100 }
+          - { name: fieldCode, label: Pertanyaan, type: string, required: true, maxLength: 50 }
+          - { name: mimeType, label: Jenis file, type: string, required: true, maxLength: 100 }
       - name: rule
-        description: Aturan kondisi. Isi salah satu target, field atau section. Pemicunya ada di condition.
+        label: Aturan
+        description: Kapan sebuah pertanyaan atau bagian tampil atau wajib diisi.
         fields:
-          - { name: code, type: string, required: true, maxLength: 50 }
-          - { name: action, type: string, required: true, enum: [show, hide, require] }
-          - { name: targetFieldCode, type: string, maxLength: 50 }
-          - { name: targetSectionCode, type: string, maxLength: 50 }
-          - { name: conjunction, type: string, enum: [and, or], description: Hubungan antar kondisi dalam aturan ini (FR-FORM-008). }
+          - { name: code, label: Kode, type: string, required: true, maxLength: 50 }
+          - { name: action, label: Aksi, type: string, required: true, enum: [show, hide, require], labels: { show: Tampilkan, hide: Sembunyikan, require: Wajibkan } }
+          - { name: targetFieldCode, label: Pertanyaan, type: string, maxLength: 50 }
+          - { name: targetSectionCode, label: Bagian, type: string, maxLength: 50 }
+          - { name: conjunction, label: Hubungan, type: string, enum: [and, or], labels: { and: Semua syarat, or: Salah satu syarat }, description: "Semua syarat harus terpenuhi, atau cukup salah satu." }  # FR-FORM-008
       - name: condition
-        description: Kondisi pemicu sebuah aturan. Pada MVP setiap aturan memiliki satu kondisi.
+        label: Syarat
+        description: Syarat yang membuat aturannya berlaku.
         fields:
-          - { name: ruleCode, type: string, required: true, maxLength: 50 }
-          - { name: triggerFieldCode, type: string, required: true, maxLength: 50 }
+          - { name: ruleCode, label: Aturan, type: string, required: true, maxLength: 50 }
+          - { name: triggerFieldCode, label: Pertanyaan, type: string, required: true, maxLength: 50 }
           - name: operator
+            label: Perbandingan
             type: string
             required: true
             enum: [equals, not_equals, checked, unchecked, contains, not_contains, less_than, greater_than, in_range, out_of_range, before, after, filled, empty]
-          - { name: value, type: string, maxLength: 255 }
-          - { name: valueTo, type: string, maxLength: 255, description: Batas atas untuk operator rentang. }
+          - { name: value, label: Nilai, type: string, maxLength: 255 }
+          - { name: valueTo, label: Sampai nilai, type: string, maxLength: 255, description: Batas atas untuk operator rentang. }
+    unique: [[checklistTemplate, versionNumber]]
+    actions:
+      # BR-034: satu versi draf per template.
+      - name: newVersion
+        kind: copy
+        label: Buat versi baru
+        icon: CopyPlus
+        from: [Published]
+        set: { status: Draft, changeNote: null, publishedAt: null, publishedBy: null }
+        next: { versionNumber: checklistTemplate }
+        once: { status: Draft, by: checklistTemplate }
+        done: Versi baru dibuat sebagai draf.
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
@@ -519,13 +742,13 @@ resources:
         versionNumber: 1
         status: Published
         instruction: Siapkan alat dan bahan sebelum mulai bekerja.
-        verificationMode: none
+        verificationMode: single_level
         finalRejectionEnabled: false
         draftAllowed: true
         adHocAllowed: false
         defaultFrequency: daily
         changeNote: Versi pertama
-        publishedAt: "2027-01-01T00:00:00Z"
+        publishedAt: "2026-01-01T00:00:00Z"
         checklistTemplate: { id: tpl-toilet-a }
         formType: { id: ft-cleaning }
         workType: { id: wt-toilet }
@@ -540,7 +763,7 @@ resources:
           - { code: toilet_bersih, sectionCode: pemeriksaan, type: yes_no, label: "Apakah toilet sudah bersih?", required: true }
           - { code: alasan, sectionCode: pemeriksaan, type: long_text, label: Alasan belum bersih, required: true }
           - { code: kondisi_fasilitas, sectionCode: pemeriksaan, type: radio_button, label: Kondisi fasilitas, required: true }
-          - { code: foto_fasilitas, sectionCode: pemeriksaan, type: photo_upload, label: Foto fasilitas, required: false, minFiles: 1, maxFiles: 3 }
+          - { code: foto_fasilitas, sectionCode: pemeriksaan, type: photo_upload, label: Foto fasilitas, required: false, minFiles: 1, maxFiles: 3, maxFileSizeKb: 5120 }
           - { code: sisa_tisu, sectionCode: perlengkapan, type: number, label: Sisa tisu, required: true, minValue: "0", unit: gulung }
           - { code: tindak_lanjut, sectionCode: perlengkapan, type: short_text, label: Tindak lanjut perlengkapan, required: true }
           - { code: ttd_petugas, sectionCode: penutup, type: digital_signature, label: Tanda tangan petugas, required: true }
@@ -560,64 +783,70 @@ resources:
           - { ruleCode: r3, triggerFieldCode: sisa_tisu, operator: less_than, value: "2" }
 
   - name: TemplateAssignment
-    description: Penetapan template ke satu mapping divisi-gedung beserta jadwalnya (FR-TPL-009, FR-TPL-010).
+    label: Jadwal template
+    description: Form yang dikerjakan di satu lokasi, dan kapan jadwalnya.  # FR-TPL-009, FR-TPL-010
     fields:
-      - { name: name, type: string, required: true, maxLength: 100, description: "Kode assignment yang unik, misalnya ASG-0001." }
-      - { name: frequency, type: string, required: true, enum: [daily, weekly, monthly] }
-      - { name: dayOfMonth, type: integer, description: Untuk frekuensi bulanan. Jika tanggalnya tidak ada dipakai hari terakhir bulan itu. }
-      - { name: startDate, type: datetime, required: true }
-      - { name: endDate, type: datetime, description: Kosong berarti masih berlaku. }
+      - { name: name, label: Nomor, type: string, autoNumber: "JDW-{0000}", maxLength: 100, unique: true }
+      - { name: frequency, label: Frekuensi, type: string, required: true, enum: [daily, weekly, monthly], labels: { daily: Harian, weekly: Mingguan, monthly: Bulanan } }
+      - { name: dayOfMonth, label: Tanggal dalam bulan, type: integer, description: Untuk frekuensi bulanan. Jika tanggalnya tidak ada dipakai hari terakhir bulan itu. }
+      - { name: startDate, label: Mulai, type: date, required: true }
+      - { name: endDate, label: Sampai, type: date, description: Kosong berarti masih berlaku. }
     references:
-      - { name: checklistTemplate, resource: ChecklistTemplate, required: true }
-      - { name: divisionBuilding, resource: DivisionBuilding, required: true }
+      - { name: checklistTemplate, label: Template, resource: ChecklistTemplate, required: true, where: { status: active } }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
     collections:
       - name: weekday
+        label: Hari
         description: Hari yang berlaku untuk frekuensi harian dan mingguan.
         fields:
-          - { name: day, type: string, required: true, enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday] }
+          - { name: day, label: Hari, type: string, required: true, enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday], labels: { monday: Senin, tuesday: Selasa, wednesday: Rabu, thursday: Kamis, friday: Jumat, saturday: Sabtu, sunday: Minggu } }
       - name: timeSlot
-        description: Waktu setempat gedung dengan format HH:mm. Nilai bawaannya menunggu TBD-15.
+        label: Waktu
+        description: Jam menurut waktu setempat gedungnya.  # TBD-15
         minItems: 1
         fields:
-          - { name: name, type: string, required: true, maxLength: 100 }
-          - { name: availableTime, type: string, required: true, maxLength: 5 }
-          - { name: dueTime, type: string, required: true, maxLength: 5 }
-          - { name: cutoffTime, type: string, maxLength: 5 }
+          - { name: name, label: Nama, type: string, required: true, maxLength: 100 }
+          - { name: availableTime, label: Mulai tersedia, type: time, required: true }
+          - { name: dueTime, label: Tenggat, type: time, required: true }
+          - { name: cutoffTime, label: Batas akhir, type: time }
+    visible: { place: divisionBuilding }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange]
     examples:
       - id: tas-toilet-a
-        name: ASG-0001
+        name: CONTOH-JDW-1
         frequency: daily
-        startDate: "2027-01-01T00:00:00Z"
+        startDate: "2026-01-01"
         checklistTemplate: { id: tpl-toilet-a }
         divisionBuilding: { id: map-ga-a }
         weekday: [{ day: monday }, { day: tuesday }, { day: wednesday }, { day: thursday }, { day: friday }]
         timeSlot: [{ name: Pagi, availableTime: "06:00", dueTime: "09:00", cutoffTime: "12:00" }]
 
   - name: TemplateAssignmentTarget
-    description: Lantai atau area sasaran assignment. Satu checklist per baris. Tanpa baris berarti satu checklist untuk gedung.
+    label: Lokasi jadwal
+    description: Lantai atau area yang dikerjakan, masing-masing satu checklist. Tanpa pilihan, satu checklist untuk seluruh gedung.
     fields:
-      - { name: note, type: string, maxLength: 500 }
+      - { name: note, label: Catatan, type: string, maxLength: 500 }
     references:
-      - { name: templateAssignment, resource: TemplateAssignment, required: true }
+      - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
       # Isi tepat satu: floor atau area.
-      - { name: floor, resource: Floor }
-      - { name: area, resource: Area }
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
+      - { name: area, label: Area, resource: Area, where: { status: active } }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
     examples:
       - { id: tat-toilet-a1, templateAssignment: { id: tas-toilet-a }, area: { id: area-a1-toilet } }
 
   - name: TemplateAssignmentAssignee
-    description: Petugas atau kelompok yang dipilih pada assignment. Tanpa baris berarti memakai penempatan kerja.
+    label: Petugas jadwal
+    description: Petugas atau kelompok yang mengerjakan. Tanpa pilihan, dipakai penempatan kerja.
     fields:
-      - { name: note, type: string, maxLength: 500 }
+      - { name: note, label: Catatan, type: string, maxLength: 500 }
     references:
-      - { name: templateAssignment, resource: TemplateAssignment, required: true }
+      - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, required: true }
       # Isi tepat satu: user atau userGroup.
-      - { name: user, resource: AppUser }
-      - { name: userGroup, resource: UserGroup }
+      - { name: user, label: Pengguna, resource: AppUser, where: { status: active } }
+      - { name: userGroup, label: Kelompok pengguna, resource: UserGroup, where: { status: active } }
     operations: [list, create, retrieve, update, delete]
     events: [Create, AttributeValueChange, Delete]
     examples:
@@ -625,167 +854,189 @@ resources:
 
   # ── Eksekusi dan verifikasi (BRD 14 sampai 17) ──
   - name: ChecklistInstance
+    label: Checklist
     path: checklist
-    description: >-
-      Checklist yang dikerjakan petugas. Terikat pada satu versi template (BR-035). Bidang dan jenis pekerjaan
-      diperoleh dari versi template, dan checklist tanpa assignment adalah checklist ad-hoc. Submit pertama, progres,
-      dan keterlambatan dihitung dari ChecklistSubmission, ChecklistAnswer, dan tenggat.
+    # Terikat pada satu versi template (BR-035). Bidang dan jenis pekerjaan diperoleh dari versi template, dan checklist
+    # tanpa assignment adalah checklist ad-hoc. Submit pertama, progres, dan keterlambatan dihitung dari
+    # ChecklistSubmission, ChecklistAnswer, dan tenggat.
+    description: Pekerjaan yang dikerjakan petugas dengan mengisi form.
     fields:
-      - { name: name, type: string, required: true, maxLength: 50, description: Nomor checklist yang unik. }
-      - { name: periodDate, type: datetime, required: true, description: Dasar filter dashboard dan laporan (BR-077). }
+      - { name: name, label: Nomor, type: string, autoNumber: "CHK-{yyyy}{MM}{dd}-{0000}", maxLength: 50, unique: true }
+      - { name: periodDate, label: Untuk tanggal, type: date, required: true, description: Hari yang dilaporkan di checklist ini. }  # BR-077: dasar filter dashboard dan laporan
       - name: status
+        label: Status
+        labels: { Not Started: Belum dikerjakan, In Progress: Sedang dikerjakan, Pending Verification: Menunggu pemeriksaan, Revision Required: Perlu diperbaiki, Completed: Selesai, Rejected: Ditolak, Expired: Lewat batas, Cancelled: Dibatalkan }
         type: string
         required: true
+        managed: true
+        initial: Not Started
         enum: [Not Started, In Progress, Pending Verification, Revision Required, Completed, Rejected, Expired, Cancelled]
       # Disalin dari assignment saat checklist dibentuk. Perubahan jadwal setelahnya tidak berlaku (BR-049).
-      - { name: slotName, type: string, maxLength: 100 }
-      - { name: availableAt, type: datetime }
-      - { name: dueAt, type: datetime, required: true }
-      - { name: cutoffAt, type: datetime, description: Kosong berarti checklist tetap terbuka setelah tenggat. }
-      - { name: cancelReason, type: text, description: Wajib diisi saat membatalkan. }
+      - { name: slotName, label: Sesi, type: string, maxLength: 100 }
+      - { name: availableAt, label: Bisa dikerjakan mulai, type: datetime }
+      - { name: dueAt, label: Tenggat, type: datetime, required: true }
+      - { name: cutoffAt, label: Batas akhir, type: datetime, description: Kosong berarti checklist tetap terbuka setelah tenggat. }
+      - { name: cancelReason, label: Alasan pembatalan, type: text, managed: true }
     references:
-      - { name: templateVersion, resource: TemplateVersion, required: true }
-      - { name: templateAssignment, resource: TemplateAssignment }
+      - { name: templateVersion, label: Form, resource: TemplateVersion, required: true, where: { status: Published } }
+      - { name: templateAssignment, label: Jadwal template, resource: TemplateAssignment, managed: true }
       # Lokasi saat checklist dibentuk. Isi paling banyak satu: floor atau area.
-      - { name: divisionBuilding, resource: DivisionBuilding, required: true }
-      - { name: floor, resource: Floor }
-      - { name: area, resource: Area }
-      - { name: assignee, resource: AppUser }
+      - { name: divisionBuilding, label: Divisi dan gedung, resource: DivisionBuilding, required: true }
+      - { name: floor, label: Lantai, resource: Floor, where: { status: active } }
+      - { name: area, label: Area, resource: Area, where: { status: active } }
+      - { name: assignee, label: Petugas, resource: AppUser, where: { status: active } }
+    visible: { own: assignee, place: divisionBuilding, kind: templateVersion.workType.operationalDomain }
+    history: { resource: StatusHistory, of: checklist, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { assignee: assignee } }
+    actions:
+      # BR-059: hanya sebelum selesai, dan disertai alasan.
+      - { name: assign, label: Tetapkan petugas, icon: UserCheck, from: [Not Started, In Progress, Revision Required], ask: [assignee], reason: { label: Alasan }, done: Petugas ditetapkan. }
+      - { name: cancel, label: Batalkan checklist, icon: Ban, tone: danger, from: [Not Started, In Progress, Revision Required], to: Cancelled, ask: [cancelReason], confirm: Checklist yang dibatalkan tidak bisa dikerjakan lagi., done: Checklist dibatalkan. }
     operations: [list, create, retrieve, update]
     events: [Create, AttributeValueChange, StateChange]
     examples:
-      - { id: chk-0001, name: CONTOH-0001, periodDate: "2027-01-04T17:00:00Z", status: Completed, slotName: Pagi, availableAt: "2027-01-04T23:00:00Z", dueAt: "2027-01-05T02:00:00Z", cutoffAt: "2027-01-05T05:00:00Z", templateVersion: { id: ver-toilet-a-1 }, templateAssignment: { id: tas-toilet-a }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet }, assignee: { id: usr-budi } }
-      - { id: chk-0002, name: CONTOH-0002, periodDate: "2027-01-05T17:00:00Z", status: Not Started, slotName: Pagi, availableAt: "2027-01-05T23:00:00Z", dueAt: "2027-01-06T02:00:00Z", cutoffAt: "2027-01-06T05:00:00Z", templateVersion: { id: ver-toilet-a-1 }, templateAssignment: { id: tas-toilet-a }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet }, assignee: { id: usr-budi } }
+      # Budi mengerjakan yang pertama, yang kedua belum punya petugas, dan yang ketiga milik Sari di gedung lain.
+      - { id: chk-0001, name: CONTOH-0001, periodDate: "2026-12-28", status: Not Started, slotName: Pagi, dueAt: "2027-12-31T10:00:00Z", templateVersion: { id: ver-toilet-a-1 }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet }, assignee: { id: usr-budi } }
+      - { id: chk-0002, name: CONTOH-0002, periodDate: "2026-12-29", status: Not Started, slotName: Pagi, dueAt: "2027-12-31T10:00:00Z", templateVersion: { id: ver-toilet-a-1 }, divisionBuilding: { id: map-ga-a }, area: { id: area-a1-toilet } }
+      - { id: chk-0003, name: CONTOH-0003, periodDate: "2026-12-28", status: Not Started, slotName: Siang, dueAt: "2027-12-31T10:00:00Z", templateVersion: { id: ver-toilet-a-1 }, divisionBuilding: { id: map-ga-b }, floor: { id: flr-b1 }, assignee: { id: usr-sari } }
 
   - name: StatusHistory
-    description: Riwayat status dan perubahan petugas pada checklist. Dicatat oleh service.
+    label: Riwayat status
+    description: Kapan status atau petugas checklist berubah, dan oleh siapa.
     fields:
-      - { name: fromStatus, type: string, maxLength: 50, description: Kosong pada saat checklist dibentuk. }
-      - { name: toStatus, type: string, required: true, maxLength: 50 }
-      - { name: occurredAt, type: datetime, required: true }
-      - { name: reason, type: string, maxLength: 1000, description: Alasan pengalihan petugas. Alasan pembatalan ada di checklist. }
+      - { name: fromStatus, label: Dari, type: string, maxLength: 50, description: Kosong pada saat checklist dibentuk. }
+      - { name: toStatus, label: Menjadi, type: string, required: true, maxLength: 50 }
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: reason, label: Alasan, type: string, maxLength: 1000, description: Alasan pengalihan petugas. Alasan pembatalan ada di checklist. }
     references:
-      - { name: checklist, resource: ChecklistInstance, required: true }
-      - { name: assignee, resource: AppUser }
+      - { name: checklist, label: Checklist, resource: ChecklistInstance, required: true }
+      - { name: assignee, label: Petugas, resource: AppUser }
       # Kosong berarti dilakukan oleh sistem.
-      - { name: actor, resource: AppUser }
+      - { name: actor, label: Oleh, resource: AppUser }
+    audit: false
+    visible: { as: checklist }
     operations: [list, retrieve]
     events: []
-    examples:
-      - { id: sth-0001-1, toStatus: Not Started, occurredAt: "2027-01-04T23:00:00Z", checklist: { id: chk-0001 }, assignee: { id: usr-budi } }
-      - { id: sth-0001-2, fromStatus: Not Started, toStatus: In Progress, occurredAt: "2027-01-05T01:20:00Z", checklist: { id: chk-0001 }, assignee: { id: usr-budi }, actor: { id: usr-budi } }
-      - { id: sth-0001-3, fromStatus: In Progress, toStatus: Completed, occurredAt: "2027-01-05T01:50:00Z", checklist: { id: chk-0001 }, assignee: { id: usr-budi }, actor: { id: usr-budi } }
-      - { id: sth-0002-1, toStatus: Not Started, occurredAt: "2027-01-05T23:00:00Z", checklist: { id: chk-0002 }, assignee: { id: usr-budi } }
 
   - name: ChecklistSubmission
-    description: Satu putaran submit. Isinya terkunci sejak waktu submit terisi (BR-055).
+    label: Pengiriman
+    description: Isian yang pernah dikirim. Yang sudah dikirim tidak bisa diubah.  # BR-055
     fields:
-      - { name: name, type: string, required: true, maxLength: 60, description: "Kode putaran yang unik, misalnya CONTOH-0001-1." }
-      - { name: roundNumber, type: integer, required: true }
-      - { name: startedAt, type: datetime }
-      - { name: lastSavedAt, type: datetime }
-      - { name: submittedAt, type: datetime, description: Submit pada putaran 1 menjadi dasar ketepatan waktu (BR-056). }
-      - { name: contentHash, type: string, maxLength: 128, description: Untuk memeriksa keutuhan isi. Caranya menunggu TBD-23. }
-      - { name: divisionSnapshot, type: string, maxLength: 200, description: Nama divisi saat disubmit (BR-084). }
-      - { name: buildingSnapshot, type: string, maxLength: 200, description: Nama gedung saat disubmit (BR-084). }
-      - { name: floorSnapshot, type: string, maxLength: 150, description: Nama lantai saat disubmit (BR-084). }
-      - { name: areaSnapshot, type: string, maxLength: 150, description: Nama area saat disubmit (BR-084). }
-      - { name: executorSnapshot, type: string, maxLength: 200, description: Nama petugas saat disubmit (BR-084). }
+      - { name: name, label: Nomor, type: string, required: true, maxLength: 60, description: "Kode putaran yang unik, misalnya CONTOH-0001-1." }
+      - { name: roundNumber, label: Putaran, type: integer, required: true }
+      - { name: startedAt, label: Mulai dikerjakan, type: datetime }
+      - { name: lastSavedAt, label: Terakhir disimpan, type: datetime }
+      - { name: submittedAt, label: Dikirim pada, type: datetime, description: Pengiriman pertama menentukan tepat waktu atau terlambat. }  # BR-056
+      - { name: note, label: Catatan petugas, type: text }
+      - { name: contentHash, label: Sidik isi, type: string, maxLength: 128, description: Untuk memeriksa bahwa isinya masih utuh. }  # TBD-23
+      - { name: divisionSnapshot, label: Divisi, type: string, maxLength: 200, description: Nama divisi saat dikirim. }  # BR-084
+      - { name: buildingSnapshot, label: Gedung, type: string, maxLength: 200, description: Nama gedung saat dikirim. }  # BR-084
+      - { name: floorSnapshot, label: Lantai, type: string, maxLength: 150, description: Nama lantai saat dikirim. }  # BR-084
+      - { name: areaSnapshot, label: Area, type: string, maxLength: 150, description: Nama area saat dikirim. }  # BR-084
+      - { name: executorSnapshot, label: Nama petugas, type: string, maxLength: 200, description: Nama petugas saat dikirim. }  # BR-084
     references:
-      - { name: checklist, resource: ChecklistInstance, required: true }
-      - { name: executor, resource: AppUser, required: true }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
-    examples:
-      - { id: sub-0001-1, name: CONTOH-0001-1, roundNumber: 1, startedAt: "2027-01-05T01:20:00Z", lastSavedAt: "2027-01-05T01:48:00Z", submittedAt: "2027-01-05T01:50:00Z", divisionSnapshot: General Affair, buildingSnapshot: Gedung A, floorSnapshot: Lantai 1, areaSnapshot: Toilet, executorSnapshot: Budi, checklist: { id: chk-0001 }, executor: { id: usr-budi } }
+      - { name: checklist, label: Checklist, resource: ChecklistInstance, required: true }
+      - { name: executor, label: Petugas, resource: AppUser, required: true }
+    audit: false
+    visible: { as: checklist }
+    unique: [[checklist, roundNumber]]
+    operations: [list, retrieve]
+    events: []
 
   - name: ChecklistAnswer
-    description: Jawaban satu field pada satu putaran submit. Label dan tipe field dibaca dari versi template.
+    label: Jawaban
+    description: Jawaban atas satu pertanyaan.
     fields:
-      - { name: fieldCode, type: string, required: true, maxLength: 50, description: Kode field pada versi template checklist. }
-      - { name: value, type: text, description: Kosong untuk Multi Select dan jawaban berupa foto atau tanda tangan. }
-      - { name: notApplicable, type: boolean, description: Field tersembunyi saat submit (BR-043). }
-      - { name: filledAt, type: datetime }
+      - { name: fieldCode, label: Pertanyaan, type: string, required: true, maxLength: 50, description: Kode pertanyaan di versi formnya. }
+      - { name: value, label: Jawaban, type: text, description: "Kosong bila jawabannya beberapa pilihan, foto, atau tanda tangan." }
+      - { name: notApplicable, label: Tidak berlaku, type: boolean, description: Pertanyaannya tidak tampil karena syaratnya tidak terpenuhi. }  # BR-043
+      - { name: filledAt, label: Diisi pada, type: datetime }
     references:
-      - { name: checklistSubmission, resource: ChecklistSubmission, required: true }
-      - { name: filledBy, resource: AppUser }
+      - { name: checklistSubmission, label: Pengiriman, resource: ChecklistSubmission, required: true }
+      - { name: filledBy, label: Diisi oleh, resource: AppUser }
     collections:
       - name: selectedOption
-        description: Pilihan pada Multi Select, satu baris per opsi.
+        label: Pilihan
+        description: Pilihan yang dijawab, bila boleh lebih dari satu.
         fields:
-          - { name: value, type: string, required: true, maxLength: 100 }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
-    examples:
-      - { id: ans-0001-1, fieldCode: toilet_bersih, value: "yes", notApplicable: false, filledAt: "2027-01-05T01:30:00Z", checklistSubmission: { id: sub-0001-1 }, filledBy: { id: usr-budi } }
-      - { id: ans-0001-2, fieldCode: alasan, notApplicable: true, checklistSubmission: { id: sub-0001-1 } }
-      - { id: ans-0001-3, fieldCode: kondisi_fasilitas, value: baik, notApplicable: false, filledAt: "2027-01-05T01:35:00Z", checklistSubmission: { id: sub-0001-1 }, filledBy: { id: usr-budi } }
-      - { id: ans-0001-4, fieldCode: sisa_tisu, value: "4", notApplicable: false, filledAt: "2027-01-05T01:40:00Z", checklistSubmission: { id: sub-0001-1 }, filledBy: { id: usr-budi } }
-      - { id: ans-0001-5, fieldCode: tindak_lanjut, notApplicable: true, checklistSubmission: { id: sub-0001-1 } }
-      - { id: ans-0001-6, fieldCode: ttd_petugas, notApplicable: false, filledAt: "2027-01-05T01:48:00Z", checklistSubmission: { id: sub-0001-1 }, filledBy: { id: usr-budi } }
+          - { name: value, label: Pilihan, type: string, required: true, maxLength: 100 }
+    audit: false
+    visible: { as: checklistSubmission }
+    unique: [[checklistSubmission, fieldCode]]
+    operations: [list, retrieve]
+    events: []
 
   - name: ChecklistAttachment
-    description: Foto atau file pada satu jawaban. Filenya di object storage. Tahap foto dibaca dari field template.
+    label: Foto dan file
+    description: Foto atau file yang dilampirkan ke satu jawaban.
     fields:
-      - { name: fileName, type: string, required: true, maxLength: 255 }
-      - { name: fileType, type: string, required: true, maxLength: 100 }
-      - { name: fileSize, type: integer, description: Ukuran dalam byte. }
-      - { name: fileUrl, type: string, required: true, maxLength: 1000 }
-      - { name: uploadedAt, type: datetime, required: true }
-      - { name: removedAt, type: datetime, description: Diisi saat foto dihapus sebelum submit agar penghapusannya tercatat (BR-063). }
+      - { name: fileName, label: Nama file, type: string, required: true, maxLength: 255 }
+      - { name: fileType, label: Jenis, type: string, required: true, maxLength: 100 }
+      - { name: fileSize, label: Ukuran (byte), type: integer, description: Ukuran dalam byte. }
+      - { name: fileUrl, label: Alamat file, type: string, required: true, maxLength: 1000 }
+      - { name: uploadedAt, label: Diunggah pada, type: datetime, required: true }
+      - { name: removedAt, label: Dihapus pada, type: datetime, description: Foto dihapus sebelum checklist dikirim. }  # BR-063
     references:
-      - { name: checklistAnswer, resource: ChecklistAnswer, required: true }
-      - { name: uploadedBy, resource: AppUser, required: true }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
+      - { name: checklistAnswer, label: Jawaban, resource: ChecklistAnswer, required: true }
+      - { name: uploadedBy, label: Diunggah oleh, resource: AppUser, required: true }
+    audit: false
+    visible: { as: checklistAnswer }
+    operations: [list, retrieve]
+    events: []
 
   - name: DigitalSignature
-    description: Tanda tangan pada satu jawaban sebagai konfirmasi internal, bukan tanda tangan tersertifikasi (BR-069).
+    label: Tanda tangan
+    description: Tanda tangan sebagai konfirmasi di dalam perusahaan, bukan tanda tangan tersertifikasi.  # BR-069
     fields:
-      - { name: imageUrl, type: string, required: true, maxLength: 1000 }
-      - { name: signedAt, type: datetime, required: true }
-      - { name: removedAt, type: datetime, description: Diisi saat tanda tangan dihapus karena pengalihan petugas (BR-060). }
+      - { name: imageUrl, label: Gambar, type: string, required: true, maxLength: 1000 }
+      - { name: signedAt, label: Waktu, type: datetime, required: true }
+      - { name: removedAt, label: Dihapus pada, type: datetime, description: Dihapus karena petugasnya diganti. }  # BR-060
     references:
-      - { name: checklistAnswer, resource: ChecklistAnswer, required: true }
-      - { name: signer, resource: AppUser, required: true }
-    operations: [list, create, retrieve, update]
-    events: [Create, AttributeValueChange]
-    examples:
-      - { id: sig-0001-1, imageUrl: "https://storage.example.com/signature/contoh-0001.png", signedAt: "2027-01-05T01:48:00Z", checklistAnswer: { id: ans-0001-6 }, signer: { id: usr-budi } }
+      - { name: checklistAnswer, label: Jawaban, resource: ChecklistAnswer, required: true }
+      - { name: signer, label: Oleh, resource: AppUser, required: true }
+    audit: false
+    visible: { as: checklistAnswer }
+    operations: [list, retrieve]
+    events: []
 
   - name: Verification
-    description: Keputusan verifikasi atas satu putaran submit. Tidak dapat diubah setelah disimpan (BR-072).
+    label: Hasil pemeriksaan
+    description: Keputusan supervisor atas isian yang dikirim. Tidak bisa diubah lagi.  # BR-072
     fields:
-      - { name: decision, type: string, required: true, enum: [approve, request_revision, reject] }
-      - { name: note, type: text, description: Wajib untuk permintaan revisi dan penolakan (BR-071). }
-      - { name: decidedAt, type: datetime, required: true }
-      - { name: level, type: integer, description: Selalu 1 selama verifikasi bertingkat belum dipakai (OQ-15). }
+      - { name: decision, label: Keputusan, type: string, required: true, enum: [approve, request_revision, reject], labels: { approve: Disetujui, request_revision: Perlu diperbaiki, reject: Ditolak } }
+      - { name: note, label: Catatan, type: text, description: Wajib diisi bila minta diperbaiki. }  # BR-071
+      - { name: decidedAt, label: Waktu, type: datetime, required: true }
+      - { name: level, label: Tingkat, type: integer, description: Selalu 1 selama verifikasi bertingkat belum dipakai (OQ-15). }
     references:
-      - { name: checklistSubmission, resource: ChecklistSubmission, required: true }
-      - { name: verifier, resource: AppUser, required: true }
+      - { name: checklistSubmission, label: Pengiriman, resource: ChecklistSubmission, required: true }
+      - { name: verifier, label: Oleh, resource: AppUser, required: true }
     collections:
       - name: flaggedField
-        description: Field yang perlu diperbaiki.
+        label: Yang perlu diperbaiki
+        description: Pertanyaan yang perlu diperbaiki.
         fields:
-          - { name: fieldCode, type: string, required: true, maxLength: 50 }
-          - { name: note, type: string, maxLength: 1000 }
-    operations: [list, create, retrieve]
+          - { name: fieldCode, label: Pertanyaan, type: string, required: true, maxLength: 50 }
+          - { name: note, label: Catatan, type: string, maxLength: 1000 }
+    audit: false
+    visible: { as: checklistSubmission }
+    operations: [list, retrieve]
     events: [Create]
 
   # ── Notifikasi, konfigurasi, dan audit (BRD 19, 21, FR-ORG-006) ──
   - name: NotificationRule
-    description: Kejadian notifikasi beserta pengaturannya (FR-NOTIF-004). Channel menunggu TBD-04.
+    label: Aturan notifikasi
+    description: Kejadian yang diberitahukan, dan kepada siapa.  # FR-NOTIF-004, TBD-04
     fields:
-      - { name: name, type: string, required: true, maxLength: 150 }
-      - { name: eventCode, type: string, required: true, enum: [N-01, N-02, N-03, N-04, N-05, N-06, N-07, N-08, N-09, N-10, N-11] }
-      - { name: enabled, type: boolean }
-      - { name: reminderMinutes, type: integer, description: Jarak pengingat dalam menit. Nilainya menunggu TBD-05. }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: eventCode, label: Kode kejadian, type: string, required: true, enum: [N-01, N-02, N-03, N-04, N-05, N-06, N-07, N-08, N-09, N-10, N-11] }
+      - { name: enabled, label: Aktif, type: boolean }
+      - { name: reminderMinutes, label: Pengingat (menit), type: integer, description: Berapa menit sebelumnya diingatkan. }  # TBD-05
     collections:
       - name: recipientType
+        label: Penerima
         description: Jenis penerima, satu baris per jenis.
         fields:
-          - { name: type, type: string, required: true, enum: [executor, previous_executor, verifier, supervisor] }
-    operations: [list, create, retrieve, update]
+          - { name: type, label: Penerima, type: string, required: true, enum: [executor, previous_executor, verifier, supervisor], labels: { executor: Petugas, previous_executor: Petugas lama, verifier: Pemeriksa, supervisor: Supervisor } }
+    operations: [list, retrieve, update]
     events: [AttributeValueChange]
     examples:
       - { id: ntf-01, eventCode: N-01, name: Penugasan checklist baru, enabled: true, recipientType: [{ type: executor }] }
@@ -801,29 +1052,31 @@ resources:
       - { id: ntf-11, eventCode: N-11, name: Checklist tanpa petugas, enabled: true, recipientType: [{ type: supervisor }] }
 
   - name: Notification
-    description: Notifikasi yang dikirim sistem beserta hasil pengirimannya. Tidak memuat isi jawaban.
+    label: Notifikasi
+    description: Notifikasi yang dikirim sistem, dan apakah sampai.
     fields:
-      - { name: message, type: text, required: true, description: Isi pesan saat dikirim. }
-      - { name: sentAt, type: datetime }
-      - { name: status, type: string, required: true, enum: [pending, sent, failed] }
+      - { name: message, label: Pesan, type: text, required: true, description: Isi pesan saat dikirim. }
+      - { name: sentAt, label: Dikirim pada, type: datetime }
+      - { name: status, label: Status, type: string, required: true, enum: [pending, sent, failed], labels: { pending: Menunggu, sent: Terkirim, failed: Gagal } }
     references:
-      - { name: notificationRule, resource: NotificationRule, required: true }
-      - { name: recipient, resource: AppUser, required: true }
-      - { name: checklist, resource: ChecklistInstance }
+      - { name: notificationRule, label: Aturan, resource: NotificationRule, required: true }
+      - { name: recipient, label: Penerima, resource: AppUser, required: true }
+      - { name: checklist, label: Checklist, resource: ChecklistInstance }
     operations: [list, retrieve]
     events: [Create]
 
   - name: AppConfiguration
-    description: Parameter aplikasi yang dapat diubah tanpa rilis baru (FR-ORG-006).
+    label: Konfigurasi aplikasi
+    description: Pengaturan aplikasi yang bisa diubah tanpa rilis baru.  # FR-ORG-006
     fields:
-      - { name: name, type: string, required: true, maxLength: 200 }
-      - { name: parameterKey, type: string, required: true, maxLength: 100 }
-      - { name: value, type: string, maxLength: 1000, description: Kosong berarti nilainya belum ditetapkan. }
-      - { name: unit, type: string, maxLength: 50 }
-      - { name: minValue, type: string, maxLength: 50 }
-      - { name: maxValue, type: string, maxLength: 50 }
-      - { name: description, type: text }
-    operations: [list, create, retrieve, update]
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: parameterKey, label: Kunci, type: string, required: true, maxLength: 100 }
+      - { name: value, label: Nilai, type: string, maxLength: 1000, description: Kosong berarti nilainya belum ditetapkan. }
+      - { name: unit, label: Satuan, type: string, maxLength: 50 }
+      - { name: minValue, label: Minimum, type: string, maxLength: 50 }
+      - { name: maxValue, label: Maksimum, type: string, maxLength: 50 }
+      - { name: description, label: Keterangan, type: text }
+    operations: [list, retrieve, update]
     events: [AttributeValueChange]
     examples:
       - { id: cfg-session-idle, name: Durasi sesi tanpa aktivitas, parameterKey: session.idleTimeout, unit: menit, description: Nilai menunggu TBD-01. }
@@ -832,23 +1085,25 @@ resources:
       - { id: cfg-reminder, name: Pengingat sebelum tenggat, parameterKey: reminder.beforeDue, unit: menit, description: Nilai menunggu TBD-05. }
 
   - name: AuditLog
-    description: Catatan aktivitas. Hanya bisa dibaca dan ditulis oleh service (BR-082, BR-083).
+    label: Catatan audit
+    description: Siapa mengubah apa, dan kapan. Tidak bisa diubah siapa pun.  # BR-082, BR-083
     fields:
-      - { name: occurredAt, type: datetime, required: true }
-      - { name: action, type: string, required: true, maxLength: 100, description: Jenis aktivitas (BRD 21.2). }
-      - { name: objectType, type: string, required: true, maxLength: 100 }
-      - { name: objectKey, type: string, required: true, maxLength: 100 }
-      - { name: objectNameSnapshot, type: string, maxLength: 250, description: Nama objek saat dicatat (BRD 25.7 nomor 8). }
-      - { name: reason, type: text }
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: action, label: Aksi, type: string, required: true, maxLength: 100, description: Yang dilakukan. }  # BRD 21.2
+      - { name: objectType, label: Jenis data, type: string, required: true, maxLength: 100 }
+      - { name: objectKey, label: ID, type: string, required: true, maxLength: 100 }
+      - { name: objectNameSnapshot, label: Data, type: string, maxLength: 250, description: Nama datanya saat itu. }  # BRD 25.7 nomor 8
+      - { name: reason, label: Alasan, type: text }
     references:
       # Kosong berarti dilakukan oleh sistem.
-      - { name: actor, resource: AppUser }
+      - { name: actor, label: Oleh, resource: AppUser }
     collections:
       - name: change
+        label: Perubahan
         description: Nilai sebelum dan sesudah, satu baris per atribut. Kredensial tidak pernah dicatat.
         fields:
-          - { name: attribute, type: string, required: true, maxLength: 100 }
-          - { name: oldValue, type: text }
-          - { name: newValue, type: text }
+          - { name: attribute, label: Atribut, type: string, required: true, maxLength: 100 }
+          - { name: oldValue, label: Sebelum, type: text }
+          - { name: newValue, label: Sesudah, type: text }
     operations: [list, retrieve]
     events: []

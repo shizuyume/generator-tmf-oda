@@ -288,6 +288,10 @@ func TestAccess(t *testing.T) {
 	}
 }
 
+type broken struct{}
+
+func (broken) Verify(*http.Request) (*Principal, error) { return nil, errors.New("no database") }
+
 func TestMiddlewareAndRequire(t *testing.T) {
 	v, _ := NewAPIKey("k")
 	r, _ := LoadRBAC(writePolicy(t, "roles: {}"))
@@ -334,6 +338,14 @@ func TestMiddlewareAndRequire(t *testing.T) {
 				t.Fatalf("got %d %q", w.Code, w.Body.String())
 			}
 		})
+	}
+
+	// A verifier that cannot tell at the moment sends nobody away.
+	eng1 := gin.New()
+	eng1.GET("/", Middleware(broken{}, onErr), func(c *gin.Context) { c.Status(200) })
+	w1 := httptest.NewRecorder()
+	if eng1.ServeHTTP(w1, httptest.NewRequest(http.MethodGet, "/", nil)); w1.Code != 503 {
+		t.Fatalf("broken verifier: %d", w1.Code)
 	}
 
 	// Middleware without onErr still aborts with the status.

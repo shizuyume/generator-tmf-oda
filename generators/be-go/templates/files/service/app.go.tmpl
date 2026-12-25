@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -336,7 +336,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer stopRate()
 
 	srv := &http.Server{
-		Addr: ":" + strconv.Itoa(cfg.Port), Handler: engine,
+		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second,
 		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20,
 	}
@@ -351,7 +351,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if cfg.MetricsEnabled && cfg.MetricsPort > 0 {
 		m := http.NewServeMux()
 		m.Handle("GET /metrics", metrics.HTTPHandler())
-		ms := &http.Server{Addr: ":" + strconv.Itoa(cfg.MetricsPort), Handler: m, ReadHeaderTimeout: 10 * time.Second}
+		ms := &http.Server{Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.MetricsPort)), Handler: m, ReadHeaderTimeout: 10 * time.Second}
 		g.Go(func() error {
 			if err := ms.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				return err
@@ -395,19 +395,18 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return g.Wait()
 }
 
-{{if .Has "files"}}// bodyLimit lets a file be larger than what is written as JSON.
-func bodyLimit(cfg *config.Config) gin.HandlerFunc {
-	text := httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError)
-	file := httpsec.BodyLimit(cfg.FileMaxBytes, func(c *gin.Context, status int, message string) {
-		apperr.Write(c, apperr.Refuse(status, "file-size", message))
-	})
-	return func(c *gin.Context) {
-		if ct := c.ContentType(); ct == "" || strings.HasSuffix(ct, "json") {
-			text(c)
-			return
-		}
-		file(c)
+{{if .Has "files"}}// fileTooLarge refuses a file before it is read.
+func fileTooLarge(c *gin.Context, status int, message string) {
+	apperr.Write(c, apperr.Refuse(status, "file-size", message))
+}
+
+{{end}}{{if .Has "access"}}// noSession answers a request for which nobody has signed in, or whose session is over.
+func noSession(c *gin.Context, status int, message string) {
+	err := apperr.New(status, message)
+	if status == http.StatusUnauthorized {
+		err.Problem = "session"
 	}
+	apperr.Write(c, err)
 }
 
 {{end}}// userOf names the caller in the log.
@@ -449,7 +448,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		return nil, nil, err
 	}
 {{- if .Has "files"}}
-	e.Use(cors, bodyLimit(cfg), httpx.CleanInput())
+	e.Use(cors, files.ByKind(httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpsec.BodyLimit(cfg.FileMaxBytes, fileTooLarge)), httpx.CleanInput())
 {{- else}}
 	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpx.CleanInput())
 {{- end}}
@@ -457,8 +456,12 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		e.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(database.AllowMissing(c.Request.Context())) })
 	}
 	stop := func() {}
-	refused := apperr.OnError
+	refused := {{if .Has "access"}}noSession{{else}}apperr.OnError{{end}}
+{{- if .Has "files"}}
+	guards := []gin.HandlerFunc{files.ByKind(httpsec.Deadline(cfg.RequestTimeout), files.Deadline(cfg.UploadTimeout))}
+{{- else}}
 	guards := []gin.HandlerFunc{httpsec.Deadline(cfg.RequestTimeout)}
+{{- end}}
 	if cfg.RateLimitRPS > 0 {
 		limit := httpsec.NewLimiter(httpsec.RateLimitConfig{RPS: cfg.RateLimitRPS, Burst: cfg.RateLimitBurst}, apperr.OnError)
 		stop = limit.Stop
@@ -466,7 +469,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		// Whoever has no valid credentials is counted by address, so keys cannot be tried out.
 		refused = func(c *gin.Context, status int, message string) {
 			if limit.Allow(c) {
-				apperr.OnError(c, status, message)
+				{{if .Has "access"}}noSession{{else}}apperr.OnError{{end}}(c, status, message)
 			}
 		}
 	}

@@ -6,7 +6,12 @@ import { layoutSchema } from './layoutSchema.mjs';
 // Used by the app (tools/layoutYaml.ts) and by the generator, so both accept the same layouts: first
 // the shape of the YAML, then every name in it against the app (spec/layout.names.json).
 
-const DAY = /^(today|\d{4}-\d{2}-\d{2})$/;
+/** How days and hours are written in `min`, `max` and `default`. */
+const CLOCK = {
+  date: { form: /^(today|\d{4}-\d{2}-\d{2})$/, wanted: 'a day, 2026-01-31 or today' },
+  time: { form: /^(now|([01]\d|2[0-3]):[0-5]\d)$/, wanted: 'an hour, 06:00 or now' },
+  datetime: { form: /^(today|now|\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?)$/, wanted: 'a point in time, 2026-01-31T06:00, a day, today or now' },
+};
 const listed = (names) => `known: ${names.join(', ') || 'none'}`;
 const inRows = (rows, what) => (rows ?? []).flat().flatMap((column) => column[what] ?? []);
 
@@ -22,7 +27,7 @@ const shapeProblem = ({ instancePath, message, params }) => {
 function valueProblem(value, kind, options, limit) {
   if (kind === 'boolean') return typeof value === 'boolean' ? null : 'true or false is needed';
   if (kind === 'number') return typeof value === 'number' ? null : 'a number is needed';
-  if (kind === 'date') return DAY.test(value) ? null : 'a day, 2026-01-31 or today, is needed';
+  if (kind in CLOCK) return CLOCK[kind].form.test(value) ? null : `${CLOCK[kind].wanted}, is needed`;
   if (options) return options.includes(String(value)) ? null : `"${value}" is not one of its options (${options.join(', ')})`;
   // 1.0 without quotes is the number 1
   if (typeof value !== 'string') return `a text is needed: put "${value}" in quotes`;
@@ -32,8 +37,33 @@ function valueProblem(value, kind, options, limit) {
 /** The values a field can be given: those of the layout, else those of the API; undefined = any. */
 const optionsOf = (path, { options = {} }, controls = {}) => controls[path]?.options?.map((o) => o.value ?? o) ?? options[path];
 
-function checkControls(controls, own, where) {
-  const { inputs, limits = {}, options = {} } = own;
+/** What stands in the way of showing a number as a scale. */
+function scaleProblem({ whole, ...limits } = {}, rule = {}) {
+  const { min, max } = { ...limits, ...rule };
+  if (!whole) return 'rating is for whole numbers';
+  if (typeof min !== 'number' || typeof max !== 'number') return 'rating needs a min and a max, in form.rules';
+  return max - min > 10 ? 'rating shows 11 steps at most' : null;
+}
+
+/** The fields directly inside an object or a list. */
+const fieldsIn = (inputs, path) => Object.keys(inputs).filter((p) => p.startsWith(`${path}.`) && !p.slice(path.length + 1).includes('.'));
+
+/** Is an entry of the list one choice and nothing else? */
+function isOfChoices(path, inputs, controls) {
+  const [only, ...more] = fieldsIn(inputs, path);
+  return more.length === 0 && (['ref', 'enum'].includes(inputs[only]) || (inputs[only] === 'text' && !!controls[only]?.options));
+}
+
+/** What is wrong with options that are the entries of another list. */
+function optionsFromProblem(path, { list, ...attributes }, inputs) {
+  if (inputs[list] !== 'list' || list.includes('.')) return `"${list}" is not a list of the form`;
+  if (path.startsWith(`${list}.`)) return `"${list}" is the list it is in; another one is needed`;
+  const wrong = Object.entries(attributes).find(([, name]) => !['text', 'enum'].includes(inputs[`${list}.${name}`]));
+  return wrong ? `${wrong[0]}: "${wrong[1]}" is not a text of its entries (${listed(fieldsIn(inputs, list).map((p) => p.slice(list.length + 1)))})` : null;
+}
+
+function checkControls(controls, own, rules, where) {
+  const { inputs, limits = {}, options = {}, numbers = {} } = own;
   const errors = [];
   for (const [path, settings] of Object.entries(controls)) {
     const say = (message) => errors.push(`${where}."${path}": ${message}`);
@@ -44,10 +74,19 @@ function checkControls(controls, own, where) {
     }
     const has = FIELDS[kind];
     for (const name of Object.keys(settings).filter((n) => n !== 'control' && !has.settings.includes(n))) say(`${name} is no setting for a ${kind} field (${has.settings.join(', ')})`);
-    const looks = settings.options ? CHOICES : has.controls;
+    const looks = settings.options || settings.optionsFrom ? CHOICES : has.controls;
     if (settings.control && !looks.includes(settings.control)) {
       const hint = has.settings.includes('options') && !settings.options && CHOICES.includes(settings.control) ? '; it needs options' : '';
       say(`${settings.control} is no control for a ${kind} field (${looks.join(', ') || 'it has none'})${hint}`);
+    } else if (settings.control === 'rating') {
+      const problem = scaleProblem(numbers[path], rules[path]);
+      if (problem) say(problem);
+    } else if (['checkboxes', 'multi-select'].includes(settings.control) && !isOfChoices(path, inputs, controls)) {
+      say(`${settings.control} is for a list whose entries are one relation, or one value with options (${listed(fieldsIn(inputs, path))})`);
+    }
+    if (settings.optionsFrom && has.settings.includes('optionsFrom')) {
+      const problem = settings.options ? 'options says already what can be chosen, keep one' : optionsFromProblem(path, settings.optionsFrom, inputs);
+      if (problem) say(`optionsFrom: ${problem}`);
     }
     if (settings.options && has.settings.includes('options')) {
       const given = settings.options.map((o) => o.value ?? o);
@@ -86,7 +125,7 @@ function checkRules(rules, { inputs, limits = {}, fields }, controls, where) {
     }
     // the path of something next to this field, or inside it
     const beside = (name) => [...path.split('.').slice(0, -1), name].join('.');
-    const sameKind = (a, b) => inputs[a] === inputs[b] && ['date', 'number'].includes(inputs[a]);
+    const sameKind = (a, b) => inputs[a] === inputs[b] && (inputs[a] === 'number' || inputs[a] in CLOCK);
 
     if (rule.unique && !(path in fields)) say('unique only works for a field of the record itself, not inside an object or a list');
     if (rule.maxLength > limits[path]) say(`maxLength ${rule.maxLength}: the service stores ${limits[path]} characters at most`);
@@ -100,10 +139,11 @@ function checkRules(rules, { inputs, limits = {}, fields }, controls, where) {
     }
     for (const limit of ['min', 'max'].filter((n) => FIELDS[kind].rules.includes(n) && rule[n] !== undefined)) {
       const value = rule[limit];
-      if ((typeof value === 'string') !== (kind === 'date')) say(`${limit}: ${kind === 'date' ? 'a day, 2026-01-31 or today' : 'a number'} is needed`);
+      const clock = CLOCK[kind];
+      if (clock ? !clock.form.test(value) : typeof value !== 'number') say(`${limit}: ${clock?.wanted ?? 'a number'} is needed`);
       else if (kind === 'list' && !(Number.isInteger(value) && value >= 1)) say(`${limit}: a list has 1 entry or more`);
     }
-    if (typeof rule.min === typeof rule.max && rule.min > rule.max && rule.min !== 'today') say('min is more than max');
+    if (typeof rule.min === typeof rule.max && rule.min > rule.max && !['today', 'now'].includes(rule.min)) say('min is more than max');
     if (typeof rule.notBefore === 'string') {
       const other = beside(rule.notBefore);
       if (!inputs[other]) say(`notBefore: "${rule.notBefore}" is not next to it`);
@@ -144,7 +184,7 @@ function conditionProblems(condition, kinds, options) {
   if (tests.length !== 1) return [`one test is needed: ${TESTS.join(', ')}`];
   if (tests[0] === 'filled') return [];
   const kind = kinds[field];
-  if (['date', 'json', 'ref', 'group', 'list'].includes(kind)) return [`${tests[0]} cannot be asked of a ${kind} field, only filled`];
+  if ([...Object.keys(CLOCK), 'json', 'ref', 'group', 'list'].includes(kind)) return [`${tests[0]} cannot be asked of a ${kind} field, only filled`];
   const allowed = options(field);
   return [condition[tests[0]]].flat().map((v) => valueProblem(v, kind, allowed, Infinity)).filter(Boolean).map((p) => `${tests[0]}: ${p}`);
 }
@@ -170,6 +210,23 @@ function checkConditions(sections, hidden, own, controls, where) {
   const found = Object.keys(dependsOn).map((f) => circle(f)).find(Boolean);
   if (found) errors.push(`${where}: showWhen goes in a circle: ${found.join(' → ')}`);
   return errors;
+}
+
+// ── related records ──
+
+/** Problems of `detail.related`: pages that refer to this one, by a reference they have, with columns of their own list. */
+function checkRelated(related, own, pages, where) {
+  return related.flatMap(({ page, by, columns = [] }, i) => {
+    const references = own.related?.[page];
+    if (!references) return [`${where}[${i}]: no record of "${page}" refers to this page (${listed(Object.keys(own.related ?? {}))})`];
+    const unknown = columns.filter((c) => !pages[page].columns.includes(c));
+    return [
+      ...(by && !references.includes(by) ? [`${where}[${i}].by: "${by}" does not exist (${listed(references)})`] : []),
+      ...(!by && references.length > 1 ? [`${where}[${i}]: say by which reference: by (${listed(references)})`] : []),
+      ...(related.findIndex((r) => r.page === page && (r.by ?? references[0]) === (by ?? references[0])) !== i ? [`${where}[${i}]: "${page}" is there more than once`] : []),
+      ...unknown.map((c) => `${where}[${i}].columns: "${c}" does not exist (${listed(pages[page].columns)})`),
+    ];
+  });
 }
 
 let validate;
@@ -227,6 +284,8 @@ export function checkLayout(layout, names) {
   const menu = (layout.shell?.menu ?? []).flatMap((g) => g.pages);
   known(Object.keys(names.menu), menu, 'shell.menu');
   once(menu, 'shell.menu');
+  known(Object.keys(names.menu), layout.shell?.hidden ?? [], 'shell.hidden');
+  for (const n of layout.shell?.hidden ?? []) if (menu.includes(n)) errors.push(`shell.hidden: "${n}" is in shell.menu as well`);
 
   const { home, ...pages } = layout.pages ?? {};
   for (const b of inRows(home?.rows, 'blocks')) {
@@ -258,7 +317,7 @@ export function checkLayout(layout, names) {
       either(page.form, 'rows', 'sections', `${key}.form`);
       const navigation = page.form.navigation ?? layout.defaults?.form?.navigation;
       if (page.form.rows && ['tabs', 'steps'].includes(navigation)) errors.push(`${key}.form.rows: ${navigation} show one section at a time; use navigation: scroll, or sections instead of rows`);
-      errors.push(...checkControls(controls, own, `${key}.form.controls`), ...checkRules(rules, own, controls, `${key}.form.rules`));
+      errors.push(...checkControls(controls, own, rules, `${key}.form.controls`), ...checkRules(rules, own, controls, `${key}.form.rules`));
 
       const sections = page.form.sections ?? inRows(page.form.rows, 'sections');
       const fields = Object.keys(own.fields);
@@ -290,6 +349,7 @@ export function checkLayout(layout, names) {
     // a tab may be named after a collection it shows, not after one that keeps a tab of its own
     once(['overview', ...keys(tabs), ...every.filter((c) => !shown.includes(c) && !whole.includes(c))], `${key}.detail.tabs`);
     known(every, Object.keys(collections), `${key}.detail.collections`);
+    errors.push(...checkRelated(page.detail?.related ?? [], own, names.pages, `${key}.detail.related`));
     for (const [c, { columns = [] }] of Object.entries(collections)) known(own.collections[c] ?? columns, columns, `${key}.detail.collections.${c}.columns`);
   }
   return errors;

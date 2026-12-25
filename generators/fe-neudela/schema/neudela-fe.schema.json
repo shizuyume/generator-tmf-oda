@@ -77,7 +77,8 @@
             },
             "uiLang": {
               "enum": [
-                "en"
+                "en",
+                "id"
               ]
             },
             "title": {
@@ -166,6 +167,11 @@
               "type": "string",
               "pattern": "^/",
               "description": "Endpoint yang menjawab hak pemanggil (backend Go)"
+            },
+            "session": {
+              "type": "string",
+              "pattern": "^/",
+              "description": "Tempat masuk dengan kata sandi; tanpa ini orang masuk di gateway"
             }
           }
         },
@@ -186,6 +192,11 @@
             },
             "apiProxyTargetDefault": {
               "type": "string"
+            },
+            "service": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Nama service di jaringannya; hanya perlu bila web server app ini yang meneruskan permintaan (session)"
             },
             "lookupMockBase": {
               "type": "string",
@@ -376,10 +387,26 @@
                     "type": "string"
                   },
                   "labelFields": {
-                    "description": "Own API only: the attributes a record is shown and searched by.",
+                    "description": "Own API only: the attributes a record is shown and searched by; `person.name` = of a related record.",
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "detail": {
+                    "description": "Own API only: the attribute that tells records of the same name apart, on the second line of an option; empty = there is none. Without it that line is the id.",
+                    "type": "string"
+                  },
+                  "where": {
+                    "description": "Own API only: the records that are offered: attribute (of a relation: its id) → the value it has to have.",
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
                     }
                   }
                 }
@@ -550,6 +577,10 @@
                   }
                 }
               }
+            },
+            "domain": {
+              "description": "The domain definition the app was made from, without its examples: what the service does besides keeping records.",
+              "type": "object"
             }
           }
         }
@@ -703,6 +734,17 @@
           "required": [
             "summary"
           ]
+        },
+        {
+          "required": [
+            "day"
+          ]
+        },
+        {
+          "required": [
+            "ref",
+            "text"
+          ]
         }
       ]
     },
@@ -739,7 +781,8 @@
             "mono-plain",
             "count-badge",
             "datetime-stack",
-            "ref-stack"
+            "ref-stack",
+            "file"
           ]
         },
         "value": {
@@ -770,6 +813,9 @@
             "one",
             "many"
           ]
+        },
+        "file": {
+          "$ref": "#/$defs/file"
         }
       }
     },
@@ -787,6 +833,8 @@
             "textarea",
             "boolean",
             "date",
+            "datetime",
+            "time",
             "enum",
             "number",
             "json",
@@ -852,6 +900,10 @@
         "maxItems": {
           "type": "integer",
           "minimum": 1
+        },
+        "dayOnly": {
+          "description": "date: sent as `2026-01-31`, not as a point in time.",
+          "type": "boolean"
         }
       }
     },
@@ -1160,10 +1212,447 @@
                 "overview",
                 "collections"
               ]
+            },
+            "status": {
+              "description": "The attribute that says how far a record is: `from` of the actions is about it.",
+              "type": "string"
+            },
+            "actions": {
+              "description": "The steps a record can take, besides being edited and deleted.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "label",
+                  "toast"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9]*$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/iconRef"
+                  },
+                  "tone": {
+                    "enum": [
+                      "brand",
+                      "neutral",
+                      "danger"
+                    ]
+                  },
+                  "from": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "form": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "fields",
+                      "payload"
+                    ],
+                    "properties": {
+                      "fields": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/$defs/field"
+                        }
+                      },
+                      "payload": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "reason": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "label",
+                      "maxLength"
+                    ],
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "required": {
+                        "type": "boolean"
+                      },
+                      "maxLength": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  },
+                  "confirm": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "toast": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "copy": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "related": {
+              "description": "Pages whose records refer to this one; a layout picks the ones that become a tab.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "page",
+                  "by",
+                  "label"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][A-Za-z0-9-]*$"
+                  },
+                  "page": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "fill": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "form",
+                "place",
+                "who"
+              ],
+              "properties": {
+                "status": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "open",
+                    "filling",
+                    "done"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "open": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "filling": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "review": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "revise": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "done": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "opens": {
+                  "type": "string"
+                },
+                "due": {
+                  "type": "string"
+                },
+                "closes": {
+                  "type": "string"
+                },
+                "form": {
+                  "type": "string"
+                },
+                "place": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "who": {
+                  "type": "string"
+                }
+              },
+              "description": "The record is work: a form, made from another record, that somebody fills in."
+            },
+            "builder": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "lists",
+                "draft",
+                "needs"
+              ],
+              "properties": {
+                "lists": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sections",
+                    "fields",
+                    "options",
+                    "files",
+                    "rules",
+                    "conditions"
+                  ],
+                  "properties": {
+                    "sections": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "string"
+                    },
+                    "options": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "string"
+                    },
+                    "rules": {
+                      "type": "string"
+                    },
+                    "conditions": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "draft": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "needs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "The record is such a form, put together on a page of its own."
+            },
+            "matrix": {
+              "description": "The records are roles; the collection that keeps what each may do, which is set in a table.",
+              "type": "string"
+            },
+            "review": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reviewer",
+                "decision",
+                "undecided",
+                "fine",
+                "decisions",
+                "note",
+                "steps",
+                "open"
+              ],
+              "properties": {
+                "person": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "rights": {
+                  "type": "string"
+                },
+                "place": {
+                  "type": "string"
+                },
+                "work": {
+                  "type": "string"
+                },
+                "indicators": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "list",
+                    "code",
+                    "labels"
+                  ],
+                  "properties": {
+                    "list": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "labels": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "reviewer": {
+                  "type": "string"
+                },
+                "decision": {
+                  "type": "string"
+                },
+                "undecided": {
+                  "type": "string"
+                },
+                "fine": {
+                  "type": "string"
+                },
+                "decisions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "note": {
+                  "type": "string"
+                },
+                "followUp": {
+                  "type": "string"
+                },
+                "steps": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "decide"
+                  ],
+                  "properties": {
+                    "decide": {
+                      "type": "string"
+                    },
+                    "follow": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "open": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "description": "The records are the items of an access review: what they say, who decides, and how."
+            },
+            "login": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "reset"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "photo": {
+                  "type": "string"
+                },
+                "reset": {
+                  "type": "string"
+                }
+              },
+              "description": "The records are the people who sign in; `reset` = the action that gives one a new password."
             }
           }
         }
       }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accept"
+      ],
+      "properties": {
+        "accept": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+          }
+        },
+        "maxSizeKb": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fixed": {
+          "description": "It can only be looked at here.",
+          "const": true
+        }
+      },
+      "description": "An attribute that holds the address of a file (docs/app-contract.md of be-go, 6)."
     }
   }
 }

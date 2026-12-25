@@ -4,8 +4,16 @@
  *
  *   node generators/fe-neudela/tools/neudela-go-live.mjs            test, then stop
  *   node generators/fe-neudela/tools/neudela-go-live.mjs --serve    service + portal, until Ctrl+C
+ *   node generators/fe-neudela/tools/neudela-go-live.mjs --serve --lan
+ *                                                              …and lets other devices in the same network open the
+ *                                                              portal, for trying it on a phone
  *   node generators/fe-neudela/tools/neudela-go-live.mjs --sso      the built portal behind a stand-in for the
  *                                                              company's SSO gateway; the service checks its tokens
+ *   node generators/fe-neudela/tools/neudela-go-live.mjs --checklist [--serve]
+ *                                                              the checklist app instead, where people sign in
+ *                                                              with a password. The test empties and fills the
+ *                                                              database <name>_test, which has to exist; --serve
+ *                                                              uses the one in .env as it is
  *        --service <dir>   default results/be-go/product-catalog-service
  *        --app <dir>       default results/fe-neudela/product-catalog-portal
  *        --spec <yaml>     default specs/fe-neudela/tmf620.yaml
@@ -18,7 +26,9 @@
  *
  * Values of .env are never printed: the password and the API key are masked in all output.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import url from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
@@ -29,9 +39,11 @@ const here = path.dirname(url.fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? path.resolve(args[args.indexOf(name) + 1]) : def);
 const SERVE = args.includes('--serve');
+const LAN = SERVE && args.includes('--lan');
 const SSO = args.includes('--sso');
-const SERVICE = opt('--service', path.join(RESULTS, 'be-go', 'product-catalog-service'));
-const APP = opt('--app', path.join(RESULTS, 'fe-neudela', 'product-catalog-portal'));
+const CHECKLIST = args.includes('--checklist');
+const SERVICE = opt('--service', path.join(RESULTS, 'be-go', CHECKLIST ? 'operational-checklist-service' : 'product-catalog-service'));
+const APP = opt('--app', path.join(RESULTS, 'fe-neudela', CHECKLIST ? 'operational-checklist-portal' : 'product-catalog-portal'));
 const SPEC = opt('--spec', path.join(SPECS, 'fe-neudela', 'tmf620.yaml'));
 
 const fail = (message) => {
@@ -63,8 +75,22 @@ const needed = ['DB_USER', 'DB_PASSWORD', 'DB_NAME'].filter((k) => text.includes
 const missing = [...needed, 'DATABASE_URL', ...((env.AUTH_MODE ?? 'apikey') === 'apikey' ? ['API_KEY'] : [])].filter((k) => !env[k]);
 if (missing.length) fail(`${path.relative(process.cwd(), envFile)}: fill in ${missing.join(', ')}`);
 
-const secrets = [env.DB_PASSWORD, env.API_KEY, /:\/\/[^:/]+:([^@]+)@/.exec(env.DATABASE_URL)?.[1]].filter((s) => s && s.length > 2);
+/** What the test of the checklist app needs besides .env: a database of its own, files that are thrown away. */
+const TESTING = CHECKLIST && !SERVE;
+const trial = {};
+if (TESTING) {
+  const database = new URL(env.DATABASE_URL);
+  if (!database.pathname.endsWith('_test')) database.pathname += '_test';
+  Object.assign(trial, {
+    DATABASE_URL: database.toString(), MIGRATE_DATABASE_URL: database.toString(), PORT: '3790', AUTH_MODE: 'password', BROKER: 'none', RATE_LIMIT_RPS: '0',
+    SEED_PASSWORD: `trial-${crypto.randomBytes(9).toString('base64url')}`, SESSION_COOKIE_SECURE: 'false', FILES_DIR: path.join(WORK, 'go-live', 'files'),
+  });
+  Object.assign(env, trial);
+}
+
+const secrets = [env.DB_PASSWORD, env.API_KEY, env.SEED_PASSWORD, /:\/\/[^:/]+:([^@]+)@/.exec(env.DATABASE_URL)?.[1]].filter((s) => s && s.length > 2);
 const masked = (s) => secrets.reduce((out, secret) => out.split(secret).join('•••'), String(s));
+env.HOST ??= '127.0.0.1'; // only this computer, so Windows Firewall does not ask; HOST in .env wins
 const PORT = env.PORT || '3620';
 const BASE = `http://localhost:${PORT}`;
 
@@ -105,7 +131,9 @@ async function start(label, command, argv, options, address) {
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { log = `${log}${d}`.slice(-4000); });
   if (!(await until(address, 40000, child))) fail(`${label} did not start\n${masked(log).trim()}`);
   console.log(`ok    ${label}: ${new URL(address).origin}`);
-  return () => masked(log);
+  return Object.assign(() => masked(log), {
+    stop: () => new Promise((resolve) => { child.once('exit', resolve); child.kill(); }),
+  });
 }
 
 /**
@@ -139,10 +167,29 @@ const name = path.basename(SERVICE);
 const binary = path.join(WORK, 'go-live', `${name}${process.platform === 'win32' ? '.exe' : ''}`);
 fs.mkdirSync(path.dirname(binary), { recursive: true });
 run('go build', 'go', ['build', '-o', binary, `./cmd/${name}`], { cwd: SERVICE, env: goEnv });
-run('migrate up', binary, ['migrate', 'up'], { cwd: SERVICE, env: goEnv });
+const command = (...argv) => run(argv.join(' '), binary, argv, { cwd: SERVICE, env: goEnv });
+/** The examples of the domain and nothing else. */
+const beginAnew = () => {
+  command('migrate', 'down', '--all');
+  fs.rmSync(trial.FILES_DIR, { recursive: true, force: true });
+  command('migrate', 'up');
+  command('seed');
+};
+if (TESTING) beginAnew();
+else command('migrate', 'up');
 const dist = path.join(WORK, 'go-live', 'dist');
 if (SSO) await startGateway({ port: GATEWAY, service: BASE, dist });
-const serviceLog = await start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);
+const serve = () => start('service', binary, ['serve'], { cwd: SERVICE, env: goEnv }, `${BASE}/ready`);
+let serviceLog = await serve();
+let failed = 0;
+
+if (TESTING) {
+  console.log('\n── the service, as its three kinds of user use it ──');
+  if (await check('neudela-checklist-probe.mjs', BASE, env.SEED_PASSWORD) !== 0) failed += 1;
+  await serviceLog.stop();
+  beginAnew();
+  serviceLog = await serve();
+}
 
 if (!fs.existsSync(path.join(APP, 'node_modules'))) fail(`run npm install in ${APP} first`);
 const vite = path.join(APP, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -161,20 +208,20 @@ if (SSO) {
 const viteConfig = fs.readFileSync(path.join(APP, 'vite.config.ts'), 'utf8');
 const appPort = SERVE ? /port: (\d+)/.exec(viteConfig)[1] : '4690';
 const APP_URL = `http://localhost:${appPort}`;
-await start('portal', process.execPath, [vite, '--port', appPort, '--strictPort'], {
+await start('portal', process.execPath, [vite, '--port', appPort, '--strictPort', ...(LAN ? ['--host'] : [])], {
   cwd: APP,
   env: { ...process.env, API_PROXY_TARGET: BASE, API_KEY: env.API_KEY ?? '' },
 }, `${APP_URL}/`);
 
 if (SERVE) {
   console.log('\nThe portal now reads and writes your PostgreSQL. Ctrl+C stops both.');
+  if (LAN) for (const { address, family, internal } of Object.values(os.networkInterfaces()).flat()) if (family === 'IPv4' && !internal) console.log(`On a phone in the same network: http://${address}:${appPort}/`);
   await new Promise(() => {});
 }
 
 // ── test ──
 
-let failed = 0;
-for (const [label, argv] of [
+for (const [label, argv] of TESTING ? [['the portal in a browser: an officer, a supervisor and an administrator', ['neudela-checklist-e2e.mjs', APP_URL, env.SEED_PASSWORD]]] : [
   ['requests of the frontend, one by one', ['neudela-be-probe.mjs', SPEC, BASE, '--backend', 'go']],
   ['the portal in a browser: requests and answers', ['neudela-contract-e2e.mjs', APP_URL]],
   ['the portal in a browser: what a form accepts', ['neudela-rules-e2e.mjs', APP_URL]],

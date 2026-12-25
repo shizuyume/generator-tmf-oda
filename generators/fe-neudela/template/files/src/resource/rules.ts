@@ -1,4 +1,5 @@
-import { formatDateRangeLabel } from '../components/list-table/format';
+import { dayOf, fromDay, fromMoment, hourOf, isHour, momentOf } from '../components/form/moments';
+import { formatDateRangeLabel, formatDateTime } from '../components/list-table/format';
 import { TEXT } from '../text';
 import { at } from './expr';
 import type { ItemFieldConfig, ListLimits, MinItems, ScalarFieldConfig } from './types';
@@ -52,27 +53,53 @@ function numberProblem(field: Extract<OneValue, { kind: 'number' }>, value: stri
   if (field.integer && !Number.isInteger(n)) return TEXT.form.wholeNumber;
   const { min = -Infinity, max = Infinity, notBefore } = field;
   if (n < min || n > max) {
-    if (max === Infinity) return TEXT.form.min(String(min));
-    return min === -Infinity ? TEXT.form.max(String(max)) : TEXT.form.between(String(min), String(max));
+    if (max === Infinity) return tooLow(String(min));
+    return min === -Infinity ? tooHigh(String(max)) : TEXT.form.between(String(min), String(max));
   }
   const other = notBefore && String(beside[notBefore.field] ?? '').trim();
   return other && NUMBER.test(other) && n < Number(other) ? notBefore!.message : null;
 }
 
-const twoDigits = (n: number) => String(n).padStart(2, '0');
-/** The user's calendar day of a moment, in an order texts sort by: `2026-01-31`. */
-const dayOf = (moment: Date) => `${moment.getFullYear()}-${twoDigits(moment.getMonth() + 1)}-${twoDigits(moment.getDate())}`;
-const limitDay = (limit: string) => (limit === 'today' ? dayOf(new Date()) : limit);
-/** A limit as the user reads it: "today", "Jan 31, 2026". */
-const limitText = (limit: string) => (limit === 'today' ? TEXT.form.today : formatDateRangeLabel(new Date(`${limit}T00:00:00`), new Date(`${limit}T00:00:00`)));
+type Clock = Extract<OneValue, { kind: 'date' | 'datetime' | 'time' }>;
 
-function dateProblem(field: Extract<OneValue, { kind: 'date' }>, value: string, beside: Values): string | null {
-  const day = dayOf(new Date(value));
-  if (field.min && day < limitDay(field.min)) return TEXT.form.earliest(limitText(field.min));
-  if (field.max && day > limitDay(field.max)) return TEXT.form.latest(limitText(field.max));
-  const other = field.notBefore && beside[field.notBefore.field];
-  // the same day is fine: the form picks days, a time of day may come from elsewhere
-  return other && day < dayOf(new Date(String(other))) ? field.notBefore!.message : null;
+/** A value as a text that sorts by time; '' = there is no whole one. A `date` is compared by its day: a time of day may come from elsewhere. */
+function clockOf(kind: Clock['kind'], value: string): string {
+  if (kind === 'time') return isHour(value) ? value : '';
+  if (kind === 'datetime') return fromMoment(value) ? value : '';
+  return fromDay(value) ? value : dayOf(new Date(value));
+}
+
+/** The first and the last a limit lets through: a day is a whole one for a point in time. */
+function limitsOf(kind: Clock['kind'], limit: string): [first: string, last: string] {
+  const now = new Date();
+  if (limit === 'now') return kind === 'time' ? [hourOf(now), hourOf(now)] : [momentOf(now), momentOf(now)];
+  const text = limit === 'today' ? dayOf(now) : limit;
+  return kind === 'datetime' && !text.includes('T') ? [`${text}T00:00`, `${text}T23:59`] : [text, text];
+}
+
+/** Is a limit a day or an hour, and not a number? */
+const isClock = (limit: string) => limit === 'today' || limit === 'now' || isHour(limit) || !!fromDay(limit) || !!fromMoment(limit);
+
+/** What a value has to be when it is under the first or over the last one allowed. */
+export const tooLow = (min: string) => (isClock(min) ? TEXT.form.earliest(limitText(min)) : TEXT.form.min(min));
+export const tooHigh = (max: string) => (isClock(max) ? TEXT.form.latest(limitText(max)) : TEXT.form.max(max));
+
+/** A limit as the user reads it: "today", "Jan 31, 2026", "06:00". */
+function limitText(limit: string): string {
+  if (limit === 'today' || limit === 'now') return TEXT.form[limit];
+  if (isHour(limit)) return limit;
+  const moment = fromMoment(limit);
+  return moment ? formatDateTime(moment.toISOString()) : formatDateRangeLabel(fromDay(limit), fromDay(limit));
+}
+
+function clockProblem({ kind, min, max, notBefore }: Clock, value: string, beside: Values): string | null {
+  const at = clockOf(kind, value);
+  if (!at) return kind === 'time' ? TEXT.form.hourWanted : value.startsWith('T') ? TEXT.form.dayMissing : TEXT.form.hourMissing;
+  if (min && at < limitsOf(kind, min)[0]) return tooLow(min);
+  if (max && at > limitsOf(kind, max)[1]) return tooHigh(max);
+  const other = notBefore && String(beside[notBefore.field] ?? '');
+  // the same is fine
+  return other && at < clockOf(kind, other) ? notBefore!.message : null;
 }
 
 function jsonProblem(field: Extract<OneValue, { kind: 'json' }>, value: string): string | null {
@@ -94,9 +121,8 @@ export function problemWith(field: OneValue, value: unknown, beside: Values = {}
   if (text === '') return field.required ? (field.required === true ? TEXT.form.required : field.required.message) : null;
   if (field.kind === 'boolean') return null;
   if (field.kind === 'number') return numberProblem(field, text, beside);
-  if (field.kind === 'date') return dateProblem(field, text, beside);
+  if (field.kind === 'date' || field.kind === 'datetime' || field.kind === 'time') return clockProblem(field, text, beside);
   if (field.kind === 'json') return jsonProblem(field, text);
-  if (field.kind === 'datetime' || field.kind === 'time') return null;
   return field.kind === 'enum' ? null : textProblem(field, text);
 }
 

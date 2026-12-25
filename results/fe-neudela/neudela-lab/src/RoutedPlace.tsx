@@ -17,8 +17,11 @@ interface Trail {
   back?: boolean;
 }
 
-/** What a form belongs to: a page, a record, or a nested one. Another tab or filter does not leave it. */
-const spotOf = ({ pathname, search }: Location) => `${pathname}?${new URLSearchParams(search).get('item') ?? ''}`;
+/** What a form belongs to: a page, a record, or a nested one. Another filter does not leave it, and another tab only if it is on one. */
+const spotOf = ({ pathname, search }: Location, within: 'record' | 'tab') => {
+  const query = new URLSearchParams(search);
+  return `${pathname}?${query.get('item') ?? ''}&${(within === 'tab' && query.get('tab')) || ''}`;
+};
 
 /**
  * The place of a page is its address: `/product-offering?page=2`, `/product-offering/offer-001/edit`.
@@ -32,8 +35,11 @@ export default function RoutedPlace({ base, title, children }: Readonly<{ base: 
   const { behind, fromList, back } = trail;
   const place = useMemo(() => fromAddress(pathname.slice(base.length), search, { behind, fromList }), [base, pathname, search, behind, fromList]);
 
-  const unsaved = useRef(false);
-  const blocker = useBlocker(useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => unsaved.current && spotOf(currentLocation) !== spotOf(nextLocation), []));
+  const unsaved: Keeper['unsaved'] = useRef<false | 'record' | 'tab'>(false);
+  const blocker = useBlocker(useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+    const within = unsaved.current;
+    return within !== false && spotOf(currentLocation, within) !== spotOf(nextLocation, within);
+  }, []));
 
   const [open, setOpen] = useState<string>();
   useEffect(() => { document.title = [open, title, BRAND.title].filter(Boolean).join(' · '); }, [open, title]);

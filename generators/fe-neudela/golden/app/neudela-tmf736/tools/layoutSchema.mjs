@@ -84,7 +84,8 @@ const blockOn = (page, known, extra = {}) => ({
   }),
 });
 
-const mode = { enum: ['dialog', 'page'], default: 'dialog' };
+const mode = about('auto = dialog sebesar isinya, atau halaman sendiri bila isiannya banyak. dialog tanpa size = dialog dengan lebar tetap.', { enum: ['auto', 'dialog', 'page'], default: 'auto' });
+const size = about('Lebar dialog: 520, 760, atau 1040 px. auto = mengikuti isinya, dan membesar bila isinya bertambah.', { enum: ['auto', 'sm', 'md', 'lg'], default: 'auto' });
 const navigation = { enum: ['scroll', 'tabs', 'steps'], default: 'scroll' };
 const unplaced = { enum: ['append', 'error'], default: 'append' };
 const afterCreate = about('Yang tampil setelah record dibuat: record itu, atau daftarnya.', { enum: ['record', 'list'], default: 'record' });
@@ -126,6 +127,7 @@ function definePage(page, own, app) {
       }),
       form: object({
         mode,
+        size,
         navigation,
         unplaced,
         afterCreate,
@@ -141,6 +143,8 @@ function definePage(page, own, app) {
         areas: object({ top: area, main: area, aside: area }),
         tabs: list(object({ key, label: string, show: about('Satu atau beberapa koleksi yang ditumpuk di tab ini.', eachOnce(collections)) }, ['key', 'label', 'show'])),
         collections: about('Tampilan tiap koleksi.', own ? object(mapValues(own.collections, look)) : { type: 'object', additionalProperties: look() }),
+        related: about('Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu.',
+          list(object({ page: named(own && Object.keys(own.related ?? {})), by: string, label: string, columns: eachOnce() }, ['page']))),
       }),
     }),
   };
@@ -168,6 +172,7 @@ export function layoutSchema(names) {
           type: 'array',
           items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
         }),
+        hidden: about('Halaman tanpa menu, misalnya karena sudah menjadi tab di halaman lain. Alamatnya tetap berlaku.', eachOnce(names && Object.keys(names.menu))),
         aboutApi: about('false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.', { type: 'boolean', default: true }),
         account: about('Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.', object({
           signOut: { type: 'string', pattern: '^(/|https?://)' },
@@ -175,7 +180,7 @@ export function layoutSchema(names) {
       }),
       theme: about('Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.', { ...shape(THEME, () => names && reference('token')), minProperties: 1 }),
       defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
-        form: object({ mode, navigation, unplaced, afterCreate }),
+        form: object({ mode, size, navigation, unplaced, afterCreate }),
         detail: object({ template }),
       })),
       pages: {

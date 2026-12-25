@@ -201,10 +201,16 @@
 /* it takes the focus when the page opens; there is nothing to do with it */
 .lab-title:focus { outline: none; }
 
-/* a calendar near the bottom opens upwards (components/calendarKeys.ts) */
-[data-calendar="up"] .neuron-datepicker-dropdown {
+/* near the bottom a calendar or a list opens upwards (components/popover.ts) */
+[data-popover="up"] .neuron-datepicker-dropdown,
+[data-popover="up"] .neuron-dropdown__menu {
   top: auto;
   bottom: calc(100% + 4px);
+}
+
+/* neudela swings a dialog in: not for whoever wants less movement */
+@media (prefers-reduced-motion: reduce) {
+  .neuron-modal { animation: none; }
 }
 
 /* ─── A finger instead of a mouse ───────────────────────────────────────── */
@@ -232,8 +238,8 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: max(100%, 40px);
-    height: 40px;
+    width: max(100%, 44px);
+    height: 44px;
     transform: translate(-50%, -50%);
   }
 
@@ -241,11 +247,9 @@
   .lt-cell-primary:has(> .lab-relation),
   .lt-cell-ellipsis:has(> .lab-relation),
   .dt-erow__title:has(> .lab-relation) {
-    margin-block: -10px;
-    padding-block: 10px;
+    margin-block: -12px;
+    padding-block: 12px;
   }
-
-  .lab-relation::after { height: 36px; }
 }
 
 /* Fluid: the page always spans the content area edge to edge — no max-width cap, so a
@@ -536,4 +540,10 @@
   .lab-kpi-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* a phone has no room for a name, of which two letters say nothing; if need be the title takes two lines */
+@media (max-width: 480px) {
+  .lab-account__name { display: none; }
+  .lab-topbar .neuron-toggle-label { white-space: nowrap; }
 }

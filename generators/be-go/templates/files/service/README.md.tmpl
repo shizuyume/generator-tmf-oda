@@ -13,13 +13,21 @@ The OpenAPI contract of each component is served at `/api/docs/<component>/opena
 ## Run locally
 
 ```bash
-cp .env.example .env            # then set DATABASE_URL and API_KEY
+cp .env.example .env            # then set DATABASE_URL{{if .Has "access"}}, SEED_PASSWORD and SESSION_COOKIE_SECURE=false{{else}} and API_KEY{{end}}
 set -a; . ./.env; set +a
 make migrate-up                 # versioned SQL migrations (no AutoMigrate)
 make seed                       # optional: create the spec examples
-make run                        # serves on :$PORT
+make run                        # serves on $HOST:$PORT
+{{- if .Has "access"}}
+curl -c cookies -H 'Content-Type: application/json' -d '{"login":"…","password":"…"}' localhost:$PORT/{{(index .Components 0).BasePath}}/session
+curl -b cookies localhost:$PORT/{{(index .Components 0).BasePath}}/access
+{{- else}}
 curl -H "x-api-key: $API_KEY" localhost:$PORT/{{(index .Components 0).BasePath}}/...
+{{- end}}
 ```
+
+`HOST=127.0.0.1` in `.env` lets only this computer connect, so Windows Firewall does not ask. Leave
+`HOST` empty where others have to reach the service: a server, a container, a phone on the same network.
 
 Probes: `/health`, `/live`, `/ready` (database). Metrics: `/metrics` (Prometheus).
 
@@ -53,7 +61,7 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
 - **Changing at the same time:** a record comes with an `ETag`; send it as `If-Match` with PATCH or
   DELETE and get 412 if somebody else was faster. Without the header the change is made anyway.
 - **Repeating a create:** send an `Idempotency-Key`; the same request again returns the first record.
-- **Deadline:** a request that takes longer than `REQUEST_TIMEOUT` is rolled back and answered 503.
+- **Deadline:** a request that takes longer than `REQUEST_TIMEOUT`{{if .Has "files"}} (`UPLOAD_TIMEOUT` when it brings a file){{end}} is rolled back and answered 503.
 - **Errors:** `{code, reason, message, status{{if .Caps.tmfErrorShape}}, @type: "Error"{{end}}}` for every failure, with
   `errors: [{path, message}]` when properties are refused; 503 has a `Retry-After`; 500
   never carries internal detail (it is logged with the request id).
@@ -73,6 +81,33 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
   rate limit per caller, body limit, CORS allowlist, secure headers; hub callbacks are
   checked against SSRF at subscription and at connection time.
 - **Who may do what:** `GET /<base path>/access` tells a caller, for frontends.
+{{- if .Has "access"}}
+
+## People, passwords and rights
+
+People sign in with a password (`AUTH_MODE=password`); the session is a cookie no script can read.
+What they may do is in the access matrix of the API, read anew for every request: a change counts at
+once, for everybody who has the role. Nobody changes what they may do themselves, and there is always
+somebody left who can change it for others.
+
+- **The first administrator:** `{{.Service}} seed` creates the examples of the definition; then
+  `{{.Service}} accounts reset <login>` prints a temporary password. It works for
+  `TEMPORARY_PASSWORD_FOR` and has to be changed at the first sign-in. The same command helps when
+  the last administrator has forgotten theirs.
+- **Trying it out:** with `SEED_PASSWORD` set, `seed` gives that password to everybody who has none.
+  Never in production.
+- After `LOGIN_MAX_FAILURES` wrong passwords a login waits for `LOGIN_LOCK`. Sign-ins and refusals are in
+  the log, passwords never are.
+{{- end}}
+{{- if .Has "files"}}
+
+## Files
+
+Photos, signatures and pictures of people are in `FILES_DIR`, by the hash of their content; what they
+belong to is in the table `stored_file`. Pictures are stored again without what the camera wrote about
+them (place, time, device). A file can be opened by whoever may read its record. **Back the folder up
+together with the database**, and give every copy of the service the same folder.
+{{- end}}
 
 ## Behind a gateway
 
@@ -88,6 +123,11 @@ RBAC_FILE=configs/rbac.yaml    # copy of configs/rbac.example.yaml with your rol
 TRUSTED_PROXIES=10.0.0.0/8     # the gateway, so clients are told apart
 METRICS_PORT=9090              # keeps /metrics off the public port
 ```
+{{- if .Has "access"}}
+
+`JWT_LOGIN_CLAIM` then says who somebody is, by their login; what they may do still is in the access
+matrix, so `RBAC_FILE` and `JWT_ROLES_CLAIM` are not needed.
+{{- end}}
 
 The gateway has to send `Authorization: Bearer <token>` with every request and to answer
 `/tmf-api` with 401, not with a sign-in page, once a session has ended.
@@ -114,7 +154,8 @@ The gateway has to send `Authorization: Bearer <token>` with every request and t
    below `max_connections` of PostgreSQL. The rate limit counts per copy, too.
 5. **Watch** `/metrics`: `outbox_dead_events`, `webhook_dead_deliveries`, `outbox_pending_events`
    that only grows, `http_request_duration_seconds` with status 5xx, `go_sql_wait_duration_seconds_total`.
-6. **Never here:** `AUTH_MODE=none`, `AUTO_MIGRATE=true`, `WEBHOOK_ALLOW_HTTP`, `WEBHOOK_ALLOW_PRIVATE`.
+6. **Never here:** `AUTH_MODE=none`, `AUTO_MIGRATE=true`, `WEBHOOK_ALLOW_HTTP`, `WEBHOOK_ALLOW_PRIVATE`{{if .Has "access"}},
+   `SEED_PASSWORD`, `SESSION_COOKIE_SECURE=false`{{end}}.
 7. **Logs** name the user (`user`) and the record (`record_id`) of each request, never its content.
 
 `deploy/` has a Dockerfile and Kubernetes manifests to start from.

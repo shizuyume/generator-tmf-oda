@@ -12,7 +12,8 @@ import type { FilterCondition, ListTableFilterField, NameFilter } from './types'
 
 export type QueryValue = string | string[];
 
-export function emptyCondition(field: ListTableFilterField): Exclude<FilterCondition, { type: 'is' }> {
+export function emptyCondition(field: ListTableFilterField): FilterCondition {
+  if (field.type === 'options') return { field: field.key, type: 'is', values: [] };
   return field.type === 'date'
     ? { field: field.key, type: 'date', from: null, to: null }
     : { field: field.key, type: 'text', value: '' };
@@ -47,13 +48,13 @@ function endOfDayIso(ymd: string): string {
 }
 
 /** One condition → its JSONPath predicates, relative to its scope (`attr` may be `ref.id`). */
-function predicates(c: FilterCondition, attr: string): string[] {
+function predicates(c: FilterCondition, attr: string, dayOnly = false): string[] {
   const at = `@.${attr}`;
   if (c.type === 'text') return [contains(attr, c.value.trim())];
   if (c.type === 'is') return [isOneOf(attr, c.values)];
   const out: string[] = [];
-  if (c.from) out.push(`${at}>=${quoted(startOfDayIso(c.from))}`);
-  if (c.to) out.push(`${at}<=${quoted(endOfDayIso(c.to))}`);
+  if (c.from) out.push(`${at}>=${quoted(dayOnly ? c.from : startOfDayIso(c.from))}`);
+  if (c.to) out.push(`${at}<=${quoted(dayOnly ? c.to : endOfDayIso(c.to))}`);
   return out;
 }
 
@@ -64,7 +65,7 @@ export function toJsonPathFilters(filters: FilterCondition[], fields: ListTableF
   for (const c of filters) {
     if (!isComplete(c)) continue;
     const field = fields.find((f) => f.key === c.field);
-    const preds = predicates(c, field?.param ?? c.field);
+    const preds = predicates(c, field?.param ?? c.field, field?.dayOnly);
     if (field?.list) lists.push(`${field.list}[?(${preds.join(' && ')})]`);
     else root.push(...preds);
   }

@@ -26,8 +26,19 @@ export interface ResourceService {
   patch?: (id: string, body: any, seen?: object) => Promise<unknown>;
   remove?: (id: string) => Promise<unknown>;
   /** Takes a step with a record (ActionConfig), and what steps the user can take with it now. */
-  act?: (id: string, action: string, body?: object, seen?: object) => Promise<any>;
+  act?: (id: string, action: string, body?: object, seen?: object, key?: string) => Promise<any>;
   actions?: (id: string, signal?: AbortSignal) => Promise<string[]>;
+  putFile?: (id: string, attribute: string, file: Blob) => Promise<unknown>;
+  removeFile?: (id: string, attribute: string) => Promise<unknown>;
+}
+
+/** An attribute that holds the address of a file. */
+export interface FileConfig {
+  /** Media types: `image/jpeg`. */
+  accept: string[];
+  maxSizeKb?: number;
+  /** It came with something else (a photo in a form), and can only be looked at. */
+  fixed?: boolean;
 }
 
 /** The page of this app a related record is on. */
@@ -53,6 +64,8 @@ export type CellRender =
   | 'count-badge'
   | 'datetime-stack'
   | 'ref-stack'
+  /** A small picture, or a link to another file. */
+  | 'file'
   /** Lifecycle status badge (layout `statusField`). */
   | 'status';
 
@@ -69,12 +82,16 @@ export interface ColumnConfig extends Partial<RecordPage> {
   empty?: 'em-dash' | { text: string };
   /** count-badge: icon + noun. */
   badge?: { icon: IconName; one: string; many: string };
+  file?: FileConfig;
 }
 
 export interface FilterFieldConfig {
   key: string;
   label: string;
-  type: 'text' | 'date';
+  type: 'text' | 'date' | 'options';
+  options?: { value: string; label: string }[];
+  /** date: the attribute is a day, not a moment. */
+  dayOnly?: boolean;
   param?: string;
   /** Embedded list the attribute belongs to (JSONPath `list[?( … )]`). */
   list?: string;
@@ -125,7 +142,8 @@ export interface ListConfig {
   pageSize?: number;
   sort?: SortModel;
   mobileCard: {
-    id: string;
+    /** What stands above the title. */
+    id?: string;
     title: string;
     /** Column key whose cell is shown as the card badge. */
     badge?: string;
@@ -172,6 +190,13 @@ export interface Choice {
   value: string;
   label: string;
   description?: string;
+}
+
+/** The entries of another list of the same form are the options: the attribute each is known by, and the one with its name. */
+export interface OptionsFrom {
+  list: string;
+  value: string;
+  label?: string;
 }
 
 /** A relation picked from its lookup (LOV): id + name, never typed. */
@@ -259,8 +284,11 @@ export type ScalarFieldConfig =
       label: string;
       placeholder: string;
       required?: Rule;
+      /** First and last point in time accepted: `now`, `2026-01-31T06:00`, or a whole day (`today`, `2026-01-31`). */
+      min?: string;
+      max?: string;
       notBefore?: NotBefore;
-      /** `now`, or `2026-01-31T06:00`. */
+      /** `now`, `2026-01-31T06:00`, or the start of a day (`today`, `2026-01-31`). */
       default?: string;
       helperText?: string;
     }
@@ -271,6 +299,11 @@ export type ScalarFieldConfig =
       label: string;
       placeholder: string;
       required?: Rule;
+      /** First and last hour accepted: `06:00`, or `now`. */
+      min?: string;
+      max?: string;
+      notBefore?: NotBefore;
+      /** `06:00`, or `now`. */
       default?: string;
       helperText?: string;
     }
@@ -282,6 +315,8 @@ export type ScalarFieldConfig =
       placeholder: string;
       control?: ChoiceLook;
       options: Choice[];
+      /** Then these are the options, as they are while the form is filled in. */
+      optionsFrom?: OptionsFrom;
       required?: Rule;
       default?: string;
       helperText?: string;
@@ -294,6 +329,8 @@ export type ScalarFieldConfig =
       placeholder: string;
       /** OAS type integer: whole numbers only. */
       integer?: boolean;
+      /** Every number from `min` to `max` in sight, to pick one. */
+      control?: 'rating';
       required?: Rule;
       min?: number;
       max?: number;
@@ -332,6 +369,8 @@ export interface GroupFieldConfig {
 
 /** What a list accepts, and says. Entries whose first `uniqueBy` path is empty are still being filled in. */
 export interface ListLimits {
+  /** Its entries are one choice each: they are picked together, not added one by one. */
+  control?: 'checkboxes' | 'multi-select';
   /** A line under the heading. */
   helperText?: string;
   /** Paths within an entry; two entries with the same values there are one entry twice. */
@@ -398,11 +437,14 @@ export type FieldConfig =
       addLabel: string;
     });
 
+/** datetime → ISO 8601; day and hour → `2026-01-31` and `06:00`, whatever else the service has with them. */
+export type SentAs = 'number' | 'json' | 'datetime' | 'day' | 'hour';
+
 /** Request body, key order = emit order. */
 export type PayloadNode =
   | { const: string }
-  /** `as`: number → a JSON number, json → the parsed JSON text. */
-  | { from: string; omitEmpty?: boolean; as?: 'number' | 'json' }
+  /** `as`: number → a JSON number, json → the parsed JSON text. The others follow from the field (payload.ts); a config need not say them. */
+  | { from: string; omitEmpty?: boolean; as?: SentAs }
   /** Items kept when any `keepWhen` path is filled; each becomes `item` (an object) or `each` (one value). */
   | { array: string; keepWhen: string[]; omitEmpty?: boolean; item: Record<string, PayloadNode> }
   | { array: string; keepWhen: string[]; omitEmpty?: boolean; each: PayloadNode }
@@ -515,6 +557,7 @@ export interface KeyValueItemConfig extends Partial<RecordPage> {
   mono?: boolean;
   link?: boolean;
   value?: Expr;
+  file?: FileConfig;
 }
 
 /** Where the title of an entry leads. `at` = the reference inside it; absent: the entry is one. */
@@ -557,8 +600,11 @@ export interface DetailConfig {
   idPrefix: string;
   tabsAriaLabel: string;
   breadcrumbRoot: string;
-  /** `title` = the attribute that names a record; the id stands in when it is empty. */
-  header: { title: string; recordId: string; description?: string };
+  /**
+   * `title` = the attribute that names a record, `titleFrom` = what does where one attribute cannot;
+   * the id stands in when it is empty. `recordId` = shown next to it, to be copied.
+   */
+  header: { title: string; titleFrom?: Expr; recordId?: string; description?: string };
   loadingText: string;
   notFound: { title: string; alertTitle: string; alertDescription: string };
   tabs: { key: string; label: string; icon: IconRef; count?: string }[];
@@ -587,7 +633,7 @@ export interface ActionConfig {
   /** What the user fills in before it is done, and how that is sent. */
   form?: Pick<FormConfig, 'fields' | 'payload'>;
   /** Asks why; the answer is kept in the history of the record. */
-  reason?: { label: string; required?: boolean };
+  reason?: { label: string; required?: boolean; maxLength: number };
   /** What it does, said before it is done. */
   confirm?: string;
   toast: string;
@@ -603,6 +649,38 @@ export interface RelatedConfig {
   /** Their reference to this record. */
   by: string;
   label: string;
+  /** The columns the layout picked for the tab; absent = those of the list of that page. */
+  columns?: string[];
+  /** The config of that page, read when it is needed. */
+  load: () => Promise<{ config: ResourceConfig }>;
+}
+
+/**
+ * The records are the items of an access review: what somebody could do when it began, to be decided one after
+ * the other (src/access). All names are attributes of an item.
+ */
+export interface ReviewConfig {
+  /** Texts that say whose access it is, and what it was. */
+  person?: string;
+  role?: string;
+  rights?: string;
+  place?: string;
+  work?: string;
+  /** What deserves a second look: a list, and the attribute of its entries that says what it is. */
+  indicators?: { list: string; code: string; labels: Record<string, string> };
+  /** The reference to who decides. */
+  reviewer: string;
+  decision: string;
+  undecided: string;
+  /** The one decision that needs no note. */
+  fine: string;
+  decisions: { value: string; label: string }[];
+  note: string;
+  followUp?: string;
+  /** The steps that write down the decision, and what became of it. */
+  steps: { decide: string; follow?: string };
+  /** The review itself is open while its attribute has this value. */
+  open: { field: string; value: string };
 }
 
 /** The record is work to do: a form, made from another record, that somebody fills in (src/fill). */
@@ -636,12 +714,16 @@ export interface ResourceConfig {
   detail?: DetailConfig;
   /** Arrangement from spec/layout.yaml (withLayout); absent = the template's own layout. */
   layout?: ArrangedPage;
+  /** The attribute that says how far a record is: what `from` of the actions is about. */
+  status?: string;
+  /** Absent: a record is only edited and deleted, and the service has no list of what can be done with it now. */
   actions?: ActionConfig[];
   related?: RelatedConfig[];
   fill?: FillConfig;
   builder?: BuilderConfig;
-  /** The records are roles: what each may do is set in the access matrix (src/access). */
-  matrix?: true;
+  /** The records are roles: the collection that keeps what each may do, which is set in a table (src/access). */
+  matrix?: string;
+  review?: ReviewConfig;
   /** The records are the people who sign in; `reset` = the action that gives one a new password. */
   login?: { name: string; photo?: string; reset: string };
 }
