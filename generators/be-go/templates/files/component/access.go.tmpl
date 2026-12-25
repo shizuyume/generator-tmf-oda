@@ -5,6 +5,7 @@ package access
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -27,6 +28,17 @@ func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Pri
 }
 
 func (d *Directory) People(ctx context.Context) ([]string, error) { return nil, nil }
+
+// Held is a grant in words, for the page about oneself.
+type Held struct {
+	Role  string     `json:"role"`
+	Place string     `json:"place,omitempty"`
+	From  *time.Time `json:"from,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
+}
+
+// Grants are those a person has at this moment.
+func Grants(ctx context.Context, db *gorm.DB, person string) ([]Held, error) { return nil, nil }
 
 // Me is the id of the person who is signed in; empty for a system.
 func Me(ctx context.Context) string {

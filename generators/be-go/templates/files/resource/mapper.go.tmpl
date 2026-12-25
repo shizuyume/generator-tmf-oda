@@ -6,6 +6,9 @@ import (
 	"github.com/google/uuid"
 
 	"{{.Module}}/internal/{{.C.Package}}/model"
+{{- if .R.Files}}
+	"{{.Module}}/internal/platform/files"
+{{- end}}
 	"{{.Module}}/internal/platform/tmf"
 )
 
@@ -82,6 +85,10 @@ func to{{.Class}}Response(m *model.{{.Class}}, hrefPrefix string) {{.Class}}Resp
 {{- range .WireFields}}
 {{- if eq .Role "pk"}}
 	r.{{.Name}} = ptr(m.ID)
+{{- else if .File}}
+	if m.{{.Name}} != nil {
+		r.{{.Name}} = ptr(files.Address(BasePath, *m.{{.Name}}))
+	}
 {{- else}}
 	r.{{.Name}} = m.{{.Name}}
 {{- end}}

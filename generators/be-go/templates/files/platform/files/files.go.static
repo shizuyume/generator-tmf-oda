@@ -74,6 +74,12 @@ func (s *Store) Open(f *File) (io.ReadSeekCloser, error) { return nil, errNotYet
 // Remove takes a file from its record. The content stays until nobody needs it.
 func (s *Store) Remove(ctx context.Context, tx *gorm.DB, id string) error { return errNotYet }
 
+// Run takes away contents no record needs any more, now and then, until ctx ends.
+func (s *Store) Run(ctx context.Context, db *gorm.DB) error {
+	<-ctx.Done()
+	return nil
+}
+
 // Address is where a file can be opened: what the API gives for an attribute of
 // type file.
 func Address(basePath, id string) string { return "/" + basePath + "/file/" + id }

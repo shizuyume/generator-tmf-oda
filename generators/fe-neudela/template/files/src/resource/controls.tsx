@@ -319,6 +319,25 @@ function NumberControl({ control, field, name, ariaLabel }: ControlProps<'number
   );
 }
 
+function ClockControl({ control, field, name, ariaLabel }: ControlProps<'datetime' | 'time'>) {
+  const { field: f, fieldState } = useField(control, name, (v, beside) => problemWith(field, v, beside));
+  return (
+    <NeuronInput
+      label={field.label}
+      aria-label={ariaLabel ?? field.label}
+      required={!!field.required}
+      aria-required={!!field.required}
+      aria-invalid={!!fieldState.error}
+      type={field.kind === 'time' ? 'time' : 'datetime-local'}
+      value={String(f.value ?? '')}
+      onChange={f.onChange}
+      onBlur={f.onBlur}
+      state={fieldState.error ? 'error' : 'default'}
+      helperText={fieldState.error?.message ?? field.helperText}
+    />
+  );
+}
+
 /** The control of any one-value field. */
 export function ValueControl({ field, ...props }: ControlProps<ScalarFieldConfig['kind'] | 'value'>) {
   switch (field.kind) {
@@ -328,6 +347,8 @@ export function ValueControl({ field, ...props }: ControlProps<ScalarFieldConfig
     case 'textarea': return <TextAreaControl field={field} {...props} />;
     case 'json': return <JsonControl field={field} {...props} />;
     case 'number': return <NumberControl field={field} {...props} />;
+    case 'datetime':
+    case 'time': return <ClockControl field={field} {...props} />;
     default: return <TextControl field={field} {...props} />;
   }
 }

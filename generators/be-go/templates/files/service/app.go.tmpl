@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -376,6 +377,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 			metrics.DeliveriesDead.Set(float64(s.DeliveriesDead))
 		}}).Run(gctx)
 	})
+{{- if .Has "files"}}
+	g.Go(func() error { return d.Files.Run(gctx, db) })
+{{- end}}
 	g.Go(func() error {
 		<-gctx.Done()
 		stopping.Store(true)
@@ -391,7 +395,22 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	return g.Wait()
 }
 
-// userOf names the caller in the log.
+{{if .Has "files"}}// bodyLimit lets a file be larger than what is written as JSON.
+func bodyLimit(cfg *config.Config) gin.HandlerFunc {
+	text := httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError)
+	file := httpsec.BodyLimit(cfg.FileMaxBytes, func(c *gin.Context, status int, message string) {
+		apperr.Write(c, apperr.Refuse(status, "file-size", message))
+	})
+	return func(c *gin.Context) {
+		if ct := c.ContentType(); ct == "" || strings.HasSuffix(ct, "json") {
+			text(c)
+			return
+		}
+		file(c)
+	}
+}
+
+{{end}}// userOf names the caller in the log.
 func userOf(ctx context.Context) string {
 	if p, ok := auth.FromContext(ctx); ok {
 		return p.Subject
@@ -429,7 +448,11 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	if err != nil {
 		return nil, nil, err
 	}
+{{- if .Has "files"}}
+	e.Use(cors, bodyLimit(cfg), httpx.CleanInput())
+{{- else}}
 	e.Use(cors, httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpx.CleanInput())
+{{- end}}
 	if cfg.OmitMissing {
 		e.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(database.AllowMissing(c.Request.Context())) })
 	}
@@ -451,6 +474,9 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	d.Open = guards // who has not signed in yet is counted by address
 {{- end}}
 	guards = append([]gin.HandlerFunc{auth.Middleware(ver, refused)}, guards...)
+{{- if .Has "access"}}
+	guards = append(guards, d.Accounts.Gate())
+{{- end}}
 
 	health.Register(e, d.DB, cfg.ServiceName, stopping)
 	if cfg.MetricsEnabled && cfg.MetricsPort == 0 {

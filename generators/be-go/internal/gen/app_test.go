@@ -1,12 +1,18 @@
 package gen
 
 import (
+	"cmp"
+	"encoding/json"
+	"flag"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"tmfoda/internal/domain"
 )
+
+var update = flag.Bool("update", false, "record the file the portal generator compares with")
 
 const inspection = "../domain/testdata/inspection.domain.yaml"
 
@@ -142,5 +148,84 @@ resources:
 	}
 	if f := r.SampleText(); f == nil || f.Wire != "title" {
 		t.Errorf("text to change: %+v", f)
+	}
+}
+
+// The portal generator reads the same definition (generators/shared/ir/domain.mjs). What
+// it relies on is written down here, and its own gate compares with that: the
+// collections, what can be sent to them, what they answer, and what can be done.
+func TestWhatPortalsRelyOn(t *testing.T) {
+	text, err := os.ReadFile(inspection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := buildDomain(t, string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type attribute struct {
+		Name     string   `json:"name"`
+		Type     string   `json:"type"`
+		Max      int      `json:"maxLength,omitempty"`
+		Values   []string `json:"values,omitempty"`
+		Required bool     `json:"required,omitempty"`
+	}
+	attributes := func(m *Model) (out []attribute) {
+		for _, f := range m.WireFields() {
+			if strings.HasPrefix(f.Wire, "@") || (f.Wire == "id" && m.Kind != "root") {
+				continue
+			}
+			out = append(out, attribute{f.Wire, cmp.Or(f.Format, f.WireType()), f.MaxLength(), f.Enum, f.Required})
+		}
+		return out
+	}
+	type collection struct {
+		Actions    []string               `json:"actions"`
+		Create     []string               `json:"create,omitempty"`
+		Update     []string               `json:"update,omitempty"`
+		Attributes []attribute            `json:"attributes"`
+		References map[string]string      `json:"references,omitempty"` // "!" = required
+		Lists      map[string][]attribute `json:"lists,omitempty"`
+	}
+	sorted := func(on bool, names []string) []string {
+		if on && names == nil {
+			return []string{"*"}
+		}
+		if !on {
+			return nil
+		}
+		return slices.Sorted(slices.Values(names))
+	}
+	api := map[string]collection{}
+	for _, r := range c.Resources {
+		out := collection{Actions: c.ActionsOf(r), Create: sorted(r.Ops.Create, r.CreateProps), Update: sorted(r.Ops.Update, r.UpdateProps),
+			Attributes: attributes(r.Root), References: map[string]string{}, Lists: map[string][]attribute{}}
+		for _, ref := range r.Root.Refs {
+			out.References[ref.Wire] = ref.TargetSegment
+			if ref.Required {
+				out.References[ref.Wire] += "!"
+			}
+		}
+		for _, l := range r.Root.Children {
+			out.Lists[l.Wire] = attributes(l.Model)
+		}
+		api[r.Segment] = out
+	}
+	got, err := json.MarshalIndent(map[string]any{"basePath": c.BasePath, "collections": api}, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := strings.TrimSuffix(inspection, ".domain.yaml") + ".api.json"
+	if *update {
+		if err := os.WriteFile(file, append(got, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ReplaceAll(string(want), "\r\n", "\n") != string(got)+"\n" {
+		t.Errorf("%s is no longer true: look at the change, run go test ./internal/gen -run Portals -update, and make the portal generator agree", file)
 	}
 }

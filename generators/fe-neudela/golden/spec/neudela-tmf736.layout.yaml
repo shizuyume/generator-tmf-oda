@@ -1,0 +1,28 @@
+# Susunan tampilan app (neudela-layout/v1). File ini milik developer: generator tidak menimpanya.
+# Nama yang boleh dipakai ada di spec/layout.names.json; nama yang salah menggagalkan dev dan build.
+#
+#   theme              preset (neudela | ocean | forest | mono), primary (warna, "#2563eb"), neutral,
+#                      radius, density, font, components, tokens
+#   shell.navigation   left | top
+#   shell.aboutApi     false = tanpa halaman "About this API" (untuk developer) di akhir menu
+#   shell.account      signOut: alamat keluar milik gateway SSO; menampilkan nama pengguna di kanan atas
+#   home.rows          halaman Overview: metric, breakdown, recent, links, text, custom
+#   list               columns, filters, view (table | cards), pageSize, sort
+#   form.mode          dialog | page
+#   form.navigation    scroll | tabs | steps
+#   form.afterCreate   record | list: yang tampil setelah record dibuat
+#   form.sections      field per section; span 1-12 atau { base, md, lg }, tanpa span = lebar penuh
+#   form.rows          section dalam baris dan kolom, pengganti sections
+#   form.unplaced      append (section "Other") | error, untuk field yang belum ditempatkan
+#   form.controls      per field: control, label, hint, placeholder, default, options
+#   form.rules         per field: required, minLength, maxLength, pattern + message, min, max,
+#                      notBefore, order, uniqueBy, unique (warning | error)
+#   detail.template    main-aside | aside-main | stacked, dengan areas: top / main / aside
+#   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
+#                      entity-rows, collection, timeline, text, custom
+#   showWhen           syarat tampil untuk section, field, dan blok detail
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+theme: { preset: neudela }
+shell: { navigation: left }
+defaults: { form: { mode: dialog, afterCreate: list } }

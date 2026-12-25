@@ -122,6 +122,8 @@ audit: { resource: AuditLog, at: occurredAt, action: action, type: objectType, k
          reason: reason, by: actor, changes: { list: change, attribute: attribute, old: oldValue, new: newValue } }
 ```
 
+Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat. Sesudah itu PATCH mengabaikannya, dan hanya aksi itu yang mengubahnya.
+
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
 `kind: copy` membuat record baru dari yang ini. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`).
 
@@ -196,6 +198,8 @@ Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin
 | `password-weak` | 400 | Terlalu pendek, atau sama dengan yang lama atau pengenalnya |
 | `own-access` | 403 | Mengubah akses sendiri, atau menilai akses sendiri |
 | `last-admin` | 409 | Tidak ada lagi yang bisa mengelola akses |
+| `place` | 403 | Record yang dibuat atau diubah akan berada di luar batas data pemanggil |
+| `cross-site` | 403 | Permintaan yang mengubah data, dikirim browser dari situs lain |
 | `status` | 409 | Aksi tidak tersedia pada status sekarang |
 | `exists` | 409 | Salinan seperti itu sudah ada |
 | `not-yours` | 403 | Record ini bukan tugas pemanggil |

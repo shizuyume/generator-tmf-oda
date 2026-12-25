@@ -24,5 +24,6 @@
 #   showWhen           syarat tampil untuk section, field, dan blok detail
 apiVersion: neudela-layout/v1
 kind: FrontendLayout
+theme: { preset: neudela }
 shell: { navigation: left }
-defaults: { form: { afterCreate: list } }
+defaults: { form: { mode: dialog, afterCreate: list } }

@@ -22,6 +22,17 @@ type Change struct {
 	Reason string         // why, if somebody said so
 }
 
+// Read is a record as the API answers it; nil when there is none. Whether the caller
+// may see it is for the caller of Read to ask.
+func Read(ctx context.Context, db *gorm.DB, id string) (*{{.R.Root.Class}}Response, error) {
+	m, err := repository{}.get(db.WithContext(ctx), id, false)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	r := to{{.R.Root.Class}}Response(m, "")
+	return &r, nil
+}
+
 // Lock reads a record for a step, and keeps others from changing it until tx ends.
 // One the caller may not do action with is not found.
 func Lock(ctx context.Context, tx *gorm.DB, id, action string) (*model.{{.R.Root.Class}}, error) {
@@ -59,7 +70,13 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	upd[{{quote .Column}}] = time.Now().UTC()
 {{- end}}
 	upd["row_version"] = gorm.Expr("row_version + 1")
-{{- if .C.RightsOf .R}}
+{{- if and .C.Security (eq .R.Segment .C.Security.User.Res.Segment)}}
+	if c.To != "" { // whether somebody can sign in
+		if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- else if .C.RightsOf .R}}
 	if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
 		return nil, err
 	}

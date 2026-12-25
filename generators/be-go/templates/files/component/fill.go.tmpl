@@ -1,10 +1,19 @@
 package {{.C.Package}}
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
+	"{{.Module}}/internal/platform/files"
 	"{{.Module}}/internal/platform/runtime"
 )
+
+// mayOpenAnswer reports whether the caller may open a photo or signature of a form that
+// is filled in; known is false for a file that is not one.
+func mayOpenAnswer(ctx context.Context, d runtime.Deps, f *files.File) (known, ok bool, err error) {
+	return false, false, nil
+}
 
 // fillRoutes is filling in a form made from records, looking at what was sent, and
 // publishing such a form (docs/app-contract.md, 7).

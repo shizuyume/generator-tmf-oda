@@ -1,0 +1,1249 @@
+{
+ "basePath": "tmf-api/siteInspection/v1",
+ "collections": {
+  "accessReview": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "close"
+   ],
+   "create": [
+    "dueDate",
+    "id",
+    "name",
+    "region",
+    "reviewer",
+    "role",
+    "secondReviewer"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 200,
+     "required": true
+    },
+    {
+     "name": "dueDate",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "open",
+      "closed"
+     ]
+    },
+    {
+     "name": "closedAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "region": "region",
+    "reviewer": "person!",
+    "role": "role",
+    "secondReviewer": "person"
+   }
+  },
+  "accessReviewItem": {
+   "actions": [
+    "list",
+    "read",
+    "decide"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "roleSnapshot",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    },
+    {
+     "name": "rightsSnapshot",
+     "type": "string"
+    },
+    {
+     "name": "placeSnapshot",
+     "type": "string",
+     "maxLength": 500
+    },
+    {
+     "name": "decision",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "not_reviewed",
+      "appropriate",
+      "needs_change",
+      "needs_revoke"
+     ],
+     "required": true
+    },
+    {
+     "name": "note",
+     "type": "string"
+    },
+    {
+     "name": "decidedAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "accessReview": "accessReview!",
+    "reviewer": "person!",
+    "roleGrant": "roleGrant!"
+   },
+   "lists": {
+    "indicator": [
+     {
+      "name": "code",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     }
+    ]
+   }
+  },
+  "auditEntry": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "occurredAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "action",
+     "type": "string",
+     "maxLength": 100,
+     "required": true
+    },
+    {
+     "name": "objectType",
+     "type": "string",
+     "maxLength": 100,
+     "required": true
+    },
+    {
+     "name": "objectKey",
+     "type": "string",
+     "maxLength": 100,
+     "required": true
+    },
+    {
+     "name": "objectName",
+     "type": "string",
+     "maxLength": 250
+    },
+    {
+     "name": "reason",
+     "type": "string"
+    }
+   ],
+   "references": {
+    "actor": "person"
+   },
+   "lists": {
+    "change": [
+     {
+      "name": "attribute",
+      "type": "string",
+      "maxLength": 100,
+      "required": true
+     },
+     {
+      "name": "oldValue",
+      "type": "string"
+     },
+     {
+      "name": "newValue",
+      "type": "string"
+     }
+    ]
+   }
+  },
+  "feature": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    },
+    {
+     "name": "module",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "access",
+      "master",
+      "work"
+     ],
+     "required": true
+    }
+   ]
+  },
+  "inspection": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "assign",
+    "cancel",
+    "start",
+    "fill",
+    "submit",
+    "approve",
+    "revise"
+   ],
+   "create": [
+    "closesAt",
+    "dueAt",
+    "id",
+    "inspector",
+    "opensAt",
+    "sheetVersion",
+    "site"
+   ],
+   "update": [
+    "closesAt",
+    "dueAt",
+    "opensAt",
+    "sheetVersion",
+    "site"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 50
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "Not Started",
+      "In Progress",
+      "Pending Review",
+      "Changes Needed",
+      "Completed",
+      "Cancelled"
+     ]
+    },
+    {
+     "name": "opensAt",
+     "type": "time.Time"
+    },
+    {
+     "name": "dueAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "closesAt",
+     "type": "time.Time"
+    },
+    {
+     "name": "cancelReason",
+     "type": "string"
+    }
+   ],
+   "references": {
+    "inspector": "person",
+    "sheetVersion": "sheetVersion!",
+    "site": "site!"
+   }
+  },
+  "inspectionAnswer": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "fieldCode",
+     "type": "string",
+     "maxLength": 50,
+     "required": true
+    },
+    {
+     "name": "value",
+     "type": "string"
+    },
+    {
+     "name": "notApplicable",
+     "type": "bool"
+    },
+    {
+     "name": "filledAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "filledBy": "person",
+    "inspectionRound": "inspectionRound!"
+   },
+   "lists": {
+    "chosen": [
+     {
+      "name": "value",
+      "type": "string",
+      "maxLength": 100,
+      "required": true
+     }
+    ]
+   }
+  },
+  "inspectionDecision": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "decision",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "approve",
+      "request_changes"
+     ],
+     "required": true
+    },
+    {
+     "name": "note",
+     "type": "string"
+    },
+    {
+     "name": "decidedAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "level",
+     "type": "int64"
+    }
+   ],
+   "references": {
+    "inspectionRound": "inspectionRound!",
+    "reviewer": "person!"
+   },
+   "lists": {
+    "flagged": [
+     {
+      "name": "fieldCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "note",
+      "type": "string",
+      "maxLength": 1000
+     }
+    ]
+   }
+  },
+  "inspectionHistory": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "fromStatus",
+     "type": "string",
+     "maxLength": 50
+    },
+    {
+     "name": "toStatus",
+     "type": "string",
+     "maxLength": 50,
+     "required": true
+    },
+    {
+     "name": "occurredAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "reason",
+     "type": "string",
+     "maxLength": 1000
+    }
+   ],
+   "references": {
+    "actor": "person",
+    "inspection": "inspection!",
+    "inspector": "person"
+   }
+  },
+  "inspectionPhoto": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "fileName",
+     "type": "string",
+     "maxLength": 255,
+     "required": true
+    },
+    {
+     "name": "fileType",
+     "type": "string",
+     "maxLength": 100,
+     "required": true
+    },
+    {
+     "name": "fileSize",
+     "type": "int64"
+    },
+    {
+     "name": "fileUrl",
+     "type": "string",
+     "maxLength": 1000,
+     "required": true
+    },
+    {
+     "name": "uploadedAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "removedAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "inspectionAnswer": "inspectionAnswer!",
+    "uploadedBy": "person!"
+   }
+  },
+  "inspectionRound": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 60,
+     "required": true
+    },
+    {
+     "name": "number",
+     "type": "int64",
+     "required": true
+    },
+    {
+     "name": "startedAt",
+     "type": "time.Time"
+    },
+    {
+     "name": "savedAt",
+     "type": "time.Time"
+    },
+    {
+     "name": "submittedAt",
+     "type": "time.Time"
+    },
+    {
+     "name": "note",
+     "type": "string"
+    },
+    {
+     "name": "contentHash",
+     "type": "string",
+     "maxLength": 128
+    },
+    {
+     "name": "siteSnapshot",
+     "type": "string",
+     "maxLength": 200
+    },
+    {
+     "name": "inspectorSnapshot",
+     "type": "string",
+     "maxLength": 200
+    }
+   ],
+   "references": {
+    "inspection": "inspection!",
+    "inspector": "person!"
+   }
+  },
+  "inspectionSignature": {
+   "actions": [
+    "list",
+    "read"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "imageUrl",
+     "type": "string",
+     "maxLength": 1000,
+     "required": true
+    },
+    {
+     "name": "signedAt",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "removedAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "inspectionAnswer": "inspectionAnswer!",
+    "signer": "person!"
+   }
+  },
+  "person": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "deactivate",
+    "activate",
+    "resetPassword"
+   ],
+   "create": [
+    "id",
+    "login",
+    "name"
+   ],
+   "update": [
+    "login",
+    "name"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 200,
+     "required": true
+    },
+    {
+     "name": "login",
+     "type": "string",
+     "maxLength": 100,
+     "required": true
+    },
+    {
+     "name": "photo",
+     "type": "file",
+     "maxLength": 100
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "active",
+      "inactive"
+     ]
+    },
+    {
+     "name": "statusReason",
+     "type": "string",
+     "maxLength": 500
+    }
+   ]
+  },
+  "region": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    }
+   ]
+  },
+  "role": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    },
+    {
+     "name": "reach",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "own",
+      "scoped",
+      "all"
+     ],
+     "required": true
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "active",
+      "inactive"
+     ],
+     "required": true
+    }
+   ]
+  },
+  "roleGrant": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "reaches",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "one_site",
+      "one_region",
+      "everything"
+     ],
+     "required": true
+    },
+    {
+     "name": "startDate",
+     "type": "time.Time",
+     "required": true
+    },
+    {
+     "name": "endDate",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "person": "person!",
+    "region": "region",
+    "role": "role!",
+    "site": "site"
+   }
+  },
+  "roleGrantTopic": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "note",
+     "type": "string",
+     "maxLength": 200
+    }
+   ],
+   "references": {
+    "roleGrant": "roleGrant!",
+    "topic": "topic!"
+   }
+  },
+  "roleRight": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "canCreate",
+     "type": "bool"
+    },
+    {
+     "name": "canRead",
+     "type": "bool"
+    },
+    {
+     "name": "canUpdate",
+     "type": "bool"
+    },
+    {
+     "name": "canDelete",
+     "type": "bool"
+    },
+    {
+     "name": "canApprove",
+     "type": "bool"
+    }
+   ],
+   "references": {
+    "feature": "feature!",
+    "role": "role!"
+   },
+   "lists": {
+    "button": [
+     {
+      "name": "action",
+      "type": "string",
+      "maxLength": 100,
+      "required": true
+     }
+    ]
+   }
+  },
+  "sheet": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update"
+   ],
+   "create": [
+    "id",
+    "name"
+   ],
+   "update": [
+    "name"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "inactive",
+      "active"
+     ]
+    }
+   ]
+  },
+  "sheetVersion": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "newVersion",
+    "publish"
+   ],
+   "create": [
+    "condition",
+    "draftAllowed",
+    "field",
+    "fileType",
+    "id",
+    "instruction",
+    "name",
+    "option",
+    "reviewMode",
+    "rule",
+    "section",
+    "sheet",
+    "topic"
+   ],
+   "update": [
+    "condition",
+    "draftAllowed",
+    "field",
+    "fileType",
+    "instruction",
+    "name",
+    "option",
+    "reviewMode",
+    "rule",
+    "section",
+    "sheet",
+    "topic"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 200,
+     "required": true
+    },
+    {
+     "name": "number",
+     "type": "int64"
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "Draft",
+      "Published",
+      "Superseded"
+     ]
+    },
+    {
+     "name": "instruction",
+     "type": "string"
+    },
+    {
+     "name": "reviewMode",
+     "type": "string",
+     "maxLength": 255,
+     "values": [
+      "none",
+      "once"
+     ],
+     "required": true
+    },
+    {
+     "name": "draftAllowed",
+     "type": "bool"
+    },
+    {
+     "name": "changeNote",
+     "type": "string"
+    },
+    {
+     "name": "publishedAt",
+     "type": "time.Time"
+    }
+   ],
+   "references": {
+    "publishedBy": "person",
+    "sheet": "sheet!",
+    "topic": "topic"
+   },
+   "lists": {
+    "condition": [
+     {
+      "name": "ruleCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "triggerFieldCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "operator",
+      "type": "string",
+      "maxLength": 20,
+      "required": true
+     },
+     {
+      "name": "value",
+      "type": "string",
+      "maxLength": 255
+     },
+     {
+      "name": "valueTo",
+      "type": "string",
+      "maxLength": 255
+     }
+    ],
+    "field": [
+     {
+      "name": "code",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "sectionCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "label",
+      "type": "string",
+      "maxLength": 500,
+      "required": true
+     },
+     {
+      "name": "content",
+      "type": "string"
+     },
+     {
+      "name": "placeholder",
+      "type": "string",
+      "maxLength": 255
+     },
+     {
+      "name": "required",
+      "type": "bool"
+     },
+     {
+      "name": "defaultValue",
+      "type": "string",
+      "maxLength": 1000
+     },
+     {
+      "name": "minValue",
+      "type": "string",
+      "maxLength": 50
+     },
+     {
+      "name": "maxValue",
+      "type": "string",
+      "maxLength": 50
+     },
+     {
+      "name": "unit",
+      "type": "string",
+      "maxLength": 50
+     },
+     {
+      "name": "decimalPlaces",
+      "type": "int64"
+     },
+     {
+      "name": "format",
+      "type": "string",
+      "maxLength": 255
+     },
+     {
+      "name": "minFiles",
+      "type": "int64"
+     },
+     {
+      "name": "maxFiles",
+      "type": "int64"
+     },
+     {
+      "name": "maxFileSizeKb",
+      "type": "int64"
+     }
+    ],
+    "fileType": [
+     {
+      "name": "fieldCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "mimeType",
+      "type": "string",
+      "maxLength": 100,
+      "required": true
+     }
+    ],
+    "option": [
+     {
+      "name": "fieldCode",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "value",
+      "type": "string",
+      "maxLength": 100,
+      "required": true
+     },
+     {
+      "name": "label",
+      "type": "string",
+      "maxLength": 255,
+      "required": true
+     }
+    ],
+    "rule": [
+     {
+      "name": "code",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "action",
+      "type": "string",
+      "maxLength": 255,
+      "values": [
+       "show",
+       "hide",
+       "require"
+      ],
+      "required": true
+     },
+     {
+      "name": "targetFieldCode",
+      "type": "string",
+      "maxLength": 50
+     },
+     {
+      "name": "targetSectionCode",
+      "type": "string",
+      "maxLength": 50
+     },
+     {
+      "name": "conjunction",
+      "type": "string",
+      "maxLength": 255,
+      "values": [
+       "and",
+       "or"
+      ]
+     }
+    ],
+    "section": [
+     {
+      "name": "code",
+      "type": "string",
+      "maxLength": 50,
+      "required": true
+     },
+     {
+      "name": "name",
+      "type": "string",
+      "maxLength": 200,
+      "required": true
+     },
+     {
+      "name": "description",
+      "type": "string",
+      "maxLength": 1000
+     }
+    ]
+   }
+  },
+  "site": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    },
+    {
+     "name": "opens",
+     "type": "time",
+     "maxLength": 5
+    },
+    {
+     "name": "since",
+     "type": "date",
+     "maxLength": 10
+    }
+   ],
+   "references": {
+    "region": "region!"
+   }
+  },
+  "topic": {
+   "actions": [
+    "list",
+    "read",
+    "create",
+    "update",
+    "delete"
+   ],
+   "create": [
+    "*"
+   ],
+   "update": [
+    "*"
+   ],
+   "attributes": [
+    {
+     "name": "id",
+     "type": "string",
+     "maxLength": 100
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "maxLength": 150,
+     "required": true
+    }
+   ]
+  }
+ }
+}

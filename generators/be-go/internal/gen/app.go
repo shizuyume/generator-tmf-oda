@@ -484,7 +484,16 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 			hidden = append(hidden, rf.Wire)
 		}
 	}
-	if len(hidden) > 0 {
+	// what an action asks for is given when a record is made, and after that only that way
+	var asked []string
+	for _, a := range own.Actions {
+		if a.Kind != "copy" {
+			for _, q := range a.Ask {
+				asked = append(asked, q.Name)
+			}
+		}
+	}
+	if len(hidden)+len(asked) > 0 {
 		all := []string{}
 		for _, f := range m.WireFields() {
 			all = append(all, f.Wire)
@@ -497,7 +506,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		}
 		res.SeedProps = all
 		res.CreateProps = slices.DeleteFunc(slices.Clone(all), func(w string) bool { return slices.Contains(hidden, w) })
-		res.UpdateProps = slices.DeleteFunc(slices.Clone(res.CreateProps), func(w string) bool { return w == "id" })
+		res.UpdateProps = slices.DeleteFunc(slices.Clone(res.CreateProps), func(w string) bool { return w == "id" || slices.Contains(asked, w) })
 	}
 	for _, names := range own.Unique {
 		var set UniqueSet
@@ -758,9 +767,9 @@ func (c *Component) RightsOf(r *Resource) bool {
 	return r == s.User.Res || r == s.Role.Res || r == s.Grant.Res || r == s.Matrix.Res || (s.Narrow != nil && r == s.Narrow.Res)
 }
 
-// StepsOf reports whether r takes steps.
+// StepsOf reports whether r takes steps: something other than its own form changes it.
 func (c *Component) StepsOf(r *Resource) bool {
-	return len(r.Actions) > 0 || slices.ContainsFunc(c.Forms, func(f *Form) bool { return f.Record == r || f.Definition.Res == r })
+	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool { return f.Record == r || f.Definition.Res == r })
 }
 
 // Action finds an action by name.

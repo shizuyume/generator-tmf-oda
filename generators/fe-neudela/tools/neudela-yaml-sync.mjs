@@ -23,9 +23,10 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { parseCss, toYamlRules } from '../src/cssRules.mjs';
 import { emitApp } from '../src/emitApp.mjs';
+import { layoutFile } from '../src/layout.mjs';
 import { readFile } from '../src/scaffold.mjs';
 import { NEUDELA_TEMPLATE_DIR } from '../src/loadSpec.mjs';
-import { NEUDELA_LAB } from '../../shared/paths.mjs';
+import { FE_NEUDELA, NEUDELA_LAB } from '../../shared/paths.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -305,7 +306,7 @@ if (!fs.existsSync(tplYaml) || lf(fs.readFileSync(tplYaml)) !== templatePart(lf(
 }
 
 // 7. emitApp(YAML) == lab per-app files
-const emitted = emitApp(doc);
+const emitted = emitApp(doc, { layout: layoutFile(lf(fs.readFileSync(path.join(FE_NEUDELA, 'golden', 'spec', 'neudela-tmf736.layout.yaml')))) });
 for (const [rel, content] of emitted) {
   const labFile = path.join(LAB, rel);
   if (!fs.existsSync(labFile)) fails.push(`per-app file missing in lab: ${rel}`);

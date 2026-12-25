@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"example.com/svc/internal/platform/auth"
@@ -56,6 +57,10 @@ type Service struct {
 func New(db *gorm.DB, dir Directory, cfg Config, log *slog.Logger) *Service {
 	return &Service{db: db, dir: dir, cfg: cfg, log: log}
 }
+
+// Gate lets somebody who still has a temporary password do nothing but change it
+// (password-change). It runs after auth.Middleware, before every route.
+func (s *Service) Gate() gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }
 
 var errNotYet = errors.New("account: not implemented yet")
 

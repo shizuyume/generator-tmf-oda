@@ -239,6 +239,8 @@ export type ScalarFieldConfig =
       /** A date (date-time attribute): popover date picker; the value is sent as ISO 8601 (start of the local day). */
       kind: 'date';
       name: string;
+      /** The attribute is a day, not a point in time: it is sent as `2026-01-31`. */
+      dayOnly?: boolean;
       label: string;
       placeholder: string;
       required?: Rule;
@@ -247,6 +249,28 @@ export type ScalarFieldConfig =
       max?: string;
       notBefore?: NotBefore;
       /** `2026-01-31`, or `today`. */
+      default?: string;
+      helperText?: string;
+    }
+  | {
+      /** A point in time: a day and an hour, `2026-01-31T06:00` in the form; sent as ISO 8601. */
+      kind: 'datetime';
+      name: string;
+      label: string;
+      placeholder: string;
+      required?: Rule;
+      notBefore?: NotBefore;
+      /** `now`, or `2026-01-31T06:00`. */
+      default?: string;
+      helperText?: string;
+    }
+  | {
+      /** An hour of the day, `06:00`; sent as it is. */
+      kind: 'time';
+      name: string;
+      label: string;
+      placeholder: string;
+      required?: Rule;
       default?: string;
       helperText?: string;
     }

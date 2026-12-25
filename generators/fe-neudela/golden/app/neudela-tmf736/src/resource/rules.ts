@@ -96,6 +96,7 @@ export function problemWith(field: OneValue, value: unknown, beside: Values = {}
   if (field.kind === 'number') return numberProblem(field, text, beside);
   if (field.kind === 'date') return dateProblem(field, text, beside);
   if (field.kind === 'json') return jsonProblem(field, text);
+  if (field.kind === 'datetime' || field.kind === 'time') return null;
   return field.kind === 'enum' ? null : textProblem(field, text);
 }
 
