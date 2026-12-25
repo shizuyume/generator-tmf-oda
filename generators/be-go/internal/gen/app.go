@@ -995,6 +995,13 @@ func (c *Component) Offers(r *Resource) []Offer {
 		}
 		when[s.Review.Item.Decide] = "theirs && open"
 	}
+	if s := c.Security; s != nil && s.Review != nil && s.Review.Period.Res == r {
+		for _, a := range r.Actions {
+			if a.To == s.Review.Period.Closed {
+				when[a.Name] += " && undecided == nil"
+			}
+		}
+	}
 	if c.RightsOf(r) {
 		for name, w := range when {
 			a := r.Action(name)

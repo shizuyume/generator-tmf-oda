@@ -987,6 +987,17 @@ async function story(width) {
     await page.locator('.fi-banner').waitFor();
     const { round } = await documentOf(shown);
     check(says('the note goes along'), round.number === 2 && round.note === 'Fotonya memang gelap, lampunya mati', JSON.stringify(round));
+    // whoever asked for it sees what that was, next to what became of it
+    const { page: desk, press: hit, button: at_, question: q } = checker;
+    await checker.to(shown);
+    const before = desk.locator('.fi-decision');
+    await before.waitFor();
+    const request = await before.innerText();
+    check(says('in the second round the checker sees what they asked for in the first'), ['Diminta Cika Pemeriksa di putaran 1', 'Foto dan jumlahnya belum benar', 'Foto ruangan', 'Terlalu gelap', 'Jumlah kursi'].every((t) => request.includes(t)), request);
+    check(says('…and at each question it was about'), (await q('foto').innerText()).includes('Diminta diperbaiki di putaran 1: Terlalu gelap') && (await q('jumlah').innerText()).includes('Diminta diperbaiki di putaran 1') && !(await q('penjaga').innerText()).includes('putaran 1'), await q('foto').innerText());
+    await checker.look('second-round');
+    await hit(at_('Minta perbaikan'));
+    check(says('…also while marking what is wrong now'), await q('foto').locator('.fi-mark').isVisible() && (await q('foto').innerText()).includes('putaran 1: Terlalu gelap'));
     await cika('POST', at(shown, 'approve'), {});
     await checker.to(shown);
     const rounds = checker.page.locator('.fi-rounds');

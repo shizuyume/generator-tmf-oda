@@ -321,6 +321,7 @@ func TestReviewClose(t *testing.T) {
 	id := w.open("")
 	path := "/accessReview/" + id
 	for left := 5; left > 0; left-- {
+		check(t, "offered while something is left", w.can("ana", path), "")
 		e := w.refused(409, "open-items", "ana", "POST", path+"/close", "")
 		if message, _ := e["message"].(string); !strings.HasPrefix(message, fmt.Sprint(left)+" ") {
 			t.Errorf("%d are left: %s", left, message)

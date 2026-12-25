@@ -38,7 +38,14 @@ export function boundTo(parent: Parent, { by, columns, label }: RelatedConfig, c
   const says = (path?: string) => path !== undefined && path.split('.')[0] !== by;
   const { mobileCard, card } = list;
   const title = says(mobileCard.title) ? mobileCard.title : first.key;
-  const searched = says(card.searchParam) ? {} : {
+  // nobody looks for the name of the record they are at
+  const params = [card.searchParam].flat();
+  const left = params.filter(says);
+  const nameOf = (param: string) => list.filterFields.find((f) => (f.param ?? f.key) === param)?.label;
+  const searched = left.length === params.length ? {} : left.length > 0 ? {
+    searchParam: left.length > 1 ? left : left[0],
+    searchPlaceholder: WORDS.searchIn(card.noun[1], left.flatMap((p) => nameOf(p) ?? []).slice(0, 3), left.length),
+  } : {
     searchParam: list.filterFields.find((f) => f.key === first.key)?.param ?? first.key,
     searchPlaceholder: WORDS.searchBy(card.noun[1], first.label),
   };

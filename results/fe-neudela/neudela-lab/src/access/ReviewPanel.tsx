@@ -40,25 +40,38 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
   const open = String(at(period, review.open.field)) === review.open.value;
   const [only, setOnly] = useState(open);
   const [items, setItems] = useState<Rec[]>();
-  const [count, setCount] = useState({ all: 0, left: 0 });
+  /** `mine` = how many of those that are left wait for whoever looks at it. */
+  const [count, setCount] = useState({ all: 0, left: 0, mine: 0 });
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState('');
   const list = useRef<HTMLUListElement>(null);
-  const undecided = `$[?(${isOneOf(review.decision, [review.undecided])})]`;
+  const undecided = isOneOf(review.decision, [review.undecided]);
+
+  const asked = isOneOf(`${review.reviewer}.id`, [me ?? '']);
+  const ask = useCallback((params: ListParams, tests: string[], signal?: AbortSignal) => (
+    service.list(referringTo(by, id, { ...params, ...(tests.length ? { filter: `$[?(${tests.join(' && ')})]` } : {}) }), signal)
+  ), [service, by, id]);
+  const recount = useCallback(async (signal?: AbortSignal) => {
+    const howMany = (...tests: string[]) => ask({ limit: 1, fields: 'id' }, tests, signal).then((r) => r.total);
+    const [all, left, mine] = await Promise.all([howMany(), howMany(undecided), me ? howMany(undecided, asked) : 0]);
+    setCount({ all, left, mine });
+    return mine;
+  }, [ask, asked, me, undecided]);
 
   const load = useCallback(async (from: Rec[], signal?: AbortSignal) => {
-    const ask = (params: ListParams, left: boolean) => service.list(referringTo(by, id, { ...params, ...(left ? { filter: undecided } : {}) }), signal);
     setProblem('');
     try {
+      const mine = await recount(signal);
+      // among many, one's own are not looked for: they are what is shown first
+      const tests = only ? [undecided, ...(mine > 0 ? [asked] : [])] : [];
       // what has been decided meanwhile is no longer among those that are left
       const offset = only ? from.filter((x) => x[review.decision] === review.undecided).length : from.length;
-      const [page, all, left] = await Promise.all([ask({ limit: PAGE, offset }, only), ask({ limit: 1, fields: 'id' }, false), ask({ limit: 1, fields: 'id' }, true)]);
+      const page = await ask({ limit: PAGE, offset }, tests, signal);
       setItems([...from, ...page.data.filter((x) => !from.some((y) => y.id === x.id))]);
-      setCount({ all: all.total, left: left.total });
     } catch (err) {
       if (!signal?.aborted) setProblem(refusalOf(err).message);
     }
-  }, [service, by, id, undecided, only, review]);
+  }, [ask, recount, asked, undecided, only, review]);
   useEffect(() => {
     const request = new AbortController();
     void load([], request.signal);
@@ -84,7 +97,9 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
     try {
       const after = await service.act!(item.id, review.steps.decide, { [review.decision]: decision, ...(note ? { [review.note]: note } : {}) }, item);
       setItems((all) => all?.map((x) => (x.id === item.id ? after : x)));
-      if (item[review.decision] === review.undecided) setCount((c) => ({ ...c, left: c.left - 1 }));
+      if (item[review.decision] === review.undecided) setCount((c) => ({ ...c, left: c.left - 1, mine: c.mine - 1 }));
+      // the others may be done as well by now
+      if (count.mine <= 1) void recount().catch(() => {});
       onChange();
       const at = items!.indexOf(item);
       const next = [...items!.slice(at + 1), ...items!.slice(0, at)].find((x) => x[review.decision] === review.undecided);
@@ -105,14 +120,14 @@ export default function ReviewPanel({ config, by, period, onMessage, onChange }:
   if (!items) return <div className="dt-skel dt-skel--card" aria-busy="true" />;
 
   const done = count.all - count.left;
-  const more = (only ? count.left : count.all) - (only ? items.filter((x) => x[review.decision] === review.undecided).length : items.length);
+  const more = (only ? count.mine || count.left : count.all) - (only ? items.filter((x) => x[review.decision] === review.undecided).length : items.length);
   return (
     <section className="dt-card ac-review" aria-label={T.title}>
       <header className="ac-review__head">
         <div className="ac-review__progress" role="status">
           <strong>{T.progress(done, count.all)}</strong>
           <NeuronProgress value={count.all ? (done / count.all) * 100 : 100} size="sm" variant={count.left ? 'brand' : 'success'} ariaLabel={T.progress(done, count.all)} />
-          {open && count.left === 0 && count.all > 0 && <span className="lab-muted">{T.allDone}</span>}
+          {open && count.all > 0 && <span className="lab-muted">{count.left === 0 ? T.allDone : count.mine > 0 || done === 0 ? T.closesLater : T.partDone}</span>}
         </div>
         <NeuronButton variant="secondary" size="sm" leadingIcon={<ListFilter size={16} />} aria-pressed={only} onClick={() => setOnly(!only)}>{only ? T.showAll : T.showOpen}</NeuronButton>
       </header>

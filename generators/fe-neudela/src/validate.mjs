@@ -106,7 +106,7 @@ export function validateSpec(spec) {
   for (const [key, page] of Object.entries(pages)) {
     if (page.kind !== 'resource') continue;
     const base = `app.pages.${key}`;
-    const { list, form, detail, actions = [], related = [], fill, builder, login } = page.config;
+    const { list, form, detail, actions = [], related = [], fill, builder, login, review } = page.config;
     if (!services.has(page.service)) err(`${base}.service`, `unknown service "${page.service}"`);
 
     // list
@@ -218,8 +218,16 @@ export function validateSpec(spec) {
       for (const [k, name] of Object.entries(builder.lists)) wants(name, `${base}.config.builder.lists.${k}`, 'list');
       for (const name of [builder.draft.field, ...builder.needs]) wants(name, `${base}.config.builder`);
     }
+    /** A page, and the reference its records have to those of another one. */
+    const refersTo = ({ page: other, by }, where, there = other) => {
+      if (pages[other]?.kind !== 'resource') err(`${where}.page`, `unknown page "${other}"`);
+      else if (!attributesOf(there)?.[by]?.ref) err(`${where}.by`, `the records of "${there}" have no reference "${by}"`);
+    };
+    if (review) refersTo(review.period, `${base}.config.review.period`, key);
     if (login) {
       wants(login.name, `${base}.config.login.name`);
+      for (const name of Object.keys(login.active)) wants(name, `${base}.config.login.active`);
+      refersTo(login.grants, `${base}.config.login.grants`);
       if (!actions.some((a) => a.name === login.reset)) err(`${base}.config.login.reset`, `"${login.reset}" is not one of the actions`);
     }
 

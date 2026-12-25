@@ -26,7 +26,10 @@ node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.ya
 ```
 
 - **Teks** berasal dari `label`, `plural`, dan `labels` di YAML, dalam bahasa `language` (`id` atau `en`). Tanpa label, nama atributnya yang dipakai. Pengguna tidak pernah melihat id atau istilah TMF.
-- **Aksi** (`actions`) menjadi tombol di halaman record dan di menu tiap baris, hanya yang boleh dan yang mungkin pada status itu. Yang ditanyakan (`ask`, `reason`) tampil sebagai form.
+- **Aksi** (`actions`) menjadi tombol di halaman record dan di menu tiap baris, hanya yang boleh dan yang mungkin pada status itu. Yang ditanyakan (`ask`, `reason`) tampil sebagai form. Di layar lebar (mulai 1024 px) langkah yang paling penting menjadi tombol sendiri di halaman record; sisanya, dan yang sulit dibatalkan, di balik "…".
+- **Pencarian** di daftar melihat namanya. Record bernomor otomatis (`autoNumber`), atau yang tidak punya nama, juga dicari menurut yang dirujuknya: checklist menurut form, lokasi, dan petugasnya. Riwayat dan catatan audit dicari menurut orang dan alasannya.
+- **Daftar di HP** memakai alat yang ringkas (`list.card.compact`), sehingga isinya sudah terlihat di layar pertama.
+- **Record yang daftarnya tidak ada di menu** (`shell.hidden`) kembali ke record tempat ia menjadi tab, misalnya dari versi form ke templatenya.
 - **Record terkait:** `detail.related: [{ page, by?, label?, columns?, first? }]` di layout menampilkan record halaman lain yang merujuk record ini sebagai tab; `first: true` membuat tab itu di depan dan terbuka lebih dulu. `shell.hidden: [halaman]` mengeluarkan halaman dari menu; alamatnya tetap berlaku.
 - **File** (`type: file`) tampil sebagai gambar atau tautan. Gambar diperkecil di browser sebelum dikirim.
 - **Catatan audit dan riwayat status** menampilkan kata, bukan kode: aksi, jenis data, dan status memakai labelnya, dan id record tidak ditampilkan.
@@ -115,7 +118,7 @@ form:
 | `metric` | Overview | jumlah record: `page`, `where`, `title`, `note` |
 | `breakdown` | Overview | jumlah record per nilai sebuah atribut: `page`, `by`, `values`, `title` |
 | `recent` | Overview | record terbaru: `page`, `limit`, `title`; `by` untuk tanggal selain `lastUpdate` |
-| `work` | Overview | tugas pengguna yang sedang masuk: `page` = halaman yang record-nya diisi sebagai form. Hanya untuk app dengan `forms` |
+| `work` | Overview | tugas pengguna yang sedang masuk: `page` = halaman yang record-nya diisi sebagai form. Termasuk tinjauan akses yang menunggu keputusannya. Hanya untuk app dengan `forms` |
 | `links` | Overview | jalan pintas: `items` berisi `page` (dengan `create: true` untuk form baru) atau `url` |
 | `text` | keduanya | teks biasa: `title`, `text` |
 | `custom` | keduanya | komponen Anda sendiri: `component`, `title`, `props` |
@@ -310,7 +313,8 @@ Ada dua cara masuk. API TMF memakai SSO di gateway. App dari YAML domain yang pu
 - **Keluar** berlaku di semua tab. Tanpa koneksi, halamannya tetap ditutup, dan service diberi tahu begitu tersambung lagi.
 - **Menu akun** di kanan atas: foto, profil, tampilan gelap, keluar. Di profil orang mengganti foto dan kata sandi, dan melihat role-nya.
 - **Halaman role** punya tab hak akses (`src/access/MatrixPanel.tsx`): fitur di baris, Lihat sampai Ekspor di kolom, dan tombol yang diizinkan satu per satu.
-- **Tinjauan akses** diputuskan langsung di daftar butirnya (`src/access/ReviewPanel.tsx`).
+- **Tinjauan akses** diputuskan langsung di daftar butirnya (`src/access/ReviewPanel.tsx`), yang menunggu pengguna itu lebih dulu. Peninjau diberi tahu di halaman awal (`src/access/ReviewsWaiting.tsx`), dan tombol untuk menutupnya baru ada setelah semuanya diputuskan.
+- **Pengguna baru** belum bisa apa-apa tanpa role dan kata sandi. Halamannya menyebut mana yang masih kurang, dengan tombolnya (`src/access/Newcomer.tsx`).
 - **Web server** app ini juga meneruskan `/tmf-api` ke service, karena tidak ada gateway di depannya. `deploy/nginx.conf` dan `deploy/README.md` app sudah disesuaikan.
 - **Mencoba tanpa service:** `npm run dev:mock` memakai kata sandi `trial-password` untuk semua orang di contoh datanya.
 

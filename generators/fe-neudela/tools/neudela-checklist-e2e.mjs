@@ -200,14 +200,17 @@ await section('a new officer', async () => {
   await dialog.getByLabel(/^Nama login/).fill(RINA.login);
   await press(button('Buat pengguna', dialog));
   check('a user is made from the start page, and opens', await seen(heading(RINA.name)));
+  const todo = page.locator('.ac-newcomer');
+  check('…with what is still missing before she can begin', await seen(todo.getByRole('heading', { name: `Dua langkah lagi sebelum ${RINA.name} bisa memakai aplikasi ini` })));
+  await admin.shot('newcomer');
 
-  await press(page.getByRole('tab', { name: /^Akses/ }));
-  await press(button('Buat akses pengguna').first());
+  await press(button('Beri role', todo));
   await pick(/^Role/, 'Petugas Operasional');
   await press(dialog.getByText('Satu divisi di satu gedung'));
   await pick(/^Divisi dan gedung/, 'Gedung A - General Affair');
   await press(button('Buat akses pengguna', dialog));
   check('…gets a role for one place', await seen(page.getByRole('cell', { name: 'Petugas Operasional', exact: true })) && await seen(page.getByRole('cell', { name: 'Gedung A - General Affair', exact: true })));
+  check('…then a password is all that is missing', await seen(todo.getByRole('heading', { name: /^Satu langkah lagi/ })));
 
   await press(page.getByRole('tab', { name: /^Penempatan kerja/ }));
   await press(button('Buat penempatan kerja').first());
@@ -223,21 +226,38 @@ await section('a new officer', async () => {
   await press(button('Buat penempatan kerja', dialog));
   check('…and a place to work', await seen(page.getByRole('cell', { name: 'Toilet', exact: true })));
 
-  await press((await more()).getByRole('menuitem', { name: 'Buat kata sandi sementara' }));
+  await press(button('Buat kata sandi sementara', page.locator('.dt-header__actions')));
   await press(button('Buat kata sandi sementara', dialog));
   temporary = await dialog.locator('code').innerText();
   check('…and a password that is shown once, with how long it holds', temporary.length >= 10 && /Berlaku sampai \d+ \S+ \d{4}, \d\d\.\d\d/.test(await dialog.innerText()));
   await press(button('Selesai', dialog));
+  await todo.waitFor({ state: 'detached' });
+  check('…and nothing is missing any more', true);
+});
+
+await section('a new template', async () => {
+  const { page, press, button, dialog, menu, heading } = admin;
+  await menu('Template checklist');
+  await press(button('Buat template checklist').first());
+  await dialog.getByLabel(/^Nama template/).fill(`Uji ${process.pid}`);
+  await press(button('Buat template checklist', dialog));
+  await heading(`Uji ${process.pid}`).waitFor();
+  await page.waitForLoadState('networkidle');
+  check('says that it has no form, and does not offer to put it to use', await seen(page.locator('.dt-header').getByText('Belum punya form')) && await button('Aktifkan').count() === 0 && await seen(button('Buat versi template').first()), await page.locator('.lab-content').innerText());
 });
 
 await section('the form gets a new version', async () => {
-  const { page, press, button, dialog, menu, heading, more } = admin;
+  const { page, press, button, dialog, menu, heading } = admin;
   await menu('Template checklist');
   await press(page.getByRole('cell', { name: 'Kebersihan Toilet', exact: true }));
   await press(page.getByRole('tab', { name: /^Versi form/ }));
   await press(page.locator('.lt-table tbody tr', { hasText: 'Berlaku' }).getByRole('link', { name: FORM }));
   await heading(FORM).waitFor();
-  await press((await more()).getByRole('menuitem', { name: 'Buat versi baru' }));
+  await press(button('Kembali ke template checklist'));
+  check('from a version one goes back to its template, not to a list that is in no menu', await seen(heading('Kebersihan Toilet')) && await page.getByRole('tab', { name: /^Versi form/ }).getAttribute('aria-selected') === 'true');
+  await press(page.locator('.lt-table tbody tr', { hasText: 'Berlaku' }).getByRole('link', { name: FORM }));
+  await heading(FORM).waitFor();
+  await press(button('Buat versi baru'));
   const [canvas, settings] = ['canvas', 'settings'].map((pane) => page.locator(`[data-pane="${pane}"]`));
   const add = async (kind, words) => {
     await press(button('Tambah pertanyaan di Perlengkapan', canvas));
@@ -306,6 +326,18 @@ await section('work is planned', async () => {
   await page.locator('.lt-table[aria-busy="false"] tbody tr').first().waitFor();
   const short = (await faultsOf(page, true)).filter((f) => f.startsWith('cut off'));
   check('the list has its number, form and place in full', short.length === 0, short);
+  const search = page.getByRole('textbox', { name: 'Cari di tabel' });
+  const rows = page.locator('.lt-table[aria-busy="false"] tbody tr');
+  const found = async (text, wanted) => {
+    await search.fill(text);
+    await page.waitForURL((url) => url.searchParams.get('q') === text);
+    await rows.first().or(page.locator('.lt-empty')).first().waitFor();
+    return seen(rows.filter({ hasText: wanted }).first());
+  };
+  const about = await found('toilet', FORM);
+  const [others, all] = [await rows.filter({ hasNotText: FORM }).count(), await rows.count()];
+  check('"toilet" finds the checklists for toilets', about && all >= 4 && others === 0, `${all} rows, ${others} others`);
+  check('…her name finds hers, and "gedung b" the one there', await found(RINA.name, RINA.name) && await rows.count() === 1 && await found('gedung b', 'CONTOH-0003') && await rows.count() === 1, await rows.allInnerTexts());
 });
 
 // ── 2. the officer does it on a phone ──
@@ -434,6 +466,9 @@ await section('approved', async () => {
   await sari.menu('Beranda');
   await press(page.locator('.fi-group', { hasText: 'Menunggu pemeriksaan' }).locator(task));
   check('the supervisor reads what was done about it', await seen(page.getByText('Diulang dengan lampu menyala')));
+  const asked = await page.locator('.fi-decision').innerText();
+  check('…next to what they asked for in the first round', ['Diminta Sari di putaran 1', 'Tolong ulangi fotonya', 'Terlalu gelap'].every((t) => asked.includes(t)) && (await sari.question('Foto fasilitas').innerText()).includes('Diminta diperbaiki di putaran 1: Terlalu gelap'), asked);
+  await sari.shot('second-round');
   await press(button('Setujui'));
   await press(button('Setujui', dialog));
   check('approved', await seen(page.locator('.fi-banner', { hasText: 'Disetujui' })) && (await documentOf(sari)).record.status === 'Completed');
@@ -486,7 +521,9 @@ await section('the access review', async () => {
   const items = page.locator('.ac-item');
   const progress = (who = page) => who.locator('.ac-review__head strong').innerText();
   await items.first().waitFor();
-  const all = await items.count();
+  const all = Number((await progress()).split(' ')[2]);
+  check('what waits for the reviewer is there first', await items.count() === all - 1, `${await items.count()} of ${all}`);
+  await press(button('Tampilkan semua'));
   const own = await items.filter({ has: page.getByRole('heading', { name: 'Administrator Contoh' }) }).innerText();
   check('one\'s own access is decided by somebody else, and it says why', own.includes('Ini akses Anda sendiri. Diputuskan oleh Sari.') && !own.includes('Perlu dicabut'), own);
   const handOver = async (first, second) => {
@@ -518,13 +555,16 @@ await section('the access review', async () => {
   await dialog.waitFor({ state: 'detached' });
   await admin.go(address);
   await items.first().waitFor();
-  const close = async () => { await press(button('Tutup tinjauan')); await press(button('Tutup tinjauan', dialog)); };
-  await close();
-  check('it is not closed while something is undecided', await seen(admin.toast('Masih ada butir yang belum diputuskan.')));
+  await page.waitForLoadState('networkidle');
+  check('there is no way to close it while something is undecided, and it says so', await button('Tutup tinjauan').count() === 0 && await seen(page.getByText('Tinjauan bisa ditutup setelah semuanya diputuskan.')));
 
-  await sari.go(address);
+  await sari.go('/'); // as she opens the app: the right to decide is new
+  const waiting = sari.page.locator('.fi-group', { hasText: 'Tinjauan akses menunggu Anda' }).getByRole('link').filter({ hasText: NAME });
+  check('the second reviewer is told on the start page', await seen(waiting) && /1 akses belum diputuskan/.test(await waiting.innerText()), await sari.page.locator('.fi-tasks').innerText());
+  await sari.shot('review-waiting');
+  await sari.press(waiting);
   await sari.page.locator('.ac-item').first().waitFor();
-  check('the second reviewer sees only what they are asked', await sari.page.locator('.ac-item').count() === 1 && await seen(sari.page.getByRole('heading', { name: 'Administrator Contoh' })));
+  check('…and sees only what they are asked', await sari.page.locator('.ac-item').count() === 1 && await seen(sari.page.getByRole('heading', { name: 'Administrator Contoh' })));
   await sari.press(sari.button('Sesuai'));
   await sari.page.getByText('1 dari 1 sudah diputuskan').first().waitFor();
   check('…and is not told that all of it is done', /kalau peninjau lain juga sudah selesai/.test(await sari.page.locator('.ac-review').innerText()), await sari.page.locator('.ac-review').innerText());
@@ -533,8 +573,28 @@ await section('the access review', async () => {
     await page.waitForFunction((n) => document.querySelectorAll('.ac-item [role=group]').length === n, left - 1);
   }
   check('everything is decided', await progress() === `${all - 1} dari ${all} sudah diputuskan` || await progress() === `${all} dari ${all} sudah diputuskan`, await progress());
-  await close();
+  await press(button('Tutup tinjauan'));
+  await press(button('Tutup tinjauan', dialog));
   check('…then it is closed, and nothing can be decided any more', await seen(admin.toast('Tinjauan ditutup.')) && await seen(page.locator('.dt-header').getByText('Ditutup')) && await button('Ubah keputusan').count() === 0);
+});
+
+await section('small things', async () => {
+  const { page, press, button, dialog, more } = admin;
+  await admin.go('/checklist/chk-0002');
+  await press((await more()).getByRole('menuitem', { name: 'Batalkan checklist' }));
+  await dialog.getByRole('textbox').fill('Toilet sedang direnovasi');
+  await press(button('Batalkan checklist', dialog));
+  await page.locator('.dt-header').getByText('Dibatalkan').waitFor();
+  check('work that was called off before anybody began has a form, but no result', await seen(button('Lihat form')) && await button('Lihat hasil').count() === 0);
+  await admin.go('/checklist/chk-0002?tab=statusHistory');
+  const hint = await page.locator('.dt-panel').getByRole('textbox', { name: 'Cari di tabel' }).getAttribute('placeholder');
+  check('its history is searched in words that make sense', hint === 'Cari nama orang atau alasan', hint);
+  await sari.menu('Checklist');
+  const card = sari.page.locator('.lt-card').first();
+  await card.waitFor();
+  const { y } = await card.boundingBox();
+  check('on a phone a list begins in the upper half of the first screen', y < SIZES[390].height / 2, y);
+  await sari.shot('list');
 });
 
 // ── 5. addresses typed by hand, and a session that ends ──

@@ -627,7 +627,8 @@ resources:
     description: Form yang diisi petugas. Isi formnya disusun di versinya.  # BRD 13.2
     fields:
       - { name: name, label: Nama template, type: string, required: true, maxLength: 100, unique: true }
-      - { name: status, label: Status, type: string, required: true, managed: true, initial: inactive, enum: [inactive, active], labels: { active: Aktif, inactive: Nonaktif }, description: Aktif saat versi pertamanya dipublikasikan. }
+      # Yang baru belum punya form, jadi tidak ada yang bisa diaktifkan sampai versi pertamanya dipublikasikan.
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: new, enum: [new, active, inactive], labels: { new: Belum punya form, active: Aktif, inactive: Nonaktif }, description: Aktif saat versi pertamanya dipublikasikan. }
       - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
     actions: *onOff
     operations: [list, create, retrieve, update]

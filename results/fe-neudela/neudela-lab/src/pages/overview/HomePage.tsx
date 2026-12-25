@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
+import { itemsPage } from '../../access/waiting';
 import { PAGES } from '../../app/pages';
 import { BRAND } from '../../app/shell';
 import PageTitle from '../../components/PageTitle';
@@ -32,6 +33,7 @@ export default function HomePage({ home: { title, description, rows } }: Readonl
   // nothing is asked or offered that the user has no right to
   const shown = (b: HomeBlock) => {
     if (b.block === 'links') return b.items.some((link) => mayFollow(link, may));
+    if (b.block === 'work' && itemsPage(may)) return true; // a review of access is work too
     return !('page' in b) || !b.page || may(PAGES[b.page].service, 'list');
   };
   return (

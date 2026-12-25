@@ -1542,7 +1542,8 @@
                 "decisions",
                 "note",
                 "steps",
-                "open"
+                "open",
+                "period"
               ],
               "properties": {
                 "grant": {
@@ -1667,16 +1668,37 @@
                       "type": "string"
                     }
                   }
+                },
+                "period": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "page",
+                    "by"
+                  ],
+                  "properties": {
+                    "page": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "due": {
+                      "type": "string"
+                    }
+                  }
                 }
               },
-              "description": "The records are the items of an access review: what they say, who decides, and how."
+              "description": "The records are the items of an access review: what they say, who decides, how, and which review they are of."
             },
             "login": {
               "type": "object",
               "additionalProperties": false,
               "required": [
                 "name",
-                "reset"
+                "reset",
+                "active",
+                "grants"
               ],
               "properties": {
                 "name": {
@@ -1687,6 +1709,30 @@
                 },
                 "reset": {
                   "type": "string"
+                },
+                "active": {
+                  "description": "Who has these values can sign in.",
+                  "type": "object"
+                },
+                "grants": {
+                  "description": "The page with the roles people have, their reference to the person, and when one ends.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "page",
+                    "by"
+                  ],
+                  "properties": {
+                    "page": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "until": {
+                      "type": "string"
+                    }
+                  }
                 }
               },
               "description": "The records are the people who sign in; `reset` = the action that gives one a new password."

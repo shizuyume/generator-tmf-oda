@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ClipboardCheck, Eye, PenLine } from 'lucide-react';
 import { NeuronButton } from 'neudela';
 import ListTableRowMenu from '../components/list-table/ListTableRowMenu';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { TEXT } from '../text';
 import type { Screen } from './steps';
 import './Resource.css';
@@ -13,6 +14,8 @@ export interface Choice {
   tone?: 'brand' | 'neutral' | 'danger';
   /** Only to look at something: no button that asks for attention. */
   quiet?: boolean;
+  /** A step of the record itself, which deserves a button of its own where there is room for it. */
+  step?: boolean;
   onClick: () => void;
 }
 
@@ -22,14 +25,25 @@ export function screenIcon(purpose: Screen['purpose']): ReactNode {
   return <Icon size={16} />;
 }
 
-/** What can be done with a record, on its page: the first as a button, the others in a menu. */
-export default function RecordActions({ name, choices: [first, ...others] }: Readonly<{ name: string; choices: Choice[] }>) {
+/**
+ * What can be done with a record, on its page: the first as a button, the others in a menu. On a wide screen the step
+ * after it is a button too; what cannot easily be undone stays in the menu.
+ */
+export default function RecordActions({ name, choices }: Readonly<{ name: string; choices: Choice[] }>) {
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const [first, second] = choices;
   if (!first) return null;
+  const shown = wide && second?.step && second.tone !== 'danger' ? [first, second] : [first];
+  const others = choices.slice(shown.length);
+  // one of them asks for attention: the first that does something
+  const main = shown.find((c) => !c.quiet);
   return (
     <>
-      <NeuronButton type="button" variant={first.quiet ? 'secondary' : first.tone === 'danger' ? 'danger' : 'primary'} leadingIcon={first.icon} onClick={first.onClick}>
-        {first.label}
-      </NeuronButton>
+      {shown.map((c) => (
+        <NeuronButton key={c.key} type="button" variant={c !== main ? 'secondary' : c.tone === 'danger' ? 'danger' : 'primary'} leadingIcon={c.icon} onClick={c.onClick}>
+          {c.label}
+        </NeuronButton>
+      ))}
       {others.length > 0 && (
         <span className="rs-more">
           <ListTableRowMenu

@@ -150,6 +150,31 @@ function weightOf(ir, r, x) {
   return r.required.includes(x.name) ? 2.5 : 1;
 }
 
+/**
+ * Where the search box of a list looks, and what it says about that. A name is enough where people gave one. A number
+ * is not: such a record is looked for by what it is about, as is one that has no name at all. In what the service
+ * writes about others it is whose doing it was, and why.
+ */
+function searchOf(ir, r, plural, Label) {
+  const written = writtenIn(ir, r);
+  if (written) {
+    const { name, by, reason } = written;
+    return { searchParam: [name, by && `${by}.name`, reason].filter(Boolean), searchPlaceholder: name ? T.searchLog : by ? T.searchWho(!!reason) : T.search(plural) };
+  }
+  const titles = titleOf(ir, r);
+  const numbered = r.fields.find((f) => f.name === titles[0])?.numbered;
+  if (!numbered && !titles[0].includes('.')) return { searchParam: titles[0], searchPlaceholder: T.searchBy(plural, Label) };
+  const refs = r.resourceRefs.filter((x) => !x.managed && hasName(targetOf(ir, x)));
+  const params = [...(numbered ? [titles[0]] : []), ...refs.map((x) => `${x.name}.name`)];
+  // what every record has says best what can be typed; "by" on its own, or two things in one, does not
+  const told = [...refs].sort((a, b) => weightOf(ir, r, b) - weightOf(ir, r, a)).map((x) => inside(labelled(x))).filter((label) => !/ (dan|and|atau|or) |^(oleh|by)$/i.test(label));
+  const labels = [...(numbered ? [Label] : []), ...told].slice(0, 3);
+  return {
+    searchParam: params.length > 1 ? params : params[0] ?? titles[0],
+    searchPlaceholder: labels.length ? T.searchIn(labels, labels.length < params.length) : T.search(plural),
+  };
+}
+
 /** The list page: a record by its name and status, then what it belongs to and what matters about it. */
 export function domainList(ir, m) {
   const { r, label, plural, Title, Plural } = m;
@@ -212,12 +237,12 @@ export function domainList(ir, m) {
       minTableWidth: Math.max(860, chosen.reduce((sum, c) => sum + (c.width ?? LIST.name), LIST.frame)),
       buttonActionVariant: 'menu',
       rowLabel: key,
-      searchPlaceholder: T.searchBy(plural, inside(first.label)),
-      searchParam: title,
+      ...searchOf(ir, r, plural, inside(first.label)),
       emptyTitle: T.noneYet(plural),
       emptyBody: creatable ? T.createFirst(T.newOne(Title)) : T.appearHere(cap(plural)),
       ...(creatable ? { primaryAction: { label: T.newOne(Title), icon: { icon: 'Plus', size: 16 } } } : {}),
       refresh: true,
+      compact: true,
       rowClick: 'open-detail',
     },
     // one without a name goes by what it is
@@ -424,13 +449,16 @@ function reviewOf(ir, r) {
   const decide = step(item.decision);
   if (!decide) return null;
   const { list, code } = item.indicators ?? {};
+  const whole = ir.resources.find((x) => x.name === period.resource);
+  const due = whole.fields.find((f) => (DAY(f) || DATE(f)) && whole.required.includes(f.name));
   return {
     ...Object.fromEntries(['person', 'role', 'rights', 'place', 'work', 'reviewer', 'decision', 'undecided', 'fine', 'note', 'followUp'].flatMap((k) => (item[k] ? [[k, item[k]]] : []))),
     ...(list ? { indicators: { list, code, labels: labelsOf(r.subResources.find((s) => s.propertyName === list).fields, code) } } : {}),
     decisions: Object.entries(labelsOf(r.fields, item.decision)).filter(([value]) => value !== item.undecided).map(([value, label]) => ({ value, label })),
     grant: { field: item.grant, page: ir.resources.find((x) => x.name === DOMAIN.access.grant.resource).pathSegment },
     steps: { decide, ...(step(item.followUp) ? { follow: step(item.followUp) } : {}) },
-    open: { field: ir.resources.find((x) => x.name === period.resource).statusField, value: period.open },
+    open: { field: whole.statusField, value: period.open },
+    period: { page: whole.pathSegment, by: item.period, ...(due ? { due: due.name } : {}) },
   };
 }
 
@@ -445,6 +473,14 @@ export function screensOf(ir, r) {
     ...(definition?.resource === r.name ? { builder: { lists: definition.lists, draft: { field: r.statusField, value: definition.publish.from }, needs: definition.publish.needs ?? [] } } : {}),
     ...(access?.role.resource === r.name ? { matrix: ir.resources.find((x) => x.name === access.matrix.resource).pathSegment } : {}),
     ...(review ? { review } : {}),
-    ...(access?.login.resource === r.name ? { login: { name: access.login.name, ...(access.login.photo ? { photo: access.login.photo } : {}), reset: 'resetPassword' } } : {}),
+    ...(access?.login.resource === r.name ? {
+      login: {
+        name: access.login.name,
+        ...(access.login.photo ? { photo: access.login.photo } : {}),
+        reset: 'resetPassword',
+        active: access.login.active ?? {},
+        grants: { page: ir.resources.find((x) => x.name === access.grant.resource).pathSegment, by: access.grant.user, ...(access.grant.until ? { until: access.grant.until } : {}) },
+      },
+    } : {}),
   };
 }

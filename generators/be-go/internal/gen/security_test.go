@@ -157,7 +157,7 @@ func TestOffers(t *testing.T) {
 	for name, want := range map[string]string{
 		"Person":           `update: true; deactivate: !own && is("active"); activate: !own && is("inactive"); resetPassword: m.Status != nil && *m.Status == "active"`,
 		"RoleGrantTopic":   `update: !own; delete: !own; move: !own; repeat: true`,
-		"AccessReview":     `close: is("open"); handOver: is("open")`,
+		"AccessReview":     `close: is("open") && undecided == nil; handOver: is("open")`,
 		"AccessReviewItem": `decide: theirs && open; followUp: (theirs || left)`,
 	} {
 		var got []string

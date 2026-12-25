@@ -486,6 +486,14 @@ func (a actions) possible(c *gin.Context) {
 		return
 	}
 {{- end}}
+{{- if $period}}
+	undecided := review.CheckClose(ctx, a.d.DB, m)
+	if undecided != nil && apperr.From(undecided).Problem == "" {
+		apperr.Write(c, undecided)
+		return
+	}
+	_ = undecided
+{{- end}}
 	out := []string{}
 	for _, x := range []struct {
 		action  string

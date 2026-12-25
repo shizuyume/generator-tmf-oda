@@ -122,7 +122,10 @@ check('a new user is active', user.status, 'active');
 check('the login is there once, whatever its letters', problems(await admin.call('POST', '/user', { name: 'Lain', employeeNumber: 'UJI-2', loginName: 'TONO.uji' })).map((p) => p.split(' ')[0]), ['loginName']);
 const access = await admin.do('POST', '/userAccessMapping', { scopeType: 'division_building', startDate: '2026-01-01T00:00:00Z', user: { id: user.id }, role: { id: 'role-executor' }, divisionBuilding: { id: 'map-ga-a' } });
 check('a grant gets its number', /^ACC-\d{4}$/.test(access.name), true);
+const has = async () => (await admin.do('GET', `/user/${user.id}/password`)).set;
+const before = await has();
 const { password: temporary } = await admin.do('POST', `/user/${user.id}/resetPassword`);
+check('the service says who has no password yet', [before, await has()], [false, true]);
 const tono = new Person('tono.uji');
 check('the temporary password works', (await tono.signIn(temporary)).body.mustChangePassword, true);
 check('and for nothing but choosing one\'s own', refusal(await tono.call('GET', '/checklist')), '403 password-change');
@@ -133,7 +136,7 @@ check('then the app is open', (await tono.call('GET', '/checklist')).status, 200
 console.log('\n── a new form ──');
 const template = await admin.do('POST', '/checklistTemplate', { name: 'Uji Pantry' });
 const version = await admin.do('POST', '/templateVersion', { name: 'Kebersihan Pantry', verificationMode: 'single_level', checklistTemplate: { id: template.id }, formType: { id: 'ft-cleaning' }, workType: { id: 'wt-toilet' } });
-check('it starts as a draft', [version.status, version.versionNumber, template.status], ['Draft', 1, 'inactive']);
+check('it starts as a draft', [version.status, version.versionNumber, template.status], ['Draft', 1, 'new']);
 const VERSION = `/templateVersion/${version.id}`;
 const planned = (id) => ({ periodDate: '2027-01-10', dueAt: '2027-12-31T10:00:00Z', templateVersion: { id }, divisionBuilding: { id: 'map-ga-a' }, area: { id: 'area-a1-pantry' }, assignee: { id: user.id } });
 check('nobody works with a draft (BR-001)', problems(await admin.call('POST', '/checklist', planned(version.id))).includes('templateVersion choice'), true);
@@ -257,7 +260,8 @@ await handOver('usr-sari', 'usr-admin');
 const handed = await admin.do('GET', `/accessReviewItem?limit=100&accessReview.id=${review.id}`);
 check('with everything that is undecided, but nobody\'s own', handed.filter((i) => i.reviewer.id === 'usr-admin').every((i) => i.userSnapshot === 'Sari') && handed.filter((i) => i.reviewer.id === 'usr-sari').every((i) => i.userSnapshot !== 'Sari'), true);
 await handOver('usr-admin', 'usr-sari');
-check('not closed while something is undecided', refusal(await admin.call('POST', `/accessReview/${review.id}/close`)), '409 open-items');
+const closing = async () => (await admin.do('GET', `/accessReview/${review.id}/actions`)).includes('close');
+check('not closed while something is undecided, and not offered', [refusal(await admin.call('POST', `/accessReview/${review.id}/close`)), await closing()], ['409 open-items', false]);
 const mine = items.filter((i) => i.reviewer.id === 'usr-admin');
 const [theirs] = items.filter((i) => i.reviewer.id === 'usr-sari');
 const decide = (who, item, body) => who.call('POST', `/accessReviewItem/${item.id}/decide`, body);
@@ -268,6 +272,7 @@ check('sari sees and decides only what she is asked', [(await sari.do('GET', '/a
 for (const item of mine) await admin.do('POST', `/accessReviewItem/${item.id}/decide`, { decision: 'needs_revoke', note: 'Uji' });
 check('nobody decides about themselves', refusal(await decide(admin, theirs, { decision: 'appropriate' })), '403 own-access');
 await sari.do('POST', `/accessReviewItem/${theirs.id}/decide`, { decision: 'appropriate' });
+check('then that is offered', await closing(), true);
 check('then it is closed', (await admin.do('POST', `/accessReview/${review.id}/close`)).status, 'closed');
 check('what was decided stays, what became of it is still written down (BR-023)', [refusal(await decide(admin, mine[0], { decision: 'appropriate' })), (await admin.do('POST', `/accessReviewItem/${mine[0].id}/followUp`, { followUpStatus: 'done' })).followUpStatus], ['409 status', 'done']);
 

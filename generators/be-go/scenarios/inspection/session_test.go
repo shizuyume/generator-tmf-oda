@@ -672,3 +672,19 @@ func TestSessionSecretsStayOutOfTheLog(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionHasPassword(t *testing.T) {
+	w := signInHere(t, nil)
+	ana, wawan := w.signedIn("ana", seedPassword), w.signedIn("wawan", seedPassword)
+	wawan.want(403, "", "GET", "/person/per-other/password", "")
+	ana.want(404, "", "GET", "/person/nobody/password", "")
+	has := func(id string) any { return ana.want(200, "", "GET", "/person/"+id+"/password", "")["set"] }
+	fresh, _ := ana.want(201, "", "POST", "/person", `{"name":"Baru","login":"baru"}`)["id"].(string)
+	check(t, "somebody new", has(fresh), false)
+	check(t, "somebody who signs in", has("per-work"), true)
+	ana.want(200, "", "POST", "/person/"+fresh+"/resetPassword", "")
+	check(t, "with a temporary one", has(fresh), true)
+	w.exec(`UPDATE account_password SET expires_at = expires_at - interval '2 days'`)
+	check(t, "once that is over", has(fresh), false)
+	check(t, "one's own does not end", has("per-work"), true)
+}

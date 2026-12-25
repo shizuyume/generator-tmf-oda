@@ -379,7 +379,9 @@ func TestLeftoverCheckers(t *testing.T) {
 	w.make("ana", "/inspection", east) // nobody has to check that one
 
 	// a plan for more of it, and one that has come to its end
-	plan := func(site, more string) string { return `{"sheet":{"id":"sht-door"},"site":{"id":"` + site + `"}` + more + `}` }
+	plan := func(site, more string) string {
+		return `{"sheet":{"id":"sht-door"},"site":{"id":"` + site + `"}` + more + `}`
+	}
 	refused("a plan", "site checker", "ana", "POST", "/inspectionPlan", plan("site-c", ""))
 	w.make("ana", "/inspectionPlan", plan("site-c", `,"endDate":"2026-01-01"`))
 	west := "/inspectionPlan/" + w.make("ana", "/inspectionPlan", plan("site-a", ""))

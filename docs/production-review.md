@@ -191,11 +191,6 @@ Dikerjakan oleh peninjau yang tidak ikut menulis kodenya, terhadap service check
   - Checklist yang sudah dikirim tetap menunggu bila pemeriksa terakhir di lokasinya dinonaktifkan atau dipindah. Tidak ada peringatan saat itu terjadi (FR-USER-002, E2); yang dicegah baru perencanaan yang berikutnya.
   - Menonaktifkan pengguna belum menyebut berapa checklist yang akan dilepas (BRD 20.5, FR-USER-002 langkah 2), dan peninjau yang keluar tidak diganti sendiri: periodenya menunggu "Ganti peninjau".
   - Isian terakhir checklist yang ditutup atau dibatalkan hanya terlihat oleh petugasnya, belum oleh supervisor (BRD 14.7).
-- **Kenyamanan aplikasi checklist**, dari uji sebagai tiga peran, yang paling terasa lebih dulu:
-  - Setelah membuat pengguna, tidak ada petunjuk bahwa role dan kata sandinya masih harus dibuat. "Buat kata sandi sementara", "Tetapkan petugas", dan "Buat versi baru" ada di balik tombol "…".
-  - Checklist hanya bisa dicari menurut nomor; mencari "toilet" tidak menemukan apa pun.
-  - Di putaran kedua, supervisor tidak melihat lagi apa yang ia minta di putaran pertama.
-  - Peninjau kedua tidak diberi tahu bahwa ada tinjauan yang menunggunya.
 - **Batasan bidang:** mengganti bidang sebuah jenis pekerjaan bisa memasukkan pekerjaan ke dalam batasan bidang milik orang yang menggantinya. Untuk lokasi, hal yang sama sudah ditolak.
 - **Belum diuji:** RabbitMQ sungguhan, SSO sungguhan, kedua Dockerfile, manifest Kubernetes, dan pipeline di GitHub.
 

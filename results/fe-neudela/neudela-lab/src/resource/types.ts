@@ -123,13 +123,15 @@ export interface ListConfig {
     buttonActionVariant: 'inline' | 'menu';
     rowLabel: string;
     searchPlaceholder: string;
-    /** Query parameter the search box sends. */
-    searchParam: string;
+    /** The attribute the search box looks in; of several, any may have the text. */
+    searchParam: string | string[];
     emptyTitle: string;
     emptyBody: string;
     /** The create button; absent for a read-only resource. */
     primaryAction?: { label: string; icon: IconRef };
     refresh: boolean;
+    /** On a phone the tools of the list are small, so that it begins on the first screen. */
+    compact?: boolean;
     rowClick: 'open-detail' | 'none';
   };
   /** Row field → value read from the API item (raw values; formatting happens in the cell). */
@@ -676,6 +678,9 @@ export interface RelatedConfig {
   load: () => Promise<{ config: ResourceConfig }>;
 }
 
+/** A page with records these ones belong to: `by` = their reference, `tab` = where they are there. */
+export interface OwnerConfig { page: string; by: string; tab: string }
+
 /**
  * The records are the items of an access review: what somebody could do when it began, to be decided one after
  * the other (src/access). All names are attributes of an item.
@@ -704,6 +709,8 @@ export interface ReviewConfig {
   steps: { decide: string; follow?: string };
   /** The review itself is open while its attribute has this value. */
   open: { field: string; value: string };
+  /** Its page, the reference of an item to it, and until when it is to be done. */
+  period: { page: string; by: string; due?: string };
 }
 
 /** The record is work to do: a form, made from another record, that somebody fills in (src/fill). */
@@ -717,6 +724,18 @@ export interface FillConfig {
   /** References that say where. */
   place: string[];
   who: string;
+}
+
+/** The records are the people who sign in. */
+export interface LoginConfig {
+  name: string;
+  photo?: string;
+  /** The action that gives one a new password. */
+  reset: string;
+  /** Who has these values can sign in. */
+  active: Record<string, Scalar>;
+  /** The page with the roles people have: `by` = their reference to the person, `until` = when one ends. */
+  grants: { page: string; by: string; until?: string };
 }
 
 /** The record is such a form: its lists are put together on a page of their own (src/builder). */
@@ -742,11 +761,11 @@ export interface ResourceConfig {
   /** Absent: a record is only edited and deleted, and the service has no list of what can be done with it now. */
   actions?: ActionConfig[];
   related?: RelatedConfig[];
+  within?: OwnerConfig[];
   fill?: FillConfig;
   builder?: BuilderConfig;
   /** The records are roles: the collection that keeps what each may do, which is set in a table (src/access). */
   matrix?: string;
   review?: ReviewConfig;
-  /** The records are the people who sign in; `reset` = the action that gives one a new password. */
-  login?: { name: string; photo?: string; reset: string };
+  login?: LoginConfig;
 }

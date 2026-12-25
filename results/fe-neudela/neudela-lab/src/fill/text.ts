@@ -120,6 +120,9 @@ const EN = {
     revise: (name: string) => `Sent back by ${name}`,
     approve: (name: string) => `Approved by ${name}`,
     marked: 'Marked',
+    /** The same later on, to whoever checks what became of it. */
+    asked: (round: number, name: string) => `Asked for by ${name} in round ${round}`,
+    askedHere: (round: number, note?: string) => `Asked for in round ${round}${note ? `: ${note}` : ''}`,
   },
 
   /** While it is filled in, section by section. */
@@ -340,6 +343,8 @@ const ID: typeof EN = {
     revise: (name) => `Dikembalikan oleh ${name}`,
     approve: (name) => `Disetujui oleh ${name}`,
     marked: 'Yang ditandai',
+    asked: (round, name) => `Diminta ${name} di putaran ${round}`,
+    askedHere: (round, note) => `Diminta diperbaiki di putaran ${round}${note ? `: ${note}` : ''}`,
   },
 
   work: {
