@@ -4,10 +4,10 @@ import LeaveQuestion from './LeaveQuestion';
 import { PlaceContext, above } from './place';
 import type { Keeper, Place } from './place';
 
-/** Keeps the place of a page inside another one: another app, or the record a list belongs to. `hrefOf` = where its records have a page of their own. */
-export default function MemoryPlace({ hrefOf, children }: Readonly<{ hrefOf?: (id: string) => string; children: ReactNode }>) {
+/** Keeps the place of a page inside another one: another app, or the record a list belongs to. `hrefOf` = where its records have a page of their own; `form` = what is open at first. */
+export default function MemoryPlace({ hrefOf, form, children }: Readonly<{ hrefOf?: (id: string) => string; form?: Place['form']; children: ReactNode }>) {
   const around = useContext(PlaceContext);
-  const [place, setPlace] = useState<Place>({ list: {} });
+  const [place, setPlace] = useState<Place>({ form, list: {} });
   const [wanted, setWanted] = useState<Place | null>(null);
   // the page around has to know too: its menu leads away from here as well
   const own = useRef<false | 'record' | 'tab'>(false);

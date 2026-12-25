@@ -255,6 +255,7 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 | `GET /me` | | `{ user: <record pengguna>, grants: [{ role, place, from, until }] }` |
 | `PUT /me/photo`, `DELETE /me/photo` | isi file | 200 `{ photo }`, 204 |
 | `POST /<user>/{id}/resetPassword` | | 200 `{ password, expiresAt }`, tampil satu kali |
+| `GET /<user>/{id}/password` | | 200 `{ set }`: apakah orang itu punya kata sandi yang berlaku. Izinnya sama dengan `resetPassword` |
 
 ```json
 { "subject": "usr-budi", "name": "Budi", "signIn": "password",
@@ -290,7 +291,7 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 
 `POST /{koleksi}/{id}/{aksi}` dengan nilai `ask` dan, bila diminta, `reason`. `If-Match` dan `Idempotency-Key` berlaku seperti biasa. Jawaban 200 berisi record sesudahnya (`kind: copy`: 201 berisi record baru).
 
-`GET /{koleksi}/{id}/actions` menjawab daftar yang bisa dilakukan pemanggil pada record itu sekarang, termasuk `update` dan `delete`: `["update", "cancel"]`.
+`GET /{koleksi}/{id}/actions` menjawab daftar yang bisa dilakukan pemanggil pada record itu sekarang, termasuk `update` dan `delete`: `["update", "cancel"]`. Aksi yang menutup periode tinjauan baru ada di situ setelah semua butirnya diputuskan.
 
 Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperiksa dengan pemberian role yang memberi izin itu.
 
@@ -428,8 +429,9 @@ Yang ditulis `fe-spec --domain` ke spec `neudela-fe/v1`. Tipe TypeScript-nya ada
 | `pages.<halaman>.config.fill` | `FillConfig`: record ini pekerjaan yang diisi |
 | `pages.<halaman>.config.builder` | `BuilderConfig`: record ini form yang disusun |
 | `pages.<halaman>.config.matrix` | Pada halaman role: koleksi yang menyimpan matriksnya |
-| `pages.<halaman>.config.review` | `ReviewConfig` pada halaman butir tinjauan akses: atribut butir, status periode yang masih dibuka, dan aksi untuk memutuskan |
-| `pages.<halaman>.config.login` | `{ name, photo, reset: resetPassword }` pada halaman pengguna |
+| `pages.<halaman>.config.review` | `ReviewConfig` pada halaman butir tinjauan akses: atribut butir, status periode yang masih dibuka, aksi untuk memutuskan, dan `period`: `{ page, by, due }` untuk memberi tahu peninjau di halaman awal |
+| `pages.<halaman>.config.login` | `{ name, photo, reset: resetPassword, active, grants: { page, by, until } }` pada halaman pengguna. Dari `active` dan `grants` halaman itu tahu apa yang masih kurang sebelum orangnya bisa masuk |
+| `pages.<halaman>.config.list.card.searchParam` | Atribut yang dicari, atau beberapa. Record bernomor otomatis juga dicari menurut yang dirujuknya |
 
 - Halaman sebuah resource dinamai dengan segmen alamatnya (`user`, bukan `appUser`), sama dengan koleksi di sini.
 - Alamat di portal: `/checklist/<id>/fill` untuk mengisi, `/template-version/<id>/build` untuk menyusun.

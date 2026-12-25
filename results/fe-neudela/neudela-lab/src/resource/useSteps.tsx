@@ -53,6 +53,7 @@ export function useSteps({ config, onMessage, onChanged, onCopy }: Readonly<{
     setAsked(null);
     if (action.name === config.login?.reset) {
       setPassword({ name: recordName(config, record), password: String(result?.password ?? ''), expiresAt: result?.expiresAt });
+      void onChanged();
       return;
     }
     await onChanged();

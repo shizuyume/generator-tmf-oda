@@ -86,8 +86,13 @@ export const isList = (p: Place) => !p.id && !p.form;
 
 /** The rest of this app; null inside another app, which has pages of its own. */
 export interface Links {
-  /** The address of a record of another page. */
-  recordOf: (page: string, id: string) => string;
+  /** The address of a record of another page, open at one of its tabs. */
+  recordOf: (page: string, id: string, tab?: string) => string;
+  /** The same address with the path the app lives at, for a link the browser follows itself. */
+  hrefTo: (address: string) => string;
+  open: (address: string) => void;
+  /** Is there a way to its list in the menu? */
+  inMenu: (page: string) => boolean;
   /** May the user look at the records of that page? */
   mayOpen: (page: string) => boolean;
   /** The Overview. */

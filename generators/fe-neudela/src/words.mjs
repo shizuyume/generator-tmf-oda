@@ -20,6 +20,10 @@ const EN = {
     return more.length ? `${['Find', ...more.slice(0, -1)].join(', ')} and ${more.at(-1)} ${plural}.` : `Look up ${plural}.`;
   },
   searchBy: (plural, label) => `Search ${plural} by ${label}`,
+  /** `more` = it looks in more than there is room to say. */
+  searchIn: (labels, more) => `Search ${more ? `${labels.join(', ')}…` : labels.join(' or ')}`,
+  searchLog: 'Search by record, person or reason',
+  searchWho: (reason) => (reason ? 'Search by person or reason' : 'Search by person'),
   nameOf: (Label) => `${Label} name`,
   noneYet: (plural) => `No ${plural} yet`,
   createFirst: (button) => `Create the first one with “${button}”.`,
@@ -116,6 +120,9 @@ const ID = {
     return more.length ? `${dan(['Cari', ...more])} ${plural}.` : `Cari dan lihat ${plural}.`;
   },
   searchBy: (plural, label) => `Cari ${plural} menurut ${label}`,
+  searchIn: (labels, more) => `Cari ${more ? `${labels.join(', ')}…` : labels.join(' atau ')}`,
+  searchLog: 'Cari nama data, orang, atau alasan',
+  searchWho: (reason) => (reason ? 'Cari nama orang atau alasan' : 'Cari nama orang'),
   nameOf: (Label) => `Nama ${Label.charAt(0).toLowerCase()}${Label.slice(1)}`,
   noneYet: (plural) => `Belum ada ${plural}`,
   createFirst: (button) => `Mulai dengan “${button}”.`,

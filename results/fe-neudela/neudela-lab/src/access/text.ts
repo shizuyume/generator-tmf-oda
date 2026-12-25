@@ -21,6 +21,10 @@ const EN = {
   },
   review: {
     title: 'Access to review',
+    /** Why there is no way to close it yet. */
+    closesLater: 'The review can be closed once everything has been decided.',
+    /** Whoever sees all of it, but has done their part. */
+    partDone: 'Your part is done. The rest is decided by somebody else.',
     progress: (done: number, all: number) => `${done} of ${all} decided`,
     /** Whoever reviews may only see their own part of it. */
     allDone: 'Everything in this list has been decided. The review can be closed once the other reviewers are done too.',
@@ -45,6 +49,19 @@ const EN = {
     follow: 'Note the follow-up',
     notLoaded: 'The review could not be loaded',
   },
+  /** Reviews on the start page. */
+  waiting: {
+    title: 'Access reviews that wait for you',
+    count: (n: number) => `${n} to do`,
+    left: (n: number) => `${n} still to decide`,
+    due: (when: string) => `Until ${when}`,
+  },
+  /** Somebody who cannot use the app yet. */
+  newcomer: {
+    title: (steps: number, name: string) => `${steps === 1 ? 'One more step' : `${steps} more steps`} before ${name} can use this app`,
+    role: { label: 'Role and place', missing: 'None yet. Without a role there is nothing to see or do.', there: 'Has a role.', button: 'Give a role' },
+    password: { label: 'Password', missing: 'None that works. Create a temporary one and pass it on.', there: 'Has a password.', button: 'Create a password' },
+  },
 };
 
 const ID: typeof EN = {
@@ -67,6 +84,8 @@ const ID: typeof EN = {
   },
   review: {
     title: 'Akses yang ditinjau',
+    closesLater: 'Tinjauan bisa ditutup setelah semuanya diputuskan.',
+    partDone: 'Bagian Anda sudah selesai. Sisanya diputuskan orang lain.',
     progress: (done, all) => `${done} dari ${all} sudah diputuskan`,
     allDone: 'Semua di daftar ini sudah diputuskan. Tinjauan bisa ditutup kalau peninjau lain juga sudah selesai.',
     showOpen: 'Hanya yang belum diputuskan',
@@ -89,6 +108,17 @@ const ID: typeof EN = {
     open: 'Buka akses ini',
     follow: 'Catat tindak lanjut',
     notLoaded: 'Tinjauan tidak bisa dimuat',
+  },
+  waiting: {
+    title: 'Tinjauan akses menunggu Anda',
+    count: (n) => `${n} tinjauan`,
+    left: (n) => `${n} akses belum diputuskan`,
+    due: (when) => `Paling lambat ${when}`,
+  },
+  newcomer: {
+    title: (steps, name) => `${steps === 1 ? 'Satu' : 'Dua'} langkah lagi sebelum ${name} bisa memakai aplikasi ini`,
+    role: { label: 'Role dan lokasi', missing: 'Belum ada. Tanpa role, tidak ada yang bisa dibuka.', there: 'Sudah ada.', button: 'Beri role' },
+    password: { label: 'Kata sandi', missing: 'Belum ada yang berlaku. Buat yang sementara, lalu berikan ke orangnya.', there: 'Sudah ada.', button: 'Buat kata sandi' },
   },
 };
 

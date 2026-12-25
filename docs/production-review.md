@@ -156,7 +156,7 @@ App yang YAML domainnya punya `access`, `actions`, atau `forms` mendapat kemampu
 | File | Jenisnya dilihat dari isi, gambar disimpan ulang tanpa data lokasi, dan hanya dibuka oleh yang boleh membaca recordnya | `files_test.go` |
 | Tinjauan akses | Satu butir per akses aktif; akses milik peninjau diputuskan orang lain; tidak bisa ditutup selama ada yang belum diputuskan | `review_test.go` |
 
-Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 78 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 52 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
+Semuanya dicoba bersama dengan `neudela-go-live.mjs --checklist`: service dan PostgreSQL sungguhan, 83 pemeriksaan lewat permintaan, lalu satu cerita di browser (`neudela-checklist-e2e.mjs`, 66 langkah): petugas baru mengisi dari HP, hasilnya dikembalikan, diperbaiki, dan disetujui; tombol dicabut; akses ditinjau sampai periodenya ditutup; dan setiap halaman dilihat di tiga lebar layar, terang dan gelap.
 
 ### Pemeriksaan independen (2026-12-25)
 
@@ -189,11 +189,6 @@ Dikerjakan oleh peninjau yang tidak ikut menulis kodenya, terhadap service check
   - Pekerjaan petugas yang dinonaktifkan, pindah, atau aksesnya berakhir tetap atas namanya sampai supervisor menggantinya, dan tidak ada yang diberi tahu (BR-085).
   - Penetapan template tidak memeriksa apakah ada pemeriksa yang aktif (BR-032).
   - Checklist yang lewat batas akhir tidak menutup sendiri (`Expired`), dan butir tinjauan akses tidak bisa dialihkan bila peninjaunya keluar.
-- **Kenyamanan aplikasi checklist**, dari uji sebagai tiga peran, yang paling terasa lebih dulu:
-  - Setelah membuat pengguna, tidak ada petunjuk bahwa role dan kata sandinya masih harus dibuat. "Buat kata sandi sementara", "Tetapkan petugas", dan "Buat versi baru" ada di balik tombol "…".
-  - Checklist hanya bisa dicari menurut nomor; mencari "toilet" tidak menemukan apa pun.
-  - Di putaran kedua, supervisor tidak melihat lagi apa yang ia minta di putaran pertama.
-  - Peninjau kedua tidak diberi tahu bahwa ada tinjauan yang menunggunya.
 - **Batasan bidang:** mengganti bidang sebuah jenis pekerjaan bisa memasukkan pekerjaan ke dalam batasan bidang milik orang yang menggantinya. Untuk lokasi, hal yang sama sudah ditolak.
 - **Belum diuji:** RabbitMQ sungguhan, SSO sungguhan, kedua Dockerfile, manifest Kubernetes, dan pipeline di GitHub.
 

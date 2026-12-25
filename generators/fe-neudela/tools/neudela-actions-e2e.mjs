@@ -161,15 +161,17 @@ async function story(width) {
     await answered;
     await page.locator('.dt-header__title').waitFor();
   };
+  /** The buttons of a record, without the way back. */
+  const buttons = async () => (await header.locator('> button').allInnerTexts()).slice(1).map((t) => t.trim());
   /** What a record offers, the first button first. */
   const offers = async () => {
-    const first = (await header.getByRole('button').nth(1).innerText()).trim();
+    const shown = await buttons();
     const more = header.locator('.rs-more button');
-    if (!await more.count()) return [first];
+    if (!await more.count()) return shown;
     await more.click();
     const others = (await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
     await page.keyboard.press('Escape');
-    return [first, ...others];
+    return [...shown, ...others];
   };
   const pick = async (name) => {
     const visible = header.getByRole('button', { name, exact: true });
@@ -206,6 +208,7 @@ async function story(width) {
   await section(says('what a record offers'), async () => {
     await open('/inspection/ins-1', 'per-check');
     check(says('somebody who plans: the form first, then the steps, what ends it last'), same(await offers(), ['Lihat form', 'Tetapkan petugas', 'Ubah', 'Batalkan']), await offers());
+    check(says(phone ? 'one button, and the others behind "…"' : 'the step that matters is a button too, and stands out'), same(await buttons(), phone ? ['Lihat form'] : ['Lihat form', 'Tetapkan petugas']) && (phone || await header.locator('.neuron-btn--primary').innerText() === 'Tetapkan petugas'), await buttons());
     await shot('record');
     check(says('…and it fits the screen'), await fits());
     await open('/inspection/ins-1', 'per-work');
@@ -224,7 +227,7 @@ async function story(width) {
     world.only = ['assign'];
     await page.goto(`${HERE}/inspection/ins-2`);
     await answered;
-    await header.locator('.rs-more button').waitFor();
+    await (phone ? header.locator('.rs-more button') : header.getByRole('button', { name: 'Tetapkan petugas' })).waitFor();
     check(says('the service has the last word on what is possible'), same(await offers(), ['Lihat form', 'Tetapkan petugas']), await offers());
     check(says('no id is on the page'), !/\b(ins|per|site|ver)-\w+/.test(await text()), (await text()).match(/\b(ins|per|site|ver)-\w+/)?.[0]);
   });
@@ -281,7 +284,7 @@ async function story(width) {
     await toast.getByText('Dibatalkan.').waitFor();
     check(says('a double click sends it once'), sentTo('/cancel').length === 1, sentTo('/cancel').length);
     await badge.getByText('Cancelled').waitFor();
-    check(says('the new status, and what is possible now'), same(await offers(), ['Lihat hasil', 'Ubah']), await offers());
+    check(says('the new status, and what is possible now: there is no result to look at'), same(await offers(), ['Lihat form', 'Ubah']), await offers());
     await shot('step-done');
   });
 
@@ -347,6 +350,54 @@ async function story(width) {
     await dialog.getByRole('button', { name: 'Simpan perubahan' }).click();
     await toast.getByText('Harus selalu ada yang bisa mengelola akses.').waitFor();
     check(says('says it, tries once, and keeps what was typed'), sentTo('/person/per-other').length === 1 && await field.inputValue() === 'Oki Dua', sentTo('/person/per-other').length);
+  });
+
+  await section(says('looking for a record'), async () => {
+    world.changes.clear();
+    await go('/inspection', 'per-check');
+    await listed();
+    if (phone) {
+      const { y } = await page.locator('.lt-card').first().boundingBox();
+      check(says('the list begins in the upper half of the first screen'), y < 422, y);
+      const tools = page.locator('.lt-toolbar__left').getByRole('button');
+      const boxes = await tools.evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => { const { width: w, height: h } = b.getBoundingClientRect(); return { w, h, sign: b.querySelector('svg').getBoundingClientRect().width }; }));
+      check(says('…its tools are signs that can be hit, and still have names'), boxes.length === 2 && boxes.every((b) => b.w >= 44 && b.h >= 44 && b.sign >= 14) && await page.getByRole('button', { name: 'Filter', exact: true }).isVisible(), JSON.stringify(boxes));
+    }
+    const box = page.getByRole('textbox', { name: 'Cari di tabel' });
+    check(says('the search box says that it looks in more than the number'), /^Cari nomor, versi lembar periksa, /.test(await box.getAttribute('placeholder')), await box.getAttribute('placeholder'));
+    /** The numbers of those that are found. */
+    const found = async (text, ...numbers) => {
+      await box.fill(text);
+      return page.waitForFunction((want) => {
+        const all = [...document.querySelectorAll('.lt-card, .lt-table[aria-busy="false"] tbody tr')].map((r) => r.innerText.match(/CONTOH-\d/)?.[0]);
+        return JSON.stringify(all.sort()) === JSON.stringify(want);
+      }, numbers).then(() => true, () => false);
+    };
+    check(says('by what it is about'), await found('pintu', 'CONTOH-1', 'CONTOH-2', 'CONTOH-3'));
+    check(says('…where'), await found('gedung b', 'CONTOH-2'));
+    check(says('…by whom'), await found('wawan', 'CONTOH-1'));
+    check(says('…and still by its number'), await found('contoh-3', 'CONTOH-3'));
+    await shot('search');
+    await go('/inspection/ins-1?tab=inspectionHistory', 'per-check');
+    const past = page.locator('.dt-panel').getByRole('textbox', { name: 'Cari di tabel' });
+    check(says('a history is searched by who and why, in words that make sense'), await past.getAttribute('placeholder') === 'Cari nama orang atau alasan', await past.getAttribute('placeholder'));
+    await page.waitForLoadState('networkidle');
+    await go('/site/site-a?tab=inspection', 'per-admin');
+    check(says('a tab does not offer to look for the record it belongs to'), !/lokasi/i.test(await past.getAttribute('placeholder')), await past.getAttribute('placeholder'));
+  });
+
+  await section(says('the way back from a record whose list is in no menu'), async () => {
+    await go('/placement/plc-work', 'per-admin');
+    const back_ = header.getByRole('button').first();
+    await back_.getByText('Kembali ke orang').waitFor();
+    const crumbs = (await page.locator('.dt-header__crumbs').innerText()).split('\n').map((t) => t.trim()).filter(Boolean);
+    check(says('it says to whom the record belongs'), crumbs.includes('Orang') && crumbs.includes('Wawan Petugas') && !crumbs.includes('Penempatan'), crumbs);
+    await back_.click();
+    await page.waitForURL(/\/person\/per-work\?tab=placement$/);
+    check(says('…and leads there, to the tab with it'), await opens('Wawan Petugas') && await page.getByRole('tab', { name: /^Penempatan/ }).getAttribute('aria-selected') === 'true');
+    await go('/inspection/ins-1', 'per-admin');
+    await header.getByRole('button', { name: 'Kembali ke daftar' }).waitFor();
+    check(says('one with a list in the menu goes back to that'), true);
   });
 
   await section(says('the steps of a row'), async () => {

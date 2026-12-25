@@ -156,6 +156,11 @@ check('signed out by that', refusal(await call('oki', 'GET', '/access')), '401 s
 check('and not in again', refusal(await call('oki', 'POST', '/session', { login: 'oki', password: PASSWORD })), '403 inactive');
 check('not oneself', refusal(await call('ana', 'POST', '/person/per-admin/deactivate', { statusReason: 'x' })), '403 own-access');
 check('the log', (await call('ana', 'GET', '/auditEntry?limit=5&objectType=person')).body.map((a) => a.action), ['deactivate', 'resetPassword']);
+const has = async (id, who = 'ana') => { const r = await call(who, 'GET', `/person/${id}/password`); return r.status === 200 ? r.body.set : r.status; };
+const fresh = (await call('ana', 'POST', '/person', { name: 'Baru', login: 'baru' })).body.id;
+const without = await has(fresh);
+await call('ana', 'POST', `/person/${fresh}/resetPassword`);
+check('who has a password, told to whoever may give one', [without, await has(fresh), await has('per-work'), await has('nobody'), await has('per-work', 'cika')], [false, true, true, 404, 403]);
 
 // ── putting a form in force, access reviews ──
 
@@ -181,7 +186,7 @@ const wawan = about('Wawan Petugas', 'Petugas');
 check('a change needs a reason, and is followed up', [await decide(wawan, { decision: 'needs_change' }), await decide(wawan, { decision: 'not_reviewed' }), (await decide(wawan, { decision: 'needs_change', note: 'x' })).followUpStatus], ['400 note required', '400 decision option', 'pending']);
 check('what fits after all has neither', (({ note, followUpStatus }) => [note, followUpStatus])(await decide(wawan, { decision: 'appropriate' })), [undefined, undefined]);
 check('only by who was asked', await decide(wawan, { decision: 'appropriate' }, 'cika'), '403 not-yours');
-check('closed too early', refusal(await call('ana', 'POST', `/accessReview/${review.id}/close`)), '409 open-items');
+check('closed too early', [refusal(await call('ana', 'POST', `/accessReview/${review.id}/close`)), (await call('ana', 'GET', `/accessReview/${review.id}/actions`)).body.includes('close')], ['409 open-items', false]);
 const alone = await call('ana', 'POST', '/accessReview', { name: 'Q2', dueDate: '2030-01-01T00:00:00Z', reviewer: { id: 'per-admin' } });
 check('one\'s own needs somebody else', [refusal(alone), alone.body.errors[0].path, alone.body.errors[0].code], ['409 own-access', 'secondReviewer', 'required']);
 

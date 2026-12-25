@@ -192,6 +192,41 @@ await section('a temporary password', async () => {
   await later.context().close();
 });
 
+await section('somebody new', async () => {
+  const { body: made } = await ask(page, 'POST', '/person', { name: `${TAG} Pendatang`, login: `pendatang.${process.pid}` });
+  const todo = page.locator('.ac-newcomer');
+  const title = (steps) => todo.getByRole('heading', { name: `${steps} langkah lagi sebelum ${made.name} bisa memakai aplikasi ini` });
+  await page.goto(`${BASE}/person/${made.id}`);
+  check('their page says what is missing: a role and a password', await seen(title('Dua')) && await todo.getByText(/^Belum ada/).count() === 2, await todo.innerText().catch(() => ''));
+  await shot('newcomer');
+  await todo.getByRole('button', { name: 'Beri role' }).click();
+  const dialog = page.getByRole('dialog');
+  check('the button for a role opens its form, for this person', await seen(dialog.getByText(new RegExp(`: ${made.name}\\.`))));
+  await dialog.getByRole('button', { name: 'Batal' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByRole('tab').first().click();
+  await page.getByRole('tab', { name: /^Pemberian peran/ }).click();
+  await page.locator('.dt-panel .lt-empty').waitFor();
+  check('…once: another look at the tab does not', await dialog.count() === 0);
+  await ask(page, 'POST', '/roleGrant', { reaches: 'one_site', startDate: '2026-01-01T00:00:00Z', person: { id: made.id }, role: { id: 'role-work' }, site: { id: 'site-a' } });
+  await page.reload();
+  check('with a role there is one step left', await seen(title('Satu')) && await todo.getByText('Sudah ada.').count() === 1);
+  await todo.getByRole('button', { name: 'Buat kata sandi' }).click();
+  await dialog.getByRole('button', { name: 'Buat kata sandi sementara' }).click();
+  await dialog.locator('code').waitFor();
+  await dialog.getByRole('button', { name: 'Selesai' }).click();
+  await todo.waitFor({ state: 'detached' });
+  await page.reload();
+  await heading(page, made.name).waitFor();
+  await page.waitForLoadState('networkidle');
+  check('with a password nothing is missing, and nothing is said any more', await todo.count() === 0);
+  await page.goto(`${BASE}/person/per-work`);
+  await heading(page, 'Wawan Petugas').waitFor();
+  await page.waitForLoadState('networkidle');
+  check('…as for everybody who has both', await todo.count() === 0);
+  await ask(page, 'POST', `/person/${made.id}/deactivate`, { statusReason: 'E2E' });
+});
+
 await section('somebody without a role', async () => {
   const login = `e2e.${process.pid}`;
   const { body: made } = await ask(page, 'POST', '/person', { name: `${TAG} Baru`, login });
@@ -384,9 +419,15 @@ await section('an access review', async () => {
   const progress = () => review.getByText(/^\d+ dari \d+ sudah diputuskan$/).first().innerText();
   const all = Number((await progress()).split(' ')[2]);
   const items = review.locator('.ac-item');
-  check('one item for everybody\'s role, with who, what and where', all >= 3 && await items.count() === all && /Ana Admin/.test(await review.innerText()) && /Wawan/.test(await review.innerText()), await progress());
+  await items.first().waitFor();
   const own = items.filter({ has: page.getByRole('heading', { name: 'Ana Admin' }) });
+  check('what waits for oneself is there first', all >= 3 && await items.count() === all - 1 && await own.count() === 0 && /Wawan/.test(await review.innerText()), await progress());
+  await review.getByRole('button', { name: 'Tampilkan semua' }).click();
+  await own.waitFor();
+  check('one item for everybody\'s role, with who, what and where', await items.count() === all && /Wawan/.test(await review.innerText()), await progress());
   check('one\'s own access is decided by somebody else', /Diputuskan oleh Cika/.test(await own.innerText()) && await own.getByRole('group', { name: /^Putuskan/ }).count() === 0);
+  const close = page.locator('.dt-header__actions').getByRole('button', { name: 'Tutup', exact: true });
+  check('there is no way to close it while something is undecided, and it says when there is', await close.count() === 0 && await seen(review.getByText('Tinjauan bisa ditutup setelah semuanya diputuskan.')));
   await shot('review');
   const open = review.getByRole('group', { name: /^Putuskan akses/ });
   await open.first().getByRole('button', { name: 'Sesuai' }).or(open.first().getByRole('button').first()).first().click();
@@ -401,15 +442,37 @@ await section('an access review', async () => {
   await review.getByText(new RegExp(`^2 dari ${all} `)).first().waitFor();
   check('…which stays with it', /Sudah pindah bagian\./.test(await review.innerText()));
   await shot('review-decided');
-  await page.getByRole('button', { name: 'Tutup' }).first().click().catch(() => {});
-  const sure = page.getByRole('dialog').getByRole('button').last();
-  if (await sure.count()) await sure.click();
-  check('it cannot be closed while something is undecided', await seen(page.getByText(/belum diputuskan/).first()));
+  const refused = await ask(page, 'POST', `/accessReview/${period.id}/close`, {});
+  check('the service refuses it all the same', refused.status === 409 && refused.body.problem === 'open-items', JSON.stringify(refused));
+
   const cika = await newVisitor(PHONE);
-  await signIn(cika, 'cika', PASSWORD, `/access-review/${period.id}?tab=accessReviewItem`);
+  await signIn(cika, 'cika');
+  const waiting = cika.locator('.fi-group', { hasText: 'Tinjauan akses menunggu Anda' });
+  const card = waiting.getByRole('link').filter({ hasText: period.name });
+  check('the second reviewer is told on the start page, with how much and until when', await seen(card) && /1 akses belum diputuskan/.test(await card.innerText()) && /Paling lambat .*2030/.test(await card.innerText()), await cika.locator('.lab-content').innerText());
+  await cika.screenshot().catch(() => {});
+  await card.click();
   const theirs = cika.getByRole('region', { name: 'Akses yang ditinjau' });
-  check('somebody else decides what is theirs, on a phone too', await seen(theirs) && /Ana Admin/.test(await theirs.innerText()) && await sideways(cika) <= 0, await cika.locator('body').innerText().then((t) => t.slice(0, 300)));
+  check('…and finds what is theirs, on a phone too', await seen(theirs.getByRole('heading', { name: 'Ana Admin' })) && await theirs.locator('.ac-item').count() === 1 && await sideways(cika) <= 0, await cika.locator('body').innerText().then((t) => t.slice(0, 300)));
+  await theirs.getByRole('button', { name: 'Sesuai' }).or(theirs.getByRole('group', { name: /^Putuskan/ }).getByRole('button').first()).first().click();
+  check('their part is done, the rest is not', await seen(theirs.getByText('Bagian Anda sudah selesai. Sisanya diputuskan orang lain.')), await theirs.innerText());
+  await cika.goto(BASE);
+  await cika.locator('.fi-tasks:not([aria-busy])').waitFor();
+  check('…and nothing waits any more', await waiting.count() === 0, await cika.locator('.fi-tasks').innerText());
   await cika.context().close();
+
+  await page.goto(BASE);
+  check('whoever has not finished is told as well', await seen(page.locator('.fi-group', { hasText: 'Tinjauan akses menunggu Anda' }).getByRole('link').filter({ hasText: period.name })));
+  await page.goto(`${BASE}/access-review/${period.id}?tab=accessReviewItem`);
+  await open.first().waitFor();
+  for (let left = await open.count(); left > 0; left -= 1) {
+    await open.first().getByRole('button').first().click();
+    await page.waitForFunction((n) => document.querySelectorAll('.ac-item [role=group]').length === n, left - 1);
+  }
+  check('with the last decision there is a way to close it, at once', await seen(close));
+  await shot('review-closing');
+  await close.click();
+  check('…and it is closed', await seen(page.locator('.dt-header').getByText('closed')), await page.locator('.dt-header').innerText());
   await reviews(false);
 });
 

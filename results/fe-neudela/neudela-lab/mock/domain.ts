@@ -2,7 +2,7 @@
  * What a service made from a domain definition does besides keeping records, for `npm run dev:mock`:
  * signing in, the access matrix and how far a grant reaches, steps of a record, files, forms made from
  * records, and access reviews. The contract is generators/be-go/docs/app-contract.md; `def` is the
- * definition itself, as MOCK.domain has it. Everybody signs in with PASSWORD.
+ * definition itself, as MOCK.domain has it. Everybody in the examples signs in with PASSWORD.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { checkAnswers, checkDefinition, evaluate, isEmpty, progressOf, takesFiles } from '../src/fill/engine.ts';
@@ -100,7 +100,9 @@ export function domainApi(def: any, world: World) {
   const failures = new Map<string, { count: number; until: number }>();
   const people = access ? at(access.login.resource) : '';
   const meets = (row: Row | undefined, condition: Row) => !!row && Object.entries(condition).every(([k, v]) => same(row[k], v));
-  const secretOf = (person: Row) => secrets.get(person.id) ?? { password: PASSWORD };
+  /** Whoever was there from the start has PASSWORD; anybody made later has none until they are given one. */
+  const present = new Set(people ? world.rows(people).map((p) => p.id) : []);
+  const secretOf = (person: Row) => secrets.get(person.id) ?? { password: present.has(person.id) ? PASSWORD : randomUUID() };
 
   const tokenOf = (req: Request) => /(?:^|;\s*)session=([\w-]+)/.exec(req.header('cookie') ?? '')?.[1];
   function signedIn(req: Request): Row {
@@ -418,8 +420,9 @@ export function domainApi(def: any, world: World) {
         return !form || status === form.status.open || (a === 'update' && FORM.start.concat(FORM.fill).includes(status));
       }
       if (FORM[a]) return FORM[a].includes(status) && (['approve', 'revise', 'publish'].includes(a) || row[form.who]?.id === person?.id);
-      const from = about(collection).actions?.find((x: any) => x.name === a)?.from;
-      return !from || from.includes(status);
+      const own = about(collection).actions?.find((x: any) => x.name === a);
+      if (own && closes(collection, own) && undecidedIn(row).length > 0) return false;
+      return !own?.from || own.from.includes(status);
     });
   }
 
@@ -544,10 +547,16 @@ export function domainApi(def: any, world: World) {
       });
     }
   }
+  /** Is this the step that ends a review? It is not possible while something is undecided. */
+  const closes = (collection: string, action: any) => !!access?.review && collection === at(access.review.period.resource) && action.to === access.review.period.closed;
+  function undecidedIn(period: Row): Row[] {
+    const { item: i } = access.review;
+    return world.rows(at(i.resource)).filter((x) => x[i.period]?.id === period.id && x[i.decision] === i.undecided);
+  }
   function reviewed(collection: string, action: any, row: Row, values: Row, person: Row | undefined) {
     const { period: p, item: i } = access.review;
-    if (collection === at(p.resource) && action.to === p.closed) {
-      const open = world.rows(at(i.resource)).filter((x) => x[i.period]?.id === row.id && x[i.decision] === i.undecided).length;
+    if (closes(collection, action)) {
+      const open = undecidedIn(row).length;
       if (open) throw new Refusal(409, `${open} items are undecided`, 'open-items');
     }
     if (collection !== at(i.resource)) return;
@@ -998,6 +1007,10 @@ export function domainApi(def: any, world: World) {
         const reply = session(req);
         if (reply) return reply;
         if (collection === at(access.role.resource) && action === 'matrix') return matrixOf(req, id);
+        if (collection === people && action === 'password' && req.method === 'GET') {
+          reached(req, people, id, 'resetPassword');
+          return { status: 200, body: { set: secrets.has(id) || present.has(id) } };
+        }
         if (collection === people && action === 'resetPassword' && req.method === 'POST') {
           const { person, row } = reached(req, people, id, 'resetPassword');
           if (isAbove(row, person)) throw tooHigh();

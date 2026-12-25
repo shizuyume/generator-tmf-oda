@@ -48,11 +48,12 @@ export function screenOf(config: ResourceConfig, record: Rec, { me, answer }: { 
       : { form: 'build', purpose: 'view', label: WORDS.form };
   }
   if (!fill) return null;
-  const { open, filling, review, revise } = fill.status;
+  const { open, filling, review, revise, done } = fill.status;
   const theirs = me === undefined ? !answer || ['start', 'fill', 'submit'].some((a) => answer.includes(a)) : String(at(record, `${fill.who}.id`)) === me;
   if ([open, filling, revise].includes(status) && theirs && can('fill')) return { form: 'fill', purpose: 'work', label: WORDS.work };
   if (status === review && (answer ? answer.includes('approve') : can('approve'))) return { form: 'fill', purpose: 'check', label: WORDS.check };
-  return { form: 'fill', purpose: 'view', label: status === open ? WORDS.form : WORDS.result };
+  // work that was called off, or is not sent yet, may have no result to look at
+  return { form: 'fill', purpose: 'view', label: [review, revise, done].includes(status) ? WORDS.result : WORDS.form };
 }
 
 /**

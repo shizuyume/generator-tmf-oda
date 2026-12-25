@@ -384,6 +384,12 @@ export const PRIMARY_RESOURCE_NOUN = ${quote(s.primaryResourceNoun)};
 `;
 }
 
+/** What the Overview has to know about access reviews to say that one waits for somebody. */
+function reviewsOf(spec, key, { reviewer, decision, undecided, steps, open, period }) {
+  const { key: tab } = spec.app.pages[period.page].config.related.find((r) => r.page === key && r.by === period.by);
+  return { reviewer, decision, undecided, decide: steps.decide, period: { ...period, tab, open } };
+}
+
 /** The resource pages as the blocks of the Overview use them (`pages.home` of the layout). */
 function pagesTs(spec) {
   const pages = resourcePages(spec).flatMap(([key, page]) => {
@@ -401,6 +407,7 @@ function pagesTs(spec) {
       ...(list.rowFrom.lastUpdate?.path === 'lastUpdate' ? { changed: 'lastUpdate' } : {}),
       ...(form && list.card.primaryAction ? { create: list.card.primaryAction.label } : {}),
       ...attributesOf(config),
+      ...(config.review ? { review: reviewsOf(spec, key, config.review) } : {}),
     }];
   }));
   return `// The pages of this app as the Overview uses them: where each one is, what its records are called and
@@ -414,7 +421,11 @@ export const PAGES: Record<string, PageInfo> = ${tsLiteral(value, 0, 'export con
 
 // ── pages + exposes ──
 
-function configTs(spec, page) {
+/** The pages whose records have a tab with those of this one: where somebody comes from who did not come from a menu. */
+const ownersOf = (spec, key) => Object.entries(spec.app.pages).flatMap(([page, { config }]) => (config?.related ?? [])
+  .filter((r) => r.page === key && page !== key).map((r) => ({ page, by: r.by, tab: r.key })));
+
+function configTs(spec, key, page) {
   const usesLookups = page.lookups === true;
   const nested = page.config.detail?.nested ?? [];
   const lines = ["import type { ResourceConfig } from '../../resource/types';"];
@@ -429,12 +440,14 @@ function configTs(spec, page) {
         },
       }
     : page.config;
+  const within = ownersOf(spec, key);
   const value = {
     service: code(page.service),
     lookups: usesLookups ? code('LOOKUP_FNS') : {},
     ...config,
     // read when the tab is opened
     ...(config.related ? { related: config.related.map((r) => ({ ...r, load: code(`() => import('../${spec.app.pages[r.page].dir}/config')`) })) } : {}),
+    ...(within.length ? { within } : {}),
   };
   lines.push(`export const config: ResourceConfig = ${tsLiteral(value, 0, 'export const config: ResourceConfig = '.length)};`);
   return `${lines.join('\n')}\n`;
@@ -589,7 +602,7 @@ export function emitApp(spec, { layout = spec.app.tmf ? DEFAULT_LAYOUT : starter
   put('src/app/pages.ts', pagesTs(spec));
   put('src/app/theme.css', themeCss(spec));
   for (const [key, page] of resourcePages(spec)) {
-    put(`src/pages/${page.dir}/config.ts`, configTs(spec, page));
+    put(`src/pages/${page.dir}/config.ts`, configTs(spec, key, page));
     put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(key, page));
     put(`src/exposes/${page.expose.file}.tsx`, exposeTsx(page));
   }

@@ -184,8 +184,13 @@ is('a record without a name goes by what it belongs to', [roleGrant.config.detai
 is('unique, first values and limits', [person.config.form.fields.find((f) => f.name === 'login').unique, app.pages.role.config.form.fields.find((f) => f.name === 'status').default], ['error', 'active']);
 is('related: who did something is no reason for a tab', person.config.related.map((r) => r.key), ['roleGrant', 'inspection', 'placement', 'accessReview-reviewer', 'accessReview-secondReviewer', 'accessReviewItem']);
 is('screens: the work, the form, the people and the roles', [inspection.config.fill.who, sheetVersion.config.builder.draft, person.config.login, app.pages.role.config.matrix],
-  ['inspector', { field: 'status', value: 'Draft' }, { name: 'login', photo: 'photo', reset: 'resetPassword' }, 'roleRight']);
+  ['inspector', { field: 'status', value: 'Draft' }, { name: 'login', photo: 'photo', reset: 'resetPassword', active: { status: 'active' }, grants: { page: 'roleGrant', by: 'person', until: 'endDate' } }, 'roleRight']);
 is('reviews: from an item to the grant it is about', app.pages.accessReviewItem.config.review.grant, { field: 'roleGrant', page: 'roleGrant' });
+is('…and to the review it is of', app.pages.accessReviewItem.config.review.period, { page: 'accessReview', by: 'accessReview', due: 'dueDate' });
+const searched = (page) => [app.pages[page].config.list.card.searchParam, app.pages[page].config.list.card.searchPlaceholder];
+is('search: a name is enough', searched('site'), ['name', 'Cari lokasi menurut name']);
+is('search: a number is not, it is what the record is about', searched('inspection')[0], ['name', 'sheetVersion.name', 'site.name', 'inspector.name']);
+is('search: what the service wrote, by who and why', [searched('inspectionHistory'), searched('auditEntry')], [[['actor.name', 'reason'], 'Cari nama orang atau alasan'], [['objectName', 'actor.name', 'reason'], 'Cari nama data, orang, atau alasan']]);
 is('the log: its values are put into words, on a card as well', (({ columns, card }) => [...columns, ...card.fields].flatMap((x) => (x.value?.logged ? [x.value.logged] : [])))(app.pages.auditEntry.config.detail.collections[0]), ['oldValue', 'newValue', 'oldValue', 'newValue']);
 is('steps: what they ask, and why', (({ from, tone, form, confirm, toast }) => ({ from, tone, asks: form.fields.map((f) => [f.name, !!f.required]), confirm, toast }))(inspection.config.actions.find((a) => a.name === 'cancel')),
   { from: ['Not Started', 'In Progress', 'Changes Needed'], tone: 'danger', asks: [['cancelReason', true]], confirm: 'Tidak bisa dikerjakan lagi.', toast: 'Dibatalkan.' });
@@ -324,7 +329,7 @@ await bound.service.create({ role: { id: 'role-work' } });
 is('related: only those of this record, and a new one refers to it', sentTo, [['$[?(@.reaches==1)]', "$[?(@.person.id=='per-work')]"], { role: { id: 'role-work' }, person: { id: 'per-work' } }]);
 is('related: the record itself is neither a column, a filter, a field nor a title', [
   bound.list.columns[0].key, bound.list.columns.some((c) => c.key === 'person'), bound.list.filterFields.some((f) => f.key === 'person'), bound.form.fields.some((f) => f.name === 'person'), bound.form.guard.some((g) => g.required === 'person.id'), bound.list.mobileCard.title, bound.list.card.searchParam, bound.form.description,
-], ['role', false, false, false, false, 'role', 'role.name', 'Orang: Wawan. Isian bertanda * wajib diisi.']);
+], ['role', false, false, false, false, 'role', ['role.name', 'site.name', 'region.name'], 'Orang: Wawan. Isian bertanda * wajib diisi.']);
 is('related: …nor does a card on a phone say it, or its own title again', [roleGrant.config.list.mobileCard.subtitle, bound.list.mobileCard.subtitle].map((e) => readBy(e)), [['role', 'site'], ['site']]);
 const grant = { id: 'g1', person: { id: 'per-work', name: 'Wawan' }, role: { id: 'role-work', name: 'Petugas' }, startDate: '2026-01-01' };
 const filled = valuesFromRecord(bound.form, grant);
