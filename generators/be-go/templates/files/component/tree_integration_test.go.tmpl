@@ -41,6 +41,9 @@ func Test{{exported .C.Package}}Tree(t *testing.T) {
 {{- range $r := .C.Resources}}
 		{{quote .Root.Class}}: {name: {{quote .Name}}, path: {{quote (printf "/%s/%s" $.C.BasePath .Segment)}}, files: {{quote (printf "../../internal/%s/%s/testdata" $.C.Package .Package)}}, small: {{quote .SamplePayload}},
 			create: {{.Ops.Create}}, update: {{.Ops.Update}}, remove: {{.Ops.Delete}}, list: {{.Ops.List}}, takesID: {{.TakesID}}, text: {{with .SampleText}}{{quote .Wire}}{{else}}""{{end}},
+			examples: []string{ {{- range .Seeds}}
+				{{quote .}},{{end}}
+			},
 			needs: []string{ {{- range .CheckedRecords}}{{quote .Class}}, {{end -}} },
 			parts: map[string]treePart{ {{- range .TreeParts}}{{quote .Wire}}: { {{- .Empty -}} }, {{end -}} },
 			paths: []string{ {{- range .FilterPaths}}{{quote .}}, {{end -}} },
@@ -60,7 +63,7 @@ func Test{{exported .C.Package}}Tree(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := &treeRun{t: t, e: e, c: cases[name], tables: tables, others: cases, ids: map[string]string{}}
 			r.run()
-			r.page(r.payload("full.json"))
+			r.pages(r.payload("full.json"))
 		})
 	}
 }

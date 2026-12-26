@@ -328,6 +328,9 @@ func Build(doc *ir.Document) (*Component, error) {
 		c.Models = append(c.Models, mdl)
 	}
 	slices.SortFunc(c.Models, func(a, b *Model) int { return strings.Compare(a.Class, b.Class) })
+	if c.Full {
+		nameKeys(c.Models)
+	}
 
 	// Resources.
 	owned := map[*Model]bool{}

@@ -3,6 +3,7 @@ package gen
 import (
 	"cmp"
 	"slices"
+	"strconv"
 
 	"tmfoda/internal/ir"
 	"tmfoda/internal/naming"
@@ -124,6 +125,38 @@ func (m *Model) nest() *Nest {
 		m.Nest = &Nest{}
 	}
 	return m.Nest
+}
+
+// nameKeys makes sure that a key and the row it leads to have no field of the same name. GORM looks for
+// the key of an association in the other table first: with QuoteItemID in both, it would take what an
+// item refers to for something that belongs to the item, and write the wrong column.
+func nameKeys(models []*Model) {
+	done := map[*Model]bool{}
+	var name func(m *Model)
+	name = func(m *Model) {
+		if done[m] {
+			return
+		}
+		done[m] = true
+		for _, ch := range m.Children {
+			name(ch.Model)
+		}
+		for _, rf := range m.Refs {
+			name(rf.Model) // its keys have their names before ours are chosen
+			for i := 2; hasField(rf.Model, rf.FK.Name); i++ {
+				if rf.FK.Name = "KeyOf" + rf.Name; hasField(rf.Model, rf.FK.Name) {
+					rf.FK.Name += strconv.Itoa(i)
+				}
+			}
+		}
+	}
+	for _, m := range models {
+		name(m)
+	}
+}
+
+func hasField(m *Model, name string) bool {
+	return slices.ContainsFunc(m.Fields, func(f *Field) bool { return f.Name == name })
 }
 
 // reachable are the models of a record, each once, the record first.

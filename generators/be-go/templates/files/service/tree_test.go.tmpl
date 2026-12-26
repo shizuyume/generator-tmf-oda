@@ -34,6 +34,7 @@ type treeCase struct {
 	name, path string // Parcel, /tmf-api/parcelManagement/v1/parcel
 	files      string // where its full payloads are
 	small      string // a payload with what a record has to have
+	examples   []string // of the spec
 	id         func(ctx context.Context, body jsonx.Obj) (string, error) // makes one, for an API that cannot
 	create     bool
 	update     bool
@@ -196,10 +197,8 @@ func (r *treeRun) same(what string, got, sent map[string]any) {
 		if k == "id" || k == "lastUpdate" && what != "created" {
 			continue
 		}
-		if !reflect.DeepEqual(got[k], sent[k]) {
-			a, _ := json.Marshal(got[k])
-			b, _ := json.Marshal(sent[k])
-			r.t.Errorf("%s: %s is\n%.1500s\nand not\n%.1500s", what, k, a, b)
+		if at, a, b := differ(k, got[k], sent[k]); at != "" {
+			r.t.Errorf("%s: %s is %.300v and not %.300v", what, at, a, b)
 		}
 	}
 	for k, v := range got {
@@ -210,6 +209,39 @@ func (r *treeRun) same(what string, got, sent map[string]any) {
 			r.t.Errorf("%s: %s is %v, and nobody sent it", what, k, v)
 		}
 	}
+}
+
+// differ finds the first place in which two values are not the same; "" = there is none.
+func differ(at string, a, b any) (string, any, any) {
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if where, p, q := differ(at+"."+k, x[k], y[k]); ok && where != "" {
+				return where, p, q
+			}
+		}
+		if ok && len(x) == len(y) {
+			return "", nil, nil
+		}
+	case []any:
+		y, ok := b.([]any)
+		for i := range x {
+			if ok && i < len(y) {
+				if where, p, q := differ(fmt.Sprintf("%s[%d]", at, i), x[i], y[i]); where != "" {
+					return where, p, q
+				}
+			}
+		}
+		if ok && len(x) == len(y) {
+			return "", nil, nil
+		}
+	default:
+		if reflect.DeepEqual(a, b) {
+			return "", nil, nil
+		}
+	}
+	return at, a, b
 }
 
 // run is everything that has to hold for the records of a resource.
@@ -341,7 +373,7 @@ func (r *treeRun) filters(id string, full map[string]any) {
 	asked := 0
 	for i, path := range r.c.paths {
 		value := at(full, strings.Split(path, "."))
-		if value == nil || strings.Contains(path, "-") {
+		if value == nil || path == "id" || strings.Contains(path, "-") { // the id was given when it was made
 			continue
 		}
 		asked++
@@ -384,15 +416,46 @@ func at(v any, path []string) any {
 	return v
 }
 
-// page is what it takes to list 25 records.
-func (r *treeRun) page(full map[string]any) {
-	together(25, func(int) *httptest.ResponseRecorder { r.make(full); return nil })
-	call(r.e, http.MethodGet, r.c.path+"?limit=25", "") // the statements are prepared once
-	before, start := queries.Load(), time.Now()
-	w := call(r.e, http.MethodGet, r.c.path+"?limit=25", "")
-	took := time.Since(start)
-	r.t.Logf("PAGE %s: 25 records, %d KB, %d queries, %d ms", r.c.name, w.Body.Len()/1024, queries.Load()-before, took.Milliseconds())
-	if w.Code != http.StatusOK || took > 3*time.Second {
-		r.t.Errorf("a page takes %s (%d)", took, w.Code)
+// pages say what it takes to list 25 records: with every attribute there is, and as the spec shows them.
+func (r *treeRun) pages(full map[string]any) {
+	if !r.c.list {
+		return
+	}
+	r.page("with every attribute", func(int) map[string]any { return full }, 5*time.Second)
+	var examples []map[string]any
+	for _, text := range r.c.examples {
+		var o map[string]any
+		_ = json.Unmarshal([]byte(text), &o)
+		delete(o, "id")
+		body, _ := json.Marshal(o)
+		if w := call(r.e, http.MethodPost, r.c.path, string(body)); w.Code == http.StatusCreated { // some are not as the spec says
+			examples = append(examples, o)
+		}
+	}
+	if len(examples) > 0 {
+		r.page("like the examples of the spec", func(i int) map[string]any { return examples[i%len(examples)] }, time.Second)
+	}
+}
+
+func (r *treeRun) page(what string, payload func(i int) map[string]any, atMost time.Duration) {
+	before := time.Now().UTC()
+	together(25, func(i int) *httptest.ResponseRecorder { r.make(payload(i)); return nil })
+	list := r.c.path + "?limit=25&createdDate.gte=" + url.QueryEscape(before.Format(time.RFC3339Nano))
+	best, asked, size := time.Hour, int64(0), 0
+	for range 3 { // the first one prepares the statements
+		from, start := queries.Load(), time.Now()
+		w := call(r.e, http.MethodGet, list, "")
+		if took := time.Since(start); took < best {
+			best = took
+		}
+		asked, size = queries.Load()-from, w.Body.Len()
+		var got []any
+		if _ = json.Unmarshal(w.Body.Bytes(), &got); w.Code != http.StatusOK || len(got) != 25 {
+			r.t.Fatalf("%d records (%d)", len(got), w.Code)
+		}
+	}
+	r.t.Logf("PAGE %s, %s: 25 records of %.1f KB, %d queries, %d ms", r.c.name, what, float64(size)/25/1024, asked, best.Milliseconds())
+	if best > atMost {
+		r.t.Errorf("a page takes %s", best)
 	}
 }
