@@ -1,0 +1,158 @@
+package stats
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/filter"
+)
+
+// Make finds out where the fields of a resource are. Its names and kinds are those of the list of what the
+// component can do, so a chart knows nothing that people may not know either; the tables come from the tree
+// that lists are filtered by. A field that cannot be counted by is left out.
+func Make(tree *filter.Tree, r *capability.Resource, zone *time.Location, currency string) *Schema {
+	s := &Schema{Table: tree.Table, Newest: "id", Zone: zone, Currency: currency, Lists: map[string]Hop{}, Fields: map[string]Field{}, tree: tree}
+	if a, ok := tree.Attrs["createdDate"]; ok {
+		s.Newest = a.Column
+	}
+	if r == nil {
+		return s
+	}
+	for name, f := range r.Fields {
+		if f.Type != "list" {
+			s.add(name, "", tree, f)
+			continue
+		}
+		at := f.At
+		if at == "" {
+			at = name
+		}
+		b, ok := tree.Lists[strings.TrimSuffix(at, "[]")]
+		if !ok {
+			continue // it lies deeper, or its rows are no table
+		}
+		rows := b.To()
+		s.Lists[name] = Hop{Table: rows.Table, Key: b.Column, Back: true}
+		for inner, of := range f.Of {
+			s.add(name+"."+inner, name, rows, of)
+		}
+	}
+	return s
+}
+
+func (s *Schema) add(name, list string, tree *filter.Tree, f *capability.Field) {
+	at := f.At
+	if at == "" {
+		at = name[strings.LastIndex(name, ".")+1:]
+		if list == "" {
+			at = name
+		}
+	}
+	way, end, last, ok := follow(tree, at)
+	if !ok {
+		return
+	}
+	out := Field{List: list, Way: way}
+	// into goes on into an object: what is counted is one of its attributes
+	into := func() bool {
+		if last == "" {
+			return true
+		}
+		b, there := end.Ones[last]
+		if !there {
+			return false
+		}
+		end = b.To()
+		out.Way, last = append(slices.Clone(out.Way), Hop{Table: end.Table, Key: b.Column}), ""
+		return true
+	}
+	column := func(name string) string { return end.Attrs[name].Column }
+	switch f.Type {
+	case "text", "choice", "boolean", "number", "integer", "date", "datetime":
+		a, there := end.Attrs[last]
+		if !there || last == "" {
+			return
+		}
+		out.Column, out.Kind = a.Column, map[string]Kind{"boolean": Bool, "number": Number, "integer": Number, "date": Day, "datetime": Moment}[f.Type]
+		if (out.Kind == Day || out.Kind == Moment) && a.Type == filter.Date {
+			out.Kind = Moment
+		}
+	case "money", "quantity":
+		if !into() {
+			return
+		}
+		out.Kind, out.Column, out.Unit, out.Money = Measure, column("value"), column("unit"), true
+		if f.Type == "quantity" {
+			out.Column, out.Unit, out.Money = column("amount"), column("units"), false
+		}
+		if out.Unit == "" {
+			out.Kind = Number
+		}
+	case "reference":
+		if !into() {
+			return
+		}
+		out.Kind, out.Column, out.Name, out.Type = Reference, column("id"), column("name"), column("@referredType")
+	}
+	if out.Column != "" {
+		s.Fields[name] = out
+	}
+}
+
+var segment = regexp.MustCompile(`^([@A-Za-z_][@A-Za-z0-9_-]*)(?:\[(?:([0-9]*)|([^\]=]+)=([^\]]+))\])?(?:\.|$)`)
+
+// follow goes along a place in a record, as the list of capabilities writes it: a.b, list[0] or list[key=value],
+// which is the first row that has it. It gives the way to the table where it ends, and the name of the attribute
+// there; "" when it ends at a row or an object.
+func follow(tree *filter.Tree, at string) (way []Hop, end *filter.Tree, last string, ok bool) {
+	for at != "" {
+		if a, there := tree.Attrs[at]; there && a.Column != "" {
+			return way, tree, at, true // its name may have dots
+		}
+		m := segment.FindStringSubmatch(at)
+		if m == nil {
+			return nil, nil, "", false
+		}
+		at = at[len(m[0]):]
+		key, chosen := m[1], strings.Contains(m[0], "[")
+		if b, there := tree.Ones[key]; there && !chosen {
+			tree = b.To()
+			way = append(way, Hop{Table: tree.Table, Key: b.Column})
+			continue
+		}
+		b, there := tree.Lists[key]
+		if !there || !chosen || m[2] == "" && m[3] == "" || m[2] != "" && m[2] != "0" {
+			return nil, nil, "", false
+		}
+		tree = b.To()
+		h := Hop{Table: tree.Table, Key: b.Column, Back: true, Many: true, Order: "sort_order"}
+		if m[3] != "" {
+			a, there := tree.Attrs[m[3]]
+			if !there {
+				return nil, nil, "", false
+			}
+			h.Only = [][2]string{{a.Column, m[4]}}
+		}
+		way = append(way, h)
+	}
+	return way, tree, "", true
+}
+
+// Tree is the tree of a collection whose lists are filtered by a Schema: that of a domain definition.
+func Tree(s *filter.Schema) *filter.Tree {
+	return branch(s.Table, s.Attrs, s.Refs, s.Arrays)
+}
+
+func branch(table string, attrs map[string]filter.Attr, refs map[string]filter.Ref, arrays map[string]filter.Array) *filter.Tree {
+	t := &filter.Tree{Table: table, Attrs: attrs, Ones: map[string]filter.Branch{}, Lists: map[string]filter.Branch{}}
+	for name, r := range refs {
+		t.Ones[name] = filter.Branch{Column: r.FKColumn, To: func() *filter.Tree { return branch(r.Table, r.Attrs, nil, nil) }}
+	}
+	for name, a := range arrays {
+		t.Lists[name] = filter.Branch{Column: a.OwnerColumn, To: func() *filter.Tree { return branch(a.Table, a.Attrs, a.Refs, nil) }}
+	}
+	return t
+}

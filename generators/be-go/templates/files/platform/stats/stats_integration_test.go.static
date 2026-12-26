@@ -45,13 +45,15 @@ func tables(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	drop := `DROP TABLE IF EXISTS "stats_item", "stats_price", "stats_money", "stats_order", "stats_party"`
+	drop := `DROP TABLE IF EXISTS "stats_item", "stats_product", "stats_quantity", "stats_price", "stats_money", "stats_order", "stats_party"`
 	for _, sql := range []string{drop,
 		`CREATE TABLE "stats_party" ("id" text PRIMARY KEY, "ref_id" text, "name" text, "kind" text)`,
 		`CREATE TABLE "stats_order" ("id" text PRIMARY KEY, "state" text, "urgent" boolean, "weight" double precision, "placed_at" timestamptz, "due_on" text, "party_id" text, "created_date" timestamptz, "deleted_at" timestamptz)`,
 		`CREATE TABLE "stats_money" ("id" text PRIMARY KEY, "value" double precision, "unit" text)`,
-		`CREATE TABLE "stats_price" ("id" text PRIMARY KEY, "order_id" text, "kind" text, "money_id" text, "sort_order" integer)`,
-		`CREATE TABLE "stats_item" ("id" text PRIMARY KEY, "order_id" text, "parent_id" text, "product_id" text, "product_name" text, "amount" numeric(20,6), "units" text)`,
+		`CREATE TABLE "stats_price" ("id" text PRIMARY KEY, "order_id" text, "kind" text, "money_id" text, "sort_order" bigint)`,
+		`CREATE TABLE "stats_item" ("id" text PRIMARY KEY, "order_id" text, "parent_id" text, "product_ref" text, "quantity_ref" text, "note" text)`,
+		`CREATE TABLE "stats_product" ("id" text PRIMARY KEY, "ref_id" text, "name" text)`,
+		`CREATE TABLE "stats_quantity" ("id" text PRIMARY KEY, "amount" numeric(20,6), "units" text)`,
 		`CREATE INDEX ON "stats_price" ("order_id")`, `CREATE INDEX ON "stats_item" ("order_id")`} {
 		if err := db.Exec(sql).Error; err != nil {
 			t.Fatal(err)
@@ -110,7 +112,7 @@ func store(t *testing.T, db *gorm.DB, orders []order) {
 			t.Fatal(err)
 		}
 	}
-	var all, money, price, party, item []map[string]any
+	var all, money, price, party, item, product, quantity []map[string]any
 	for _, o := range orders {
 		all = append(all, map[string]any{"id": o.id, "state": o.state, "urgent": o.urgent, "weight": null(o.weight), "placed_at": o.placed, "due_on": null(o.due), "party_id": "p" + o.id, "created_date": o.created})
 		party = append(party, map[string]any{"id": "p" + o.id, "ref_id": null(o.customer), "name": null(o.name), "kind": null(o.kind)})
@@ -122,8 +124,10 @@ func store(t *testing.T, db *gorm.DB, orders []order) {
 		}
 		for i, x := range o.items {
 			id := fmt.Sprintf("i%s-%d", o.id, i)
-			item = append(item, map[string]any{"id": id, "order_id": o.id, "parent_id": nil, "product_id": x[0], "product_name": "Barang " + x[0], "amount": x[1], "units": x[2]},
-				map[string]any{"id": id + "x", "order_id": o.id, "parent_id": id, "product_id": x[0], "product_name": "inside", "amount": "100000", "units": x[2]}) // inside of another row
+			item = append(item, map[string]any{"id": id, "order_id": o.id, "parent_id": nil, "product_ref": id, "quantity_ref": id},
+				map[string]any{"id": id + "x", "order_id": nil, "parent_id": id, "product_ref": id, "quantity_ref": id}) // inside of another row, so it is not one of the record's own
+			product = append(product, map[string]any{"id": id, "ref_id": x[0], "name": "Barang " + x[0]})
+			quantity = append(quantity, map[string]any{"id": id, "amount": x[1], "units": x[2]})
 		}
 	}
 	add("stats_order", all)
@@ -131,6 +135,8 @@ func store(t *testing.T, db *gorm.DB, orders []order) {
 	add("stats_money", money)
 	add("stats_price", price)
 	add("stats_item", item)
+	add("stats_product", product)
+	add("stats_quantity", quantity)
 	if err := db.Exec(`ANALYZE "stats_order"`).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +149,7 @@ func counting(t *testing.T, db *gorm.DB, q string, where ...any) *Answer {
 		t.Fatal(err)
 	}
 	var errs jsonx.Errs
-	ask := Parse(shop, conditions, v, &errs)
+	ask := Parse(shop, v, &errs)
 	if !errs.Empty() {
 		t.Fatalf("%s: %v", q, errs.Messages())
 	}
@@ -281,7 +287,7 @@ func TestCount(t *testing.T) {
 			add(x[0], o.id, x[1], x[2] == "pcs")
 		}
 	})
-	for _, g := range counting(t, db, "by=item.product&sum=item.quantity&limit=100").Groups {
+	for _, g := range counting(t, db, "by=item.product&sum=item.amount&limit=100").Groups {
 		same(t, "product "+fmt.Sprint(g.Value), []any{g.Part, g.Name}, []any{h.part(fmt.Sprint(g.Value)), "Barang " + fmt.Sprint(g.Value)})
 	}
 	with := byHand(orders, func(o order, add func(string, string, string, bool)) {
@@ -289,13 +295,13 @@ func TestCount(t *testing.T) {
 			add("", o.id, x[1], x[2] == "pcs")
 		}
 	})
-	same(t, "with a list, altogether", counting(t, db, "by=item.product&sum=item.quantity&limit=3").Part, with.part(""))
-	same(t, "the same without groups", counting(t, db, "sum=item.quantity").Part, with.part(""))
+	same(t, "with a list, altogether", counting(t, db, "by=item.product&sum=item.amount&limit=3").Part, with.part(""))
+	same(t, "the same without groups", counting(t, db, "sum=item.amount").Part, with.part(""))
 	for _, q := range []string{"by=state", "by=customer&limit=3", "by=state&sum=total"} {
 		same(t, q+", altogether", counting(t, db, q).Count, int64(len(orders)))
 	}
 	same(t, "groups come to the whole", counting(t, db, "by=state&sum=total&limit=1").Part, all.part(""))
-	if got := counting(t, db, "sum=item.quantity"); got.Unit != "pcs" {
+	if got := counting(t, db, "sum=item.amount"); got.Unit != "pcs" {
 		t.Errorf("most are counted in pcs, not in %q", got.Unit)
 	}
 
@@ -387,19 +393,21 @@ func TestMany(t *testing.T) {
 		`INSERT INTO "stats_order" SELECT 'o'||i, (ARRAY['held','done','new','cancelled'])[1 + i % 4], i % 3 = 0, i % 500, timestamptz '2026-12-26 08:00+00' - (i % 525600) * interval '1 minute', NULL, 'p'||i, now() FROM generate_series(1, ?) AS i`,
 		`INSERT INTO "stats_money" SELECT 'm'||i, (i % 1000) * 1000.25, 'IDR' FROM generate_series(1, ?) AS i`,
 		`INSERT INTO "stats_price" SELECT 'r'||i, 'o'||i, 'once', 'm'||i, 0 FROM generate_series(1, ?) AS i`,
-		`INSERT INTO "stats_item" SELECT 'i'||i||'-'||k, 'o'||i, NULL, 'off-'||((i + k) % 300), 'Barang', k, 'pcs' FROM generate_series(1, ?) AS i, generate_series(1, 2) AS k`} {
+		`INSERT INTO "stats_item" SELECT 'i'||i||'-'||k, 'o'||i, NULL, 'i'||i||'-'||k, 'i'||i||'-'||k, NULL FROM generate_series(1, ?) AS i, generate_series(1, 2) AS k`,
+		`INSERT INTO "stats_product" SELECT 'i'||i||'-'||k, 'off-'||((i + k) % 300), 'Barang' FROM generate_series(1, ?) AS i, generate_series(1, 2) AS k`,
+		`INSERT INTO "stats_quantity" SELECT 'i'||i||'-'||k, k, 'pcs' FROM generate_series(1, ?) AS i, generate_series(1, 2) AS k`} {
 		if err := db.Exec(sql, n).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"stats_party", "stats_order", "stats_money", "stats_price", "stats_item"} {
+	for _, table := range []string{"stats_party", "stats_order", "stats_money", "stats_price", "stats_item", "stats_product", "stats_quantity"} {
 		if err := db.Exec(`ANALYZE "` + table + `"`).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	for q, limit := range map[string]time.Duration{"": time.Second, "sum=total": time.Second, "by=state": time.Second, "by=state&sum=total": time.Second,
 		"by=customer&sum=total&limit=5": time.Second, "date=placed&per=day": time.Second, "date=placed&per=month&sum=total": time.Second, "date=placed&per=month&last=1&sum=total": time.Second,
-		"by=item.product&sum=item.quantity&limit=5": 2 * time.Second, // two rows for each record
+		"by=item.product&sum=item.amount&limit=5": 2 * time.Second, // two rows for each record
 	} {
 		var best time.Duration
 		for range 3 {
