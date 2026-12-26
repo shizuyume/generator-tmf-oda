@@ -87,6 +87,9 @@ func setup(t *testing.T) *gin.Engine {
 {{- if .Has "files"}}
 	d.Files = files.New(t.TempDir(), 5<<20)
 {{- end}}
+{{- if .Has "tree"}}
+	treeDeps = d
+{{- end}}
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
 	e.NoRoute(apperr.NoRoute)

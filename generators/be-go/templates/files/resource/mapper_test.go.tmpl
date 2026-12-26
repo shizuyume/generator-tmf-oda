@@ -2,6 +2,12 @@ package {{.R.Package}}
 
 import (
 	"encoding/json"
+{{- if .C.Full}}
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+{{- end}}
 	"testing"
 
 	"{{.Module}}/internal/platform/jsonx"
@@ -75,3 +81,101 @@ func TestWrongTypeIsRejected(t *testing.T) {
 	{{- end}}
 {{- end}}
 }
+{{- if .C.Full}}
+
+// readFull is a payload with every attribute there is, down to the last table.
+func readFull(t *testing.T, file string) jsonx.Obj {
+	t.Helper()
+	data, err := os.ReadFile("testdata/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := jsonx.ParseObject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+// Nothing is lost between a payload and the rows it is stored in, and nothing mixed up.
+func TestFullPayloadRoundTrip(t *testing.T) {
+	for _, file := range []string{"full.json", "other.json"} {
+		sent := readFull(t, file)
+		var errs jsonx.Errs
+		in := decode{{.R.Root.Class}}(jsonx.Keep(sent, createProps), "", &errs)
+		in.validate("", true, &errs)
+		if !errs.Empty() {
+			t.Fatalf("%s rejected: %v", file, errs.Messages())
+		}
+		m := in.toModel(&builder{attach: func(_, id, _ string, _ bool) *string { return &id }})
+		data, err := json.Marshal(to{{.R.Root.Class}}Response(m, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, want map[string]any
+		_ = json.Unmarshal(data, &got)
+		data, _ = json.Marshal(sent)
+		_ = json.Unmarshal(data, &want)
+		delete(got, "id")
+		delete(got, "href")
+		for k, v := range got { // a list that cannot be sent is empty
+			if list, ok := v.([]any); ok && len(list) == 0 {
+				delete(got, k)
+			}
+		}
+{{- range .R.Root.Fields}}{{if and .OnWire .Initial}}
+		if _, sent := want[{{quote .Wire}}]; !sent {
+			delete(got, {{quote .Wire}}) // the service gives it one
+		}
+{{- end}}{{end}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s came back as %s", file, data)
+		}
+	}
+}
+{{- with .R.CutOffs}}
+
+// The spec repeats itself here, so only a reference is kept: more than that is refused, not dropped.
+func TestWhatIsBelowAReferenceIsRefused(t *testing.T) {
+{{- range .}}
+	t.Run({{quote .Path}}, func(t *testing.T) {
+		o := readFull(t, "full.json")
+		var errs jsonx.Errs
+		decode{{$.R.Root.Class}}(put(t, o, {{quote .Path}}, {{quote .Attribute}}), "", &errs)
+		if !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool {
+			return p.Code == "reference-only" && strings.HasSuffix(p.Path, {{quote (printf ".%s" .Attribute)}})
+		}) {
+			t.Errorf("not refused: %v", errs.Messages())
+		}
+	})
+{{- end}}
+}
+
+// put sets an attribute of the first thing a path leads to.
+func put(t *testing.T, o jsonx.Obj, path, attribute string) jsonx.Obj {
+	t.Helper()
+	data, _ := json.Marshal(o)
+	var root map[string]any
+	_ = json.Unmarshal(data, &root)
+	at := root
+	for _, step := range strings.Split(path, ".") {
+		next := at[step]
+		if list, ok := next.([]any); ok {
+			next = list[0]
+		}
+		in, ok := next.(map[string]any)
+		if !ok {
+			t.Fatalf("nothing at %s", step)
+		}
+		at = in
+	}
+	at[attribute] = "more than a reference"
+	data, _ = json.Marshal(root)
+	out, err := jsonx.ParseObject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+{{- end}}
+{{- end}}

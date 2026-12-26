@@ -1,0 +1,388 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// treeDeps is what the services under test were made with.
+var treeDeps runtime.Deps
+
+// treeCase is a resource whose records are rows of many tables: what holds for each of them, however
+// deep they are (platform/tree).
+type treeCase struct {
+	name, path string // Parcel, /tmf-api/parcelManagement/v1/parcel
+	files      string // where its full payloads are
+	small      string // a payload with what a record has to have
+	id         func(ctx context.Context, body jsonx.Obj) (string, error) // makes one, for an API that cannot
+	create     bool
+	update     bool
+	remove     bool
+	list       bool
+	takesID    bool
+	needs      []string            // resources whose records it refers to
+	parts      map[string]treePart // the attributes that have tables of their own and that PATCH takes
+	text       string              // an attribute PATCH takes that has none
+	paths      []string            // of attributes, one for each column of each table
+}
+
+type treePart struct{ empty bool } // may be taken away
+
+// treeTables are the tables of an API: where the rows of each are referred to, and which columns are JSON.
+type treeTables struct {
+	all    []string
+	refs   map[string][]string // table → conditions that hold when something refers to row x
+	nested map[string]string   // list table with rows inside of its rows → condition for a row of nobody
+	json   []string            // table.column
+}
+
+func (tt treeTables) rows(t *testing.T) (n int64) {
+	t.Helper()
+	for _, table := range tt.all {
+		var here int64
+		if err := treeDeps.DB.Raw(fmt.Sprintf("SELECT count(*) FROM %q", table)).Scan(&here).Error; err != nil {
+			t.Fatal(err)
+		}
+		n += here
+	}
+	return n
+}
+
+// orphans fails when there are rows that belong to nobody any more.
+func (tt treeTables) orphans(t *testing.T) {
+	t.Helper()
+	count := func(table, condition string) {
+		var n int64
+		if err := treeDeps.DB.Raw(fmt.Sprintf("SELECT count(*) FROM %q x WHERE %s", table, condition)).Scan(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			t.Errorf("%d rows of %s belong to nobody", n, table)
+		}
+	}
+	for table, refs := range tt.refs {
+		count(table, "NOT ("+strings.Join(refs, " OR ")+")")
+	}
+	for table, condition := range tt.nested {
+		count(table, condition)
+	}
+}
+
+// columns fails when a column is JSON or a list without being named as an exception.
+func (tt treeTables) columns(t *testing.T) {
+	t.Helper()
+	var got []string
+	err := treeDeps.DB.Raw(`SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = current_schema() AND data_type IN ('json', 'jsonb', 'ARRAY') AND table_name IN ? ORDER BY 1`, tt.all).Scan(&got).Error
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Sorted(slices.Values(tt.json))
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("JSON columns: %v, and not %v", got, want)
+	}
+}
+
+type treeRun struct {
+	t      *testing.T
+	e      *gin.Engine
+	c      treeCase
+	tables treeTables
+	others map[string]treeCase
+	ids    map[string]string // of the records that others refer to
+}
+
+func (r *treeRun) payload(file string) map[string]any {
+	r.t.Helper()
+	data, err := os.ReadFile(filepath.Join(r.c.files, file))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	text := string(data)
+	for _, need := range r.c.needs {
+		if r.ids[need] == "" {
+			other := *r
+			other.c = r.others[need]
+			var small map[string]any
+			_ = json.Unmarshal([]byte(other.c.small), &small)
+			r.ids[need] = other.make(small)
+		}
+		text = strings.ReplaceAll(text, "@@"+need+"@@", r.ids[need])
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		r.t.Fatal(err)
+	}
+	return out
+}
+
+// make creates a record and returns its id.
+func (r *treeRun) make(payload map[string]any) string {
+	r.t.Helper()
+	body, _ := json.Marshal(payload)
+	if !r.c.create {
+		o, _ := jsonx.ParseObject(body)
+		id, err := r.c.id(context.Background(), o)
+		if err != nil {
+			r.t.Fatalf("%s: %v", r.c.name, err)
+		}
+		return id
+	}
+	w := call(r.e, http.MethodPost, r.c.path, string(body))
+	if w.Code != http.StatusCreated {
+		r.t.Fatalf("create %s: %d %.2000s", r.c.name, w.Code, w.Body)
+	}
+	return idOf(w)
+}
+
+func (r *treeRun) get(id string) map[string]any {
+	r.t.Helper()
+	w := call(r.e, http.MethodGet, r.c.path+"/"+id, "")
+	if w.Code != http.StatusOK {
+		r.t.Fatalf("read %s: %d %s", id, w.Code, w.Body)
+	}
+	return objectOf(w)
+}
+
+func (r *treeRun) patch(id string, change map[string]any) map[string]any {
+	r.t.Helper()
+	body, _ := json.Marshal(change)
+	w := call(r.e, http.MethodPatch, r.c.path+"/"+id, string(body))
+	if w.Code != http.StatusOK {
+		r.t.Fatalf("patch %v: %d %.2000s", slices.Sorted(maps.Keys(change)), w.Code, w.Body)
+	}
+	return objectOf(w)
+}
+
+func objectOf(w *httptest.ResponseRecorder) (o map[string]any) {
+	_ = json.Unmarshal(w.Body.Bytes(), &o)
+	return o
+}
+
+// same fails when got is not what was sent. What only the service knows is not compared: its id and
+// address, when it was changed, what it began with, and lists nobody sent.
+func (r *treeRun) same(what string, got, sent map[string]any) {
+	r.t.Helper()
+	for _, k := range slices.Sorted(maps.Keys(sent)) {
+		if k == "lastUpdate" && what != "created" {
+			continue
+		}
+		if !reflect.DeepEqual(got[k], sent[k]) {
+			a, _ := json.Marshal(got[k])
+			b, _ := json.Marshal(sent[k])
+			r.t.Errorf("%s: %s is\n%.1500s\nand not\n%.1500s", what, k, a, b)
+		}
+	}
+	for k, v := range got {
+		if list, ok := v.([]any); ok && len(list) == 0 || slices.Contains([]string{"id", "href", "lastUpdate", "version"}, k) {
+			continue
+		}
+		if _, ok := sent[k]; !ok {
+			r.t.Errorf("%s: %s is %v, and nobody sent it", what, k, v)
+		}
+	}
+}
+
+// run is everything that has to hold for the records of a resource.
+func (r *treeRun) run() {
+	full, other := r.payload("full.json"), r.payload("other.json")
+	id := r.make(full)
+	r.same("created", r.get(id), full)
+	r.tables.orphans(r.t)
+	if r.c.list {
+		r.filters(id, full)
+	}
+	if r.c.update {
+		r.change(id, full, other)
+		r.changeAtOnce(id, full, other)
+	}
+	r.tables.orphans(r.t)
+	r.createAtOnce(full)
+	if r.c.takesID && r.c.remove {
+		r.replace(full)
+	}
+	r.tables.orphans(r.t)
+}
+
+// change: one part of a record changes, and nothing else does.
+func (r *treeRun) change(id string, full, other map[string]any) {
+	for _, part := range slices.Sorted(maps.Keys(r.c.parts)) {
+		want := maps.Clone(full)
+		want[part] = other[part]
+		r.same("changed "+part, r.patch(id, map[string]any{part: other[part]}), want)
+		if r.c.parts[part].empty {
+			delete(want, part)
+			r.same("without "+part, r.patch(id, map[string]any{part: nil}), want)
+		}
+		r.same("changed back "+part, r.patch(id, map[string]any{part: full[part]}), full)
+		r.same("read again", r.get(id), full)
+	}
+	if r.c.text != "" {
+		want := maps.Clone(full)
+		want[r.c.text] = "changed"
+		r.same("changed "+r.c.text, r.patch(id, map[string]any{r.c.text: "changed"}), want)
+		r.patch(id, map[string]any{r.c.text: full[r.c.text]})
+	}
+}
+
+// changeAtOnce: when twenty change the same record at the same moment, it is as one of them left it.
+func (r *treeRun) changeAtOnce(id string, full, other map[string]any) {
+	a, b := map[string]any{}, map[string]any{}
+	for part := range r.c.parts {
+		a[part], b[part] = full[part], other[part]
+	}
+	if len(a) == 0 {
+		return
+	}
+	for i, w := range together(20, func(i int) *httptest.ResponseRecorder {
+		body, _ := json.Marshal([]map[string]any{a, b}[i%2])
+		return call(r.e, http.MethodPatch, r.c.path+"/"+id, string(body))
+	}) {
+		if w.Code != http.StatusOK {
+			r.t.Fatalf("change %d at once: %d %.500s", i, w.Code, w.Body)
+		}
+	}
+	got := r.get(id)
+	is := func(want map[string]any) bool {
+		for part := range want {
+			if !reflect.DeepEqual(got[part], want[part]) {
+				return false
+			}
+		}
+		return true
+	}
+	if !is(a) && !is(b) {
+		r.t.Error("the changes of two requests are mixed up")
+	}
+}
+
+// createAtOnce: twenty at the same moment are twenty records, each of them whole.
+func (r *treeRun) createAtOnce(full map[string]any) {
+	ids := make([]string, 20)
+	together(len(ids), func(i int) *httptest.ResponseRecorder {
+		ids[i] = r.make(full)
+		return nil
+	})
+	for _, id := range ids {
+		r.same("created at once", r.get(id), full)
+	}
+	if slices.Sort(ids); len(slices.Compact(ids)) != 20 {
+		r.t.Error("two of them are the same record")
+	}
+}
+
+// replace: a deleted record that is made again leaves nothing behind.
+func (r *treeRun) replace(full map[string]any) {
+	var small map[string]any
+	_ = json.Unmarshal([]byte(r.c.small), &small)
+	for _, need := range r.c.needs {
+		if ref, ok := small[strings.ToLower(need[:1])+need[1:]].(map[string]any); ok {
+			ref["id"] = r.ids[need]
+		}
+	}
+	before := r.tables.rows(r.t)
+	r.make(small)
+	one := r.tables.rows(r.t) - before
+	id := r.make(full)
+	if w := call(r.e, http.MethodDelete, r.c.path+"/"+id, ""); w.Code != http.StatusNoContent {
+		r.t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	if w := call(r.e, http.MethodGet, r.c.path+"/"+id, ""); w.Code != http.StatusNotFound {
+		r.t.Errorf("deleted, and still there: %d", w.Code)
+	}
+	small["id"] = id
+	r.make(small)
+	if n := r.tables.rows(r.t) - before; n != 2*one {
+		r.t.Errorf("%d rows, and not %d: something of the deleted record is left", n, 2*one)
+	}
+}
+
+// filters: every attribute finds the record, however deep it is, and another value does not.
+func (r *treeRun) filters(id string, full map[string]any) {
+	found := func(query string) bool {
+		r.t.Helper()
+		w := call(r.e, http.MethodGet, r.c.path+"?fields=id&limit=100&id="+id+"&"+query, "")
+		var items []map[string]any
+		if _ = json.Unmarshal(w.Body.Bytes(), &items); w.Code != http.StatusOK {
+			r.t.Errorf("%s: %d %.300s", query, w.Code, w.Body)
+		}
+		return len(items) == 1
+	}
+	asked := 0
+	for i, path := range r.c.paths {
+		value := at(full, strings.Split(path, "."))
+		if value == nil || strings.Contains(path, "-") {
+			continue
+		}
+		asked++
+		text := fmt.Sprint(value)
+		if !found(url.QueryEscape(path) + "=" + url.QueryEscape(text)) {
+			r.t.Errorf("%s=%s does not find it", path, text)
+		}
+		if _, isText := value.(string); !isText {
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339, text); err != nil && found(url.QueryEscape(path)+"="+url.QueryEscape(text+" no")) {
+			r.t.Errorf("%s: another value finds it too", path)
+		}
+		if i%7 == 0 && !found("filter="+url.QueryEscape("$[?(@."+path+"=='"+text+"')]")) {
+			r.t.Errorf("filter=$[?(@.%s=='%s')] does not find it", path, text)
+		}
+	}
+	r.t.Logf("%d of %d attributes looked for", asked, len(r.c.paths))
+}
+
+// at is the first value a path leads to.
+func at(v any, path []string) any {
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			if found := at(item, path); found != nil {
+				return found
+			}
+		}
+		return nil
+	case map[string]any:
+		if len(path) == 0 {
+			return nil
+		}
+		return at(x[path[0]], path[1:])
+	}
+	if len(path) > 0 {
+		return nil
+	}
+	return v
+}
+
+// page is what it takes to list 25 records.
+func (r *treeRun) page(full map[string]any) {
+	together(25, func(int) *httptest.ResponseRecorder { r.make(full); return nil })
+	call(r.e, http.MethodGet, r.c.path+"?limit=25", "") // the statements are prepared once
+	before, start := queries.Load(), time.Now()
+	w := call(r.e, http.MethodGet, r.c.path+"?limit=25", "")
+	took := time.Since(start)
+	r.t.Logf("PAGE %s: 25 records, %d KB, %d queries, %d ms", r.c.name, w.Body.Len()/1024, queries.Load()-before, took.Milliseconds())
+	if w.Code != http.StatusOK || took > 3*time.Second {
+		r.t.Errorf("a page takes %s (%d)", took, w.Code)
+	}
+}

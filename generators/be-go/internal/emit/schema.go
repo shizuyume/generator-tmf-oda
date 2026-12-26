@@ -138,6 +138,11 @@ func Diff(prev map[string]map[string]string, unique, lookUps map[string][]string
 			if m.Owner != nil {
 				fks = append(fks, foreignKey(t, m.Owner.Column, m.OwnerModel.Table, "CASCADE"))
 			}
+			if m.Nest != nil {
+				for _, f := range m.Nest.Keys() {
+					fks = append(fks, foreignKey(t, f.Column, t, "CASCADE"))
+				}
+			}
 			for _, rf := range m.Refs {
 				fks = append(fks, foreignKey(t, rf.FK.Column, rf.Model.Table, "SET NULL"))
 			}
@@ -153,6 +158,9 @@ func Diff(prev map[string]map[string]string, unique, lookUps map[string][]string
 				d = append([]string{fmt.Sprintf("ALTER TABLE %s DROP COLUMN IF EXISTS %s;", render.SQLIdent(t), render.SQLIdent(f.Column))}, d...)
 				if m.Owner == f {
 					fks = append(fks, foreignKey(t, f.Column, m.OwnerModel.Table, "CASCADE"))
+				}
+				if m.Nest != nil && slices.Contains(m.Nest.Keys(), f) {
+					fks = append(fks, foreignKey(t, f.Column, t, "CASCADE"))
 				}
 				for _, rf := range m.Refs {
 					if rf.FK == f {

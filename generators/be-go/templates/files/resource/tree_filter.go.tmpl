@@ -1,0 +1,7 @@
+package {{.R.Package}}
+
+import "{{.Module}}/internal/{{.C.Package}}/model"
+
+// filterTree is what lists can be filtered by: every attribute, however deep it is. Anything else is
+// rejected (inside filter=) or ignored (attribute style), so no client input ever names a column.
+var filterTree = model.{{.R.Root.Class}}Tree()

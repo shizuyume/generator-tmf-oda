@@ -68,14 +68,16 @@ func (s Service) has(p Part) bool {
 // (internal/gen, Part…), and the manifest records them.
 type Part struct {
 	Name string
-	// Platform are the packages below platform/ that come with it: without a part that names it, a
-	// package that is named here is left out.
+	// Platform are the packages below platform/ that come with it, or single files of a package:
+	// without a part that names it, what is named here is left out.
 	Platform []string
 	// Migrations are its directories below migrations/, each from service/<name>.up.sql.tmpl and
 	// service/<name>.down.sql.tmpl.
 	Migrations []string
 	// Files are the files of the API that has it.
 	Files []PartFile
+	// Service are files the service has once, below its root.
+	Service []PartFile
 	// Solution: every solution has it, whatever its components need.
 	Solution bool
 }
@@ -96,6 +98,7 @@ var Parts = []Part{
 		{"fill.go", "component/fill.go.tmpl"}, {"filldoc.go", "component/filldoc.go.tmpl"}, {"publish.go", "component/publish.go.tmpl"}}},
 	{Name: "choice", Files: []PartFile{{"choice/choice.go", "component/choice.go.tmpl"}}},
 	{Name: "leftover", Files: []PartFile{{"leftover/leftover.go", "component/leftover.go.tmpl"}}},
+	{Name: "tree", Platform: []string{"tree", "filter/tree.go", "filter/tree_test.go"}, Service: []PartFile{{"test/integration/tree_test.go", "service/tree_test.go.tmpl"}}},
 	// Conditions and values (internal/when) come with what decides with them: flows, and actions with an effect.
 	{Name: "when", Platform: []string{"when"}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
@@ -104,7 +107,7 @@ var Parts = []Part{
 	{Name: "capability", Platform: []string{"capability", "when"}, Solution: true},
 }
 
-// leftOut reports whether a directory below platform/ belongs to parts the service does not have.
+// leftOut reports whether a directory or file below platform/ belongs to parts the service does not have.
 func (s Service) leftOut(dir string) bool {
 	named := false
 	for _, p := range Parts {
@@ -164,6 +167,12 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	return Sorted(append(items, own...)), nil
 }
 
+// normal are the files of a resource that have a template of their own when its tables are in third
+// normal form (internal/gen/normal.go).
+var normal = map[string]string{
+	"dto.go": "resource/tree_dto.go.tmpl", "mapper.go": "resource/tree_mapper.go.tmpl", "filter_schema.go": "resource/tree_filter.go.tmpl",
+}
+
 // Sorted sorts items by path.
 func Sorted(items []Item) []Item {
 	slices.SortFunc(items, func(a, b Item) int { return strings.Compare(a.Path, b.Path) })
@@ -213,6 +222,9 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 		if !svc.has(p) {
 			continue
 		}
+		for _, f := range p.Service {
+			tpl(f.Path, f.Template, ScopeService)
+		}
 		for _, dir := range p.Migrations {
 			tpl("migrations/"+dir+"/0001_"+dir+".up.sql", "service/"+dir+".up.sql.tmpl", ScopeService)
 			tpl("migrations/"+dir+"/0001_"+dir+".down.sql", "service/"+dir+".down.sql.tmpl", ScopeService)
@@ -230,6 +242,9 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 			if svc.leftOut(rel) {
 				return fs.SkipDir
 			}
+			return nil
+		}
+		if svc.leftOut(strings.TrimSuffix(strings.TrimSuffix(rel, ".tmpl"), ".static")) {
 			return nil
 		}
 		switch {
@@ -264,6 +279,9 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 			Kind: KindTemplate, Owner: write.User, Scope: ScopeComponent})
 	}
 	tpl("test/integration/"+comp+"_test.go", "component/integration_test.go.tmpl", ScopeComponent)
+	if doc.Full() {
+		tpl("test/integration/"+comp+"_tree_test.go", "component/tree_integration_test.go.tmpl", ScopeComponent)
+	}
 	if doc.IR.Meta.Dialect != ir.DialectDomain { // that one says who may do what, and has examples of people; it conforms to nothing but itself
 		items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
 		tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
@@ -304,7 +322,16 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 		rdir := path.Join(cdir, pkg)
 		for _, f := range []string{"dto.go", "mapper.go", "filter_schema.go", "repository.go", "service.go",
 			"handler.go", "routes.go", "hooks_base.go", "seed.go", "mapper_test.go", "handler_test.go"} {
-			add(rdir+"/"+f, "resource/"+f+".tmpl", write.Generated)
+			template := "resource/" + f + ".tmpl"
+			if t := normal[f]; t != "" && doc.Full() {
+				template = t
+			}
+			add(rdir+"/"+f, template, write.Generated)
+		}
+		if doc.Full() {
+			add(rdir+"/changes.go", "resource/tree_changes.go.tmpl", write.Generated)
+			add(rdir+"/testdata/full.json", "resource/tree_full.json.tmpl", write.Generated)
+			add(rdir+"/testdata/other.json", "resource/tree_other.json.tmpl", write.Generated)
 		}
 		if slices.Contains(svc.Steps, r.Name) {
 			add(rdir+"/steps.go", "resource/steps.go.tmpl", write.Generated)
@@ -320,5 +347,5 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 // generator no longer produces there are deleted (see write.Writer.Apply).
 func PrunePrefixes(doc *ir.Document) []string {
 	comp := ComponentPackage(doc.IR.Meta)
-	return []string{"internal/" + comp, "api/" + comp, "ctk/" + comp, "internal/platform", "test/integration/" + comp + "_test.go"}
+	return []string{"internal/" + comp, "api/" + comp, "ctk/" + comp, "internal/platform", "test/integration/" + comp + "_test.go", "test/integration/" + comp + "_tree_test.go"}
 }
