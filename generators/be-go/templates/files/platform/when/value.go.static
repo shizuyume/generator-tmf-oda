@@ -97,6 +97,17 @@ func sentence(text string, s Scope) any {
 	return said
 }
 
+// Slots are the paths between braces in a sentence.
+func Slots(text string) []string {
+	var out []string
+	for _, m := range slot.FindAllStringSubmatch(text, -1) {
+		if _, ok := ParsePath(m[1]); ok {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
 // say is a value in a sentence: a reference by its name, money and quantities with their unit.
 func say(v any) string {
 	m, ok := v.(map[string]any)

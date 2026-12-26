@@ -144,6 +144,9 @@ func (a Number) in(x, y Number) Number {
 	return a
 }
 
+// Plain is the number alone, without its unit.
+func Plain(a Number) Number { return Number{n: a.n, scale: a.scale} }
+
 // String is the number without an exponent and without zeros at the end.
 func (a Number) String() string {
 	digits := new(big.Int).Abs(a.int()).String()

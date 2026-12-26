@@ -1,0 +1,149 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "inspection",
+ "title": "Pemeriksaan",
+ "language": "id",
+ "source": {
+  "domain": "inspection"
+ },
+ "revision": "0000000000000000",
+ "basePath": "/api/inspection/v1",
+ "resources": {
+  "inspection": {
+   "title": "Pemeriksaan",
+   "nameField": [
+    "number"
+   ],
+   "path": "/inspection",
+   "fields": {
+    "number": {
+     "type": "text",
+     "title": "Nomor"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "Planned",
+       "title": "Dijadwalkan"
+      },
+      {
+       "value": "Completed",
+       "title": "Selesai"
+      },
+      {
+       "value": "Expired",
+       "title": "Terlewat"
+      }
+     ]
+    },
+    "dueAt": {
+     "type": "datetime",
+     "title": "Batas"
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  }
+ },
+ "events": {
+  "inspection.inspection.created": {
+   "title": "Pemeriksaan dibuat",
+   "resource": "inspection",
+   "eventType": "InspectionCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspection.changed": {
+   "title": "Pemeriksaan berubah",
+   "resource": "inspection",
+   "eventType": "InspectionAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspection.stateChanged": {
+   "title": "Pemeriksaan berubah status",
+   "resource": "inspection",
+   "eventType": "InspectionStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspection.deleted": {
+   "title": "Pemeriksaan dihapus",
+   "resource": "inspection",
+   "eventType": "InspectionDeleteEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  }
+ },
+ "actions": {
+  "inspection.inspection.create": {
+   "title": "Buat pemeriksaan",
+   "resource": "inspection",
+   "kind": "create",
+   "call": {
+    "method": "POST",
+    "path": "/inspection/{record}/create",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "sheetVersion": {
+     "type": "reference",
+     "title": "Lembar",
+     "to": "inspection.sheetVersion",
+     "required": true
+    },
+    "site": {
+     "type": "reference",
+     "title": "Lokasi",
+     "to": "inspection.site",
+     "required": true
+    },
+    "dueAt": {
+     "type": "datetime",
+     "title": "Batas",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [],
+   "undo": {
+    "never": "Pemeriksaan tidak dihapus."
+   },
+   "permission": "inspection:inspection:create",
+   "emits": [
+    "inspection.inspection.created"
+   ]
+  }
+ },
+ "queries": {
+  "inspection.inspection.find": {
+   "title": "Cari pemeriksaan",
+   "resource": "inspection",
+   "call": {
+    "method": "GET",
+    "path": "/inspection"
+   },
+   "filters": [
+    "status"
+   ],
+   "permission": "inspection:inspection:list"
+  }
+ }
+}

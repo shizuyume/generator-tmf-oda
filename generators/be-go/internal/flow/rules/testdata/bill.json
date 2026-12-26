@@ -1,0 +1,192 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "bill",
+ "title": "Tagihan",
+ "language": "id",
+ "source": {
+  "spec": "tmf678/5.0.0"
+ },
+ "revision": "0000000000000000",
+ "basePath": "/api/bill/v1",
+ "resources": {
+  "customerBill": {
+   "title": "Tagihan",
+   "nameField": [
+    "billNo"
+   ],
+   "path": "/customerBill",
+   "fields": {
+    "billNo": {
+     "type": "text",
+     "title": "Nomor tagihan"
+    },
+    "state": {
+     "type": "text",
+     "title": "Status"
+    },
+    "taxIncludedAmount": {
+     "type": "money",
+     "title": "Jumlah"
+    }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
+   }
+  }
+ },
+ "events": {
+  "bill.customerBill.created": {
+   "title": "Tagihan dibuat",
+   "resource": "customerBill",
+   "eventType": "CustomerBillCreateEvent",
+   "exchange": "bill.events",
+   "permission": "bill:customerBill:read"
+  },
+  "bill.customerBill.changed": {
+   "title": "Tagihan berubah",
+   "resource": "customerBill",
+   "eventType": "CustomerBillAttributeValueChangeEvent",
+   "exchange": "bill.events",
+   "permission": "bill:customerBill:read"
+  },
+  "bill.customerBill.stateChanged": {
+   "title": "Tagihan berubah status",
+   "resource": "customerBill",
+   "eventType": "CustomerBillStateChangeEvent",
+   "exchange": "bill.events",
+   "permission": "bill:customerBill:read"
+  },
+  "bill.customerBill.deleted": {
+   "title": "Tagihan dihapus",
+   "resource": "customerBill",
+   "eventType": "CustomerBillDeleteEvent",
+   "exchange": "bill.events",
+   "permission": "bill:customerBill:read"
+  }
+ },
+ "actions": {
+  "bill.customerBill.issue": {
+   "title": "Terbitkan tagihan",
+   "resource": "customerBill",
+   "kind": "create",
+   "call": {
+    "method": "POST",
+    "path": "/customerBill/{record}/issue",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "customer": {
+     "type": "reference",
+     "title": "Pelanggan",
+     "to": [
+      "party.individual",
+      "party.organization"
+     ],
+     "required": true,
+     "personal": true
+    },
+    "amount": {
+     "type": "money",
+     "title": "Jumlah",
+     "required": true
+    },
+    "due": {
+     "type": "date",
+     "title": "Jatuh tempo"
+    },
+    "subject": {
+     "type": "text",
+     "title": "Untuk",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Tagihan",
+     "to": "bill.customerBill"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [],
+   "undo": {
+    "action": "bill.customerBill.withdraw",
+    "input": {
+     "record": "output.record"
+    },
+    "title": "Batalkan tagihan"
+   },
+   "permission": "bill:customerBill:issue",
+   "emits": [
+    "bill.customerBill.created"
+   ]
+  },
+  "bill.customerBill.withdraw": {
+   "title": "Batalkan tagihan",
+   "resource": "customerBill",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/customerBill/{record}/withdraw",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Tagihan",
+     "to": "bill.customerBill",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Tagihan",
+     "to": "bill.customerBill"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tagihan sudah dibayar atau sudah ditutup"
+    }
+   ],
+   "undo": {
+    "never": "Nota kredit yang sudah terbit tidak ditarik lagi."
+   },
+   "permission": "bill:customerBill:withdraw",
+   "emits": [
+    "bill.customerBill.changed",
+    "bill.customerBill.stateChanged"
+   ]
+  }
+ },
+ "queries": {
+  "bill.customerBill.find": {
+   "title": "Cari tagihan",
+   "resource": "customerBill",
+   "call": {
+    "method": "GET",
+    "path": "/customerBill"
+   },
+   "filters": [
+    "state"
+   ],
+   "permission": "bill:customerBill:list"
+  }
+ }
+}
