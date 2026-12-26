@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tmfoda.behavior.schema.json",
+  "title": "What a TMF API does beyond keeping data (behavior/v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "spec", "resources"],
+  "properties": {
+    "apiVersion": { "const": "behavior/v1" },
+    "kind": { "const": "Behavior" },
+    "spec": { "description": "The API it is about, as in documents/: tmf687/4.0.0.", "type": "string", "pattern": "^tmf[0-9]+/[0-9]+(\\.[0-9]+)*$" },
+    "title": { "$ref": "#/$defs/text" },
+    "resources": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/resource" } }
+  },
+  "$defs": {
+    "ident": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "resourceName": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+    "path": {
+      "description": "a.b, list[] (every row), list[0], list[role=Customer] (the first that fits).",
+      "type": "string",
+      "pattern": "^[@A-Za-z][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[@A-Za-z][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$"
+    },
+    "text": {
+      "description": "One text for every language, or one for each.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "object", "minProperties": 1, "additionalProperties": false, "properties": { "id": { "type": "string", "minLength": 1 }, "en": { "type": "string", "minLength": 1 } } }
+      ]
+    },
+    "scalar": { "type": ["string", "number", "boolean", "null"] },
+    "from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": { "from": { "$ref": "#/$defs/path" }, "or": { "$ref": "#/$defs/scalar" } }
+    },
+    "value": { "description": "A value as it is, now, me, null, or {from}.", "anyOf": [{ "$ref": "#/$defs/scalar" }, { "$ref": "#/$defs/from" }] },
+    "values": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/path" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+    "where": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/path" },
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/$defs/value" },
+          { "type": "object", "additionalProperties": false, "required": ["same"], "properties": { "same": { "$ref": "#/$defs/path" } } }
+        ]
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/resourceName" },
+        "status": { "$ref": "#/$defs/path" },
+        "called": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/path" } },
+        "fields": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/field" } },
+        "actions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/action" } },
+        "examples": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string", "minLength": 1 } } } }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/path" },
+        "at": { "$ref": "#/$defs/path" },
+        "label": { "$ref": "#/$defs/text" },
+        "labels": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/text" } },
+        "initial": { "$ref": "#/$defs/value" },
+        "managed": { "type": "boolean" },
+        "autoNumber": { "type": "string", "pattern": "^[^{}]*(\\{(yyyy|yy|MM|dd)\\}[^{}]*)*\\{0+\\}[^{}]*$" },
+        "personal": { "type": "boolean" },
+        "hidden": { "type": "boolean" }
+      }
+    },
+    "ask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label"],
+      "properties": {
+        "name": { "$ref": "#/$defs/ident" },
+        "label": { "$ref": "#/$defs/text" },
+        "help": { "$ref": "#/$defs/text" },
+        "at": { "$ref": "#/$defs/path" },
+        "type": { "enum": ["text", "number", "integer", "boolean", "date", "datetime", "money", "quantity"] },
+        "of": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ask" } },
+        "with": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } },
+        "optional": { "type": "boolean" },
+        "personal": { "type": "boolean" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "maxLength": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label"],
+      "if": { "properties": { "kind": { "const": "create" } }, "required": ["kind"] },
+      "then": { "required": ["undo"], "not": { "anyOf": [{ "required": ["from"] }, { "required": ["reason"] }] } },
+      "else": { "not": { "anyOf": [{ "required": ["send"] }, { "required": ["failed"] }] } },
+      "properties": {
+        "name": { "$ref": "#/$defs/ident" },
+        "kind": { "const": "create" },
+        "about": { "$ref": "#/$defs/resourceName" },
+        "label": { "$ref": "#/$defs/text" },
+        "hint": { "$ref": "#/$defs/text" },
+        "icon": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" },
+        "tone": { "enum": ["brand", "neutral", "danger"] },
+        "confirm": { "$ref": "#/$defs/text" },
+        "from": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "to": { "type": "string", "minLength": 1 },
+        "ask": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ask" } },
+        "send": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/path" }, "additionalProperties": { "type": ["string", "number", "boolean"] } },
+        "reason": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": { "label": { "$ref": "#/$defs/text" }, "optional": { "type": "boolean" } }
+        },
+        "set": { "$ref": "#/$defs/values" },
+        "failed": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "object", "additionalProperties": false, "required": ["to"], "properties": { "to": { "type": "string", "minLength": 1 }, "set": { "$ref": "#/$defs/values" } } }
+          ]
+        },
+        "effects": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/effect" } },
+        "refusals": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/code" }, "additionalProperties": { "$ref": "#/$defs/text" } },
+        "undo": {
+          "oneOf": [
+            { "$ref": "#/$defs/ident" },
+            { "type": "object", "additionalProperties": false, "required": ["never"], "properties": { "never": { "$ref": "#/$defs/text" } } }
+          ]
+        },
+        "example": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "record": { "type": "string", "minLength": 1 }, "input": { "type": "object" } }
+        },
+        "retired": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["since"],
+          "properties": { "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }, "instead": { "$ref": "#/$defs/ident" }, "why": { "$ref": "#/$defs/text" } }
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["do"],
+      "properties": {
+        "do": { "enum": ["change", "add", "subtract", "create", "append"] },
+        "each": { "$ref": "#/$defs/path" },
+        "when": { "type": "object", "minProperties": 1 },
+        "record": {
+          "oneOf": [
+            { "$ref": "#/$defs/path" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["find", "where"],
+              "properties": { "find": { "$ref": "#/$defs/resourceName" }, "where": { "$ref": "#/$defs/where" }, "none": { "$ref": "#/$defs/code" } }
+            }
+          ]
+        },
+        "none": { "$ref": "#/$defs/code" },
+        "refuse": { "$ref": "#/$defs/code" },
+        "from": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "to": { "type": "string", "minLength": 1 },
+        "set": { "$ref": "#/$defs/values" },
+        "field": { "$ref": "#/$defs/path" },
+        "amount": { "$ref": "#/$defs/value" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "fill": { "$ref": "#/$defs/values" },
+        "resource": { "$ref": "#/$defs/resourceName" },
+        "as": { "$ref": "#/$defs/ident" },
+        "list": { "$ref": "#/$defs/path" }
+      },
+      "allOf": [
+        { "if": { "properties": { "do": { "const": "change" } } }, "then": { "required": ["record"], "anyOf": [{ "required": ["to"] }, { "required": ["set"] }] } },
+        { "if": { "properties": { "do": { "enum": ["add", "subtract"] } } }, "then": { "required": ["record", "field", "amount"] } },
+        { "if": { "properties": { "do": { "const": "create" } } }, "then": { "required": ["resource", "set"] } },
+        { "if": { "properties": { "do": { "const": "append" } } }, "then": { "required": ["list", "set"] } }
+      ]
+    }
+  }
+}
