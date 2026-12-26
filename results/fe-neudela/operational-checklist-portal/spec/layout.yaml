@@ -47,6 +47,8 @@ shell:
 defaults:
   form: { mode: auto, afterCreate: record }
   detail: { template: main-aside }
+  # hasil checklist di layar lebar: jawaban di kiri, keterangan di kanan. aside-main = sebaliknya, stacked = satu kolom
+  result: { template: main-aside }
 
 pages:
   home:

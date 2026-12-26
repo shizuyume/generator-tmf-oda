@@ -1497,6 +1497,41 @@ body:has(.fi-bar__problem) .lab-toast { bottom: calc(148px + var(--space-4)); }
 
 /* ─── The result, and deciding about it ──────────────────────────────────── */
 
+/* one column: as if they were not there */
+.fi-result__columns,
+.fi-result__about,
+.fi-result__main { display: contents; }
+
+/* two (the layout, `result.template`): the answers, and beside them what is known about the work */
+@media screen and (min-width: 1200px) {
+  .fi-result:is(.is-main-aside, .is-aside-main) { max-width: 1440px; }
+
+  .fi-result:is(.is-main-aside, .is-aside-main) .fi-result__columns {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 400px);
+    gap: var(--space-5);
+  }
+
+  .fi-result.is-aside-main .fi-result__columns { grid-template-columns: clamp(300px, 30%, 400px) minmax(0, 1fr); }
+
+  .fi-result:is(.is-main-aside, .is-aside-main) :is(.fi-result__about, .fi-result__main) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  /* what is taller than the window still scrolls into view with the answers */
+  .fi-result:is(.is-main-aside, .is-aside-main) .fi-result__about {
+    position: sticky;
+    top: 80px;
+    align-self: start;
+  }
+
+  .fi-result.is-main-aside .fi-result__about { order: 1; }
+}
+
 .fi-banner {
   display: flex;
   flex-wrap: wrap;

@@ -56,6 +56,7 @@ const HEADER = `# Susunan tampilan app (neudela-layout/v1). File ini milik devel
 #   detail.related     halaman lain yang merujuk record ini, sebagai tab: page, by, label, columns, first
 #   detail.rows        blok dalam baris dan kolom, pengganti template dan areas: stats, key-value,
 #                      entity-rows, collection, timeline, text, custom
+#   result.template    hasil pekerjaan yang diisi, di layar lebar: main-aside | aside-main | stacked
 #   showWhen           syarat tampil untuk section, field, dan blok detail
 `;
 
@@ -160,6 +161,7 @@ export function layoutNames(spec) {
         columns: columnsOf(list).map((c) => c.key),
         filters: list.filterFields.map((f) => f.key),
         create: !!(form && list.card.primaryAction),
+        ...(config.fill ? { fill: true } : {}),
         sorts: [...new Set([...list.sortOptions.map((o) => o.key), ...columnsOf(list).filter((c) => c.sortable).map((c) => c.key)])],
         ...(form ? formNames(form) : {}),
         ...(choices.length ? { options: Object.fromEntries(choices.map(([path, list]) => [path, list.map((o) => o.value)])) } : {}),

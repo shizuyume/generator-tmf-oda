@@ -1008,6 +1008,22 @@ async function story(width) {
     await checker.page.waitForFunction(() => document.querySelector('.fi-answers') && !document.querySelector('.fi-page').innerText.includes('Catatan Wawan Petugas'));
     check(says('…each with its own answers'), (await checker.page.locator('.fi-answers').innerText()).includes('12 buah') && (await checker.page.locator('.fi-facts').innerText()).includes('Putaran 1 dari 2'));
     await checker.look('rounds');
+    /** Where the answers and the facts lie, the rounds too. */
+    const places = () => desk.evaluate(() => Object.fromEntries(['answers', 'facts', 'rounds'].map((k) => [k, document.querySelector(`.fi-${k}`).getBoundingClientRect().toJSON()])));
+    const below = ({ answers, facts, rounds: r }) => facts.bottom < answers.top && answers.bottom < r.top;
+    if (width < 1200) check(says('the result is one column: the facts, the answers, the rounds'), below(await places()), JSON.stringify(await places()));
+    else {
+      const wide = await places();
+      check(says('on a wide screen the facts and the rounds are beside the answers'), wide.facts.left > wide.answers.right && wide.facts.top === wide.answers.top && wide.rounds.left === wide.facts.left && wide.answers.width > 1.5 * wide.facts.width, JSON.stringify(wide));
+      await desk.setViewportSize({ width, height: 600 });
+      await desk.evaluate(() => window.scrollTo(0, 400));
+      const scrolled = await places();
+      check(says('…and stay in sight'), scrolled.answers.top < 0 && scrolled.facts.top >= 60, JSON.stringify(scrolled));
+      await desk.setViewportSize({ width: 1100, height: 900 });
+      await desk.waitForFunction(() => document.querySelector('.fi-result__main .fi-rounds'));
+      check(says('…below 1200 px they are one column'), below(await places()), JSON.stringify(await places()));
+      await desk.setViewportSize({ width, height: 900 });
+    }
   });
 
   await part('a form that is not kept half done', async () => {

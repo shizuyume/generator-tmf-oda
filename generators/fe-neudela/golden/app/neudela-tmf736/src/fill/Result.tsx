@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CalendarCheck, CircleCheck, History, Info, MapPin, Printer, Send, Undo2, UserRound } from 'lucide-react';
 import { NeuronAlert, NeuronButton } from 'neudela';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ResourceConfig } from '../resource/types';
 import { problemOf } from '../service/problem';
 import { TEXT } from '../text';
@@ -97,47 +98,58 @@ export default function Result({ doc, config, service, banner, hint, beside, und
   const asked = !decision && doc.decision?.what === 'revise' && doc.decision.round === round - 1 ? doc.decision : null;
   const askedOf = new Map(asked?.fields.map((f) => [f.code, f.note]));
   const by = view?.round?.by ?? record.who;
+  const template = config.layout?.result ?? 'main-aside';
+  /** Room for two columns, and wanted (fill.css has the same width). */
+  const columns = useMediaQuery('screen and (min-width: 1200px)') && template !== 'stacked';
+  const rounds = doc.rounds.length > 1 && !hint && <Rounds doc={doc} shown={round} onShow={(n) => { setRound(n); window.scrollTo(0, 0); }} />;
 
   return (
-    <div className="lab-page fl-page fi-page fi-result">
+    <div className={`lab-page fl-page fi-page fi-result${template === 'stacked' ? '' : ` is-${template}`}`}>
       <Head config={config} record={record} onBack={onBack}>
         {view && <NeuronButton type="button" variant="secondary" leadingIcon={<Printer size={18} />} onClick={() => window.print()}>{T.print}</NeuronButton>}
       </Head>
       {banner}
       {doc.round && !doc.round.submittedAt && record.who && <p className="fi-reason"><Info size={20} aria-hidden="true" /><span>{WORDS.start.theirs(record.who.name)} {WORDS.work.count(doc.progress.done, doc.progress.total)}.</span></p>}
-      <ul className="fi-facts">
-        {record.place.length > 0 && <Fact icon={MapPin}>{record.place.join(' · ')}</Fact>}
-        {by && <Fact icon={UserRound}>{by.name}</Fact>}
-        {view?.round?.submittedAt && <Fact icon={Send}><Moment at={view.round.submittedAt} said={T.sentAt} /></Fact>}
-        {doc.rounds.length > 1 && <Fact icon={History}>{T.roundOf(round, doc.rounds.length)}</Fact>}
-        {record.dueAt && <Fact icon={CalendarCheck} tone={record.late ? 'danger' : 'success'}>{record.late ? T.late : T.onTime}<small><Moment at={record.dueAt} said={T.due} /></small></Fact>}
-      </ul>
-      {decision && <Decision decision={decision} definition={form} />}
-      {asked && <Decision decision={asked} definition={form} before />}
-      {view?.round?.note && <section className="fi-prepare"><h2>{T.note(by?.name ?? '')}</h2><p>{view.round.note}</p></section>}
-      {hint && <p className="fi-reason" role="status"><Info size={20} aria-hidden="true" />{hint}</p>}
-      {error !== null && <NeuronAlert variant="danger" title={TEXT.problems.failed} description={problemOf(error).message} />}
-      {view ? (
-        <>
-          <AnswerList
-            definition={view.form}
-            answers={view.answers}
-            files={view.files}
-            everything={everything}
-            beside={beside}
-            under={(f) => (
-              <>
-                {marked.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.form.remark(marked.get(f.code))}</p>}
-                {askedOf.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.decision.askedHere(asked!.round, askedOf.get(f.code))}</p>}
-                {under?.(f)}
-              </>
-            )}
-          />
-          {hidden > 0 && <button type="button" className="fi-more" aria-expanded={everything} onClick={() => setEverything(!everything)}>{everything ? T.fewer : T.others(hidden)}</button>}
-        </>
-      ) : error === null && <div className="dt-skel dt-skel--card" aria-busy="true" />}
-      {doc.rounds.length > 1 && !hint && <Rounds doc={doc} shown={round} onShow={(n) => { setRound(n); window.scrollTo(0, 0); }} />}
-      {(isHere || !doc.may.length) && children}
+      <div className="fi-result__columns">
+        <div className="fi-result__about">
+          <ul className="fi-facts">
+            {record.place.length > 0 && <Fact icon={MapPin}>{record.place.join(' · ')}</Fact>}
+            {by && <Fact icon={UserRound}>{by.name}</Fact>}
+            {view?.round?.submittedAt && <Fact icon={Send}><Moment at={view.round.submittedAt} said={T.sentAt} /></Fact>}
+            {doc.rounds.length > 1 && <Fact icon={History}>{T.roundOf(round, doc.rounds.length)}</Fact>}
+            {record.dueAt && <Fact icon={CalendarCheck} tone={record.late ? 'danger' : 'success'}>{record.late ? T.late : T.onTime}<small><Moment at={record.dueAt} said={T.due} /></small></Fact>}
+          </ul>
+          {decision && <Decision decision={decision} definition={form} />}
+          {asked && <Decision decision={asked} definition={form} before />}
+          {view?.round?.note && <section className="fi-prepare"><h2>{T.note(by?.name ?? '')}</h2><p>{view.round.note}</p></section>}
+          {columns && rounds}
+        </div>
+        <div className="fi-result__main">
+          {hint && <p className="fi-reason" role="status"><Info size={20} aria-hidden="true" />{hint}</p>}
+          {error !== null && <NeuronAlert variant="danger" title={TEXT.problems.failed} description={problemOf(error).message} />}
+          {view ? (
+            <>
+              <AnswerList
+                definition={view.form}
+                answers={view.answers}
+                files={view.files}
+                everything={everything}
+                beside={beside}
+                under={(f) => (
+                  <>
+                    {marked.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.form.remark(marked.get(f.code))}</p>}
+                    {askedOf.has(f.code) && <p className="fi-remark"><Undo2 size={16} aria-hidden="true" />{WORDS.decision.askedHere(asked!.round, askedOf.get(f.code))}</p>}
+                    {under?.(f)}
+                  </>
+                )}
+              />
+              {hidden > 0 && <button type="button" className="fi-more" aria-expanded={everything} onClick={() => setEverything(!everything)}>{everything ? T.fewer : T.others(hidden)}</button>}
+            </>
+          ) : error === null && <div className="dt-skel dt-skel--card" aria-busy="true" />}
+          {!columns && rounds}
+          {(isHere || !doc.may.length) && children}
+        </div>
+      </div>
     </div>
   );
 }

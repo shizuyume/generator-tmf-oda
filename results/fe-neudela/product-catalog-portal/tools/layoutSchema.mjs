@@ -90,6 +90,7 @@ const navigation = { enum: ['scroll', 'tabs', 'steps'], default: 'scroll' };
 const unplaced = { enum: ['append', 'error'], default: 'append' };
 const afterCreate = about('Yang tampil setelah record dibuat: record itu, atau daftarnya.', { enum: ['record', 'list'], default: 'record' });
 const template = { enum: ['main-aside', 'aside-main', 'stacked'], default: 'main-aside' };
+const result = about('Hasil pekerjaan yang diisi, di layar lebar. main-aside = jawaban di kiri, keterangan dan keputusan di kanan; aside-main = sebaliknya; stacked = satu kolom.', object({ template }));
 
 // ── pages ──
 
@@ -146,6 +147,7 @@ function definePage(page, own, app) {
         related: about('Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu; first = tab paling depan, dan yang terbuka lebih dulu.',
           list(object({ page: named(own && Object.keys(own.related ?? {})), by: string, label: string, columns: eachOnce(), first: { type: 'boolean' } }, ['page']))),
       }),
+      ...(!own || own.fill ? { result } : {}),
     }),
   };
 }
@@ -182,6 +184,7 @@ export function layoutSchema(names) {
       defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
         form: object({ mode, size, navigation, unplaced, afterCreate }),
         detail: object({ template }),
+        result,
       })),
       pages: {
         type: 'object',

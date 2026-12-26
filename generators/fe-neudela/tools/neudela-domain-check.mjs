@@ -263,6 +263,11 @@ for (const file of fs.readdirSync(path.join(SPECS, 'be')).filter((f) => f.endsWi
   check(`specs/be/${file}: ${Object.keys(made.app.pages).length - 1} pages, valid and the same twice`, problems);
 }
 check('inspection.domain.yaml: its starter layout is valid', checkLayoutText(starterLayout(spec), spec));
+{
+  const layout = yaml.load(starterLayout(spec));
+  layout.pages.inspection = { ...layout.pages.inspection, result: { template: 'aside-main' } };
+  check('…and may say how the result of the work is arranged', checkLayoutText(yaml.dump(layout), spec));
+}
 const withTabs = (...related) => {
   const layout = yaml.load(starterLayout(spec));
   layout.pages.person = { ...layout.pages.person, detail: { related } };

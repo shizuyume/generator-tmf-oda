@@ -54,6 +54,7 @@ node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.ya
 | `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
 | `form` | `mode` `auto` / `dialog` / `page`; `size`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`); `afterCreate` `record` / `list` |
 | `detail` | `rows`, atau `template` (`main-aside` / `aside-main` / `stacked`) dengan blok per area; tab; tampilan tiap koleksi |
+| `result` | hasil pekerjaan yang diisi (halaman dengan `fill`): `template` `main-aside` (jawaban di kiri, keterangan dan keputusan di kanan) / `aside-main` / `stacked`. Mulai lebar layar 1200 px; di bawah itu selalu satu kolom |
 
 Prioritas: `pages.<halaman>` → `defaults` → tampilan bawaan template.
 

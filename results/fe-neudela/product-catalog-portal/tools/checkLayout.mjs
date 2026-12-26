@@ -338,6 +338,8 @@ export function checkLayout(layout, names) {
       }
     }
 
+    if (page.result && !own.fill) errors.push(`${key}.result: nothing is filled in on this page`);
+
     const { rows, areas, tabs = [], collections = {} } = page.detail ?? {};
     either(page.detail, 'rows', 'areas', `${key}.detail`);
     either(page.detail, 'rows', 'template', `${key}.detail`);

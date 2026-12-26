@@ -427,6 +427,21 @@
               "default": "main-aside"
             }
           }
+        },
+        "result": {
+          "description": "Hasil pekerjaan yang diisi, di layar lebar. main-aside = jawaban di kiri, keterangan dan keputusan di kanan; aside-main = sebaliknya; stacked = satu kolom.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template": {
+              "enum": [
+                "main-aside",
+                "aside-main",
+                "stacked"
+              ],
+              "default": "main-aside"
+            }
+          }
         }
       }
     },

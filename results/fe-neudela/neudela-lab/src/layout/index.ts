@@ -47,6 +47,7 @@ export function withLayout(key: string, config: ResourceConfig): ResourceConfig 
       afterCreate: page.form?.afterCreate ?? raw.defaults?.form?.afterCreate ?? 'record',
       form: form && arrangeForm(form, page, raw.defaults?.form),
       detail: arranged?.layout ?? { rows: [], tabOf: {} },
+      result: page.result?.template ?? raw.defaults?.result?.template ?? 'main-aside',
       within: ownersOf(key, config.within),
     },
   };

@@ -105,6 +105,8 @@ export interface PageLayout {
     /** Records of other pages that refer to this one, a tab each; `by` = the reference, when there is a choice; `first` = the tab that opens. */
     related?: { page: string; by?: string; label?: string; columns?: string[]; first?: boolean }[];
   };
+  /** What was sent, on a page of work that is filled in (src/fill). */
+  result?: { template?: DetailTemplate };
 }
 
 /** The Overview; without it the app shows what its API offers. */
@@ -119,6 +121,7 @@ export interface AppLayout {
   defaults?: {
     form?: { mode?: FormMode; size?: 'auto' | DialogSize; navigation?: FormNavigation; afterCreate?: AfterCreate };
     detail?: { template?: DetailTemplate };
+    result?: { template?: DetailTemplate };
   };
   pages?: { home?: HomeLayout } & Record<string, PageLayout>;
 }
@@ -183,6 +186,8 @@ export interface ArrangedPage {
   /** Absent: the dialog of the template, which nobody arranged. */
   form?: ArrangedForm;
   detail: ArrangedDetail;
+  /** Where the answers of finished work are, next to what is known about it. */
+  result: DetailTemplate;
   /** Records whose list is in no menu: the ones they are a tab of. */
   within?: OwnerConfig[];
 }

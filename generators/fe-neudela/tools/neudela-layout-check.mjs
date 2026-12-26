@@ -131,6 +131,8 @@ rejects('unplaced fields under unplaced: error', 'not placed: ', (p) => { p.form
 rejects('a tab key of a collection that keeps its own tab', '"policy" is placed more than once', (p) => { p.detail.tabs = [{ key: 'policy', label: 'X', show: ['agreement'] }]; });
 rejects('an unknown page', '"produk" is not a resource page', (_p, l) => { l.pages.produk = {}; });
 rejects('another place to go after a create', 'must be equal to one of the allowed values (record, list)', (p) => { p.form.afterCreate = 'home'; });
+rejects('a result where nothing is filled in', 'productOffering.result: nothing is filled in on this page', (p) => { p.result = { template: 'stacked' }; });
+rejects('columns of a result nobody knows', 'must be equal to one of the allowed values (main-aside, aside-main, stacked)', (_p, l) => { l.defaults.result = { template: 'columns' }; });
 rejects('a page about the API that is neither there nor not', 'must be boolean', (_p, l) => { l.shell.aboutApi = 'no'; });
 rejects('a way to sign out that is no address', 'must match pattern', (_p, l) => { l.shell.account = { signOut: 'javascript:alert(1)' }; });
 rejects('an unknown menu page', '"produk" does not exist', (_p, l) => { l.shell.menu[0].pages.push('produk'); });
