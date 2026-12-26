@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "neudela-fe/v2",
+  "title": "neudela-fe/v2: one app over several components",
+  "description": "Every component has the blocks of a neudela-fe/v1 app (pages, services, lookups, schemas), under names of its own. The portal puts them together. Written by portalSpec (src/portal), read by portalFiles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "app"],
+  "properties": {
+    "apiVersion": { "const": "neudela-fe/v2" },
+    "kind": { "const": "Portal" },
+    "generation": { "type": "object" },
+    "template": { "type": "object" },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meta", "brand", "environment", "components", "navigation"],
+      "properties": {
+        "meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "packageName", "version", "uiLang", "title", "description", "packageDescription", "favicon", "currency", "timeZone", "unit"],
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+            "packageName": { "type": "string" },
+            "version": { "type": "string" },
+            "uiLang": { "enum": ["en", "id"] },
+            "title": { "$ref": "#/$defs/text" },
+            "description": { "type": "string" },
+            "packageDescription": { "type": "string" },
+            "favicon": { "type": "object" },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "Of an amount that names no currency, and of every new one." },
+            "timeZone": { "$ref": "#/$defs/text" },
+            "unit": { "$ref": "#/$defs/text", "description": "Of a quantity that names no unit." }
+          }
+        },
+        "brand": { "type": "object", "additionalProperties": false, "required": ["logoLetter", "title", "caption"], "properties": { "logoLetter": { "type": "string", "maxLength": 2 }, "title": { "$ref": "#/$defs/text" }, "caption": { "type": "string" } } },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["port", "apiProxyTargetDefault", "variables"],
+          "properties": { "port": { "type": "integer", "minimum": 1024, "maximum": 65535 }, "apiProxyTargetDefault": { "type": "string" }, "variables": { "type": "array" } }
+        },
+        "identity": {
+          "description": "The component people sign in to. Without `session` they sign in at the gateway of the company.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["component"],
+          "properties": {
+            "component": { "$ref": "#/$defs/id" },
+            "session": { "type": "string", "pattern": "^/" },
+            "grants": { "description": "What each role may do in the other components to begin with (identity.grants of solution.yaml); only the mock API reads it here.", "type": "object" }
+          }
+        },
+        "flow": {
+          "description": "The component with the processes; absent when nothing runs by itself.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["component"],
+          "properties": { "component": { "$ref": "#/$defs/id" } }
+        },
+        "components": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/component" } },
+        "navigation": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "label", "icon", "page"],
+            "properties": { "path": { "type": "string", "pattern": "^/" }, "label": { "$ref": "#/$defs/text" }, "icon": { "type": "string" }, "page": { "type": "string", "pattern": "^(home|task|run|flow|search|menu|[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*)$" }, "group": { "$ref": "#/$defs/text" } }
+          }
+        },
+        "search": { "description": "The pages the search box of the portal looks in, in this order.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/page" } },
+        "theme": { "type": "object" }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}$" },
+    "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+    "page": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*$" },
+    "scalar": { "type": ["string", "number", "boolean"] },
+    "at": { "description": "A place in a record: a.b, list[role=Customer].x, list[0]; in what is sent also list[] = every row.", "type": "string", "pattern": "^[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$" },
+    "fixed": { "description": "What is sent besides what was filled in, by place; a row of a list only gets it when it is there. {n} = its number.", "type": "object", "propertyNames": { "$ref": "#/$defs/at" }, "additionalProperties": { "$ref": "#/$defs/scalar" } },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "api"],
+      "dependentRequired": { "pages": ["services", "lookups", "schemas"] },
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "api": { "type": "object", "additionalProperties": false, "required": ["basePath"], "properties": { "basePath": { "type": "string", "pattern": "^/[^/].*[^/]$" } } },
+        "refusals": { "description": "What the reasons of its refusals mean.", "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+        "records": { "description": "How the attributes of a page are kept in the records of the API, by page; absent = as they are.", "type": "object", "additionalProperties": { "$ref": "#/$defs/records" } },
+        "pages": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "comment", "service", "lookups", "config"],
+            "properties": { "kind": { "const": "resource" }, "comment": { "type": "string" }, "part": { "const": true, "description": "Its records belong to others: a tab there, and no place in the menu." }, "service": { "type": "string" }, "lookups": { "type": "boolean" }, "config": { "type": "object" } }
+          }
+        },
+        "services": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["name", "path", "type"], "properties": { "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*Service$" }, "path": { "type": "string", "pattern": "^/" }, "type": { "type": "string" }, "create": { "type": "string" }, "update": { "type": "string" } } } },
+        "lookups": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["noun", "to"],
+            "properties": {
+              "noun": { "$ref": "#/$defs/text" },
+              "to": { "description": "The pages with what can be chosen: of this component by its name, of another one with that component in front.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+              "ref": { "type": "string" },
+              "labelFields": { "type": "array", "items": { "type": "string" } },
+              "detail": { "type": "string" },
+              "where": { "type": "object", "additionalProperties": { "$ref": "#/$defs/scalar" } }
+            }
+          }
+        },
+        "schemas": { "type": "object" },
+        "mock": { "type": "object" }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at"],
+        "properties": {
+          "at": { "$ref": "#/$defs/at" },
+          "kind": { "enum": ["money", "quantity", "period", "reference", "list"] },
+          "of": { "$ref": "#/$defs/shape" },
+          "to": { "description": "reference: the pages it can lead to, each with the class the API calls it by.", "type": "object", "additionalProperties": { "type": "string" } },
+          "with": { "type": "object", "additionalProperties": { "$ref": "#/$defs/scalar" } }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "shape"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^/" },
+        "record": { "description": "The attribute of the request that is the record itself; in `path` it is {name}.", "type": "string" },
+        "shape": { "$ref": "#/$defs/shape" },
+        "fixed": { "$ref": "#/$defs/fixed" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "answers": { "description": "The page its answer is a record of, when that is another one.", "$ref": "#/$defs/page" }
+      }
+    },
+    "records": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape"],
+      "properties": {
+        "shape": { "$ref": "#/$defs/shape" },
+        "fixed": { "$ref": "#/$defs/fixed" },
+        "now": { "description": "Attributes with the time a record is saved, which the API wants from whoever saves it.", "type": "array", "items": { "type": "string" } },
+        "filters": { "description": "What a list can be asked for.", "type": "array", "items": { "type": "string" } },
+        "create": { "$ref": "#/$defs/request" },
+        "steps": { "type": "object", "additionalProperties": { "$ref": "#/$defs/request" } }
+      }
+    }
+  }
+}

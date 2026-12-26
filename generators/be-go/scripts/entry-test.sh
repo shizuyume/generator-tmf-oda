@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests of the parts that let people and systems in (platform/entry, platform/oidc, platform/bff),
+# Tests of the parts that let people and systems in (platform/entry, platform/oidc, platform/bff) and count for charts (platform/stats),
 # without a database: a small service is generated into <dir> once, gets these packages, and runs
 # their tests. Whatever listens does so on 127.0.0.1.
 #
-#   scripts/entry-test.sh <dir> [package…]     without packages: all three
+#   scripts/entry-test.sh <dir> [package…]     without packages: all of them
 #   FRESH=1 scripts/entry-test.sh <dir>        generates the service again, after a change of the other packages
 set -eu
 cd "$(dirname "$0")/.."
@@ -17,7 +17,7 @@ if [ -n "${FRESH:-}" ] || [ ! -d "$to" ]; then
   go build -o "$out/tmfoda$exe" ./cmd/tmfoda
   "$out/tmfoda$exe" --profile enterprise emit --force --domain internal/domain/testdata/inspection.domain.yaml -r "$out" -n entry -p 3798 > "$out/entry.log"
 fi
-for p in entry oidc bff; do
+for p in entry oidc bff stats when capability; do
   [ -d "templates/files/platform/$p" ] || continue
   (cd "templates/files/platform/$p" && find . -type f -name '*.static') | while read -r f; do
     mkdir -p "$(dirname "$to/$p/$f")"
@@ -26,7 +26,7 @@ for p in entry oidc bff; do
     rm "$to/$p/${f%.static}.new"
   done
 done
-[ $# -gt 0 ] || set -- entry oidc bff
+[ $# -gt 0 ] || set -- entry oidc bff stats
 cd "$out/entry"
 have=()
 for p in "$@"; do [ -d "internal/platform/$p" ] && have+=("./internal/platform/$p/..."); done

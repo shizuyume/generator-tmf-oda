@@ -48,6 +48,12 @@ func (p Place) Name(doc *ir.Document) error {
 		n.TableName = table
 		doc.Names[key] = n
 	}
+	for i := range doc.Exceptions {
+		doc.Exceptions[i].Table = gen.Identifier(p.Tables + doc.Exceptions[i].Table)
+	}
+	for i := range doc.References {
+		doc.References[i].Table = gen.Identifier(p.Tables + doc.References[i].Table)
+	}
 	root := map[string]string{}
 	for _, pl := range doc.Plans {
 		root[pl.Resource] = doc.Names[pl.Root().Key].TableName

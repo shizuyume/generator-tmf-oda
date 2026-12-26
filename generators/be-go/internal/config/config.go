@@ -35,6 +35,7 @@ type Config struct {
 	RefStrategy  string              `json:"refStrategy"`
 	SoftDelete   string              `json:"softDelete"`
 	NestedRoutes bool                `json:"nestedRoutes"`
+	Normal       string              `json:"normal"` // "full": tables in third normal form
 	PortRange    []int               `json:"portRange"`
 	Overrides    map[string]Override `json:"overrides"`
 	Layouts      map[string]string   `json:"layouts"`

@@ -1,0 +1,467 @@
+// Package oidc signs people in at an OpenID Connect provider such as Keycloak: the authorization
+// code flow with PKCE. The tokens of the provider stay here, sealed in the database; the browser
+// only gets a cookie that means nothing anywhere else. Who somebody is comes from the provider, what
+// they may do from the component that keeps the people.
+package oidc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MicahParks/keyfunc/v3"
+	"github.com/golang-jwt/jwt/v5"
+)
+
+// Config is how this application is known at the provider, and what to make of what it says.
+type Config struct {
+	Issuer       string // OIDC_ISSUER, for example https://sso.example.com/realms/shop
+	ClientID     string
+	ClientSecret string // empty = a public client, which PKCE alone protects
+	PublicURL    string // where browsers reach this application, without a path
+	LoginClaim   string // which claim has the login of the person here
+	RolesClaim   string // which claim has their roles; dots lead into objects
+	// Roles maps a role of the provider to the id of one here. One that is not in it means the role
+	// with the same id.
+	Roles     map[string]string
+	Idle, Max time.Duration // a session ends after Idle without a request, and after Max in any case
+	Secure    bool          // the cookies only travel over https
+	Secrets   []string      // what seals the tokens of the provider: the present one first
+	Title     string        // of the application, for the pages of this package
+	Language  string        // id or en
+}
+
+// Check says what is missing or cannot be; nil when it will do.
+func (c Config) Check() error {
+	if c.ClientID == "" || c.LoginClaim == "" || c.RolesClaim == "" {
+		return errors.New("OIDC_CLIENT_ID, OIDC_LOGIN_CLAIM and OIDC_ROLES_CLAIM are required with OIDC_ISSUER")
+	}
+	if err := reachable(c.Issuer); err != nil {
+		return fmt.Errorf("OIDC_ISSUER: %w", err)
+	}
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" || strings.Trim(u.Path, "/") != "" {
+		return errors.New("PUBLIC_URL must be the address of this application, such as https://shop.example.com")
+	}
+	if len(c.Secrets) == 0 || c.Secrets[0] == "" {
+		return errors.New("ENTRY_SECRET is required with OIDC_ISSUER")
+	}
+	return nil
+}
+
+// reachable accepts https, and http on this computer only: a token must not travel in the open.
+func reachable(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return errors.New("it must be an address such as https://sso.example.com/realms/shop")
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Scheme == "http" && (u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()) {
+		return nil
+	}
+	if u.Scheme != "https" {
+		return errors.New("it must use https, except on this computer")
+	}
+	return nil
+}
+
+var (
+	// errAway: the provider cannot be asked at the moment. Nobody is sent away because of that.
+	errAway = errors.New("the provider does not answer")
+	// errOver: the provider no longer vouches for somebody.
+	errOver = errors.New("the session at the provider is over")
+)
+
+// metadata is what the provider says about itself.
+type metadata struct {
+	Issuer        string `json:"issuer"`
+	Authorization string `json:"authorization_endpoint"`
+	Token         string `json:"token_endpoint"`
+	Keys          string `json:"jwks_uri"`
+	EndSession    string `json:"end_session_endpoint"`
+}
+
+const (
+	knownFor   = time.Hour        // metadata and keys
+	seenAlive  = 5 * time.Second  // before somebody is sent there
+	keysAtMost = 10 * time.Second // between two looks for a key nobody has heard of
+	answerIn   = 5 * time.Second
+	longest    = 1 << 20 // bytes of an answer
+	leeway     = 30 * time.Second
+)
+
+type provider struct {
+	cfg  Config
+	http *http.Client
+
+	mu     sync.Mutex
+	meta   *metadata
+	metaAt time.Time
+	keys   keyfunc.Keyfunc
+	keysAt time.Time
+}
+
+func newProvider(cfg Config) *provider {
+	return &provider{cfg: cfg, http: &http.Client{Timeout: answerIn,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+
+// about is the metadata, asked for once an hour. If the provider is away the last answer goes on
+// counting: its addresses hardly ever change.
+func (p *provider) about(ctx context.Context) (*metadata, error) {
+	m, err := p.present(ctx, knownFor)
+	if err != nil && m != nil {
+		return m, nil
+	}
+	return m, err
+}
+
+// present is the metadata, not older than age. With an error it is what was known before, if anything.
+func (p *provider) present(ctx context.Context, age time.Duration) (*metadata, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.meta != nil && time.Since(p.metaAt) < age {
+		return p.meta, nil
+	}
+	var m metadata
+	err := p.fetch(ctx, strings.TrimSuffix(p.cfg.Issuer, "/")+"/.well-known/openid-configuration", &m)
+	if err == nil {
+		err = m.sound(p.cfg.Issuer)
+	}
+	if err != nil {
+		return p.meta, err
+	}
+	p.meta, p.metaAt = &m, time.Now()
+	return p.meta, nil
+}
+
+func (m *metadata) sound(issuer string) error {
+	if m.Issuer != issuer {
+		return fmt.Errorf("%w: it calls itself %q, not %q", errAway, m.Issuer, issuer)
+	}
+	for name, address := range map[string]string{"authorization_endpoint": m.Authorization, "token_endpoint": m.Token, "jwks_uri": m.Keys} {
+		if err := reachable(address); err != nil {
+			return fmt.Errorf("%w: %s: %w", errAway, name, err)
+		}
+	}
+	if m.EndSession != "" && reachable(m.EndSession) != nil {
+		m.EndSession = ""
+	}
+	return nil
+}
+
+func (p *provider) fetch(ctx context.Context, address string, into any) error {
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Accept", "application/json")
+	status, body, err := p.send(r)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("%w: status %d from %s", errAway, status, r.URL.Path)
+	}
+	if err := json.Unmarshal(body, into); err != nil {
+		return fmt.Errorf("%w: %s is no JSON", errAway, r.URL.Path)
+	}
+	return nil
+}
+
+func (p *provider) send(r *http.Request) (int, []byte, error) {
+	res, err := p.http.Do(r)
+	if err != nil {
+		var u *url.Error
+		if errors.As(err, &u) {
+			err = u.Err // the address may have something in it that is no business of the log
+		}
+		return 0, nil, fmt.Errorf("%w: %w", errAway, err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, longest))
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: %w", errAway, err)
+	}
+	return res.StatusCode, body, nil
+}
+
+// key is what checks the signature of a token. The keys are read again when they are old, and when a
+// token names one that is not among them: the provider may have made a new one.
+func (p *provider) key(ctx context.Context) jwt.Keyfunc {
+	return func(t *jwt.Token) (any, error) {
+		keys, err := p.known(ctx, knownFor)
+		if err != nil {
+			return nil, err
+		}
+		found, err := keys.Keyfunc(t)
+		if err == nil {
+			return found, nil
+		}
+		if keys, err = p.known(ctx, keysAtMost); err != nil {
+			return nil, err
+		}
+		return keys.Keyfunc(t)
+	}
+}
+
+func (p *provider) known(ctx context.Context, age time.Duration) (keyfunc.Keyfunc, error) {
+	m, err := p.about(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.keys != nil && time.Since(p.keysAt) < age {
+		return p.keys, nil
+	}
+	var raw json.RawMessage
+	err = p.fetch(ctx, m.Keys, &raw)
+	if err == nil {
+		var keys keyfunc.Keyfunc
+		if keys, err = keyfunc.NewJWKSetJSON(raw); err == nil {
+			p.keys, p.keysAt = keys, time.Now()
+			return keys, nil
+		}
+		err = fmt.Errorf("%w: %w", errAway, err)
+	}
+	if p.keys != nil {
+		return p.keys, nil
+	}
+	return nil, err
+}
+
+// signedBy are the algorithms with which only the provider can sign. One with a shared secret, and
+// "none", are not among them.
+var signedBy = []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+
+// identity is who the provider says it is.
+type identity struct {
+	Subject string
+	Login   string
+	Roles   []string // ids of roles here
+}
+
+// tokens is an answer of the token endpoint.
+type tokens struct {
+	Access     string  `json:"access_token"`
+	Refresh    string  `json:"refresh_token"`
+	ID         string  `json:"id_token"`
+	In         float64 `json:"expires_in"`         // seconds
+	RefreshIn  float64 `json:"refresh_expires_in"` // seconds; Keycloak says 0 for "never"
+	Error      string  `json:"error"`
+	ErrorAbout string  `json:"error_description"`
+}
+
+// authorize is where the browser goes to sign in. The provider is looked at first: if it has gone away, people
+// read that here instead of looking at the error page of their browser.
+func (p *provider) authorize(ctx context.Context, a attempt, state, challenge string, again bool) (string, error) {
+	m, err := p.present(ctx, seenAlive)
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(m.Authorization)
+	if err != nil {
+		return "", err
+	}
+	q := u.Query()
+	for name, value := range map[string]string{"response_type": "code", "client_id": p.cfg.ClientID, "redirect_uri": p.back(), "scope": "openid profile email",
+		"state": state, "nonce": a.Nonce, "code_challenge": challenge, "code_challenge_method": "S256", "ui_locales": p.cfg.Language} {
+		q.Set(name, value)
+	}
+	if again {
+		q.Set("prompt", "login")
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+// back is where the provider sends the browser afterwards.
+func (p *provider) back() string { return strings.TrimSuffix(p.cfg.PublicURL, "/") + callbackPath }
+
+// redeem exchanges the code the browser has brought for tokens, and reads who it is.
+func (p *provider) redeem(ctx context.Context, code string, a attempt) (*tokens, *identity, error) {
+	t, err := p.ask(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {p.back()}, "code_verifier": {a.Verifier}})
+	if err != nil {
+		return nil, nil, err
+	}
+	who, err := p.identify(ctx, t, a.Nonce)
+	return t, who, err
+}
+
+// renew asks whether the provider still vouches for somebody. errOver: no.
+func (p *provider) renew(ctx context.Context, refresh string) (*tokens, *identity, error) {
+	t, err := p.ask(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	if err != nil {
+		return nil, nil, err
+	}
+	if t.Refresh == "" {
+		t.Refresh = refresh // it goes on being valid
+	}
+	if t.ID == "" && t.Access == "" {
+		return nil, nil, fmt.Errorf("%w: an answer without a token", errAway)
+	}
+	who, err := p.identify(ctx, t, "")
+	return t, who, err
+}
+
+func (p *provider) ask(ctx context.Context, form url.Values) (*tokens, error) {
+	m, err := p.about(ctx)
+	if err != nil {
+		return nil, err
+	}
+	status, body, err := p.post(ctx, m.Token, form)
+	if err != nil {
+		return nil, err
+	}
+	var t tokens
+	if err := json.Unmarshal(body, &t); err != nil {
+		return nil, fmt.Errorf("%w: status %d from the token endpoint, and no JSON", errAway, status)
+	}
+	switch {
+	case t.Error == "invalid_grant":
+		return nil, fmt.Errorf("%w: %s", errOver, t.ErrorAbout)
+	case status != http.StatusOK || t.Error != "":
+		return nil, fmt.Errorf("%w: status %d from the token endpoint: %s %s", errAway, status, t.Error, t.ErrorAbout)
+	}
+	return &t, nil
+}
+
+// post sends a form as this application.
+func (p *provider) post(ctx context.Context, address string, form url.Values) (int, []byte, error) {
+	if p.cfg.ClientSecret == "" {
+		form.Set("client_id", p.cfg.ClientID)
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(form.Encode()))
+	if err != nil {
+		return 0, nil, err
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "application/json")
+	if p.cfg.ClientSecret != "" {
+		r.SetBasicAuth(url.QueryEscape(p.cfg.ClientID), url.QueryEscape(p.cfg.ClientSecret))
+	}
+	return p.send(r)
+}
+
+// identify checks the ID token and reads who it is about. nonce ties it to the sign-in that has asked
+// for it; empty when it renews an earlier one.
+func (p *provider) identify(ctx context.Context, t *tokens, nonce string) (*identity, error) {
+	if t.ID == "" {
+		return nil, fmt.Errorf("%w: an answer without an ID token", errAway)
+	}
+	said, err := p.read(ctx, t.ID, jwt.WithAudience(p.cfg.ClientID))
+	if err != nil {
+		return nil, err
+	}
+	if nonce != "" && said["nonce"] != nonce {
+		return nil, errors.New("the ID token belongs to another sign-in")
+	}
+	if to, there := said["azp"]; there && to != p.cfg.ClientID {
+		return nil, errors.New("the ID token was made for another application")
+	}
+	who := &identity{}
+	who.Subject, _ = said["sub"].(string)
+	who.Login, _ = said[p.cfg.LoginClaim].(string)
+	if who.Subject == "" {
+		return nil, errors.New("the ID token is about nobody")
+	}
+	who.Roles = p.roles(ctx, said, t.Access)
+	return who, nil
+}
+
+func (p *provider) read(ctx context.Context, raw string, also ...jwt.ParserOption) (jwt.MapClaims, error) {
+	said := jwt.MapClaims{}
+	options := append([]jwt.ParserOption{jwt.WithValidMethods(signedBy), jwt.WithIssuer(p.cfg.Issuer), jwt.WithExpirationRequired(), jwt.WithLeeway(leeway)}, also...)
+	_, err := jwt.NewParser(options...).ParseWithClaims(raw, said, p.key(ctx))
+	return said, err
+}
+
+// roles are those of the person here. A provider that is not set up for this application, as a new
+// realm of Keycloak is, only has them in the access token.
+func (p *provider) roles(ctx context.Context, said jwt.MapClaims, access string) []string {
+	given, there := texts(said, p.cfg.RolesClaim)
+	if !there {
+		given, there = texts(said, keycloakRoles)
+	}
+	if !there && access != "" {
+		if more, err := p.read(ctx, access); err == nil {
+			if given, there = texts(more, p.cfg.RolesClaim); !there {
+				given, _ = texts(more, keycloakRoles)
+			}
+		}
+	}
+	out := []string{}
+	for _, name := range given {
+		id := name
+		if mapped := p.cfg.Roles[name]; mapped != "" {
+			id = mapped
+		}
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// keycloakRoles is where Keycloak puts the roles of a realm by itself.
+const keycloakRoles = "realm_access.roles"
+
+// texts are the texts of a list in a token. A name with dots leads into objects, unless there is a claim
+// that is called so.
+func texts(said map[string]any, path string) ([]string, bool) {
+	at, there := said[path]
+	if !there {
+		at = any(said)
+		for _, name := range strings.Split(path, ".") {
+			inner, ok := at.(map[string]any)
+			if m, claims := at.(jwt.MapClaims); claims {
+				inner, ok = m, true
+			}
+			if !ok {
+				return nil, false
+			}
+			if at, there = inner[name]; !there {
+				return nil, false
+			}
+		}
+	}
+	list, ok := at.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if text, ok := v.(string); ok && text != "" {
+			out = append(out, text)
+		}
+	}
+	return out, true
+}
+
+// end closes the session at the provider, so that the next one who uses the browser has to sign in.
+func (p *provider) end(ctx context.Context, refresh string) error {
+	m, err := p.about(ctx)
+	if err != nil {
+		return err
+	}
+	if m.EndSession == "" || refresh == "" {
+		return nil
+	}
+	form := url.Values{"refresh_token": {refresh}, "client_id": {p.cfg.ClientID}}
+	status, _, err := p.post(ctx, m.EndSession, form)
+	if err != nil {
+		return err
+	}
+	if status >= 400 {
+		return fmt.Errorf("status %d", status)
+	}
+	return nil
+}

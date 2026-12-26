@@ -1,0 +1,161 @@
+# Component orang masuk pada data uji portal: orang, peran, dan matriks hak. Yang dipakai aplikasinya sendiri ada di
+# specs/solutions/penjualan/people.domain.yaml. Arti setiap kunci: generators/be-go/docs/app-contract.md.
+domain: people
+number: people
+title: Pengguna
+version: 1.0.0
+basePath: api/people/v1
+language: id
+timeZone: Asia/Jakarta
+
+access:
+  login: { resource: Person, name: loginName, display: name, photo: photo, active: { status: active } }
+  role: { resource: Role, active: { status: active }, reach: dataScope }
+  grant: { resource: Grant, user: person, role: role, from: startDate, until: endDate }
+  matrix:
+    resource: RolePermission
+    role: role
+    feature: feature
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete }
+    buttons: { list: button, action: action }
+    group: module
+  features:
+    people-person: { all: [person], buttons: [person.resetPassword, person.deactivate, person.activate] }
+    people-role: { all: [role, rolePermission, grant], read: [feature], update: [role.deactivate, role.activate, grant.revoke] }
+    people-audit: { read: [auditLog] }
+  keep: [people-person, people-role]
+
+audit:
+  resource: AuditLog
+  at: occurredAt
+  action: action
+  type: objectType
+  key: objectKey
+  name: objectName
+  reason: reason
+  by: actor
+  changes: { list: change, attribute: attribute, old: oldValue, new: newValue }
+
+resources:
+  - name: Person
+    label: Pengguna
+    description: Orang yang bisa masuk ke aplikasi ini.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: loginName, label: Nama login, type: string, required: true, maxLength: 150, unique: true }
+      - { name: email, label: Email, type: string, maxLength: 320 }
+      - { name: photo, label: Foto, type: file, accept: [image/jpeg, image/png], maxSizeKb: 2048, public: true }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    actions:
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi., done: Pengguna dinonaktifkan. }
+      - { name: activate, label: Aktifkan, icon: UserCheck, from: [inactive], to: active, set: { statusReason: null }, done: Pengguna diaktifkan. }
+    operations: [list, create, retrieve, update]
+    events: [Create, AttributeValueChange, StateChange]
+    examples:
+      - { id: usr-dewi, name: Dewi Lestari, loginName: dewi, email: dewi@contoh.id, status: active }
+      - { id: usr-budi, name: Budi Santoso, loginName: budi, email: budi@contoh.id, status: active }
+      - { id: usr-sari, name: Sari Wulandari, loginName: sari, email: sari@contoh.id, status: active }
+      - { id: usr-rina, name: Rina Hartono, loginName: rina, email: rina@contoh.id, status: active }
+      - { id: usr-agus, name: Agus Prasetyo, loginName: agus, email: agus@contoh.id, status: active }
+      - { id: usr-nita, name: Nita Permata, loginName: nita, email: nita@contoh.id, status: active }
+
+  - name: Role
+    label: Peran
+    description: Kumpulan hak akses yang diberikan ke pengguna.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: dataScope, label: Jangkauan data, type: string, required: true, initial: all, enum: [own, all], labels: { own: Milik sendiri, all: Seluruh data } }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+    actions:
+      - { name: deactivate, label: Nonaktifkan, icon: CirclePause, tone: danger, from: [active], to: inactive, confirm: Hak dari peran ini langsung tidak berlaku. }
+      - { name: activate, label: Aktifkan, icon: CirclePlay, from: [inactive], to: active }
+    operations: [list, create, retrieve, update]
+    events: [Create, AttributeValueChange, StateChange]
+    examples:
+      - { id: admin, name: Admin aplikasi, description: "Mengatur pengguna, peran, dan alur.", dataScope: all, status: active }
+      - { id: manajer-penjualan, name: Manajer penjualan, description: Menyetujui pesanan besar., dataScope: all, status: active }
+      - { id: admin-penjualan, name: Admin penjualan, description: "Mencatat pelanggan dan pesanan.", dataScope: all, status: active }
+      - { id: pengelola-proses, name: Pengelola proses, description: Menangani proses yang berhenti., dataScope: all, status: active }
+
+  - name: Feature
+    label: Fitur
+    description: Bagian aplikasi yang bisa diberi izin.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: module, label: Bagian, type: string, required: true, maxLength: 100 }
+    operations: [list, retrieve]
+    events: []
+    examples:
+      - { id: people-person, name: Pengguna, module: Pengguna }
+      - { id: people-role, name: "Peran, hak, dan pemberiannya", module: Pengguna }
+      - { id: people-audit, name: Catatan audit, module: Pengguna }
+
+  - name: RolePermission
+    label: Hak peran
+    description: Yang boleh dilakukan setiap peran di setiap fitur. Yang tidak dicentang tidak boleh.
+    fields:
+      - { name: canCreate, label: Buat, type: boolean }
+      - { name: canRead, label: Lihat, type: boolean }
+      - { name: canUpdate, label: Ubah, type: boolean }
+      - { name: canDelete, label: Hapus, type: boolean }
+    collections:
+      - name: button
+        label: Tombol
+        fields:
+          - { name: action, label: Tombol, type: string, required: true, maxLength: 100 }
+    references:
+      - { name: role, label: Peran, resource: Role, required: true }
+      - { name: feature, label: Fitur, resource: Feature, required: true }
+    unique: [[role, feature]]
+    operations: [list, create, retrieve, update, delete]
+    events: [Create, AttributeValueChange, Delete]
+    examples:
+      - { id: rp-admin-person, role: { id: admin }, feature: { id: people-person }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, button: [{ action: person.resetPassword }, { action: person.deactivate }, { action: person.activate }] }
+      - { id: rp-admin-role, role: { id: admin }, feature: { id: people-role }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rp-admin-audit, role: { id: admin }, feature: { id: people-audit }, canCreate: false, canRead: true, canUpdate: false, canDelete: false }
+
+  - name: Grant
+    label: Pemberian peran
+    description: Peran yang dipegang pengguna, dan sampai kapan.
+    fields:
+      - { name: name, label: Nomor, type: string, autoNumber: "HAK-{0000}", maxLength: 100, unique: true }
+      - { name: startDate, label: Berlaku mulai, type: datetime, required: true }
+      - { name: endDate, label: Berlaku sampai, type: datetime, description: Kosong berarti masih berlaku. }
+    references:
+      - { name: person, label: Pengguna, resource: Person, required: true, where: { status: active } }
+      - { name: role, label: Peran, resource: Role, required: true, where: { status: active } }
+    actions:
+      - { name: revoke, label: Cabut, icon: UserX, tone: danger, set: { endDate: now }, confirm: Peran ini langsung tidak berlaku lagi bagi pengguna itu., done: Peran dicabut. }
+    operations: [list, create, retrieve, update]
+    events: [Create, AttributeValueChange]
+    examples:
+      - { id: hak-1, name: HAK-0001, startDate: "2026-01-01T00:00:00Z", person: { id: usr-dewi }, role: { id: admin } }
+      - { id: hak-2, name: HAK-0002, startDate: "2026-01-01T00:00:00Z", person: { id: usr-budi }, role: { id: manajer-penjualan } }
+      - { id: hak-3, name: HAK-0003, startDate: "2026-01-01T00:00:00Z", person: { id: usr-sari }, role: { id: manajer-penjualan } }
+      - { id: hak-4, name: HAK-0004, startDate: "2026-01-01T00:00:00Z", person: { id: usr-rina }, role: { id: admin-penjualan } }
+      - { id: hak-5, name: HAK-0005, startDate: "2026-01-01T00:00:00Z", person: { id: usr-agus }, role: { id: pengelola-proses } }
+
+  - name: AuditLog
+    label: Catatan audit
+    description: Siapa mengubah apa, dan kapan. Tidak bisa diubah siapa pun.
+    fields:
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: action, label: Aksi, type: string, required: true, maxLength: 100 }
+      - { name: objectType, label: Jenis data, type: string, required: true, maxLength: 100 }
+      - { name: objectKey, label: ID, type: string, required: true, maxLength: 100 }
+      - { name: objectName, label: Data, type: string, maxLength: 250 }
+      - { name: reason, label: Alasan, type: text }
+    references:
+      - { name: actor, label: Oleh, resource: Person }
+    collections:
+      - name: change
+        label: Perubahan
+        fields:
+          - { name: attribute, label: Atribut, type: string, required: true, maxLength: 100 }
+          - { name: oldValue, label: Sebelum, type: text }
+          - { name: newValue, label: Sesudah, type: text }
+    operations: [list, retrieve]
+    events: []

@@ -2,6 +2,7 @@
 fe-neudela/template/** text eol=lf
 fe-neudela/golden/app/neudela-*/** text eol=lf
 fe-neudela/golden/spec/neudela-*.yaml text eol=lf
+fe-neudela/golden/portal/** text eol=lf
 # but a line ending changed inside a font or an image breaks it
 *.woff binary
 *.woff2 binary

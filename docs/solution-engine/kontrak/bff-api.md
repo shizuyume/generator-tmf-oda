@@ -46,7 +46,8 @@ Penolakan yang bisa datang dari alamat mana pun: 401 `session`, 403 `password-ch
 
 - Satu kunci per nama di `read`. Isinya record dengan nama isian dari daftar kemampuan (`customer`, `total`), beserta `id`. `find` = daftar, `get` = satu record atau `null`.
 - Bagian yang tidak bisa dibaca menjadi `null` dan disebut di `missing`, dengan `problem`: `component-down`, atau `rights` bila orangnya tidak berhak. Bagian lain tetap terisi. Bila yang tidak ada adalah bagian yang wajib (`required: true`), jawabannya 404 atau 503.
-- Isian yang salah: 400 `input` dengan `errors` per isian.
+- Rujukan di alamat ditulis `customer=org-7`, atau `customer=party.organization/org-7` bila jenisnya sudah diketahui.
+- Isian yang salah atau tidak dikenal: 400 `input` dengan `errors` per isian.
 
 **`POST /bff/do/place-order`** `{ "customer": { "id": "par-1" }, "items": [{ "product": { "id": "off-1" }, "quantity": 2 }] }` dengan `Idempotency-Key` → 201:
 
@@ -56,7 +57,9 @@ Penolakan yang bisa datang dari alamat mana pun: 401 `session`, 403 `password-ch
 
 - Yang dihitung (`compute`) selalu dihitung server dari data component, tidak pernah diambil dari isi permintaan. `POST /bff/do/place-order?try=1` menghitung tanpa menulis apa pun → 200 `{ "computed": … }`, untuk menampilkan total sebelum dikirim.
 - Kiriman ulang dengan `Idempotency-Key` dan isi yang sama mendapat record yang sama. Bila harganya berubah di antara dua kiriman, jawabannya 409 `already-sent`: yang pertama sudah tersimpan, jadi portal menyarankan membuka daftarnya.
-- Penolakan component diteruskan apa adanya (`problem`, `errors`), dengan `errors[].path` = nama isian di `ask`.
+- Rujukan yang dikirim browser hanya dipercaya id-nya. Namanya dibaca dari pemiliknya; yang tidak ada dijawab 422 `input` dengan `code: reference` di isian itu.
+- Syarat yang tidak terpenuhi (`need`): 422 `need`, dengan kalimatnya. Angka yang tidak bisa dihitung, misalnya dua mata uang: 422 `unclear`. Tanpa `Idempotency-Key`: 400 `key`.
+- Penolakan component diteruskan apa adanya (`problem`, `errors`), dengan `errors[].path` = nama isian di `ask` (`items[1].product`).
 
 Portal mendapat definisinya saat generate: `bff.json` di model berisi `views[]` dan `actions[]` dengan `ask` yang sudah lengkap (jenis, judul, tujuan), berbentuk sama dengan isian aksi di `capabilities/v1`.
 

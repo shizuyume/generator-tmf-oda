@@ -56,6 +56,13 @@ generation; a hand edit is detected and reported, not overwritten (unless `--for
 - **Filtering:** attribute style `name=x`, `amount.gt=5`, `a=x,y` (OR), and TMF630 JSONPath
   `filter=$[?(@.name=='x' && @.validFor.startDateTime>='2024-01-01')]` or
   `filter=items[?(@.quantity>2)]` (same element). Unknown attributes in `filter=` → 400.
+{{- if .Has "tree"}}
+- **Tables:** third normal form. Every object and every list has a table of its own, however deep it is;
+  the comment on a table says where in the spec it comes from, and the one on a JSON column why it is
+  JSON. A filter goes through any of them: `item.product.characteristic.name=x`, or for one element of a
+  list `filter=item.product.characteristic[?(@.name=='x' && @.value=='y')]`. Where the spec has something
+  inside of itself again, only a reference is kept, and more is refused (`reference-only`).
+{{- end}}
 - **PATCH:** `application/json` or `application/merge-patch+json`; a present collection
   replaces the stored one; `null` clears; required properties cannot be set to `null`.
   JSON Patch media types answer 415.

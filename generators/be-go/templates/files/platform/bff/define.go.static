@@ -1,0 +1,137 @@
+package bff
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Definitions are the combined views and the simple actions of an application (bff/v1). The generator has
+// checked them, put them into its language, and says which reads need the answer of which.
+type Definitions struct {
+	Views   []View   `json:"views"`
+	Actions []Action `json:"actions"`
+}
+
+// View is GET /bff/view/<name>.
+type View struct {
+	Name  string     `json:"name"`
+	Title string     `json:"title"`
+	Ask   []Question `json:"ask"`
+	Read  []Read     `json:"read"`
+}
+
+// Action is POST /bff/do/<name>. It changes one thing.
+type Action struct {
+	Name    string     `json:"name"`
+	Title   string     `json:"title"`
+	Ask     []Question `json:"ask"`
+	Read    []Read     `json:"read"`
+	Need    []Need     `json:"need"`
+	Compute []Compute  `json:"compute"`
+	Write   Write      `json:"write"`
+}
+
+// Question is something whoever asks has to say.
+type Question struct {
+	Name      string       `json:"name"`
+	Type      string       `json:"type"`
+	Required  bool         `json:"required"`
+	Default   any          `json:"default"`
+	Min       *json.Number `json:"min"`
+	Max       *json.Number `json:"max"`
+	MaxLength int          `json:"maxLength"`
+	MaxRows   int          `json:"maxRows"`
+	Options   []Option     `json:"options"`
+	To        []string     `json:"to"` // of a reference: <component>.<resource>
+	Of        []Question   `json:"of"` // of a list: what a row has
+}
+
+// Option is one value of a choice.
+type Option struct {
+	Value any    `json:"value"`
+	Title string `json:"title"`
+}
+
+// Read is something the components are asked for: one record (get), several (find), or numbers (stats).
+type Read struct {
+	Name     string         `json:"name"`
+	Get      []string       `json:"get"`  // the resources it may be one of
+	ID       any            `json:"id"`   // of get
+	Each     string         `json:"each"` // of get: one for each row of this list, kept in the row under Name
+	Find     string         `json:"find"`
+	Stats    string         `json:"stats"`
+	Where    map[string]any `json:"where"`
+	Sort     string         `json:"sort"`
+	Limit    int            `json:"limit"`
+	Sum      string         `json:"sum"`
+	By       string         `json:"by"`
+	Date     string         `json:"date"`
+	Per      string         `json:"per"`
+	Last     int            `json:"last"`
+	Required bool           `json:"required"`
+	After    []string       `json:"after"` // the reads whose answers it uses
+}
+
+// about are the resources a read is about.
+func (r Read) about() []string {
+	if len(r.Get) > 0 {
+		return r.Get
+	}
+	return []string{r.Find + r.Stats}
+}
+
+// Need is what has to hold before anything is changed.
+type Need struct {
+	When map[string]any `json:"when"`
+	Else string         `json:"else"` // what to say when it does not
+	At   string         `json:"at"`   // the question that is about
+}
+
+// Compute is a number the server works out, so that nobody can send another one.
+type Compute struct {
+	Name string `json:"name"`
+	How  any    `json:"how"`
+}
+
+// Write is the one thing that is changed.
+type Write struct {
+	Action string         `json:"action"`
+	Input  map[string]any `json:"input"`
+}
+
+// Parse reads what the generator has written.
+func Parse(data []byte) (*Definitions, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var d Definitions
+	if err := dec.Decode(&d); err != nil {
+		return nil, fmt.Errorf("bff: %w", err)
+	}
+	for _, reads := range slices.Concat(each(d.Views, func(v View) []Read { return v.Read }), each(d.Actions, func(a Action) []Read { return a.Read })) {
+		for i, r := range reads {
+			for _, name := range r.After {
+				if !slices.ContainsFunc(reads[:i], func(o Read) bool { return o.Name == name }) {
+					return nil, fmt.Errorf("bff: %s needs %s, which is read after it", r.Name, name)
+				}
+			}
+		}
+	}
+	return &d, nil
+}
+
+func each[A, B any](list []A, of func(A) B) []B {
+	out := make([]B, len(list))
+	for i, x := range list {
+		out[i] = of(x)
+	}
+	return out
+}
+
+// split is <component> and <resource> of a name.
+func split(name string) (component, resource string) {
+	component, resource, _ = strings.Cut(name, ".")
+	return component, resource
+}

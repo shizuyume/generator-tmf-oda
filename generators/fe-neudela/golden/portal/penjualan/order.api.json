@@ -1,0 +1,746 @@
+{
+ "resources": [
+  {
+   "name": "CancelProductOrder",
+   "specName": "CancelProductOrder",
+   "pathSegment": "cancelProductOrder",
+   "paths": {
+    "collection": "/cancelProductOrder",
+    "item": "/cancelProductOrder/{id}"
+   },
+   "fields": [
+    {
+     "name": "creationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "requestedCancellationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "cancellationReason",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "state",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "effectiveCancellationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    }
+   ],
+   "flattenedRefs": [],
+   "resourceRefs": [
+    {
+     "name": "productOrder",
+     "targetResource": "ProductOrder",
+     "targetTable": "product_order",
+     "relation": "many-to-one",
+     "joinColumn": "product_order_id",
+     "required": false,
+     "description": "",
+     "projectedProps": [
+      "@type",
+      "@baseType",
+      "@schemaLocation",
+      "href",
+      "id",
+      "name",
+      "@referredType"
+     ],
+     "refSchema": "ProductOrderRef"
+    }
+   ],
+   "subResources": [],
+   "createShape": {
+    "schemaName": "CancelProductOrder_FVO",
+    "required": [
+     "@type",
+     "productOrder"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "productOrder",
+     "requestedCancellationDate",
+     "cancellationReason"
+    ],
+    "omitsHref": true,
+    "allowsClientId": true
+   },
+   "updateShape": {
+    "schemaName": "CancelProductOrder_MVO",
+    "required": [
+     "@type",
+     "state",
+     "productOrder"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "productOrder",
+     "creationDate",
+     "requestedCancellationDate",
+     "cancellationReason",
+     "state",
+     "effectiveCancellationDate"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": false,
+    "delete": false
+   }
+  },
+  {
+   "name": "ProductOrder",
+   "specName": "ProductOrder",
+   "pathSegment": "productOrder",
+   "paths": {
+    "collection": "/productOrder",
+    "item": "/productOrder/{id}"
+   },
+   "fields": [
+    {
+     "name": "state",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "requestedInitialState",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "cancellationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "cancellationReason",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "category",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "description",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "expectedCompletionDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "notificationContact",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "priority",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 50
+     }
+    },
+    {
+     "name": "requestedCompletionDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "requestedStartDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "creationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "completionDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "billingAccount",
+     "targetRef": "BillingAccountRef",
+     "columns": [
+      {
+       "sourceProp": "@type"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "href"
+      },
+      {
+       "sourceProp": "id"
+      },
+      {
+       "sourceProp": "name"
+      },
+      {
+       "sourceProp": "@referredType"
+      },
+      {
+       "sourceProp": "ratingType"
+      }
+     ]
+    }
+   ],
+   "resourceRefs": [],
+   "subResources": [
+    {
+     "propertyName": "agreement",
+     "itemRef": "AgreementRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "channel",
+     "itemRef": "RelatedChannel",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "channel",
+       "targetRef": "ChannelRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "externalId",
+     "itemRef": "ExternalIdentifier",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "note",
+     "itemRef": "Note",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "orderTotalPrice",
+     "itemRef": "OrderPrice",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "productOfferingPrice",
+       "targetRef": "ProductOfferingPriceRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "version"
+        }
+       ]
+      },
+      {
+       "name": "billingAccount",
+       "targetRef": "BillingAccountRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "ratingType"
+        }
+       ]
+      },
+      {
+       "name": "price",
+       "targetRef": "Price",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "percentage"
+        },
+        {
+         "sourceProp": "taxRate"
+        },
+        {
+         "sourceProp": "dutyFreeAmount"
+        },
+        {
+         "sourceProp": "taxIncludedAmount"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "payment",
+     "itemRef": "PaymentRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "orderRelationship",
+     "itemRef": "OrderRelationship",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productOfferingQualification",
+     "itemRef": "ProductOfferingQualificationRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "quote",
+     "itemRef": "QuoteRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productOrderErrorMessage",
+     "itemRef": "ProductOrderErrorMessage",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productOrderJeopardyAlert",
+     "itemRef": "ProductOrderJeopardyAlert",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productOrderMilestone",
+     "itemRef": "ProductOrderMilestone",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productOrderItem",
+     "itemRef": "ProductOrderItem",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "appointment",
+       "targetRef": "AppointmentRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "description"
+        }
+       ]
+      },
+      {
+       "name": "billingAccount",
+       "targetRef": "BillingAccountRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "ratingType"
+        }
+       ]
+      },
+      {
+       "name": "productOffering",
+       "targetRef": "ProductOfferingRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "version"
+        }
+       ]
+      },
+      {
+       "name": "productOfferingQualificationItem",
+       "targetRef": "ProductOfferingQualificationItemRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "productOfferingQualificationName"
+        },
+        {
+         "sourceProp": "productOfferingQualificationHref"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "productOfferingQualificationId"
+        },
+        {
+         "sourceProp": "itemId"
+        }
+       ]
+      },
+      {
+       "name": "quoteItem",
+       "targetRef": "QuoteItemRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "quoteHref"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "quoteId"
+        },
+        {
+         "sourceProp": "quoteItemId"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedPartyRefOrPartyRoleRef",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    }
+   ],
+   "createShape": {
+    "schemaName": "ProductOrder_FVO",
+    "required": [
+     "@type",
+     "productOrderItem"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "agreement",
+     "billingAccount",
+     "requestedInitialState",
+     "category",
+     "channel",
+     "description",
+     "externalId",
+     "note",
+     "notificationContact",
+     "orderTotalPrice",
+     "payment",
+     "orderRelationship",
+     "priority",
+     "productOfferingQualification",
+     "quote",
+     "productOrderErrorMessage",
+     "productOrderJeopardyAlert",
+     "productOrderMilestone",
+     "productOrderItem",
+     "relatedParty",
+     "requestedCompletionDate",
+     "requestedStartDate"
+    ],
+    "omitsHref": true,
+    "allowsClientId": true
+   },
+   "updateShape": {
+    "schemaName": "ProductOrder_MVO",
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "agreement",
+     "billingAccount",
+     "state",
+     "cancellationDate",
+     "cancellationReason",
+     "category",
+     "channel",
+     "description",
+     "expectedCompletionDate",
+     "externalId",
+     "note",
+     "notificationContact",
+     "orderTotalPrice",
+     "payment",
+     "orderRelationship",
+     "priority",
+     "productOfferingQualification",
+     "quote",
+     "productOrderErrorMessage",
+     "productOrderJeopardyAlert",
+     "productOrderMilestone",
+     "productOrderItem",
+     "relatedParty",
+     "requestedCompletionDate",
+     "requestedStartDate",
+     "completionDate"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  }
+ ]
+}

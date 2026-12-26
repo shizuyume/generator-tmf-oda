@@ -273,6 +273,12 @@ const gates = [
     ok: out => /all neudela layout checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'FE portal (one app over the components of a solution: spec, files, joints, wrong documents)',
+    cmd: ['fe-neudela/tools/portal-check.mjs'],
+    ok: out => /all portal checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
 ];
 
 // opt-in: generated neudela apps build (tsc + vite) for TMF736 + a sweep, and the TMF736 one
@@ -281,6 +287,12 @@ if (process.argv.includes('--neudela-build')) {
   gates.push({
     name: 'FE neudela type check (the app of every TMF spec, and a read-only one)',
     cmd: ['fe-neudela/tools/neudela-typecheck.mjs'],
+    ok: out => /all \d+ apps compile/.test(out),
+    summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
+  });
+  gates.push({
+    name: 'FE portal type check',
+    cmd: ['fe-neudela/tools/neudela-typecheck.mjs', '--portal'],
     ok: out => /all \d+ apps compile/.test(out),
     summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
   });

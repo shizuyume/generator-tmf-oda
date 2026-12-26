@@ -1,0 +1,879 @@
+{
+ "resources": [
+  {
+   "name": "Individual",
+   "specName": "Individual",
+   "pathSegment": "individual",
+   "paths": {
+    "collection": "/individual",
+    "item": "/individual/{id}"
+   },
+   "fields": [
+    {
+     "name": "gender",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "placeOfBirth",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "countryOfBirth",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "nationality",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "maritalStatus",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "birthDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "deathDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "title",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "aristocraticTitle",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "generation",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "preferredGivenName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "familyNamePrefix",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "legalName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "middleName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "name",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "formattedName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "location",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "status",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "familyName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "givenName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    }
+   ],
+   "flattenedRefs": [],
+   "resourceRefs": [],
+   "subResources": [
+    {
+     "propertyName": "externalReference",
+     "itemRef": "ExternalIdentifier",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "partyCharacteristic",
+     "itemRef": "Characteristic",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "taxExemptionCertificate",
+     "itemRef": "TaxExemptionCertificate",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "creditRating",
+     "itemRef": "PartyCreditProfile",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedPartyOrPartyRole",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "contactMedium",
+     "itemRef": "ContactMedium",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      },
+      {
+       "name": "geographicAddress",
+       "targetRef": "GeographicAddressRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "otherName",
+     "itemRef": "OtherNameIndividual",
+     "requiredFields": [],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "individualIdentification",
+     "itemRef": "IndividualIdentification",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "disability",
+     "itemRef": "Disability",
+     "requiredFields": [],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "languageAbility",
+     "itemRef": "LanguageAbility",
+     "requiredFields": [],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "skill",
+     "itemRef": "Skill",
+     "requiredFields": [],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "createShape": {
+    "schemaName": "Individual_FVO",
+    "required": [
+     "@type",
+     "givenName",
+     "familyName"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "externalReference",
+     "partyCharacteristic",
+     "taxExemptionCertificate",
+     "creditRating",
+     "relatedParty",
+     "contactMedium",
+     "gender",
+     "placeOfBirth",
+     "countryOfBirth",
+     "nationality",
+     "maritalStatus",
+     "birthDate",
+     "deathDate",
+     "title",
+     "aristocraticTitle",
+     "generation",
+     "preferredGivenName",
+     "familyNamePrefix",
+     "legalName",
+     "middleName",
+     "name",
+     "formattedName",
+     "location",
+     "status",
+     "otherName",
+     "individualIdentification",
+     "disability",
+     "languageAbility",
+     "skill",
+     "familyName",
+     "givenName"
+    ],
+    "omitsHref": true,
+    "allowsClientId": true
+   },
+   "updateShape": {
+    "schemaName": "Individual_MVO",
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "externalReference",
+     "partyCharacteristic",
+     "taxExemptionCertificate",
+     "creditRating",
+     "relatedParty",
+     "contactMedium",
+     "gender",
+     "placeOfBirth",
+     "countryOfBirth",
+     "nationality",
+     "maritalStatus",
+     "birthDate",
+     "deathDate",
+     "title",
+     "aristocraticTitle",
+     "generation",
+     "preferredGivenName",
+     "familyNamePrefix",
+     "legalName",
+     "middleName",
+     "name",
+     "formattedName",
+     "location",
+     "status",
+     "otherName",
+     "individualIdentification",
+     "disability",
+     "languageAbility",
+     "skill",
+     "familyName",
+     "givenName"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  },
+  {
+   "name": "Organization",
+   "specName": "Organization",
+   "pathSegment": "organization",
+   "paths": {
+    "collection": "/organization",
+    "item": "/organization/{id}"
+   },
+   "fields": [
+    {
+     "name": "isLegalEntity",
+     "kind": "scalar",
+     "tsType": "boolean",
+     "column": {
+      "type": "boolean"
+     }
+    },
+    {
+     "name": "isHeadOffice",
+     "kind": "scalar",
+     "tsType": "boolean",
+     "column": {
+      "type": "boolean"
+     }
+    },
+    {
+     "name": "organizationType",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "name",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "nameType",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "status",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "tradingName",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "existsDuring",
+     "targetRef": "TimePeriod",
+     "columns": [
+      {
+       "sourceProp": "startDateTime"
+      },
+      {
+       "sourceProp": "endDateTime"
+      }
+     ]
+    },
+    {
+     "name": "organizationParentRelationship",
+     "targetRef": "OrganizationParentRelationship",
+     "columns": [
+      {
+       "sourceProp": "@type"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "relationshipType"
+      },
+      {
+       "sourceProp": "organization"
+      }
+     ]
+    }
+   ],
+   "resourceRefs": [],
+   "subResources": [
+    {
+     "propertyName": "externalReference",
+     "itemRef": "ExternalIdentifier",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "partyCharacteristic",
+     "itemRef": "Characteristic",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "taxExemptionCertificate",
+     "itemRef": "TaxExemptionCertificate",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "creditRating",
+     "itemRef": "PartyCreditProfile",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedPartyOrPartyRole",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "contactMedium",
+     "itemRef": "ContactMedium",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      },
+      {
+       "name": "geographicAddress",
+       "targetRef": "GeographicAddressRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "otherName",
+     "itemRef": "OtherNameOrganization",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "organizationIdentification",
+     "itemRef": "OrganizationIdentification",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "sourceProp": "startDateTime"
+        },
+        {
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "organizationChildRelationship",
+     "itemRef": "OrganizationChildRelationship",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "organization",
+       "targetRef": "OrganizationRef",
+       "columns": [
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "createShape": {
+    "schemaName": "Organization_FVO",
+    "required": [
+     "@type",
+     "name"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "externalReference",
+     "partyCharacteristic",
+     "taxExemptionCertificate",
+     "creditRating",
+     "relatedParty",
+     "contactMedium",
+     "isLegalEntity",
+     "isHeadOffice",
+     "organizationType",
+     "existsDuring",
+     "name",
+     "nameType",
+     "status",
+     "otherName",
+     "organizationIdentification",
+     "organizationChildRelationship",
+     "organizationParentRelationship",
+     "tradingName"
+    ],
+    "omitsHref": true,
+    "allowsClientId": true
+   },
+   "updateShape": {
+    "schemaName": "Organization_MVO",
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "externalReference",
+     "partyCharacteristic",
+     "taxExemptionCertificate",
+     "creditRating",
+     "relatedParty",
+     "contactMedium",
+     "isLegalEntity",
+     "isHeadOffice",
+     "organizationType",
+     "existsDuring",
+     "name",
+     "nameType",
+     "status",
+     "otherName",
+     "organizationIdentification",
+     "organizationChildRelationship",
+     "organizationParentRelationship",
+     "tradingName"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  }
+ ]
+}
