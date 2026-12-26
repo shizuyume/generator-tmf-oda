@@ -1,0 +1,210 @@
+package oidc
+
+import (
+	"bytes"
+	"errors"
+	"html/template"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+)
+
+// Register adds the addresses with which people sign in and out (kontrak/bff-api.md, 2). open runs before
+// them: whoever comes here has not signed in yet and is counted by address.
+func (s *Service) Register(e *gin.Engine, open ...gin.HandlerFunc) {
+	g := e.Group("", open...)
+	g.GET(loginPath, s.login)
+	g.GET(callbackPath, s.callback)
+	g.POST("/bff/logout", s.logout)
+	g.GET("/bff/sign-in", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"signIn": "oidc", "start": loginPath}) })
+}
+
+func (s *Service) login(c *gin.Context) {
+	public, _ := url.Parse(s.cfg.PublicURL)
+	if !strings.EqualFold(c.Request.Host, public.Host) {
+		// the cookie has to be there when the browser comes back, and that is to the public address
+		c.Redirect(http.StatusFound, strings.TrimSuffix(s.cfg.PublicURL, "/")+c.Request.URL.RequestURI())
+		return
+	}
+	known, _ := c.Cookie(browserCookie)
+	address, browser, err := s.start(c.Request.Context(), known, c.Query("to"), c.Query("again") != "")
+	if errors.Is(err, errAway) {
+		s.log.ErrorContext(c.Request.Context(), "nobody can sign in", "error", err)
+		s.page(c, &refusal{why: whyAway}, c.Query("to"))
+		return
+	}
+	if err != nil {
+		s.fault(c, err)
+		return
+	}
+	// Lax: it has to come along when the provider sends the browser back
+	s.cookie(c, browserCookie, browser, "/bff", http.SameSiteLaxMode, startedFor)
+	c.Redirect(http.StatusFound, address)
+}
+
+func (s *Service) callback(c *gin.Context) {
+	browser, _ := c.Cookie(browserCookie)
+	token, to, err := s.finish(c.Request.Context(), c.Request.URL.Query(), browser)
+	var no *refusal
+	if errors.As(err, &no) {
+		if no.err != nil {
+			s.log.WarnContext(c.Request.Context(), "sign-in refused", "reason", no.why, "error", no.err)
+		}
+		s.page(c, no, to)
+		return
+	}
+	if err != nil {
+		s.fault(c, err)
+		return
+	}
+	if err := s.forget(c); err != nil { // the session this browser had before
+		s.fault(c, err)
+		return
+	}
+	s.cookie(c, browserCookie, "", "/bff", http.SameSiteLaxMode, 0)
+	s.cookie(c, sessionCookie, token, "/", http.SameSiteStrictMode, 0)
+	c.Redirect(http.StatusFound, to)
+}
+
+func (s *Service) forget(c *gin.Context) error {
+	old, err := c.Cookie(sessionCookie)
+	if err != nil || old == "" {
+		return nil
+	}
+	_, err = s.store.Remove(c.Request.Context(), digest(old))
+	return err
+}
+
+func (s *Service) logout(c *gin.Context) {
+	if s.sites.Check(c.Request) != nil {
+		apperr.Write(c, apperr.Refuse(http.StatusForbidden, "cross-site", "This request comes from another site"))
+		return
+	}
+	if err := s.signOut(c.Request); err != nil {
+		apperr.Write(c, apperr.From(err))
+		return
+	}
+	s.cookie(c, sessionCookie, "", "/", http.SameSiteStrictMode, 0)
+	c.Status(http.StatusNoContent)
+}
+
+// cookie gives the browser a value, or takes it away again when it is empty. No script can read it. Without a
+// time it is gone when the browser is closed.
+func (s *Service) cookie(c *gin.Context, name, value, path string, site http.SameSite, last time.Duration) {
+	k := &http.Cookie{Name: name, Value: value, Path: path, HttpOnly: true, Secure: s.cfg.Secure, SameSite: site, MaxAge: int(last.Seconds())}
+	if value == "" {
+		k.MaxAge = -1
+	}
+	http.SetCookie(c.Writer, k)
+}
+
+func (s *Service) fault(c *gin.Context, err error) {
+	e := apperr.From(err)
+	s.log.ErrorContext(c.Request.Context(), "sign-in failed", "error", err)
+	s.show(c, e.Status, "fault", "", "/")
+}
+
+// page says why somebody was not let in, and what they can do about it.
+func (s *Service) page(c *gin.Context, no *refusal, to string) {
+	status := map[string]int{whyLate: http.StatusBadRequest, whyDenied: http.StatusForbidden, whyAway: http.StatusServiceUnavailable,
+		whyUnknown: http.StatusForbidden, whyInactive: http.StatusForbidden, whyFailed: http.StatusBadGateway}[no.why]
+	s.show(c, status, no.why, no.login, to)
+}
+
+func (s *Service) show(c *gin.Context, status int, why, login, to string) {
+	words, ok := pages[s.cfg.Language]
+	if !ok {
+		words = pages["en"]
+	}
+	w := words[why]
+	again := url.Values{"to": {inside(to)}}
+	if w.Another {
+		again.Set("again", "1")
+	}
+	var out bytes.Buffer
+	err := page.Execute(&out, map[string]any{"Language": s.cfg.Language, "App": s.cfg.Title, "Title": w.Title, "Text": w.Text, "Login": login,
+		"As": words["as"].Text, "Again": loginPath + "?" + again.Encode(), "Button": w.Button, "Request": c.Writer.Header().Get("X-Request-ID"), "Number": words["number"].Text})
+	if err != nil {
+		apperr.Write(c, apperr.Internal(err))
+		return
+	}
+	if status == http.StatusServiceUnavailable {
+		c.Header("Retry-After", "5")
+	}
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	c.Data(status, "text/html; charset=utf-8", out.Bytes())
+	c.Abort()
+}
+
+type words struct {
+	Title, Text, Button string
+	Another             bool // the button lets them choose another account
+}
+
+var pages = map[string]map[string]words{
+	"id": {
+		"as":        {Text: "Anda masuk sebagai"},
+		"number":    {Text: "Nomor permintaan"},
+		whyUnknown:  {"Anda belum terdaftar", "Akun Anda dikenal, tetapi belum didaftarkan di aplikasi ini. Minta admin aplikasi menambahkan Anda, lalu masuk lagi.", "Pakai akun lain", true},
+		whyInactive: {"Akun Anda tidak aktif", "Admin aplikasi ini telah menonaktifkan akun Anda. Hubungi admin bila ini keliru.", "Pakai akun lain", true},
+		whyDenied:   {"Anda tidak jadi masuk", "Proses masuk dibatalkan. Tidak ada yang berubah.", "Masuk", false},
+		whyLate:     {"Halaman masuk ini sudah tidak berlaku", "Mungkin terlalu lama dibuka, atau tautannya sudah pernah dipakai. Silakan masuk sekali lagi.", "Masuk lagi", false},
+		whyAway:     {"Belum bisa masuk", "Layanan untuk masuk sedang tidak menjawab. Coba lagi sebentar lagi. Yang sudah masuk tetap bisa bekerja.", "Coba lagi", false},
+		whyFailed:   {"Tidak bisa masuk", "Jawaban dari layanan masuk tidak bisa dipastikan kebenarannya, jadi ditolak demi keamanan. Bila terulang, beri tahu admin.", "Coba lagi", false},
+		"fault":     {"Tidak bisa masuk", "Ada gangguan di aplikasi ini. Coba lagi sebentar lagi.", "Coba lagi", false},
+	},
+	"en": {
+		"as":        {Text: "You are signed in as"},
+		"number":    {Text: "Request number"},
+		whyUnknown:  {"You are not registered yet", "Your account is known, but has not been added to this application. Ask its administrator to add you, then sign in again.", "Use another account", true},
+		whyInactive: {"Your account is not active", "The administrator of this application has deactivated your account. Contact them if this is a mistake.", "Use another account", true},
+		whyDenied:   {"You did not sign in", "Signing in was cancelled. Nothing has changed.", "Sign in", false},
+		whyLate:     {"This sign-in is no longer valid", "It may have been open for too long, or the link was used before. Please sign in once more.", "Sign in again", false},
+		whyAway:     {"You cannot sign in yet", "The sign-in service does not answer. Try again in a moment. Whoever has signed in already can go on working.", "Try again", false},
+		whyFailed:   {"You cannot sign in", "The answer of the sign-in service could not be verified, so it was refused to be safe. If this happens again, tell the administrator.", "Try again", false},
+		"fault":     {"You cannot sign in", "Something is wrong with this application. Try again in a moment.", "Try again", false},
+	},
+}
+
+var page = template.Must(template.New("page").Parse(`<!doctype html>
+<html lang="{{.Language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · {{.App}}</title>
+<style>
+:root { color-scheme: light dark; --text: #1b1f27; --soft: #5a6270; --line: #dfe3ea; --card: #fff; --page: #f4f6f9; --brand: #1f5fd6; }
+@media (prefers-color-scheme: dark) { :root { --text: #eef1f6; --soft: #a5adbb; --line: #333a46; --card: #1b2029; --page: #11151c; --brand: #7aa7ff; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--page); color: var(--text); font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { width: 100%; max-width: 440px; padding: 32px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.app { margin: 0 0 20px; font-size: 14px; font-weight: 600; color: var(--soft); }
+h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
+p { margin: 0 0 16px; }
+.who { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; overflow-wrap: anywhere; }
+.go { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0 20px; border-radius: 8px; background: var(--brand); color: var(--card); font-weight: 600; text-decoration: none; }
+.go:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.number { margin: 24px 0 0; font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<p class="app">{{.App}}</p>
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+{{- if .Login}}
+<p class="who">{{.As}} <strong>{{.Login}}</strong></p>
+{{- end}}
+<a class="go" href="{{.Again}}">{{.Button}}</a>
+{{- if .Request}}
+<p class="number">{{.Number}}: {{.Request}}</p>
+{{- end}}
+</main>
+</body>
+</html>
+`))

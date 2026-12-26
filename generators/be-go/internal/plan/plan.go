@@ -100,6 +100,10 @@ var Parts = []Part{
 	{Name: "when", Platform: []string{"when"}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
+	// The front door: the portal, the way to every component, combined views and simple actions.
+	{Name: "bff", Platform: []string{"bff"}, Solution: true},
+	// People who sign in at an OpenID Connect provider such as Keycloak (identity.sso).
+	{Name: "oidc", Platform: []string{"oidc"}, Migrations: []string{"oidc"}},
 	// What every component can do, how to ask for it and what an answer means (internal/capability).
 	{Name: "capability", Platform: []string{"capability", "when"}, Solution: true},
 }
@@ -119,7 +123,7 @@ func (s Service) leftOut(dir string) bool {
 }
 
 // platformTables are what the tables of the platform start with: account_session, stored_file, …
-var platformTables = []string{"account", "stored", "number", "idempotency", "outbox", "hub", "webhook", "inbox", "schema"}
+var platformTables = []string{"account", "oidc", "stored", "number", "idempotency", "outbox", "hub", "webhook", "inbox", "schema"}
 
 // CheckComponent refuses an id in solution.yaml that the generated code needs for something else.
 // The id is a Go package and a directory of migrations, and the tables of the component start

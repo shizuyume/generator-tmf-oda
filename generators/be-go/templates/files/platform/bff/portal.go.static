@@ -1,0 +1,171 @@
+package bff
+
+import (
+	"bytes"
+	"compress/gzip"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+)
+
+// portalHeaders are those of the portal's nginx.conf, for whoever serves it that way; a test of the
+// generator keeps the two the same. The app loads nothing from elsewhere.
+var portalHeaders = map[string]string{
+	"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+	"X-Content-Type-Options":  "nosniff",
+	"X-Frame-Options":         "DENY",
+	"Referrer-Policy":         "same-origin",
+	"Permissions-Policy":      "camera=(), geolocation=(), microphone=()",
+}
+
+const (
+	forEver  = "public, max-age=31536000, immutable" // the name changes with the content
+	askFirst = "no-cache"
+)
+
+// kinds are the types of the files a portal has. They are written here because Windows asks its
+// registry, where any program may have said that a script is plain text.
+var kinds = map[string]string{
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+	".json": "application/json", ".map": "application/json", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8",
+	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon",
+	".woff2": "font/woff2", ".woff": "font/woff",
+}
+
+// smaller are the types that are worth compressing.
+var smaller = map[string]bool{".html": true, ".js": true, ".mjs": true, ".css": true, ".json": true, ".svg": true, ".txt": true, ".webmanifest": true}
+
+// portal serves the files of a build. The folder is opened for each request, so a new build can take its
+// place while the application runs.
+type portal struct {
+	dir string
+
+	mu     sync.Mutex
+	packed map[string]packed
+}
+
+type packed struct {
+	at   time.Time
+	size int64
+	body []byte
+}
+
+// page answers whatever is no address of a component: a file of the portal, or the page of the app that has
+// this address.
+func (d *Door) page(c *gin.Context) {
+	p := c.Request.URL.Path
+	if d.of(p) != nil || strings.HasPrefix(p, "/bff/") || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/tmf-api/") {
+		apperr.NoRoute(c)
+		return
+	}
+	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+		apperr.NoRoute(c)
+		return
+	}
+	if d.files == nil {
+		apperr.NoRoute(c)
+		return
+	}
+	d.files.serve(c)
+}
+
+func (f *portal) serve(c *gin.Context) {
+	h := c.Writer.Header()
+	for name, value := range portalHeaders {
+		h.Set(name, value)
+	}
+	root, err := os.OpenRoot(f.dir)
+	if err != nil {
+		h.Set("Cache-Control", "no-store")
+		c.String(http.StatusServiceUnavailable, "The portal has not been built yet.")
+		c.Abort()
+		return
+	}
+	defer root.Close()
+	name := strings.TrimPrefix(path.Clean("/"+c.Request.URL.Path), "/")
+	// an old file after a new build is a 404, which makes the app load itself again
+	fixed := strings.HasPrefix(name+"/", "assets/") || strings.HasPrefix(name+"/", "fonts/")
+	if name == "" || !f.send(c, root, name, fixed) {
+		if fixed || !f.send(c, root, "index.html", false) {
+			h.Set("Cache-Control", "no-store")
+			c.String(http.StatusNotFound, "Not found")
+		}
+	}
+	c.Abort()
+}
+
+// send writes a file; false when there is none.
+func (f *portal) send(c *gin.Context, root *os.Root, name string, fixed bool) bool {
+	if hidden(name) {
+		return false
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		return false
+	}
+	h, ext := c.Writer.Header(), strings.ToLower(path.Ext(name))
+	kind := kinds[ext]
+	if kind == "" {
+		kind = "application/octet-stream"
+	}
+	h.Set("Content-Type", kind)
+	h.Set("Cache-Control", askFirst)
+	if fixed && (strings.HasPrefix(name, "assets/") || ext == ".woff2") {
+		h.Set("Cache-Control", forEver)
+	}
+	var body io.ReadSeeker = file
+	if smaller[ext] && info.Size() > 1024 && info.Size() < 16<<20 {
+		h.Add("Vary", "Accept-Encoding")
+		if strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") {
+			if small, err := f.pack(name, info, file); err == nil {
+				h.Set("Content-Encoding", "gzip")
+				body = bytes.NewReader(small)
+			}
+		}
+	}
+	http.ServeContent(c.Writer, c.Request, "", info.ModTime(), body)
+	return true
+}
+
+// pack compresses a file once.
+func (f *portal) pack(name string, info fs.FileInfo, file io.ReadSeeker) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if p, ok := f.packed[name]; ok && p.at.Equal(info.ModTime()) && p.size == info.Size() {
+		return p.body, nil
+	}
+	var out bytes.Buffer
+	z, _ := gzip.NewWriterLevel(&out, gzip.BestCompression)
+	if _, err := io.Copy(z, file); err != nil {
+		_, back := file.Seek(0, io.SeekStart)
+		return nil, errors.Join(err, back)
+	}
+	if err := z.Close(); err != nil {
+		return nil, err
+	}
+	if f.packed == nil || len(f.packed) > 500 { // files of earlier builds
+		f.packed = map[string]packed{}
+	}
+	f.packed[name] = packed{at: info.ModTime(), size: info.Size(), body: out.Bytes()}
+	return out.Bytes(), nil
+}
+
+// hidden are files that are in the folder by mistake: .env, .git, …
+func hidden(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.Contains(name, "/.")
+}
