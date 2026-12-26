@@ -1,0 +1,233 @@
+# A small API with every shape that option `normal: full` has a rule for (N1 to N8 of
+# docs/solution-engine/06-eksekusi.md). Used by be-nest/tools/normal-check.mjs and the tests of be-go.
+openapi: 3.0.1
+info: { title: Parcel Management, version: 1.0.0 }
+servers: [{ url: 'https://serverRoot/parcelManagement/v1/' }]
+paths:
+  /parcel:
+    get: { operationId: listParcel, responses: { '200': { $ref: '#/components/responses/Parcels' } } }
+    post:
+      operationId: createParcel
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Parcel_FVO' } } } }
+      responses: { '201': { $ref: '#/components/responses/Parcel' } }
+  /parcel/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { operationId: retrieveParcel, responses: { '200': { $ref: '#/components/responses/Parcel' } } }
+    patch:
+      operationId: patchParcel
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Parcel_MVO' } } } }
+      responses: { '200': { $ref: '#/components/responses/Parcel' } }
+    delete: { operationId: deleteParcel, responses: { '204': { description: gone } } }
+  /depot:
+    get: { operationId: listDepot, responses: { '200': { $ref: '#/components/responses/Depots' } } }
+    post:
+      operationId: createDepot
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Depot' } } } }
+      responses: { '201': { $ref: '#/components/responses/Depot' } }
+  /depot/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { operationId: retrieveDepot, responses: { '200': { $ref: '#/components/responses/Depot' } } }
+    patch:
+      operationId: patchDepot
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Depot' } } } }
+      responses: { '200': { $ref: '#/components/responses/Depot' } }
+    delete: { operationId: deleteDepot, responses: { '204': { description: gone } } }
+  /parcelSearch:
+    get: { operationId: listParcelSearch, responses: { '200': { $ref: '#/components/responses/Searches' } } }
+    post:
+      operationId: createParcelSearch
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ParcelSearch' } } } }
+      responses: { '201': { $ref: '#/components/responses/Search' } }
+  /parcelSearch/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { operationId: retrieveParcelSearch, responses: { '200': { $ref: '#/components/responses/Search' } } }
+    delete: { operationId: deleteParcelSearch, responses: { '204': { description: gone } } }
+  /listener/parcelCreateEvent:
+    post: { operationId: parcelCreateEvent, responses: { '204': { description: ok } } }
+  /listener/parcelAttributeValueChangeEvent:
+    post: { operationId: parcelAttributeValueChangeEvent, responses: { '204': { description: ok } } }
+components:
+  responses:
+    Parcel: { description: one, content: { application/json: { schema: { $ref: '#/components/schemas/Parcel' } } } }
+    Parcels: { description: many, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Parcel' } } } } }
+    Depot: { description: one, content: { application/json: { schema: { $ref: '#/components/schemas/Depot' } } } }
+    Depots: { description: many, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Depot' } } } } }
+    Search: { description: one, content: { application/json: { schema: { $ref: '#/components/schemas/ParcelSearch' } } } }
+    Searches: { description: many, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ParcelSearch' } } } } }
+  schemas:
+    Extensible:
+      type: object
+      properties: { '@type': { type: string }, '@baseType': { type: string }, '@schemaLocation': { type: string } }
+      required: ['@type']
+    Addressable:
+      type: object
+      properties: { id: { type: string }, href: { type: string } }
+    Entity:
+      allOf: [{ $ref: '#/components/schemas/Extensible' }, { $ref: '#/components/schemas/Addressable' }]
+    EntityRef:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - $ref: '#/components/schemas/Addressable'
+        - type: object
+          properties: { name: { type: string }, '@referredType': { type: string } }
+          required: [id]
+
+    # the record
+    Parcel:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties:
+            name: { type: string }
+            description: { type: string }
+            status: { $ref: '#/components/schemas/ParcelStatus' }
+            version: { type: string }
+            lastUpdate: { type: string, format: date-time }
+            weight: { type: number, format: float }
+            fragile: { type: boolean }
+            attempts: { type: integer }
+            label: { type: array, items: { type: string } }                # N6
+            reading: { type: array, items: { type: number } }              # N6
+            priceId: { type: string }                                      # beside `price`, whose key has that name
+            price: { $ref: '#/components/schemas/Price' }                  # N2
+            item: { type: array, items: { $ref: '#/components/schemas/ParcelItem' }, minItems: 1 }
+            relatedParty: { type: array, items: { $ref: '#/components/schemas/RelatedParty' } }
+            characteristic: { type: array, items: { $ref: '#/components/schemas/Characteristic' } }
+            depot: { $ref: '#/components/schemas/DepotRef' }               # a resource of this API
+            extra: { type: object }                                        # N8: no attributes
+            'NB-IoT': { type: string }                                     # no identifier
+            '@note': { type: string }
+          required: [name, item]
+    Parcel_FVO: { allOf: [{ $ref: '#/components/schemas/Parcel' }] }
+    Parcel_MVO: { allOf: [{ $ref: '#/components/schemas/Parcel' }] }
+    ParcelStatus: { type: string, enum: [acknowledged, moving, delivered] }
+
+    Price:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties:
+            taxRate: { type: number, format: float }
+            dutyFreeAmount: { $ref: '#/components/schemas/Money' }
+            taxIncludedAmount: { $ref: '#/components/schemas/Money' }
+    Money: { type: object, properties: { unit: { type: string }, value: { type: number, format: float } } }
+    TimePeriod: { type: object, properties: { startDateTime: { type: string, format: date-time }, endDateTime: { type: string, format: date-time } } }
+
+    # N4: a list of itself. Its attributes have the names of our own columns.
+    ParcelItem:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties:
+            id: { type: string }
+            quantity: { type: integer }
+            owner: { type: string }
+            sortOrder: { type: integer }
+            parent: { $ref: '#/components/schemas/DepotRef' }
+            itemPrice: { type: array, items: { $ref: '#/components/schemas/ItemPrice' } }
+            product: { $ref: '#/components/schemas/ProductRefOrValue' }
+            item: { type: array, items: { $ref: '#/components/schemas/ParcelItem' } }
+          required: [id]
+    ItemPrice:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties: { name: { type: string }, price: { $ref: '#/components/schemas/Price' }, validFor: { $ref: '#/components/schemas/TimePeriod' } }
+
+    # N3 and N4 in a reference, N5 through the relationship
+    ProductRefOrValue:
+      type: object
+      oneOf: [{ $ref: '#/components/schemas/Product' }, { $ref: '#/components/schemas/ProductRef' }]
+      discriminator: { propertyName: '@type', mapping: { Product: '#/components/schemas/Product', ProductRef: '#/components/schemas/ProductRef' } }
+    ProductRef: { allOf: [{ $ref: '#/components/schemas/EntityRef' }] }
+    Product:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties:
+            name: { type: string }
+            serialNumber: { type: string }
+            part: { type: array, items: { $ref: '#/components/schemas/ProductRefOrValue' } }
+            productRelationship: { type: array, items: { $ref: '#/components/schemas/ProductRelationship' } }
+            productCharacteristic: { type: array, items: { $ref: '#/components/schemas/Characteristic' } }
+            attachment: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+    ProductRelationship:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties: { relationshipType: { type: string }, product: { $ref: '#/components/schemas/ProductRefOrValue' } }
+    Attachment:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties: { mimeType: { type: string }, content: { type: string, format: base64 }, size: { $ref: '#/components/schemas/Quantity' } }
+    Quantity: { type: object, properties: { amount: { type: number, format: float }, units: { type: string } } }
+
+    # N5 through something that has no id of its own
+    RelatedParty:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties: { role: { type: string }, party: { $ref: '#/components/schemas/PartyRefOrValue' } }
+    PartyRefOrValue:
+      type: object
+      oneOf: [{ $ref: '#/components/schemas/PartyRef' }, { $ref: '#/components/schemas/Person' }, { $ref: '#/components/schemas/Company' }]
+    PartyRef: { allOf: [{ $ref: '#/components/schemas/EntityRef' }] }
+    Person:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties:
+            givenName: { type: string }
+            status: { type: string, enum: [active, away] }
+            otherName: { type: array, items: { $ref: '#/components/schemas/OtherPersonName' } }
+            relatedParty: { type: array, items: { $ref: '#/components/schemas/RelatedParty' } }
+            contactMedium: { type: array, items: { $ref: '#/components/schemas/ContactMedium' } }
+    Company:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties:
+            tradingName: { type: string }
+            status: { type: string, enum: [active, closed] }
+            otherName: { type: array, items: { $ref: '#/components/schemas/OtherCompanyName' } }
+    OtherPersonName: { type: object, properties: { fullName: { type: string }, validFor: { $ref: '#/components/schemas/TimePeriod' } } }
+    OtherCompanyName: { type: object, properties: { tradingName: { type: string }, validFor: { $ref: '#/components/schemas/TimePeriod' } } }
+
+    # subtypes: a union the discriminator names
+    ContactMedium:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties: { id: { type: string }, preferred: { type: boolean } }
+      discriminator: { propertyName: '@type', mapping: { ContactMedium: '#/components/schemas/ContactMedium', PhoneContactMedium: '#/components/schemas/PhoneContactMedium', EmailContactMedium: '#/components/schemas/EmailContactMedium' } }
+    PhoneContactMedium: { allOf: [{ $ref: '#/components/schemas/ContactMedium' }, { type: object, properties: { phoneNumber: { type: string } } }] }
+    EmailContactMedium: { allOf: [{ $ref: '#/components/schemas/ContactMedium' }, { type: object, properties: { emailAddress: { type: string } } }] }
+
+    # a value whose kind depends on @type
+    Characteristic:
+      allOf:
+        - $ref: '#/components/schemas/Extensible'
+        - type: object
+          properties: { id: { type: string }, name: { type: string } }
+      discriminator: { propertyName: '@type', mapping: { StringCharacteristic: '#/components/schemas/StringCharacteristic', IntegerCharacteristic: '#/components/schemas/IntegerCharacteristic', StringArrayCharacteristic: '#/components/schemas/StringArrayCharacteristic', ObjectCharacteristic: '#/components/schemas/ObjectCharacteristic' } }
+    StringCharacteristic: { allOf: [{ $ref: '#/components/schemas/Characteristic' }, { type: object, properties: { value: { type: string } } }] }
+    IntegerCharacteristic: { allOf: [{ $ref: '#/components/schemas/Characteristic' }, { type: object, properties: { value: { type: integer } } }] }
+    StringArrayCharacteristic: { allOf: [{ $ref: '#/components/schemas/Characteristic' }, { type: object, properties: { value: { type: array, items: { type: string } } } }] }
+    ObjectCharacteristic: { allOf: [{ $ref: '#/components/schemas/Characteristic' }, { type: object, properties: { value: { type: object } } }] }
+
+    Depot:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties: { name: { type: string }, version: { type: string }, near: { type: array, items: { $ref: '#/components/schemas/Depot' } } } # a record in itself
+    DepotRef: { allOf: [{ $ref: '#/components/schemas/EntityRef' }, { type: object, properties: { version: { type: string } } }] }
+
+    ParcelSearch:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          properties:
+            criteria: { $ref: '#/components/schemas/Parcel' }              # a parcel as such, not one of the records
+            depot: { $ref: '#/components/schemas/DepotRef' }
+          required: [criteria]

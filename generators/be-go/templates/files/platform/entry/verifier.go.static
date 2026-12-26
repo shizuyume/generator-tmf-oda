@@ -1,0 +1,152 @@
+package entry
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+// What a principal's claims say about a person besides their id, whichever way they came.
+const (
+	NameClaim  = "name"    // string: as people read it
+	RolesClaim = "roleIds" // []string: the ids of their roles; Principal.Roles has the names
+	keyClaim   = "entry.key"
+)
+
+// mark is what a request inside this process carries in its context.
+type mark struct {
+	system bool
+	as     *auth.Principal
+}
+
+type markKey struct{}
+
+// Inside makes the requests that are sent with ctx those of the orchestrator. The components of
+// this process know it by that, and Sign says it to the others.
+func Inside(ctx context.Context) context.Context {
+	return context.WithValue(ctx, markKey{}, mark{system: true})
+}
+
+// As makes the requests that are sent with ctx those of somebody this process has identified
+// already, so that its components need not do it again.
+func As(ctx context.Context, p *auth.Principal) context.Context {
+	return context.WithValue(ctx, markKey{}, mark{as: p})
+}
+
+// Verifier knows the callers of an application: the orchestrator within this process, then
+// whoever inner knows (the session cookie, a gateway, the key of an outside system; nil = there is
+// no such way in), then who a token of another process is about.
+func Verifier(inner auth.Verifier, cfg Config) auth.Verifier { return verifier{inner: inner, cfg: cfg} }
+
+type verifier struct {
+	inner auth.Verifier
+	cfg   Config
+}
+
+func (v verifier) Verify(r *http.Request) (*auth.Principal, error) {
+	if m, ok := r.Context().Value(markKey{}).(mark); ok {
+		if m.system {
+			return v.cfg.orchestrator(), nil
+		}
+		return m.as, nil
+	}
+	if v.inner != nil {
+		p, err := v.inner.Verify(r)
+		if err == nil {
+			return withKey(p, r), nil
+		}
+		if !errors.Is(err, auth.ErrUnauthenticated) {
+			return nil, err // it cannot be told at the moment
+		}
+	}
+	return v.byToken(r)
+}
+
+// orchestrator is the system that carries out processes. It sees every record, and may do what
+// this process offers it.
+func (c Config) orchestrator() *auth.Principal {
+	return &auth.Principal{Subject: System, Permissions: c.System, Unrestricted: true}
+}
+
+// withKey keeps the key of an outside system, for Sign: another component it reaches through this
+// one has to know it as well.
+func withKey(p *auth.Principal, r *http.Request) *auth.Principal {
+	if p.Subject == auth.APIKeySubject && p.Unrestricted {
+		if p.Claims == nil {
+			p.Claims = map[string]any{}
+		}
+		p.Claims[keyClaim] = r.Header.Get("X-API-Key")
+	}
+	return p
+}
+
+func (v verifier) byToken(r *http.Request) (*auth.Principal, error) {
+	scheme, raw, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") || raw == "" {
+		return nil, auth.ErrUnauthenticated
+	}
+	said, err := v.cfg.read(strings.TrimSpace(raw), time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", auth.ErrUnauthenticated, err)
+	}
+	if said.System {
+		return v.cfg.orchestrator(), nil
+	}
+	if v.cfg.People != nil {
+		return v.cfg.People.find(r, said)
+	}
+	return &auth.Principal{Subject: said.Subject, Permissions: said.Permissions,
+		Claims: map[string]any{NameClaim: said.Name, RolesClaim: said.Roles}}, nil
+}
+
+// find looks up whom a token is about, where the people are kept. What they may do is what holds
+// at this moment, whatever the token says; and with a token nobody changes anything there. Accounts,
+// passwords and the matrix are for whoever has signed in here.
+func (p *People) find(r *http.Request, said *claims) (*auth.Principal, error) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && below(r.URL.Path, p.BasePath) {
+		return nil, auth.ErrUnauthenticated
+	}
+	who, err := p.Principal(r.Context(), said.Subject)
+	if err != nil {
+		return nil, err
+	}
+	if who == nil {
+		return nil, auth.ErrUnauthenticated
+	}
+	who.Permissions = slices.DeleteFunc(slices.Clone(who.Permissions), func(right string) bool {
+		return strings.HasPrefix(right, p.Component+":") && !strings.HasSuffix(right, ":read") && !strings.HasSuffix(right, ":list")
+	})
+	return who, nil
+}
+
+// below reports whether a path is an address of a component, or the address itself.
+func below(path, base string) bool {
+	base = "/" + strings.Trim(base, "/")
+	return path == base || strings.HasPrefix(path, base+"/")
+}
+
+// Caller is who a request is from, for whoever has to write it down or asks for a role.
+type Caller struct {
+	ID     string
+	Name   string   // as people read it; empty for a system
+	Roles  []string // ids
+	System bool     // the orchestrator or an outside system: no person
+}
+
+// Who is the caller of the request that is being answered.
+func Who(ctx context.Context) (Caller, bool) {
+	p, ok := auth.FromContext(ctx)
+	if !ok {
+		return Caller{}, false
+	}
+	out := Caller{ID: p.Subject, System: p.Unrestricted}
+	out.Name, _ = p.Claims[NameClaim].(string)
+	out.Roles, _ = p.Claims[RolesClaim].([]string)
+	return out, true
+}
