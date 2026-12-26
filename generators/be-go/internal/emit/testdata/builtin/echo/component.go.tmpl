@@ -1,0 +1,79 @@
+// Package {{.B.ID}} is the smallest built-in component there can be. It is only for tests of the
+// generator: it keeps notes, and knows what it was told about the solution.
+package {{.B.ID}}
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/broker"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// Identity of the API.
+const (
+	Name     = {{quote .B.ID}}
+	BasePath = {{quote .B.BasePath}}
+	Exchange = {{quote .B.Exchange}}
+)
+
+// Neighbours are the other components, and Flows the files it was given.
+var (
+	Neighbours = []string{ {{- range $i, $c := .B.Components}}{{if $i}}, {{end}}{{quote $c.Package}}{{end -}} }
+	Flows      = map[string]int{ {{- range $i, $f := .B.Flows}}{{if $i}}, {{end}}{{quote $f.Path}}: {{$f.Number}}{{end -}} }
+)
+
+// Register adds the API routes.
+func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
+	e.Group("/"+BasePath, guarded...).GET("/note", d.Guard(Name+":note:list"), func(c *gin.Context) {
+		var notes []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		}
+		if err := d.DB.WithContext(c.Request.Context()).Raw(`SELECT "id", "text" FROM "{{.B.Tables}}note" ORDER BY "id"`).Scan(&notes).Error; err != nil {
+			apperr.Write(c, apperr.Internal(err))
+			return
+		}
+		c.Header("X-Total-Count", strconv.Itoa(len(notes)))
+		c.JSON(http.StatusOK, notes)
+	})
+}
+
+// Seed creates the examples.
+func Seed(ctx context.Context, d runtime.Deps, _ bool) error { return note(ctx, d.DB, "seed", "an example") }
+
+// Run leaves a note in every process that serves the component, and waits.
+func Run(ctx context.Context, d runtime.Deps) error {
+	if err := note(ctx, d.DB, "run-"+d.Config.ServiceName, "is running"); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+// Command writes down what it was asked.
+func Command(ctx context.Context, d runtime.Deps, args []string) error {
+	fmt.Println(args)
+	return note(ctx, d.DB, "command", fmt.Sprint(args))
+}
+
+// Direct writes down every event of the application.
+func Direct(db *gorm.DB) broker.Publisher { return direct{db} }
+
+type direct struct{ db *gorm.DB }
+
+func (p direct) Publish(ctx context.Context, topic string, m broker.Message) error {
+	return note(ctx, p.db, "event-"+m.ID, topic)
+}
+
+func (direct) Close() error { return nil }
+
+func note(ctx context.Context, db *gorm.DB, id, text string) error {
+	return db.WithContext(ctx).Exec(`INSERT INTO "{{.B.Tables}}note" ("id", "text") VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "text" = EXCLUDED."text"`, id, text).Error
+}

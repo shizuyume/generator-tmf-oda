@@ -252,10 +252,20 @@ function words(f, v, language, zone) {
   return ['money', 'quantity', 'period', 'list', 'record'].includes(f.type) ? '' : String(v).trim();
 }
 
-/** What people know a record by, from the record as `named` gives it. '' = it has none of the fields for that. */
+/**
+ * What people know a record by, from the record as `named` gives it: the fields nameField names, with commas between
+ * them; two texts in a row are one name (Budi Santoso) and need none. '' = it has none of them.
+ */
 export function called(list, name, record, zone) {
   const r = resourceOf(list, name);
-  return [r?.nameField ?? []].flat().map((key) => (r.fields[key] ? words(r.fields[key], read(record, key), list.language, zone) : '')).filter(Boolean).join(', ');
+  let out = '', before = '';
+  for (const key of [r?.nameField ?? []].flat()) {
+    const f = r.fields[key], s = f ? words(f, read(record, key), list.language, zone) : '';
+    if (!s) continue;
+    out += (out && (before === 'text' && f.type === 'text' ? ' ' : ', ')) + s;
+    before = f.type;
+  }
+  return out;
 }
 
 /** How another record refers to this one; `doc` is the record as the component has it. */

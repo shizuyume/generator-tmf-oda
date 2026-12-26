@@ -99,6 +99,12 @@ const gates = [
     ok: out => /all golden checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'tables in third normal form (option normal: full; the rules, every spec, golden of five)',
+    cmd: ['be-nest/tools/normal-check.mjs'],
+    ok: out => /all normal-form checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks' + (/^SKIP/m.test(out) ? ', without documents/' : ''),
+  },
   /* ---- FE section (todo 12, static — no install) ---- */
   {
     name: 'FE fe-gen golden matrix + determinism (6 cases: mui full/mfe + fe-default full/dashboard/mfe + mcs-common)',

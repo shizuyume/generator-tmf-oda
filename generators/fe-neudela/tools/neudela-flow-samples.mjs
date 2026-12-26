@@ -3,10 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { GENERATORS } from '../../shared/paths.mjs';
+import { FE_NEUDELA, GENERATORS } from '../../shared/paths.mjs';
+
+/** What only these tests need: a catalog, answers of the service, sentences that were read and found right. */
+export const TESTDATA = path.join(FE_NEUDELA, 'testdata', 'flow');
 
 /** The three flows of the contract: an order that becomes a bill, a purchase, and an inspection. */
 export const FLOWS = yaml.loadAll(fs.readFileSync(path.join(GENERATORS, 'shared', 'flow', 'testdata', 'examples.flow.yaml'), 'utf8'));
+
+/** What GET /catalog answers for these three: the parts of the app, its roles, its flows. */
+export const CATALOG = JSON.parse(fs.readFileSync(path.join(TESTDATA, 'catalog.json'), 'utf8'));
 
 export function randomly(seed) {
   let now = seed;
