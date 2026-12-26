@@ -96,7 +96,7 @@ Bukan bahasa baru: `actions` milik YAML domain (`G/docs/app-contract.md` 1.4) de
 | Kunci | Arti |
 |---|---|
 | resource: `status` | Atribut yang berisi status, bila namanya bukan yang tiga itu |
-| resource: `called` | Isian yang menjadi sebutan record tanpa nama, digabung dengan koma (3.7). Harus punya nama, dan tidak boleh `personal`, karena sebutan ikut tampil di riwayat proses dan di component lain |
+| resource: `called` | Isian yang menjadi sebutan record tanpa nama, digabung dengan koma; dua teks berurutan dengan spasi (3.7). Harus punya nama, dan tidak boleh `personal`, karena sebutan ikut tampil di riwayat proses dan di component lain |
 | field: `at` | Nama pendek untuk letak yang dalam; hanya untuk dibaca. `at: id` dengan `autoNumber` = id yang menjadi nomor untuk orang (3.7) |
 | field: `initial` | Seperti di domain, ditambah `now`, `{ from: <jalur>, or: <nilai> }`, dan letak di dalam daftar |
 | resource: `offers: [create]` * | Menawarkan "Buat <nama>" sebagai aksi. Isiannya atribut yang boleh dikirim dan punya nama. Kebalikannya menghapus record itu, bila ada operasi hapus; selain itu `never` |

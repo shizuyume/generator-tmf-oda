@@ -1,0 +1,46 @@
+# TMF620 Product Catalog Management: barang yang dijual dan harganya.
+apiVersion: names/v1
+spec: tmf620
+resources:
+  Catalog:
+    title: { id: Katalog, en: Catalog }
+    plural: { id: Katalog, en: Catalogs }
+    fields:
+      catalogType: { id: Jenis, en: Kind }
+  Category:
+    title: { id: Kategori, en: Category }
+    plural: { id: Kategori, en: Categories }
+    fields:
+      isRoot: { id: Kategori utama, en: Main category }
+      parent: { id: Bagian dari, en: Part of }
+  ProductOffering:
+    title: { id: Barang, en: Product }
+    plural: { id: Barang, en: Products }
+    fields:
+      isSellable: { id: Bisa dijual, en: Can be sold }
+      isBundle: { id: Paket, en: Bundle }
+      category: { id: Kategori, en: Categories }
+      productOfferingPrice: { id: Harga, en: Prices }
+      statusReason: { id: Alasan status, en: Reason for the status }
+  ProductOfferingPrice:
+    title: { id: Harga barang, en: Product price }
+    plural: { id: Harga barang, en: Product prices }
+    fields:
+      price: { id: Harga, en: Price }
+      priceType:
+        id: Cara bayar
+        en: Charged
+        values:
+          oneTime: { id: Sekali bayar, en: Once }
+          recurring: { id: Berlangganan, en: Recurring }
+          usage: { id: Menurut pemakaian, en: By use }
+      percentage: { id: Persen, en: Percentage }
+      unitOfMeasure: { id: Per, en: Per }
+      recurringChargePeriodType: { id: Ditagih setiap, en: Charged every }
+      recurringChargePeriodLength: { id: Lamanya, en: Length of the period }
+  ProductSpecification:
+    title: { id: Spesifikasi barang, en: Product specification }
+    plural: { id: Spesifikasi barang, en: Product specifications }
+    fields:
+      brand: { id: Merek, en: Brand }
+      productNumber: { id: Nomor barang, en: Product number }

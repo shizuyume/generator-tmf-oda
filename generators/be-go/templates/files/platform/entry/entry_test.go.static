@@ -1,0 +1,352 @@
+package entry
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+const (
+	secret = "a-secret-of-at-least-32-characters"
+	other  = "another-secret-of-32-characters-or-more"
+)
+
+var cfg = Config{Application: "shop", Secret: secret, System: []string{"stock:item:list", "stock:hold:create"}}
+
+// nobody is a way in that lets nobody in; busy is one that cannot tell.
+type nobody struct{}
+
+func (nobody) Verify(*http.Request) (*auth.Principal, error) { return nil, auth.ErrUnauthenticated }
+
+var errBusy = errors.New("the database is away")
+
+type busy struct{}
+
+func (busy) Verify(*http.Request) (*auth.Principal, error) { return nil, errBusy }
+
+func person() *auth.Principal {
+	return &auth.Principal{Subject: "usr-1", Roles: []string{"Sales manager"}, Permissions: []string{"order:order:list", "order:order:read"},
+		Claims: map[string]any{NameClaim: "Budi Santoso", RolesClaim: []string{"sales-manager"}}}
+}
+
+func request(method, path, token string) *http.Request {
+	r := httptest.NewRequest(method, path, nil)
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	return r
+}
+
+// carried is the token of a request that was signed for whoever ctx is about.
+func carried(t *testing.T, ctx context.Context, by Config) string {
+	t.Helper()
+	r := request(http.MethodGet, "/x", "").WithContext(ctx)
+	if err := Sign(r, by); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+func signed(t *testing.T, method jwt.SigningMethod, key any, c jwt.MapClaims) string {
+	t.Helper()
+	out, err := jwt.NewWithClaims(method, c).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// What a token says is a contract between the parts (kontrak/access.example.json, tokens).
+func TestTokenSaysWhatTheContractSays(t *testing.T) {
+	now := time.Unix(1798268400, 0)
+	for name, x := range map[string]struct {
+		said claims
+		want string
+	}{
+		"person": {
+			claims{RegisteredClaims: jwt.RegisteredClaims{Subject: "usr-budi"}, Name: "Budi Santoso", Roles: []string{"manajer-penjualan"}, Permissions: []string{"flow:run:read", "order:productOrder:list"}},
+			`{"iss":"penjualan","iat":1798268400,"exp":1798268460,"sub":"usr-budi","name":"Budi Santoso","roles":["manajer-penjualan"],"permissions":["flow:run:read","order:productOrder:list"]}`,
+		},
+		"system": {
+			claims{RegisteredClaims: jwt.RegisteredClaims{Subject: System}, System: true},
+			`{"iss":"penjualan","iat":1798268400,"exp":1798268460,"sub":"flow","system":true}`,
+		},
+	} {
+		token, err := Config{Application: "penjualan", Secret: secret}.token(x.said, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := strings.Split(token, ".")
+		for i, want := range []string{`{"alg":"HS256","typ":"JWT"}`, x.want} {
+			raw, err := base64.RawURLEncoding.DecodeString(parts[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, wanted any
+			_, _ = json.Unmarshal(raw, &got), json.Unmarshal([]byte(want), &wanted)
+			if !reflect.DeepEqual(got, wanted) {
+				t.Errorf("%s: got %s, want %s", name, raw, want)
+			}
+		}
+	}
+}
+
+func TestPersonArrivesWithTheirRights(t *testing.T) {
+	ctx := auth.NewContext(context.Background(), person())
+	p, err := Verifier(nobody{}, cfg).Verify(request(http.MethodPost, "/api/order/v1/order", carried(t, ctx, cfg)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Subject != "usr-1" || p.Unrestricted || !slices.Equal(p.Permissions, person().Permissions) {
+		t.Errorf("got %+v", p)
+	}
+	who, _ := Who(auth.NewContext(context.Background(), p))
+	if want := (Caller{ID: "usr-1", Name: "Budi Santoso", Roles: []string{"sales-manager"}}); !reflect.DeepEqual(who, want) {
+		t.Errorf("got %+v, want %+v", who, want)
+	}
+	// and from there on to the next process, still as the same person
+	next, err := Verifier(nil, cfg).Verify(request(http.MethodGet, "/x", carried(t, auth.NewContext(context.Background(), p), cfg)))
+	if err != nil || !reflect.DeepEqual(next, p) {
+		t.Errorf("got %+v, %v", next, err)
+	}
+}
+
+// The orchestrator is the same system in this process and from another one, and may only do
+// what the process that answers offers it.
+func TestOrchestrator(t *testing.T) {
+	inside := Inside(context.Background())
+	here := request(http.MethodPost, "/x", "").WithContext(inside)
+	away := request(http.MethodPost, "/x", carried(t, inside, cfg))
+	for name, r := range map[string]*http.Request{"here": here, "away": away} {
+		p, err := Verifier(busy{}, cfg).Verify(r) // here nobody is asked about it at all
+		if name == "away" {
+			p, err = Verifier(nobody{}, cfg).Verify(r)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p.Subject != System || !p.Unrestricted || !slices.Equal(p.Permissions, cfg.System) {
+			t.Errorf("%s: got %+v", name, p)
+		}
+		rights := auth.OwnPermissions()
+		if !rights.Allowed(p, "stock:hold:create") || rights.Allowed(p, "stock:item:delete") || rights.Allowed(p, "people:person:list") {
+			t.Errorf("%s: it may do something else than it is offered", name)
+		}
+	}
+	// a component that answers the orchestrator asks the next one in its name
+	p := &auth.Principal{Subject: System, Unrestricted: true}
+	if got, err := cfg.read(carried(t, auth.NewContext(context.Background(), p), cfg), time.Now()); err != nil || !got.System {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	// what it asks for as itself is not mistaken for the person whose request it answers
+	mixed := Inside(auth.NewContext(context.Background(), person()))
+	if got, err := cfg.read(carried(t, mixed, cfg), time.Now()); err != nil || !got.System {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestNothingFromOutsideLooksLikeInside(t *testing.T) {
+	r := request(http.MethodPost, "/x", "")
+	for _, name := range []string{"X-Entry", "X-Entry-Inside", "X-Internal", "X-System", "X-User", "X-Forwarded-User", "X-Subject", "X-Forwarded-For", "Forwarded", "System", "Flow"} {
+		r.Header.Set(name, "flow")
+	}
+	for _, scheme := range []string{"Basic Zmxvdzo=", "Bearer flow", "Bearer", "bearer  ", "Bearer a.b.c", "Bearer null"} {
+		r.Header.Set("Authorization", scheme)
+		if p, err := Verifier(nobody{}, cfg).Verify(r); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Errorf("%q: got %+v, %v", scheme, p, err)
+		}
+	}
+}
+
+func TestTokensThatAreRefused(t *testing.T) {
+	now := time.Now().Unix()
+	good := func(change jwt.MapClaims) jwt.MapClaims {
+		c := jwt.MapClaims{"iss": "shop", "sub": "usr-1", "iat": now, "exp": now + 60}
+		for k, v := range change {
+			if c[k] = v; v == nil {
+				delete(c, k)
+			}
+		}
+		return c
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := jwt.SigningMethodHS256
+	verify := func(c Config, token string) error {
+		_, err := Verifier(nobody{}, c).Verify(request(http.MethodGet, "/x", token))
+		return err
+	}
+	if err := verify(cfg, signed(t, hs, []byte(secret), good(nil))); err != nil {
+		t.Fatalf("a good one: %v", err)
+	}
+	for name, token := range map[string]string{
+		"another secret":         signed(t, hs, []byte(other), good(nil)),
+		"another application":    signed(t, hs, []byte(secret), good(jwt.MapClaims{"iss": "warehouse"})),
+		"no application":         signed(t, hs, []byte(secret), good(jwt.MapClaims{"iss": nil})),
+		"its time is over":       signed(t, hs, []byte(secret), good(jwt.MapClaims{"exp": now - 1})),
+		"it never ends":          signed(t, hs, []byte(secret), good(jwt.MapClaims{"exp": nil})),
+		"it lasts for a day":     signed(t, hs, []byte(secret), good(jwt.MapClaims{"exp": now + 86400})),
+		"about nobody":           signed(t, hs, []byte(secret), good(jwt.MapClaims{"sub": nil})),
+		"a person as a system":   signed(t, hs, []byte(secret), good(jwt.MapClaims{"system": true})),
+		"the system as a person": signed(t, hs, []byte(secret), good(jwt.MapClaims{"sub": "flow"})),
+		"not signed":             signed(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, good(nil)),
+		"another algorithm":      signed(t, jwt.SigningMethodHS512, []byte(secret), good(nil)),
+		"the key of a provider":  signed(t, jwt.SigningMethodRS256, key, good(nil)),
+	} {
+		if err := verify(cfg, token); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+	token := signed(t, hs, []byte(secret), good(nil))
+	if err := verify(cfg, token[:len(token)-4]+"AAAA"); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("a changed signature: got %v", err)
+	}
+}
+
+// While the secret is being replaced, the processes that have the new one still know the others.
+func TestSecretIsReplaced(t *testing.T) {
+	ctx := auth.NewContext(context.Background(), person())
+	old := carried(t, ctx, cfg)
+	now := cfg
+	now.Secret, now.Previous = other, secret
+	if _, err := Verifier(nobody{}, now).Verify(request(http.MethodGet, "/x", old)); err != nil {
+		t.Errorf("the previous one: %v", err)
+	}
+	if _, err := Verifier(nobody{}, now).Verify(request(http.MethodGet, "/x", carried(t, ctx, now))); err != nil {
+		t.Errorf("the new one: %v", err)
+	}
+	now.Previous = ""
+	if _, err := Verifier(nobody{}, now).Verify(request(http.MethodGet, "/x", old)); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("afterwards: %v", err)
+	}
+}
+
+// Without a secret nothing is signed and nothing is believed, instead of everything.
+func TestWithoutSecret(t *testing.T) {
+	for _, short := range []string{"", "short"} {
+		none := Config{Application: "shop", Secret: short}
+		if err := Sign(request(http.MethodGet, "/x", "").WithContext(Inside(context.Background())), none); err == nil {
+			t.Errorf("%q: signed", short)
+		}
+		now := time.Now().Unix()
+		token := signed(t, jwt.SigningMethodHS256, []byte(short), jwt.MapClaims{"iss": "shop", "sub": "flow", "system": true, "iat": now, "exp": now + 60})
+		if _, err := Verifier(nobody{}, none).Verify(request(http.MethodGet, "/x", token)); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Errorf("%q: believed: %v", short, err)
+		}
+	}
+}
+
+func TestOtherWaysInComeFirst(t *testing.T) {
+	token := carried(t, auth.NewContext(context.Background(), person()), cfg)
+	if _, err := Verifier(busy{}, cfg).Verify(request(http.MethodGet, "/x", token)); !errors.Is(err, errBusy) {
+		t.Errorf("who is asking cannot be told, and got %v", err)
+	}
+	key, err := auth.NewAPIKey("a-key-of-an-outside-system")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := request(http.MethodGet, "/x", token)
+	r.Header.Set("X-API-Key", "a-key-of-an-outside-system")
+	p, err := Verifier(key, cfg).Verify(r)
+	if err != nil || p.Subject != auth.APIKeySubject || !p.Unrestricted {
+		t.Fatalf("got %+v, %v", p, err)
+	}
+	// the outside system stays itself on the way to another process, and gets no token
+	next := request(http.MethodGet, "/x", "").WithContext(auth.NewContext(context.Background(), p))
+	next.Header.Set("Cookie", "session=x")
+	if err := Sign(next, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if next.Header.Get("X-API-Key") != "a-key-of-an-outside-system" || next.Header.Get("Authorization") != "" || next.Header.Get("Cookie") != "" {
+		t.Errorf("got %v", next.Header)
+	}
+}
+
+func TestSignNeedsSomebody(t *testing.T) {
+	r := request(http.MethodGet, "/x", "something-the-caller-sent")
+	r.Header.Set("Cookie", "session=x")
+	if err := Sign(r, cfg); err == nil {
+		t.Error("signed for nobody")
+	}
+	if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+		t.Errorf("what the caller sent goes on: %v", r.Header)
+	}
+	stranger := auth.NewContext(context.Background(), &auth.Principal{Subject: "robot", Unrestricted: true})
+	if err := Sign(request(http.MethodGet, "/x", "").WithContext(stranger), cfg); err == nil {
+		t.Error("signed for a system that is none of ours")
+	}
+}
+
+// Where the people are kept, a token says who it is, the directory what they may do now, and nobody
+// changes an account with one.
+func TestWhereThePeopleAre(t *testing.T) {
+	away := false
+	here := cfg
+	here.People = &People{Component: "people", BasePath: "/api/people/v1", Principal: func(_ context.Context, id string) (*auth.Principal, error) {
+		if away {
+			return nil, errBusy
+		}
+		if id != "usr-1" {
+			return nil, nil
+		}
+		return &auth.Principal{Subject: id, Rights: "limits", Permissions: []string{"order:order:list", "order:order:delete",
+			"people:person:list", "people:person:read", "people:person:update", "people:person:resetPassword", "people:role:delete"}}, nil
+	}}
+	token := carried(t, auth.NewContext(context.Background(), person()), cfg)
+	ver := Verifier(nobody{}, here)
+	p, err := ver.Verify(request(http.MethodGet, "/api/people/v1/person", token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"order:order:list", "order:order:delete", "people:person:list", "people:person:read"}; !slices.Equal(p.Permissions, want) || p.Rights != "limits" {
+		t.Errorf("got %+v, want %v", p, want)
+	}
+	if _, err := ver.Verify(request(http.MethodPost, "/api/order/v1/order", token)); err != nil {
+		t.Errorf("another component of the same process: %v", err)
+	}
+	for _, r := range []*http.Request{request(http.MethodPut, "/api/people/v1/me/photo", token), request(http.MethodPost, "/api/people/v1/person", token),
+		request(http.MethodDelete, "/api/people/v1/session", token), request(http.MethodPut, "/api/people/v1", token)} {
+		if _, err := ver.Verify(r); !errors.Is(err, auth.ErrUnauthenticated) {
+			t.Errorf("%s %s: got %v", r.Method, r.URL.Path, err)
+		}
+	}
+	if _, err := ver.Verify(request(http.MethodPut, "/api/people/v10/thing", token)); err != nil {
+		t.Errorf("an address that only looks alike: %v", err)
+	}
+	gone := person()
+	gone.Subject = "usr-2"
+	if _, err := ver.Verify(request(http.MethodGet, "/x", carried(t, auth.NewContext(context.Background(), gone), cfg))); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("somebody who is not there any more: %v", err)
+	}
+	away = true
+	if _, err := ver.Verify(request(http.MethodGet, "/x", token)); !errors.Is(err, errBusy) {
+		t.Errorf("the directory is away: %v", err)
+	}
+}
+
+func TestAs(t *testing.T) {
+	p := person()
+	got, err := Verifier(busy{}, cfg).Verify(request(http.MethodGet, "/x", "").WithContext(As(context.Background(), p)))
+	if err != nil || got != p {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if said, err := cfg.read(carried(t, As(context.Background(), p), cfg), time.Now()); err != nil || said.Subject != "usr-1" || said.System {
+		t.Errorf("got %+v, %v", said, err)
+	}
+}

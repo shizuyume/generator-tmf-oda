@@ -1,0 +1,113 @@
+// Package entry is how the parts of one application know who is asking.
+//
+// Where people sign in, a cookie says it. A request to another process of the application
+// carries a token instead, signed with ENTRY_SECRET: it is made for that one request, is good
+// for a minute, and no browser ever gets to see one. Within one process the orchestrator is
+// known by the context of its request, which nothing that arrives from outside can set.
+package entry
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+// Config is what the processes of one application share, and what this one has.
+type Config struct {
+	Application string // its name, the issuer of every token
+	Secret      string // ENTRY_SECRET
+	Previous    string // ENTRY_SECRET_PREVIOUS: still accepted while the processes move to the new one
+	// System is what the orchestrator may do here: the actions and searches the components of
+	// this process offer it, as permissions.
+	System []string
+	// People is the component that keeps the people, in the process that has it; nil in the others.
+	People *People
+}
+
+// People is where somebody is looked up.
+type People struct {
+	Component string // its id, the first part of its permissions
+	BasePath  string // its address, with a slash in front
+	// Principal is what a person may do at this moment; nil for one who cannot sign in any more.
+	Principal func(ctx context.Context, id string) (*auth.Principal, error)
+}
+
+// System is the subject of the orchestrator, the same wherever it runs: what it has asked for
+// is remembered under this name.
+const System = "flow"
+
+const (
+	lasts     = time.Minute // of a token
+	minSecret = 32          // characters
+)
+
+// claims are what a token says. The rights of a person travel with it; those of the
+// orchestrator do not, because every process knows itself what it offers.
+type claims struct {
+	jwt.RegisteredClaims
+	Name        string   `json:"name,omitempty"`
+	Roles       []string `json:"roles,omitempty"` // ids
+	Permissions []string `json:"permissions,omitempty"`
+	System      bool     `json:"system,omitempty"`
+}
+
+// Check says what is wrong with the secrets; nil when they can be used.
+func (c Config) Check() error {
+	if c.Application == "" {
+		return errors.New("entry: the application has no name")
+	}
+	if len(c.Secret) < minSecret || c.Previous != "" && len(c.Previous) < minSecret {
+		return fmt.Errorf("entry: ENTRY_SECRET and ENTRY_SECRET_PREVIOUS must have at least %d characters", minSecret)
+	}
+	return nil
+}
+
+// token signs what is said about somebody.
+func (c Config) token(said claims, now time.Time) (string, error) {
+	if err := c.Check(); err != nil {
+		return "", err
+	}
+	said.Issuer, said.IssuedAt, said.ExpiresAt = c.Application, jwt.NewNumericDate(now), jwt.NewNumericDate(now.Add(lasts))
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, said).SignedString([]byte(c.Secret))
+}
+
+// read is what a token says, if one of the secrets has signed it and its minute is not over.
+func (c Config) read(raw string, now time.Time) (*claims, error) {
+	if err := c.Check(); err != nil {
+		return nil, err
+	}
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithIssuer(c.Application),
+		jwt.WithExpirationRequired(), jwt.WithTimeFunc(func() time.Time { return now }))
+	var err error
+	for _, secret := range []string{c.Secret, c.Previous} {
+		if secret == "" {
+			continue
+		}
+		said := &claims{}
+		if _, err = parser.ParseWithClaims(raw, said, func(*jwt.Token) (any, error) { return []byte(secret), nil }); err == nil {
+			return said, said.sound(now)
+		}
+		if !errors.Is(err, jwt.ErrTokenSignatureInvalid) {
+			return nil, err
+		}
+	}
+	return nil, err
+}
+
+// sound refuses what this package never writes.
+func (c *claims) sound(now time.Time) error {
+	switch {
+	case c.Subject == "":
+		return errors.New("entry: the token is about nobody")
+	case c.System != (c.Subject == System):
+		return errors.New("entry: only the orchestrator is a system")
+	case c.ExpiresAt.After(now.Add(2 * lasts)): // twice, for clocks that differ
+		return errors.New("entry: the token is good for too long")
+	}
+	return nil
+}

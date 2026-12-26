@@ -1,0 +1,1184 @@
+{
+  "components": [
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "order",
+      "title": "Pesanan",
+      "language": "id",
+      "source": {"spec": "tmf622/5.0.0"},
+      "revision": "0123456789abcdef",
+      "basePath": "/tmf-api/productOrdering/v5",
+      "resources": {
+        "productOrder": {
+          "title": "Pesanan",
+          "plural": "Pesanan",
+          "nameField": ["number"],
+          "path": "/productOrder",
+          "fields": {
+            "number": {"type": "text", "title": "Nomor pesanan", "at": "id"},
+            "state": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "draft", "title": "Konsep"}, {"value": "acknowledged", "title": "Diterima"}, {"value": "pending", "title": "Menunggu"}, {"value": "held", "title": "Ditahan"}, {"value": "inProgress", "title": "Dikerjakan"}, {"value": "inProgress.accepted", "title": "Disetujui"}, {"value": "cancelled", "title": "Dibatalkan"}, {"value": "completed", "title": "Selesai"}, {"value": "rejected", "title": "Ditolak"}]
+            },
+            "customer": {
+              "type": "reference",
+              "title": "Pelanggan",
+              "to": ["party.individual", "party.organization"],
+              "at": "relatedParty[role=Customer].partyOrPartyRole",
+              "personal": true
+            },
+            "total": {
+              "type": "money",
+              "title": "Nilai pesanan",
+              "at": "orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount"
+            },
+            "productOrderItem": {
+              "type": "list",
+              "title": "Barang di pesanan",
+              "of": {"productOffering": {"type": "reference", "title": "Barang", "to": "catalog.productOffering"}, "quantity": {"type": "integer", "title": "Jumlah"}, "itemPrice.price": {"type": "money", "title": "Harga", "at": "itemPrice[0].price.taxIncludedAmount"}, "state": {"type": "choice", "title": "Status", "options": [{"value": "acknowledged", "title": "Diterima"}, {"value": "held", "title": "Ditahan"}, {"value": "inProgress", "title": "Dikerjakan"}, {"value": "cancelled", "title": "Dibatalkan"}, {"value": "completed", "title": "Selesai"}]}}
+            },
+            "requestedCompletionDate": {"type": "datetime", "title": "Diminta selesai"},
+            "creationDate": {"type": "datetime", "title": "Dibuat"},
+            "priority": {"type": "text", "title": "Prioritas"},
+            "note": {
+              "type": "list",
+              "title": "Catatan",
+              "of": {"text": {"type": "text", "title": "Isi"}, "author": {"type": "text", "title": "Penulis"}, "date": {"type": "datetime", "title": "Ditulis"}}
+            }
+          },
+          "states": {
+            "field": "state",
+            "moves": [
+              {"from": "acknowledged", "to": "held", "action": "order.productOrder.hold"},
+              {"from": "pending", "to": "held", "action": "order.productOrder.hold"},
+              {"from": "inProgress", "to": "held", "action": "order.productOrder.hold"},
+              {"from": "acknowledged", "to": "inProgress.accepted", "action": "order.productOrder.approve"},
+              {"from": "held", "to": "inProgress.accepted", "action": "order.productOrder.approve"}
+            ]
+          }
+        },
+        "cancelProductOrder": {
+          "title": "Pembatalan pesanan",
+          "nameField": ["productOrder", "creationDate"],
+          "path": "/cancelProductOrder",
+          "fields": {
+            "productOrder": {"type": "reference", "title": "Pesanan", "to": "order.productOrder"},
+            "cancellationReason": {"type": "text", "title": "Alasan"},
+            "state": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "acknowledged", "title": "Diterima"}, {"value": "done", "title": "Selesai"}, {"value": "rejected", "title": "Ditolak"}]
+            },
+            "creationDate": {"type": "datetime", "title": "Dibuat"}
+          },
+          "states": {
+            "field": "state",
+            "moves": [{"from": null, "to": "done", "action": "order.productOrder.cancel"}]
+          }
+        }
+      },
+      "events": {
+        "order.productOrder.created": {
+          "title": "Pesanan dibuat",
+          "resource": "productOrder",
+          "eventType": "ProductOrderCreateEvent",
+          "exchange": "order.events",
+          "permission": "order:productOrder:read"
+        },
+        "order.productOrder.changed": {
+          "title": "Pesanan berubah",
+          "resource": "productOrder",
+          "eventType": "ProductOrderAttributeValueChangeEvent",
+          "exchange": "order.events",
+          "permission": "order:productOrder:read"
+        },
+        "order.productOrder.stateChanged": {
+          "title": "Status pesanan berubah",
+          "resource": "productOrder",
+          "eventType": "ProductOrderStateChangeEvent",
+          "exchange": "order.events",
+          "permission": "order:productOrder:read"
+        },
+        "order.productOrder.deleted": {
+          "title": "Pesanan dihapus",
+          "resource": "productOrder",
+          "eventType": "ProductOrderDeleteEvent",
+          "exchange": "order.events",
+          "permission": "order:productOrder:read"
+        },
+        "order.cancelProductOrder.created": {
+          "title": "Pembatalan pesanan dibuat",
+          "resource": "cancelProductOrder",
+          "eventType": "CancelProductOrderCreateEvent",
+          "exchange": "order.events",
+          "permission": "order:cancelProductOrder:read"
+        },
+        "order.cancelProductOrder.changed": {
+          "title": "Pembatalan pesanan berubah",
+          "resource": "cancelProductOrder",
+          "eventType": "CancelProductOrderAttributeValueChangeEvent",
+          "exchange": "order.events",
+          "permission": "order:cancelProductOrder:read"
+        },
+        "order.cancelProductOrder.stateChanged": {
+          "title": "Status pembatalan pesanan berubah",
+          "resource": "cancelProductOrder",
+          "eventType": "CancelProductOrderStateChangeEvent",
+          "exchange": "order.events",
+          "permission": "order:cancelProductOrder:read"
+        },
+        "order.cancelProductOrder.deleted": {
+          "title": "Pembatalan pesanan dihapus",
+          "resource": "cancelProductOrder",
+          "eventType": "CancelProductOrderDeleteEvent",
+          "exchange": "order.events",
+          "permission": "order:cancelProductOrder:read"
+        }
+      },
+      "actions": {
+        "order.productOrder.hold": {
+          "title": "Tahan pesanan",
+          "description": "Pesanan berhenti dulu sampai masalahnya selesai.",
+          "icon": "CirclePause",
+          "resource": "productOrder",
+          "kind": "change",
+          "from": ["acknowledged", "pending", "inProgress", "inProgress.accepted"],
+          "to": "held",
+          "call": {
+            "method": "POST",
+            "path": "/productOrder/{record}/hold",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pesanan", "to": "order.productOrder", "required": true},
+            "reason": {"type": "text", "title": "Alasan", "maxLength": 500}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pesanan", "to": "order.productOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "does": ["Menambah catatan di pesanan"],
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pesanan sekarang"}],
+          "undo": {
+            "action": "order.productOrder.undo-hold",
+            "input": {"record": "output.record", "done": "output.done"},
+            "title": "Lanjutkan pesanan"
+          },
+          "permission": "order:productOrder:hold",
+          "example": {"record": {"id": "ORD-1"}, "reason": "Stok tidak cukup"},
+          "emits": ["order.productOrder.changed", "order.productOrder.stateChanged"]
+        },
+        "order.productOrder.undo-hold": {
+          "title": "Lanjutkan pesanan",
+          "resource": "productOrder",
+          "kind": "change",
+          "call": {"method": "POST", "path": "/productOrder/{record}/undo"},
+          "input": {
+            "record": {"type": "reference", "title": "Pesanan", "to": "order.productOrder", "required": true},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "required": true, "hidden": true}
+          },
+          "output": {"record": {"type": "record", "title": "Pesanan", "to": "order.productOrder"}},
+          "refusals": [],
+          "undo": {"never": "Ini sudah pembatalan."},
+          "permission": "order:productOrder:hold",
+          "hidden": true
+        },
+        "order.productOrder.approve": {
+          "title": "Setujui pesanan",
+          "description": "Pesanan diterima dan mulai dikerjakan.",
+          "icon": "CircleCheck",
+          "resource": "productOrder",
+          "kind": "change",
+          "from": ["acknowledged", "pending", "held"],
+          "to": "inProgress.accepted",
+          "call": {
+            "method": "POST",
+            "path": "/productOrder/{record}/approve",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pesanan", "to": "order.productOrder", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pesanan", "to": "order.productOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pesanan sekarang"}],
+          "undo": {
+            "action": "order.productOrder.undo-hold",
+            "input": {"record": "output.record", "done": "output.done"},
+            "title": "Kembalikan status pesanan"
+          },
+          "permission": "order:productOrder:approve",
+          "example": {"record": {"id": "ORD-1"}},
+          "emits": ["order.productOrder.changed", "order.productOrder.stateChanged"]
+        },
+        "order.productOrder.cancel": {
+          "title": "Batalkan pesanan",
+          "description": "Pesanan ditutup dan tidak dikerjakan.",
+          "icon": "Ban",
+          "tone": "danger",
+          "resource": "productOrder",
+          "kind": "create",
+          "to": "done",
+          "call": {"method": "POST", "path": "/cancelProductOrder", "idempotent": true, "keptFor": "forever"},
+          "input": {
+            "order": {
+              "type": "reference",
+              "title": "Pesanan",
+              "to": "order.productOrder",
+              "required": true,
+              "at": "productOrder"
+            },
+            "reason": {"type": "text", "title": "Alasan", "required": true, "at": "cancellationReason"}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembatalan pesanan", "to": "order.cancelProductOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "does": ["Mengubah status pesanan menjadi Dibatalkan"],
+          "refusals": [{"code": "too-late", "title": "Pesanan sudah selesai atau sudah dibatalkan"}],
+          "undo": {"never": "Pesanan yang sudah dibatalkan tidak dihidupkan lagi. Buat pesanan baru."},
+          "permission": "order:cancelProductOrder:create",
+          "example": {"order": {"id": "ORD-1"}, "reason": "Contoh"},
+          "emits": [
+            "order.productOrder.changed",
+            "order.productOrder.stateChanged",
+            "order.cancelProductOrder.created"
+          ]
+        }
+      },
+      "queries": {
+        "order.productOrder.find": {
+          "title": "Cari pesanan",
+          "resource": "productOrder",
+          "call": {"method": "GET", "path": "/productOrder"},
+          "filters": ["number", "state", "customer", "creationDate"],
+          "permission": "order:productOrder:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "stock",
+      "title": "Stok",
+      "language": "id",
+      "source": {"spec": "tmf687/4.0.0"},
+      "revision": "525fb7b2edb5d35f",
+      "basePath": "/tmf-api/stock/v4",
+      "resources": {
+        "productStock": {
+          "title": "Stok barang",
+          "nameField": "name",
+          "path": "/productStock",
+          "fields": {
+            "name": {"type": "text", "title": "Nama"},
+            "productStockStatusType": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "reserved", "title": "Dipesan"}, {"value": "available", "title": "Tersedia"}, {"value": "unavailable", "title": "Tidak tersedia"}, {"value": "unknown", "title": "Belum diketahui"}]
+            },
+            "productStockLevel": {"type": "quantity", "title": "Jumlah tersedia"},
+            "minStockLevel": {"type": "quantity", "title": "Batas minimum"},
+            "reorderQuantity": {"type": "quantity", "title": "Jumlah pesan ulang"},
+            "replenishmentDate": {"type": "datetime", "title": "Rencana pengisian"},
+            "place": {"type": "reference", "title": "Lokasi", "to": null},
+            "lastUpdate": {"type": "datetime", "title": "Terakhir diubah"},
+            "product": {
+              "type": "reference",
+              "title": "Barang",
+              "at": "stockedProduct.productOffering",
+              "to": "catalog.productOffering"
+            }
+          },
+          "states": {"field": "productStockStatusType", "moves": []}
+        },
+        "reserveProductStock": {
+          "title": "Pemesanan stok",
+          "nameField": ["for", "creationDate"],
+          "path": "/reserveProductStock",
+          "fields": {
+            "reserveProductStockState": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "accepted", "title": "Ditahan"}, {"value": "terminatedWithError", "title": "Gagal"}, {"value": "inProgress", "title": "Diproses"}, {"value": "done", "title": "Selesai"}]
+            },
+            "creationDate": {"type": "datetime", "title": "Dibuat"},
+            "requiredAvailabilityDate": {"type": "datetime", "title": "Dibutuhkan pada"},
+            "reserveProductStockItem": {
+              "type": "list",
+              "title": "Barang",
+              "of": {"requestedProduct.productOffering": {"type": "reference", "title": "Barang", "to": "catalog.productOffering"}, "quantityRequested": {"type": "quantity", "title": "Jumlah diminta"}, "quantityReserved": {"type": "quantity", "title": "Jumlah ditahan"}, "productStockReserved": {"type": "reference", "title": "Diambil dari", "to": "stock.productStock"}}
+            },
+            "for": {
+              "type": "reference",
+              "title": "Untuk",
+              "at": "relatedEntity[role=reservedFor]",
+              "to": "order.productOrder"
+            }
+          },
+          "states": {
+            "field": "reserveProductStockState",
+            "moves": [
+              {"from": null, "to": "accepted", "action": "stock.productStock.reserve"},
+              {"from": "accepted", "to": "done", "action": "stock.productStock.release"}
+            ]
+          }
+        }
+      },
+      "events": {
+        "stock.productStock.created": {
+          "title": "Stok barang dibuat",
+          "resource": "productStock",
+          "eventType": "ProductStockCreateEvent",
+          "exchange": "stock.events",
+          "permission": "stock:productStock:read"
+        },
+        "stock.productStock.changed": {
+          "title": "Stok barang berubah",
+          "resource": "productStock",
+          "eventType": "ProductStockAttributeValueChangeEvent",
+          "exchange": "stock.events",
+          "permission": "stock:productStock:read"
+        },
+        "stock.productStock.stateChanged": {
+          "title": "Status stok barang berubah",
+          "resource": "productStock",
+          "eventType": "ProductStockStateChangeEvent",
+          "exchange": "stock.events",
+          "permission": "stock:productStock:read"
+        },
+        "stock.productStock.deleted": {
+          "title": "Stok barang dihapus",
+          "resource": "productStock",
+          "eventType": "ProductStockDeleteEvent",
+          "exchange": "stock.events",
+          "permission": "stock:productStock:read"
+        },
+        "stock.reserveProductStock.created": {
+          "title": "Pemesanan stok dibuat",
+          "resource": "reserveProductStock",
+          "eventType": "ReserveProductStockCreateEvent",
+          "exchange": "stock.events",
+          "permission": "stock:reserveProductStock:read"
+        },
+        "stock.reserveProductStock.changed": {
+          "title": "Pemesanan stok berubah",
+          "resource": "reserveProductStock",
+          "eventType": "ReserveProductStockAttributeValueChangeEvent",
+          "exchange": "stock.events",
+          "permission": "stock:reserveProductStock:read"
+        },
+        "stock.reserveProductStock.stateChanged": {
+          "title": "Status pemesanan stok berubah",
+          "resource": "reserveProductStock",
+          "eventType": "ReserveProductStockStateChangeEvent",
+          "exchange": "stock.events",
+          "permission": "stock:reserveProductStock:read"
+        }
+      },
+      "actions": {
+        "stock.productStock.reserve": {
+          "title": "Pesan stok",
+          "description": "Menahan sejumlah barang untuk sebuah pesanan. Ditolak bila stok tidak cukup.",
+          "icon": "PackageCheck",
+          "resource": "productStock",
+          "kind": "create",
+          "to": "accepted",
+          "call": {
+            "method": "POST",
+            "path": "/reserveProductStock",
+            "headers": {"Prefer": "handling=strict"},
+            "fixed": {"reserveProductStockItem[].id": "{n}", "relatedEntity[].role": "reservedFor"},
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "items": {
+              "type": "list",
+              "title": "Barang",
+              "of": {"product": {"type": "reference", "title": "Barang", "to": "catalog.productOffering", "with": {"@referredType": "ProductOffering"}, "required": true, "at": "requestedProduct.productOffering"}, "quantity": {"type": "number", "title": "Jumlah", "min": 1, "required": true, "at": "quantityRequested.amount"}},
+              "required": true,
+              "at": "reserveProductStockItem"
+            },
+            "for": {
+              "type": "reference",
+              "title": "Untuk",
+              "to": "order.productOrder",
+              "with": {"@referredType": "ProductOrder"},
+              "at": "relatedEntity[0]"
+            }
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pemesanan stok", "to": "stock.reserveProductStock"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "does": ["Mengurangi jumlah tersedia pada stok barang"],
+          "refusals": [
+            {"code": "not-enough", "title": "Stok tidak cukup"},
+            {"code": "no-stock", "title": "Barang ini belum punya stok"}
+          ],
+          "undo": {
+            "action": "stock.productStock.release",
+            "input": {"record": "output.record"},
+            "title": "Lepas stok"
+          },
+          "permission": "stock:reserveProductStock:create",
+          "example": {"items": [{"product": {"id": "off-1"}, "quantity": 2}]},
+          "emits": ["stock.productStock.changed", "stock.reserveProductStock.created"]
+        },
+        "stock.productStock.release": {
+          "title": "Lepas stok",
+          "description": "Mengembalikan barang yang ditahan ke stok.",
+          "icon": "PackageOpen",
+          "resource": "productStock",
+          "kind": "change",
+          "from": ["accepted"],
+          "to": "done",
+          "call": {
+            "method": "POST",
+            "path": "/reserveProductStock/{record}/release",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {
+              "type": "reference",
+              "title": "Pemesanan stok",
+              "to": "stock.reserveProductStock",
+              "required": true
+            }
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pemesanan stok", "to": "stock.reserveProductStock"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "does": ["Menambah jumlah tersedia pada stok barang"],
+          "refusals": [
+            {"code": "status", "title": "Tidak bisa pada status pemesanan stok sekarang"},
+            {"code": "stock-gone", "title": "Catatan stok asalnya sudah dihapus"}
+          ],
+          "undo": {
+            "never": "Barang yang sudah dilepas bisa langsung dipakai pesanan lain. Pesan lagi bila masih perlu."
+          },
+          "permission": "stock:reserveProductStock:release",
+          "emits": [
+            "stock.productStock.changed",
+            "stock.reserveProductStock.changed",
+            "stock.reserveProductStock.stateChanged"
+          ]
+        }
+      },
+      "queries": {
+        "stock.productStock.find": {
+          "title": "Cari stok barang",
+          "resource": "productStock",
+          "call": {"method": "GET", "path": "/productStock"},
+          "filters": ["name", "productStockStatusType", "replenishmentDate", "place", "lastUpdate", "product"],
+          "permission": "stock:productStock:list"
+        },
+        "stock.reserveProductStock.find": {
+          "title": "Cari pemesanan stok",
+          "resource": "reserveProductStock",
+          "call": {"method": "GET", "path": "/reserveProductStock"},
+          "filters": ["reserveProductStockState", "creationDate", "requiredAvailabilityDate", "for"],
+          "permission": "stock:reserveProductStock:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "bill",
+      "title": "Tagihan",
+      "language": "id",
+      "source": {"spec": "tmf678/5.0.0"},
+      "revision": "0123456789abcdef",
+      "basePath": "/tmf-api/customerBillManagement/v5",
+      "resources": {
+        "customerBill": {
+          "title": "Tagihan",
+          "plural": "Tagihan",
+          "nameField": ["billNo"],
+          "path": "/customerBill",
+          "fields": {
+            "billNo": {"type": "text", "title": "Nomor tagihan"},
+            "state": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "new", "title": "Baru"}, {"value": "sent", "title": "Terkirim"}, {"value": "partiallyPaid", "title": "Dibayar sebagian"}, {"value": "settled", "title": "Lunas"}]
+            },
+            "customer": {
+              "type": "reference",
+              "title": "Pelanggan",
+              "to": ["party.individual", "party.organization"],
+              "at": "relatedParty[role=Customer].partyOrPartyRole",
+              "personal": true
+            },
+            "taxIncludedAmount": {"type": "money", "title": "Jumlah"},
+            "remainingAmount": {"type": "money", "title": "Sisa"},
+            "billDate": {"type": "datetime", "title": "Tanggal tagihan"},
+            "paymentDueDate": {"type": "datetime", "title": "Jatuh tempo"}
+          },
+          "states": {
+            "field": "state",
+            "moves": [
+              {"from": null, "to": "new", "action": "bill.customerBill.issue"},
+              {"from": "new", "to": "settled", "action": "bill.customerBill.withdraw"}
+            ]
+          }
+        }
+      },
+      "events": {
+        "bill.customerBill.created": {
+          "title": "Tagihan dibuat",
+          "resource": "customerBill",
+          "eventType": "CustomerBillCreateEvent",
+          "exchange": "bill.events",
+          "permission": "bill:customerBill:read"
+        },
+        "bill.customerBill.changed": {
+          "title": "Tagihan berubah",
+          "resource": "customerBill",
+          "eventType": "CustomerBillAttributeValueChangeEvent",
+          "exchange": "bill.events",
+          "permission": "bill:customerBill:read"
+        },
+        "bill.customerBill.stateChanged": {
+          "title": "Status tagihan berubah",
+          "resource": "customerBill",
+          "eventType": "CustomerBillStateChangeEvent",
+          "exchange": "bill.events",
+          "permission": "bill:customerBill:read"
+        },
+        "bill.customerBill.deleted": {
+          "title": "Tagihan dihapus",
+          "resource": "customerBill",
+          "eventType": "CustomerBillDeleteEvent",
+          "exchange": "bill.events",
+          "permission": "bill:customerBill:read"
+        }
+      },
+      "actions": {
+        "bill.customerBill.issue": {
+          "title": "Terbitkan tagihan",
+          "description": "Menagih pelanggan.",
+          "icon": "ReceiptText",
+          "resource": "customerBill",
+          "kind": "create",
+          "to": "new",
+          "call": {"method": "POST", "path": "/customerBill/issue", "idempotent": true, "keptFor": "forever"},
+          "input": {
+            "customer": {
+              "type": "reference",
+              "title": "Pelanggan",
+              "to": ["party.individual", "party.organization"],
+              "required": true,
+              "at": "relatedParty[0].partyOrPartyRole",
+              "personal": true
+            },
+            "amount": {"type": "money", "title": "Jumlah", "required": true, "at": "taxIncludedAmount"},
+            "due": {"type": "datetime", "title": "Jatuh tempo", "at": "paymentDueDate"},
+            "subject": {"type": "text", "title": "Untuk", "required": true, "maxLength": 255}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Tagihan", "to": "bill.customerBill"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [],
+          "undo": {
+            "action": "bill.customerBill.withdraw",
+            "input": {"record": "output.record"},
+            "title": "Batalkan tagihan"
+          },
+          "permission": "bill:customerBill:create",
+          "example": {
+            "customer": {"id": "par-1", "name": "Contoh pelanggan"},
+            "amount": {"unit": "IDR", "value": 12000000},
+            "subject": "Pesanan contoh"
+          },
+          "emits": ["bill.customerBill.created"]
+        },
+        "bill.customerBill.withdraw": {
+          "title": "Batalkan tagihan",
+          "description": "Menutup tagihan dengan nota kredit sebesar sisanya.",
+          "icon": "ReceiptText",
+          "tone": "danger",
+          "resource": "customerBill",
+          "kind": "change",
+          "from": ["new", "sent"],
+          "to": "settled",
+          "call": {
+            "method": "POST",
+            "path": "/customerBill/{record}/withdraw",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Tagihan", "to": "bill.customerBill", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Tagihan", "to": "bill.customerBill"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "does": ["Membuat nota kredit"],
+          "refusals": [{"code": "status", "title": "Tagihan sudah dibayar atau sudah ditutup"}],
+          "undo": {"never": "Nota kredit yang sudah terbit tidak ditarik lagi. Terbitkan tagihan baru."},
+          "permission": "bill:customerBill:withdraw",
+          "emits": [
+            "bill.customerBill.changed",
+            "bill.customerBill.stateChanged",
+            "bill.customerBill.created"
+          ]
+        }
+      },
+      "queries": {
+        "bill.customerBill.find": {
+          "title": "Cari tagihan",
+          "resource": "customerBill",
+          "call": {"method": "GET", "path": "/customerBill"},
+          "filters": ["billNo", "state", "customer", "billDate"],
+          "permission": "bill:customerBill:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "party",
+      "title": "Pelanggan",
+      "language": "id",
+      "source": {"spec": "tmf632/5.0.0"},
+      "revision": "0123456789abcdef",
+      "basePath": "/tmf-api/party/v5",
+      "resources": {
+        "individual": {
+          "title": "Perorangan",
+          "plural": "Perorangan",
+          "nameField": "fullName",
+          "path": "/individual",
+          "fields": {
+            "fullName": {"type": "text", "title": "Nama lengkap", "personal": true},
+            "givenName": {"type": "text", "title": "Nama depan", "personal": true},
+            "birthDate": {"type": "date", "title": "Tanggal lahir", "personal": true},
+            "status": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "initialized", "title": "Baru"}, {"value": "validated", "title": "Sudah diperiksa"}, {"value": "deceased", "title": "Meninggal"}]
+            }
+          }
+        },
+        "organization": {
+          "title": "Perusahaan",
+          "plural": "Perusahaan",
+          "nameField": "name",
+          "path": "/organization",
+          "fields": {
+            "name": {"type": "text", "title": "Nama"},
+            "tradingName": {"type": "text", "title": "Nama dagang"},
+            "isHeadOffice": {"type": "boolean", "title": "Kantor pusat"},
+            "status": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "initialized", "title": "Baru"}, {"value": "validated", "title": "Sudah diperiksa"}, {"value": "closed", "title": "Tutup"}]
+            }
+          }
+        }
+      },
+      "events": {
+        "party.individual.created": {
+          "title": "Perorangan dibuat",
+          "resource": "individual",
+          "eventType": "IndividualCreateEvent",
+          "exchange": "party.events",
+          "permission": "party:individual:read"
+        },
+        "party.individual.changed": {
+          "title": "Perorangan berubah",
+          "resource": "individual",
+          "eventType": "IndividualAttributeValueChangeEvent",
+          "exchange": "party.events",
+          "permission": "party:individual:read"
+        },
+        "party.individual.deleted": {
+          "title": "Perorangan dihapus",
+          "resource": "individual",
+          "eventType": "IndividualDeleteEvent",
+          "exchange": "party.events",
+          "permission": "party:individual:read"
+        },
+        "party.organization.created": {
+          "title": "Perusahaan dibuat",
+          "resource": "organization",
+          "eventType": "OrganizationCreateEvent",
+          "exchange": "party.events",
+          "permission": "party:organization:read"
+        },
+        "party.organization.changed": {
+          "title": "Perusahaan berubah",
+          "resource": "organization",
+          "eventType": "OrganizationAttributeValueChangeEvent",
+          "exchange": "party.events",
+          "permission": "party:organization:read"
+        },
+        "party.organization.deleted": {
+          "title": "Perusahaan dihapus",
+          "resource": "organization",
+          "eventType": "OrganizationDeleteEvent",
+          "exchange": "party.events",
+          "permission": "party:organization:read"
+        }
+      },
+      "actions": {},
+      "queries": {
+        "party.individual.find": {
+          "title": "Cari perorangan",
+          "resource": "individual",
+          "call": {"method": "GET", "path": "/individual"},
+          "filters": ["fullName", "status"],
+          "permission": "party:individual:list"
+        },
+        "party.organization.find": {
+          "title": "Cari perusahaan",
+          "resource": "organization",
+          "call": {"method": "GET", "path": "/organization"},
+          "filters": ["name", "status"],
+          "permission": "party:organization:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "catalog",
+      "title": "Katalog",
+      "language": "id",
+      "source": {"spec": "tmf620/5.0.0"},
+      "revision": "0123456789abcdef",
+      "basePath": "/tmf-api/productCatalogManagement/v5",
+      "resources": {
+        "productOffering": {
+          "title": "Barang",
+          "plural": "Barang",
+          "nameField": "name",
+          "path": "/productOffering",
+          "fields": {
+            "name": {"type": "text", "title": "Nama"},
+            "description": {"type": "text", "title": "Keterangan"},
+            "lifecycleStatus": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "Active", "title": "Dijual"}, {"value": "Retired", "title": "Tidak dijual lagi"}],
+              "open": true
+            },
+            "isSellable": {"type": "boolean", "title": "Bisa dijual"},
+            "lastUpdate": {"type": "datetime", "title": "Terakhir diubah"}
+          }
+        }
+      },
+      "events": {
+        "catalog.productOffering.created": {
+          "title": "Barang dibuat",
+          "resource": "productOffering",
+          "eventType": "ProductOfferingCreateEvent",
+          "exchange": "catalog.events",
+          "permission": "catalog:productOffering:read"
+        },
+        "catalog.productOffering.changed": {
+          "title": "Barang berubah",
+          "resource": "productOffering",
+          "eventType": "ProductOfferingAttributeValueChangeEvent",
+          "exchange": "catalog.events",
+          "permission": "catalog:productOffering:read"
+        },
+        "catalog.productOffering.deleted": {
+          "title": "Barang dihapus",
+          "resource": "productOffering",
+          "eventType": "ProductOfferingDeleteEvent",
+          "exchange": "catalog.events",
+          "permission": "catalog:productOffering:read"
+        }
+      },
+      "actions": {},
+      "queries": {
+        "catalog.productOffering.find": {
+          "title": "Cari barang",
+          "resource": "productOffering",
+          "call": {"method": "GET", "path": "/productOffering"},
+          "filters": ["name", "lifecycleStatus"],
+          "permission": "catalog:productOffering:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "procurement",
+      "title": "Pembelian",
+      "language": "id",
+      "source": {"domain": "purchase-order"},
+      "revision": "0123456789abcdef",
+      "basePath": "/api/procurement/v1",
+      "resources": {
+        "purchaseOrder": {
+          "title": "Pembelian",
+          "plural": "Pembelian",
+          "nameField": ["number"],
+          "path": "/purchase-orders",
+          "fields": {
+            "number": {"type": "text", "title": "Nomor pembelian"},
+            "status": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "draft", "title": "Konsep"}, {"value": "submitted", "title": "Diajukan"}, {"value": "approved", "title": "Disetujui"}, {"value": "sent", "title": "Dikirim"}, {"value": "received", "title": "Barang diterima"}, {"value": "closed", "title": "Selesai"}, {"value": "cancelled", "title": "Dibatalkan"}]
+            },
+            "supplier": {"type": "reference", "title": "Pemasok", "to": null},
+            "totalAmount": {"type": "number", "title": "Nilai pembelian"},
+            "line": {
+              "type": "list",
+              "title": "Barang yang dibeli",
+              "of": {"sku": {"type": "text", "title": "Kode barang"}, "quantity": {"type": "integer", "title": "Jumlah"}, "unitPrice": {"type": "number", "title": "Harga satuan"}}
+            }
+          },
+          "states": {"field": "status", "moves": []}
+        }
+      },
+      "events": {
+        "procurement.purchaseOrder.created": {
+          "title": "Pembelian dibuat",
+          "resource": "purchaseOrder",
+          "eventType": "PurchaseOrderCreateEvent",
+          "exchange": "procurement.events",
+          "permission": "procurement:purchaseOrder:read"
+        },
+        "procurement.purchaseOrder.changed": {
+          "title": "Pembelian berubah",
+          "resource": "purchaseOrder",
+          "eventType": "PurchaseOrderAttributeValueChangeEvent",
+          "exchange": "procurement.events",
+          "permission": "procurement:purchaseOrder:read"
+        },
+        "procurement.purchaseOrder.stateChanged": {
+          "title": "Status pembelian berubah",
+          "resource": "purchaseOrder",
+          "eventType": "PurchaseOrderStateChangeEvent",
+          "exchange": "procurement.events",
+          "permission": "procurement:purchaseOrder:read"
+        },
+        "procurement.purchaseOrder.deleted": {
+          "title": "Pembelian dihapus",
+          "resource": "purchaseOrder",
+          "eventType": "PurchaseOrderDeleteEvent",
+          "exchange": "procurement.events",
+          "permission": "procurement:purchaseOrder:read"
+        }
+      },
+      "actions": {
+        "procurement.purchaseOrder.approve": {
+          "title": "Setujui pembelian",
+          "icon": "CircleCheck",
+          "resource": "purchaseOrder",
+          "kind": "change",
+          "call": {
+            "method": "POST",
+            "path": "/purchase-orders/{record}/x",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pembelian", "to": "procurement.purchaseOrder", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembelian", "to": "procurement.purchaseOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pembelian sekarang"}],
+          "undo": {
+            "action": "procurement.purchaseOrder.undo-approve",
+            "input": {"record": "output.record"},
+            "title": "Kembalikan status pembelian"
+          },
+          "permission": "procurement:purchaseOrder:update",
+          "emits": ["procurement.purchaseOrder.stateChanged"]
+        },
+        "procurement.purchaseOrder.send": {
+          "title": "Kirim ke pemasok",
+          "icon": "Send",
+          "resource": "purchaseOrder",
+          "kind": "change",
+          "call": {
+            "method": "POST",
+            "path": "/purchase-orders/{record}/x",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pembelian", "to": "procurement.purchaseOrder", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembelian", "to": "procurement.purchaseOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pembelian sekarang"}],
+          "undo": {"never": "Pesanan yang sudah dikirim ke pemasok tidak bisa ditarik."},
+          "permission": "procurement:purchaseOrder:update",
+          "emits": ["procurement.purchaseOrder.stateChanged"]
+        },
+        "procurement.purchaseOrder.close": {
+          "title": "Tutup pembelian",
+          "icon": "PackageCheck",
+          "resource": "purchaseOrder",
+          "kind": "change",
+          "call": {
+            "method": "POST",
+            "path": "/purchase-orders/{record}/x",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pembelian", "to": "procurement.purchaseOrder", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembelian", "to": "procurement.purchaseOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pembelian sekarang"}],
+          "undo": {"never": "Pembelian yang sudah ditutup tidak dibuka lagi."},
+          "permission": "procurement:purchaseOrder:update",
+          "emits": ["procurement.purchaseOrder.stateChanged"]
+        },
+        "procurement.purchaseOrder.cancel": {
+          "title": "Batalkan pembelian",
+          "icon": "Ban",
+          "resource": "purchaseOrder",
+          "kind": "change",
+          "call": {
+            "method": "POST",
+            "path": "/purchase-orders/{record}/x",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pembelian", "to": "procurement.purchaseOrder", "required": true},
+            "reason": {"type": "text", "title": "Alasan", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembelian", "to": "procurement.purchaseOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pembelian sekarang"}],
+          "undo": {"never": "Pembelian yang sudah dibatalkan tidak dihidupkan lagi."},
+          "permission": "procurement:purchaseOrder:update",
+          "emits": ["procurement.purchaseOrder.stateChanged"],
+          "tone": "danger"
+        },
+        "procurement.purchaseOrder.undo-approve": {
+          "title": "Kembalikan status pembelian",
+          "icon": "Undo2",
+          "resource": "purchaseOrder",
+          "kind": "change",
+          "call": {
+            "method": "POST",
+            "path": "/purchase-orders/{record}/x",
+            "idempotent": true,
+            "keptFor": "forever"
+          },
+          "input": {
+            "record": {"type": "reference", "title": "Pembelian", "to": "procurement.purchaseOrder", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pembelian", "to": "procurement.purchaseOrder"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [{"code": "status", "title": "Tidak bisa pada status pembelian sekarang"}],
+          "undo": {"never": "Ini sudah pembatalan."},
+          "permission": "procurement:purchaseOrder:update",
+          "emits": ["procurement.purchaseOrder.stateChanged"],
+          "hidden": true
+        }
+      },
+      "queries": {
+        "procurement.purchaseOrder.find": {
+          "title": "Cari pembelian",
+          "resource": "purchaseOrder",
+          "call": {"method": "GET", "path": "/purchaseOrder"},
+          "filters": ["number", "status"],
+          "permission": "procurement:purchaseOrder:list"
+        }
+      }
+    },
+    {
+      "apiVersion": "capabilities/v1",
+      "component": "inspection",
+      "title": "Pemeriksaan",
+      "language": "id",
+      "source": {"domain": "inspection"},
+      "revision": "0123456789abcdef",
+      "basePath": "/api/inspection/v1",
+      "resources": {
+        "inspection": {
+          "title": "Pemeriksaan",
+          "plural": "Pemeriksaan",
+          "nameField": ["number"],
+          "path": "/inspections",
+          "fields": {
+            "number": {"type": "text", "title": "Nomor pemeriksaan"},
+            "status": {
+              "type": "choice",
+              "title": "Status",
+              "options": [{"value": "Scheduled", "title": "Dijadwalkan"}, {"value": "InProgress", "title": "Dikerjakan"}, {"value": "Completed", "title": "Selesai"}, {"value": "Expired", "title": "Lewat waktu"}]
+            },
+            "site": {"type": "reference", "title": "Lokasi", "to": "inspection.site"},
+            "dueAt": {"type": "datetime", "title": "Paling lambat"}
+          }
+        },
+        "site": {
+          "title": "Lokasi",
+          "plural": "Lokasi",
+          "nameField": "name",
+          "path": "/sites",
+          "fields": {"name": {"type": "text", "title": "Nama"}}
+        },
+        "sheetVersion": {
+          "title": "Lembar periksa",
+          "plural": "Lembar periksa",
+          "nameField": "name",
+          "path": "/sheet-versions",
+          "fields": {"name": {"type": "text", "title": "Nama"}}
+        }
+      },
+      "events": {
+        "inspection.inspection.created": {
+          "title": "Pemeriksaan dibuat",
+          "resource": "inspection",
+          "eventType": "InspectionCreateEvent",
+          "exchange": "inspection.events",
+          "permission": "inspection:inspection:read"
+        },
+        "inspection.inspection.changed": {
+          "title": "Pemeriksaan berubah",
+          "resource": "inspection",
+          "eventType": "InspectionAttributeValueChangeEvent",
+          "exchange": "inspection.events",
+          "permission": "inspection:inspection:read"
+        },
+        "inspection.inspection.stateChanged": {
+          "title": "Status pemeriksaan berubah",
+          "resource": "inspection",
+          "eventType": "InspectionStateChangeEvent",
+          "exchange": "inspection.events",
+          "permission": "inspection:inspection:read"
+        },
+        "inspection.inspection.deleted": {
+          "title": "Pemeriksaan dihapus",
+          "resource": "inspection",
+          "eventType": "InspectionDeleteEvent",
+          "exchange": "inspection.events",
+          "permission": "inspection:inspection:read"
+        }
+      },
+      "actions": {
+        "inspection.inspection.create": {
+          "title": "Jadwalkan pemeriksaan",
+          "description": "Membuat pekerjaan periksa untuk petugas.",
+          "icon": "ClipboardCheck",
+          "resource": "inspection",
+          "kind": "create",
+          "call": {"method": "POST", "path": "/inspections", "idempotent": true, "keptFor": "forever"},
+          "input": {
+            "sheetVersion": {
+              "type": "reference",
+              "title": "Lembar periksa",
+              "to": "inspection.sheetVersion",
+              "required": true
+            },
+            "site": {"type": "reference", "title": "Lokasi", "to": "inspection.site", "required": true},
+            "dueAt": {"type": "datetime", "title": "Paling lambat", "required": true},
+            "note": {"type": "text", "title": "Catatan"}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pemeriksaan", "to": "inspection.inspection"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [],
+          "undo": {
+            "action": "inspection.inspection.cancel",
+            "input": {"record": "output.record"},
+            "title": "Batalkan pemeriksaan"
+          },
+          "permission": "inspection:inspection:create",
+          "emits": ["inspection.inspection.created"]
+        },
+        "inspection.inspection.cancel": {
+          "title": "Batalkan pemeriksaan",
+          "icon": "Ban",
+          "resource": "inspection",
+          "kind": "change",
+          "call": {"method": "POST", "path": "/inspections/{record}/cancel"},
+          "input": {
+            "record": {"type": "reference", "title": "Pemeriksaan", "to": "inspection.inspection", "required": true}
+          },
+          "output": {
+            "record": {"type": "record", "title": "Pemeriksaan", "to": "inspection.inspection"},
+            "done": {"type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true}
+          },
+          "refusals": [],
+          "undo": {"never": "Pemeriksaan yang sudah dibatalkan tidak dihidupkan lagi."},
+          "permission": "inspection:inspection:cancel"
+        }
+      },
+      "queries": {
+        "inspection.inspection.find": {
+          "title": "Cari pemeriksaan",
+          "resource": "inspection",
+          "call": {"method": "GET", "path": "/inspection"},
+          "filters": ["number", "status", "site"],
+          "permission": "inspection:inspection:list"
+        },
+        "inspection.site.find": {
+          "title": "Cari lokasi",
+          "resource": "site",
+          "call": {"method": "GET", "path": "/site"},
+          "filters": ["name"],
+          "permission": "inspection:site:list"
+        },
+        "inspection.sheetVersion.find": {
+          "title": "Cari lembar periksa",
+          "resource": "sheetVersion",
+          "call": {"method": "GET", "path": "/sheetVersion"},
+          "filters": ["name"],
+          "permission": "inspection:sheetVersion:list"
+        }
+      }
+    }
+  ],
+  "flows": [
+    {"id": "pesanan-sampai-tagihan", "title": "Pesanan sampai tagihan", "ask": null},
+    {"id": "pembelian-barang", "title": "Pembelian barang", "ask": null},
+    {
+      "id": "periksa-barang",
+      "title": "Pemeriksaan barang",
+      "ask": [
+        {
+          "name": "order",
+          "type": "reference",
+          "to": "procurement.purchaseOrder",
+          "title": "Pesanan",
+          "required": true
+        },
+        {"name": "sku", "type": "text", "title": "Kode barang", "required": true}
+      ]
+    }
+  ],
+  "roles": [
+    {"id": "admin", "title": "Admin aplikasi"},
+    {"id": "admin-penjualan", "title": "Admin penjualan"},
+    {"id": "manajer-penjualan", "title": "Manajer penjualan"},
+    {"id": "kepala-bagian", "title": "Kepala bagian"},
+    {"id": "direktur", "title": "Direktur"},
+    {"id": "wakil-direktur", "title": "Wakil direktur"},
+    {"id": "pembelian", "title": "Bagian pembelian"},
+    {"id": "gudang", "title": "Bagian gudang"}
+  ],
+  "steps": [],
+  "limits": {"steps": 100, "rows": 200, "retry": "30d", "wait": "365d"}
+}
