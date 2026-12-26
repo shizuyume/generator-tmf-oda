@@ -1,0 +1,186 @@
+package tree
+
+import (
+	"bytes"
+	"encoding/json"
+	"time"
+
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/tmf"
+)
+
+// MaxDepth is how deep a payload may be: far more than any spec has, and few enough to read quickly.
+const MaxDepth = 64
+
+// Shallow refuses a payload that is deeper than that. Lists can be inside of themselves, so nothing
+// else would end it.
+func Shallow(o jsonx.Obj, errs *jsonx.Errs) {
+	for name, raw := range o {
+		if depth(raw) > MaxDepth {
+			errs.Add(name, "is more than %d levels deep", MaxDepth)
+			delete(o, name)
+		}
+	}
+}
+
+func depth(raw json.RawMessage) int {
+	deepest, now, text := 0, 0, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case text && c == '\\':
+			i++
+		case c == '"':
+			text = !text
+		case text:
+		case c == '{' || c == '[':
+			now++
+			deepest = max(deepest, now)
+		case c == '}' || c == ']':
+			now--
+		}
+	}
+	return deepest
+}
+
+// Refuse says what cannot be given here. The spec has something inside of itself again, through
+// something else, and there only a reference to it is kept: what is refused belongs to the record that
+// is referred to. Better than to take it and lose it.
+func Refuse(o jsonx.Obj, key, parent, what string, errs *jsonx.Errs, refused ...string) {
+	raw := bytes.TrimSpace(o[key])
+	at := jsonx.Path(parent, key)
+	if len(raw) == 0 || raw[0] != '[' {
+		refuse(raw, at, what, errs, refused)
+		return
+	}
+	var items []json.RawMessage
+	_ = json.Unmarshal(raw, &items)
+	for i, item := range items {
+		refuse(item, jsonx.Index(at, i), what, errs, refused)
+	}
+}
+
+func refuse(raw json.RawMessage, at, what string, errs *jsonx.Errs, refused []string) {
+	var o jsonx.Obj
+	_ = json.Unmarshal(raw, &o)
+	for _, name := range refused {
+		switch string(bytes.TrimSpace(o[name])) {
+		case "", "null", "[]", "{}":
+		default:
+			errs.AddCode(jsonx.Path(at, name), "reference-only", nil, "cannot be given here: only a reference to the %s is kept at this depth, so send this with the record itself", what)
+		}
+	}
+}
+
+// Needed records what is wrong when a required attribute is not there: a change may leave it out, but
+// not take it away.
+func Needed[T any](f jsonx.Field[T], path string, create bool, errs *jsonx.Errs) {
+	if create {
+		jsonx.Required(f, path, errs)
+		return
+	}
+	jsonx.NotNull(f, path, errs)
+}
+
+// Fits refuses a number that its column would round.
+func Fits(f jsonx.Field[tmf.Decimal], path string, precision, scale int, errs *jsonx.Errs) {
+	if !f.Has() {
+		return
+	}
+	if why := f.V.Problem(precision, scale); why != "" {
+		errs.Add(path, "%s", why)
+	}
+}
+
+// Check validates an object that was sent.
+func Check[I any](f jsonx.Field[I], path string, errs *jsonx.Errs, validate func(I, string, bool, *jsonx.Errs)) {
+	if f.Has() {
+		validate(f.V, path, true, errs)
+	}
+}
+
+// CheckEach validates the elements of a list that was sent, and how many there are.
+func CheckEach[I any](f jsonx.Field[[]I], path string, atLeast int, errs *jsonx.Errs, validate func(I, string, bool, *jsonx.Errs)) {
+	jsonx.MinItems(f, path, atLeast, errs)
+	for i, item := range f.V {
+		validate(item, jsonx.Index(path, i), true, errs)
+	}
+}
+
+// CheckTexts validates the elements of a list of texts: how long they are, and which ones there are.
+func CheckTexts(f jsonx.Field[[]string], path string, longest int, allowed []string, errs *jsonx.Errs) {
+	for i, text := range f.V {
+		item := jsonx.Field[string]{Set: true, V: text}
+		if longest > 0 {
+			jsonx.MaxLength(item, jsonx.Index(path, i), longest, errs)
+		}
+		if len(allowed) > 0 {
+			jsonx.OneOf(item, jsonx.Index(path, i), allowed, errs)
+		}
+	}
+}
+
+// Row is the row of an object that was sent; nil when there is none.
+func Row[I, B, M any](f jsonx.Field[I], b B, row func(I, B) *M) *M {
+	if !f.Has() {
+		return nil
+	}
+	return row(f.V, b)
+}
+
+// RowsOf are the rows of a list that was sent, in its order.
+func RowsOf[I, B, M any](f jsonx.Field[[]I], b B, row func(I, B) *M, place func(*M, int64)) []M {
+	if !f.Has() {
+		return nil
+	}
+	out := make([]M, len(f.V))
+	for i, item := range f.V {
+		out[i] = *row(item, b)
+		place(&out[i], int64(i))
+	}
+	return out
+}
+
+// Shown is what is said about a row; nil when there is none.
+func Shown[M, R any](m *M, show func(*M, string) R) *R {
+	if m == nil {
+		return nil
+	}
+	r := show(m, "")
+	return &r
+}
+
+// Each is what is said about the rows of a list.
+func Each[M, R any](rows []M, show func(*M, string) R) []R {
+	out := make([]R, len(rows))
+	for i := range rows {
+		out[i] = show(&rows[i], "")
+	}
+	return out
+}
+
+// Gather notes what the rows of a list refer to: rows that do not go when the list does.
+func Gather[M any](rows []M, found map[string][]string, gather func(*M, map[string][]string)) {
+	for i := range rows {
+		gather(&rows[i], found)
+	}
+}
+
+// UTC is a time as every answer has it, wherever the service runs.
+func UTC(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+// Key is what a column with a key says; "" = nothing.
+func Key(id *string) string {
+	if id == nil {
+		return ""
+	}
+	return *id
+}
+
+// Ptr is v as a nullable column keeps it.
+func Ptr[T any](v T) *T { return &v }

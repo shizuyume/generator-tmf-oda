@@ -23,6 +23,10 @@ type Document struct {
 	// CTK is tmfgen's Open API CTK kit (collection, runner, README), paths
 	// relative to the component's ctk/ directory.
 	CTK []TextFile `json:"ctk"`
+	// Exceptions are the columns that stay JSON although the tables are in third normal form, and
+	// References where the spec repeats itself, so that only a reference is kept.
+	Exceptions []Exception `json:"exceptions,omitempty"`
+	References []CutOff    `json:"references,omitempty"`
 	// OpenAPI is the contract of an API that has only some of the resources of its spec. Empty: the
 	// spec file is the contract.
 	OpenAPI string `json:"openapi,omitempty"`
@@ -37,7 +41,7 @@ type Document struct {
 
 // Solution is what a component has to know of the solution it is part of (solution.yaml).
 type Solution struct {
-	Name     string // penjualan
+	Name     string // as in solution.yaml, the same in every process
 	Language string // of what people read: id, en
 	TimeZone string
 	Currency string // of an amount that does not say; may be empty
@@ -74,6 +78,30 @@ type BridgeOptions struct {
 	RefStrategy  string `json:"refStrategy"`
 	SoftDelete   string `json:"softDelete"`
 	NestedRoutes bool   `json:"nestedRoutes"`
+	Normal       string `json:"normal"`
+}
+
+// NormalFull is the option for tables in third normal form (be-nest/emit/normalPlan.mjs).
+const NormalFull = "full"
+
+// Full reports whether the tables are in third normal form.
+func (d *Document) Full() bool { return d.Options.Normal == NormalFull }
+
+// Exception is a column that stays JSON, and why.
+type Exception struct {
+	Table  string `json:"table"`
+	Column string `json:"column"`
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// CutOff is where the spec has something inside of itself again, through something else: only a
+// reference to it is kept there, and what the spec has below is refused.
+type CutOff struct {
+	Path    string   `json:"path"`
+	Table   string   `json:"table"`
+	To      string   `json:"to"`
+	Refused []string `json:"refused"`
 }
 
 // IR is tmfgen's intermediate representation (src/ir/buildIR.mjs).
@@ -236,6 +264,7 @@ type Entity struct {
 	CorrelationColumn string     `json:"correlationColumn"`
 	CorrelationWire   string     `json:"correlationWireKey"`
 	RequiredFields    []string   `json:"requiredFields"`
+	List              bool       `json:"list"` // a row is one value of a list
 }
 
 // Column is one column of an entity.
@@ -255,6 +284,14 @@ type Column struct {
 	DeleteDate   bool        `json:"deleteDateColumn"`
 	CreateDate   bool        `json:"createDateColumn"`
 	UpdateDate   bool        `json:"updateDateColumn"`
+	Variant      *Variant    `json:"variant"`
+	Reason       string      `json:"reason"` // why it is JSON, in third normal form
+}
+
+// Variant makes a column the one for a kind of value of an attribute that has several.
+type Variant struct {
+	Of   string `json:"of"`   // the attribute
+	Kind string `json:"kind"` // text, number, boolean or object
 }
 
 // ColumnSpec is the database side of a column.
@@ -273,6 +310,10 @@ const (
 	RelManyToOneOwner  = "many-to-one-owner"
 	RelManyToOneRef    = "many-to-one-ref"
 	RelManyToOneTarget = "many-to-one"
+	// Of a table with rows inside of its own rows, in third normal form.
+	RelSelfMany   = "self-many"
+	RelSelfParent = "self-parent"
+	RelSelfRoot   = "self-root"
 )
 
 // Relation links two entities.
@@ -283,6 +324,16 @@ type Relation struct {
 	Inverse        string `json:"inverse"`
 	MinItems       *int   `json:"minItems"`
 	JoinColumnFrom string `json:"joinColumnFrom"`
+
+	// In third normal form (be-nest/emit/normalPlan.mjs); JoinColumn is there for others too.
+	Wire       string   `json:"wire"`
+	JoinColumn string   `json:"joinColumn"`
+	Nullable   bool     `json:"nullable"`
+	Checks     string   `json:"checks"` // the resource of this API a reference is about
+	Required   bool     `json:"required"`
+	Reference  string   `json:"reference"` // what is only referred to here
+	Refused    []string `json:"refused"`   // its attributes that are kept with the record itself
+	Variant    string   `json:"variant"`   // the attribute this is the list form of
 }
 
 // Name is the resolved class and table name of an entity key.

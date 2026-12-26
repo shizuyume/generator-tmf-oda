@@ -3,8 +3,16 @@ package model
 import (
 	"encoding/json"
 	"time"
+{{- if .C.Full}}
 
-	"{{.Module}}/internal/platform/tmf"
+	"gorm.io/gorm"
+{{- end}}
+
+{{if .C.Full}}	"{{.Module}}/internal/platform/filter"
+{{end}}	"{{.Module}}/internal/platform/tmf"
+{{- if .C.Full}}
+	"{{.Module}}/internal/platform/tree"
+{{- end}}
 )
 
 var (
@@ -26,8 +34,103 @@ type {{.Class}} struct {
 {{- range .Children}}
 	{{.Name}} []{{.Model.Class}} `gorm:"foreignKey:{{.Model.Owner.Name}};references:ID"`
 {{- end}}
+{{- $class := .Class}}
+{{- with .Nest}}
+	{{.Name}} []{{$class}} `gorm:"foreignKey:{{.Parent.Name}};references:ID"` // rows of this table inside of this one
+{{- end}}
 }
 
 // TableName maps {{.Class}} to its table.
 func ({{.Class}}) TableName() string { return {{quote .Table}} }
+{{- if .Full}}
+{{- if or .Refs .Children}}
+
+// hang{{.Class}} asks for what hangs on a row.
+func hang{{.Class}}(m *{{.Class}}, l *tree.Level) {
+{{- range .Refs}}
+	tree.One(l, {{quote .Wire}}, m.{{.FK.Name}}, &m.{{.Name}}, {{unexported .Model.Class}}Rows)
+{{- end}}
+{{- range .Children}}
+	tree.Many(l, {{quote .Wire}}, m.ID, &m.{{.Name}}, {{unexported .Model.Class}}Rows)
+{{- end}}
+}
+{{- end}}
+{{- if eq .Kind "root"}}
+
+// Load{{.Class}} fills in what hangs on records: the attributes asked for, all when there are none.
+func Load{{.Class}}(tx *gorm.DB, records []{{.Class}}, attributes []string) error {
+{{- if or .Refs .Children}}
+	return tree.Load(tx, records, attributes, hang{{.Class}})
+{{- else}}
+	return nil
+{{- end}}
+}
+{{- else}}
+
+func {{unexported .Class}}Rows() *tree.Rows[{{.Class}}] {
+	return &tree.Rows[{{.Class}}]{
+		Table: {{quote .Table}},
+		ID:    func(m *{{.Class}}) string { return m.ID },
+{{- if or .Refs .Children}}
+		Hang: hang{{.Class}},
+{{- end}}
+{{- with .FieldByRole "sortOrder"}}
+		Place: {{quote .Column}},
+{{- end}}
+{{- with .Owner}}
+		Owner: {{quote .Column}},
+		Of:    func(m *{{$class}}) string { return {{if .NotNull}}m.{{.Name}}{{else}}tree.Key(m.{{.Name}}){{end}} },
+{{- end}}
+{{- with .Nest}}
+		Root:   {{quote .Root.Column}},
+		Parent: {{quote .Parent.Column}},
+		In:     func(m *{{$class}}) string { return tree.Key(m.{{.Parent.Name}}) },
+		Inside: func(m *{{$class}}) *[]{{$class}} { return &m.{{.Name}} },
+{{- end}}
+	}
+}
+{{- end}}
+
+// {{.Class}}Tree is what a list can be filtered by below {{.Class}}.
+func {{.Class}}Tree() *filter.Tree {
+	return &filter.Tree{
+		Table: {{quote .Table}},
+{{- with .Value}}
+		Attrs: map[string]filter.Attr{"": {Column: {{quote .Column}}, Type: {{.FilterType}}}},
+{{- end}}
+{{- with .FilterFields}}
+		Attrs: map[string]filter.Attr{
+{{- range .}}
+			{{quote .FilterKey}}: {Column: {{quote .Column}}, Type: {{.FilterType}}},
+{{- end}}
+		},
+{{- end}}
+{{- $list := .List}}
+{{- with .Mixed}}
+		Mixed: map[string]filter.Mixed{
+{{- range .}}
+			{{if $list}}""{{else}}{{quote .Wire}}{{end}}: { {{- with .Text}}Text: {{quote .Column}}, {{end}}{{with .Number}}Number: {{quote .Column}}, {{end}}{{with .Boolean}}Boolean: {{quote .Column}}, {{end}}{{with .List}}List: &filter.Branch{Column: {{quote .Model.Owner.Column}}, To: {{.Model.Class}}Tree}{{end -}} },
+{{- end}}
+		},
+{{- end}}
+{{- with .Refs}}
+		Ones: map[string]filter.Branch{
+{{- range .}}
+			{{quote .Wire}}: {Column: {{quote .FK.Column}}, To: {{.Model.Class}}Tree},
+{{- end}}
+		},
+{{- end}}
+{{- if or .WireChildren .Nest}}
+		Lists: map[string]filter.Branch{
+{{- range .WireChildren}}
+			{{quote .Wire}}: {Column: {{quote .Model.Owner.Column}}, To: {{.Model.Class}}Tree},
+{{- end}}
+{{- with .Nest}}
+			{{quote .Wire}}: {Column: {{quote .Parent.Column}}, To: {{$class}}Tree},
+{{- end}}
+		},
+{{- end}}
+	}
+}
+{{- end}}
 {{end}}

@@ -46,6 +46,11 @@ const (
 	RoleRowVersion    = "rowVersion"
 	RoleOwnerFK       = "ownerFK"
 	RoleRefFK         = "refFK"
+	// Of tables in third normal form (normal.go).
+	RoleParent = "parent" // the row of the same table it is inside of
+	RoleRoot   = "root"   // the one all of them are in
+	RoleKind   = "kind"   // one kind of value of an attribute that has several
+	RoleValue  = "value"  // the value of a row of a list
 )
 
 // Field is one column of a model.
@@ -86,6 +91,11 @@ type Child struct {
 	Model    *Model
 	MinItems int
 	Label    string // of a domain definition (app.go)
+
+	// Of tables in third normal form (normal.go).
+	Mixed   bool     // the list form of a mixed attribute
+	Of      string   // what the elements are only references to
+	Refused []string // what it has that is kept with the record itself
 }
 
 // Ref is a many-to-one reference: an owned ref row (Resource=false) or another
@@ -112,6 +122,11 @@ type Ref struct {
 	Beside  Rule   // which of them go with what else the record refers to
 	Managed bool   // only the service writes it
 	Mine    bool   // whoever makes the record, when the request does not say
+
+	// Of tables in third normal form (normal.go).
+	Checks  *Model   // the record of this API it is about has to be there
+	Of      string   // what it is only a reference to
+	Refused []string // what that has that is kept with the record itself
 }
 
 // Model is one table / Go struct.
@@ -131,6 +146,12 @@ type Model struct {
 	UniqueSets []UniqueSet
 	Once       []*Once    // of which there is at most one live record
 	LookUps    [][]string // columns that records are looked up by, together
+
+	// Of tables in third normal form (normal.go).
+	Full  bool
+	List  bool // a row is one value of a list
+	Mixed []*Mixed
+	Nest  *Nest
 }
 
 // Field returns the field with the given role, or nil.
@@ -170,6 +191,9 @@ type Component struct {
 	Access        bool // GET /access is free for the platform
 	Warnings      []string
 	SeedOrder     []*Resource
+	Full          bool // the tables are in third normal form (normal.go)
+	Exceptions    []ir.Exception
+	References    []ir.CutOff
 	modelsByClass map[string]*Model
 
 	// Of a domain definition (app.go, security.go, forms.go).
@@ -179,6 +203,9 @@ type Component struct {
 	Security *Security // nil: callers and their rights come from outside
 	Audit    *Audit
 	Forms    []*Form
+
+	// Behavior is what a behavior file says about a TMF API (behavior.go); nil = nothing.
+	Behavior *Behavior
 }
 
 // Ops are the operations a resource declares.
@@ -248,7 +275,11 @@ func Build(doc *ir.Document) (*Component, error) {
 		Package: plan.ComponentPackage(m), TMF: m.TMFNumber, Title: m.SpecTitle, SpecVersion: m.SpecVersion,
 		VersionMajor: major, BasePath: strings.Trim(m.BasePath, "/"), Exchange: m.EventExchange,
 		Listeners: doc.IR.Listeners, Hub: doc.IR.Hub.Present, Warnings: doc.Warnings,
+		Full: doc.Full(), Exceptions: doc.Exceptions, References: doc.References,
 		modelsByClass: map[string]*Model{},
+	}
+	if c.Full {
+		c.addPart(PartTree)
 	}
 
 	entities := map[string]ir.Entity{}
@@ -265,7 +296,7 @@ func Build(doc *ir.Document) (*Component, error) {
 				mdl.Keys = append(mdl.Keys, e.Key)
 				continue
 			}
-			mdl, err := buildModel(e, n)
+			mdl, err := buildModel(e, n, c.Full)
 			if err != nil {
 				return nil, err
 			}
@@ -283,6 +314,10 @@ func Build(doc *ir.Document) (*Component, error) {
 			}
 			done[mdl] = true
 			for _, rel := range e.Relations {
+				if c.Full {
+					addNormalRelation(mdl, rel, classOf)
+					continue
+				}
 				if err := addRelation(c, mdl, rel, classOf, entities); err != nil {
 					return nil, fmt.Errorf("%s.%s: %w", e.Key, rel.Property, err)
 				}
@@ -296,6 +331,9 @@ func Build(doc *ir.Document) (*Component, error) {
 		c.Models = append(c.Models, mdl)
 	}
 	slices.SortFunc(c.Models, func(a, b *Model) int { return strings.Compare(a.Class, b.Class) })
+	if c.Full {
+		nameKeys(c.Models)
+	}
 
 	// Resources.
 	owned := map[*Model]bool{}
@@ -331,6 +369,9 @@ func Build(doc *ir.Document) (*Component, error) {
 	if err := c.applyApp(doc.App); err != nil {
 		return nil, err
 	}
+	if err := c.applyBehavior(doc); err != nil {
+		return nil, err
+	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
 	// platform endpoints step aside (gin would panic on a duplicate route).
@@ -355,8 +396,8 @@ func Build(doc *ir.Document) (*Component, error) {
 	return c, nil
 }
 
-func buildModel(e ir.Entity, n ir.Name) (*Model, error) {
-	mdl := &Model{Class: n.ClassName, Table: n.TableName, Kind: e.Kind, RefLike: e.RefLike, SoftDelete: e.SoftDelete, Keys: []string{e.Key}}
+func buildModel(e ir.Entity, n ir.Name, full bool) (*Model, error) {
+	mdl := &Model{Class: n.ClassName, Table: n.TableName, Kind: e.Kind, RefLike: e.RefLike, SoftDelete: e.SoftDelete, Keys: []string{e.Key}, Full: full, List: e.List}
 	required := map[string]bool{}
 	for _, r := range e.RequiredFields {
 		required[r] = true
@@ -373,6 +414,9 @@ func buildModel(e ir.Entity, n ir.Name) (*Model, error) {
 			f.Required = true
 		}
 		mdl.Fields = append(mdl.Fields, f)
+		if col.Variant != nil {
+			mdl.addMixed(f, col.Variant)
+		}
 	}
 	if e.Kind == ir.KindRoot {
 		// The version of the record itself is an ordinary attribute of the API (it is in the
@@ -408,7 +452,7 @@ func buildField(e ir.Entity, col ir.Column) (*Field, error) {
 		f.Role = RoleDeletedBy
 	case col.Housekeeping && col.Name == "deletedReason":
 		f.Role = RoleDeletedReason
-	case col.Housekeeping && col.Name == "sortOrder":
+	case col.Housekeeping && (col.Name == "sortOrder" || col.Name == "rowOrder"): // the spec may have a sortOrder too
 		f.Role = RoleSortOrder
 	case col.Housekeeping:
 		return nil, fmt.Errorf("unknown housekeeping column")
@@ -420,6 +464,10 @@ func buildField(e ir.Entity, col ir.Column) (*Field, error) {
 		f.Role = RoleBaseType
 	case e.Kind != ir.KindRoot && col.SourceProp == "id":
 		f.Role = RoleWireID
+	case col.Variant != nil:
+		f.Role = RoleKind
+	case e.List && !col.Primary:
+		f.Role = RoleValue
 	}
 
 	// Wire name: the root PK is "id"; child/ref PKs are surrogates and stay off
@@ -427,7 +475,7 @@ func buildField(e ir.Entity, col ir.Column) (*Field, error) {
 	switch {
 	case f.Role == RolePK && e.Kind == ir.KindRoot:
 		f.Wire = "id"
-	case f.Role == RolePK, col.Housekeeping:
+	case f.Role == RolePK, f.Role == RoleKind, f.Role == RoleValue, col.Housekeeping:
 	default:
 		f.Wire = col.WireName()
 	}
@@ -439,6 +487,8 @@ func buildField(e ir.Entity, col ir.Column) (*Field, error) {
 	switch {
 	case col.TSType == "Date":
 		f.Base, f.DBType = TTime, "timestamptz"
+	case spec.Type == "numeric" && col.Variant != nil:
+		f.Base, f.DBType = TDecimal, "numeric" // whatever number a client has
 	case spec.Type == "numeric":
 		p, s := spec.Precision, spec.Scale
 		if p == 0 {
@@ -584,6 +634,9 @@ func checkUnique(m *Model) error {
 		}
 		names[r.Name], wires[r.Wire] = true, true
 	}
+	if m.Nest != nil && (names[m.Nest.Name] || wires[m.Nest.Wire]) {
+		return fmt.Errorf("model %s: collection %s collides with a field", m.Class, m.Nest.Wire)
+	}
 	return nil
 }
 
@@ -650,6 +703,11 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 		res.Seeds = append(res.Seeds, string(buf))
 	}
 
+	if c.Full {
+		res.Models = reachable(root) // package tree reads them, without preloads
+		return res, nil
+	}
+
 	// Reachable models and preload paths (depth-first, deterministic). The plan
 	// is a tree per resource, so the walk terminates; the depth guard only
 	// protects against a malformed document.
@@ -705,6 +763,9 @@ func seedOrder(rs []*Resource) []*Resource {
 		for _, m := range r.Models {
 			for _, rf := range m.Refs {
 				if dep := byRoot[rf.Model]; rf.Resource && dep != nil && dep != r {
+					visit(dep)
+				}
+				if dep := byRoot[rf.Checks]; dep != nil && dep != r {
 					visit(dep)
 				}
 			}

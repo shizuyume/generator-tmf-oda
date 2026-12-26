@@ -1,0 +1,295 @@
+// Package tree is for records that are rows of many tables: a table for every object, and one for
+// every list, however deep it is. Load reads them; the rest turns a payload into rows and back.
+package tree
+
+import (
+	"database/sql/driver"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"gorm.io/gorm"
+)
+
+// Rows says how the rows of a table are found, and what hangs on them.
+type Rows[T any] struct {
+	Table string
+	ID    func(*T) string
+	Hang  func(*T, *Level) // asks for what hangs on a row; nil: nothing
+	// Of a list: the column that says whose row it is, its value ("": it is inside of another row), and
+	// the column with the place in the list.
+	Owner string
+	Of    func(*T) string
+	Place string
+	// Of a table with rows inside of its own rows: the columns with the row they are all in, and with
+	// the one each is in, its value ("": in none), and where they go.
+	Root, Parent string
+	In           func(*T) string
+	Inside       func(*T) *[]T
+}
+
+// Level is what hangs on the rows that were read last. Rows of one table are read with one query,
+// however many records and attributes they belong to.
+type Level struct {
+	attributes []string // of the record itself, as asked for; empty: all
+	asked      map[key]request
+	order      []request
+}
+
+type key struct {
+	row  reflect.Type
+	list bool
+}
+
+type request interface {
+	read(tx *gorm.DB, next *Level) error
+	// probe is a condition that holds when there is anything to read; "" = there surely is.
+	probe() (string, ids)
+}
+
+// Load fills in what hangs on records. attributes are the ones asked for; none = all.
+func Load[T any](tx *gorm.DB, records []T, attributes []string, hang func(*T, *Level)) error {
+	level := &Level{attributes: attributes}
+	for i := range records {
+		hang(&records[i], level)
+	}
+	for len(level.order) > 0 {
+		next := &Level{}
+		if err := level.read(tx, next); err != nil {
+			return err
+		}
+		level = next
+	}
+	return nil
+}
+
+func (l *Level) wants(attribute string) bool {
+	return len(l.attributes) == 0 || slices.Contains(l.attributes, attribute)
+}
+
+// of finds what was asked for from the same table before, or starts with it.
+func (l *Level) of(k key, start func() request) request {
+	if r, ok := l.asked[k]; ok {
+		return r
+	}
+	if l.asked == nil {
+		l.asked = map[key]request{}
+	}
+	r := start()
+	l.asked[k] = r
+	l.order = append(l.order, r)
+	return r
+}
+
+// One asks for the row that id leads to.
+func One[T any](l *Level, attribute string, id *string, to **T, rows func() *Rows[T]) {
+	if id == nil || !l.wants(attribute) {
+		return
+	}
+	r := l.of(key{row: reflect.TypeFor[T]()}, func() request { return &one[T]{rows: rows(), to: map[string][]**T{}} }).(*one[T])
+	r.to[*id] = append(r.to[*id], to)
+}
+
+// Many asks for the rows that belong to owner.
+func Many[T any](l *Level, attribute, owner string, to *[]T, rows func() *Rows[T]) {
+	if !l.wants(attribute) {
+		return
+	}
+	r := l.of(key{reflect.TypeFor[T](), true}, func() request { return &many[T]{rows: rows(), to: map[string][]*[]T{}} }).(*many[T])
+	r.to[owner] = append(r.to[owner], to)
+}
+
+// fewTables is how many lists are read without asking first whether there is anything in them.
+const fewTables = 3
+
+func (l *Level) read(tx *gorm.DB, next *Level) error {
+	there, err := l.probe(tx)
+	if err != nil {
+		return err
+	}
+	for i, r := range l.order {
+		if there != nil && !there[i] {
+			continue
+		}
+		if err := r.read(tx, next); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// probe says which tables have anything for these rows, with one query for all of them: most lists of
+// most records are empty. nil = not asked, because there are only a few.
+func (l *Level) probe(tx *gorm.DB) (map[int]bool, error) {
+	there := map[int]bool{}
+	var parts []string
+	var args []any
+	for i, r := range l.order {
+		condition, ids := r.probe()
+		if condition == "" {
+			there[i] = true
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("SELECT %d WHERE EXISTS (%s)", i, condition))
+		args = append(args, ids)
+	}
+	if len(parts) <= fewTables {
+		return nil, nil
+	}
+	var found []int
+	if err := tx.Raw(strings.Join(parts, " UNION ALL "), args...).Find(&found).Error; err != nil {
+		return nil, err
+	}
+	for _, i := range found {
+		there[i] = true
+	}
+	return there, nil
+}
+
+type one[T any] struct {
+	rows *Rows[T]
+	to   map[string][]**T
+}
+
+func (*one[T]) probe() (string, ids) { return "", nil }
+
+func (o *one[T]) read(tx *gorm.DB, next *Level) error {
+	r := o.rows
+	sql, args := fmt.Sprintf(`SELECT * FROM %q WHERE "id" = ANY(?::text[])`, r.Table), []any{keys(o.to)}
+	if r.Root != "" {
+		sql += fmt.Sprintf(` UNION ALL SELECT * FROM %q WHERE %q = ANY(?::text[]) ORDER BY %q, %q, "id"`, r.Table, r.Root, r.Parent, r.Place)
+		args = append(args, args[0])
+	}
+	found, err := r.find(tx, next, sql, args)
+	if err != nil {
+		return err
+	}
+	for i := range found {
+		for _, to := range o.to[r.ID(&found[i])] {
+			*to = &found[i]
+		}
+	}
+	return nil
+}
+
+type many[T any] struct {
+	rows *Rows[T]
+	to   map[string][]*[]T
+}
+
+func (m *many[T]) probe() (string, ids) {
+	return fmt.Sprintf(`SELECT 1 FROM %q WHERE %q = ANY(?::text[])`, m.rows.Table, m.rows.Owner), keys(m.to)
+}
+
+func (m *many[T]) read(tx *gorm.DB, next *Level) error {
+	r := m.rows
+	sql, args := fmt.Sprintf(`SELECT * FROM %q WHERE %q = ANY(?::text[])`, r.Table, r.Owner), []any{keys(m.to)}
+	order := []string{r.Owner, r.Place, "id"}
+	if r.Root != "" {
+		// what is inside of them, at any depth: it has no owner but the row it is in
+		sql += fmt.Sprintf(` UNION ALL SELECT n.* FROM %q n JOIN %q r ON n.%q = r."id" WHERE r.%q = ANY(?::text[])`, r.Table, r.Table, r.Root, r.Owner)
+		args = append(args, args[0])
+		order = []string{r.Owner, r.Parent, r.Place, "id"}
+	}
+	for i, column := range order {
+		order[i] = fmt.Sprintf("%q", column)
+	}
+	found, err := r.find(tx, next, sql+" ORDER BY "+strings.Join(order, ", "), args)
+	if err != nil {
+		return err
+	}
+	each(found, r.Of, func(owner string, rows []T) {
+		for _, to := range m.to[owner] {
+			*to = rows
+		}
+	})
+	return nil
+}
+
+// find runs a query for rows, puts those that are inside of others where they belong, and asks for
+// what hangs on them.
+func (r *Rows[T]) find(tx *gorm.DB, next *Level, sql string, args []any) ([]T, error) {
+	var found []T
+	if err := tx.Raw(sql, args...).Find(&found).Error; err != nil {
+		return nil, err
+	}
+	if r.Root != "" {
+		at := make(map[string]*T, len(found))
+		for i := range found {
+			at[r.ID(&found[i])] = &found[i]
+		}
+		each(found, r.In, func(parent string, rows []T) {
+			if in := at[parent]; in != nil {
+				*r.Inside(in) = rows
+			}
+		})
+	}
+	if r.Hang != nil {
+		for i := range found {
+			r.Hang(&found[i], next)
+		}
+	}
+	return found, nil
+}
+
+// each cuts sorted rows where of changes; rows for which it is "" belong to nobody.
+func each[T any](rows []T, of func(*T) string, do func(of string, rows []T)) {
+	for from := 0; from < len(rows); {
+		whose, to := of(&rows[from]), from+1
+		for to < len(rows) && of(&rows[to]) == whose {
+			to++
+		}
+		if whose != "" {
+			do(whose, rows[from:to:to])
+		}
+		from = to
+	}
+}
+
+// ids is a list of keys as one parameter, so that the statement is the same for any number of them.
+type ids []string
+
+func keys[V any](m map[string]V) ids {
+	out := make(ids, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+var inArray = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+// Value writes it as PostgreSQL reads an array.
+func (l ids) Value() (driver.Value, error) {
+	var b strings.Builder
+	b.Grow(len(l)*40 + 2)
+	b.WriteByte('{')
+	for i, id := range l {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('"')
+		_, _ = inArray.WriteString(&b, id)
+		b.WriteByte('"')
+	}
+	b.WriteByte('}')
+	return b.String(), nil
+}
+
+// Delete deletes rows by table and id: what a record referred to and does not any more. What belongs
+// to them goes with them. Table names come from generated code.
+func Delete(tx *gorm.DB, rows map[string][]string) error {
+	tables := make([]string, 0, len(rows))
+	for t := range rows {
+		tables = append(tables, t)
+	}
+	slices.Sort(tables)
+	for _, t := range tables {
+		if err := tx.Exec(fmt.Sprintf(`DELETE FROM %q WHERE "id" = ANY(?::text[])`, t), ids(rows[t])).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -18,6 +18,7 @@
     "refStrategy": { "enum": ["table", "flatten"] },
     "softDelete": { "enum": ["roots", "all"] },
     "nestedRoutes": { "type": "boolean" },
+    "normal": { "enum": ["full"], "description": "full: the tables of a TMF spec are in third normal form (docs/solution-engine/07-normalisasi.md). Without it they are as they always were." },
     "portRange": {
       "type": "array",
       "items": { "type": "integer", "minimum": 1024, "maximum": 65535 },

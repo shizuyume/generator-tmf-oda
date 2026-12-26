@@ -329,7 +329,7 @@ function sentence(ctx: Ctx, step: Step): Bit[] {
 const rule = (ctx: Here, when: When | undefined) => { const words = whenWords(ctx, when); return words === WORDS.unset ? undefined : words; };
 
 /** When a way is taken, as the beginning of a sentence. */
-function ifWords(ctx: Ctx, step: Step, way: Way): string {
+export function ifWords(ctx: Ctx, step: Step, way: Way): string {
   const here = at(ctx, step.id);
   const T = WORDS.story;
   if (step.type === 'parallel') return T.way(wayWords(here, step.id, way));

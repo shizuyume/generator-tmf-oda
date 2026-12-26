@@ -1,0 +1,158 @@
+package effect
+
+import (
+	"cmp"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/httpx"
+)
+
+// API is what the routes of the actions need beside the engine.
+type API struct {
+	*Engine
+	Actions  []*Action
+	Segments map[string]string                      // resource → the segment of its address
+	Guard    func(permission string) gin.HandlerFunc // of the whole permission
+	RBAC     *auth.RBAC
+	// Words are what the refusals of the engine itself mean, for a person.
+	Words map[string]string
+	// Editable are the resources with a PATCH, Deletable those with a DELETE.
+	Editable, Deletable []string
+}
+
+// Register adds an address for every action, for taking it back, and for what can be done to a
+// record.
+func (h *API) Register(rg *gin.RouterGroup) {
+	of := map[string]bool{}
+	for _, a := range h.Actions {
+		path := "/" + h.Segments[a.Resource]
+		of[a.Resource] = true
+		if a.On != nil {
+			of[a.On.Resource] = true
+		}
+		switch {
+		case a.Creates && a.Address:
+			rg.POST(path+"/"+a.Name, h.may(a.Resource, a.Name), h.do(a))
+		case a.Creates:
+			rg.POST(path, h.may(a.Resource, "create"), h.do(a))
+		default:
+			rg.POST(path+"/:id/"+a.Name, h.may(a.Resource, a.Name), h.do(a))
+			if a.Undo {
+				rg.POST(path+"/:id/"+a.Name+"/undo", h.may(a.Resource, a.Name), h.undo(a))
+			}
+		}
+	}
+	for resource, segment := range h.Segments {
+		if of[resource] {
+			rg.GET("/"+segment+"/:id/actions", h.may(resource, "read"), h.possible(resource))
+		}
+	}
+}
+
+func (h *API) permission(resource, action string) string {
+	return h.Component + ":" + h.Segments[resource] + ":" + action
+}
+
+func (h *API) may(resource, action string) gin.HandlerFunc {
+	return h.Guard(h.permission(resource, action))
+}
+
+// do answers with the record as it is then.
+func (h *API) do(a *Action) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		read := httpx.ReadGiven // an action may need nothing
+		if a.Creates {
+			read = httpx.ReadObject
+		}
+		body, err := read(c)
+		h.answer(c, a, a.Creates, err, func(key string) (*Answer, error) {
+			return h.Do(c.Request.Context(), a, Call{ID: c.Param("id"), Body: body, Key: key, Match: httpx.IfMatch(c),
+				Strict: a.Address || strings.Contains(c.GetHeader("Prefer"), "handling=strict")})
+		})
+	}
+}
+
+// undo takes back what the request names: { "done": "<X-Action-Id>" }.
+func (h *API) undo(a *Action) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		body, err := httpx.ReadObject(c)
+		number := ""
+		if err == nil && (decode(body["done"], &number) != nil || number == "") {
+			err = apperr.BadRequest("done is required: the X-Action-Id of what is to be taken back")
+		}
+		h.answer(c, a, false, err, func(key string) (*Answer, error) {
+			return h.Undo(c.Request.Context(), a, c.Param("id"), number, key)
+		})
+	}
+}
+
+func (h *API) answer(c *gin.Context, a *Action, isNew bool, err error, act func(key string) (*Answer, error)) {
+	key := ""
+	if err == nil {
+		key, err = httpx.IdempotencyKey(c)
+	}
+	var out *Answer
+	if err == nil {
+		out, err = act(key)
+	}
+	var no *Refusal
+	if errors.As(err, &no) {
+		apperr.Logger.InfoContext(c.Request.Context(), "action refused", "action", a.Full, "record", c.Param("id"), "code", no.Code, "why", no.What)
+		err = apperr.Refuse(http.StatusConflict, no.Code, cmp.Or(a.Words(no.Code), h.Words[no.Code], no.Code))
+	}
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	c.Header("X-Action-Id", out.Done)
+	httpx.ETag(c, out.Record.Revision)
+	if isNew {
+		c.Header("Location", out.Record.Href)
+		c.JSON(http.StatusCreated, out.Record.Body)
+		return
+	}
+	c.JSON(http.StatusOK, out.Record.Body)
+}
+
+// possible answers what the caller can do with a record now, changing and deleting it included.
+func (h *API) possible(resource string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx, id := c.Request.Context(), c.Param("id")
+		r, err := h.Records[resource].Read(ctx, h.DB.WithContext(ctx), id)
+		if err == nil && r == nil {
+			err = apperr.NotFound(resource, id)
+		}
+		if err != nil {
+			apperr.Write(c, err)
+			return
+		}
+		out := []string{}
+		caller, _ := auth.FromContext(ctx)
+		allowed := func(resource, action string) bool { return h.RBAC.Allowed(caller, h.permission(resource, action)) }
+		if slices.Contains(h.Editable, resource) && allowed(resource, "update") {
+			out = append(out, "update")
+		}
+		if slices.Contains(h.Deletable, resource) && allowed(resource, "delete") {
+			out = append(out, "delete")
+		}
+		names := Possible(h.Actions, h.Resources, resource, r.Doc)
+		for _, a := range h.Actions {
+			action := a.Name
+			if a.Creates && !a.Address {
+				action = "create"
+			}
+			about := a.Resource == resource && !a.Creates || a.On != nil && a.On.Resource == resource
+			if about && slices.Contains(names, a.Name) && !slices.Contains(out, a.Name) && allowed(a.Resource, action) {
+				out = append(out, a.Name)
+			}
+		}
+		c.JSON(http.StatusOK, out)
+	}
+}

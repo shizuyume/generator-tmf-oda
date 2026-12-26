@@ -5,9 +5,11 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"tmfoda/internal/ir"
 	"tmfoda/internal/profile"
 )
 
@@ -18,14 +20,13 @@ const maxComplexity = 15
 // for each of them is a call, not a branch.
 func TestServicesStaySimple(t *testing.T) {
 	reg, _ := profile.Load("")
-	for _, c := range []struct{ name, profile string }{{"tmf736", "tmf-openapi"}, {"procurement", "enterprise"}, {"inspection", "enterprise"}} {
-		load := doc
-		if c.name != "tmf736" {
-			load = definition(c.name)
-		}
+	for _, c := range []struct {
+		name, profile string
+		load          func(*testing.T) *ir.Document
+	}{{"tmf736", "tmf-openapi", doc}, {"parcel", "tmf-openapi", parcel}, {"procurement", "enterprise", definition("procurement")}, {"inspection", "enterprise", definition("inspection")}} {
 		o := opts(t, t.TempDir())
 		o.Profile, _ = reg.Get(c.profile)
-		if _, err := Run(o, load(t)); err != nil {
+		if _, err := Run(o, c.load(t)); err != nil {
 			t.Fatal(err)
 		}
 		services, err := filepath.Glob(filepath.Join(o.ServiceDir, "internal", "*", "*", "service.go"))
@@ -34,15 +35,21 @@ func TestServicesStaySimple(t *testing.T) {
 		}
 		for _, service := range services {
 			dir := filepath.Dir(service)
+			whole := []string{service}
+			for _, name := range []string{"changes.go", "repository.go"} { // of tables in third normal form
+				if files, _ := filepath.Glob(filepath.Join(dir, name)); c.name == "parcel" {
+					whole = append(whole, files...)
+				}
+			}
 			steps, _ := filepath.Glob(filepath.Join(dir, "steps.go")) // not every resource has them
-			for _, file := range append(steps, service, filepath.Join(dir, "mapper.go")) {
+			for _, file := range slices.Concat(steps, whole, []string{filepath.Join(dir, "mapper.go")}) {
 				f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
 				for _, decl := range f.Decls {
 					fn, ok := decl.(*ast.FuncDecl)
-					if !ok || fn.Body == nil || file != service && fn.Name.Name != "Given" && fn.Name.Name != "toModel" {
+					if !ok || fn.Body == nil || !slices.Contains(whole, file) && fn.Name.Name != "Given" && fn.Name.Name != "toModel" {
 						continue
 					}
 					if n := complexity(fn.Body, 0); n > maxComplexity {

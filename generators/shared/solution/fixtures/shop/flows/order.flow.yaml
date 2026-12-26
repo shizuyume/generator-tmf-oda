@@ -1,0 +1,2 @@
+# Only that it is there matters here: what is in it is checked by shared/solution/checks/flow.mjs.
+apiVersion: flow/v1

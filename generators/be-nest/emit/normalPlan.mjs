@@ -100,7 +100,8 @@ function plan(node, at, out) {
   for (const o of node.objects) {
     const target = `${key}.${o.name}`;
     const joinColumn = snake(names.take(`${o.name}Id`, `${o.name}RowId`));
-    relations.push({ kind: 'many-to-one-ref', property: o.name, wire: o.wire, targetKey: target, joinColumn, nullable: true, ...cutOff(o.node), ...at.checks?.[o.wire] });
+    const checks = o.node.values.some(v => v.wire === 'id') ? at.checks?.[o.wire] : null; // some only have an address
+    relations.push({ kind: 'many-to-one-ref', property: o.name, wire: o.wire, targetKey: target, joinColumn, nullable: true, ...cutOff(o.node), ...checks });
     below.push(() => plan(o.node, { key: target, kind: 'ref', owner: key, field: o.name, overrides: at.overrides }, out));
   }
   for (const l of node.lists) {
@@ -298,12 +299,13 @@ function shapes(byKey) {
 export function normalPlans(doc, ir, { overrides = {}, only = null } = {}) {
   const plans = [];
   for (const resource of ir.resources) {
-    const tree = normalTree(doc, resource.specName ?? resource.name);
+    const tree = normalTree(doc, resource.specName ?? resource.name, { resources: ir.resources.map(r => r.specName ?? r.name) });
     const checks = {};
+    const needed = new Set([...(resource.required ?? []), ...(resource.createShape?.required ?? [])]);
     for (const r of resource.resourceRefs) {
       // `searchCriteria: ProductStock` is a stock as such, not a reference to one
       const there = !only || only.includes(r.targetResource);
-      if (there && /Ref$/.test(r.refSchema ?? '')) checks[r.name] = { checks: r.targetResource, required: r.required };
+      if (there && /Ref$/.test(r.refSchema ?? '')) checks[r.name] = { checks: r.targetResource, required: needed.has(r.name) };
     }
     const entities = [];
     plan(tree, {
@@ -313,7 +315,7 @@ export function normalPlans(doc, ir, { overrides = {}, only = null } = {}) {
       tableName: resource.tableName,
       checks,
       overrides,
-      requiredSet: new Set([...(resource.required ?? []), ...(resource.createShape?.required ?? [])]),
+      requiredSet: needed,
     }, entities);
     entities[0].requiredFields = resource.required ?? [];
     plans.push({ resource: resource.name, entities });

@@ -407,7 +407,7 @@ func (c *Component) Zone() (string, error) {
 // resources (so a sample payload alone cannot be created).
 func (r *Resource) RequiresResourceRefs() bool {
 	for _, rf := range r.Root.Refs {
-		if rf.Resource && rf.Required {
+		if (rf.Resource || rf.Checks != nil) && rf.Required {
 			return true
 		}
 	}

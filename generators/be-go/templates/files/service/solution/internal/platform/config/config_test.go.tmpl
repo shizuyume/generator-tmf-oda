@@ -1,0 +1,127 @@
+package config
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// settings are those of a process that serves everything, with some of them changed.
+func settings(t *testing.T, changed map[string]string) {
+	t.Helper()
+	for k, v := range map[string]string{"DATABASE_URL": "postgres://u:p@localhost:5432/db", "BROKER": "none", "COMPONENTS": "", "PEERS": "",
+		"AUTH_MODE": {{if .Has "access"}}"password"{{else}}"entry"{{end}}, "ENTRY_SECRET": strings.Repeat("s", 32), "ENTRY_SECRET_PREVIOUS": "", "API_KEY": "", "API_KEY_PREVIOUS": "", "RBAC_FILE": ""} {
+		t.Setenv(k, v)
+	}
+	for k, v := range changed {
+		t.Setenv(k, v)
+	}
+}
+
+// elsewhere is PEERS for every component but those that are served.
+func elsewhere(served ...string) string {
+	var out []string
+	for _, name := range known {
+		if !slices.Contains(served, name) {
+			out = append(out, name+"=http://127.0.0.1:4801/")
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func TestServesEverything(t *testing.T) {
+	settings(t, nil)
+	c, err := Load("serve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range known {
+		if !c.Serves(name) {
+			t.Errorf("%s is not served", name)
+		}
+	}
+	if c.AccessCache != 5*time.Second || c.SignsIn() != (signIn != "") {
+		t.Errorf("%+v", c.Solution)
+	}
+}
+
+func TestServesPart(t *testing.T) {
+	if len(known) < 2 {
+		t.Skip("there is only one component")
+	}
+	one := known[0]
+	if one == signIn {
+		one = known[1]
+	}
+	settings(t, map[string]string{"COMPONENTS": one, "PEERS": elsewhere(one), "AUTH_MODE": "entry"})
+	c, err := Load("serve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Serves(one) || c.SignsIn() || len(c.Peers) != len(known)-1 {
+		t.Errorf("%+v", c.Solution)
+	}
+	for name, address := range c.Peers {
+		if c.Serves(name) || address != "http://127.0.0.1:4801" {
+			t.Errorf("%s at %q", name, address)
+		}
+	}
+	refuse(t, "serve", map[string]string{"COMPONENTS": one, "PEERS": "", "AUTH_MODE": "entry"}, "PEERS has to say where")
+	refuse(t, "serve", map[string]string{"COMPONENTS": one, "PEERS": elsewhere(one), "AUTH_MODE": "entry", "ENTRY_SECRET": ""}, "ENTRY_SECRET")
+{{- if .Has "access"}}
+	refuse(t, "serve", map[string]string{"COMPONENTS": one, "PEERS": elsewhere(one), "AUTH_MODE": "password"}, "AUTH_MODE has to be entry")
+	refuse(t, "serve", map[string]string{"AUTH_MODE": "entry"}, "AUTH_MODE has to be password")
+{{- end}}
+}
+
+func refuse(t *testing.T, command string, changed map[string]string, want string) {
+	t.Helper()
+	t.Run(want, func(t *testing.T) {
+		settings(t, changed)
+		if _, err := Load(command); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", changed, err)
+		}
+	})
+}
+
+func TestRefuses(t *testing.T) {
+	for _, c := range []struct {
+		changed map[string]string
+		want    string
+	}{
+		{map[string]string{"COMPONENTS": known[0] + ",nothing"}, `there is no component "nothing" (there are: ` + known[0]},
+		{map[string]string{"PEERS": "nothing=http://127.0.0.1:1"}, `PEERS: there is no component "nothing"`},
+		{map[string]string{"PEERS": known[0]}, "is not a component and its address"},
+		{map[string]string{"PEERS": known[0] + "=127.0.0.1:4801"}, "is not a component and its address"},
+		{map[string]string{"AUTH_MODE": ""}, "AUTH_MODE must be one of password, jwt, entry"},
+		{map[string]string{"AUTH_MODE": "none"}, "AUTH_MODE must be one of password, jwt, entry"},
+		{map[string]string{"AUTH_MODE": "apikey", "API_KEY": "long-enough-for-anyone"}, "AUTH_MODE must be one of password, jwt, entry"},
+{{- if not (.Has "access")}}
+		{map[string]string{"AUTH_MODE": "password"}, "needs a component where people sign in"},
+		{map[string]string{"AUTH_MODE": "jwt"}, "RBAC_FILE is required"},
+{{- end}}
+		{map[string]string{"API_KEY": "short"}, "API_KEY and API_KEY_PREVIOUS must have at least"},
+		{map[string]string{"API_KEY": "long-enough-for-anyone", "API_KEY_PREVIOUS": "short"}, "API_KEY and API_KEY_PREVIOUS must have at least"},
+		{map[string]string{"DATABASE_URL": ""}, "DATABASE_URL is required"},
+		{map[string]string{"PORT": "abc"}, "PORT must be an integer"},
+		{map[string]string{"TRUSTED_PROXIES": "10.0.0.0/8, nonsense"}, `TRUSTED_PROXIES: "nonsense"`},
+		{map[string]string{"CORS_ORIGINS": "*", "CORS_CREDENTIALS": "true"}, "CORS_CREDENTIALS"},
+	} {
+		refuse(t, "serve", c.changed, c.want)
+	}
+}
+
+// Other commands do not need to know who may come in, and some not even the database.
+func TestCommandsNeedLess(t *testing.T) {
+	settings(t, map[string]string{"AUTH_MODE": "", "ENTRY_SECRET": ""})
+	if _, err := Load("migrate"); err != nil {
+		t.Error(err)
+	}
+	t.Setenv("DATABASE_URL", "")
+	if _, err := Load("ready"); err != nil {
+		t.Error(err)
+	}
+	refuse(t, "migrate", map[string]string{"DATABASE_URL": ""}, "DATABASE_URL is required")
+	refuse(t, "migrate", map[string]string{"COMPONENTS": "nothing"}, "there is no component")
+}

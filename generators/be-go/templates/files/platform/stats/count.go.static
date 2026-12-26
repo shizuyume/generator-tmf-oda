@@ -1,0 +1,495 @@
+package stats
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// Answer is what a chart draws.
+type Answer struct {
+	Part
+	Unit       string   `json:"unit,omitempty"`
+	OtherUnits *int64   `json:"otherUnits,omitempty"` // records whose unit is another one: they are not in the sum
+	Groups     []Group  `json:"groups,omitzero"`
+	Rest       *Part    `json:"rest,omitempty"`  // of the groups that are not listed
+	Empty      *Part    `json:"empty,omitempty"` // records without a value
+	Periods    []Period `json:"periods,omitzero"`
+	Before     *Period  `json:"before,omitempty"` // as long a time just before, up to the same moment of it
+}
+
+// Part is how many records there are, and what their number comes to.
+type Part struct {
+	Count int64        `json:"count"`
+	Sum   *json.Number `json:"sum,omitempty"`
+}
+
+// Group is the records with one value.
+type Group struct {
+	Value any    `json:"value"`
+	Name  string `json:"name,omitempty"`
+	Type  string `json:"type,omitempty"`
+	Part
+	amount *big.Rat
+}
+
+// Period is a time from its first to its last day.
+type Period struct {
+	From  string `json:"from"`
+	Until string `json:"until"`
+	Part
+}
+
+// memory is what PostgreSQL may use for each step of a question before it turns to the disk. A few thousand
+// records need far less; for a hundred thousand it makes the answer twice as fast. It ends with the
+// transaction Count runs in.
+const memory = "24MB"
+
+// query is one question being answered. All its statements begin with the same records.
+type query struct {
+	base *gorm.DB
+	s    *Schema
+	ask  Question
+	unit string
+}
+
+// Count answers a question about the records tx is about: a query on the table of the schema under its own
+// name, with every condition that says which of them count for whoever asks. now is the present moment.
+func Count(tx *gorm.DB, s *Schema, ask Question, now time.Time) (*Answer, error) {
+	c := &query{base: tx.Session(&gorm.Session{}), s: s, ask: ask}
+	out := &Answer{}
+	if err := c.fresh().Exec("SET LOCAL work_mem = " + literal(memory)).Error; err != nil {
+		return nil, err
+	}
+	if err := c.chooseUnit(out); err != nil {
+		return nil, err
+	}
+	if ask.Per != "" {
+		return out, c.periods(out, now)
+	}
+	if ask.By != "" {
+		return out, c.groups(out)
+	}
+	total, err := c.total(c.base)
+	if err != nil {
+		return nil, err
+	}
+	out.Part = c.part(total)
+	c.noteUnits(out, total.Others)
+	return out, nil
+}
+
+func quote(parts ...string) string {
+	for i, p := range parts {
+		parts[i] = `"` + strings.ReplaceAll(p, `"`, `""`) + `"`
+	}
+	return strings.Join(parts, ".")
+}
+
+func literal(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+const rowTable = "_row"
+
+// at is the table a field starts from.
+func (c *query) at(f Field) string {
+	if f.List != "" {
+		return rowTable
+	}
+	return c.s.Table
+}
+
+// rows joins the rows of the list the question is about, if it is about one.
+func (c *query) rows(q *gorm.DB) *gorm.DB {
+	for _, name := range []string{c.ask.Sum, c.ask.By} {
+		if list := c.s.Fields[name].List; list != "" {
+			h := c.s.Lists[list]
+			on := []string{quote(rowTable, h.Key) + " = " + quote(c.s.Table, "id")}
+			for _, only := range h.Only {
+				on = append(on, condition(rowTable, only))
+			}
+			return q.Joins("JOIN " + quote(h.Table) + " AS " + quote(rowTable) + " ON " + strings.Join(on, " AND "))
+		}
+	}
+	return q
+}
+
+func condition(table string, only [2]string) string {
+	if only[1] == "" {
+		return quote(table, only[0]) + " IS NULL"
+	}
+	return quote(table, only[0]) + " = " + literal(only[1])
+}
+
+// join makes a field reachable, and gives the expression for a column of it. Where there may be several rows it
+// takes the first: the one without another before it. That is several times faster over many records than to
+// look for the first one of each.
+func (c *query) join(q *gorm.DB, name, alias string) (*gorm.DB, func(column string) string) {
+	f := c.s.Fields[name]
+	from := c.at(f)
+	for i, h := range f.Way {
+		to := fmt.Sprintf("%s_%d", alias, i)
+		on := h.on(from, to)
+		if h.Many {
+			// compared with the row itself: then PostgreSQL looks through the table once and not for each record
+			earlier := []string{quote("_e", h.Key) + " = " + quote(to, h.Key), "(" + h.place("_e") + ") < (" + h.place(to) + ")"}
+			for _, only := range h.Only {
+				earlier = append(earlier, condition("_e", only))
+			}
+			on += " AND NOT EXISTS (SELECT 1 FROM " + quote(h.Table) + ` AS "_e" WHERE ` + strings.Join(earlier, " AND ") + ")"
+		}
+		q = q.Joins("LEFT JOIN " + quote(h.Table) + " AS " + quote(to) + " ON " + on)
+		from = to
+	}
+	return q, func(column string) string { return quote(from, column) }
+}
+
+func (h Hop) on(from, to string) string {
+	link := quote(to, "id") + " = " + quote(from, h.Key)
+	if h.Back {
+		link = quote(to, h.Key) + " = " + quote(from, "id")
+	}
+	for _, only := range h.Only {
+		link += " AND " + condition(to, only)
+	}
+	return link
+}
+
+// place is where a row stands among the others.
+func (h Hop) place(table string) string {
+	if h.Order == "" {
+		return quote(table, "id")
+	}
+	return "coalesce(" + quote(table, h.Order) + ", 0), " + quote(table, "id")
+}
+
+// unitOf is the unit of a measure; money that does not say is in the currency of the application.
+func (c *query) unitOf(f Field, column func(string) string) string {
+	other := ""
+	if f.Money {
+		other = c.s.Currency
+	}
+	return "coalesce(nullif(" + column(f.Unit) + ", ''), " + literal(other) + ")"
+}
+
+// chooseUnit says in which unit the sum is: the one asked for, the currency of the application, or the one most
+// records have.
+func (c *query) chooseUnit(out *Answer) error {
+	f := c.s.Fields[c.ask.Sum]
+	if f.Kind != Measure {
+		return nil
+	}
+	c.unit = c.ask.Unit
+	if c.unit == "" && f.Money {
+		c.unit = c.s.Currency
+	}
+	if c.unit == "" {
+		q, column := c.join(c.rows(c.base), c.ask.Sum, "_sum")
+		var found []string
+		if err := q.Where(column(f.Column)+" IS NOT NULL").Clauses(groupBy(1)).Order("count(*) DESC, 1").Limit(1).Pluck(c.unitOf(f, column)+` AS "unit"`, &found).Error; err != nil {
+			return err
+		}
+		if len(found) > 0 {
+			c.unit = found[0]
+		}
+	}
+	out.Unit = c.unit
+	return nil
+}
+
+func (c *query) noteUnits(out *Answer, others int64) {
+	if c.s.Fields[c.ask.Sum].Kind == Measure {
+		out.OtherUnits = &others
+	}
+}
+
+// per counts the records of q by a key: a query with a row for each, which has how many there are (n), what
+// their number comes to (s), and how many are left out of that because of their unit (others).
+func (c *query) per(q *gorm.DB, key string) *gorm.DB {
+	sum, others, unit := "NULL::numeric", "0", []any(nil)
+	if c.ask.Sum != "" {
+		f := c.s.Fields[c.ask.Sum]
+		joined, column := c.join(q, c.ask.Sum, "_sum")
+		value := column(f.Column) + "::numeric" // exact, also when the column is not
+		q, sum = joined, "coalesce(sum("+value+"), 0)"
+		if f.Kind == Measure {
+			is := c.unitOf(f, column)
+			sum = "coalesce(sum(" + value + ") FILTER (WHERE " + is + " = ?), 0)"
+			others = "count(*) FILTER (WHERE " + column(f.Column) + " IS NOT NULL AND " + is + " <> ?)"
+			unit = []any{c.unit, c.unit}
+		}
+	}
+	if c.s.Fields[c.ask.Sum].List == "" && c.s.Fields[c.ask.By].List == "" {
+		return q.Select(key+` AS "key", count(*) AS "n", `+sum+` AS "s", `+others+` AS "others"`, unit...).Clauses(groupBy(1))
+	}
+	// a record counts once, however many of its rows there are: first the rows of each, then the records
+	one := q.Select(key+` AS "key", `+quote(c.s.Table, "id")+` AS "id", `+sum+` AS "s", `+others+` AS "others"`, unit...).Clauses(groupBy(2))
+	return c.fresh().Table(`(?) AS "one"`, one).Select(`"key", count(*) AS "n", sum("s") AS "s", sum("others")::bigint AS "others"`).Clauses(groupBy(1))
+}
+
+func (c *query) fresh() *gorm.DB { return c.base.Session(&gorm.Session{NewDB: true}) }
+
+// groupBy groups by the first columns of an answer.
+func groupBy(n int) clause.GroupBy {
+	g := clause.GroupBy{}
+	for i := range n {
+		g.Columns = append(g.Columns, clause.Column{Name: strconv.Itoa(i + 1), Raw: true})
+	}
+	return g
+}
+
+// counted is a row of an answer.
+type counted struct {
+	Key    *string
+	N      int64
+	S      *string
+	Others int64
+	Part   int // what the row is about: a group, the rest, those without a value
+}
+
+func (c *query) part(r counted) Part {
+	p := Part{Count: r.N}
+	if c.ask.Sum != "" {
+		text := json.Number("0")
+		if r.S != nil {
+			text = json.Number(plain(*r.S))
+		}
+		p.Sum = &text
+	}
+	return p
+}
+
+// plain is a decimal without zeros at the end.
+func plain(s string) string {
+	if strings.Contains(s, ".") {
+		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+	}
+	return s
+}
+
+func (c *query) total(base *gorm.DB) (counted, error) {
+	var row counted // without a record there is no row either
+	err := c.per(c.rows(base), "NULL::text").Scan(&row).Error
+	return row, err
+}
+
+// groups counts per value: the largest ones, the others together, and those without a value.
+func (c *query) groups(out *Answer) error {
+	f := c.s.Fields[c.ask.By]
+	q, column := c.join(c.rows(c.base), c.ask.By, "_by")
+	q = q.Session(&gorm.Session{}) // two statements begin with it
+	key := "nullif(" + column(f.Column) + "::text, '')"
+	order := `"n" DESC, "key"`
+	if c.ask.Sum != "" {
+		order = `"s" DESC, ` + order
+	}
+	var rows []counted
+	err := c.fresh().Raw(`WITH "g" AS MATERIALIZED (?), "r" AS (SELECT *, CASE WHEN "key" IS NULL THEN 2 WHEN row_number() OVER (ORDER BY "key" IS NULL, `+order+`) > ? THEN 1 ELSE 0 END AS "part" FROM "g")
+		SELECT "part", "key", "n", "s"::text AS "s", "others" FROM "r" WHERE "part" = 0
+		UNION ALL SELECT "p", NULL, coalesce(sum("n"), 0)::bigint, sum("s")::text, coalesce(sum("others"), 0)::bigint FROM (VALUES (1), (2)) AS "parts" ("p") LEFT JOIN "r" ON "part" = "p" GROUP BY "p"`,
+		c.per(q, key), c.ask.Limit).Scan(&rows).Error
+	if err != nil {
+		return err
+	}
+	out.Groups = []Group{}
+	all, whole := counted{}, new(big.Rat)
+	for _, r := range rows {
+		all.N, all.Others = all.N+r.N, all.Others+r.Others
+		whole.Add(whole, amount(r.S))
+		p := c.part(r)
+		switch r.Part {
+		case 1:
+			out.Rest = &p
+		case 2:
+			out.Empty = &p
+		default:
+			g := Group{Value: *r.Key, Part: p, amount: amount(r.S)}
+			if f.Kind == Bool {
+				g.Value = *r.Key == "true"
+			}
+			out.Groups = append(out.Groups, g)
+		}
+	}
+	if f.List != "" { // one record may be in several groups
+		h := c.s.Lists[f.List]
+		of := c.fresh().Table(h.Table).Select(quote(h.Table, h.Key))
+		for _, only := range h.Only {
+			of = of.Where(condition(h.Table, only))
+		}
+		if err := c.base.Where(quote(c.s.Table, "id")+" IN (?)", of).Count(&all.N).Error; err != nil {
+			return err
+		}
+	}
+	text := whole.FloatString(30)
+	all.S = &text
+	out.Part = c.part(all)
+	c.noteUnits(out, all.Others)
+	// a UNION promises no order
+	slices.SortFunc(out.Groups, func(a, b Group) int {
+		return cmp.Or(b.amount.Cmp(a.amount), cmp.Compare(b.Count, a.Count), cmp.Compare(fmt.Sprint(a.Value), fmt.Sprint(b.Value)))
+	})
+	if f.Kind != Reference || len(out.Groups) == 0 {
+		return nil
+	}
+	return c.names(out.Groups, q, f, column)
+}
+
+// names says what the records of a reference are called, and of which kind they are: as the newest record that
+// refers to them has it, because they may have been renamed.
+func (c *query) names(groups []Group, q *gorm.DB, f Field, column func(string) string) error {
+	of := func(name string) string {
+		if name == "" {
+			return "NULL::text"
+		}
+		return column(name)
+	}
+	ids := make([]string, len(groups))
+	for i, g := range groups {
+		ids[i], _ = g.Value.(string)
+	}
+	var rows []struct{ Key, Name, Type *string }
+	err := q.Where(column(f.Column)+" IN ?", ids).Select("DISTINCT ON (" + column(f.Column) + ") " + column(f.Column) + ` AS "key", ` + of(f.Name) + ` AS "name", ` + of(f.Type) + ` AS "type"`).
+		Order(column(f.Column) + ", " + quote(c.s.Table, c.s.Newest) + " DESC NULLS LAST").Scan(&rows).Error
+	for _, r := range rows {
+		i := slices.Index(ids, *r.Key)
+		if r.Name != nil {
+			groups[i].Name = *r.Name
+		}
+		if r.Type != nil {
+			groups[i].Type = *r.Type
+		}
+	}
+	return err
+}
+
+func amount(s *string) *big.Rat {
+	if s != nil {
+		if r, ok := new(big.Rat).SetString(*s); ok {
+			return r
+		}
+	}
+	return new(big.Rat)
+}
+
+// begin is the first moment of the period that is steps after the one now is in. Weeks begin on Monday.
+func begin(now time.Time, per string, steps int) time.Time {
+	y, m, d := now.Date()
+	switch per {
+	case "month":
+		m, d = m+time.Month(steps), 1
+	case "week":
+		d += 7*steps - (int(now.Weekday())+6)%7
+	default:
+		d += steps
+	}
+	return time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+}
+
+// span limits records to those from one moment to just before another.
+func (c *query) span(q *gorm.DB, column string, from, until time.Time) *gorm.DB {
+	if c.s.Fields[c.ask.Date].Kind == Day {
+		return q.Where(column+" >= ? AND "+column+" < ?", from.Format(time.DateOnly), until.Format(time.DateOnly))
+	}
+	return q.Where(column+" >= ? AND "+column+" < ?", from.UTC(), until.UTC())
+}
+
+// last is the moment the last period is about.
+func (c *query) last(now time.Time) (time.Time, error) {
+	now = now.In(c.s.Zone)
+	switch c.ask.Until {
+	case "today":
+		return now, nil
+	case "latest":
+		q, column := c.join(c.base, c.ask.Date, "_date")
+		var found *string
+		kind, newest := c.s.Fields[c.ask.Date], "max("+column(c.s.Fields[c.ask.Date].Column)+")"
+		if kind.Kind == Moment {
+			newest = "to_char(" + newest + " AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')"
+		}
+		if err := q.Select(newest).Scan(&found).Error; err != nil || found == nil {
+			return now, err
+		}
+		layout := time.RFC3339
+		if kind.Kind == Day {
+			layout = time.DateOnly
+		}
+		at, err := time.ParseInLocation(layout, *found, c.s.Zone)
+		if err != nil {
+			return now, nil // what is there is no day
+		}
+		return at.In(c.s.Zone), nil
+	}
+	day, err := time.ParseInLocation(time.DateOnly, c.ask.Until, c.s.Zone)
+	return day.AddDate(0, 0, 1).Add(-time.Second), err
+}
+
+// periods counts per day, week or month, also those in which there is nothing.
+func (c *query) periods(out *Answer, now time.Time) error {
+	at, err := c.last(now)
+	if err != nil {
+		return err
+	}
+	from, until := begin(at, c.ask.Per, 1-c.ask.Last), begin(at, c.ask.Per, 1)
+	f := c.s.Fields[c.ask.Date]
+	base, column := c.join(c.base, c.ask.Date, "_date")
+	base = base.Session(&gorm.Session{}) // two statements begin with it
+	date := column(f.Column)
+	day := date + "::date"
+	if f.Kind == Moment {
+		day = "(" + date + " AT TIME ZONE " + literal(c.s.Zone.String()) + ")"
+	}
+	var rows []counted
+	key := "to_char(date_trunc(" + literal(c.ask.Per) + ", " + day + "), 'YYYY-MM-DD')"
+	if err := c.per(c.rows(c.span(base, date, from, until)), key).Scan(&rows).Error; err != nil {
+		return err
+	}
+	var others int64
+	whole := new(big.Rat)
+	out.Periods = make([]Period, c.ask.Last)
+	for i := range out.Periods {
+		starts := begin(at, c.ask.Per, i+1-c.ask.Last)
+		p := Period{From: starts.Format(time.DateOnly), Until: begin(at, c.ask.Per, i+2-c.ask.Last).AddDate(0, 0, -1).Format(time.DateOnly), Part: c.part(counted{})}
+		for _, r := range rows {
+			if *r.Key == p.From {
+				p.Part = c.part(r)
+				out.Count += r.N
+				others += r.Others
+				whole.Add(whole, amount(r.S))
+			}
+		}
+		out.Periods[i] = p
+	}
+	text := whole.FloatString(30)
+	out.Part = c.part(counted{N: out.Count, S: &text})
+	c.noteUnits(out, others)
+	return c.before(out, base, date, at, from)
+}
+
+// before counts as long a time just before the first period, up to the moment that the last one has come to: a
+// month that is not over is compared with as many days of the one before it.
+func (c *query) before(out *Answer, base *gorm.DB, date string, at, from time.Time) error {
+	begins, ends := begin(at, c.ask.Per, 1-2*c.ask.Last), from
+	if c.ask.Until == "today" {
+		y, m, d := begin(at, c.ask.Per, -c.ask.Last).Date()
+		gone := at.Sub(begin(at, c.ask.Per, 0))
+		if end := time.Date(y, m, d, 0, 0, 0, 0, at.Location()).Add(gone); end.Before(from) {
+			ends = end
+		}
+		if c.s.Fields[c.ask.Date].Kind == Day { // today counts as a whole
+			ends = begin(ends, "day", 1)
+		}
+	}
+	row, err := c.total(c.span(base, date, begins, ends))
+	if err != nil {
+		return err
+	}
+	out.Before = &Period{From: begins.Format(time.DateOnly), Until: ends.Add(-time.Second).Format(time.DateOnly), Part: c.part(row)}
+	return nil
+}

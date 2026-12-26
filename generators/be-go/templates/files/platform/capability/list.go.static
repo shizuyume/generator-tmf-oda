@@ -136,6 +136,10 @@ type Field struct {
 	With     map[string]any    `json:"with"`
 }
 
+// This is the place of a row itself: a list of references has a reference in each row, and nothing
+// around it.
+const This = "this"
+
 // Option is one value of a choice.
 type Option struct {
 	Value any    `json:"value"`

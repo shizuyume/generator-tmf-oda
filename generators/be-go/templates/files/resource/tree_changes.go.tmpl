@@ -1,0 +1,135 @@
+package {{.R.Package}}
+
+import (
+	"encoding/json"
+	"time"
+
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/tree"
+)
+{{$class := .R.Root.Class}}{{$input := .R.Root.InputName}}
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there. Every object and list that was sent replaces the one there is, with
+// all below it; the others stay as they are.
+func (in *{{$input}}) changes(cur *model.{{$class}}, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+{{- range .R.Root.Fields}}
+{{- if .Patchable}}
+	jsonx.Assign(c.set, {{quote .Column}}, in.{{.Name}})
+{{- end}}
+{{- end}}
+{{- range .R.Root.Mixed}}
+	c.replace{{.Name}}(cur, in)
+{{- end}}
+{{- range .R.Root.Refs}}
+	c.replace{{.Name}}(cur, in, b)
+{{- end}}
+{{- range .R.Root.WireChildren}}
+	c.replace{{.Name}}(cur, in{{if not .Model.List}}, b{{end}})
+{{- end}}
+	return c
+}
+{{- range .R.Root.Mixed}}{{$x := .}}
+
+func (c *changes) replace{{.Name}}(cur *model.{{$class}}, in *{{$input}}) {
+	if !in.{{.Name}}.Set {
+		return
+	}
+	v := in.{{.Name}}.V
+{{- with .Text}}
+	c.set[{{quote .Column}}] = v.Text
+{{- end}}
+{{- with .Number}}
+	c.set[{{quote .Column}}] = v.Number
+{{- end}}
+{{- with .Boolean}}
+	c.set[{{quote .Column}}] = v.Boolean
+{{- end}}
+{{- with .Object}}
+	jsonx.Assign(c.set, {{quote .Column}}, jsonx.Field[json.RawMessage]{Set: true, Null: v.Object == nil, V: v.Object})
+{{- end}}
+{{- with .List}}
+	rows := new{{.Model.Class}}(v.List)
+	for i := range rows {
+		rows[i].{{.Model.Owner.Name}} = cur.ID
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, {{quote .Model.Owner.Column}}, cur.ID, rows) })
+{{- end}}
+}
+{{- end}}
+{{- range .R.Root.Refs}}
+
+func (c *changes) replace{{.Name}}(cur *model.{{$class}}, in *{{$input}}, b *builder) {
+	if !in.{{.Name}}.Set {
+		return
+	}
+	gather{{.Model.Class}}(cur.{{.Name}}, c.orphans)
+	c.set[{{quote .FK.Column}}] = nil
+{{- if .Checks}}
+	m := b.about{{.Model.Class}}(in.{{.Name}}, {{quote .Checks.Table}}, {{quote .Wire}}, {{.Required}})
+{{- else}}
+	m := tree.Row(in.{{.Name}}, b, (*{{.Model.InputName}}).{{.Model.Maker}})
+{{- end}}
+	if m == nil {
+		return
+	}
+	c.set[{{quote .FK.Column}}] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+{{- end}}
+{{- range .R.Root.WireChildren}}
+
+func (c *changes) replace{{.Name}}(cur *model.{{$class}}, in *{{$input}}{{if not .Model.List}}, b *builder{{end}}) {
+	if !in.{{.Name}}.Set {
+		return
+	}
+{{- if .Model.List}}
+	rows := new{{.Model.Class}}(in.{{.Name}}.V)
+{{- else}}
+	tree.Gather(cur.{{.Name}}, c.orphans, gather{{.Model.Class}})
+	rows := tree.RowsOf(in.{{.Name}}, b, (*{{.Model.InputName}}).{{.Model.Maker}}, func(m *model.{{.Model.Class}}, i int64) { m.{{(.Model.FieldByRole "sortOrder").Name}} = &i })
+{{- end}}
+	for i := range rows {
+		rows[i].{{.Model.Owner.Name}} = {{if not .Model.Owner.NotNull}}&{{end}}cur.ID
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, {{quote .Model.Owner.Column}}, cur.ID, rows) })
+}
+{{- end}}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.{{$class}}, in *{{$input}}) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+{{- with .R.Root.FieldByRole "updated"}}
+	c.set[{{quote .Column}}] = time.Now().UTC()
+{{- end}}
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.{{$class}}{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := tree.Delete(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
