@@ -1,0 +1,55 @@
+# Contoh v1, pemilik: tahap 6. Letak nantinya: specs/solutions/<nama>/bff/*.yaml, disebut di solution.yaml (`bff: [bff/penjualan.bff.yaml]`).
+# Skemanya bff.schema.json, artinya di bff-api.md bagian 3. Nilai, jalur, dan syarat sama dengan di alur (flow.example.yaml).
+#
+# Pakai BFF bila: membaca dari beberapa component, atau menghitung lalu SATU penulisan yang ditunggu orangnya.
+# Pakai alur bila: mengubah lebih dari satu component, menunggu orang, waktu, atau kejadian, atau harus bisa dibatalkan sendiri.
+apiVersion: bff/v1
+kind: Bff
+
+views:                                          # GET /bff/view/<name>?<isian>
+  - name: customer-summary
+    title: Ringkasan pelanggan
+    ask:
+      customer: { type: reference, to: [party.individual, party.organization], required: true }
+    read:
+      customer: { get: [party.individual, party.organization], id: { from: ask.customer }, required: true }
+      orders: { find: order.productOrder, where: { customer: { from: ask.customer } }, sort: -creationDate, limit: 5 }
+      bills: { find: bill.customerBill, where: { customer: { from: ask.customer } }, sort: -billDate, limit: 5 }
+      ordered: { stats: order.productOrder, where: { customer: { from: ask.customer } }, sum: total }
+
+  - name: order-summary
+    title: Ringkasan pesanan
+    ask:
+      order: { type: reference, to: order.productOrder, required: true }
+    read:
+      order: { get: order.productOrder, id: { from: ask.order }, required: true }
+      customer: { get: [party.individual, party.organization], id: { from: order.customer } }       # menunggu `order`
+      bills: { find: bill.customerBill, where: { customer: { from: order.customer } }, limit: 5 }
+
+actions:                                        # POST /bff/do/<name>
+  - name: place-order
+    title: Buat pesanan
+    icon: ShoppingCart
+    ask:
+      customer: { type: reference, to: [party.individual, party.organization], required: true, title: Pelanggan }
+      items:
+        type: list
+        title: Barang
+        required: true
+        maxRows: 50
+        of:
+          product: { type: reference, to: catalog.productOffering, required: true, title: Barang }
+          quantity: { type: integer, min: 1, max: 100000, required: true, title: Jumlah }
+    read:
+      offer: { each: ask.items, get: catalog.productOffering, id: { from: item.product } }                                    # menjadi item.offer
+      price: { each: ask.items, get: catalog.productOfferingPrice, id: { from: item.offer.productOfferingPrice, take: first } }
+    need:
+      - { when: { every: ask.items, where: { field: item.price.price, filled: true } }, else: Barang ini belum punya harga., at: ask.items }
+    compute:                                    # times, plus, minus, sum. Dihitung server, bukan browser
+      total: { sum: ask.items, of: { times: [item.quantity, { from: item.price.price }] } }
+    write:                                      # tepat satu
+      action: order.productOrder.create
+      input:
+        customer: { from: ask.customer }
+        items: { each: ask.items, as: { product: { from: item.product }, quantity: { from: item.quantity } } }
+        total: { from: computed.total }

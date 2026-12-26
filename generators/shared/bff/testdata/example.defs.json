@@ -1,0 +1,264 @@
+{
+  "views": [
+    {
+      "name": "customer-summary",
+      "title": "Ringkasan pelanggan",
+      "ask": [
+        {
+          "name": "customer",
+          "type": "reference",
+          "title": "customer",
+          "required": true,
+          "to": [
+            "party.individual",
+            "party.organization"
+          ]
+        }
+      ],
+      "read": [
+        {
+          "name": "customer",
+          "required": true,
+          "get": [
+            "party.individual",
+            "party.organization"
+          ],
+          "id": {
+            "from": "ask.customer"
+          }
+        },
+        {
+          "name": "orders",
+          "required": false,
+          "find": "order.productOrder",
+          "where": {
+            "customer": {
+              "from": "ask.customer"
+            }
+          },
+          "sort": "-creationDate",
+          "limit": 5
+        },
+        {
+          "name": "bills",
+          "required": false,
+          "find": "bill.customerBill",
+          "where": {
+            "customer": {
+              "from": "ask.customer"
+            }
+          },
+          "sort": "-billDate",
+          "limit": 5
+        },
+        {
+          "name": "ordered",
+          "required": false,
+          "stats": "order.productOrder",
+          "where": {
+            "customer": {
+              "from": "ask.customer"
+            }
+          },
+          "sum": "total"
+        }
+      ],
+      "rights": [
+        "bill:customerBill:list",
+        "order:productOrder:list",
+        "party:individual:list",
+        "party:organization:list"
+      ]
+    },
+    {
+      "name": "order-summary",
+      "title": "Ringkasan pesanan",
+      "ask": [
+        {
+          "name": "order",
+          "type": "reference",
+          "title": "Pesanan",
+          "required": true,
+          "to": [
+            "order.productOrder"
+          ]
+        }
+      ],
+      "read": [
+        {
+          "name": "order",
+          "required": true,
+          "get": [
+            "order.productOrder"
+          ],
+          "id": {
+            "from": "ask.order"
+          }
+        },
+        {
+          "name": "customer",
+          "required": false,
+          "after": [
+            "order"
+          ],
+          "get": [
+            "party.individual",
+            "party.organization"
+          ],
+          "id": {
+            "from": "order.customer"
+          }
+        },
+        {
+          "name": "bills",
+          "required": false,
+          "after": [
+            "order"
+          ],
+          "find": "bill.customerBill",
+          "where": {
+            "customer": {
+              "from": "order.customer"
+            }
+          },
+          "limit": 5
+        }
+      ],
+      "rights": [
+        "bill:customerBill:list",
+        "order:productOrder:list",
+        "party:individual:list",
+        "party:organization:list"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "place-order",
+      "title": "Buat pesanan",
+      "icon": "ShoppingCart",
+      "ask": [
+        {
+          "name": "customer",
+          "type": "reference",
+          "title": "Pelanggan",
+          "required": true,
+          "to": [
+            "party.individual",
+            "party.organization"
+          ]
+        },
+        {
+          "name": "items",
+          "type": "list",
+          "title": "Barang",
+          "required": true,
+          "maxRows": 50,
+          "of": [
+            {
+              "name": "product",
+              "type": "reference",
+              "title": "Barang",
+              "required": true,
+              "to": [
+                "catalog.productOffering"
+              ]
+            },
+            {
+              "name": "quantity",
+              "type": "integer",
+              "title": "Jumlah",
+              "required": true,
+              "min": 1,
+              "max": 100000
+            }
+          ]
+        }
+      ],
+      "read": [
+        {
+          "name": "offer",
+          "required": true,
+          "get": [
+            "catalog.productOffering"
+          ],
+          "id": {
+            "from": "item.product"
+          },
+          "each": "ask.items"
+        },
+        {
+          "name": "price",
+          "required": true,
+          "after": [
+            "offer"
+          ],
+          "get": [
+            "catalog.productOfferingPrice"
+          ],
+          "id": {
+            "from": "item.offer.productOfferingPrice",
+            "take": "first"
+          },
+          "each": "ask.items"
+        }
+      ],
+      "need": [
+        {
+          "when": {
+            "every": "ask.items",
+            "where": {
+              "field": "item.price.price",
+              "filled": true
+            }
+          },
+          "else": "Barang ini belum punya harga.",
+          "at": "ask.items"
+        }
+      ],
+      "compute": [
+        {
+          "name": "total",
+          "how": {
+            "sum": "ask.items",
+            "of": {
+              "times": [
+                "item.quantity",
+                {
+                  "from": "item.price.price"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "write": {
+        "action": "order.productOrder.create",
+        "input": {
+          "customer": {
+            "from": "ask.customer"
+          },
+          "items": {
+            "each": "ask.items",
+            "as": {
+              "product": {
+                "from": "item.product"
+              },
+              "quantity": {
+                "from": "item.quantity"
+              }
+            }
+          },
+          "total": {
+            "from": "computed.total"
+          }
+        }
+      },
+      "rights": [
+        "catalog:productOffering:list",
+        "catalog:productOfferingPrice:list",
+        "order:productOrder:create"
+      ]
+    }
+  ]
+}
