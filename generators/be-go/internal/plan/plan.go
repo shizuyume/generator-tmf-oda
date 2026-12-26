@@ -59,7 +59,8 @@ type Service struct {
 
 // optional are the packages under platform/ that only some services need, by the
 // part that needs them. Their migrations have a directory of the same name.
-var optional = map[string]string{"account": "access", "files": "files", "numbers": "numbers", "forms": "forms"}
+// when (conditions and values, internal/when) comes with what decides with it: flows, and actions with an effect.
+var optional = map[string]string{"account": "access", "files": "files", "numbers": "numbers", "forms": "forms", "when": "when"}
 
 // ComponentPackage is the Go package of an API inside a service: tmf<number> for
 // a TMF spec, the domain name for an enterprise domain definition.

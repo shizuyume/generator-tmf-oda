@@ -194,6 +194,12 @@ const gates = [
     ok: out => /^OK /m.test(out),
     summary: out => out.split('\n')[0].replace(/^OK\s+/, ''),
   },
+  {
+    name: 'flows (flow/v1 schema and examples, and the rules that services and browser share: shared/flow/vectors.json)',
+    cmd: ['shared/tools/flow-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',
