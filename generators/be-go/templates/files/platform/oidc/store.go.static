@@ -1,0 +1,106 @@
+package oidc
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// NewStore keeps sessions in the tables of migrations/oidc.
+func NewStore(db *gorm.DB) Store {
+	return table{db.Session(&gorm.Session{Logger: silent{db.Logger}})}
+}
+
+type table struct{ db *gorm.DB }
+
+// silent keeps the statements out of the log, because of the values in them.
+type silent struct{ logger.Interface }
+
+func (l silent) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
+	l.Interface.Trace(ctx, begin, func() (string, int64) {
+		_, rows := fc()
+		return "(about signing in)", rows
+	}, err)
+}
+
+func (t table) exec(ctx context.Context, sql string, args ...any) error {
+	return t.db.WithContext(ctx).Exec(sql, args...).Error
+}
+
+func (t table) Start(ctx context.Context, state, browser, sealed string, until time.Time) error {
+	return t.exec(ctx, `INSERT INTO "oidc_attempt" ("state", "browser", "sealed", "ends_at") VALUES (?, ?, ?, ?)`, state, browser, sealed, until)
+}
+
+func (t table) Take(ctx context.Context, state string, now time.Time) (browser, sealed string, err error) {
+	var found struct{ Browser, Sealed string }
+	err = t.db.WithContext(ctx).Raw(`DELETE FROM "oidc_attempt" WHERE "state" = ? AND "ends_at" > ? RETURNING "browser", "sealed"`, state, now).Scan(&found).Error
+	return found.Browser, found.Sealed, err
+}
+
+const columns = `"token", "person", "subject", "refresh", "created_at", "seen_at", "ends_at", "fresh_until", "vouched_until"`
+
+func (t table) Add(ctx context.Context, s Kept) error {
+	return t.exec(ctx, `INSERT INTO "oidc_session" (`+columns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.Token, s.Person, s.Subject, s.Refresh, s.CreatedAt, s.SeenAt, s.EndsAt, s.FreshUntil, s.VouchedUntil)
+}
+
+func (t table) one(ctx context.Context, sql string, args ...any) (*Kept, error) {
+	var found []Kept
+	if err := t.db.WithContext(ctx).Raw(sql, args...).Scan(&found).Error; err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return &found[0], nil
+}
+
+func (t table) Find(ctx context.Context, token string, now, idle time.Time) (*Kept, error) {
+	return t.one(ctx, `SELECT `+columns+` FROM "oidc_session" WHERE "token" = ? AND "ends_at" > ? AND "seen_at" > ?`, token, now, idle)
+}
+
+func (t table) Seen(ctx context.Context, token string, now time.Time) error {
+	return t.exec(ctx, `UPDATE "oidc_session" SET "seen_at" = ? WHERE "token" = ? AND "seen_at" < ?`, now, token, now)
+}
+
+func (t table) Lease(ctx context.Context, token string, now, until time.Time) (bool, error) {
+	res := t.db.WithContext(ctx).Exec(`UPDATE "oidc_session" SET "leased_until" = ? WHERE "token" = ? AND "fresh_until" <= ? AND ("leased_until" IS NULL OR "leased_until" <= ?)`,
+		until, token, now, now)
+	return res.RowsAffected == 1, res.Error
+}
+
+func (t table) Renew(ctx context.Context, s Kept) error {
+	return t.exec(ctx, `UPDATE "oidc_session" SET "refresh" = ?, "fresh_until" = ?, "vouched_until" = ?, "leased_until" = NULL WHERE "token" = ?`,
+		s.Refresh, s.FreshUntil, s.VouchedUntil, s.Token)
+}
+
+func (t table) Remove(ctx context.Context, token string) (*Kept, error) {
+	return t.one(ctx, `DELETE FROM "oidc_session" WHERE "token" = ? RETURNING `+columns, token)
+}
+
+func (t table) Roles(ctx context.Context, person, subject string, roles []string, now time.Time) error {
+	list, err := json.Marshal(append([]string{}, roles...))
+	if err != nil {
+		return err
+	}
+	return t.exec(ctx, `INSERT INTO "oidc_person" ("person", "subject", "roles", "at") VALUES (?, ?, ?, ?)
+		ON CONFLICT ("person") DO UPDATE SET "subject" = excluded."subject", "roles" = excluded."roles", "at" = excluded."at"`, person, subject, string(list), now)
+}
+
+func (t table) Tidy(ctx context.Context, now, idle time.Time) error {
+	if err := t.exec(ctx, `DELETE FROM "oidc_attempt" WHERE "state" IN (SELECT "state" FROM "oidc_attempt" WHERE "ends_at" <= ? LIMIT 100 FOR UPDATE SKIP LOCKED)`, now); err != nil {
+		return err
+	}
+	return t.exec(ctx, `DELETE FROM "oidc_session" WHERE "token" IN (SELECT "token" FROM "oidc_session" WHERE "ends_at" <= ? OR "seen_at" <= ? LIMIT 100 FOR UPDATE SKIP LOCKED)`, now, idle)
+}
+
+// Off forgets what a provider has said, for an application whose people sign in with a password again: a role
+// that came from there must not go on counting.
+func Off(ctx context.Context, db *gorm.DB) error {
+	for _, name := range []string{"oidc_session", "oidc_attempt", "oidc_person"} {
+		if err := db.WithContext(ctx).Exec(`DELETE FROM "` + name + `"`).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}

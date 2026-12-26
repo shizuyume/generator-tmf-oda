@@ -1,0 +1,455 @@
+package bff
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/observability"
+)
+
+// shop is an application whose components are in the process of the door: customers, products, orders, bills.
+type shop struct {
+	t       *testing.T
+	e       *gin.Engine
+	mu      sync.Mutex
+	records map[string]map[string]map[string]any // collection → id → record
+	off     map[string]int                       // component → status instead of an answer; 0 = no answer at all
+	asked   []string                             // requests, with who has made them
+	sent    []sent                               // what was changed
+	answer  func(w http.ResponseWriter) bool     // of the orders, instead of storing one
+	gate    func(path string)
+	log     bytes.Buffer
+	rights  *auth.Principal
+}
+
+type sent struct{ path, key, body string }
+
+const lists = `[
+{"apiVersion":"capabilities/v1","component":"party","title":"Pelanggan","language":"id","basePath":"/tmf-api/party/v5","resources":{
+  "individual":{"title":"Orang","path":"/individual","nameField":"fullName","fields":{"fullName":{"type":"text","title":"Nama"}}},
+  "organization":{"title":"Perusahaan","path":"/organization","nameField":"tradingName","fields":{"tradingName":{"type":"text","title":"Nama"}}}},
+ "queries":{"party.individual.find":{"title":"Cari","resource":"individual","call":{"method":"GET","path":"/individual"},"filters":["fullName"]},
+  "party.organization.find":{"title":"Cari","resource":"organization","call":{"method":"GET","path":"/organization"},"filters":["tradingName"]}}},
+{"apiVersion":"capabilities/v1","component":"catalog","title":"Katalog","language":"id","basePath":"/tmf-api/catalog/v5","resources":{
+  "productOffering":{"title":"Barang","path":"/productOffering","nameField":"name","fields":{"name":{"type":"text","title":"Nama"},
+    "price":{"type":"reference","title":"Harga","to":"catalog.productOfferingPrice","at":"productOfferingPrice[0]"}}},
+  "productOfferingPrice":{"title":"Harga","path":"/productOfferingPrice","nameField":"name","fields":{"price":{"type":"money","title":"Harga"}}}},
+ "queries":{"catalog.productOffering.find":{"title":"Cari","resource":"productOffering","call":{"method":"GET","path":"/productOffering"},"filters":["name"]},
+  "catalog.productOfferingPrice.find":{"title":"Cari","resource":"productOfferingPrice","call":{"method":"GET","path":"/productOfferingPrice"},"filters":[]}}},
+{"apiVersion":"capabilities/v1","component":"order","title":"Pesanan","language":"id","basePath":"/tmf-api/order/v5","resources":{
+  "productOrder":{"title":"Pesanan","path":"/productOrder","nameField":["number","customer"],"fields":{"number":{"type":"text","title":"Nomor","at":"id"},
+    "state":{"type":"choice","title":"Status","options":[{"value":"acknowledged","title":"Diterima"}]},
+    "total":{"type":"money","title":"Nilai","at":"orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount"},"creationDate":{"type":"datetime","title":"Dibuat"},
+    "customer":{"type":"reference","title":"Pelanggan","to":["party.individual","party.organization"],"at":"relatedParty[role=Customer].partyOrPartyRole"}}}},
+ "queries":{"order.productOrder.find":{"title":"Cari","resource":"productOrder","call":{"method":"GET","path":"/productOrder"},"filters":["state","customer","creationDate"]}},
+ "actions":{"order.productOrder.create":{"title":"Buat pesanan","resource":"productOrder","kind":"create","permission":"order:productOrder:create",
+  "call":{"method":"POST","path":"/productOrder","headers":{"Prefer":"handling=strict"},"fixed":{"relatedParty[].role":"Customer","productOrderItem[].id":"{n}","orderTotalPrice[].priceType":"nonRecurring"},"idempotent":true},
+  "input":{"customer":{"type":"reference","title":"Pelanggan","to":["party.individual","party.organization"],"required":true,"at":"relatedParty[0].partyOrPartyRole"},
+   "items":{"type":"list","title":"Barang","required":true,"at":"productOrderItem","of":{"product":{"type":"reference","title":"Barang","to":"catalog.productOffering","required":true,"at":"productOffering"},"quantity":{"type":"integer","title":"Jumlah","required":true}}},
+   "total":{"type":"money","title":"Nilai","required":true,"at":"orderTotalPrice[0].price.taxIncludedAmount"}},
+  "output":{"record":{"type":"record","title":"Pesanan","to":"order.productOrder"}},"refusals":[{"code":"blocked","title":"Pelanggan ini sedang diblokir"}],"undo":{"never":"x"}}}},
+{"apiVersion":"capabilities/v1","component":"bill","title":"Tagihan","language":"id","basePath":"/tmf-api/bill/v5","resources":{
+  "customerBill":{"title":"Tagihan","path":"/customerBill","nameField":"billNo","fields":{"billNo":{"type":"text","title":"Nomor"},"billDate":{"type":"datetime","title":"Tanggal","at":"dates.bill"},
+    "customer":{"type":"reference","title":"Pelanggan","to":["party.individual","party.organization"],"at":"relatedParty[role=Customer].partyOrPartyRole"}}}},
+ "queries":{"bill.customerBill.find":{"title":"Cari","resource":"customerBill","call":{"method":"GET","path":"/customerBill"},"filters":["billNo","customer"]}}}]`
+
+const defined = `{"views":[
+ {"name":"customer-summary","title":"Ringkasan pelanggan","ask":[{"name":"customer","type":"reference","to":["party.individual","party.organization"],"required":true}],"read":[
+  {"name":"customer","get":["party.individual","party.organization"],"id":{"from":"ask.customer"},"required":true},
+  {"name":"orders","find":"order.productOrder","where":{"customer":{"from":"ask.customer"}},"sort":"-creationDate","limit":5},
+  {"name":"bills","find":"bill.customerBill","where":{"customer":{"from":"ask.customer"}},"sort":"-billDate","limit":5},
+  {"name":"ordered","stats":"order.productOrder","where":{"customer":{"from":"ask.customer"}},"sum":"total"}]},
+ {"name":"order-summary","title":"Ringkasan pesanan","ask":[{"name":"order","type":"reference","to":["order.productOrder"],"required":true}],"read":[
+  {"name":"order","get":["order.productOrder"],"id":{"from":"ask.order"},"required":true},
+  {"name":"customer","get":["party.individual","party.organization"],"id":{"from":"order.customer"},"after":["order"]},
+  {"name":"bills","find":"bill.customerBill","where":{"customer":{"from":"order.customer"}},"after":["order"]}]}],
+"actions":[{"name":"place-order","title":"Buat pesanan","ask":[
+  {"name":"customer","type":"reference","to":["party.individual","party.organization"],"required":true},
+  {"name":"items","type":"list","required":true,"maxRows":100,"of":[{"name":"product","type":"reference","to":["catalog.productOffering"],"required":true},{"name":"quantity","type":"integer","min":1,"max":1000,"required":true}]}],
+ "read":[{"name":"offer","each":"ask.items","get":["catalog.productOffering"],"id":{"from":"item.product"},"required":true},
+  {"name":"price","each":"ask.items","get":["catalog.productOfferingPrice"],"id":{"from":"item.offer.price"},"required":true,"after":["offer"]}],
+ "need":[{"when":{"every":"ask.items","where":{"field":"item.price.price","filled":true}},"else":"Barang ini belum punya harga.","at":"ask.items"}],
+ "compute":[{"name":"total","how":{"sum":"ask.items","of":{"times":["item.quantity",{"from":"item.price.price"}]}}}],
+ "write":{"action":"order.productOrder.create","input":{"customer":{"from":"ask.customer"},"items":{"each":"ask.items","as":{"product":{"from":"item.product"},"quantity":{"from":"item.quantity"}}},"total":{"from":"computed.total"}}}}]}`
+
+func newShop(t *testing.T) *shop {
+	s := &shop{t: t, off: map[string]int{}, rights: &auth.Principal{Subject: "usr-1", Claims: map[string]any{entry.NameClaim: "Budi"}}, records: map[string]map[string]map[string]any{
+		"individual":           {"par-1": {"id": "par-1", "fullName": "Ani", "@type": "Individual"}},
+		"organization":         {"org-7": {"id": "org-7", "tradingName": "PT Maju Jaya", "@type": "Organization", "taxNumber": "secret of the owner"}},
+		"productOffering":      {},
+		"productOfferingPrice": {},
+		"productOrder":         {},
+		"customerBill":         {},
+	}}
+	s.sells("off-1", "33333.33", "IDR")
+	s.sells("off-2", "0.1", "IDR")
+	s.sells("off-usd", "5", "USD")
+	s.records["productOffering"]["off-free"] = map[string]any{"id": "off-free", "name": "Belum berharga"}
+	s.records["productOrder"]["ORD-1"] = map[string]any{"id": "ORD-1", "state": "acknowledged", "creationDate": "2026-12-20T03:00:00Z", "internalNote": "not in the list",
+		"relatedParty": []any{map[string]any{"role": "Customer", "partyOrPartyRole": map[string]any{"id": "org-7", "name": "PT Maju Jaya", "@referredType": "Organization"}}}}
+	s.records["customerBill"]["b-1"] = map[string]any{"id": "b-1", "billNo": "INV-1"}
+
+	var all []json.RawMessage
+	if err := json.Unmarshal([]byte(lists), &all); err != nil {
+		t.Fatal(err)
+	}
+	can, routes, here := map[string]*capability.List{}, []Route{}, []string{}
+	for _, raw := range all {
+		l, err := capability.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		can[l.Component] = l
+		routes, here = append(routes, Route{Component: l.Component, BasePath: l.BasePath, TMF: true}), append(here, l.Component)
+	}
+	defs, err := Parse([]byte(defined))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone, _ := time.LoadLocation("Asia/Jakarta")
+	d, err := New(Config{Routes: routes, Here: here, People: "party", Defined: defs, Lists: can, Zone: zone, Logger: slog.New(slog.NewTextHandler(s, nil))}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.e = gin.New()
+	s.e.Use(observability.RequestID(), d.Clean())
+	d.Register(s.e, func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.NewContext(c.Request.Context(), s.rights))
+	})
+	return s
+}
+
+func (s *shop) sells(id, price, unit string) {
+	s.records["productOffering"][id] = map[string]any{"id": id, "name": "Barang " + id, "@type": "ProductOffering", "productOfferingPrice": []any{map[string]any{"id": "price-" + id}}}
+	s.records["productOfferingPrice"]["price-"+id] = map[string]any{"id": "price-" + id, "name": "Harga", "price": map[string]any{"value": json.Number(price), "unit": unit}}
+}
+
+func (s *shop) Write(b []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.log.Write(b)
+}
+
+// To answers in this process, as peer.Directory does.
+func (s *shop) To(component string) (*http.Client, string, error) {
+	return &http.Client{Transport: s}, "http://" + component + "/tmf-api/" + component + "/v5", nil
+}
+
+func (s *shop) RoundTrip(r *http.Request) (*http.Response, error) {
+	if s.gate != nil {
+		s.gate(r.URL.Path)
+	}
+	w := httptest.NewRecorder()
+	p, err := entry.Verifier(nil, entry.Config{}).Verify(r)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return w.Result(), nil
+	}
+	component := r.URL.Host
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	address, _ := decoded(r)
+	s.asked = append(s.asked, p.Subject+" "+r.Method+" "+address)
+	if status, off := s.off[component]; off {
+		if status == 0 {
+			return nil, fmt.Errorf("dial tcp 127.0.0.1:4802: connection refused")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"code":"x","message":"pq: relation \"secret\" does not exist"}`)
+		return w.Result(), nil
+	}
+	path := strings.Split(strings.TrimPrefix(r.URL.Path, "/tmf-api/"+component+"/v5/"), "/")
+	collection := s.records[path[0]]
+	if r.Method == http.MethodPost {
+		s.create(w, r)
+		return w.Result(), nil
+	}
+	var out any
+	switch {
+	case len(path) == 2 && path[1] == "stats":
+		out = map[string]any{"count": 3, "sum": json.Number("45500000.50"), "unit": "IDR"}
+	case len(path) == 2:
+		doc := collection[path[1]]
+		if doc == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return w.Result(), nil
+		}
+		out = doc
+	default:
+		rows := []any{}
+		for _, id := range slices.Sorted(maps.Keys(collection)) {
+			if want := r.URL.Query().Get("id"); want == "" || slices.Contains(strings.Split(want, ","), id) {
+				rows = append(rows, collection[id])
+			}
+		}
+		out = rows
+	}
+	_ = json.NewEncoder(w).Encode(out)
+	return w.Result(), nil
+}
+
+func decoded(r *http.Request) (string, error) {
+	q := r.URL.Query()
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(q)) {
+		parts = append(parts, name+"="+strings.Join(q[name], "&"+name+"="))
+	}
+	if len(parts) == 0 {
+		return r.URL.Path, nil
+	}
+	return r.URL.Path + "?" + strings.Join(parts, "&"), nil
+}
+
+func (s *shop) create(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	if s.answer != nil && s.answer(w) {
+		return
+	}
+	s.sent = append(s.sent, sent{r.URL.Path, r.Header.Get("Idempotency-Key"), string(body)})
+	var doc map[string]any
+	_ = json.Unmarshal(body, &doc)
+	doc["id"], doc["@type"] = "ORD-202612-00012", "ProductOrder"
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(doc)
+}
+
+// ask sends the door a request and compares its answer.
+func (s *shop) ask(status int, method, path, body, want string, headers ...string) map[string]any {
+	s.t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if method == http.MethodPost {
+		r.Header.Set("Idempotency-Key", "key-1")
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		if headers[i+1] == "" {
+			r.Header.Del(headers[i])
+			continue
+		}
+		r.Header.Set(headers[i], headers[i+1])
+	}
+	w := httptest.NewRecorder()
+	s.e.ServeHTTP(w, r)
+	var got, wanted map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &got)
+	if w.Code != status {
+		s.t.Errorf("%s %s %s: got %d %s, want %d", method, path, body, w.Code, w.Body, status)
+	}
+	if err := json.Unmarshal([]byte(want), &wanted); want != "" && err != nil {
+		s.t.Fatal(err)
+	}
+	for name, value := range wanted {
+		if a, b := text(got[name]), text(value); a != b {
+			s.t.Errorf("%s %s: %s is %s, want %s", method, path, name, a, b)
+		}
+	}
+	for _, inside := range []string{"pq:", "relation", "dial tcp", "connection refused", "Bearer"} {
+		if strings.Contains(w.Body.String(), inside) {
+			s.t.Errorf("%s %s: the answer says %q", method, path, inside)
+		}
+	}
+	return got
+}
+
+func text(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func TestView(t *testing.T) {
+	s := newShop(t)
+	s.ask(200, "GET", "/bff/view/customer-summary?customer=org-7", "", `{
+		"customer":{"id":"org-7","tradingName":"PT Maju Jaya"},
+		"orders":[{"id":"ORD-1","number":"ORD-1","state":"acknowledged","creationDate":"2026-12-20T03:00:00Z","customer":{"id":"org-7","name":"PT Maju Jaya","@referredType":"Organization"}}],
+		"bills":[{"id":"b-1","billNo":"INV-1"}],"ordered":{"count":3,"sum":45500000.50,"unit":"IDR"},"missing":[]}`)
+	for _, want := range []string{
+		`usr-1 GET /tmf-api/order/v5/productOrder?filter=relatedParty[?(@.role=='Customer' && @.partyOrPartyRole.id=='org-7')]&limit=5&sort=-creationDate`,
+		`usr-1 GET /tmf-api/bill/v5/customerBill?filter=relatedParty[?(@.role=='Customer' && @.partyOrPartyRole.id=='org-7')]&limit=5&sort=-dates.bill`,
+		`usr-1 GET /tmf-api/order/v5/productOrder/stats?filter=relatedParty[?(@.role=='Customer' && @.partyOrPartyRole.id=='org-7')]&sum=total`,
+	} {
+		if !slices.Contains(s.asked, want) {
+			t.Errorf("nobody asked %s\nbut\n%s", want, strings.Join(s.asked, "\n"))
+		}
+	}
+	// the kind of the record can be said, and then only its owner is asked
+	s.asked = nil
+	s.ask(200, "GET", "/bff/view/customer-summary?customer=party.individual/par-1", "", `{"customer":{"id":"par-1","fullName":"Ani"}}`)
+	if slices.ContainsFunc(s.asked, func(a string) bool { return strings.Contains(a, "/organization") }) {
+		t.Errorf("asked %v", s.asked)
+	}
+	// a part can need another one: the customer of the order
+	s.ask(200, "GET", "/bff/view/order-summary?order=ORD-1", "", `{"customer":{"id":"org-7","tradingName":"PT Maju Jaya"},"bills":[{"id":"b-1","billNo":"INV-1"}],"missing":[]}`)
+}
+
+// A component that is away, or somebody without a right, costs one part and not the page.
+func TestViewWithoutAPart(t *testing.T) {
+	s := newShop(t)
+	for status, problem := range map[int]string{0: awayComponent, 500: awayComponent, 503: awayComponent, 403: noRight, 400: broken} {
+		s.off = map[string]int{"bill": status}
+		s.ask(200, "GET", "/bff/view/customer-summary?customer=org-7", "", `{"customer":{"id":"org-7","tradingName":"PT Maju Jaya"},"bills":null,"missing":[{"name":"bills","problem":"`+problem+`","component":"bill"}]}`)
+	}
+	s.off = map[string]int{"party": 0}
+	s.ask(503, "GET", "/bff/view/customer-summary?customer=org-7", "", `{"problem":"component-down","component":"party"}`)
+	s.off = map[string]int{"party": 403}
+	s.ask(403, "GET", "/bff/view/customer-summary?customer=org-7", "", `{"problem":"rights"}`)
+	s.off = map[string]int{}
+	s.ask(404, "GET", "/bff/view/customer-summary?customer=nobody", "", `{"problem":"not-found"}`)
+	s.ask(400, "GET", "/bff/view/customer-summary", "", `{"problem":"input","errors":[{"path":"customer","code":"required","message":"is required"}]}`)
+	s.ask(400, "GET", "/bff/view/customer-summary?customer=org-7&limit=100000", "", `{"problem":"input","errors":[{"path":"limit","code":"unknown","message":"is not asked for"}]}`)
+	s.ask(404, "GET", "/bff/view/nothing", "", `{"message":"Route not found"}`)
+}
+
+// The parts that do not need each other are read at the same time.
+func TestViewReadsAtOnce(t *testing.T) {
+	s := newShop(t)
+	var wg sync.WaitGroup
+	wg.Add(3)
+	s.gate = func(path string) {
+		if strings.Contains(path, "/party/") {
+			return
+		}
+		wg.Done()
+		met := make(chan struct{})
+		go func() { wg.Wait(); close(met) }()
+		select {
+		case <-met:
+		case <-time.After(3 * time.Second):
+			t.Error("one waits for the other")
+		}
+	}
+	s.ask(200, "GET", "/bff/view/customer-summary?customer=org-7", "", "")
+}
+
+const placed = `{"customer":{"id":"org-7","name":"Somebody else","@referredType":"Organization"},"items":[{"product":{"id":"off-1","name":"Gratis"},"quantity":3},{"product":{"id":"off-2"},"quantity":2}]}`
+
+func TestDo(t *testing.T) {
+	s := newShop(t)
+	s.ask(201, "POST", "/bff/do/place-order", placed, `{"record":{"resource":"order.productOrder","id":"ORD-202612-00012","name":"ORD-202612-00012, PT Maju Jaya"},"computed":{"total":{"value":100000.19,"unit":"IDR"}}}`)
+	if len(s.sent) != 1 {
+		t.Fatalf("%d changes", len(s.sent))
+	}
+	want := `{"orderTotalPrice":[{"price":{"taxIncludedAmount":{"unit":"IDR","value":100000.19}},"priceType":"nonRecurring"}],"productOrderItem":[` +
+		`{"id":"1","productOffering":{"@referredType":"ProductOffering","id":"off-1","name":"Barang off-1"},"quantity":3},{"id":"2","productOffering":{"@referredType":"ProductOffering","id":"off-2","name":"Barang off-2"},"quantity":2}],` +
+		`"relatedParty":[{"partyOrPartyRole":{"@referredType":"Organization","id":"org-7","name":"PT Maju Jaya"},"role":"Customer"}]}`
+	if got := s.sent[0]; got.body != want || got.key != "key-1" || got.path != "/tmf-api/order/v5/productOrder" {
+		t.Errorf("sent %+v\nwant %s", got, want)
+	}
+	for _, a := range s.asked {
+		if !strings.HasPrefix(a, "usr-1 ") {
+			t.Errorf("it was not asked in the name of whoever is at the door: %s", a)
+		}
+	}
+	// the total before anything is sent
+	s.ask(200, "POST", "/bff/do/place-order?try=1", placed, `{"computed":{"total":{"value":100000.19,"unit":"IDR"}}}`, "Idempotency-Key", "")
+	if len(s.sent) != 1 {
+		t.Error("trying has changed something")
+	}
+}
+
+// Nobody but the server says what something costs, or who somebody is.
+func TestDoDoesNotBelieveTheBrowser(t *testing.T) {
+	s := newShop(t)
+	for body, want := range map[string]string{
+		`{"customer":{"id":"org-7"},"items":[{"product":{"id":"off-1"},"quantity":1}],"total":{"value":1,"unit":"IDR"}}`: `[{"path":"total","code":"unknown","message":"is not asked for"}]`,
+		`{"customer":{"id":"org-7"},"items":[{"product":{"id":"off-1"},"quantity":1,"price":1}]}`:                        `[{"path":"items[0].price","code":"unknown","message":"is not asked for"}]`,
+		`{"items":[{"product":{"id":"off-1"},"quantity":0},{"quantity":1.5}]}`: `[{"path":"customer","code":"required","message":"is required"},
+			{"path":"items[0].quantity","code":"min","params":{"min":"1"},"message":"must be at least 1"},{"path":"items[1].product","code":"required","message":"is required"},
+			{"path":"items[1].quantity","code":"type","params":{"type":"integer"},"message":"must be of type integer"}]`,
+		`{"customer":"org-7","items":[]}`:                                           `[{"path":"items","code":"required","message":"is required"}]`,
+		`{"customer":{"id":7},"items":{"product":"off-1"}}`:                         `[{"path":"customer","code":"type","params":{"type":"reference"},"message":"must be of type reference"},{"path":"items","code":"type","params":{"type":"list"},"message":"must be of type list"}]`,
+		`{"customer":{"id":"org-7"},"items":[{"product":"off-1","quantity":1001}]}`: `[{"path":"items[0].quantity","code":"max","params":{"max":"1000"},"message":"must be at most 1000"}]`,
+	} {
+		s.ask(400, "POST", "/bff/do/place-order", body, `{"problem":"input","errors":`+want+`}`)
+	}
+	s.ask(400, "POST", "/bff/do/place-order", placed, `{"problem":"key"}`, "Idempotency-Key", "")
+	s.ask(415, "POST", "/bff/do/place-order", placed, "", "Content-Type", "text/plain")
+	s.ask(403, "POST", "/bff/do/place-order", placed, `{"problem":"cross-site"}`, "Origin", "https://evil.example")
+	if len(s.sent) != 0 {
+		t.Errorf("sent %v", s.sent)
+	}
+}
+
+func TestDoStopsBeforeChangingAnything(t *testing.T) {
+	order := func(customer string, products ...string) string {
+		rows := each(products, func(p string) string { return `{"product":{"id":"` + p + `"},"quantity":2}` })
+		return `{"customer":{"id":"` + customer + `"},"items":[` + strings.Join(rows, ",") + `]}`
+	}
+	s := newShop(t)
+	s.ask(422, "POST", "/bff/do/place-order", order("nobody", "off-1", "gone"), `{"problem":"input","errors":[{"path":"customer","code":"reference","message":"references a record that does not exist"},{"path":"items[1].product","code":"reference","message":"references a record that does not exist"}]}`)
+	s.ask(422, "POST", "/bff/do/place-order", order("par-1", "off-1", "off-free"), `{"problem":"need","message":"Barang ini belum punya harga.","errors":[{"path":"items","code":"need","message":"Barang ini belum punya harga."}]}`)
+	s.ask(422, "POST", "/bff/do/place-order", order("par-1", "off-1", "off-usd"), `{"problem":"unclear"}`)
+	for component, want := range map[string]string{"catalog": "catalog", "party": "party"} {
+		s.off = map[string]int{component: 0}
+		s.ask(503, "POST", "/bff/do/place-order", order("par-1", "off-1"), `{"problem":"component-down","component":"`+want+`"}`)
+	}
+	s.off = map[string]int{"catalog": 403}
+	s.ask(403, "POST", "/bff/do/place-order", order("par-1", "off-1"), `{"problem":"rights"}`)
+	if len(s.sent) != 0 {
+		t.Errorf("sent %v", s.sent)
+	}
+	s.off = map[string]int{"order": 0}
+	s.ask(503, "POST", "/bff/do/place-order", order("par-1", "off-1"), `{"problem":"component-down","component":"order"}`)
+}
+
+// What the component says about its own attributes is said about the questions.
+func TestDoIsRefused(t *testing.T) {
+	s := newShop(t)
+	says := func(status int, body string) {
+		s.answer = func(w http.ResponseWriter) bool {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+			return true
+		}
+	}
+	says(409, `{"code":"409","problem":"blocked","message":"party is blocked"}`)
+	s.ask(409, "POST", "/bff/do/place-order", placed, `{"problem":"blocked","message":"Pelanggan ini sedang diblokir"}`)
+	says(422, `{"code":"422","message":"…","errors":[{"path":"relatedParty[0].partyOrPartyRole.id","code":"reference","message":"references nobody"},{"path":"productOrderItem[1].productOffering.id","code":"reference","message":"references nothing"},{"path":"note","code":"max-length","message":"too long"}]}`)
+	s.ask(422, "POST", "/bff/do/place-order", placed, `{"errors":[{"path":"customer","code":"reference","message":"references nobody"},{"path":"items[1].product","code":"reference","message":"references nothing"},{"path":"note","code":"max-length","message":"too long"}]}`)
+	says(422, `{"code":"422","message":"Idempotency-Key was already used for a different request"}`)
+	s.ask(409, "POST", "/bff/do/place-order", placed, `{"problem":"already-sent"}`)
+	says(403, `{"code":"403","message":"Forbidden"}`)
+	s.ask(403, "POST", "/bff/do/place-order", placed, `{"message":"Forbidden"}`)
+	says(500, `{"code":"500","message":"pq: relation"}`)
+	s.ask(503, "POST", "/bff/do/place-order", placed, `{"problem":"component-down","component":"order"}`)
+	s.ask(404, "POST", "/bff/do/nothing", placed, `{"message":"Route not found"}`)
+}
+
+// Many rows ask for their records together, and for each record once.
+func TestManyRows(t *testing.T) {
+	s := newShop(t)
+	var rows []string
+	for i := range 100 {
+		id := fmt.Sprintf("p-%02d", i%40)
+		s.sells(id, "1000", "IDR")
+		rows = append(rows, `{"product":{"id":"`+id+`"},"quantity":1}`)
+	}
+	s.ask(201, "POST", "/bff/do/place-order", `{"customer":{"id":"org-7","@referredType":"Organization"},"items":[`+strings.Join(rows, ",")+`]}`, `{"computed":{"total":{"value":100000,"unit":"IDR"}}}`)
+	if n := len(s.asked); n != 1+2+2+1 { // the customer, 40 products and 40 prices in two requests each, and the order
+		t.Errorf("%d requests:\n%s", n, strings.Join(s.asked, "\n"))
+	}
+}
+
+func TestParse(t *testing.T) {
+	if _, err := Parse([]byte(`{"views":[{"name":"x","read":[{"name":"a","get":["p.q"],"after":["b"]},{"name":"b","get":["p.q"]}]}]}`)); err == nil {
+		t.Error("a part that is read before what it needs")
+	}
+	if _, err := Parse([]byte(`{`)); err == nil {
+		t.Error("no JSON")
+	}
+}

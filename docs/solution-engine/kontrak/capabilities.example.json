@@ -5,7 +5,7 @@
   "title": "Stok",
   "language": "id",
   "source": { "spec": "tmf687/4.0.0" },
-  "revision": "de4d3fc1beb4d4b0",
+  "revision": "525fb7b2edb5d35f",
   "basePath": "/tmf-api/stock/v4",
   "resources": {
     "productStock": {
@@ -36,7 +36,7 @@
     },
     "reserveProductStock": {
       "title": "Pemesanan stok",
-      "nameField": ["creationDate"],
+      "nameField": ["for", "creationDate"],
       "path": "/reserveProductStock",
       "fields": {
         "reserveProductStockState": {
@@ -60,7 +60,8 @@
             "quantityReserved": { "type": "quantity", "title": "Jumlah ditahan" },
             "productStockReserved": { "type": "reference", "title": "Diambil dari", "to": "stock.productStock" }
           }
-        }
+        },
+        "for": { "type": "reference", "title": "Untuk", "at": "relatedEntity[role=reservedFor]", "to": "order.productOrder" }
       },
       "states": {
         "field": "reserveProductStockState",
@@ -211,7 +212,7 @@
       "title": "Cari pemesanan stok",
       "resource": "reserveProductStock",
       "call": { "method": "GET", "path": "/reserveProductStock" },
-      "filters": ["reserveProductStockState", "creationDate", "requiredAvailabilityDate"],
+      "filters": ["reserveProductStockState", "creationDate", "requiredAvailabilityDate", "for"],
       "permission": "stock:reserveProductStock:list"
     }
   }

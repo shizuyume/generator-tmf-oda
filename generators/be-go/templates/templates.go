@@ -4,7 +4,9 @@
 //	files/platform/   copied as a tree into internal/platform/
 //	files/component/  one file per TMF API (component wiring, OpenAPI, migrations, CTK)
 //	files/resource/   one file per resource (model, DTO, mapper, repository, service, handler)
+//	files/builtin/    a directory per built-in component of a solution (emit.RegisterBuiltin)
 //
+// service/solution/ has what a solution gets instead of the file of the same name.
 // Template names in internal/plan are relative to files/.
 package templates
 

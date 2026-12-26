@@ -1,0 +1,84 @@
+package oidc
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+)
+
+// sealer keeps what the provider has given so that a copy of the database is of no use without
+// ENTRY_SECRET. While that is being replaced, what the previous one has sealed can still be read.
+type sealer []cipher.AEAD
+
+func newSealer(secrets []string) (sealer, error) {
+	var out sealer
+	for _, secret := range secrets {
+		if secret == "" {
+			continue
+		}
+		key, err := hkdf.Key(sha256.New, []byte(secret), nil, "tokens of the provider", 32)
+		if err != nil {
+			return nil, err
+		}
+		block, err := aes.NewCipher(key)
+		if err != nil {
+			return nil, err
+		}
+		gcm, err := cipher.NewGCM(block)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, gcm)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("oidc: there is no secret to seal with")
+	}
+	return out, nil
+}
+
+// seal closes text up. about is what it belongs to: it cannot be opened as something else.
+func (s sealer) seal(text, about string) string {
+	nonce := make([]byte, s[0].NonceSize())
+	_, _ = rand.Read(nonce) // it never fails
+	return base64.RawStdEncoding.EncodeToString(s[0].Seal(nonce, nonce, []byte(text), []byte(about)))
+}
+
+func (s sealer) open(sealed, about string) (string, error) {
+	raw, err := base64.RawStdEncoding.DecodeString(sealed)
+	if err != nil {
+		return "", err
+	}
+	for _, gcm := range s {
+		if len(raw) < gcm.NonceSize() {
+			break
+		}
+		if text, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], []byte(about)); err == nil {
+			return string(text), nil
+		}
+	}
+	return "", errors.New("oidc: it was not sealed with a secret of this application")
+}
+
+// random is a text nobody can guess.
+func random() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // it never fails
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// digest is what the tables keep of such a text: reading them is not enough to use it.
+func digest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// challenge is what the provider sees of a PKCE verifier.
+func challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}

@@ -99,6 +99,12 @@ const gates = [
     ok: out => /all golden checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'tables in third normal form (option normal: full; the rules, every spec, golden of five)',
+    cmd: ['be-nest/tools/normal-check.mjs'],
+    ok: out => /all normal-form checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks' + (/^SKIP/m.test(out) ? ', without documents/' : ''),
+  },
   /* ---- FE section (todo 12, static — no install) ---- */
   {
     name: 'FE fe-gen golden matrix + determinism (6 cases: mui full/mfe + fe-default full/dashboard/mfe + mcs-common)',
@@ -194,6 +200,18 @@ const gates = [
     ok: out => /^OK /m.test(out),
     summary: out => out.split('\n')[0].replace(/^OK\s+/, ''),
   },
+  {
+    name: 'flows (flow/v1 schema and examples, and the rules that services and browser share: shared/flow/vectors.json)',
+    cmd: ['shared/tools/flow-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
+    name: 'capabilities (capabilities/v1 schema and example, and the rules that services and browser share: shared/capabilities/vectors.json)',
+    cmd: ['shared/capabilities/check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',
@@ -228,6 +246,12 @@ const gates = [
   {
     name: 'FE neudela dynamic forms (the portal decides as the Go service does: shared/forms/vectors.json)',
     cmd: ['fe-neudela/tools/neudela-forms-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
+    name: 'FE neudela flows (the canvas: arranged, changed, checked and put into words; conditions as in shared/flow/vectors.json)',
+    cmd: ['fe-neudela/tools/neudela-flow-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },

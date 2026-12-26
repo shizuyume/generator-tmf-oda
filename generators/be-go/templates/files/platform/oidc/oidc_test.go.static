@@ -1,0 +1,636 @@
+package oidc
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+
+	"example.com/svc/internal/platform/account"
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+)
+
+func init() { gin.SetMode(gin.TestMode) }
+
+// town is the people who may sign in here: budi, and siti who is not active.
+type town struct {
+	mu   sync.Mutex
+	gone bool // budi is not active any more
+	away error
+}
+
+func (d *town) ByLogin(_ context.Context, login string) (*account.Person, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch strings.ToLower(login) {
+	case "budi":
+		return &account.Person{ID: "usr-1", Login: "budi", Name: "Budi Santoso", Active: !d.gone}, d.away
+	case "siti":
+		return &account.Person{ID: "usr-2", Login: "siti", Name: "Siti"}, d.away
+	}
+	return nil, d.away
+}
+
+func (d *town) ByID(ctx context.Context, id string) (*account.Person, error) {
+	return d.ByLogin(ctx, map[string]string{"usr-1": "budi", "usr-2": "siti"}[id])
+}
+
+func (d *town) Principal(_ context.Context, p *account.Person) (*auth.Principal, error) {
+	return &auth.Principal{Subject: p.ID, Permissions: []string{"order:order:list"}}, nil
+}
+func (d *town) People(context.Context) ([]string, error) { return []string{"usr-1"}, nil }
+
+// app is the application with its sign-in, and one address behind it.
+type app struct {
+	*Service
+	*httptest.Server
+	t     *testing.T
+	f     *fake
+	store *memory
+	town  *town
+	mu    sync.Mutex
+	ahead time.Duration // of the real time
+	said  bytes.Buffer  // the log
+}
+
+func (a *app) Write(b []byte) (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.said.Write(b)
+}
+
+func start(t *testing.T, change func(*Config)) *app {
+	a := &app{t: t, f: newFake(t), store: newMemory(), town: &town{}}
+	e := gin.New()
+	a.Server = httptest.NewServer(e)
+	t.Cleanup(a.Server.Close)
+	cfg := Config{Issuer: a.f.issuer(), ClientID: a.f.id, ClientSecret: a.f.secret, PublicURL: a.URL, LoginClaim: "preferred_username", RolesClaim: "roles",
+		Roles: map[string]string{"sales": "sales-manager"}, Idle: 30 * time.Minute, Max: 12 * time.Hour, Secrets: []string{strings.Repeat("s", 32)}, Title: "Toko", Language: "id"}
+	if change != nil {
+		change(&cfg)
+	}
+	var err error
+	if a.Service, err = New(cfg, a.store, a.town, slog.New(slog.NewTextHandler(a, nil))); err != nil {
+		t.Fatal(err)
+	}
+	a.Service.now = func() time.Time {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return time.Now().UTC().Add(a.ahead)
+	}
+	a.Register(e)
+	e.GET("/api/me", auth.Middleware(a, apperr.OnError), func(c *gin.Context) {
+		p, _ := auth.FromContext(c)
+		c.String(http.StatusOK, p.Subject)
+	})
+	e.NoRoute(func(c *gin.Context) { c.String(http.StatusOK, "page "+c.Request.URL.RequestURI()) })
+	return a
+}
+
+func (a *app) later(d time.Duration) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ahead += d
+}
+
+// browser remembers cookies, follows redirects, and everything it was ever told.
+type browser struct {
+	*http.Client
+	a    *app
+	mu   sync.Mutex
+	seen bytes.Buffer
+	set  []*http.Cookie
+}
+
+func (a *app) browser() *browser {
+	jar, _ := cookiejar.New(nil)
+	b := &browser{a: a}
+	b.Client = &http.Client{Jar: jar, Transport: b}
+	return b
+}
+
+func (b *browser) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	res.Body = io.NopCloser(bytes.NewReader(body))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_ = res.Header.Write(&b.seen)
+	b.seen.Write(body)
+	b.set = append(b.set, res.Cookies()...)
+	return res, nil
+}
+
+func (b *browser) get(path string) (int, string) {
+	b.a.t.Helper()
+	res, err := b.Get(b.a.URL + path)
+	if err != nil {
+		b.a.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(body)
+}
+
+func (b *browser) signIn() *browser {
+	b.a.t.Helper()
+	if status, body := b.get("/bff/login?to=/start"); status != http.StatusOK || body != "page /start" {
+		b.a.t.Fatalf("signing in: %d %s\n%s", status, body, b.a.said.String())
+	}
+	return b
+}
+
+func (b *browser) me(want int) {
+	b.a.t.Helper()
+	if status, body := b.get("/api/me"); status != want || want == http.StatusOK && body != "usr-1" {
+		b.a.t.Errorf("got %d %s, want %d\n%s", status, body, want, b.a.said.String())
+	}
+}
+
+func TestSignIn(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser()
+	b.me(http.StatusUnauthorized)
+	if status, body := b.get("/bff/login?to=%2Forder%3Fstate%3Dheld"); status != http.StatusOK || body != "page /order?state=held" {
+		t.Fatalf("got %d %s\n%s", status, body, a.said.String())
+	}
+	b.me(http.StatusOK)
+	if got := a.store.of("usr-1"); !slices.Equal(got, []string{"sales-manager"}) {
+		t.Errorf("roles %v", got)
+	}
+	if _, body := b.get("/bff/sign-in"); body != `{"signIn":"oidc","start":"/bff/login"}` {
+		t.Errorf("got %s", body)
+	}
+	// The browser has seen no token, and neither has the log or the table.
+	for _, token := range a.f.issued {
+		for what, text := range map[string]string{"browser": b.seen.String(), "log": a.said.String()} {
+			if strings.Contains(text, token) || strings.Contains(text, url.QueryEscape(token)) {
+				t.Errorf("a token of the provider is in the %s", what)
+			}
+		}
+		for _, k := range a.store.sessions {
+			if strings.Contains(k.Refresh, token) {
+				t.Error("a token is kept in the open")
+			}
+		}
+	}
+	if strings.Contains(b.seen.String(), a.f.secret) {
+		t.Error("the browser has seen the secret of the application")
+	}
+	for _, c := range b.set {
+		if !c.HttpOnly {
+			t.Errorf("a script can read the cookie %s", c.Name)
+		}
+		if want := map[string]http.SameSite{sessionCookie: http.SameSiteStrictMode, browserCookie: http.SameSiteLaxMode}[c.Name]; c.SameSite != want {
+			t.Errorf("%s: SameSite %v", c.Name, c.SameSite)
+		}
+		if c.Name == sessionCookie && a.store.sessions[c.Value].Token != "" {
+			t.Error("the table keeps what the cookie has: whoever reads it can sign in")
+		}
+	}
+}
+
+func TestCookiesOnlyOverHTTPS(t *testing.T) {
+	a := start(t, func(c *Config) { c.Secure = true })
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, a.URL+"/bff/login", nil)
+	a.login(c)
+	if cookies := rec.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure {
+		t.Errorf("got %v", cookies)
+	}
+}
+
+// A new realm of Keycloak only has the roles in the access token, and calls them realm_access.roles.
+func TestRolesOfANewRealm(t *testing.T) {
+	a := start(t, nil)
+	a.f.set(func() { a.f.onlyInAcc, a.f.roles = true, []string{"offline_access", "sales", "warehouse"} })
+	a.browser().signIn()
+	if got := a.store.of("usr-1"); !slices.Equal(got, []string{"offline_access", "sales-manager", "warehouse"}) {
+		t.Errorf("roles %v", got)
+	}
+}
+
+func TestPublicClient(t *testing.T) {
+	a := start(t, func(c *Config) { c.ClientSecret = "" })
+	a.f.set(func() { a.f.secret = "" })
+	a.browser().signIn().me(http.StatusOK)
+}
+
+// Whoever is not let in stays here and reads why, in words that say nothing about the inside.
+func TestWhoIsNotLetIn(t *testing.T) {
+	_, stranger := keys(t)
+	for name, x := range map[string]struct {
+		change func(*fake)
+		status int
+		title  string
+	}{
+		"nobody here has this login": {func(f *fake) { f.login = "tono" }, 403, "Anda belum terdaftar"},
+		"no login at all":            {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "preferred_username") } }, 403, "Anda belum terdaftar"},
+		"a blank login":              {func(f *fake) { f.login = "  " }, 403, "Anda belum terdaftar"},
+		"not active":                 {func(f *fake) { f.login = "siti" }, 403, "Akun Anda tidak aktif"},
+		"signed by somebody else":    {func(f *fake) { f.signs = stranger }, 502, "Tidak bisa masuk"},
+		"out of date":                {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() } }, 502, "Tidak bisa masuk"},
+		"it never ends":              {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "exp") } }, 502, "Tidak bisa masuk"},
+		"for another application":    {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["aud"] = "another" } }, 502, "Tidak bisa masuk"},
+		"made for another one":       {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["azp"] = "another" } }, 502, "Tidak bisa masuk"},
+		"of another sign-in":         {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["nonce"] = "another" } }, 502, "Tidak bisa masuk"},
+		"without a nonce":            {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "nonce") } }, 502, "Tidak bisa masuk"},
+		"of another provider":        {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["iss"] = "https://elsewhere.example" } }, 502, "Tidak bisa masuk"},
+		"about nobody":               {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "sub") } }, 502, "Tidak bisa masuk"},
+		"the secret is wrong":        {func(f *fake) { f.secret = "another" }, 503, "Belum bisa masuk"},
+		"a page instead of an answer": {func(f *fake) {
+			f.answer = func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "<html>maintenance"); return true }
+		}, 503, "Belum bisa masuk"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := start(t, nil)
+			a.f.set(func() { x.change(a.f) })
+			b := a.browser()
+			status, body := b.get("/bff/login")
+			if status != x.status || !strings.Contains(body, "<h1>"+x.title+"</h1>") {
+				t.Errorf("got %d %s", status, body)
+			}
+			for _, inside := range []string{"signature", "token", "invalid", "127.0.0.1", "realms", "sub-budi", "status "} {
+				if strings.Contains(body, inside) {
+					t.Errorf("the page says %q", inside)
+				}
+			}
+			b.me(http.StatusUnauthorized)
+			if len(a.store.sessions) != 0 {
+				t.Error("there is a session all the same")
+			}
+		})
+	}
+}
+
+func TestNotRegisteredSaysWho(t *testing.T) {
+	a := start(t, func(c *Config) { c.Language = "en" })
+	a.f.set(func() { a.f.login = `<b>tono</b>` })
+	status, body := a.browser().get("/bff/login?to=/order")
+	if status != 403 || !strings.Contains(body, "<strong>&lt;b&gt;tono&lt;/b&gt;</strong>") || !strings.Contains(body, "You are not registered yet") {
+		t.Errorf("got %d %s", status, body)
+	}
+	if !strings.Contains(body, `href="/bff/login?again=1&amp;to=%2Forder"`) {
+		t.Errorf("there is no way to use another account: %s", body)
+	}
+}
+
+// What comes back from the provider only counts once, in the browser that has asked, and in time.
+func TestAnswersThatDoNotCount(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser()
+	stop := errors.New("stop")
+	var back *url.URL
+	b.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if r.URL.Path == callbackPath {
+			back = r.URL
+			return stop
+		}
+		return nil
+	}
+	begin := func() string {
+		t.Helper()
+		if _, err := b.Get(a.URL + "/bff/login?to=/start"); !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+		return back.RequestURI()
+	}
+	check := func(what string, who *browser, address string, status int, title string) {
+		t.Helper()
+		got, body := who.get(address)
+		if got != status || !strings.Contains(body, title) {
+			t.Errorf("%s: got %d %s", what, got, body)
+		}
+	}
+	late := "Halaman masuk ini sudah tidak berlaku"
+	check("another browser", a.browser(), begin(), 400, late)
+	other := a.browser()
+	other.CheckRedirect = b.CheckRedirect
+	if _, err := other.Get(a.URL + "/bff/login"); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	check("another browser that is signing in as well", b, back.RequestURI(), 400, late)
+	check("a state nobody has made", b, "/bff/callback?code=x&state=made-up", 400, late)
+	check("nothing at all", b, "/bff/callback", 400, late)
+
+	address := begin()
+	a.later(11 * time.Minute)
+	check("too late", b, address, 400, late)
+
+	b.CheckRedirect = nil
+	b2 := a.browser()
+	b2.CheckRedirect = b.CheckRedirect
+	b.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if r.URL.Path == callbackPath {
+			back = r.URL
+			return stop
+		}
+		return nil
+	}
+	address = begin()
+	b.CheckRedirect = nil
+	check("in time", b, address, 200, "page /start")
+	check("once more", b, address, 400, late)
+	b.me(http.StatusOK) // the session is not touched by that
+
+	b.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if r.URL.Path == callbackPath {
+			back = r.URL
+			return stop
+		}
+		return nil
+	}
+	begin()
+	q := back.Query()
+	b.CheckRedirect = nil
+	check("they have said no", b, "/bff/callback?"+url.Values{"error": {"access_denied"}, "state": {q.Get("state")}}.Encode(), 403, "Anda tidak jadi masuk")
+}
+
+func TestAnswerOfAnotherProvider(t *testing.T) {
+	a := start(t, nil)
+	a.store.attempts[digest("s")] = [3]any{digest("b"), a.seal.seal(`{"nonce":"n","verifier":"v","to":"/"}`, digest("s")), time.Now().Add(time.Minute)}
+	_, _, err := a.finish(context.Background(), url.Values{"state": {"s"}, "code": {"c"}, "iss": {"https://elsewhere.example"}}, "b")
+	var no *refusal
+	if !errors.As(err, &no) || no.why != whyFailed {
+		t.Errorf("got %v", err)
+	}
+	if a.f.times("/token") != 0 {
+		t.Error("the code was sent on all the same")
+	}
+}
+
+// The provider is asked again when what it has said is out of date, and its roles are taken over.
+func TestRenew(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	b.me(http.StatusOK)
+	if n := a.f.times("/token"); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	a.f.set(func() { a.f.roles = []string{"warehouse"} })
+	a.later(6 * time.Minute)
+	b.me(http.StatusOK)
+	b.me(http.StatusOK)
+	if n := a.f.times("/token"); n != 2 {
+		t.Errorf("asked %d times", n)
+	}
+	if got := a.store.of("usr-1"); !slices.Equal(got, []string{"warehouse"}) {
+		t.Errorf("roles %v", got)
+	}
+}
+
+// Many requests at the same moment ask once: a token that is good for one time would be lost otherwise.
+func TestRenewAtOnce(t *testing.T) {
+	a := start(t, nil)
+	a.f.set(func() { a.f.rotates, a.f.slow = true, func() { time.Sleep(100 * time.Millisecond) } })
+	b := a.browser().signIn()
+	for round := range 3 {
+		a.later(6 * time.Minute)
+		var wg sync.WaitGroup
+		for range 20 {
+			wg.Add(1)
+			go func() { defer wg.Done(); b.me(http.StatusOK) }()
+		}
+		wg.Wait()
+		if n := a.f.times("/token"); n != 2+round {
+			t.Fatalf("round %d: asked %d times", round, n)
+		}
+	}
+}
+
+func TestSessionEndsAtTheProvider(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	a.f.set(func() { clear(a.f.sessions) })
+	b.me(http.StatusOK) // until it is asked again
+	a.later(6 * time.Minute)
+	b.me(http.StatusUnauthorized)
+	if len(a.store.sessions) != 0 {
+		t.Error("the session is still there")
+	}
+}
+
+func TestSomebodyElseAtTheProvider(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	a.f.set(func() { a.f.subject = "sub-somebody" })
+	a.later(6 * time.Minute)
+	b.me(http.StatusUnauthorized)
+}
+
+// While the provider is away nobody new gets in, but whoever has signed in goes on working, for as long
+// as it has vouched for them before.
+func TestProviderIsAway(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	a.f.set(func() { a.f.down = true })
+	a.provider.metaAt = time.Now().Add(-10 * time.Second) // it was there a moment ago
+	if status, body := a.browser().get("/bff/login"); status != 503 || !strings.Contains(body, "Belum bisa masuk") {
+		t.Errorf("got %d %s", status, body)
+	}
+	a.later(6 * time.Minute)
+	b.me(http.StatusOK)
+	asked := a.f.times("/token")
+	b.me(http.StatusOK)
+	if a.f.times("/token") != asked {
+		t.Error("it is asked for every request, although it is away")
+	}
+	a.f.set(func() { a.f.down = false })
+	a.later(time.Minute)
+	b.me(http.StatusOK)
+	a.f.set(func() { a.f.down = true })
+	for range 3 { // it has vouched for 30 minutes
+		a.later(9 * time.Minute)
+		b.me(http.StatusOK)
+	}
+	a.later(4 * time.Minute)
+	b.me(http.StatusUnauthorized)
+}
+
+// It was away when the application started: that starts all the same, and people can sign in when it is back.
+func TestProviderComesLater(t *testing.T) {
+	a := start(t, nil)
+	a.f.set(func() { a.f.down = true })
+	if status, _ := a.browser().get("/bff/login"); status != 503 {
+		t.Errorf("got %d", status)
+	}
+	a.f.set(func() { a.f.down = false })
+	a.browser().signIn().me(http.StatusOK)
+}
+
+func TestProviderHasANewKey(t *testing.T) {
+	a := start(t, nil)
+	a.browser().signIn()
+	_, next := keys(t)
+	a.f.set(func() { a.f.key, a.f.kid = next, "two" })
+	a.provider.keysAt = time.Now().Add(-time.Minute) // it does not look for a new one more often than every 10 seconds
+	a.browser().signIn().me(http.StatusOK)
+}
+
+func TestSignOut(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	post := func(b *browser, from string) int {
+		t.Helper()
+		r, _ := http.NewRequest(http.MethodPost, a.URL+"/bff/logout", nil)
+		if from != "" {
+			r.Header.Set("Origin", from)
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+		}
+		res, err := b.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	if status := post(b, "https://elsewhere.example"); status != http.StatusForbidden {
+		t.Errorf("a page of another site: got %d", status)
+	}
+	b.me(http.StatusOK)
+	if status := post(b, ""); status != http.StatusNoContent {
+		t.Errorf("got %d", status)
+	}
+	if a.f.goingOn() != 0 {
+		t.Error("the session at the provider goes on")
+	}
+	b.me(http.StatusUnauthorized)
+	if status := post(b, ""); status != http.StatusNoContent {
+		t.Errorf("once more: got %d", status)
+	}
+	// with the provider away it is over here all the same
+	b.signIn()
+	a.f.set(func() { a.f.down = true })
+	if status := post(b, ""); status != http.StatusNoContent || len(a.store.sessions) != 0 {
+		t.Errorf("got %d, %d sessions", status, len(a.store.sessions))
+	}
+}
+
+func TestSessionsEnd(t *testing.T) {
+	a := start(t, nil)
+	a.f.set(func() { a.f.expires = 86400 })
+	b := a.browser().signIn()
+	a.later(29 * time.Minute)
+	b.me(http.StatusOK)
+	a.later(29 * time.Minute)
+	b.me(http.StatusOK)
+	a.later(31 * time.Minute) // nobody has asked anything
+	b.me(http.StatusUnauthorized)
+
+	b.signIn()
+	a.town.mu.Lock()
+	a.town.gone = true
+	a.town.mu.Unlock()
+	b.me(http.StatusUnauthorized)
+	a.town.mu.Lock()
+	a.town.gone = false
+	a.town.mu.Unlock()
+	b.me(http.StatusUnauthorized) // who becomes active again has to sign in again
+}
+
+// It cannot be told who is asking: that is no reason to send people away.
+func TestDirectoryIsAway(t *testing.T) {
+	a := start(t, nil)
+	b := a.browser().signIn()
+	a.town.mu.Lock()
+	a.town.away = errors.New("the database is away")
+	a.town.mu.Unlock()
+	b.me(http.StatusServiceUnavailable)
+	if status, body := b.get("/bff/login"); status != 500 || strings.Contains(body, "database") || !strings.Contains(body, "Tidak bisa masuk") {
+		t.Errorf("got %d %s", status, body)
+	}
+}
+
+func TestPublicAddress(t *testing.T) {
+	a := start(t, func(c *Config) { c.PublicURL = "http://shop.test:1" })
+	b := a.browser()
+	b.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := b.Get(a.URL + "/bff/login?to=/a%20b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Header.Get("Location"); res.StatusCode != http.StatusFound || got != "http://shop.test:1/bff/login?to=/a%20b" {
+		t.Errorf("got %d %s", res.StatusCode, got)
+	}
+}
+
+// A link to the sign-in cannot send anybody to another site.
+func TestInside(t *testing.T) {
+	for to, want := range map[string]string{
+		"/order": "/order", "/order?state=held&x=1#top": "/order?state=held&x=1#top", "/a%20b": "/a%20b", "": "/", "order": "/",
+		"https://elsewhere.example": "/", "//elsewhere.example": "/", "///elsewhere.example": "/", `/\elsewhere.example`: "/", "/\t/elsewhere.example": "/",
+		"javascript:alert(1)": "/", "/bff/logout": "/", "/bff/login?to=/": "/", "/%2F/elsewhere.example": "/", "http:/x": "/", "/" + strings.Repeat("a", 3000): "/",
+	} {
+		if got := inside(to); got != want {
+			t.Errorf("%q: got %q, want %q", to, got, want)
+		}
+	}
+}
+
+func TestSeal(t *testing.T) {
+	now, _ := newSealer([]string{"the present one", "the previous one"})
+	before, _ := newSealer([]string{"the previous one"})
+	other, _ := newSealer([]string{"another one"})
+	old := before.seal("token", "session")
+	if got, err := now.open(old, "session"); err != nil || got != "token" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for name, err := range map[string]error{"another secret": second(other.open(old, "session")), "another session": second(now.open(old, "other")),
+		"too short": second(now.open("AAAA", "session")), "no base64": second(now.open("%", "session"))} {
+		if err == nil {
+			t.Errorf("%s: it was opened", name)
+		}
+	}
+	if before.seal("token", "session") == old {
+		t.Error("the same twice")
+	}
+	if _, err := newSealer(nil); err == nil {
+		t.Error("it seals without a secret")
+	}
+}
+
+func second(_ string, err error) error { return err }
+
+func TestCheck(t *testing.T) {
+	good := Config{Issuer: "https://sso.example.com/realms/shop", ClientID: "shop", PublicURL: "https://shop.example.com", LoginClaim: "preferred_username", RolesClaim: "roles", Secrets: []string{"s"}}
+	if err := good.Check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Config){
+		"in the open":          func(c *Config) { c.Issuer = "http://sso.example.com/realms/shop" },
+		"no address":           func(c *Config) { c.Issuer = "keycloak" },
+		"no client":            func(c *Config) { c.ClientID = "" },
+		"no public address":    func(c *Config) { c.PublicURL = "" },
+		"a page as an address": func(c *Config) { c.PublicURL = "https://example.com/shop" },
+		"no secret":            func(c *Config) { c.Secrets = nil },
+	} {
+		c := good
+		change(&c)
+		if c.Check() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	good.Issuer = "http://localhost:8080/realms/shop"
+	if err := good.Check(); err != nil {
+		t.Errorf("on this computer: %v", err)
+	}
+}

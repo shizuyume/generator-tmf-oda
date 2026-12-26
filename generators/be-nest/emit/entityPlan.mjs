@@ -35,7 +35,7 @@ import { ID_COLUMN_LENGTH } from '../../shared/ir/typeMap.mjs';
 // TMF936's "<uuid>_terms_1" has to fit here too.
 const PK_COLUMN = { type: 'varchar', length: ID_COLUMN_LENGTH };
 const TRAILER_PROPS = ['@type', '@baseType', '@schemaLocation'];
-const GENERIC_REF_NAMES = new Set(['Entity', 'EntityRef', 'BaseRef', 'Addressable', 'Extensible', 'Ref', 'Any']);
+export const GENERIC_REF_NAMES = new Set(['Entity', 'EntityRef', 'BaseRef', 'Addressable', 'Extensible', 'Ref', 'Any']);
 
 /**
  * Spec schema names that must never become class names: they shadow JavaScript
@@ -43,7 +43,7 @@ const GENERIC_REF_NAMES = new Set(['Entity', 'EntityRef', 'BaseRef', 'Addressabl
  * class that broke `Object.keys` and failed to compile) or collide with reserved
  * words. Such a name falls through to the parent-scoped synthesised name.
  */
-const UNUSABLE_NAMES = new Set([
+export const UNUSABLE_NAMES = new Set([
   'Object', 'Array', 'String', 'Number', 'Boolean', 'Function', 'Date', 'Error',
   'Map', 'Set', 'Promise', 'Symbol', 'JSON', 'Math', 'RegExp', 'Infinity', 'NaN',
   'Class', 'Interface', 'Enum', 'Type', 'Void', 'Null', 'Undefined', 'Any',
@@ -52,7 +52,7 @@ const UNUSABLE_NAMES = new Set([
 ]);
 
 
-const PG_IDENTIFIER_LIMIT = 63;
+export const PG_IDENTIFIER_LIMIT = 63;
 
 function refNameCandidates(parentClass, fieldName, targetRef) {
   const usable = targetRef && !GENERIC_REF_NAMES.has(targetRef) && !UNUSABLE_NAMES.has(targetRef);
@@ -64,7 +64,7 @@ function refNameCandidates(parentClass, fieldName, targetRef) {
   return specName ? [specName, synthesised] : [synthesised];
 }
 
-function tmfTrailer(isRoot, defaultType) {
+export function tmfTrailer(isRoot, defaultType) {
   return [
     {
       name: 'atType', tsType: 'string', expose: '@type',
@@ -90,13 +90,13 @@ function tmfTrailer(isRoot, defaultType) {
  * dropped it from the builder and the response mapper (accepted on POST, never
  * stored, never returned).
  */
-const softDeleteColumns = () => ([
+export const softDeleteColumns = () => ([
   { name: 'deletedAt', tsType: 'Date', deleteDateColumn: true, optional: true, housekeeping: true },
   { name: 'deletedBy', tsType: 'string', column: { type: 'varchar', length: 100, nullable: true }, optional: true, housekeeping: true },
   { name: 'deletedReason', tsType: 'string', column: { type: 'varchar', length: 255, nullable: true }, optional: true, housekeeping: true },
 ]);
 
-const auditColumns = () => ([
+export const auditColumns = () => ([
   { name: 'createdDate', tsType: 'Date', createDateColumn: true, housekeeping: true },
   { name: 'lastUpdate', tsType: 'Date', updateDateColumn: true, housekeeping: true },
 ]);
@@ -110,7 +110,7 @@ const auditColumns = () => ([
  * real wire semantics (description, patchability) that our housekeeping column does
  * not, so the housekeeping column is dropped rather than the other way round.
  */
-function withoutNameCollisions(existingColumns, extraColumns) {
+export function withoutNameCollisions(existingColumns, extraColumns) {
   const used = new Set(existingColumns.map(c => c.name));
   return extraColumns.filter(c => !used.has(c.name));
 }

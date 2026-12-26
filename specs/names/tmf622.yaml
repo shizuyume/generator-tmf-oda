@@ -1,0 +1,72 @@
+# TMF622 Product Ordering Management: pesanan dan pembatalannya.
+apiVersion: names/v1
+spec: tmf622
+resources:
+  ProductOrder:
+    title: { id: Pesanan, en: Order }
+    plural: { id: Pesanan, en: Orders }
+    fields:
+      state:
+        id: Status
+        en: Status
+        values:
+          draft: { id: Draf, en: Draft }
+          acknowledged: { id: Diterima, en: Received }
+          pending: { id: Menunggu, en: Pending }
+          held: { id: Ditahan, en: On hold }
+          inProgress: { id: Dikerjakan, en: In progress }
+          inProgress.accepted: { id: Disetujui, en: Approved }
+          assessingCancellation: { id: Pembatalan ditinjau, en: Cancellation under review }
+          pendingCancellation: { id: Menunggu pembatalan, en: Cancellation pending }
+          cancelled: { id: Dibatalkan, en: Cancelled }
+          rejected: { id: Ditolak, en: Rejected }
+          partial: { id: Selesai sebagian, en: Partly completed }
+          failed: { id: Gagal, en: Failed }
+          completed: { id: Selesai, en: Completed }
+      creationDate: { id: Dibuat, en: Created }
+      requestedCompletionDate: { id: Diminta selesai, en: Requested for }
+      completionDate: { id: Selesai pada, en: Completed on }
+      productOrderItem: { id: Barang, en: Items }
+      productOrderItem.productOffering: { id: Barang, en: Product }
+      productOrderItem.quantity: { id: Jumlah, en: Quantity }
+      productOrderItem.state:
+        id: Status
+        en: Status
+        values:
+          acknowledged: { id: Diterima, en: Received }
+          rejected: { id: Ditolak, en: Rejected }
+          pending: { id: Menunggu, en: Pending }
+          held: { id: Ditahan, en: On hold }
+          inProgress: { id: Dikerjakan, en: In progress }
+          cancelled: { id: Dibatalkan, en: Cancelled }
+          completed: { id: Selesai, en: Completed }
+          partial: { id: Selesai sebagian, en: Partly completed }
+          failed: { id: Gagal, en: Failed }
+          assessingCancellation: { id: Pembatalan ditinjau, en: Cancellation under review }
+          pendingCancellation: { id: Menunggu pembatalan, en: Cancellation pending }
+      cancellationReason: { id: Alasan batal, en: Reason for cancelling }
+      cancellationDate: { id: Dibatalkan pada, en: Cancelled on }
+      priority: { id: Prioritas, en: Priority }
+      billingAccount: { id: Akun penagihan, en: Billing account }
+      note: { id: Catatan, en: Notes }
+      note.text: { id: Isi, en: Text }
+      note.author: { id: Dari, en: From }
+      note.date: { id: Tanggal, en: Date }
+  CancelProductOrder:
+    title: { id: Pembatalan pesanan, en: Order cancellation }
+    plural: { id: Pembatalan pesanan, en: Order cancellations }
+    fields:
+      productOrder: { id: Pesanan, en: Order }
+      state:
+        id: Status
+        en: Status
+        values:
+          acknowledged: { id: Diterima, en: Received }
+          inProgress: { id: Diproses, en: In progress }
+          cancelled: { id: Dibatalkan, en: Cancelled }
+          rejected: { id: Ditolak, en: Refused }
+          done: { id: Selesai, en: Done }
+          terminatedWithError: { id: Gagal, en: Failed }
+      cancellationReason: { id: Alasan, en: Reason }
+      creationDate: { id: Dibuat, en: Created }
+      effectiveCancellationDate: { id: Berlaku pada, en: Effective on }

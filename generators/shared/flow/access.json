@@ -1,0 +1,20 @@
+{
+  "$comment": "What people can be allowed to do with the orchestrator (docs/solution-engine/kontrak/flow-api.md, 2). `rights` are given with read and update, `actions` one by one. The permission is <component>:<resource>:<right or action>.",
+  "resources": [
+    {
+      "name": "flow",
+      "title": { "id": "Alur", "en": "Flows" },
+      "rights": ["read", "update"],
+      "actions": [{ "name": "publish", "title": { "id": "Terbitkan alur", "en": "Publish flows" } }]
+    },
+    {
+      "name": "run",
+      "title": { "id": "Proses", "en": "Processes" },
+      "rights": ["read"],
+      "actions": [
+        { "name": "start", "title": { "id": "Mulai proses", "en": "Start processes" } },
+        { "name": "handle", "title": { "id": "Tangani proses", "en": "Handle processes" } }
+      ]
+    }
+  ]
+}

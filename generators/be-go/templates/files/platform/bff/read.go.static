@@ -1,0 +1,529 @@
+package bff
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/when"
+)
+
+const (
+	readIn  = 5 * time.Second
+	atOnce  = 8  // requests of one page at the same moment
+	idsEach = 30 // that a component takes in one request (FILTER_MAX_CONDITIONS)
+)
+
+// Why a part could not be read. The portal has the words.
+const (
+	awayComponent = "component-down"
+	noRight       = "rights"
+	notThere      = "not-found"
+	broken        = "failed"
+)
+
+// trouble is what went wrong with one part.
+type trouble struct {
+	problem, component string
+	err                error
+}
+
+func (t *trouble) Error() string { return fmt.Sprintf("%s: %s: %v", t.component, t.problem, t.err) }
+
+// task is one request of a page being answered, with what is known so far.
+type task struct {
+	d     *Door
+	ctx   context.Context // of whoever has asked
+	scope when.Scope
+	key   string // of an action, so that sending it again is safe
+
+	mu   sync.Mutex                // of seen
+	seen map[string]map[string]any // <component>.<resource>/<id> → the record as its component has it; nil = there is none
+}
+
+func (d *Door) task(ctx context.Context, data map[string]any) *task {
+	data["now"] = time.Now().UTC().Format(time.RFC3339)
+	return &task{d: d, ctx: ctx, scope: when.Scope{Data: data, Zone: d.cfg.Zone}, seen: map[string]map[string]any{}}
+}
+
+// send asks a component, in the name of whoever has asked the door. path is its whole address, as
+// platform/capability writes it.
+func (t *task) send(component, method, path, body string, headers map[string]string, in time.Duration) (int, http.Header, []byte, error) {
+	away := func(err error) error { return &trouble{awayComponent, component, err} }
+	client, address, err := t.d.peers.To(component)
+	if err != nil {
+		return 0, nil, nil, away(err)
+	}
+	base, err := url.Parse(address)
+	if err != nil {
+		return 0, nil, nil, away(err)
+	}
+	ctx, cancel := context.WithTimeout(t.ctx, in)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, method, base.Scheme+"://"+base.Host+path, strings.NewReader(body))
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	for name, value := range headers {
+		r.Header.Set(name, value)
+	}
+	res, err := client.Do(r)
+	if err != nil {
+		return 0, nil, nil, away(err)
+	}
+	defer res.Body.Close()
+	text, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	if err != nil {
+		return 0, nil, nil, away(err)
+	}
+	return res.StatusCode, res.Header, text, nil
+}
+
+// get reads something as JSON. A part somebody may not see, and one that is away, are troubles.
+func (t *task) get(component, path string) (any, error) {
+	status, _, body, err := t.send(component, http.MethodGet, path, "", nil, readIn)
+	if err != nil {
+		return nil, err
+	}
+	no := func(problem string) error {
+		return &trouble{problem, component, fmt.Errorf("status %d: %.300s", status, body)}
+	}
+	switch {
+	case status == http.StatusOK || status == http.StatusPartialContent:
+	case status == http.StatusForbidden:
+		return nil, no(noRight)
+	case status == http.StatusNotFound:
+		return nil, no(notThere)
+	case status >= 500, status == http.StatusTooManyRequests, status == http.StatusRequestTimeout:
+		return nil, no(awayComponent)
+	default:
+		return nil, no(broken)
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, &trouble{broken, component, err}
+	}
+	return v, nil
+}
+
+func (t *task) list(component string) (*capability.List, error) {
+	l := t.d.cfg.Lists[component]
+	if l == nil {
+		return nil, &trouble{broken, component, errors.New("there is no list of what it can do")}
+	}
+	return l, nil
+}
+
+// records reads records of one resource by their ids, as many as possible at once. Those that are not there, or
+// not for whoever asks, are missing in the answer.
+func (t *task) records(resource string, ids []string) (map[string]map[string]any, error) {
+	out, left := map[string]map[string]any{}, []string{}
+	t.mu.Lock()
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
+		if doc, known := t.seen[resource+"/"+id]; !known {
+			left = append(left, id)
+		} else if doc != nil {
+			out[id] = doc
+		}
+	}
+	t.mu.Unlock()
+	component, name := split(resource)
+	l, err := t.list(component)
+	if err != nil {
+		return nil, err
+	}
+	r := l.Resources[name]
+	if r == nil {
+		return nil, &trouble{broken, component, fmt.Errorf("it has no %s", name)}
+	}
+	address := strings.TrimSuffix(l.BasePath, "/") + r.Path
+	for len(left) > 0 {
+		n := min(idsEach, len(left))
+		if strings.Contains(strings.Join(left[:n], ""), ",") || l.Queries[resource+".find"] == nil {
+			n = 1 // an id with a comma would be taken for two; without a list there is one record at a time
+		}
+		docs, err := t.some(component, address, left[:n], l.Queries[resource+".find"] != nil)
+		if err != nil {
+			return nil, err
+		}
+		t.mu.Lock()
+		for _, id := range left[:n] {
+			t.seen[resource+"/"+id] = docs[id]
+			if docs[id] != nil {
+				out[id] = docs[id]
+			}
+		}
+		t.mu.Unlock()
+		left = left[n:]
+	}
+	return out, nil
+}
+
+func (t *task) some(component, address string, ids []string, listed bool) (map[string]map[string]any, error) {
+	out := map[string]map[string]any{}
+	if len(ids) == 1 {
+		v, err := t.get(component, address+"/"+url.PathEscape(ids[0]))
+		var no *trouble
+		if errors.As(err, &no) && no.problem == notThere {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if doc, ok := v.(map[string]any); ok {
+			out[ids[0]] = doc
+		}
+		return out, nil
+	}
+	v, err := t.get(component, address+"?"+url.Values{"id": {strings.Join(ids, ",")}, "limit": {strconv.Itoa(len(ids))}}.Encode())
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := v.([]any)
+	for _, row := range rows {
+		if doc, ok := row.(map[string]any); ok {
+			id, _ := doc["id"].(string)
+			out[id] = doc
+		}
+	}
+	return out, nil
+}
+
+// kindOf is which of several resources a reference is about, if it says so.
+func kindOf(ref any, of []string) []string {
+	kind, _ := when.Read(ref, "@referredType").(string)
+	if kind == "" || len(of) < 2 {
+		return of
+	}
+	for _, name := range of {
+		if _, resource := split(name); strings.EqualFold(resource, kind) {
+			return []string{name}
+		}
+	}
+	return of
+}
+
+func idOf(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case json.Number:
+		return x.String()
+	case map[string]any:
+		id, _ := x["id"].(string)
+		return id
+	}
+	return ""
+}
+
+// found is a record with the resource it is of.
+type found struct {
+	resource string
+	doc      map[string]any
+}
+
+// lookUp finds the records some references are about. The answer has one for each; nil = there is none.
+func (t *task) lookUp(refs []any, of []string) ([]*found, error) {
+	ids := map[string][]string{} // by resource
+	for _, ref := range refs {
+		if id := idOf(ref); id != "" {
+			for _, resource := range kindOf(ref, of) {
+				ids[resource] = append(ids[resource], id)
+			}
+		}
+	}
+	docs := make([]map[string]map[string]any, len(of))
+	g := errgroup.Group{}
+	for i, resource := range of {
+		if len(ids[resource]) == 0 {
+			continue
+		}
+		g.Go(func() (err error) {
+			docs[i], err = t.records(resource, ids[resource])
+			return err
+		})
+	}
+	err := g.Wait()
+	out := make([]*found, len(refs))
+	missing := false
+	for n, ref := range refs {
+		for i, resource := range of {
+			if doc := docs[i][idOf(ref)]; doc != nil && slices.Contains(kindOf(ref, of), resource) {
+				out[n] = &found{resource, doc}
+				break
+			}
+		}
+		missing = missing || out[n] == nil && idOf(ref) != ""
+	}
+	if err != nil && missing { // it may be in the part that could not be asked
+		return nil, err
+	}
+	return out, nil
+}
+
+// named is a record as the list of its component calls its values.
+func (t *task) named(f *found) map[string]any {
+	component, resource := split(f.resource)
+	l, err := t.list(component)
+	if err != nil || l.Resources[resource] == nil {
+		return f.doc
+	}
+	return l.Resources[resource].Named(f.doc)
+}
+
+// all does the reads: those that do not need each other at the same time. What cannot be read is null, and its
+// trouble is given back by name.
+func (t *task) all(reads []Read) map[string]*trouble {
+	out := map[string]*trouble{}
+	done := map[string]bool{}
+	for len(done) < len(reads) {
+		var now []Read
+		for _, r := range reads {
+			if !done[r.Name] && !slices.ContainsFunc(r.After, func(name string) bool { return !done[name] }) {
+				now = append(now, r)
+			}
+		}
+		results, troubles := make([]any, len(now)), make([]*trouble, len(now))
+		g := errgroup.Group{}
+		g.SetLimit(atOnce)
+		for i, r := range now {
+			g.Go(func() error {
+				var err error
+				if results[i], err = t.one(r); err != nil && !errors.As(err, &troubles[i]) {
+					component, _ := split(r.about()[0])
+					troubles[i] = &trouble{broken, component, err}
+				}
+				return nil
+			})
+		}
+		_ = g.Wait()
+		for i, r := range now {
+			done[r.Name] = true
+			if troubles[i] != nil {
+				out[r.Name] = troubles[i]
+			}
+			if r.Each == "" {
+				t.scope = t.scope.With(r.Name, results[i])
+				continue
+			}
+			// into the rows only now: while the others were still reading they looked at them
+			got, _ := results[i].([]any)
+			for n, row := range when.Resolve(t.scope.Data, r.Each) {
+				if m, ok := row.(map[string]any); ok && n < len(got) && got[n] != nil {
+					m[r.Name] = got[n]
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (t *task) one(r Read) (any, error) {
+	switch {
+	case r.Each != "":
+		return t.rows(r)
+	case len(r.Get) > 0:
+		ref, clear := when.Value(r.ID, t.scope)
+		if !clear {
+			return nil, fmt.Errorf("the id of %s cannot be told", r.Name)
+		}
+		got, err := t.lookUp([]any{ref}, r.Get)
+		if err != nil || got[0] == nil {
+			return nil, err
+		}
+		return t.named(got[0]), nil
+	case r.Find != "":
+		return t.find(r)
+	}
+	return t.stats(r)
+}
+
+// rows reads one record for each row of a list.
+func (t *task) rows(r Read) (any, error) {
+	rows := when.Resolve(t.scope.Data, r.Each)
+	refs := make([]any, len(rows))
+	for i, row := range rows {
+		ref, clear := when.Value(r.ID, t.scope.With("item", row))
+		if !clear {
+			return nil, fmt.Errorf("the id of %s cannot be told in row %d", r.Name, i+1)
+		}
+		refs[i] = ref
+	}
+	got, err := t.lookUp(refs, r.Get)
+	if err != nil {
+		return nil, err
+	}
+	return each(got, func(f *found) any {
+		if f == nil {
+			return nil
+		}
+		return t.named(f)
+	}), nil
+}
+
+func (t *task) where(r Read) (map[string]any, bool, error) {
+	where, unclear := when.Inputs(r.Where, t.scope)
+	if unclear != "" {
+		return nil, false, fmt.Errorf("%s: %s cannot be told", r.Name, unclear)
+	}
+	// a condition without a value would find everything
+	return where, len(where) == len(r.Where), nil
+}
+
+func (t *task) find(r Read) (any, error) {
+	component, _ := split(r.Find)
+	l, err := t.list(component)
+	if err != nil {
+		return nil, err
+	}
+	where, whole, err := t.where(r)
+	if err != nil || !whole {
+		return []any{}, err
+	}
+	_, resource := split(r.Find)
+	limit := r.Limit
+	if limit == 0 {
+		limit = 20
+	}
+	req, err := l.Search(r.Find+".find", where, capability.Page{Limit: limit, Sort: sortOf(l.Resources[resource], r.Sort)})
+	if err != nil {
+		return nil, err
+	}
+	v, err := t.get(component, req.Path)
+	if err != nil {
+		return nil, err
+	}
+	docs, _ := v.([]any)
+	out := make([]any, 0, len(docs))
+	for _, row := range docs {
+		if doc, ok := row.(map[string]any); ok {
+			out = append(out, t.named(&found{r.Find, doc}))
+		}
+	}
+	return out, nil
+}
+
+// sortOf is where the attribute a search is sorted by is.
+func sortOf(r *capability.Resource, by string) string {
+	name, back := strings.CutPrefix(by, "-")
+	if r != nil && r.Fields[name] != nil && r.Fields[name].At != "" {
+		name = r.Fields[name].At
+	}
+	if back {
+		return "-" + name
+	}
+	return name
+}
+
+func (t *task) stats(r Read) (any, error) {
+	component, resource := split(r.Stats)
+	l, err := t.list(component)
+	if err != nil {
+		return nil, err
+	}
+	where, whole, err := t.where(r)
+	if err != nil {
+		return nil, err
+	}
+	if !whole {
+		return nil, nil
+	}
+	req, err := l.Search(r.Stats+".find", where, capability.Page{})
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	for name, value := range map[string]string{"sum": r.Sum, "by": r.By, "date": r.Date, "per": r.Per} {
+		if value != "" {
+			q.Set(name, value)
+		}
+	}
+	for name, n := range map[string]int{"last": r.Last, "limit": r.Limit} {
+		if n > 0 {
+			q.Set(name, strconv.Itoa(n))
+		}
+	}
+	_, conditions, _ := strings.Cut(req.Path, "?")
+	path := strings.TrimSuffix(l.BasePath, "/") + l.Resources[resource].Path + "/stats?" + strings.Trim(conditions+"&"+q.Encode(), "&")
+	return t.get(component, path)
+}
+
+// trust replaces every reference somebody has sent by what its owner says of that record: its name, and what it
+// is. One that is not there, or not for them, is an error at its place.
+func (t *task) trust(ask []Question, given map[string]any, at string, errs *jsonx.Errs) error {
+	for _, q := range ask {
+		v, there := given[q.Name]
+		if !there {
+			continue
+		}
+		path := jsonx.Path(at, q.Name)
+		switch q.Type {
+		case "reference":
+			if err := t.owned(q, []map[string]any{given}, func(int) string { return path }, errs); err != nil {
+				return err
+			}
+		case "list":
+			rows := rowsOf(v)
+			for _, inner := range q.Of {
+				if inner.Type != "reference" {
+					continue
+				}
+				if err := t.owned(inner, rows, func(i int) string { return jsonx.Path(jsonx.Index(path, i), inner.Name) }, errs); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func rowsOf(v any) []map[string]any {
+	list, _ := v.([]any)
+	return each(list, func(x any) map[string]any { m, _ := x.(map[string]any); return m })
+}
+
+func (t *task) owned(q Question, rows []map[string]any, at func(i int) string, errs *jsonx.Errs) error {
+	refs := each(rows, func(row map[string]any) any { return row[q.Name] })
+	got, err := t.lookUp(refs, q.To)
+	if err != nil {
+		return err
+	}
+	for i, f := range got {
+		if refs[i] == nil {
+			continue
+		}
+		if f == nil {
+			errs.AddCode(at(i), "reference", nil, "references a record that does not exist")
+			continue
+		}
+		component, _ := split(f.resource)
+		l, err := t.list(component)
+		if err != nil {
+			return err
+		}
+		ref := l.Reference(f.resource, f.doc, t.d.cfg.Zone)
+		if ref["@referredType"] == nil {
+			_, resource := split(f.resource)
+			ref["@referredType"] = strings.ToUpper(resource[:1]) + resource[1:]
+		}
+		rows[i][q.Name] = maps.Clone(ref)
+	}
+	return nil
+}
