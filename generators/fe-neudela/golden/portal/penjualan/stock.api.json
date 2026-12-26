@@ -1,0 +1,774 @@
+{
+ "resources": [
+  {
+   "name": "ProductStock",
+   "specName": "ProductStock",
+   "pathSegment": "productStock",
+   "paths": {
+    "collection": "/productStock",
+    "item": "/productStock/{id}"
+   },
+   "fields": [
+    {
+     "name": "creationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "description",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "lastInventoryDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "lastUpdate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "name",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "replenishmentDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "stockLevelCategory",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "productStockStatusType",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "productStockUsageType",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "maxStockLevel",
+     "targetRef": "Quantity",
+     "columns": [
+      {
+       "sourceProp": "amount"
+      },
+      {
+       "sourceProp": "units"
+      }
+     ]
+    },
+    {
+     "name": "minStockLevel",
+     "targetRef": "Quantity",
+     "columns": [
+      {
+       "sourceProp": "amount"
+      },
+      {
+       "sourceProp": "units"
+      }
+     ]
+    },
+    {
+     "name": "place",
+     "targetRef": "RelatedPlaceRefOrValue",
+     "columns": [
+      {
+       "sourceProp": "id"
+      },
+      {
+       "sourceProp": "href"
+      },
+      {
+       "sourceProp": "name"
+      },
+      {
+       "sourceProp": "role"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "@type"
+      },
+      {
+       "sourceProp": "@referredType"
+      }
+     ]
+    },
+    {
+     "name": "productStockLevel",
+     "targetRef": "Quantity",
+     "columns": [
+      {
+       "sourceProp": "amount"
+      },
+      {
+       "sourceProp": "units"
+      }
+     ]
+    },
+    {
+     "name": "reorderQuantity",
+     "targetRef": "Quantity",
+     "columns": [
+      {
+       "sourceProp": "amount"
+      },
+      {
+       "sourceProp": "units"
+      }
+     ]
+    },
+    {
+     "name": "stockLevelAlert",
+     "targetRef": "Quantity",
+     "columns": [
+      {
+       "sourceProp": "amount"
+      },
+      {
+       "sourceProp": "units"
+      }
+     ]
+    },
+    {
+     "name": "stockedProduct",
+     "targetRef": "ProductRefOrValue",
+     "columns": [
+      {
+       "sourceProp": "id"
+      },
+      {
+       "sourceProp": "href"
+      },
+      {
+       "sourceProp": "description"
+      },
+      {
+       "sourceProp": "isBundle"
+      },
+      {
+       "sourceProp": "isCustomerVisible"
+      },
+      {
+       "sourceProp": "name"
+      },
+      {
+       "sourceProp": "orderDate"
+      },
+      {
+       "sourceProp": "productSerialNumber"
+      },
+      {
+       "sourceProp": "randomAtt"
+      },
+      {
+       "sourceProp": "startDate"
+      },
+      {
+       "sourceProp": "terminationDate"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "@type"
+      },
+      {
+       "sourceProp": "@referredType"
+      },
+      {
+       "sourceProp": "agreement"
+      },
+      {
+       "sourceProp": "billingAccount"
+      },
+      {
+       "sourceProp": "place"
+      },
+      {
+       "sourceProp": "product"
+      },
+      {
+       "sourceProp": "productCharacteristic"
+      },
+      {
+       "sourceProp": "productOffering"
+      },
+      {
+       "sourceProp": "productOrderItem"
+      },
+      {
+       "sourceProp": "productPrice"
+      },
+      {
+       "sourceProp": "productRelationship"
+      },
+      {
+       "sourceProp": "productSpecification"
+      },
+      {
+       "sourceProp": "productTerm"
+      },
+      {
+       "sourceProp": "realizingResource"
+      },
+      {
+       "sourceProp": "realizingService"
+      },
+      {
+       "sourceProp": "relatedParty"
+      },
+      {
+       "sourceProp": "status"
+      }
+     ]
+    }
+   ],
+   "resourceRefs": [],
+   "subResources": [
+    {
+     "propertyName": "channel",
+     "itemRef": "ChannelRef",
+     "requiredFields": [
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "marketSegment",
+     "itemRef": "MarketSegmentRef",
+     "requiredFields": [
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productStockRelationship",
+     "itemRef": "ProductStockRelationship",
+     "requiredFields": [
+      "relationshipType"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "stockLevel",
+       "targetRef": "ProductStockRef",
+       "columns": [
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedParty",
+     "requiredFields": [
+      "@referredType",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "resource",
+     "itemRef": "ResourceRef",
+     "requiredFields": [
+      "id"
+     ],
+     "flattenedRefs": []
+    }
+   ],
+   "createShape": {
+    "schemaName": "ProductStock_Create",
+    "required": [
+     "productStockStatusType",
+     "productStockLevel",
+     "stockedProduct"
+    ],
+    "properties": [
+     "creationDate",
+     "description",
+     "lastInventoryDate",
+     "lastUpdate",
+     "name",
+     "replenishmentDate",
+     "stockLevelCategory",
+     "channel",
+     "marketSegment",
+     "maxStockLevel",
+     "minStockLevel",
+     "place",
+     "productStockLevel",
+     "productStockRelationship",
+     "productStockStatusType",
+     "productStockUsageType",
+     "relatedParty",
+     "reorderQuantity",
+     "resource",
+     "stockLevelAlert",
+     "stockedProduct",
+     "@baseType",
+     "@schemaLocation",
+     "@type"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "updateShape": {
+    "schemaName": "ProductStock_Update",
+    "required": [],
+    "properties": [
+     "description",
+     "lastInventoryDate",
+     "lastUpdate",
+     "name",
+     "replenishmentDate",
+     "stockLevelCategory",
+     "channel",
+     "marketSegment",
+     "maxStockLevel",
+     "minStockLevel",
+     "place",
+     "productStockLevel",
+     "productStockRelationship",
+     "productStockStatusType",
+     "productStockUsageType",
+     "relatedParty",
+     "reorderQuantity",
+     "resource",
+     "stockLevelAlert",
+     "stockedProduct",
+     "@baseType",
+     "@schemaLocation",
+     "@type"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  },
+  {
+   "name": "ReserveProductStock",
+   "specName": "ReserveProductStock",
+   "pathSegment": "reserveProductStock",
+   "paths": {
+    "collection": "/reserveProductStock",
+    "item": "/reserveProductStock/{id}"
+   },
+   "fields": [
+    {
+     "name": "creationDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "requiredAvailabilityDate",
+     "kind": "scalar",
+     "tsType": "Date",
+     "column": {
+      "type": "datetime"
+     }
+    },
+    {
+     "name": "reserveProductStockState",
+     "kind": "scalar",
+     "tsType": "string",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "place",
+     "targetRef": "RelatedPlaceRefOrValue",
+     "columns": [
+      {
+       "sourceProp": "id"
+      },
+      {
+       "sourceProp": "href"
+      },
+      {
+       "sourceProp": "name"
+      },
+      {
+       "sourceProp": "role"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "@type"
+      },
+      {
+       "sourceProp": "@referredType"
+      }
+     ]
+    },
+    {
+     "name": "validFor",
+     "targetRef": "TimePeriod",
+     "columns": [
+      {
+       "sourceProp": "id"
+      },
+      {
+       "sourceProp": "href"
+      },
+      {
+       "sourceProp": "endDateTime"
+      },
+      {
+       "sourceProp": "startDateTime"
+      },
+      {
+       "sourceProp": "@baseType"
+      },
+      {
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "sourceProp": "@type"
+      }
+     ]
+    }
+   ],
+   "resourceRefs": [],
+   "subResources": [
+    {
+     "propertyName": "channel",
+     "itemRef": "ChannelRef",
+     "requiredFields": [
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "marketSegment",
+     "itemRef": "MarketSegmentRef",
+     "requiredFields": [
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "relatedEntity",
+     "itemRef": "RelatedEntity",
+     "requiredFields": [
+      "@referredType",
+      "id",
+      "role"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedParty",
+     "requiredFields": [
+      "@referredType",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "reserveProductStockItem",
+     "itemRef": "ReserveProductStockItem",
+     "requiredFields": [
+      "id",
+      "quantityRequested",
+      "requestedProduct"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "productStockRequested",
+       "targetRef": "ProductStockRef",
+       "columns": [
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      },
+      {
+       "name": "productStockReserved",
+       "targetRef": "ProductStockRef",
+       "columns": [
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@referredType"
+        }
+       ]
+      },
+      {
+       "name": "quantityRequested",
+       "targetRef": "Quantity",
+       "columns": [
+        {
+         "sourceProp": "amount"
+        },
+        {
+         "sourceProp": "units"
+        }
+       ]
+      },
+      {
+       "name": "quantityReserved",
+       "targetRef": "Quantity",
+       "columns": [
+        {
+         "sourceProp": "amount"
+        },
+        {
+         "sourceProp": "units"
+        }
+       ]
+      },
+      {
+       "name": "requestedProduct",
+       "targetRef": "ProductRefOrValue",
+       "columns": [
+        {
+         "sourceProp": "id"
+        },
+        {
+         "sourceProp": "href"
+        },
+        {
+         "sourceProp": "description"
+        },
+        {
+         "sourceProp": "isBundle"
+        },
+        {
+         "sourceProp": "isCustomerVisible"
+        },
+        {
+         "sourceProp": "name"
+        },
+        {
+         "sourceProp": "orderDate"
+        },
+        {
+         "sourceProp": "productSerialNumber"
+        },
+        {
+         "sourceProp": "randomAtt"
+        },
+        {
+         "sourceProp": "startDate"
+        },
+        {
+         "sourceProp": "terminationDate"
+        },
+        {
+         "sourceProp": "@baseType"
+        },
+        {
+         "sourceProp": "@schemaLocation"
+        },
+        {
+         "sourceProp": "@type"
+        },
+        {
+         "sourceProp": "@referredType"
+        },
+        {
+         "sourceProp": "agreement"
+        },
+        {
+         "sourceProp": "billingAccount"
+        },
+        {
+         "sourceProp": "place"
+        },
+        {
+         "sourceProp": "product"
+        },
+        {
+         "sourceProp": "productCharacteristic"
+        },
+        {
+         "sourceProp": "productOffering"
+        },
+        {
+         "sourceProp": "productOrderItem"
+        },
+        {
+         "sourceProp": "productPrice"
+        },
+        {
+         "sourceProp": "productRelationship"
+        },
+        {
+         "sourceProp": "productSpecification"
+        },
+        {
+         "sourceProp": "productTerm"
+        },
+        {
+         "sourceProp": "realizingResource"
+        },
+        {
+         "sourceProp": "realizingService"
+        },
+        {
+         "sourceProp": "relatedParty"
+        },
+        {
+         "sourceProp": "status"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "createShape": {
+    "schemaName": "ReserveProductStock_Create",
+    "required": [
+     "reserveProductStockItem"
+    ],
+    "properties": [
+     "creationDate",
+     "requiredAvailabilityDate",
+     "channel",
+     "marketSegment",
+     "place",
+     "relatedEntity",
+     "relatedParty",
+     "reserveProductStockItem",
+     "reserveProductStockState",
+     "validFor",
+     "@baseType",
+     "@schemaLocation",
+     "@type"
+    ],
+    "omitsHref": true,
+    "allowsClientId": false
+   },
+   "updateShape": null,
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": false,
+    "delete": false
+   }
+  }
+ ]
+}

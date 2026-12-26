@@ -23,7 +23,7 @@ import (
 	"gorm.io/gorm"
 
 {{- range .Components}}
-	"{{$.Module}}/internal/{{.Package}}"
+	{{if $.Solution}}{{.Package}}api {{end}}"{{$.Module}}/internal/{{.Package}}"
 {{- end}}
 {{- range .With "access"}}
 	{{.Package}}access "{{$.Module}}/internal/{{.Package}}/access"
@@ -95,8 +95,8 @@ func setup(t *testing.T) *gin.Engine {
 	e.NoRoute(apperr.NoRoute)
 	authn := auth.Middleware(auth.NewNone(), apperr.OnError)
 {{- range .Components}}
-	{{.Package}}.Register(e, d, authn)
-	if err := {{.Package}}.Seed(context.Background(), d, true); err != nil {
+	{{.Package}}{{if $.Solution}}api{{end}}.Register(e, d, authn)
+	if err := {{.Package}}{{if $.Solution}}api{{end}}.Seed(context.Background(), d, true); err != nil {
 		t.Fatalf("seed {{.Package}}: %v", err)
 	}
 {{- end}}

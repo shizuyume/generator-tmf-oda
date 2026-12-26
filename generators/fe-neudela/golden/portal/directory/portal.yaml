@@ -1,0 +1,552 @@
+# neudela-fe/v2: the portal of Directory, generated from its solution.yaml and capabilities. It is written again:
+# change those, or its layout file.
+apiVersion: neudela-fe/v2
+kind: Portal
+app:
+  meta:
+    name: directory-portal
+    packageName: "@mcs/directory-portal"
+    version: "0.1.0"
+    uiLang: en
+    title: Directory
+    description: "Directory, all of it in one place"
+    packageDescription: "Directory: one portal over 1 components (neudela, Vite), generated from its solution.yaml."
+    favicon: { href: /favicon.svg, type: image/svg+xml }
+    currency: GBP
+    timeZone: Europe/London
+    unit: pcs
+  brand: { logoLetter: D, title: Directory, caption: Portal }
+  environment:
+    port: 5000
+    apiProxyTargetDefault: "http://127.0.0.1:4900"
+    variables:
+      - name: VITE_API_BASE_URL
+        value: ""
+        comment: Base URL in front of every address of a service. Empty = same origin.
+      - name: API_PROXY_TARGET
+        value: "http://127.0.0.1:4900"
+        comment: Where the services answer (its entry). Read by vite.config.ts only.
+  components:
+    party:
+      title: Directory
+      api: { basePath: /tmf-api/partyManagement/v5 }
+      records:
+        individual:
+          shape:
+            givenName: { at: givenName }
+            familyName: { at: familyName }
+            status: { at: status }
+            gender: { at: gender }
+            birthDate: { at: birthDate }
+            placeOfBirth: { at: placeOfBirth }
+            nationality: { at: nationality }
+            location: { at: location }
+          fixed: { "@type": Individual }
+          filters: [givenName, familyName, status, birthDate, gender]
+        organization:
+          shape:
+            name: { at: name }
+            tradingName: { at: tradingName }
+            organizationType: { at: organizationType }
+            isLegalEntity: { at: isLegalEntity }
+            status: { at: status }
+          fixed: { "@type": Organization }
+          filters: [name, tradingName, organizationType, status]
+      pages:
+        individual:
+          kind: resource
+          comment: "People: list, form and record page, from config.ts."
+          service: individualService
+          lookups: false
+          config:
+            list:
+              breadcrumb: [Directory, People]
+              title: People
+              subtitle: "Find, create, edit and delete people."
+              card:
+                title: People
+                noun: [person, people]
+                minTableWidth: 860
+                buttonActionVariant: menu
+                rowLabel: givenName
+                searchParam: [givenName, familyName]
+                searchPlaceholder: Search by first name or last name
+                emptyTitle: No people yet
+                emptyBody: Create the first one with “New Person”.
+                primaryAction: { label: New Person, icon: { icon: Plus, size: 16 } }
+                refresh: true
+                compact: true
+                rowClick: open-detail
+              rowFrom:
+                id: { path: id }
+                givenName: { parts: [{ expr: { path: givenName } }, { expr: { path: familyName } }], sep: " " }
+                status: { path: status }
+                birthDate: { path: birthDate }
+              columns:
+                - { key: givenName, label: Person, sortable: true, render: primary }
+                - key: status
+                  label: Status
+                  sortable: true
+                  width: 120
+                  render: primary-plain
+                  empty: em-dash
+                  value: { oneOf: status, labels: { initialized: New, validated: Checked, deceased: Deceased } }
+                - { key: birthDate, label: Date of birth, sortable: true, width: 170, render: datetime-stack }
+              optionalColumns:
+                - key: gender
+                  label: Gender
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: gender }
+                - key: placeOfBirth
+                  label: Place of birth
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: placeOfBirth }
+                - key: nationality
+                  label: Nationality
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: nationality }
+                - key: location
+                  label: City
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: location }
+              sortOptions:
+                - { key: givenName, label: Person }
+                - { key: status, label: Status }
+                - { key: birthDate, label: Date of birth }
+              filterFields:
+                - { key: givenName, label: First name, type: text }
+                - { key: familyName, label: Last name, type: text }
+                - key: status
+                  label: Status
+                  type: options
+                  options:
+                    - { value: initialized, label: New }
+                    - { value: validated, label: Checked }
+                    - { value: deceased, label: Deceased }
+                - { key: gender, label: Gender, type: text }
+                - { key: birthDate, label: Date of birth, type: date }
+              rowActions:
+                - key: view
+                  label: View details
+                  ariaLabel: "View {givenName}"
+                  icon: { icon: Eye, size: 16 }
+                  tone: brand
+                  action: open-detail
+                - key: edit
+                  label: Edit
+                  ariaLabel: "Edit {givenName}"
+                  icon: { icon: Pencil, size: 16 }
+                  tone: neutral
+                  action: open-edit
+                - key: delete
+                  label: Delete
+                  ariaLabel: "Delete {givenName}"
+                  icon: { icon: Trash2, size: 16 }
+                  tone: danger
+                  action: confirm-delete
+              mobileCard: { title: givenName, badge: status, meta: { dateTime: birthDate } }
+              delete:
+                title: Delete person?
+                strong: givenName
+                text: will be permanently removed. This action cannot be undone.
+                confirmLabel: Delete
+                toast: Person deleted
+            form:
+              formId: create-individual-form
+              width: wide
+              title: New Person
+              description: "Fields marked * are required."
+              submitLabel: New Person
+              validateOn: submit
+              fields:
+                - kind: text
+                  name: givenName
+                  label: First name
+                  ariaLabel: First name
+                  placeholder: First name
+                  maxLength: 255
+                  required: { message: Enter a first name. }
+                - kind: text
+                  name: familyName
+                  label: Last name
+                  ariaLabel: Last name
+                  placeholder: Last name
+                  maxLength: 255
+                  required: { message: Enter a last name. }
+                - kind: enum
+                  name: status
+                  label: Status
+                  placeholder: Select a status
+                  options:
+                    - { value: initialized, label: New }
+                    - { value: validated, label: Checked }
+                    - { value: deceased, label: Deceased }
+                - { kind: text, name: gender, label: Gender, ariaLabel: Gender, placeholder: Gender, maxLength: 255 }
+                - { kind: datetime, name: birthDate, label: Date of birth, placeholder: Select a date }
+                - kind: text
+                  name: placeOfBirth
+                  label: Place of birth
+                  ariaLabel: Place of birth
+                  placeholder: Place of birth
+                  maxLength: 255
+                - kind: text
+                  name: nationality
+                  label: Nationality
+                  ariaLabel: Nationality
+                  placeholder: Nationality
+                  maxLength: 255
+                - { kind: text, name: location, label: City, ariaLabel: City, placeholder: City, maxLength: 255 }
+              guard:
+                - { required: givenName, message: First name is required }
+                - { required: familyName, message: Last name is required }
+              payload:
+                givenName: { from: givenName }
+                familyName: { from: familyName }
+                status: { from: status, omitEmpty: true }
+                gender: { from: gender, omitEmpty: true }
+                birthDate: { from: birthDate, omitEmpty: true }
+                placeOfBirth: { from: placeOfBirth, omitEmpty: true }
+                nationality: { from: nationality, omitEmpty: true }
+                location: { from: location, omitEmpty: true }
+              toast: Person created successfully
+              edit:
+                formId: edit-individual-form
+                title: "Edit {givenName} {familyName}"
+                description: Only the fields you change are saved.
+                submitLabel: Save changes
+                fields: [givenName, familyName, status, gender, birthDate, placeOfBirth, nationality, location]
+                payload: [givenName, familyName, status, gender, birthDate, placeOfBirth, nationality, location]
+                toast: Person updated successfully
+                noChanges: No changes to save.
+            detail:
+              idPrefix: individual
+              tabsAriaLabel: Record sections
+              breadcrumbRoot: People
+              header:
+                title: givenName
+                titleFrom: { parts: [{ expr: { path: givenName } }, { expr: { path: familyName } }], sep: " " }
+              loadingText: Loading person…
+              notFound:
+                title: Person not found
+                alertTitle: There is no person at this address
+                alertDescription: "It may have been deleted, the link may be incomplete, or it is not one of those you can see."
+              tabs: [{ key: overview, label: Overview, icon: { icon: FileText, size: 15 } }]
+              overview:
+                stats: { label: Person summary, items: [] }
+                main:
+                  - block: key-value
+                    title: Details
+                    wide: true
+                    items:
+                      - { label: Gender, path: gender }
+                      - { label: Place of birth, path: placeOfBirth }
+                      - { label: Nationality, path: nationality }
+                      - { label: City, path: location }
+                aside:
+                  - block: timeline
+                    title: Dates
+                    items: [{ key: birthDate, path: birthDate, icon: { icon: Clock3, size: 14 }, title: Date of birth }]
+              collections: []
+            status: status
+        organization:
+          kind: resource
+          comment: "Companies: list, form and record page, from config.ts."
+          service: organizationService
+          lookups: false
+          config:
+            list:
+              breadcrumb: [Directory, Companies]
+              title: Companies
+              subtitle: "Find, create, edit and delete companies."
+              card:
+                title: Companies
+                noun: [company, companies]
+                minTableWidth: 860
+                buttonActionVariant: menu
+                rowLabel: name
+                searchParam: name
+                searchPlaceholder: Search by name
+                emptyTitle: No companies yet
+                emptyBody: Create the first one with “New Company”.
+                primaryAction: { label: New Company, icon: { icon: Plus, size: 16 } }
+                refresh: true
+                compact: true
+                rowClick: open-detail
+              rowFrom: { id: { path: id }, name: { path: name }, status: { path: status } }
+              columns:
+                - { key: name, label: Name, sortable: true, render: primary }
+                - key: status
+                  label: Status
+                  sortable: true
+                  width: 120
+                  render: primary-plain
+                  empty: em-dash
+                  value: { oneOf: status, labels: { initialized: New, validated: Checked, closed: Closed } }
+              optionalColumns:
+                - key: tradingName
+                  label: Trading name
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: tradingName }
+                - key: organizationType
+                  label: Kind of company
+                  sortable: true
+                  width: 180
+                  render: two-lines
+                  empty: em-dash
+                  from: { path: organizationType }
+                - key: isLegalEntity
+                  label: Legal entity
+                  sortable: true
+                  width: 110
+                  render: primary-plain
+                  empty: em-dash
+                  from: { yesNo: isLegalEntity }
+              sortOptions: [{ key: name, label: Name }, { key: status, label: Status }]
+              filterFields:
+                - { key: name, label: Name, type: text }
+                - { key: tradingName, label: Trading name, type: text }
+                - { key: organizationType, label: Kind of company, type: text }
+                - key: status
+                  label: Status
+                  type: options
+                  options:
+                    - { value: initialized, label: New }
+                    - { value: validated, label: Checked }
+                    - { value: closed, label: Closed }
+              rowActions:
+                - key: view
+                  label: View details
+                  ariaLabel: "View {name}"
+                  icon: { icon: Eye, size: 16 }
+                  tone: brand
+                  action: open-detail
+                - key: edit
+                  label: Edit
+                  ariaLabel: "Edit {name}"
+                  icon: { icon: Pencil, size: 16 }
+                  tone: neutral
+                  action: open-edit
+                - key: delete
+                  label: Delete
+                  ariaLabel: "Delete {name}"
+                  icon: { icon: Trash2, size: 16 }
+                  tone: danger
+                  action: confirm-delete
+              mobileCard: { title: name, badge: status }
+              delete:
+                title: Delete company?
+                strong: name
+                text: will be permanently removed. This action cannot be undone.
+                confirmLabel: Delete
+                toast: Company deleted
+            form:
+              formId: create-organization-form
+              width: narrow
+              title: New Company
+              description: "Fields marked * are required."
+              submitLabel: New Company
+              validateOn: submit
+              fields:
+                - kind: text
+                  name: name
+                  label: Name
+                  ariaLabel: Name
+                  placeholder: Name
+                  maxLength: 255
+                  required: { message: Enter a name. }
+                - kind: text
+                  name: tradingName
+                  label: Trading name
+                  ariaLabel: Trading name
+                  placeholder: Trading name
+                  maxLength: 255
+                - kind: text
+                  name: organizationType
+                  label: Kind of company
+                  ariaLabel: Kind of company
+                  placeholder: Kind of company
+                  maxLength: 100
+                - kind: enum
+                  name: status
+                  label: Status
+                  placeholder: Select a status
+                  options:
+                    - { value: initialized, label: New }
+                    - { value: validated, label: Checked }
+                    - { value: closed, label: Closed }
+                - { kind: boolean, name: isLegalEntity, label: Legal entity }
+              guard: [{ required: name, message: Name is required }]
+              payload:
+                name: { from: name }
+                tradingName: { from: tradingName, omitEmpty: true }
+                organizationType: { from: organizationType, omitEmpty: true }
+                isLegalEntity: { from: isLegalEntity, omitEmpty: true }
+                status: { from: status, omitEmpty: true }
+              toast: Company created successfully
+              edit:
+                formId: edit-organization-form
+                title: "Edit {name}"
+                description: Only the fields you change are saved.
+                submitLabel: Save changes
+                fields: [name, tradingName, organizationType, isLegalEntity, status]
+                payload: [name, tradingName, organizationType, isLegalEntity, status]
+                toast: Company updated successfully
+                noChanges: No changes to save.
+            detail:
+              idPrefix: organization
+              tabsAriaLabel: Record sections
+              breadcrumbRoot: Companies
+              header: { title: name }
+              loadingText: Loading company…
+              notFound:
+                title: Company not found
+                alertTitle: There is no company at this address
+                alertDescription: "It may have been deleted, the link may be incomplete, or it is not one of those you can see."
+              tabs: [{ key: overview, label: Overview, icon: { icon: FileText, size: 15 } }]
+              overview:
+                stats: { label: Company summary, items: [] }
+                main:
+                  - block: key-value
+                    title: Details
+                    wide: true
+                    items:
+                      - { label: Trading name, path: tradingName }
+                      - { label: Kind of company, path: organizationType }
+                      - { label: Legal entity, path: isLegalEntity, value: { yesNo: isLegalEntity } }
+                aside: []
+              collections: []
+            status: status
+      services:
+        - name: individualService
+          path: /individual
+          type: Individual
+          create: Individual_FVO
+          update: Individual_MVO
+        - name: organizationService
+          path: /organization
+          type: Organization
+          create: Organization_FVO
+          update: Organization_MVO
+      lookups: {}
+      schemas:
+        Individual:
+          kind: resource
+          properties:
+            givenName: { type: string }
+            familyName: { type: string }
+            status: { type: string, enum: [initialized, validated, deceased] }
+            gender: { type: string }
+            birthDate: { type: date-time }
+            placeOfBirth: { type: string }
+            nationality: { type: string }
+            location: { type: string }
+            id: { type: string, serverManaged: true }
+          shapes:
+            FVO: [givenName, familyName, status, gender, birthDate, placeOfBirth, nationality, location]
+            MVO: [givenName, familyName, status, gender, birthDate, placeOfBirth, nationality, location]
+        Organization:
+          kind: resource
+          properties:
+            name: { type: string }
+            tradingName: { type: string }
+            organizationType: { type: string }
+            isLegalEntity: { type: boolean }
+            status: { type: string, enum: [initialized, validated, closed] }
+            id: { type: string, serverManaged: true }
+          shapes:
+            FVO: [name, tradingName, organizationType, isLegalEntity, status]
+            MVO: [name, tradingName, organizationType, isLegalEntity, status]
+      mock:
+        collections:
+          - name: individual
+            path: /individual
+            status: status
+            made: []
+            required: [givenName, familyName]
+            update:
+              - "@type"
+              - "@baseType"
+              - "@schemaLocation"
+              - externalReference
+              - partyCharacteristic
+              - taxExemptionCertificate
+              - creditRating
+              - relatedParty
+              - contactMedium
+              - gender
+              - placeOfBirth
+              - countryOfBirth
+              - nationality
+              - maritalStatus
+              - birthDate
+              - deathDate
+              - title
+              - aristocraticTitle
+              - generation
+              - preferredGivenName
+              - familyNamePrefix
+              - legalName
+              - middleName
+              - name
+              - formattedName
+              - location
+              - status
+              - otherName
+              - individualIdentification
+              - disability
+              - languageAbility
+              - skill
+              - familyName
+              - givenName
+            operations: { update: true, delete: true }
+          - name: organization
+            path: /organization
+            status: status
+            made: []
+            required: [name]
+            update:
+              - "@type"
+              - "@baseType"
+              - "@schemaLocation"
+              - externalReference
+              - partyCharacteristic
+              - taxExemptionCertificate
+              - creditRating
+              - relatedParty
+              - contactMedium
+              - isLegalEntity
+              - isHeadOffice
+              - organizationType
+              - existsDuring
+              - name
+              - nameType
+              - status
+              - otherName
+              - organizationIdentification
+              - organizationChildRelationship
+              - organizationParentRelationship
+              - tradingName
+            operations: { update: true, delete: true }
+        steps: []
+  search: [party.individual, party.organization]
+  navigation:
+    - { path: /, label: Overview, icon: LayoutDashboard, page: home }
+    - { path: /search, label: Search, icon: Search, page: search }
+    - { path: /party-individual, label: People, icon: Users, page: party.individual }
+    - { path: /party-organization, label: Companies, icon: Users, page: party.organization }
+    - { path: /menu, label: Menu, icon: Menu, page: menu }

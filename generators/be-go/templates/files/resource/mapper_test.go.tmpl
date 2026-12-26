@@ -117,6 +117,7 @@ func TestFullPayloadRoundTrip(t *testing.T) {
 		data, _ = json.Marshal(sent)
 		_ = json.Unmarshal(data, &want)
 		delete(got, "id")
+		delete(want, "id")
 		delete(got, "href")
 		for k, v := range got { // a list that cannot be sent is empty
 			if list, ok := v.([]any); ok && len(list) == 0 {

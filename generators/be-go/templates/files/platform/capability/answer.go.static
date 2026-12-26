@@ -217,22 +217,34 @@ func (r *Resource) Named(doc map[string]any) map[string]any {
 	return out
 }
 
-// Called is what people know a record by: the fields nameField names, with commas between them.
-// named is the record as Named gives it. "" = it has none of them.
+// Called is what people know a record by: the fields nameField names, with commas between them;
+// two texts in a row are one name (Budi Santoso) and need none. named is the record as Named gives
+// it. "" = it has none of them.
 func (l *List) Called(resource string, named map[string]any, zone *time.Location) string {
 	r := l.Resource(resource)
 	if r == nil {
 		return ""
 	}
-	var parts []string
+	out, before := "", ""
 	for _, key := range r.NameField {
-		if f := r.Fields[key]; f != nil {
-			if s := f.words(when.Read(named, key), l.Language, zone); s != "" {
-				parts = append(parts, s)
-			}
+		f := r.Fields[key]
+		if f == nil {
+			continue
 		}
+		s := f.words(when.Read(named, key), l.Language, zone)
+		switch {
+		case s == "":
+			continue
+		case out == "":
+			out = s
+		case before == "text" && f.Type == "text":
+			out += " " + s
+		default:
+			out += ", " + s
+		}
+		before = f.Type
 	}
-	return strings.Join(parts, ", ")
+	return out
 }
 
 // Reference is how another record refers to this one. doc is the record as the component has it.

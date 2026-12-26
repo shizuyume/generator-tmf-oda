@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,6 +111,7 @@ type treeRun struct {
 	tables treeTables
 	others map[string]treeCase
 	ids    map[string]string // of the records that others refer to
+	again  any               // the id of a record that is made again
 }
 
 func (r *treeRun) payload(file string) map[string]any {
@@ -136,9 +138,16 @@ func (r *treeRun) payload(file string) map[string]any {
 	return out
 }
 
+// treeIDs numbers the ids of APIs that want one with every new record.
+var treeIDs atomic.Int64
+
 // make creates a record and returns its id.
 func (r *treeRun) make(payload map[string]any) string {
 	r.t.Helper()
+	if _, wanted := payload["id"]; wanted && payload["id"] != r.again {
+		payload = maps.Clone(payload)
+		payload["id"] = fmt.Sprintf("record-%d", treeIDs.Add(1))
+	}
 	body, _ := json.Marshal(payload)
 	if !r.c.create {
 		o, _ := jsonx.ParseObject(body)
@@ -184,7 +193,7 @@ func objectOf(w *httptest.ResponseRecorder) (o map[string]any) {
 func (r *treeRun) same(what string, got, sent map[string]any) {
 	r.t.Helper()
 	for _, k := range slices.Sorted(maps.Keys(sent)) {
-		if k == "lastUpdate" && what != "created" {
+		if k == "id" || k == "lastUpdate" && what != "created" {
 			continue
 		}
 		if !reflect.DeepEqual(got[k], sent[k]) {
@@ -310,8 +319,9 @@ func (r *treeRun) replace(full map[string]any) {
 	if w := call(r.e, http.MethodGet, r.c.path+"/"+id, ""); w.Code != http.StatusNotFound {
 		r.t.Errorf("deleted, and still there: %d", w.Code)
 	}
-	small["id"] = id
+	small["id"], r.again = id, id
 	r.make(small)
+	r.again = nil
 	if n := r.tables.rows(r.t) - before; n != 2*one {
 		r.t.Errorf("%d rows, and not %d: something of the deleted record is left", n, 2*one)
 	}

@@ -113,6 +113,7 @@ func newRoot(stdout, stderr io.Writer) *cobra.Command {
 		profilesCmd(g),
 		planCmd(g),
 		emitCmd(g),
+		solutionCmd(g),
 	)
 	return root
 }

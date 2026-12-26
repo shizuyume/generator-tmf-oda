@@ -114,11 +114,41 @@ func columnDef(f *gen.Field) string {
 	return s
 }
 
-// Diff compares the previous snapshot with the current component. Additive
-// changes (new tables, new columns) become SQL; anything destructive or
-// type-changing is written as a commented MANUAL step and reported, because
-// guessing a rename or a data conversion loses data.
+// Relations snapshots the foreign keys: table.column → the table it points to.
+func Relations(c *gen.Component) map[string]string {
+	out := map[string]string{}
+	for _, m := range c.Models {
+		if m.Owner != nil {
+			out[m.Table+"."+m.Owner.Column] = m.OwnerModel.Table
+		}
+		for _, rf := range m.Refs {
+			out[m.Table+"."+rf.FK.Column] = rf.Model.Table
+		}
+	}
+	return out
+}
+
+// Before is what the database has from the last time.
+type Before struct {
+	Schema          map[string]map[string]string
+	Unique, LookUps map[string][]string
+	// Relations is only recorded for a solution; nil: whether one points somewhere else now is not known.
+	Relations map[string]string
+	// Kept: a table that is no longer generated stays as it is, and there is nothing to do about it.
+	Kept bool
+}
+
+// Diff compares the previous snapshot with the current component of a service on its own.
 func Diff(prev map[string]map[string]string, unique, lookUps map[string][]string, c *gen.Component) (up, down string, notes []string) {
+	return Before{Schema: prev, Unique: unique, LookUps: lookUps}.Diff(c)
+}
+
+// Diff compares what was there with the current component. Additive changes (new
+// tables, new columns) become SQL; anything destructive or type-changing is
+// written as a commented MANUAL step and reported, because guessing a rename or
+// a data conversion loses data.
+func (b Before) Diff(c *gen.Component) (up, down string, notes []string) {
+	prev, unique, lookUps := b.Schema, b.Unique, b.LookUps
 	cur := Schema(c)
 	var u, d, fks []string // FKs go after every CREATE TABLE, so targets exist
 	byTable := map[string]*gen.Model{}
@@ -203,8 +233,15 @@ func Diff(prev map[string]map[string]string, unique, lookUps map[string][]string
 		follow(m, unique[t], uniqueKeys(m), uniqueIndex)
 		follow(m, lookUps[t], lookUpKeys(m), lookUpIndex)
 	}
+	now := Relations(c)
+	for _, at := range keys(b.Relations) {
+		if to, ok := now[at]; ok && to != b.Relations[at] {
+			u = append(u, fmt.Sprintf("-- MANUAL: %s pointed to %s and now points to %s; move its values, then replace the foreign key.", at, b.Relations[at], to))
+			notes = append(notes, fmt.Sprintf("%s points to %s instead of %s; the migration only records it as a MANUAL step", at, to, b.Relations[at]))
+		}
+	}
 	for _, t := range keys(prev) {
-		if _, ok := cur[t]; !ok {
+		if _, ok := cur[t]; !ok && !b.Kept {
 			u = append(u, fmt.Sprintf("-- MANUAL: table %s is no longer generated; drop it once its data is migrated.", t))
 			notes = append(notes, fmt.Sprintf("table %s is no longer generated (not dropped automatically)", t))
 		}

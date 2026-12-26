@@ -43,22 +43,36 @@ func TestGolden(t *testing.T) {
 			if _, err := Run(o, c.load(t)); err != nil {
 				t.Fatal(err)
 			}
-			got := hashTree(t, dir)
-			path := filepath.Join("..", "..", "golden", c.name+".sha256")
-			if *update {
-				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			want, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("%v (run with -update to create it)", err)
-			}
-			if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
-				t.Fatalf("generated output differs from %s; review the change and rerun with -update.\n%s", path, diffLines(string(want), got))
-			}
+			sameAsGolden(t, c.name, dir)
 		})
+	}
+	// all kinds of components together; TMFODA_KEEP=<dir> keeps it, to compile it
+	t.Run("solution", func(t *testing.T) {
+		dir := t.TempDir()
+		if keep := os.Getenv("TMFODA_KEEP"); keep != "" {
+			dir = filepath.Join(keep, "demo")
+		}
+		runDemo(t, dir, nil)
+		sameAsGolden(t, "solution", dir)
+	})
+}
+
+func sameAsGolden(t *testing.T, name, dir string) {
+	t.Helper()
+	got := hashTree(t, dir, name == "solution")
+	path := filepath.Join("..", "..", "golden", name+".sha256")
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+		t.Fatalf("generated output differs from %s; review the change and rerun with -update.\n%s", path, diffLines(string(want), got))
 	}
 }
 
@@ -74,7 +88,7 @@ func definition(name string) func(t *testing.T) *ir.Document {
 	}
 }
 
-func hashTree(t *testing.T, root string) string {
+func hashTree(t *testing.T, root string, solution bool) string {
 	var lines []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -84,6 +98,11 @@ func hashTree(t *testing.T, root string) string {
 		rel = filepath.ToSlash(rel)
 		if rel == ".tmfoda-manifest.json" || strings.HasPrefix(rel, "api/") {
 			return nil // the manifest records the generator version; api/ holds the test spec stub
+		}
+		if copied, ok := strings.CutPrefix(rel, "internal/platform/"); ok && solution {
+			if _, err := fs.Stat(templates.FS(), "platform/"+copied+".static"); err == nil {
+				return nil // a solution has nearly all of these packages, and they are only copied
+			}
 		}
 		data, err := os.ReadFile(p)
 		if err != nil {

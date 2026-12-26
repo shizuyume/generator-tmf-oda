@@ -1,0 +1,153 @@
+package bff
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/observability"
+)
+
+// connectIn is how long a component has to take a connection. A computer that is off, or a port nobody
+// listens on, is found out within a second.
+const connectIn = 800 * time.Millisecond
+
+func transport() http.RoundTripper {
+	return &http.Transport{
+		DialContext:         (&net.Dialer{Timeout: connectIn, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
+		ResponseHeaderTimeout: 70 * time.Second, DisableCompression: true,
+	}
+}
+
+type writerKey struct{}
+
+// forward hands requests on to a component of another process.
+func (d *Door) forward(r Route) gin.HandlerFunc {
+	proxy := &httputil.ReverseProxy{
+		Transport: d.out,
+		Rewrite: func(p *httputil.ProxyRequest) {
+			to, _ := p.In.Context().Value(addressKey{}).(*url.URL)
+			p.SetURL(to)
+			p.Out.Host = p.In.Host // it compares that with where a page comes from
+			for name := range p.Out.Header {
+				if strings.HasPrefix(name, "X-Forwarded-") || name == "Forwarded" || name == "X-Real-Ip" {
+					p.Out.Header.Del(name)
+				}
+			}
+			p.SetXForwarded()
+			p.Out.Header.Set("X-Forwarded-For", clientOf(p.In.Context()))
+			p.Out.Header.Set("X-Request-ID", observability.RequestIDFrom(p.In.Context()))
+			p.Out.Header.Set("X-Correlation-ID", observability.CorrelationIDFrom(p.In.Context()))
+		},
+		ModifyResponse: func(res *http.Response) error {
+			// what the component says counts, not what this process has written already
+			if w, ok := res.Request.Context().Value(writerKey{}).(http.ResponseWriter); ok {
+				for name := range res.Header {
+					w.Header().Del(name)
+				}
+			}
+			if r.Component != d.cfg.People {
+				res.Header.Del("Set-Cookie")
+			}
+			return nil
+		},
+	}
+	return func(c *gin.Context) {
+		_, address, err := d.peers.To(r.Component)
+		if err != nil {
+			d.cfg.Logger.ErrorContext(c.Request.Context(), "there is no way to a component", "component", r.Component, "error", err)
+			d.down(c, r.Component)
+			return
+		}
+		to, err := url.Parse(address)
+		if err != nil {
+			d.down(c, r.Component)
+			return
+		}
+		to.Path = "" // the base path is in the address that was asked for
+		ctx := context.WithValue(context.WithValue(context.WithValue(c.Request.Context(), addressKey{}, to), clientKey{}, c.ClientIP()), writerKey{}, http.ResponseWriter(c.Writer))
+		out := c.Request.Clone(ctx)
+		if !d.introduce(c, r, out) {
+			return
+		}
+		p := *proxy
+		p.ErrorHandler = func(_ http.ResponseWriter, _ *http.Request, err error) {
+			if left(c, err) {
+				return
+			}
+			d.cfg.Logger.WarnContext(c.Request.Context(), "a component does not answer", "component", r.Component, "error", err)
+			d.down(c, r.Component)
+		}
+		p.ServeHTTP(c.Writer, out)
+		if r.Component == d.cfg.People && c.Request.Method != http.MethodGet {
+			d.known.forget(c.Request) // signed out, another password, other rights
+		}
+		c.Abort()
+	}
+}
+
+type (
+	addressKey struct{}
+	clientKey  struct{}
+)
+
+func clientOf(ctx context.Context) string { s, _ := ctx.Value(clientKey{}).(string); return s }
+
+// introduce says who a request is from. The component that keeps the people knows them by their cookie, and
+// outside systems have a key every component knows; for the others the door makes a token. When it returns
+// false the answer is written already.
+func (d *Door) introduce(c *gin.Context, r Route, out *http.Request) bool {
+	if d.cfg.People == "" || r.Component == d.cfg.People {
+		return true
+	}
+	if out.Header.Get("X-API-Key") != "" {
+		out.Header.Del("Cookie")
+		return true
+	}
+	p, ok := d.person(c)
+	if !ok {
+		return false
+	}
+	signed := out.WithContext(entry.As(out.Context(), p))
+	if err := entry.Sign(signed, d.cfg.Token); err != nil {
+		d.cfg.Logger.ErrorContext(c.Request.Context(), "no token", "error", err)
+		d.refuse(c, http.StatusInternalServerError, "", "Internal Server Error", "")
+		return false
+	}
+	return true
+}
+
+// person is who has signed in, as the component that keeps the people says. false: the answer is written.
+func (d *Door) person(c *gin.Context) (*auth.Principal, bool) {
+	a, err := d.known.of(c.Request)
+	switch {
+	case err != nil:
+		if !left(c, err) {
+			d.cfg.Logger.WarnContext(c.Request.Context(), "it cannot be told who is asking", "error", err)
+			d.down(c, d.cfg.People)
+		}
+		return nil, false
+	case a.status == http.StatusTooManyRequests:
+		d.refuse(c, a.status, "", "Too many requests", "")
+		return nil, false
+	case a.person == nil:
+		d.refuse(c, http.StatusUnauthorized, "session", "Invalid or missing credentials", "")
+		return nil, false
+	case a.mustChange:
+		d.refuse(c, http.StatusForbidden, "password-change", "The temporary password has to be changed first", "")
+		return nil, false
+	}
+	return a.person, true
+}
+
+var errPeopleAway = errors.New("the component that keeps the people does not answer")

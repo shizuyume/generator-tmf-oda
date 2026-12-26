@@ -1,0 +1,212 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "party",
+ "title": "Directory",
+ "language": "en",
+ "source": {
+  "spec": "tmf632/5.0.0"
+ },
+ "revision": "6b935b064d8fba3c",
+ "basePath": "/tmf-api/partyManagement/v5",
+ "resources": {
+  "individual": {
+   "title": "Person",
+   "nameField": [
+    "givenName",
+    "familyName"
+   ],
+   "path": "/individual",
+   "fields": {
+    "givenName": {
+     "type": "text",
+     "title": "First name"
+    },
+    "familyName": {
+     "type": "text",
+     "title": "Last name"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "initialized",
+       "title": "New"
+      },
+      {
+       "value": "validated",
+       "title": "Checked"
+      },
+      {
+       "value": "deceased",
+       "title": "Deceased"
+      }
+     ]
+    },
+    "gender": {
+     "type": "text",
+     "title": "Gender"
+    },
+    "birthDate": {
+     "type": "datetime",
+     "title": "Date of birth"
+    },
+    "placeOfBirth": {
+     "type": "text",
+     "title": "Place of birth"
+    },
+    "nationality": {
+     "type": "text",
+     "title": "Nationality"
+    },
+    "location": {
+     "type": "text",
+     "title": "City"
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   },
+   "plural": "People"
+  },
+  "organization": {
+   "title": "Company",
+   "nameField": "name",
+   "path": "/organization",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Name"
+    },
+    "tradingName": {
+     "type": "text",
+     "title": "Trading name"
+    },
+    "organizationType": {
+     "type": "text",
+     "title": "Kind of company"
+    },
+    "isLegalEntity": {
+     "type": "boolean",
+     "title": "Legal entity"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "initialized",
+       "title": "New"
+      },
+      {
+       "value": "validated",
+       "title": "Checked"
+      },
+      {
+       "value": "closed",
+       "title": "Closed"
+      }
+     ]
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   },
+   "plural": "Companies"
+  }
+ },
+ "events": {
+  "party.individual.created": {
+   "title": "Person changed",
+   "resource": "individual",
+   "eventType": "IndividualCreateEvent",
+   "exchange": "party.events",
+   "permission": "party:individual:read"
+  },
+  "party.individual.changed": {
+   "title": "Person changed",
+   "resource": "individual",
+   "eventType": "IndividualAttributeValueChangeEvent",
+   "exchange": "party.events",
+   "permission": "party:individual:read"
+  },
+  "party.individual.stateChanged": {
+   "title": "Person changed",
+   "resource": "individual",
+   "eventType": "IndividualStateChangeEvent",
+   "exchange": "party.events",
+   "permission": "party:individual:read"
+  },
+  "party.individual.deleted": {
+   "title": "Person changed",
+   "resource": "individual",
+   "eventType": "IndividualDeleteEvent",
+   "exchange": "party.events",
+   "permission": "party:individual:read"
+  },
+  "party.organization.created": {
+   "title": "Company changed",
+   "resource": "organization",
+   "eventType": "OrganizationCreateEvent",
+   "exchange": "party.events",
+   "permission": "party:organization:read"
+  },
+  "party.organization.changed": {
+   "title": "Company changed",
+   "resource": "organization",
+   "eventType": "OrganizationAttributeValueChangeEvent",
+   "exchange": "party.events",
+   "permission": "party:organization:read"
+  },
+  "party.organization.stateChanged": {
+   "title": "Company changed",
+   "resource": "organization",
+   "eventType": "OrganizationStateChangeEvent",
+   "exchange": "party.events",
+   "permission": "party:organization:read"
+  },
+  "party.organization.deleted": {
+   "title": "Company changed",
+   "resource": "organization",
+   "eventType": "OrganizationDeleteEvent",
+   "exchange": "party.events",
+   "permission": "party:organization:read"
+  }
+ },
+ "actions": {},
+ "queries": {
+  "party.individual.find": {
+   "title": "Find people",
+   "resource": "individual",
+   "call": {
+    "method": "GET",
+    "path": "/individual"
+   },
+   "filters": [
+    "givenName",
+    "familyName",
+    "status",
+    "birthDate",
+    "gender"
+   ],
+   "permission": "party:individual:list"
+  },
+  "party.organization.find": {
+   "title": "Find companies",
+   "resource": "organization",
+   "call": {
+    "method": "GET",
+    "path": "/organization"
+   },
+   "filters": [
+    "name",
+    "tradingName",
+    "organizationType",
+    "status"
+   ],
+   "permission": "party:organization:list"
+  }
+ }
+}

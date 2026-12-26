@@ -18,8 +18,9 @@ import (
 func (r *Resource) FullPayload(variant int) string {
 	f := &filler{n: variant * 5000}
 	v := f.object(r.Root, 0)
+	id := r.Root.FieldByRole(RolePK)
 	for k := range v {
-		if k == "id" || k == "href" || (r.CreateProps != nil && !slices.Contains(r.CreateProps, k)) {
+		if k == "id" && !id.Required || k == "href" || (r.CreateProps != nil && !slices.Contains(r.CreateProps, k)) {
 			delete(v, k)
 		}
 	}
