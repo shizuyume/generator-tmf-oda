@@ -53,8 +53,30 @@
           "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}$" },
           "additionalProperties": { "$ref": "#/$defs/grant" },
           "description": "Hak awal tiap peran atas component lain. Kuncinya id peran di component orang masuk. Dipakai satu kali, saat haknya pertama kali dikenal; sesudah itu admin yang mengaturnya. Milik tahap 4."
+        },
+        "sso": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "description": "Orang masuk lewat Keycloak atau penyedia OpenID Connect lain, bila OIDC_ISSUER diisi di .env. Bila kosong, dengan kata sandi. `provider` tetap component orang masuk: di sana orangnya terdaftar. Milik tahap 6.",
+          "properties": {
+            "kind": { "const": "oidc" },
+            "roles": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "minLength": 1, "maxLength": 100 },
+              "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}$" },
+              "description": "Nama peran di penyedia → id peran di aplikasi. Tanpa ini, nama yang sama berarti peran yang sama."
+            }
+          }
         }
       }
+    },
+    "bff": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/file" },
+      "description": "Tampilan gabungan dan aksi sederhana (bff/v1), untuk yang tidak memerlukan orchestrator. Milik tahap 6."
     },
     "portal": {
       "type": "object",

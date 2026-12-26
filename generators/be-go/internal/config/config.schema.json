@@ -41,6 +41,10 @@
       "description": "API package (tmf620) → layout YAML of its frontend. Attributes with `unique: error` there become unique indexes.",
       "additionalProperties": { "type": "string", "minLength": 1 }
     },
+    "names": {
+      "type": "string",
+      "description": "Directory with what people read for the resources, attributes, and actions of an API, one file per API (specs/names). Only used for solutions."
+    },
     "messaging": {
       "type": "object",
       "additionalProperties": false,

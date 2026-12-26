@@ -244,6 +244,12 @@ const gates = [
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
   {
+    name: 'FE neudela flows (the canvas: arranged, changed, checked and put into words; conditions as in shared/flow/vectors.json)',
+    cmd: ['fe-neudela/tools/neudela-flow-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
     name: 'FE neudela mock API (sign-in, rights, steps, forms and files as the contract with the Go service says)',
     cmd: ['fe-neudela/tools/neudela-mock-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),

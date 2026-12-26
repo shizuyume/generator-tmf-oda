@@ -38,6 +38,7 @@ type Config struct {
 	PortRange    []int               `json:"portRange"`
 	Overrides    map[string]Override `json:"overrides"`
 	Layouts      map[string]string   `json:"layouts"`
+	Names        string              `json:"names"`
 	Messaging    Messaging           `json:"messaging"`
 	Auth         Auth                `json:"auth"`
 
