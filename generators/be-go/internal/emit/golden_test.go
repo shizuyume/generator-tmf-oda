@@ -58,7 +58,7 @@ func TestGolden(t *testing.T) {
 
 func sameAsGolden(t *testing.T, name, dir string) {
 	t.Helper()
-	got := hashTree(t, dir)
+	got := hashTree(t, dir, name == "solution")
 	path := filepath.Join("..", "..", "golden", name+".sha256")
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -87,7 +87,7 @@ func definition(name string) func(t *testing.T) *ir.Document {
 	}
 }
 
-func hashTree(t *testing.T, root string) string {
+func hashTree(t *testing.T, root string, solution bool) string {
 	var lines []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -97,6 +97,11 @@ func hashTree(t *testing.T, root string) string {
 		rel = filepath.ToSlash(rel)
 		if rel == ".tmfoda-manifest.json" || strings.HasPrefix(rel, "api/") {
 			return nil // the manifest records the generator version; api/ holds the test spec stub
+		}
+		if copied, ok := strings.CutPrefix(rel, "internal/platform/"); ok && solution {
+			if _, err := fs.Stat(templates.FS(), "platform/"+copied+".static"); err == nil {
+				return nil // a solution has nearly all of these packages, and they are only copied
+			}
 		}
 		data, err := os.ReadFile(p)
 		if err != nil {
