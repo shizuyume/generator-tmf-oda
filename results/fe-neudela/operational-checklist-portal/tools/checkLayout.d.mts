@@ -35,3 +35,8 @@ export interface LayoutNames {
 }
 
 export function checkLayout(layout: unknown, names: LayoutNames): string[];
+
+/** The layout as it is with one of its `themes`. */
+export function withTheme<L extends object>(layout: L, theme: object): L;
+/** The theme has a menu, defaults or pages of its own. */
+export function arranges(theme: object): boolean;

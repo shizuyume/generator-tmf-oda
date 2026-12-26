@@ -917,6 +917,14 @@
                 "type": "string"
               }
             },
+            "kept": {
+              "description": "Those no form asks for: the service fills them in.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            },
             "first": {
               "description": "Those that have to be chosen before.",
               "type": "array",

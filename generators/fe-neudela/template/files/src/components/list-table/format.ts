@@ -50,6 +50,10 @@ export function formatTime(date: Date): string {
 /** 1234 → "1,234" */
 export const formatNumber = (n: number): string => NUMBER.format(n);
 
+const COMPACT = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 });
+/** 1200000 → "1.2M", for the scale of a chart. */
+export const formatCompact = (n: number): string => (Math.abs(n) < 10000 ? NUMBER.format(n) : COMPACT.format(n));
+
 /** "Sep 1, 2026 – Sep 15, 2026", "Sep 1, 2026", "from Sep 1, 2026", "until Sep 15, 2026". */
 export function formatDateRangeLabel(from: Date | null, to: Date | null): string {
   if (from && to) {

@@ -31,6 +31,12 @@ timeZone: Asia/Jakarta       # untuk tanggal di dalam nomor otomatis (bawaan UTC
 | `type: date` / `type: time` | Tanggal (`2027-01-31`) dan jam (`06:00`), disimpan sebagai teks yang diperiksa bentuknya |
 | `type: file`, `accept: [image/jpeg]`, `maxSizeKb: 2048`, `public: true` | File milik record. Di JSON berupa alamat `/<basePath>/file/<id>`, hanya diubah lewat bagian 6. `public` = boleh dibuka semua yang sudah masuk |
 
+**Diisi dengan yang membuatnya.** `initial: me` pada referensi ke pengguna (`access.login.resource`): bila permintaan tidak menyebutnya, service mengisi pengguna yang sedang masuk. Portal tidak menanyakannya, juga saat mengubah. Klien API tetap boleh menyebut orang lain, dengan batas data yang sama (403 `place`). Pilihan lain yang bergantung padanya (`same`) dihitung dari pengguna itu saat membuat, dan dari isi recordnya saat mengubah.
+
+```yaml
+- { name: employee, resource: AppUser, required: true, initial: me }
+```
+
 Nama `href` dan `tableName` dipakai service sendiri, jadi tidak bisa menjadi nama atribut (di dalam daftar: hanya `tableName`). Di `examples`, tanggal boleh ditulis tanpa tanda kutip.
 
 Pada resource: `unique: [[name, building], [role, permission]]` untuk gabungan atribut dan referensi.

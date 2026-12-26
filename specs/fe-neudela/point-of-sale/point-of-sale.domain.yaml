@@ -1,0 +1,222 @@
+# Data aplikasi kasir (point of sale): halaman, field, aksi, dan data contoh.
+# Hanya untuk frontend: portalnya berjalan dengan API tiruan (npm run dev:mock), tanpa backend dan tanpa login.
+# Tampilannya diatur terpisah di layouts/. Cara menjalankan ada di README.md di folder ini.
+#
+# Setelah mengubah file ini, buat ulang point-of-sale.yaml (perintahnya di README.md).
+# Isi `examples` adalah contoh karangan. Harga dalam rupiah, tanpa desimal.
+domain: point-of-sale
+number: pos
+title: Kasir
+version: 1.0.0
+basePath: tmf-api/pointOfSale/v1
+language: id
+timeZone: Asia/Jakarta
+
+resources:
+  # ── Penjualan ──
+  - name: Sale
+    label: Transaksi
+    description: Penjualan di kasir, dari keranjang sampai dibayar.
+    fields:
+      - { name: name, label: Nomor struk, type: string, maxLength: 40, autoNumber: "TRX-{yyyy}{MM}{dd}-{0000}" }
+      - { name: soldAt, label: Waktu, type: datetime, required: true }
+      - { name: orderType, label: Jenis pesanan, type: string, required: true, enum: [dine_in, take_away, delivery], labels: { dine_in: Makan di tempat, take_away: Bawa pulang, delivery: Diantar } }
+      - { name: tableNumber, label: Nomor meja, type: string, maxLength: 10 }
+      - { name: paymentMethod, label: Metode bayar, type: string, required: true, enum: [cash, qris, debit, credit, ewallet], labels: { cash: Tunai, qris: QRIS, debit: Kartu debit, credit: Kartu kredit, ewallet: Dompet digital } }
+      - { name: discount, label: Diskon (Rp), type: integer }
+      - { name: total, label: Total (Rp), type: integer, required: true }
+      - { name: note, label: Catatan, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: unpaid, enum: [unpaid, paid, cancelled], labels: { unpaid: Belum dibayar, paid: Lunas, cancelled: Dibatalkan } }
+      - { name: paidAt, label: Dibayar pada, type: datetime, managed: true }
+      - { name: cancelReason, label: Alasan batal, type: string, maxLength: 300, managed: true }
+    references:
+      - { name: shift, label: Shift kasir, resource: CashierShift, required: true, where: { status: open } }
+      - { name: customer, label: Pelanggan, resource: Customer }
+    collections:
+      - name: item
+        label: Barang
+        minItems: 1
+        fields:
+          - { name: product, label: Produk, type: object, required: true }     # menjadi pilihan produk lewat overrides
+          - { name: quantity, label: Jumlah, type: integer, required: true }
+          - { name: unitPrice, label: Harga satuan (Rp), type: integer, required: true }
+          - { name: note, label: Catatan, type: string, maxLength: 150 }
+    actions:
+      - { name: pay, label: Terima pembayaran, icon: Banknote, from: [unpaid], to: paid, set: { paidAt: now }, confirm: Pastikan uang atau pembayaran digital sudah diterima., done: Transaksi lunas. }
+      - { name: cancel, label: Batalkan, icon: CircleX, tone: danger, from: [unpaid, paid], to: cancelled, ask: [cancelReason], done: Transaksi dibatalkan. }
+    examples:
+      - id: trx-1
+        name: TRX-20261225-0001
+        soldAt: "2026-12-25T01:15:00Z"
+        orderType: dine_in
+        tableNumber: "4"
+        paymentMethod: qris
+        total: 71000
+        status: paid
+        paidAt: "2026-12-25T01:20:00Z"
+        shift: { id: shf-3 }
+        customer: { id: cus-1 }
+        item:
+          - { id: "1", product: { id: prd-1, name: Kopi Susu Gula Aren }, quantity: 2, unitPrice: 22000, note: Es sedikit }
+          - { id: "2", product: { id: prd-7, name: Croissant Mentega }, quantity: 1, unitPrice: 27000 }
+      - id: trx-2
+        name: TRX-20261225-0002
+        soldAt: "2026-12-25T02:05:00Z"
+        orderType: take_away
+        paymentMethod: cash
+        discount: 5000
+        total: 53000
+        status: paid
+        paidAt: "2026-12-25T02:06:00Z"
+        shift: { id: shf-3 }
+        customer: { id: cus-2 }
+        item:
+          - { id: "1", product: { id: prd-3, name: Matcha Latte }, quantity: 1, unitPrice: 28000 }
+          - { id: "2", product: { id: prd-8, name: Roti Bakar Cokelat }, quantity: 1, unitPrice: 30000 }
+      - id: trx-3
+        name: TRX-20261225-0003
+        soldAt: "2026-12-25T03:40:00Z"
+        orderType: dine_in
+        tableNumber: "9"
+        paymentMethod: debit
+        total: 98000
+        status: unpaid
+        shift: { id: shf-3 }
+        item:
+          - { id: "1", product: { id: prd-5, name: Nasi Goreng Kampung }, quantity: 2, unitPrice: 38000 }
+          - { id: "2", product: { id: prd-4, name: Es Teh Lemon }, quantity: 2, unitPrice: 11000 }
+      - id: trx-4
+        name: TRX-20261225-0004
+        soldAt: "2026-12-25T04:10:00Z"
+        orderType: delivery
+        paymentMethod: ewallet
+        total: 84000
+        note: Titip di satpam lobi.
+        status: unpaid
+        shift: { id: shf-4 }
+        customer: { id: cus-3 }
+        item:
+          - { id: "1", product: { id: prd-6, name: Mie Ayam Jamur }, quantity: 2, unitPrice: 31000 }
+          - { id: "2", product: { id: prd-1, name: Kopi Susu Gula Aren }, quantity: 1, unitPrice: 22000 }
+      - id: trx-5
+        name: TRX-20261224-0001
+        soldAt: "2026-12-24T05:30:00Z"
+        orderType: take_away
+        paymentMethod: cash
+        total: 22000
+        status: cancelled
+        cancelReason: Pelanggan salah pesan.
+        shift: { id: shf-1 }
+        item:
+          - { id: "1", product: { id: prd-1, name: Kopi Susu Gula Aren }, quantity: 1, unitPrice: 22000 }
+      - id: trx-6
+        name: TRX-20261224-0002
+        soldAt: "2026-12-24T07:45:00Z"
+        orderType: dine_in
+        tableNumber: "2"
+        paymentMethod: credit
+        total: 130000
+        status: paid
+        paidAt: "2026-12-24T08:30:00Z"
+        shift: { id: shf-1 }
+        customer: { id: cus-4 }
+        item:
+          - { id: "1", product: { id: prd-5, name: Nasi Goreng Kampung }, quantity: 2, unitPrice: 38000 }
+          - { id: "2", product: { id: prd-7, name: Croissant Mentega }, quantity: 2, unitPrice: 27000 }
+
+  - name: CashierShift
+    label: Shift kasir
+    description: Satu kasir di satu laci, dari buka sampai tutup.
+    fields:
+      - { name: name, label: Nama shift, type: string, required: true, maxLength: 100 }
+      - { name: cashierName, label: Kasir, type: string, required: true, maxLength: 100 }
+      - { name: openedAt, label: Dibuka, type: datetime, required: true }
+      - { name: openingCash, label: Uang awal (Rp), type: integer, required: true }
+      - { name: closingCash, label: Uang akhir (Rp), type: integer, managed: true }
+      - { name: closedAt, label: Ditutup, type: datetime, managed: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: open, enum: [open, closed], labels: { open: Berjalan, closed: Selesai } }
+    references:
+      - { name: outlet, label: Outlet, resource: Outlet, required: true, where: { status: active } }
+    actions:
+      - { name: close, label: Tutup shift, icon: Lock, from: [open], to: closed, ask: [closingCash], set: { closedAt: now }, confirm: Hitung uang di laci dulu. Shift yang sudah ditutup tidak bisa menerima transaksi., done: Shift ditutup. }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: shf-1, name: Sari - Pagi 24 Des, cashierName: Sari Contoh, openedAt: "2026-12-24T00:00:00Z", openingCash: 500000, closingCash: 1840000, closedAt: "2026-12-24T08:00:00Z", status: closed, outlet: { id: out-1 } }
+      - { id: shf-2, name: Bayu - Sore 24 Des, cashierName: Bayu Contoh, openedAt: "2026-12-24T08:00:00Z", openingCash: 500000, closingCash: 2115000, closedAt: "2026-12-24T15:00:00Z", status: closed, outlet: { id: out-1 } }
+      - { id: shf-3, name: Sari - Pagi 25 Des, cashierName: Sari Contoh, openedAt: "2026-12-25T00:00:00Z", openingCash: 500000, status: open, outlet: { id: out-1 } }
+      - { id: shf-4, name: Dewi - Pagi 25 Des, cashierName: Dewi Contoh, openedAt: "2026-12-25T00:30:00Z", openingCash: 300000, status: open, outlet: { id: out-2 } }
+
+  # ── Barang ──
+  - name: Product
+    label: Produk
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: sku, label: Kode barang, type: string, required: true, maxLength: 40, unique: true }
+      - { name: price, label: Harga jual (Rp), type: integer, required: true }
+      - { name: cost, label: Harga modal (Rp), type: integer }
+      - { name: stock, label: Stok, type: integer, required: true }
+      - { name: minimumStock, label: Stok minimum, type: integer }
+      - { name: unit, label: Satuan, type: string, required: true, enum: [cup, portion, pcs, pack], labels: { cup: Gelas, portion: Porsi, pcs: Buah, pack: Bungkus } }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: available, enum: [available, sold_out, inactive], labels: { available: Tersedia, sold_out: Habis, inactive: Tidak dijual } }
+    references:
+      - { name: category, label: Kategori, resource: Category, required: true }
+    actions:
+      - { name: soldOut, label: Tandai habis, icon: PackageX, tone: neutral, from: [available], to: sold_out, done: Produk ditandai habis. }
+      - { name: restock, label: Tersedia lagi, icon: PackageCheck, from: [sold_out, inactive], to: available, done: Produk tersedia lagi. }
+      - { name: retire, label: Berhenti dijual, icon: Archive, tone: danger, from: [available, sold_out], to: inactive, confirm: Produk ini tidak bisa dipilih lagi di transaksi baru., done: Produk tidak dijual lagi. }
+    examples:
+      - { id: prd-1, name: Kopi Susu Gula Aren, sku: KOP-001, price: 22000, cost: 9000, stock: 120, minimumStock: 20, unit: cup, description: Espresso dengan susu segar dan gula aren., status: available, category: { id: cat-1 } }
+      - { id: prd-2, name: Americano, sku: KOP-002, price: 18000, cost: 6000, stock: 150, minimumStock: 20, unit: cup, status: available, category: { id: cat-1 } }
+      - { id: prd-3, name: Matcha Latte, sku: MIN-001, price: 28000, cost: 12000, stock: 45, minimumStock: 10, unit: cup, status: available, category: { id: cat-2 } }
+      - { id: prd-4, name: Es Teh Lemon, sku: MIN-002, price: 11000, cost: 3000, stock: 200, minimumStock: 30, unit: cup, status: available, category: { id: cat-2 } }
+      - { id: prd-5, name: Nasi Goreng Kampung, sku: MKN-001, price: 38000, cost: 17000, stock: 35, minimumStock: 10, unit: portion, status: available, category: { id: cat-3 } }
+      - { id: prd-6, name: Mie Ayam Jamur, sku: MKN-002, price: 31000, cost: 14000, stock: 8, minimumStock: 10, unit: portion, status: available, category: { id: cat-3 } }
+      - { id: prd-7, name: Croissant Mentega, sku: ROT-001, price: 27000, cost: 12000, stock: 18, minimumStock: 6, unit: pcs, status: available, category: { id: cat-4 } }
+      - { id: prd-8, name: Roti Bakar Cokelat, sku: ROT-002, price: 30000, cost: 11000, stock: 0, minimumStock: 6, unit: portion, status: sold_out, category: { id: cat-4 } }
+      - { id: prd-9, name: Biji Kopi Arabika 200 g, sku: RTL-001, price: 85000, cost: 52000, stock: 24, minimumStock: 5, unit: pack, status: available, category: { id: cat-5 } }
+      - { id: prd-10, name: Es Kopi Pandan, sku: KOP-003, price: 24000, cost: 10000, stock: 0, unit: cup, description: Menu musiman., status: inactive, category: { id: cat-1 } }
+
+  - name: Category
+    label: Kategori
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 100, unique: true }
+      - { name: description, label: Deskripsi, type: string, maxLength: 300 }
+      - { name: displayOrder, label: Urutan tampil, type: integer }
+    examples:
+      - { id: cat-1, name: Kopi, description: Minuman berbahan espresso., displayOrder: 1 }
+      - { id: cat-2, name: Minuman lain, description: Teh dan minuman tanpa kopi., displayOrder: 2 }
+      - { id: cat-3, name: Makanan, description: Makanan berat., displayOrder: 3 }
+      - { id: cat-4, name: Roti dan kue, displayOrder: 4 }
+      - { id: cat-5, name: Untuk dibawa pulang, description: Biji kopi dan perlengkapan seduh., displayOrder: 5 }
+
+  # ── Pelanggan dan outlet ──
+  - name: Customer
+    label: Pelanggan
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: phone, label: Nomor telepon, type: string, required: true, maxLength: 30, unique: true }
+      - { name: email, label: Email, type: string, maxLength: 150 }
+      - { name: level, label: Tingkat, type: string, required: true, enum: [regular, silver, gold], labels: { regular: Reguler, silver: Silver, gold: Gold } }
+      - { name: point, label: Poin, type: integer }
+      - { name: birthDate, label: Tanggal lahir, type: date }
+    examples:
+      - { id: cus-1, name: Andi Contoh, phone: "0800000001", email: andi@example.com, level: gold, point: 1240, birthDate: "1992-04-12" }
+      - { id: cus-2, name: Rina Contoh, phone: "0800000002", email: rina@example.com, level: silver, point: 410 }
+      - { id: cus-3, name: Tono Contoh, phone: "0800000003", level: regular, point: 35 }
+      - { id: cus-4, name: Maya Contoh, phone: "0800000004", email: maya@example.com, level: gold, point: 2010, birthDate: "1988-11-03" }
+
+  - name: Outlet
+    label: Outlet
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: address, label: Alamat, type: text }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Buka, inactive: Tutup } }
+    actions:
+      - { name: deactivate, label: Tutup outlet, icon: CircleOff, tone: danger, from: [active], to: inactive, confirm: Shift baru tidak bisa dibuka di outlet ini., done: Outlet ditutup. }
+      - { name: activate, label: Buka lagi, icon: CircleCheck, from: [inactive], to: active, done: Outlet dibuka lagi. }
+    examples:
+      - { id: out-1, name: Outlet Pusat, address: Jl. Contoh No. 1, phone: "0800000101", status: active }
+      - { id: out-2, name: Outlet Stasiun, address: Jl. Contoh No. 25, phone: "0800000102", status: active }
+      - { id: out-3, name: Outlet Taman, address: Jl. Contoh No. 40, status: inactive }

@@ -168,11 +168,11 @@ function checkRules(rules, { inputs, limits = {}, fields }, controls, where) {
 
 // ── theme ──
 
-function checkTheme({ primary, tokens = {} }, names) {
+function checkTheme({ primary, tokens = {} }, names, at = 'theme') {
   const errors = [];
-  if (primary && luminance(primary) > 0.9) errors.push(`theme.primary: ${primary} is almost white; a button of that colour is not seen`);
+  if (primary && luminance(primary) > 0.9) errors.push(`${at}.primary: ${primary} is almost white; a button of that colour is not seen`);
   for (const [mode, given] of Object.entries(tokens)) {
-    for (const name of Object.keys(given)) if (!names.tokens.includes(name)) errors.push(`theme.tokens.${mode}: neudela has no token "${name}" (see tokens in spec/layout.names.json)`);
+    for (const name of Object.keys(given)) if (!names.tokens.includes(name)) errors.push(`${at}.tokens.${mode}: neudela has no token "${name}" (see tokens in spec/layout.names.json)`);
   }
   return errors;
 }
@@ -233,13 +233,39 @@ function checkRelated(related, own, pages, where) {
   });
 }
 
+/** The layout as it is with one of its `themes`: what the theme arranges itself comes in place of what the layout says. */
+export function withTheme({ themes: _themes, ...layout }, { shell, defaults = {}, pages = {} }) {
+  const parts = (base = {}, own) => Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(own)])].map((k) => [k, { ...base[k], ...own[k] }]));
+  return {
+    ...layout,
+    shell: { ...layout.shell, ...shell },
+    defaults: parts(layout.defaults, defaults),
+    // the Overview is one whole; of another page its list, its form or its record
+    pages: { ...parts(layout.pages, pages), ...(pages.home ? { home: pages.home } : {}) },
+  };
+}
+export const arranges = (theme) => !!(theme.shell || theme.defaults || theme.pages);
+
 let validate;
 
 /** Problems of a layout; [] when it is fine. `names.custom`, the components of src/custom, is only known in an app. */
 export function checkLayout(layout, names) {
   validate ??= new Ajv2020({ allErrors: true, strict: false, discriminator: true }).compile(layoutSchema());
   if (!validate(layout)) return validate.errors.map(shapeProblem);
+  const { themes = [] } = layout;
+  const errors = arrangementProblems(layout, names);
+  errors.push(...checkTheme(layout.theme ?? {}, names));
+  if (layout.theme && themes.length) errors.push('themes: give either theme (one look) or themes (the user picks), not both');
+  themes.forEach(({ name }, i) => { if (themes.findIndex((t) => t.name === name) !== i) errors.push(`themes: "${name}" is there more than once`); });
+  themes.forEach((t, i) => {
+    errors.push(...checkTheme(t, names, `themes[${i}]`));
+    if (arranges(t)) errors.push(...arrangementProblems(withTheme(layout, t), names).filter((e) => !errors.includes(e)).map((e) => `themes[${i}] (${t.name}): ${e}`));
+  });
+  return errors;
+}
 
+/** Problems of the names in the menu, the Overview and the pages. */
+function arrangementProblems(layout, names) {
   const errors = [];
   const known = (all, used, where) => {
     for (const n of used) if (!all.includes(n)) errors.push(`${where}: "${n}" does not exist (${listed(all)})`);
@@ -258,6 +284,7 @@ export function checkLayout(layout, names) {
       pages: Object.keys(names.pages),
       attributes: names.pages[b.page]?.attributes,
       dates: names.pages[b.page]?.dates,
+      amounts: names.pages[b.page] && (names.pages[b.page].amounts ?? []),
       custom: names.custom,
     };
     const check = (props, given, at) => {
@@ -283,8 +310,6 @@ export function checkLayout(layout, names) {
     }
   };
 
-  errors.push(...checkTheme(layout.theme ?? {}, names));
-
   const menu = (layout.shell?.menu ?? []).flatMap((g) => g.pages);
   known(Object.keys(names.menu), menu, 'shell.menu');
   once(menu, 'shell.menu');
@@ -296,6 +321,8 @@ export function checkLayout(layout, names) {
     checkBlock(b, undefined, `home.${b.block}`);
     const { dates } = names.pages[b.page] ?? {};
     if (b.block === 'recent' && dates && !b.by && !dates.includes('lastUpdate')) errors.push(`home.recent: "${b.page}" has no lastUpdate; say what makes a record recent with by (${listed(dates)})`);
+    if (b.sum && !b.title) errors.push(`home.${b.block}: say with title what is summed up`);
+    if (b.look === 'ring' && (!b.where || b.sum)) errors.push('home.metric: a ring shows which part of all records it is: it needs where, and has no sum');
     for (const [i, link] of (b.block === 'links' ? b.items : []).entries()) {
       const at = `home.links.items[${i}]`;
       if (!link.page === !link.url) errors.push(`${at}: a page or a url is needed, one of them`);
@@ -312,6 +339,7 @@ export function checkLayout(layout, names) {
     }
     if (page.statusField) known(own.attributes, [page.statusField], `${key}.statusField`);
     if (page.list?.columns) known(own.columns, page.list.columns, `${key}.list.columns`);
+    if (page.list?.view === 'board' && !page.statusField) errors.push(`${key}.list.view: a board has a column per status; say which attribute that is with statusField`);
     if (page.list?.filters) known(own.filters, page.list.filters, `${key}.list.filters`);
     if (page.list?.sort) known(own.sorts, [page.list.sort.replace(/^-/, '')], `${key}.list.sort`);
 

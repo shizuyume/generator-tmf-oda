@@ -5,6 +5,8 @@
 //   themeCss(theme)               the stylesheet of the app, on top of neudela's and the template's
 //   recoloured(css, theme)        neudela's stylesheet, where it writes a colour out instead of a token
 //   themedPage(html, theme, icon) index.html with the font and the icon of the tab
+//   fontSheet(theme)              the address of its font, null when there is nothing to fetch
+//   paintedFor(themes)            the theme `recoloured` needs when the user can choose between several
 //   contrastProblems(sheets)      what would be hard to read, for the tokens of these stylesheets
 //
 // Two rules hold for every main colour: buttons have exactly that colour, and all text that is made
@@ -249,6 +251,13 @@ const inside = (at, rules) => (rules.length ? [`${at} {\n${rules.join('\n').repl
 // twice the same name, to count for more than neudela's own wherever this sheet is loaded
 const LIGHT = ':root:root';
 const DARK = '.dark-theme.dark-theme';
+/** The parts of a donut or a divided bar, made from the main colour instead of the ones in src/pages/overview/charts.css. */
+const CHART_BRAND = {
+  light: ['brand-700', 'brand-300', 'slate-500', 'brand-500', 'brand-200', 'slate-700'],
+  dark: ['brand-300', 'brand-600', 'slate-400', 'brand-800', 'brand-400', 'slate-600'],
+};
+const chartTokens = (steps) => Object.fromEntries(steps.map((step, i) => [`--chart-${i + 1}`, `var(--${step})`]));
+
 const px = (n) => `${n}px`;
 const radiusOf = (size) => (size === 'full' ? 'var(--radius-full)' : px(RADII[size]));
 
@@ -317,6 +326,7 @@ export function themeCss(theme) {
     // on a touch screen a finger needs its 44 px (src/index.css), whatever the density
     ...(room ? inside('@media (pointer: fine)', controls(room.field)) : []),
     ...componentRules(components),
+    ...(components.chart?.palette === 'brand' ? [...rule(LIGHT, chartTokens(CHART_BRAND.light)), ...rule(DARK, chartTokens(CHART_BRAND.dark))] : []),
     ...bars,
   ];
   return rules.length ? `${rules.join('\n\n')}\n` : '';
@@ -345,18 +355,26 @@ export function recoloured(css, theme) {
   return Object.keys(token).length ? css.replace(/([;{]\s*)([a-z][a-z-]*\s*:)([^;{}]*)/gi, (_all, before, property, value) => `${before}${property}${inTokens(value)}`) : css;
 }
 
+/** neudela's stylesheet is written once for all of `themes`: with tokens wherever one of them changes the colour. */
+export function paintedFor(themes) {
+  const all = themes.map(wholeTheme);
+  return { primary: all.find((t) => t.primary)?.primary, neutral: all.find((t) => (t.neutral ?? 'slate') !== 'slate')?.neutral };
+}
+
 // ── index.html ──
+
+export function fontSheet(theme) {
+  const family = fontOf(wholeTheme(theme).font);
+  // Inter itself is in public/fonts; its files are only fetched where it is used
+  return family?.stylesheet ?? (family?.name ? `https://fonts.googleapis.com/css2?family=${family.name.replaceAll(' ', '+')}:wght@400;500;600;700&display=swap` : null);
+}
 
 /** `icon` = the SVG of the tab, drawn in neudela's orange as long as nobody replaced it. */
 export function themedPage(html, theme, icon = '') {
-  const { primary, neutral, font } = wholeTheme(theme);
-  const family = fontOf(font);
+  const { primary, neutral } = wholeTheme(theme);
+  const stylesheet = fontSheet(theme);
   let page = html;
-  if (family) {
-    // Inter itself is in public/fonts; its files are only fetched where it is used
-    const stylesheet = family.stylesheet ?? (family.name && `https://fonts.googleapis.com/css2?family=${family.name.replaceAll(' ', '+')}:wght@400;500;600;700&amp;display=swap`);
-    if (stylesheet) page = page.replace('</head>', `  <link rel="stylesheet" href="${stylesheet}" />\n  </head>`);
-  }
+  if (stylesheet) page = page.replace('</head>', () => `  <link rel="stylesheet" href="${stylesheet.replace(/&(?!amp;)/g, '&amp;')}" />\n  </head>`);
   if (primary && icon.includes(NEUDELA.brand[500])) {
     const { fill, on } = paletteOf({ primary, neutral }).light;
     const drawn = icon.trim().replaceAll(NEUDELA.brand[500], fill).replaceAll('#fff', on);

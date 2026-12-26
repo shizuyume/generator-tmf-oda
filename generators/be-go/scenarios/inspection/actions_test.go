@@ -10,6 +10,9 @@ import (
 	"testing"
 
 	"gorm.io/gorm/clause"
+
+	"example.com/tmf/inspection/internal/platform/auth"
+	"example.com/tmf/inspection/internal/platform/runtime"
 )
 
 // can is what the service says somebody can do with a record now.
@@ -498,4 +501,20 @@ func (w *world) restore() {
 			w.t.Fatal(fmt.Errorf("%s: %w", sql, err))
 		}
 	}
+}
+
+// A database that is busy says so, also when more than one reference is looked up: what goes
+// wrong after that, because the transaction is lost, does not hide why.
+func TestActionsReferenceIsBusy(t *testing.T) {
+	w := start(t, func(d runtime.Deps) auth.Verifier { return byHeader{d} }, map[string]string{"DB_LOCK_TIMEOUT": "200ms"}).checked()
+	busy := w.d.DB.Begin()
+	defer busy.Rollback()
+	if err := busy.Exec(`SELECT 1 FROM person WHERE id = 'per-work' FOR UPDATE`).Error; err != nil {
+		t.Fatal(err)
+	}
+	const refs = `"person":{"id":"per-work"},"site":{"id":"site-a"}`
+	w.want(503, "cika", "POST", "/placement", `{"startDate":"2026-02-01",`+refs+`}`)
+	w.want(503, "cika", "PATCH", "/placement/plc-work", `{"endDate":"2026-12-31",`+refs+`}`)
+	busy.Rollback()
+	w.want(201, "cika", "POST", "/placement", `{"startDate":"2026-02-01",`+refs+`}`)
 }

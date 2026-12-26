@@ -114,6 +114,7 @@ function nameProblems({ resources, access, audit, forms = [] }) {
     const at = `resources.${r.name}`;
     for (const ref of r.references ?? []) {
       const to = find(`${at}.references.${ref.name}`, ref.resource);
+      if (ref.initial === 'me' && (ref.managed || ref.resource !== access?.login.resource)) say(`${at}.references.${ref.name}`, 'initial: me needs a reference to the resource access.login names, and one that is not managed');
       if (to) problems.push(...choiceProblems(`${at}.references.${ref.name}`, r, ref, byName));
     }
     for (const a of r.actions ?? []) inside(`${at}.actions.${a.name}`, { resource: r.name, ask: asks(a.ask).map((q) => q.name) }, 'attribute', 'ask');
@@ -203,7 +204,7 @@ function choiceOf(r, ref, { access, forms = [] }) {
   if (!placed && !able && !has && !from && !until && Object.keys(plainValues(where)).length === Object.keys(where).length) return null;
   const parts = placed || able ? (as ? [as] : [place, kind, own]).map(start) : [];
   const others = (r.references ?? []).filter((x) => x !== ref && [...compared, ...parts].includes(x.name));
-  return { with: others.map((x) => x.name), first: others.filter((x) => x.required && compared.includes(x.name)).map((x) => x.name) };
+  return { with: others.map((x) => x.name), first: others.filter((x) => x.required && x.initial !== 'me' && compared.includes(x.name)).map((x) => x.name) };
 }
 
 function resourceOf(r, definition) {
@@ -212,7 +213,9 @@ function resourceOf(r, definition) {
   const fields = r.fields.map(fieldOf);
   const references = r.references ?? [];
   const lists = r.collections ?? [];
-  const required = [...r.fields, ...references].filter((x) => x.required && !isManaged(x)).map((x) => x.name);
+  // whoever makes the record, when nothing else is said: the service fills it in, so nobody is asked
+  const isMine = (x) => x.resource && x.initial === 'me';
+  const required = [...r.fields, ...references].filter((x) => x.required && !isManaged(x) && !isMine(x)).map((x) => x.name);
   const taken = [...[...r.fields, ...references].filter((x) => !isManaged(x)), ...lists].map((x) => x.name);
   // what an action asks for is given when a record is made, and after that only that way
   const asked = (r.actions ?? []).filter((a) => a.kind !== 'copy').flatMap((a) => asks(a.ask)).map((q) => q.name);
@@ -234,11 +237,12 @@ function resourceOf(r, definition) {
       name: x.name,
       targetResource: x.resource,
       refSchema: `${x.resource}Ref`,
-      required: !!x.required && !x.managed,
+      required: !!x.required && !x.managed && !isMine(x),
       ...(x.label ? { label: x.label } : {}),
       ...(Object.keys(plainValues(x.where)).length ? { where: plainValues(x.where) } : {}),
       ...((choice) => (choice ? { choice } : {}))(choiceOf(r, x, definition)),
       managed: !!x.managed,
+      ...(isMine(x) ? { mine: true } : {}),
     })),
     subResources: lists.map((c) => ({
       className: `${r.name}${pascal(c.name)}`,

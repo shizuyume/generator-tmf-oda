@@ -32,7 +32,8 @@ export function useChoice({ control, field: { name, choice }, search, picked, cl
   const { opened } = useContext(FormScope);
   const others = choice?.with ?? [];
   const watched = useWatch({ control, name: others.map((other) => `${other}.id`), disabled: !choice }) as unknown[];
-  const known = others.map((other, i) => String(watched?.[i] || choice?.given?.[other] || ''));
+  const kept = (other: string) => (opened && choice?.kept?.includes(other) ? at(opened, `${other}.id`) : undefined);
+  const known = others.map((other, i) => String(watched?.[i] || choice?.given?.[other] || kept(other) || ''));
   const said = known.join('\n');
   const step = choice?.step ?? (opened ? 'update' : 'create');
   const params = useMemo(() => (choice ? {

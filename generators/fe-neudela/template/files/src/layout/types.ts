@@ -45,11 +45,15 @@ export type RecordBlock = { showWhen?: Condition } & (
 
 export interface HomeLink { page?: string; create?: boolean; url?: string; label?: string; note?: string }
 
+export type Period = 'day' | 'week' | 'month';
+
 export type HomeBlock =
-  | { block: 'metric'; page: string; title?: string; where?: Record<string, Scalar | Scalar[]>; note?: string }
-  | { block: 'breakdown'; page: string; by: string; title?: string; values?: Scalar[] }
-  | { block: 'recent'; page: string; by?: string; title?: string; limit?: number }
-  | { block: 'links'; title?: string; items: HomeLink[] }
+  | { block: 'metric'; page: string; title?: string; where?: Record<string, Scalar | Scalar[]>; note?: string; sum?: string; unit?: string; look?: 'plain' | 'filled' | 'accent' | 'ring' }
+  | { block: 'trend'; page: string; by: string; title?: string; per?: Period; last?: number; until?: 'today' | 'latest'; sum?: string; unit?: string; chart?: 'columns' | 'line' | 'area' }
+  | { block: 'ranking'; page: string; by: string; label?: string; title?: string; unit?: string; limit?: number }
+  | { block: 'breakdown'; page: string; by: string; title?: string; values?: Scalar[]; chart?: 'bars' | 'columns' | 'donut' | 'stacked' }
+  | { block: 'recent'; page: string; by?: string; title?: string; limit?: number; look?: 'list' | 'timeline' | 'tiles' }
+  | { block: 'links'; title?: string; items: HomeLink[]; look?: 'list' | 'tiles' | 'buttons' }
   /** What there is to do for the user, on a page of work that is filled in (src/fill). */
   | { block: 'work'; page: string }
   | TextBlock
@@ -68,6 +72,9 @@ export interface LayoutSection {
   fields: (string | { field: string; span?: Span; showWhen?: Condition })[];
 }
 
+/** How a list shows its records on a wide screen: a column per status on a board, big rows in a feed. */
+export type ListView = 'table' | 'cards' | 'board' | 'feed';
+
 /** Where a record that was just created leads. */
 export type AfterCreate = 'record' | 'list';
 
@@ -76,7 +83,7 @@ export interface PageLayout {
   list?: {
     columns?: string[];
     filters?: string[];
-    view?: 'table' | 'cards';
+    view?: ListView;
     pageSize?: number;
     /** A column, or `-column` for the largest or latest first. */
     sort?: string;
@@ -111,13 +118,14 @@ export interface PageLayout {
 
 /** The Overview; without it the app shows what its API offers. */
 export interface HomeLayout {
+  look?: 'plain' | 'banner' | 'center';
   title?: string;
   description?: string;
   rows: Column<{ blocks: HomeBlock[] }>[][];
 }
 
 export interface AppLayout {
-  shell: { navigation: 'left' | 'top'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean; account?: { signOut: string }; /** Addresses of pages without a place in the menu. */ hidden: string[] };
+  shell: { navigation: 'left' | 'right' | 'top' | 'rail' | 'dock'; width: 'full' | 'centered'; menu: { group?: string; paths: string[] }[]; aboutApi: boolean; account?: { signOut: string }; /** Addresses of pages without a place in the menu. */ hidden: string[] };
   defaults?: {
     form?: { mode?: FormMode; size?: 'auto' | DialogSize; navigation?: FormNavigation; afterCreate?: AfterCreate };
     detail?: { template?: DetailTemplate };

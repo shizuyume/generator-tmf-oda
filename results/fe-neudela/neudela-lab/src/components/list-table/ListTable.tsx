@@ -7,6 +7,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { Problem } from '../../service/problem';
 import { TEXT } from '../../text';
 import ListTableToolbar from './ListTableToolbar';
+import ListTableBoard from './ListTableBoard';
 import ListTableCards from './ListTableCards';
 import ListTablePagination from './ListTablePagination';
 import ListTableMobileList from './ListTableMobileList';
@@ -16,6 +17,7 @@ import ListTableRowMenu from './ListTableRowMenu';
 import { formatNumber } from './format';
 import type {
   FilterCondition,
+  ListTableBoardColumns,
   ListTableBulkAction,
   ListTableCard,
   ListTableFilterField,
@@ -66,6 +68,10 @@ export interface ListTableProps<T extends Record<string, any>> {
   renderMobileCard: (row: T) => ListTableMobileCard;
   /** Cards instead of the table on a wide screen too; a phone has a card list either way. */
   renderCard?: (row: T) => ListTableCard;
+  /** The cards in columns, one per status. */
+  board?: ListTableBoardColumns<T>;
+  /** The card list of a phone on a wide screen too: big rows, one under the other. */
+  feed?: boolean;
 
   // ── toolbar (values are immediate; the page debounces what it sends to the API) ──
   search: string;
@@ -134,6 +140,8 @@ export default function ListTable<T extends Record<string, any>>({
   rowLabel,
   renderMobileCard,
   renderCard,
+  board,
+  feed = false,
   search,
   onSearchChange,
   searchPlaceholder,
@@ -300,8 +308,8 @@ export default function ListTable<T extends Record<string, any>>({
             <NeuronAlert variant="danger" size="sm" title={TEXT.problems.notRefreshed} description={problem.message} actions={retry} />
           </div>
         )}
-        {isMobile ? (
-          <div className={loading ? 'is-refreshing' : undefined} aria-busy={loading}>
+        {isMobile || feed ? (
+          <div className={[!isMobile && 'lt-feed', loading && 'is-refreshing'].filter(Boolean).join(' ')} aria-busy={loading}>
             <ListTableMobileList
               rows={rows}
               getKey={getKey}
@@ -322,16 +330,9 @@ export default function ListTable<T extends Record<string, any>>({
           <div className="lt-tiles" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="lt-tile lt-tile--loading" />)}</div>
         ) : renderCard ? (
           <div className={loading ? 'is-refreshing' : undefined} aria-busy={loading}>
-            <ListTableCards
-              rows={rows}
-              getKey={getKey}
-              renderCard={renderCard}
-              actionsOf={actionsOf}
-              rowLabel={labelOf}
-              onRowClick={onRowClick}
-              rowHref={rowHref}
-              ariaLabel={title}
-            />
+            {board
+              ? <ListTableBoard board={board} {...{ rows, getKey, renderCard, actionsOf, rowLabel: labelOf, onRowClick, rowHref }} />
+              : <ListTableCards {...{ rows, getKey, renderCard, actionsOf, rowLabel: labelOf, onRowClick, rowHref, ariaLabel: title }} />}
           </div>
         ) : (
           <div

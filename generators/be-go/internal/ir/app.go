@@ -52,6 +52,7 @@ type AppReference struct {
 	From, Until string    // attributes that say when it can be
 	Has         *HasSpec
 	Managed     bool
+	Mine        bool // whoever makes the record, when the request does not say
 }
 
 // HasSpec asks for a record that refers to the one that is chosen.

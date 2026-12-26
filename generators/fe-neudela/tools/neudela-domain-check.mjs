@@ -236,6 +236,12 @@ const refuses = (label, from, to, expected) => {
   }
   check(`refuses ${label}`, problems.some((p) => p.includes(expected)) ? [] : [`expected "${expected}", got: ${problems.join(' | ')}`]);
 };
+refuses('a site that makes records', '{ name: site, resource: Site, required: true, until: closedOn }', '{ name: site, resource: Site, required: true, initial: me }', 'resources.Inspection.references.site: initial: me needs a reference to the resource access.login names');
+{
+  const from = '{ name: person, resource: Person, required: true, where: { status: active } }';
+  const { form, list } = specOf(text.replace(from, from.replace('required: true,', 'required: true, initial: me,'))).app.pages.placement.config;
+  is('whoever makes a record is not asked who they are, but shown', [text.includes(from), form.fields.some((f) => f.name === 'person'), form.guard.some((g) => g.required === 'person.id'), 'person' in form.payload, list.columns.some((c) => c.key === 'person')], [true, false, false, false, true]);
+}
 refuses('a word nobody knows', 'visible: { own: inspector', 'visible: { mine: inspector', 'resources.Inspection.visible: must NOT have additional properties (mine)');
 refuses('a type nobody knows', '{ name: opens, label: Jam buka, type: time }', '{ name: opens, label: Jam buka, type: hour }', 'resources.Site.fields.opens.type: must be equal to one of the allowed values');
 refuses('a reference into nothing', '{ name: region, resource: Region, required: true }', '{ name: region, resource: Province, required: true }', 'resources.Site.references.region: there is no resource Province');

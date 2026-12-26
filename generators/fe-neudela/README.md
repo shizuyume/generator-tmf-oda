@@ -48,10 +48,11 @@ node shared/cli.mjs fe-spec --domain ../specs/be/operational-checklist.domain.ya
 | Bagian | Pilihan |
 |---|---|
 | `theme` | warna, sudut, kepadatan, font, dan gaya komponen |
-| `shell` | menu `left` / `top`, kelompok menu; `aboutApi: false` meniadakan halaman info API; `account: { signOut: /oauth2/sign_out }` menampilkan nama pengguna dan tautan keluar |
-| `pages.home` | halaman Overview: `title`, `description`, dan blok dalam baris dan kolom |
+| `themes` | beberapa tampilan bernama, masing-masing dengan gaya dan bila perlu susunannya sendiri; pengguna memilihnya di bilah atas |
+| `shell` | letak menu `left` / `right` / `top` / `rail` (jalur ikon) / `dock` (di bawah layar), lebar halaman `full` / `centered`, kelompok menu; `aboutApi: false` meniadakan halaman info API; `account: { signOut: /oauth2/sign_out }` menampilkan nama pengguna dan tautan keluar |
+| `pages.home` | halaman Overview: `look` (`plain` / `banner` / `center`), `title`, `description`, dan blok dalam baris dan kolom |
 | `pages.<halaman>.statusField` | atribut yang tampil sebagai badge |
-| `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards`; `pageSize`; `sort` |
+| `list` | pilihan dan urutan kolom serta filter; `view` `table` / `cards` / `board` (kolom per status) / `feed` (baris besar); `pageSize`; `sort` |
 | `form` | `mode` `auto` / `dialog` / `page`; `size`; `scroll` / `tabs` / `steps`; `sections` atau `rows`; bentuk isian (`controls`); aturan isian (`rules`); `afterCreate` `record` / `list` |
 | `detail` | `rows`, atau `template` (`main-aside` / `aside-main` / `stacked`) dengan blok per area; tab; tampilan tiap koleksi |
 | `result` | hasil pekerjaan yang diisi (halaman dengan `fill`): `template` `main-aside` (jawaban di kiri, keterangan dan keputusan di kanan) / `aside-main` / `stacked`. Mulai lebar layar 1200 px; di bawah itu selalu satu kolom |
@@ -117,14 +118,18 @@ form:
 | `collection` | record | seluruh koleksi, dengan pencarian: `source`. Koleksinya tidak lagi punya tab sendiri |
 | `timeline` | record | tanggal-tanggal penting |
 | `metric` | Overview | jumlah record: `page`, `where`, `title`, `note` |
-| `breakdown` | Overview | jumlah record per nilai sebuah atribut: `page`, `by`, `values`, `title` |
-| `recent` | Overview | record terbaru: `page`, `limit`, `title`; `by` untuk tanggal selain `lastUpdate` |
+| `breakdown` | Overview | jumlah record per nilai sebuah atribut: `page`, `by`, `values`, `title`; `chart` = `bars` / `columns` / `donut` / `stacked` |
+| `trend` | Overview | record per `day` / `week` / `month` menurut tanggal `by`: `chart` = `columns` / `line` / `area`, `last` = banyaknya periode, `until` = `today` / `latest`; `sum` menjumlahkan atribut angka |
+| `ranking` | Overview | record dengan angka `by` terbesar: `label`, `unit`, `limit` |
+| `recent` | Overview | record terbaru: `page`, `limit`, `title`; `by` untuk tanggal selain `lastUpdate`; `look` = `list` / `timeline` / `tiles` |
 | `work` | Overview | tugas pengguna yang sedang masuk: `page` = halaman yang record-nya diisi sebagai form. Termasuk tinjauan akses yang menunggu keputusannya. Hanya untuk app dengan `forms` |
 | `links` | Overview | jalan pintas: `items` berisi `page` (dengan `create: true` untuk form baru) atau `url` |
 | `text` | keduanya | teks biasa: `title`, `text` |
 | `custom` | keduanya | komponen Anda sendiri: `component`, `title`, `props` |
 
 - Angka dan batang di Overview membuka halamannya, sudah tersaring sesuai nilainya. Record di `recent` langsung terbuka.
+- `metric` juga bisa menjumlahkan angka (`sum`, `unit`) dan tampil lain (`look`: `filled`, `accent`, `ring`). `links` punya `look` `tiles` dan `buttons`.
+- `sum` membaca record-nya sendiri, paling banyak 2.000. Di atas itu `metric` menolak menghitung, dan `trend` hanya menampilkan periode yang terbaca utuh.
 - Jumlah di `breakdown` tepat, juga bila record-nya banyak, karena service yang menghitung tiap nilai. Tanpa `values`, tampil paling banyak 8 nilai; sisanya dijumlahkan sebagai "Other", dan yang kosong sebagai "Not set".
 - Info teknis API ada di `/about-api`, di akhir menu; `shell.aboutApi: false` meniadakannya. Tanpa `pages.home`, info itu tampil di Overview.
 
@@ -219,6 +224,16 @@ theme:
 | `font` | sepuluh font Google, `system` (font perangkat), atau `{ name, stylesheet }` untuk font sendiri; file-nya bisa di `public/` |
 | `components` | `button`, `field`, `badge`: `radius` · `card`: `radius`, `shadow`, `border` · `table`: `striped`, `lines` (`rows` / `grid` / `none`) · `topbar`, `sidebar`: `tone` (`surface` / `tint` / `brand` / `dark`) |
 | `tokens` | token neudela tertentu, per mode: `{ light: { --color-bg-canvas: "#f6f8fb" }, dark: { … } }` |
+
+Untuk membandingkan atau menawarkan beberapa tema dalam satu app, pakai `themes` sebagai ganti `theme`:
+
+```yaml
+themes:                      # paling sedikit dua; yang pertama dipakai lebih dulu
+  - { name: Laut, preset: ocean }
+  - { name: Kopi, primary: "#7a4a2b", neutral: warm, font: Poppins }
+```
+
+Pilihan pengguna diingat di browsernya. Sebuah tema juga boleh berisi `shell`, `defaults`, dan `pages`, yang menimpa bagian yang sama di layout: beranda diganti seluruhnya, halaman lain per bagian (`list`, `form`, `detail`). Bila ada tema yang begitu, berganti tema memuat ulang app. Contohnya di `specs/fe-neudela/theme-gallery`.
 
 - **Satu warna cukup.** Warna sorotan, tautan, garis fokus, latar lembut, mode gelap, dan ikon tab dibuat dari `primary`. Warna oranye yang tertulis langsung di CSS neudela ikut diganti.
 - **Tombol memakai persis warna Anda** di mode terang; di mode gelap warnanya dibuat lebih terang bila perlu. Teks di atasnya dipilih putih atau hitam, mana yang terbaca. Agar putih, pilih warna yang cukup gelap: `#2563eb` putih, `#3b82f6` hitam.

@@ -52,7 +52,17 @@ func Funcs() template.FuncMap {
 		"sqlIdent":   SQLIdent,
 		"constraint": Constraint,
 		"uniqueExpr": UniqueExpr,
+		"accepted":   Accepted,
 	}
+}
+
+// Accepted is a list of attribute names as a Go expression. nil (all of them) and an empty
+// list (none) stay apart: taking one for the other would open what only a step may change.
+func Accepted(names []string) string {
+	if names == nil {
+		return "[]string(nil)"
+	}
+	return fmt.Sprintf("%#v", names)
 }
 
 // Has reports whether a template exists.

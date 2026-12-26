@@ -149,6 +149,17 @@ func Exists(tx *gorm.DB, table, id string, softDelete bool) (bool, error) {
 	return len(found) > 0, err
 }
 
+// Replace puts items in the place of the rows that belong to owner by column.
+func Replace[T any](tx *gorm.DB, column, owner string, items []T) error {
+	if err := tx.Where(clause.Eq{Column: clause.Column{Name: column}, Value: owner}).Delete(new(T)).Error; err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	return tx.Create(&items).Error
+}
+
 type allowMissing struct{}
 
 // AllowMissing lets a record be created although it refers to others that are not

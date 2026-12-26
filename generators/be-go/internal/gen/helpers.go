@@ -339,6 +339,31 @@ func (c *Component) ActivePatched() []Attr {
 // IsUnique reports whether no two live records share the text of f.
 func (m *Model) IsUnique(f *Field) bool { return slices.Contains(m.Unique, f) }
 
+// Mine are the references that are about whoever makes the record, unless the request says otherwise.
+func (r *Resource) Mine() []*Ref {
+	var out []*Ref
+	for _, rf := range r.Root.Refs {
+		if rf.Mine {
+			out = append(out, rf)
+		}
+	}
+	return out
+}
+
+// PicksMine are the names of those by collection, where something else is chosen to go with them.
+func (c *Component) PicksMine() map[string][]string {
+	out := map[string][]string{}
+	for _, r := range c.Resources {
+		if len(c.PicksOf(r)) == 0 {
+			continue
+		}
+		for _, rf := range r.Mine() {
+			out[r.Segment] = append(out[r.Segment], rf.Wire)
+		}
+	}
+	return out
+}
+
 // Patches reports whether PATCH takes an attribute.
 func (r *Resource) Patches(a Attr) bool {
 	return r.UpdateProps == nil || slices.Contains(r.UpdateProps, a.Wire())

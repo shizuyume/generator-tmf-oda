@@ -125,6 +125,8 @@ func TestAppRefuses(t *testing.T) {
 		{"a history anybody can write", "visible: { as: inspection }\n    operations: [list, retrieve]\n    events: []\n  - name: AuditEntry", "visible: { as: inspection }\n    events: []\n  - name: AuditEntry", "InspectionHistory.operations: only the service writes these"},
 		{"a history that keeps something else", "copy: { inspector: inspector } }", "copy: { site: inspector } }", "Inspection: history: copy: site and inspector are not of the same kind"},
 		{"an address the service needs itself", "  - name: Topic\n", "  - name: Door\n    path: access\n    fields: [{ name: name, type: string }]\n  - name: Topic\n", "Door: the address /access is needed by the service itself"},
+		{"a site that makes records", "{ name: site, resource: Site, required: true, until: closedOn }", "{ name: site, resource: Site, required: true, initial: me }", "Inspection.site: initial: me needs a reference to the resource access.login names"},
+		{"somebody only the service writes, asked of the request", "{ name: publishedBy, resource: Person, managed: true }", "{ name: publishedBy, resource: Person, managed: true, initial: me }", "SheetVersion: publishedBy: initial is for what a request can say"},
 		{"a word nobody knows", "visible: { own: inspector", "visible: { mine: inspector", "invalid domain definition"},
 	} {
 		if strings.Count(text, c.old) == 0 {

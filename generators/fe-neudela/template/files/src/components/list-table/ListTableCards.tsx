@@ -4,7 +4,7 @@ import { OpenLink } from '../OpenLink';
 import ListTableRowMenu from './ListTableRowMenu';
 import type { ListTableCard, ListTableRowAction } from './types';
 
-interface Props<T> {
+export interface CardsProps<T> {
   rows: T[];
   getKey: (row: T) => string;
   renderCard: (row: T) => ListTableCard;
@@ -24,10 +24,10 @@ const Field = ({ label, children }: Readonly<{ label: string; children: ReactNod
 
 // The rows as cards side by side (ListTable view="cards"): for a few records that are easier told
 // apart by what they are than by their columns. The title opens the record, and so does the card
-// around it; the row menu stays on top.
-export default function ListTableCards<T>({ rows, getKey, renderCard, actionsOf, rowLabel, onRowClick, rowHref, ariaLabel }: Readonly<Props<T>>) {
+// around it; the row menu stays on top. `stacked`: under each other, in a column of a board.
+export default function ListTableCards<T>({ rows, getKey, renderCard, actionsOf, rowLabel, onRowClick, rowHref, ariaLabel, stacked = false }: Readonly<CardsProps<T> & { stacked?: boolean }>) {
   return (
-    <ul className="lt-tiles" aria-label={ariaLabel}>
+    <ul className={stacked ? 'lt-tiles lt-tiles--stacked' : 'lt-tiles'} aria-label={ariaLabel}>
       {rows.map((row) => {
         const card = renderCard(row);
         const rowActions = actionsOf(row);

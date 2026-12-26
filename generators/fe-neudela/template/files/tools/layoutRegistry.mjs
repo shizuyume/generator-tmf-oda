@@ -14,6 +14,7 @@ const text = { schema: { type: 'string', minLength: 1 } };
 const flag = { schema: { type: 'boolean' } };
 const oneOf = (...values) => ({ schema: { enum: values } });
 const upTo = (maximum) => ({ schema: { type: 'integer', minimum: 1, maximum } });
+const period = oneOf('day', 'week', 'month');
 const name = (names) => ({ names });
 const names = (list) => ({ names: list, many: true });
 const about = (hint, property) => ({ ...property, about: hint });
@@ -71,24 +72,57 @@ export const BLOCKS = {
   timeline: { on: ['record'], about: 'Tanggal-tanggal penting record.', props: {} },
   metric: {
     on: ['home'],
-    about: 'Jumlah record sebuah halaman. Diklik: membuka halamannya.',
+    about: 'Satu angka: jumlah record sebuah halaman, atau jumlah sebuah atribut angka (sum). Diklik: membuka halamannya.',
     required: ['page'],
     props: {
       page: name('pages'),
       title: text,
       where: about('Hanya record dengan nilai ini, misalnya { lifecycleStatus: Active }.', { keys: 'attributes', schema: values }),
       note: text,
+      sum: about('Jumlahkan atribut angka ini, bukan menghitung record. Perlu title.', name('amounts')),
+      unit: about('Satuan di depan angkanya, misalnya Rp.', text),
+      look: about('plain = kartu biasa, filled = berlatar warna utama, accent = bergaris warna utama, ring = lingkaran bagian dari semua record (perlu where).', oneOf('plain', 'filled', 'accent', 'ring')),
+    },
+  },
+  trend: {
+    on: ['home'],
+    about: 'Record per hari, minggu, atau bulan: jumlahnya, atau jumlah sebuah atribut angka (sum).',
+    required: ['page', 'by'],
+    props: {
+      page: name('pages'),
+      by: about('Tanggal yang menentukan masuk periode mana.', name('dates')),
+      title: text,
+      per: about('Lebar satu periode; bawaan day.', period),
+      last: about('Banyaknya periode; bawaan 14 hari, 12 minggu, atau 12 bulan.', { schema: { type: 'integer', minimum: 2, maximum: 60 } }),
+      until: about('today = sampai hari ini (bawaan), latest = sampai record terbaru.', oneOf('today', 'latest')),
+      sum: about('Jumlahkan atribut angka ini, bukan menghitung record. Perlu title.', name('amounts')),
+      unit: about('Satuan di depan angkanya, misalnya Rp.', text),
+      chart: about('Bentuknya; bawaan columns.', oneOf('columns', 'line', 'area')),
+    },
+  },
+  ranking: {
+    on: ['home'],
+    about: 'Record dengan nilai terbesar pada sebuah atribut angka, sebagai batang.',
+    required: ['page', 'by'],
+    props: {
+      page: name('pages'),
+      by: about('Atribut angkanya.', name('amounts')),
+      label: about('Atribut yang menamai batangnya. Bawaan: nama record.', name('attributes')),
+      title: text,
+      unit: about('Satuan di depan angkanya, misalnya Rp.', text),
+      limit: about('Jumlah record; bawaan 5.', upTo(20)),
     },
   },
   breakdown: {
     on: ['home'],
-    about: 'Jumlah record per nilai sebuah atribut, sebagai batang.',
+    about: 'Jumlah record per nilai sebuah atribut.',
     required: ['page', 'by'],
     props: {
       page: name('pages'),
       by: name('attributes'),
       title: text,
       values: about('Nilai yang ditampilkan beserta urutannya, termasuk yang jumlahnya nol. Bawaan: semua nilai yang ada.', { schema: { type: 'array', minItems: 1, uniqueItems: true, items: value } }),
+      chart: about('bars = batang mendatar (bawaan), columns = batang tegak, donut = lingkaran, stacked = satu batang terbagi.', oneOf('bars', 'columns', 'donut', 'stacked')),
     },
   },
   recent: {
@@ -100,6 +134,7 @@ export const BLOCKS = {
       by: about('Tanggal yang menentukan mana yang terbaru. Bawaan: lastUpdate, bila record punya.', name('dates')),
       title: text,
       limit: about('Jumlah record; bawaan 5.', upTo(20)),
+      look: about('list = baris (bawaan), timeline = garis waktu, tiles = kartu berjajar.', oneOf('list', 'timeline', 'tiles')),
     },
   },
   work: {
@@ -114,6 +149,7 @@ export const BLOCKS = {
     required: ['items'],
     props: {
       title: text,
+      look: about('list = baris (bawaan), tiles = kotak besar berjajar, buttons = tombol dalam satu baris.', oneOf('list', 'tiles', 'buttons')),
       items: {
         each: {
           props: {
@@ -174,6 +210,7 @@ export const THEME = {
         table: { props: { striped: about('true = baris berselang-seling.', flag), lines: about('Garis antar baris, antar baris dan kolom, atau tanpa garis.', oneOf('rows', 'grid', 'none')) } },
         topbar: { props: { tone } },
         sidebar: { props: { tone } },
+        chart: { props: { palette: about('Warna bagian donut dan stacked: vivid = warna berbeda (bawaan), brand = turunan warna utama.', oneOf('vivid', 'brand')) } },
       },
     }),
     tokens: about('Token neudela tertentu, bila pilihan di atas tidak cukup. light juga berlaku di mode gelap untuk token yang tidak punya nilai gelap.', { props: { light: tokens, dark: tokens } }),

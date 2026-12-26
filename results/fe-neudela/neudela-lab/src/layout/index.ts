@@ -1,6 +1,6 @@
-import raw from '../../spec/layout.yaml';
 import { PAGES } from '../app/pages';
 import type { FormConfig, OwnerConfig, ResourceConfig } from '../resource/types';
+import { LAYOUT as raw } from './chosen';
 import { valueLabels, withControls } from './controls';
 import { arrangeDetail, arrangeRelated } from './detail';
 import { arrangeForm } from './form';
@@ -31,13 +31,19 @@ const ownersOf = (key: string, within: OwnerConfig[] = []) => (PAGES[key] && SHE
   ? within.filter((w) => raw.pages?.[w.page]?.detail?.related?.some((r) => r.page === key && (!r.by || r.by === w.by)))
   : []);
 
+/** The columns of a board: the values of the status, called what the layout calls them. */
+const boardOf = (key: string, attribute: string) => (PAGES[key]?.options[attribute] ?? []).map((o) => ({ value: o.value, label: valueLabelsOf(key)[attribute]?.[o.value] ?? o.label }));
+
 export function withLayout(key: string, config: ResourceConfig): ResourceConfig {
   const page = raw.pages?.[key] ?? {};
   const form = config.form && withRules(withControls(config.form, page.form?.controls), page.form?.rules);
   const arranged = config.detail && arrangeDetail(config.detail, page, page.detail?.template ?? raw.defaults?.detail?.template ?? 'main-aside');
   return {
     ...config,
-    list: arrangeList(config.list, page),
+    list: {
+      ...arrangeList(config.list, page),
+      ...(page.list?.view === 'board' ? { board: { attribute: page.statusField!, values: boardOf(key, page.statusField!) } } : {}),
+    },
     ...(form ? { form } : {}),
     ...(arranged ? { detail: arranged.detail } : {}),
     ...(config.related ? { related: arrangeRelated(config.related, page) } : {}),

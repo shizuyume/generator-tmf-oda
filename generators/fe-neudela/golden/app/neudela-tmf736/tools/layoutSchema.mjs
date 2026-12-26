@@ -122,7 +122,7 @@ function definePage(page, own, app) {
       list: object({
         columns: about('Urutan sekaligus pilihan kolom.', eachOnce(own?.columns)),
         filters: about('Urutan sekaligus pilihan filter.', eachOnce(own?.filters)),
-        view: about('cards = kartu, juga di layar lebar.', { enum: ['table', 'cards'], default: 'table' }),
+        view: about('cards = kartu, board = papan dengan satu kolom per status (perlu statusField), feed = baris besar bertumpuk; semuanya juga di layar lebar.', { enum: ['table', 'cards', 'board', 'feed'], default: 'table' }),
         pageSize: about('Jumlah baris per halaman saat dibuka.', { enum: PAGE_SIZES, default: 10 }),
         sort: about('Urutan saat dibuka: nama kolom, atau -nama untuk yang terbesar atau terbaru dulu.', named(own?.sorts.flatMap((s) => [s, `-${s}`]))),
       }),
@@ -153,6 +153,7 @@ function definePage(page, own, app) {
 }
 
 const home = (app) => object({
+  look: about('Kepala halaman: plain (bawaan), banner = pita berwarna utama, center = di tengah.', { enum: ['plain', 'banner', 'center'], default: 'plain' }),
   title: string,
   description: string,
   rows: about('Baris dari atas ke bawah; tiap baris berisi kolom dari kiri ke kanan.', rows('blocks', blockOn('home', (names) => app?.[names]))),
@@ -161,6 +162,32 @@ const home = (app) => object({
 export function layoutSchema(names) {
   const app = names && { pages: Object.keys(names.pages), custom: names.custom };
   const pages = names ? Object.entries(names.pages) : [];
+  /** What a layout arranges; each of `themes` can have its own. */
+  const arrangement = {
+    shell: object({
+      navigation: about('Letak menu: left, right, top, rail = jalur sempit berisi ikon, dock = bilah di bawah layar.', { enum: ['left', 'right', 'top', 'rail', 'dock'], default: 'left' }),
+      width: about('full = selebar layar, centered = isi di tengah, paling lebar 1160 px.', { enum: ['full', 'centered'], default: 'full' }),
+      menu: about('Kelompok menu. Halaman yang tidak disebut ditambahkan di akhir.', {
+        type: 'array',
+        items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
+      }),
+      hidden: about('Halaman tanpa menu, misalnya karena sudah menjadi tab di halaman lain. Alamatnya tetap berlaku.', eachOnce(names && Object.keys(names.menu))),
+      aboutApi: about('false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.', { type: 'boolean', default: true }),
+      account: about('Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.', object({
+        signOut: { type: 'string', pattern: '^(/|https?://)' },
+      }, ['signOut'])),
+    }),
+    defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
+      form: object({ mode, size, navigation, unplaced, afterCreate }),
+      detail: object({ template }),
+      result,
+    })),
+    pages: {
+      type: 'object',
+      properties: { home: about('Halaman Overview. Tanpa ini: ringkasan API.', reference('home')), ...Object.fromEntries(pages.map(([page]) => [page, reference(page)])) },
+      additionalProperties: names ? false : reference('page'),
+    },
+  };
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     title: 'neudela-layout/v1',
@@ -168,29 +195,12 @@ export function layoutSchema(names) {
     ...object({
       apiVersion: { const: 'neudela-layout/v1' },
       kind: { const: 'FrontendLayout' },
-      shell: object({
-        navigation: { enum: ['left', 'top'], default: 'left' },
-        menu: about('Kelompok menu. Halaman yang tidak disebut ditambahkan di akhir.', {
-          type: 'array',
-          items: object({ group: string, pages: eachOnce(names && Object.keys(names.menu)) }, ['pages']),
-        }),
-        hidden: about('Halaman tanpa menu, misalnya karena sudah menjadi tab di halaman lain. Alamatnya tetap berlaku.', eachOnce(names && Object.keys(names.menu))),
-        aboutApi: about('false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.', { type: 'boolean', default: true }),
-        account: about('Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.', object({
-          signOut: { type: 'string', pattern: '^(/|https?://)' },
-        }, ['signOut'])),
-      }),
       theme: about('Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.', { ...shape(THEME, () => names && reference('token')), minProperties: 1 }),
-      defaults: about('Berlaku untuk semua halaman resource, kecuali ditimpa di pages.', object({
-        form: object({ mode, size, navigation, unplaced, afterCreate }),
-        detail: object({ template }),
-        result,
-      })),
-      pages: {
-        type: 'object',
-        properties: { home: about('Halaman Overview. Tanpa ini: ringkasan API.', reference('home')), ...Object.fromEntries(pages.map(([page]) => [page, reference(page)])) },
-        additionalProperties: names ? false : reference('page'),
-      },
+      themes: about('Beberapa tema untuk dipilih pengguna di bilah atas; yang pertama dipakai lebih dulu. Isinya seperti theme, ditambah name, dan bila perlu shell, defaults, dan pages yang menimpa susunan di bawah. Pakai theme atau themes, tidak keduanya.', {
+        ...list({ ...shape(THEME, () => names && reference('token'), { name: about('Nama di daftar pilihan.', { type: 'string', minLength: 1, maxLength: 40 }), ...arrangement }), required: ['name'] }),
+        minItems: 2,
+      }),
+      ...arrangement,
     }, ['apiVersion', 'kind']),
     $defs: {
       home: home(app),

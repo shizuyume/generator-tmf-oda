@@ -111,6 +111,7 @@ type Ref struct {
 	Itself  Rule   // which records can be chosen (choice.go), Where among it
 	Beside  Rule   // which of them go with what else the record refers to
 	Managed bool   // only the service writes it
+	Mine    bool   // whoever makes the record, when the request does not say
 }
 
 // Model is one table / Go struct.
@@ -207,8 +208,8 @@ type Resource struct {
 	Models      []*Model // root first, then every model reachable from it
 	OwnModels   []*Model // models whose struct lives in this resource's model file
 	Ops         Ops
-	CreateProps []string          // wire properties accepted on create (nil = all)
-	UpdateProps []string          // wire properties accepted on PATCH (nil = all)
+	CreateProps []string          // wire properties accepted on create (nil = all, empty = none)
+	UpdateProps []string          // wire properties accepted on PATCH (nil = all, empty = none)
 	Events      map[string]string // event kind → event name
 	StateField  *Field
 	Seeds       []string // JSON objects (compact)

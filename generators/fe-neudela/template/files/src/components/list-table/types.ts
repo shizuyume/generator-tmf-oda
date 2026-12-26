@@ -71,6 +71,12 @@ export interface ListTableCard {
   fields: { key: string; label: string; value: ReactNode }[];
 }
 
+/** The columns of the board, and which one a row is in. */
+export interface ListTableBoardColumns<T> {
+  values: { value: string; label: string }[];
+  of: (row: T) => string;
+}
+
 export interface ListTableBulkAction {
   label: string;
   icon?: ReactNode;

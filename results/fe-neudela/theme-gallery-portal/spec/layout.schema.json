@@ -1,0 +1,994 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "neudela-layout/v1",
+  "description": "Susunan tampilan app neudela. Hanya merujuk nama field, kolom, dan tab dari spec neudela-fe/v1; tidak mendefinisikan data. Dibangkitkan dari tools/layoutRegistry.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "neudela-layout/v1"
+    },
+    "kind": {
+      "const": "FrontendLayout"
+    },
+    "theme": {
+      "description": "Warna, sudut, kepadatan, font, dan gaya komponen. Tanpa ini: tampilan neudela.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preset": {
+          "description": "Tampilan siap pakai. Pilihan lain di sini menimpa isinya.",
+          "enum": [
+            "neudela",
+            "ocean",
+            "forest",
+            "mono"
+          ]
+        },
+        "primary": {
+          "description": "Warna utama, misalnya \"#2563eb\". Turunannya dibuat sendiri, dan teksnya selalu terbaca di mode terang dan gelap.",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "neutral": {
+          "description": "Nada abu-abu: slate = bawaan neudela (agak biru), gray = tanpa warna, warm = hangat, brand = sedikit warna utama.",
+          "enum": [
+            "slate",
+            "gray",
+            "warm",
+            "brand"
+          ]
+        },
+        "radius": {
+          "description": "Sudut semua komponen: 0, 4, 8 (bawaan), 12, atau 16 px.",
+          "enum": [
+            "none",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ]
+        },
+        "density": {
+          "description": "Jarak antar isi dan tinggi komponen.",
+          "enum": [
+            "compact",
+            "normal",
+            "roomy"
+          ]
+        },
+        "font": {
+          "description": "Inter (disajikan app), font lain dari Google Fonts (izinkan di CSP, lihat deploy/README.md), system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).",
+          "oneOf": [
+            {
+              "enum": [
+                "Inter",
+                "IBM Plex Sans",
+                "Noto Sans",
+                "Nunito Sans",
+                "Open Sans",
+                "Plus Jakarta Sans",
+                "Poppins",
+                "Public Sans",
+                "Roboto",
+                "Source Sans 3",
+                "system"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "stylesheet"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9 -]+$"
+                },
+                "stylesheet": {
+                  "type": "string",
+                  "pattern": "^(https://|/)[^\\s\"<>]+$"
+                }
+              }
+            }
+          ]
+        },
+        "components": {
+          "description": "Satu jenis komponen saja.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "button": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "field": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "card": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut kartu.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl"
+                  ]
+                },
+                "shadow": {
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg"
+                  ]
+                },
+                "border": {
+                  "description": "false = tanpa garis tepi.",
+                  "type": "boolean"
+                }
+              },
+              "minProperties": 1
+            },
+            "badge": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                  "enum": [
+                    "none",
+                    "sm",
+                    "md",
+                    "lg",
+                    "xl",
+                    "full"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "table": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "striped": {
+                  "description": "true = baris berselang-seling.",
+                  "type": "boolean"
+                },
+                "lines": {
+                  "description": "Garis antar baris, antar baris dan kolom, atau tanpa garis.",
+                  "enum": [
+                    "rows",
+                    "grid",
+                    "none"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "topbar": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tone": {
+                  "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                  "enum": [
+                    "surface",
+                    "tint",
+                    "dark",
+                    "brand"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "sidebar": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tone": {
+                  "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                  "enum": [
+                    "surface",
+                    "tint",
+                    "dark",
+                    "brand"
+                  ]
+                }
+              },
+              "minProperties": 1
+            },
+            "chart": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "palette": {
+                  "description": "Warna bagian donut dan stacked: vivid = warna berbeda (bawaan), brand = turunan warna utama.",
+                  "enum": [
+                    "vivid",
+                    "brand"
+                  ]
+                }
+              },
+              "minProperties": 1
+            }
+          },
+          "minProperties": 1
+        },
+        "tokens": {
+          "description": "Token neudela tertentu, bila pilihan di atas tidak cukup. light juga berlaku di mode gelap untuk token yang tidak punya nilai gelap.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "light": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/token"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+              }
+            },
+            "dark": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "#/$defs/token"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+              }
+            }
+          },
+          "minProperties": 1
+        }
+      },
+      "minProperties": 1
+    },
+    "themes": {
+      "description": "Beberapa tema untuk dipilih pengguna di bilah atas; yang pertama dipakai lebih dulu. Isinya seperti theme, ditambah name, dan bila perlu shell, defaults, dan pages yang menimpa susunan di bawah. Pakai theme atau themes, tidak keduanya.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Nama di daftar pilihan.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "shell": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "navigation": {
+                "description": "Letak menu: left, right, top, rail = jalur sempit berisi ikon, dock = bilah di bawah layar.",
+                "enum": [
+                  "left",
+                  "right",
+                  "top",
+                  "rail",
+                  "dock"
+                ],
+                "default": "left"
+              },
+              "width": {
+                "description": "full = selebar layar, centered = isi di tengah, paling lebar 1160 px.",
+                "enum": [
+                  "full",
+                  "centered"
+                ],
+                "default": "full"
+              },
+              "menu": {
+                "description": "Kelompok menu. Halaman yang tidak disebut ditambahkan di akhir.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pages"
+                  ],
+                  "properties": {
+                    "group": {
+                      "type": "string"
+                    },
+                    "pages": {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "enum": [
+                          "home",
+                          "order",
+                          "product"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "hidden": {
+                "description": "Halaman tanpa menu, misalnya karena sudah menjadi tab di halaman lain. Alamatnya tetap berlaku.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "home",
+                    "order",
+                    "product"
+                  ]
+                }
+              },
+              "aboutApi": {
+                "description": "false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.",
+                "type": "boolean",
+                "default": true
+              },
+              "account": {
+                "description": "Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "signOut"
+                ],
+                "properties": {
+                  "signOut": {
+                    "type": "string",
+                    "pattern": "^(/|https?://)"
+                  }
+                }
+              }
+            }
+          },
+          "defaults": {
+            "description": "Berlaku untuk semua halaman resource, kecuali ditimpa di pages.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "form": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "description": "auto = dialog sebesar isinya, atau halaman sendiri bila isiannya banyak. dialog tanpa size = dialog dengan lebar tetap.",
+                    "enum": [
+                      "auto",
+                      "dialog",
+                      "page"
+                    ],
+                    "default": "auto"
+                  },
+                  "size": {
+                    "description": "Lebar dialog: 520, 760, atau 1040 px. auto = mengikuti isinya, dan membesar bila isinya bertambah.",
+                    "enum": [
+                      "auto",
+                      "sm",
+                      "md",
+                      "lg"
+                    ],
+                    "default": "auto"
+                  },
+                  "navigation": {
+                    "enum": [
+                      "scroll",
+                      "tabs",
+                      "steps"
+                    ],
+                    "default": "scroll"
+                  },
+                  "unplaced": {
+                    "enum": [
+                      "append",
+                      "error"
+                    ],
+                    "default": "append"
+                  },
+                  "afterCreate": {
+                    "description": "Yang tampil setelah record dibuat: record itu, atau daftarnya.",
+                    "enum": [
+                      "record",
+                      "list"
+                    ],
+                    "default": "record"
+                  }
+                }
+              },
+              "detail": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "template": {
+                    "enum": [
+                      "main-aside",
+                      "aside-main",
+                      "stacked"
+                    ],
+                    "default": "main-aside"
+                  }
+                }
+              },
+              "result": {
+                "description": "Hasil pekerjaan yang diisi, di layar lebar. main-aside = jawaban di kiri, keterangan dan keputusan di kanan; aside-main = sebaliknya; stacked = satu kolom.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "template": {
+                    "enum": [
+                      "main-aside",
+                      "aside-main",
+                      "stacked"
+                    ],
+                    "default": "main-aside"
+                  }
+                }
+              }
+            }
+          },
+          "pages": {
+            "type": "object",
+            "properties": {
+              "home": {
+                "description": "Halaman Overview. Tanpa ini: ringkasan API.",
+                "$ref": "#/$defs/home"
+              },
+              "order": {
+                "$ref": "#/$defs/order"
+              },
+              "product": {
+                "$ref": "#/$defs/product"
+              }
+            },
+            "additionalProperties": false
+          },
+          "preset": {
+            "description": "Tampilan siap pakai. Pilihan lain di sini menimpa isinya.",
+            "enum": [
+              "neudela",
+              "ocean",
+              "forest",
+              "mono"
+            ]
+          },
+          "primary": {
+            "description": "Warna utama, misalnya \"#2563eb\". Turunannya dibuat sendiri, dan teksnya selalu terbaca di mode terang dan gelap.",
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "neutral": {
+            "description": "Nada abu-abu: slate = bawaan neudela (agak biru), gray = tanpa warna, warm = hangat, brand = sedikit warna utama.",
+            "enum": [
+              "slate",
+              "gray",
+              "warm",
+              "brand"
+            ]
+          },
+          "radius": {
+            "description": "Sudut semua komponen: 0, 4, 8 (bawaan), 12, atau 16 px.",
+            "enum": [
+              "none",
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ]
+          },
+          "density": {
+            "description": "Jarak antar isi dan tinggi komponen.",
+            "enum": [
+              "compact",
+              "normal",
+              "roomy"
+            ]
+          },
+          "font": {
+            "description": "Inter (disajikan app), font lain dari Google Fonts (izinkan di CSP, lihat deploy/README.md), system = font perangkat, atau font sendiri: name dan stylesheet (alamat, atau file di public/).",
+            "oneOf": [
+              {
+                "enum": [
+                  "Inter",
+                  "IBM Plex Sans",
+                  "Noto Sans",
+                  "Nunito Sans",
+                  "Open Sans",
+                  "Plus Jakarta Sans",
+                  "Poppins",
+                  "Public Sans",
+                  "Roboto",
+                  "Source Sans 3",
+                  "system"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "stylesheet"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9 -]+$"
+                  },
+                  "stylesheet": {
+                    "type": "string",
+                    "pattern": "^(https://|/)[^\\s\"<>]+$"
+                  }
+                }
+              }
+            ]
+          },
+          "components": {
+            "description": "Satu jenis komponen saja.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "button": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "radius": {
+                    "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg",
+                      "xl",
+                      "full"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "field": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "radius": {
+                    "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg",
+                      "xl",
+                      "full"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "card": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "radius": {
+                    "description": "Sudut kartu.",
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg",
+                      "xl"
+                    ]
+                  },
+                  "shadow": {
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg"
+                    ]
+                  },
+                  "border": {
+                    "description": "false = tanpa garis tepi.",
+                    "type": "boolean"
+                  }
+                },
+                "minProperties": 1
+              },
+              "badge": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "radius": {
+                    "description": "Sudut dalam 4, 8, 12, atau 16 px; full = bulat penuh.",
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg",
+                      "xl",
+                      "full"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "table": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "striped": {
+                    "description": "true = baris berselang-seling.",
+                    "type": "boolean"
+                  },
+                  "lines": {
+                    "description": "Garis antar baris, antar baris dan kolom, atau tanpa garis.",
+                    "enum": [
+                      "rows",
+                      "grid",
+                      "none"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "topbar": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tone": {
+                    "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                    "enum": [
+                      "surface",
+                      "tint",
+                      "dark",
+                      "brand"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "sidebar": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tone": {
+                    "description": "Warna latarnya: surface = seperti kartu, tint = sedikit warna utama, brand = warna utama, dark = gelap, juga di mode terang.",
+                    "enum": [
+                      "surface",
+                      "tint",
+                      "dark",
+                      "brand"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              },
+              "chart": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "palette": {
+                    "description": "Warna bagian donut dan stacked: vivid = warna berbeda (bawaan), brand = turunan warna utama.",
+                    "enum": [
+                      "vivid",
+                      "brand"
+                    ]
+                  }
+                },
+                "minProperties": 1
+              }
+            },
+            "minProperties": 1
+          },
+          "tokens": {
+            "description": "Token neudela tertentu, bila pilihan di atas tidak cukup. light juga berlaku di mode gelap untuk token yang tidak punya nilai gelap.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "light": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "$ref": "#/$defs/token"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+                }
+              },
+              "dark": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "$ref": "#/$defs/token"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^(?!.*(url\\(|/\\*))[^;{}<>\\\\]+$"
+                }
+              }
+            },
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "shell": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "navigation": {
+          "description": "Letak menu: left, right, top, rail = jalur sempit berisi ikon, dock = bilah di bawah layar.",
+          "enum": [
+            "left",
+            "right",
+            "top",
+            "rail",
+            "dock"
+          ],
+          "default": "left"
+        },
+        "width": {
+          "description": "full = selebar layar, centered = isi di tengah, paling lebar 1160 px.",
+          "enum": [
+            "full",
+            "centered"
+          ],
+          "default": "full"
+        },
+        "menu": {
+          "description": "Kelompok menu. Halaman yang tidak disebut ditambahkan di akhir.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pages"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "home",
+                    "order",
+                    "product"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "hidden": {
+          "description": "Halaman tanpa menu, misalnya karena sudah menjadi tab di halaman lain. Alamatnya tetap berlaku.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "home",
+              "order",
+              "product"
+            ]
+          }
+        },
+        "aboutApi": {
+          "description": "false = tanpa halaman /about-api dan tautannya di menu. Tanpa pages.home, isinya tampil di Overview.",
+          "type": "boolean",
+          "default": true
+        },
+        "account": {
+          "description": "Nama pengguna dan tautan keluar di kanan atas. signOut = alamat keluar milik gateway SSO, mis. /oauth2/sign_out.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "signOut"
+          ],
+          "properties": {
+            "signOut": {
+              "type": "string",
+              "pattern": "^(/|https?://)"
+            }
+          }
+        }
+      }
+    },
+    "defaults": {
+      "description": "Berlaku untuk semua halaman resource, kecuali ditimpa di pages.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "description": "auto = dialog sebesar isinya, atau halaman sendiri bila isiannya banyak. dialog tanpa size = dialog dengan lebar tetap.",
+              "enum": [
+                "auto",
+                "dialog",
+                "page"
+              ],
+              "default": "auto"
+            },
+            "size": {
+              "description": "Lebar dialog: 520, 760, atau 1040 px. auto = mengikuti isinya, dan membesar bila isinya bertambah.",
+              "enum": [
+                "auto",
+                "sm",
+                "md",
+                "lg"
+              ],
+              "default": "auto"
+            },
+            "navigation": {
+              "enum": [
+                "scroll",
+                "tabs",
+                "steps"
+              ],
+              "default": "scroll"
+            },
+            "unplaced": {
+              "enum": [
+                "append",
+                "error"
+              ],
+              "default": "append"
+            },
+            "afterCreate": {
+              "description": "Yang tampil setelah record dibuat: record itu, atau daftarnya.",
+              "enum": [
+                "record",
+                "list"
+              ],
+              "default": "record"
+            }
+          }
+        },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template": {
+              "enum": [
+                "main-aside",
+                "aside-main",
+                "stacked"
+              ],
+              "default": "main-aside"
+            }
+          }
+        },
+        "result": {
+          "description": "Hasil pekerjaan yang diisi, di layar lebar. main-aside = jawaban di kiri, keterangan dan keputusan di kanan; aside-main = sebaliknya; stacked = satu kolom.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "template": {
+              "enum": [
+                "main-aside",
+                "aside-main",
+                "stacked"
+              ],
+              "default": "main-aside"
+            }
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "object",
+      "properties": {
+        "home": {
+          "description": "Halaman Overview. Tanpa ini: ringkasan API.",
+          "$ref": "#/$defs/home"
+        },
+        "order": {
+          "$ref": "#/$defs/order"
+        },
+        "product": {
+          "$ref": "#/$defs/product"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "home": {"type":"object","additionalProperties":false,"required":["rows"],"properties":{"look":{"description":"Kepala halaman: plain (bawaan), banner = pita berwarna utama, center = di tengah.","enum":["plain","banner","center"],"default":"plain"},"title":{"type":"string"},"description":{"type":"string"},"rows":{"description":"Baris dari atas ke bawah; tiap baris berisi kolom dari kiri ke kanan.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["blocks"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"blocks":{"type":"array","minItems":1,"items":{"type":"object","required":["block"],"discriminator":{"propertyName":"block"},"oneOf":[{"description":"Satu angka: jumlah record sebuah halaman, atau jumlah sebuah atribut angka (sum). Diklik: membuka halamannya.","type":"object","additionalProperties":false,"required":["block","page"],"properties":{"block":{"const":"metric"},"page":{"enum":["order","product"]},"title":{"type":"string","minLength":1},"where":{"description":"Hanya record dengan nilai ini, misalnya { lifecycleStatus: Active }.","type":"object","minProperties":1,"propertyNames":{"type":"string"},"additionalProperties":{"oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]}},"note":{"type":"string","minLength":1},"sum":{"description":"Jumlahkan atribut angka ini, bukan menghitung record. Perlu title.","type":"string"},"unit":{"description":"Satuan di depan angkanya, misalnya Rp.","type":"string","minLength":1},"look":{"description":"plain = kartu biasa, filled = berlatar warna utama, accent = bergaris warna utama, ring = lingkaran bagian dari semua record (perlu where).","enum":["plain","filled","accent","ring"]}}},{"description":"Record per hari, minggu, atau bulan: jumlahnya, atau jumlah sebuah atribut angka (sum).","type":"object","additionalProperties":false,"required":["block","page","by"],"properties":{"block":{"const":"trend"},"page":{"enum":["order","product"]},"by":{"description":"Tanggal yang menentukan masuk periode mana.","type":"string"},"title":{"type":"string","minLength":1},"per":{"description":"Lebar satu periode; bawaan day.","enum":["day","week","month"]},"last":{"description":"Banyaknya periode; bawaan 14 hari, 12 minggu, atau 12 bulan.","type":"integer","minimum":2,"maximum":60},"until":{"description":"today = sampai hari ini (bawaan), latest = sampai record terbaru.","enum":["today","latest"]},"sum":{"description":"Jumlahkan atribut angka ini, bukan menghitung record. Perlu title.","type":"string"},"unit":{"description":"Satuan di depan angkanya, misalnya Rp.","type":"string","minLength":1},"chart":{"description":"Bentuknya; bawaan columns.","enum":["columns","line","area"]}}},{"description":"Record dengan nilai terbesar pada sebuah atribut angka, sebagai batang.","type":"object","additionalProperties":false,"required":["block","page","by"],"properties":{"block":{"const":"ranking"},"page":{"enum":["order","product"]},"by":{"description":"Atribut angkanya.","type":"string"},"label":{"description":"Atribut yang menamai batangnya. Bawaan: nama record.","type":"string"},"title":{"type":"string","minLength":1},"unit":{"description":"Satuan di depan angkanya, misalnya Rp.","type":"string","minLength":1},"limit":{"description":"Jumlah record; bawaan 5.","type":"integer","minimum":1,"maximum":20}}},{"description":"Jumlah record per nilai sebuah atribut.","type":"object","additionalProperties":false,"required":["block","page","by"],"properties":{"block":{"const":"breakdown"},"page":{"enum":["order","product"]},"by":{"type":"string"},"title":{"type":"string","minLength":1},"values":{"description":"Nilai yang ditampilkan beserta urutannya, termasuk yang jumlahnya nol. Bawaan: semua nilai yang ada.","type":"array","minItems":1,"uniqueItems":true,"items":{"type":["string","number","boolean"]}},"chart":{"description":"bars = batang mendatar (bawaan), columns = batang tegak, donut = lingkaran, stacked = satu batang terbagi.","enum":["bars","columns","donut","stacked"]}}},{"description":"Record terbaru.","type":"object","additionalProperties":false,"required":["block","page"],"properties":{"block":{"const":"recent"},"page":{"enum":["order","product"]},"by":{"description":"Tanggal yang menentukan mana yang terbaru. Bawaan: lastUpdate, bila record punya.","type":"string"},"title":{"type":"string","minLength":1},"limit":{"description":"Jumlah record; bawaan 5.","type":"integer","minimum":1,"maximum":20},"look":{"description":"list = baris (bawaan), timeline = garis waktu, tiles = kartu berjajar.","enum":["list","timeline","tiles"]}}},{"description":"Tugas pengguna yang sedang masuk: yang perlu diperbaiki, terlambat, hari ini, dan berikutnya; juga yang menunggu pemeriksaannya dan yang belum ada petugasnya. page = halaman yang record-nya diisi sebagai form.","type":"object","additionalProperties":false,"required":["block","page"],"properties":{"block":{"const":"work"},"page":{"enum":["order","product"]}}},{"description":"Jalan pintas ke halaman, form baru, atau alamat lain.","type":"object","additionalProperties":false,"required":["block","items"],"properties":{"block":{"const":"links"},"title":{"type":"string","minLength":1},"look":{"description":"list = baris (bawaan), tiles = kotak besar berjajar, buttons = tombol dalam satu baris.","enum":["list","tiles","buttons"]},"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"properties":{"page":{"enum":["order","product"]},"create":{"description":"true = langsung membuka form baru.","type":"boolean"},"url":{"type":"string","pattern":"^https?://"},"label":{"type":"string","minLength":1},"note":{"type":"string","minLength":1}}}}}},{"description":"Teks biasa; baris kosong memulai paragraf baru.","type":"object","additionalProperties":false,"required":["block","text"],"properties":{"block":{"const":"text"},"title":{"type":"string","minLength":1},"text":{"type":"string","minLength":1}}},{"description":"Komponen React milik Anda: src/custom/<component>.tsx.","type":"object","additionalProperties":false,"required":["block","component"],"properties":{"block":{"const":"custom"},"component":{"type":"string"},"title":{"type":"string","minLength":1},"props":{"description":"Diteruskan ke komponennya.","type":"object"}}}]}}}}}}}},
+    "token": {"enum":["--color-primary","--color-primary-hover","--color-primary-active","--color-primary-light","--color-primary-border","--color-success","--color-success-hover","--color-success-light","--color-success-border","--color-warning","--color-warning-hover","--color-warning-light","--color-warning-border","--color-danger","--color-danger-hover","--color-danger-light","--color-danger-border","--color-info","--color-info-hover","--color-info-light","--color-info-border","--color-bg","--color-bg-canvas","--color-bg-subtle","--color-bg-surface","--color-bg-surface-hover","--color-bg-sidebar","--color-border","--color-border-hover","--color-text-primary","--color-text-secondary","--color-text-tertiary","--color-text-on-primary","--color-nav-active-bg","--color-nav-active-text","--color-nav-active-border","--color-hero-bg","--brand-25","--brand-50","--brand-100","--brand-200","--brand-300","--brand-400","--brand-500","--brand-600","--brand-700","--brand-800","--brand-900","--brand-950","--slate-25","--slate-50","--slate-100","--slate-200","--slate-300","--slate-400","--slate-500","--slate-600","--slate-700","--slate-800","--slate-900","--slate-950","--gray-25","--gray-50","--gray-100","--gray-200","--gray-300","--gray-400","--gray-500","--gray-600","--gray-700","--gray-800","--gray-900","--gray-950","--emerald-50","--emerald-100","--emerald-200","--emerald-300","--emerald-400","--emerald-500","--emerald-600","--emerald-700","--emerald-800","--emerald-900","--emerald-950","--amber-50","--amber-100","--amber-200","--amber-300","--amber-400","--amber-500","--amber-600","--amber-700","--amber-800","--amber-900","--amber-950","--red-50","--red-100","--red-200","--red-300","--red-400","--red-500","--red-600","--red-700","--red-800","--red-900","--red-950","--sky-50","--sky-100","--sky-200","--sky-300","--sky-400","--sky-500","--sky-600","--sky-700","--sky-800","--sky-900","--sky-950","--blue-50","--blue-100","--blue-200","--blue-300","--blue-400","--blue-500","--blue-600","--blue-700","--blue-800","--blue-900","--blue-950","--purple-50","--purple-100","--purple-200","--purple-300","--purple-400","--purple-500","--purple-600","--purple-700","--purple-800","--purple-900","--purple-950","--pink-50","--pink-100","--pink-200","--pink-300","--pink-400","--pink-500","--pink-600","--pink-700","--pink-800","--pink-900","--pink-950","--orange-50","--orange-100","--orange-200","--orange-300","--orange-400","--orange-500","--orange-600","--orange-700","--orange-800","--orange-900","--orange-950","--radius-xs","--radius-sm","--radius-md","--radius-lg","--radius-xl","--radius-full","--shadow-sm","--shadow-md","--shadow-lg","--shadow-xl","--space-1","--space-2","--space-3","--space-4","--space-5","--space-6","--space-8","--space-10","--space-12","--space-16","--space-20","--space-24","--fs-display-2xl","--fs-display-xl","--fs-display-lg","--fs-display-md","--fs-display-sm","--fs-display-xs","--fs-text-xl","--fs-text-lg","--fs-text-md","--fs-text-sm","--fs-text-xs","--lh-display-2xl","--lh-display-xl","--lh-display-lg","--lh-display-md","--lh-display-sm","--lh-display-xs","--lh-text-xl","--lh-text-lg","--lh-text-md","--lh-text-sm","--lh-text-xs","--font-weight-regular","--font-weight-medium","--font-weight-semibold","--font-weight-bold","--lab-font-mono"]},
+    "order.fieldShown": {"description":"Tampil hanya bila syarat ini terpenuhi. Yang tersembunyi tidak diperiksa dan tidak dikirim.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["product","customerName","orderDate","paymentMethod","total","gift","note"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
+    "order.blockShown": {"description":"Tampil hanya bila record memenuhi syarat ini.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["id","status","customerName","paymentMethod","note","product","orderDate","total","gift"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
+    "order.section": {"type":"object","additionalProperties":false,"required":["key","title","fields"],"properties":{"key":{"type":"string","pattern":"^[a-z][A-Za-z0-9-]*$"},"title":{"type":"string"},"description":{"type":"string"},"collapsed":{"type":"boolean","default":false},"showWhen":{"$ref":"#/$defs/order.fieldShown"},"fields":{"type":"array","minItems":1,"items":{"description":"Nama field saja = lebar penuh.","oneOf":[{"enum":["product","customerName","orderDate","paymentMethod","total","gift","note"]},{"type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["product","customerName","orderDate","paymentMethod","total","gift","note"]},"span":{"$ref":"#/$defs/span"},"showWhen":{"$ref":"#/$defs/order.fieldShown"}}}]}}}},
+    "order.block": {"type":"object","required":["block"],"discriminator":{"propertyName":"block"},"oneOf":[{"description":"Angka ringkas record dalam satu baris. Tanpa items: semuanya.","type":"object","additionalProperties":false,"properties":{"block":{"const":"stats"},"items":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},"showWhen":{"$ref":"#/$defs/order.blockShown"}},"required":["block"]},{"description":"Atribut record beserta labelnya.","type":"object","additionalProperties":false,"required":["block","title","items"],"properties":{"block":{"const":"key-value"},"title":{"type":"string","minLength":1},"items":{"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["product","customerName","orderDate","paymentMethod","total","gift","note","status"]}},"display":{"description":"rows = label di kiri, nilai di kanan. grid = nilai di bawah label, beberapa per baris. Bawaan: mengikuti lebar kolom.","enum":["rows","grid"]},"showWhen":{"$ref":"#/$defs/order.blockShown"}}},{"description":"Beberapa entri pertama sebuah koleksi, dengan tautan ke semuanya.","type":"object","additionalProperties":false,"required":["block","source"],"properties":{"block":{"const":"entity-rows"},"source":{"type":"string"},"limit":{"description":"Jumlah entri; bawaan 5.","type":"integer","minimum":1,"maximum":20},"showWhen":{"$ref":"#/$defs/order.blockShown"}}},{"description":"Seluruh koleksi, dengan pencarian dan pilihan tabel atau kartu. Koleksinya tidak lagi punya tab sendiri, kecuali disebut di tabs.","type":"object","additionalProperties":false,"required":["block","source"],"properties":{"block":{"const":"collection"},"source":{"type":"string"},"showWhen":{"$ref":"#/$defs/order.blockShown"}}},{"description":"Tanggal-tanggal penting record.","type":"object","additionalProperties":false,"properties":{"block":{"const":"timeline"},"showWhen":{"$ref":"#/$defs/order.blockShown"}},"required":["block"]},{"description":"Teks biasa; baris kosong memulai paragraf baru.","type":"object","additionalProperties":false,"required":["block","text"],"properties":{"block":{"const":"text"},"title":{"type":"string","minLength":1},"text":{"type":"string","minLength":1},"showWhen":{"$ref":"#/$defs/order.blockShown"}}},{"description":"Komponen React milik Anda: src/custom/<component>.tsx.","type":"object","additionalProperties":false,"required":["block","component"],"properties":{"block":{"const":"custom"},"component":{"type":"string"},"title":{"type":"string","minLength":1},"props":{"description":"Diteruskan ke komponennya.","type":"object"},"showWhen":{"$ref":"#/$defs/order.blockShown"}}}]},
+    "order": {"type":"object","additionalProperties":false,"properties":{"statusField":{"description":"Atribut yang tampil sebagai badge status di list dan header detail.","enum":["id","status","customerName","paymentMethod","note"]},"list":{"type":"object","additionalProperties":false,"properties":{"columns":{"description":"Urutan sekaligus pilihan kolom.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["name","status","product","customerName","orderDate","paymentMethod","total","gift","note"]}},"filters":{"description":"Urutan sekaligus pilihan filter.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["name","product","customerName","orderDate","paymentMethod","note","status"]}},"view":{"description":"cards = kartu, board = papan dengan satu kolom per status (perlu statusField), feed = baris besar bertumpuk; semuanya juga di layar lebar.","enum":["table","cards","board","feed"],"default":"table"},"pageSize":{"description":"Jumlah baris per halaman saat dibuka.","enum":[5,10,25,50],"default":10},"sort":{"description":"Urutan saat dibuka: nama kolom, atau -nama untuk yang terbesar atau terbaru dulu.","enum":["name","-name","status","-status","customerName","-customerName","orderDate","-orderDate","paymentMethod","-paymentMethod","total","-total","gift","-gift","note","-note"]}}},"form":{"type":"object","additionalProperties":false,"properties":{"mode":{"description":"auto = dialog sebesar isinya, atau halaman sendiri bila isiannya banyak. dialog tanpa size = dialog dengan lebar tetap.","enum":["auto","dialog","page"],"default":"auto"},"size":{"description":"Lebar dialog: 520, 760, atau 1040 px. auto = mengikuti isinya, dan membesar bila isinya bertambah.","enum":["auto","sm","md","lg"],"default":"auto"},"navigation":{"enum":["scroll","tabs","steps"],"default":"scroll"},"unplaced":{"enum":["append","error"],"default":"append"},"afterCreate":{"description":"Yang tampil setelah record dibuat: record itu, atau daftarnya.","enum":["record","list"],"default":"record"},"hidden":{"description":"Field yang sengaja tidak ditampilkan. Field wajib tidak boleh di sini.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["product","customerName","orderDate","paymentMethod","total","gift","note"]}},"sections":{"description":"Section dari atas ke bawah.","type":"array","minItems":1,"items":{"$ref":"#/$defs/order.section"}},"rows":{"description":"Pengganti sections: section di dalam baris dan kolom. Hanya untuk navigation scroll.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["sections"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"sections":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/order.section"}}}}}},"controls":{"description":"Bentuk, teks, dan nilai awal per field: `name`, `price.value`, `taxItems.taxRate`.","type":"object","additionalProperties":false,"properties":{"product":{"$ref":"#/$defs/settings.ref"},"customerName":{"$ref":"#/$defs/settings.text"},"orderDate":{"$ref":"#/$defs/settings.date"},"paymentMethod":{"$ref":"#/$defs/settings.enum"},"total":{"$ref":"#/$defs/settings.number"},"gift":{"$ref":"#/$defs/settings.boolean"},"note":{"$ref":"#/$defs/settings.textarea"}}},"rules":{"description":"Aturan isian per field. Jenis field menentukan aturan mana yang berlaku.","type":"object","additionalProperties":false,"properties":{"product":{"$ref":"#/$defs/rules.ref"},"customerName":{"$ref":"#/$defs/rules.text"},"orderDate":{"$ref":"#/$defs/rules.date"},"paymentMethod":{"$ref":"#/$defs/rules.enum"},"total":{"$ref":"#/$defs/rules.number"},"gift":{"$ref":"#/$defs/rules.boolean"},"note":{"$ref":"#/$defs/rules.textarea"}}}}},"detail":{"type":"object","additionalProperties":false,"properties":{"rows":{"description":"Pengganti template dan areas: blok di dalam baris dan kolom.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["blocks"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"blocks":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/order.block"}}}}}},"template":{"enum":["main-aside","aside-main","stacked"],"default":"main-aside"},"areas":{"type":"object","additionalProperties":false,"properties":{"top":{"type":"array","items":{"$ref":"#/$defs/order.block"}},"main":{"type":"array","items":{"$ref":"#/$defs/order.block"}},"aside":{"type":"array","items":{"$ref":"#/$defs/order.block"}}}},"tabs":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["key","label","show"],"properties":{"key":{"type":"string","pattern":"^[a-z][A-Za-z0-9-]*$"},"label":{"type":"string"},"show":{"description":"Satu atau beberapa koleksi yang ditumpuk di tab ini.","type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}}}}},"collections":{"description":"Tampilan tiap koleksi.","type":"object","additionalProperties":false,"properties":{}},"related":{"description":"Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu; first = tab paling depan, dan yang terbuka lebih dulu.","type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["page"],"properties":{"page":{"type":"string"},"by":{"type":"string"},"label":{"type":"string"},"columns":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},"first":{"type":"boolean"}}}}}}}},
+    "product.fieldShown": {"description":"Tampil hanya bila syarat ini terpenuhi. Yang tersembunyi tidak diperiksa dan tidak dikirim.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["name","price","stock","status","description"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
+    "product.blockShown": {"description":"Tampil hanya bila record memenuhi syarat ini.","type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["id","status","description","price","stock"]},"equals":{"description":"Nilainya ini, atau salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"not":{"description":"Nilainya bukan ini, atau bukan salah satu dari daftar ini.","oneOf":[{"type":["string","number","boolean"]},{"type":"array","minItems":1,"items":{"type":["string","number","boolean"]}}]},"filled":{"description":"true = terisi, false = kosong.","type":"boolean"}}},
+    "product.section": {"type":"object","additionalProperties":false,"required":["key","title","fields"],"properties":{"key":{"type":"string","pattern":"^[a-z][A-Za-z0-9-]*$"},"title":{"type":"string"},"description":{"type":"string"},"collapsed":{"type":"boolean","default":false},"showWhen":{"$ref":"#/$defs/product.fieldShown"},"fields":{"type":"array","minItems":1,"items":{"description":"Nama field saja = lebar penuh.","oneOf":[{"enum":["name","price","stock","status","description"]},{"type":"object","additionalProperties":false,"required":["field"],"properties":{"field":{"enum":["name","price","stock","status","description"]},"span":{"$ref":"#/$defs/span"},"showWhen":{"$ref":"#/$defs/product.fieldShown"}}}]}}}},
+    "product.block": {"type":"object","required":["block"],"discriminator":{"propertyName":"block"},"oneOf":[{"description":"Angka ringkas record dalam satu baris. Tanpa items: semuanya.","type":"object","additionalProperties":false,"properties":{"block":{"const":"stats"},"items":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},"showWhen":{"$ref":"#/$defs/product.blockShown"}},"required":["block"]},{"description":"Atribut record beserta labelnya.","type":"object","additionalProperties":false,"required":["block","title","items"],"properties":{"block":{"const":"key-value"},"title":{"type":"string","minLength":1},"items":{"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["price","stock","status"]}},"display":{"description":"rows = label di kiri, nilai di kanan. grid = nilai di bawah label, beberapa per baris. Bawaan: mengikuti lebar kolom.","enum":["rows","grid"]},"showWhen":{"$ref":"#/$defs/product.blockShown"}}},{"description":"Beberapa entri pertama sebuah koleksi, dengan tautan ke semuanya.","type":"object","additionalProperties":false,"required":["block","source"],"properties":{"block":{"const":"entity-rows"},"source":{"type":"string"},"limit":{"description":"Jumlah entri; bawaan 5.","type":"integer","minimum":1,"maximum":20},"showWhen":{"$ref":"#/$defs/product.blockShown"}}},{"description":"Seluruh koleksi, dengan pencarian dan pilihan tabel atau kartu. Koleksinya tidak lagi punya tab sendiri, kecuali disebut di tabs.","type":"object","additionalProperties":false,"required":["block","source"],"properties":{"block":{"const":"collection"},"source":{"type":"string"},"showWhen":{"$ref":"#/$defs/product.blockShown"}}},{"description":"Tanggal-tanggal penting record.","type":"object","additionalProperties":false,"properties":{"block":{"const":"timeline"},"showWhen":{"$ref":"#/$defs/product.blockShown"}},"required":["block"]},{"description":"Teks biasa; baris kosong memulai paragraf baru.","type":"object","additionalProperties":false,"required":["block","text"],"properties":{"block":{"const":"text"},"title":{"type":"string","minLength":1},"text":{"type":"string","minLength":1},"showWhen":{"$ref":"#/$defs/product.blockShown"}}},{"description":"Komponen React milik Anda: src/custom/<component>.tsx.","type":"object","additionalProperties":false,"required":["block","component"],"properties":{"block":{"const":"custom"},"component":{"type":"string"},"title":{"type":"string","minLength":1},"props":{"description":"Diteruskan ke komponennya.","type":"object"},"showWhen":{"$ref":"#/$defs/product.blockShown"}}}]},
+    "product": {"type":"object","additionalProperties":false,"properties":{"statusField":{"description":"Atribut yang tampil sebagai badge status di list dan header detail.","enum":["id","status","description"]},"list":{"type":"object","additionalProperties":false,"properties":{"columns":{"description":"Urutan sekaligus pilihan kolom.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["name","status","price","stock","description"]}},"filters":{"description":"Urutan sekaligus pilihan filter.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["name","description","status"]}},"view":{"description":"cards = kartu, board = papan dengan satu kolom per status (perlu statusField), feed = baris besar bertumpuk; semuanya juga di layar lebar.","enum":["table","cards","board","feed"],"default":"table"},"pageSize":{"description":"Jumlah baris per halaman saat dibuka.","enum":[5,10,25,50],"default":10},"sort":{"description":"Urutan saat dibuka: nama kolom, atau -nama untuk yang terbesar atau terbaru dulu.","enum":["name","-name","status","-status","price","-price","stock","-stock","description","-description"]}}},"form":{"type":"object","additionalProperties":false,"properties":{"mode":{"description":"auto = dialog sebesar isinya, atau halaman sendiri bila isiannya banyak. dialog tanpa size = dialog dengan lebar tetap.","enum":["auto","dialog","page"],"default":"auto"},"size":{"description":"Lebar dialog: 520, 760, atau 1040 px. auto = mengikuti isinya, dan membesar bila isinya bertambah.","enum":["auto","sm","md","lg"],"default":"auto"},"navigation":{"enum":["scroll","tabs","steps"],"default":"scroll"},"unplaced":{"enum":["append","error"],"default":"append"},"afterCreate":{"description":"Yang tampil setelah record dibuat: record itu, atau daftarnya.","enum":["record","list"],"default":"record"},"hidden":{"description":"Field yang sengaja tidak ditampilkan. Field wajib tidak boleh di sini.","type":"array","minItems":1,"uniqueItems":true,"items":{"enum":["name","price","stock","status","description"]}},"sections":{"description":"Section dari atas ke bawah.","type":"array","minItems":1,"items":{"$ref":"#/$defs/product.section"}},"rows":{"description":"Pengganti sections: section di dalam baris dan kolom. Hanya untuk navigation scroll.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["sections"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"sections":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/product.section"}}}}}},"controls":{"description":"Bentuk, teks, dan nilai awal per field: `name`, `price.value`, `taxItems.taxRate`.","type":"object","additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/settings.text"},"price":{"$ref":"#/$defs/settings.number"},"stock":{"$ref":"#/$defs/settings.number"},"status":{"$ref":"#/$defs/settings.enum"},"description":{"$ref":"#/$defs/settings.textarea"}}},"rules":{"description":"Aturan isian per field. Jenis field menentukan aturan mana yang berlaku.","type":"object","additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/rules.text"},"price":{"$ref":"#/$defs/rules.number"},"stock":{"$ref":"#/$defs/rules.number"},"status":{"$ref":"#/$defs/rules.enum"},"description":{"$ref":"#/$defs/rules.textarea"}}}}},"detail":{"type":"object","additionalProperties":false,"properties":{"rows":{"description":"Pengganti template dan areas: blok di dalam baris dan kolom.","type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["blocks"],"properties":{"span":{"$ref":"#/$defs/span"},"sticky":{"description":"Tetap terlihat saat halaman digulir.","type":"boolean"},"blocks":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/product.block"}}}}}},"template":{"enum":["main-aside","aside-main","stacked"],"default":"main-aside"},"areas":{"type":"object","additionalProperties":false,"properties":{"top":{"type":"array","items":{"$ref":"#/$defs/product.block"}},"main":{"type":"array","items":{"$ref":"#/$defs/product.block"}},"aside":{"type":"array","items":{"$ref":"#/$defs/product.block"}}}},"tabs":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["key","label","show"],"properties":{"key":{"type":"string","pattern":"^[a-z][A-Za-z0-9-]*$"},"label":{"type":"string"},"show":{"description":"Satu atau beberapa koleksi yang ditumpuk di tab ini.","type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}}}}},"collections":{"description":"Tampilan tiap koleksi.","type":"object","additionalProperties":false,"properties":{}},"related":{"description":"Halaman lain yang record-nya merujuk record ini, masing-masing sebagai tab. by = referensinya, bila ada lebih dari satu; columns = kolom dari list halaman itu; first = tab paling depan, dan yang terbuka lebih dulu.","type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["page"],"properties":{"page":{"enum":["order"]},"by":{"type":"string"},"label":{"type":"string"},"columns":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},"first":{"type":"boolean"}}}}}}}},
+    "span": {"description":"Lebar dari 12 kolom: satu angka, atau per lebar halaman. Ukuran yang tidak disebut mengikuti ukuran di bawahnya.","oneOf":[{"type":"integer","minimum":1,"maximum":12},{"type":"object","additionalProperties":false,"properties":{"base":{"type":"integer","minimum":1,"maximum":12},"md":{"type":"integer","minimum":1,"maximum":12},"lg":{"type":"integer","minimum":1,"maximum":12}},"minProperties":1}]},
+    "settings": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["input","textarea","dropdown","radio","radio-cards","segmented","checkbox","yes-no","date-picker","picker","rating","entries","checkboxes","multi-select"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]},"options":{"description":"Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.","type":"array","minItems":1,"items":{"oneOf":[{"type":"string","minLength":1},{"type":"object","additionalProperties":false,"required":["value"],"properties":{"value":{"type":"string","minLength":1},"label":{"type":"string","minLength":1},"hint":{"type":"string","minLength":1}}}]}},"optionsFrom":{"description":"Teks di dalam list: pilihannya diambil dari entri list lain di form ini. value = atribut yang disimpan, label = atribut yang ditampilkan.","type":"object","additionalProperties":false,"required":["list","value"],"properties":{"list":{"type":"string","minLength":1},"value":{"type":"string","minLength":1},"label":{"type":"string","minLength":1}}},"rows":{"description":"Tinggi textarea dalam baris.","type":"integer","minimum":1,"maximum":30},"collapsed":{"description":"Objek: tertutup sampai dibuka.","type":"boolean"}},"minProperties":1},
+    "rules": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"minLength":{"type":"integer","minimum":1},"maxLength":{"type":"integer","minimum":1},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"pattern":{"description":"Ekspresi reguler; message menjelaskan bentuk yang diminta.","type":"string","minLength":1},"message":{"type":"string","minLength":1},"unique":{"description":"Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.","enum":["warning","error"]},"notBefore":{"description":"Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.","oneOf":[{"type":"string"},{"const":false}]},"order":{"description":"Objek: field di dalamnya dari yang paling awal. false = tanpa aturan bawaan.","oneOf":[{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string"}},{"const":false}]},"uniqueBy":{"description":"List: yang membedakan entri satu dari yang lain. false = tanpa aturan bawaan.","oneOf":[{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.text": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["input","textarea","dropdown","radio","radio-cards","segmented"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]},"options":{"description":"Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.","type":"array","minItems":1,"items":{"oneOf":[{"type":"string","minLength":1},{"type":"object","additionalProperties":false,"required":["value"],"properties":{"value":{"type":"string","minLength":1},"label":{"type":"string","minLength":1},"hint":{"type":"string","minLength":1}}}]}},"optionsFrom":{"description":"Teks di dalam list: pilihannya diambil dari entri list lain di form ini. value = atribut yang disimpan, label = atribut yang ditampilkan.","type":"object","additionalProperties":false,"required":["list","value"],"properties":{"list":{"type":"string","minLength":1},"value":{"type":"string","minLength":1},"label":{"type":"string","minLength":1}}},"rows":{"description":"Tinggi textarea dalam baris.","type":"integer","minimum":1,"maximum":30}},"minProperties":1},
+    "rules.text": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"minLength":{"type":"integer","minimum":1},"maxLength":{"type":"integer","minimum":1},"pattern":{"description":"Ekspresi reguler; message menjelaskan bentuk yang diminta.","type":"string","minLength":1},"message":{"type":"string","minLength":1},"unique":{"description":"Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.","enum":["warning","error"]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.url": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.url": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"minLength":{"type":"integer","minimum":1},"maxLength":{"type":"integer","minimum":1},"unique":{"description":"Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.","enum":["warning","error"]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.textarea": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["textarea","input"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]},"rows":{"description":"Tinggi textarea dalam baris.","type":"integer","minimum":1,"maximum":30}},"minProperties":1},
+    "rules.textarea": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"minLength":{"type":"integer","minimum":1},"maxLength":{"type":"integer","minimum":1},"pattern":{"description":"Ekspresi reguler; message menjelaskan bentuk yang diminta.","type":"string","minLength":1},"message":{"type":"string","minLength":1},"unique":{"description":"Nilai yang sudah dipakai record lain: ditanyakan saat menyimpan, atau ditolak.","enum":["warning","error"]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.number": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["input","rating"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.number": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"notBefore":{"description":"Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.","oneOf":[{"type":"string"},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.date": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.date": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"notBefore":{"description":"Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.","oneOf":[{"type":"string"},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.datetime": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.datetime": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"notBefore":{"description":"Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.","oneOf":[{"type":"string"},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.time": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.time": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"notBefore":{"description":"Tanggal atau angka: tidak boleh sebelum (di bawah) field ini. Tanggal dan jam bisa dibandingkan dengan tanggal. false = tanpa aturan bawaan.","oneOf":[{"type":"string"},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.enum": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["dropdown","radio","radio-cards","segmented"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]},"options":{"description":"Pilihan yang boleh diisi. Field pilihan dari API: menyaring, mengurutkan, atau memberi label.","type":"array","minItems":1,"items":{"oneOf":[{"type":"string","minLength":1},{"type":"object","additionalProperties":false,"required":["value"],"properties":{"value":{"type":"string","minLength":1},"label":{"type":"string","minLength":1},"hint":{"type":"string","minLength":1}}}]}}},"minProperties":1},
+    "rules.enum": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.json": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1}},"minProperties":1},
+    "rules.json": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.boolean": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["checkbox","yes-no"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]}},"minProperties":1},
+    "rules.boolean": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.ref": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"placeholder":{"type":"string","minLength":1}},"minProperties":1},
+    "rules.ref": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.group": {"type":"object","additionalProperties":false,"properties":{"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1},"default":{"description":"Nilai awal saat membuat record atau menambah entri. Tanggal: 2026-01-31 atau today; jam: 06:00 atau now; tanggal dan jam: 2026-01-31T06:00, todayT17:00, nextT17:00 (besok bila hari ini sudah lewat), atau now. Objek: nilai per field.","oneOf":[{"type":["string","number","boolean"]},{"type":"object","minProperties":1,"additionalProperties":{"type":["string","number","boolean"]}}]},"collapsed":{"description":"Objek: tertutup sampai dibuka.","type":"boolean"}},"minProperties":1},
+    "rules.group": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"order":{"description":"Objek: field di dalamnya dari yang paling awal. false = tanpa aturan bawaan.","oneOf":[{"type":"array","minItems":2,"uniqueItems":true,"items":{"type":"string"}},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}},
+    "settings.list": {"type":"object","additionalProperties":false,"properties":{"control":{"description":"Bentuk isian; pilihannya tergantung jenis field.","enum":["entries","checkboxes","multi-select"]},"label":{"type":"string","minLength":1},"hint":{"description":"Penjelasan singkat di dekat field.","type":"string","minLength":1}},"minProperties":1},
+    "rules.list": {"type":"object","additionalProperties":false,"properties":{"required":{"description":"true, atau teks pesannya. Field yang sudah wajib menurut API tetap wajib.","oneOf":[{"const":true},{"type":"string","minLength":1}]},"min":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"max":{"description":"Angka; untuk tanggal: 2026-01-31 atau today; untuk jam: 06:00 atau now; untuk tanggal dan jam: salah satunya, 2026-01-31T06:00, atau todayT17:00; untuk list: jumlah entri.","oneOf":[{"type":"number"},{"type":"string","pattern":"^(now|(today|\\d{4}-\\d{2}-\\d{2})(T\\d{2}:\\d{2})?|\\d{2}:\\d{2})$"}]},"uniqueBy":{"description":"List: yang membedakan entri satu dari yang lain. false = tanpa aturan bawaan.","oneOf":[{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string"}},{"const":false}]}},"minProperties":1,"dependentRequired":{"pattern":["message"],"message":["pattern"]}}
+  }
+}

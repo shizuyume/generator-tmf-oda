@@ -371,7 +371,8 @@ function sortItems(items: Item[], raw: string[]): Item[] {
   if (!keys.length) return items;
   return [...items].sort((a, b) => {
     for (const { attr, sign } of keys) {
-      const d = String(a[attr] ?? '').localeCompare(String(b[attr] ?? ''));
+      const [x, y] = [a[attr], b[attr]];
+      const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''));
       if (d) return d * sign;
     }
     return 0;

@@ -21,7 +21,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-{{if or .R.Visible (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R) (.C.CheckedAt .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
+{{if or .R.Visible .R.Mine (.C.RightsOf .R) (.C.FilledIn .R) (.C.Relocatable .R) (.C.CheckedAt .R)}}	"{{.Module}}/internal/{{.C.Package}}/access"
 {{end}}{{if or .R.Audited .R.History}}	"{{.Module}}/internal/{{.C.Package}}/audit"
 {{end}}{{if or .R.Conditional (.C.Chosen .R)}}	"{{.Module}}/internal/{{.C.Package}}/choice"
 {{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
@@ -72,8 +72,8 @@ var eventTypes = map[string]string{
 // Properties accepted on create and on PATCH (from the spec's payload schemas;
 // nil = all). Other keys are ignored.
 var (
-	createProps = {{if .R.CreateProps}}[]string{ {{- range $i, $p := .R.CreateProps}}{{if $i}}, {{end}}{{quote $p}}{{end -}} }{{else}}[]string(nil){{end}}
-	updateProps = {{if .R.UpdateProps}}[]string{ {{- range $i, $p := .R.UpdateProps}}{{if $i}}, {{end}}{{quote $p}}{{end -}} }{{else}}[]string(nil){{end}}
+	createProps = {{accepted .R.CreateProps}}
+	updateProps = {{accepted .R.UpdateProps}}
 )
 {{- if .R.SeedProps}}
 
@@ -179,6 +179,9 @@ func (s *service) Get(ctx context.Context, id string) (*{{.R.Root.Class}}Respons
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -257,531 +260,702 @@ func matches(cur *model.{{.R.Root.Class}}, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
-func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{.R.Root.Class}}Response, error) {
-{{- if not (.C.SeedsAsPosted .R)}}
+{{$class := .R.Root.Class}}{{$seeds := not (.C.SeedsAsPosted .R)}}
+{{- $accepts := or (.C.FilledIn .R) (.C.GrantNeeds .R) .R.Conditional .R.Visible (.C.CheckedAt .R) (.C.Relocatable .R) (.C.IsUser .R) (.C.RightsOf .R) (.C.Frees .R false)}}
+{{- $records := or .R.History .R.Audited (.C.Reviews .R) (.C.FilledIn .R) (.C.CheckedAt .R) (.C.Frees .R true) -}}
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.{{$class}}, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
+func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*{{$class}}Response, error) {
+{{- if $seeds}}
 	return s.create(ctx, body, key, false)
 }
 
 // create makes a record. An example is stored as the definition has it, also what only the
 // service writes: it may be at any point of its life, and nobody has brought it there.
-func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*{{.R.Root.Class}}Response, error) {
+func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*{{$class}}Response, error) {
 {{- end}}
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
-	body, err := s.hooks.BeforeCreate(ctx, body)
-	if err != nil {
-		return nil, err
-	}
-	var errs jsonx.Errs
 {{- if .R.SeedProps}}
 	props := createProps
 	if example {
 		props = seedProps
 	}
 {{- end}}
-	in := decode{{.R.Root.Class}}(jsonx.Keep(body, {{if .R.SeedProps}}props{{else}}createProps{{end}}), "", &errs)
+	in, err := s.asked(ctx, body, {{if .R.SeedProps}}props{{else}}createProps{{end}})
+	if err != nil {
+		return nil, err
+	}
+	var out *{{$class}}Response
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request{{if $seeds}}, example{{end}})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*{{.R.Root.InputName}}, error) {
+	body, err := s.hooks.BeforeCreate(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+{{- if .R.Mine}}
+	mine(ctx, body)
+{{- end}}
+	var errs jsonx.Errs
+	in := decode{{$class}}(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out {{.R.Root.Class}}Response
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get({{if .R.Visible}}access.Visible(ctx, tx, Segment, "create"){{else}}tx{{end}}, id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = to{{.R.Root.Class}}Response(first, "")
-			return nil
+	return in, nil
+}
+{{- if .R.Mine}}
+
+// mine makes a new record one about whoever asks, unless the request says otherwise.
+func mine(ctx context.Context, body jsonx.Obj) {
+	me := access.Me(ctx)
+	if me == "" {
+		return
+	}
+	for _, attribute := range []string{ {{- range $i, $rf := .R.Mine}}{{if $i}}, {{end}}{{quote $rf.Wire}}{{end -}} } {
+		if said := string(body[attribute]); said == "" || said == "null" {
+			body[attribute], _ = json.Marshal(map[string]string{"id": me})
 		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
+	}
+}
+{{- end}}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *{{.R.Root.InputName}}, request idempotency.Request{{if $seeds}}, example bool{{end}}) (*{{$class}}Response, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
+	if err != nil {
+		return nil, err
+	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
 {{- if .C.GrantNeeds .R}}
-		if err := complete(m); err != nil {
-			return err
-		}
+	if err := complete(m); err != nil {
+		return nil, err
+	}
 {{- end}}
 {{- if .R.Conditional}}
-		if !example {
-			if err := choosable(tx, &model.{{.R.Root.Class}}{}, m); err != nil {
-				return err
-			}
+	if !example {
+		if err := choosable(tx, &model.{{$class}}{}, m); err != nil {
+			return nil, err
 		}
+	}
 {{- end}}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+{{- if .R.Numbered}}
+	if err := s.number(ctx, tx, m, now); err != nil {
+		return nil, err
+	}
+{{- end}}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := to{{$class}}Response(saved, "")
+{{- if .R.Visible}}
+	if err := within(ctx, tx, "create", m.ID); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if .C.RightsOf .R}}
+	if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
+		return nil, err
+	}
+{{- end}}
+{{- if $records}}
+	if err := begun(ctx, tx, saved, out, example); err != nil {
+		return nil, err
+	}
+{{- end}}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*{{$class}}Response, error) {
+	m, err := s.repo.get({{if .R.Visible}}access.Visible(ctx, tx, Segment, "create"){{else}}tx.WithContext(ctx){{end}}, id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := to{{$class}}Response(m, "")
+	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.{{$class}}, now time.Time) {
 {{- with .R.Root.FieldByRole "type"}}
-		if m.{{.Name}} == nil || *m.{{.Name}} == "" {
-			m.{{.Name}} = ptr(Name) // parity B-14
-		}
+	if m.{{.Name}} == nil || *m.{{.Name}} == "" {
+		m.{{.Name}} = ptr(Name) // parity B-14
+	}
 {{- end}}
-		now := time.Now().UTC()
-		_ = now
 {{- with .R.Root.FieldByRole "created"}}
-		m.{{.Name}} = &now
+	m.{{.Name}} = &now
 {{- end}}
 {{- with .R.Root.FieldByRole "updated"}}
-		m.{{.Name}} = &now
+	m.{{.Name}} = &now
 {{- end}}
 {{- with .R.Root.LastUpdate}}
-		if m.{{.Name}} == nil {
-			m.{{.Name}} = &now
-		}
+	if m.{{.Name}} == nil {
+		m.{{.Name}} = &now
+	}
 {{- end}}
-		exists, deleted, err := s.repo.state(tx, m.ID)
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+{{- if .R.Numbered}}
+
+// number gives a new record the next numbers, where it has none yet.
+func (s *service) number(ctx context.Context, tx *gorm.DB, m *model.{{$class}}, now time.Time) error {
+{{- range .R.Numbered}}
+	for m.{{.Name}} == nil {
+		no, err := numbers.Next(ctx, tx, {{quote .AutoNumber}}, now.In(zone))
 		if err != nil {
 			return apperr.Internal(err)
 		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-{{- range .R.Numbered}}
-		for m.{{.Name}} == nil {
-			no, err := numbers.Next(ctx, tx, {{quote .AutoNumber}}, now.In(zone))
-			if err != nil {
-				return apperr.Internal(err)
-			}
 {{- if $.R.Root.IsUnique .}}
-			// an example may have it, or a record from before there were numbers
-			if taken, err := s.repo.has{{.Name}}(tx, no); err != nil {
-				return apperr.Internal(err)
-			} else if taken {
-				continue
-			}
-{{- end}}
-			m.{{.Name}} = &no
-		}
-{{- end}}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		// an example may have it, or a record from before there were numbers
+		if taken, err := s.repo.has{{.Name}}(tx, no); err != nil {
 			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = to{{.R.Root.Class}}Response(saved, "")
-{{- if .R.Visible}}
-		if err := within(ctx, tx, "create", m.ID); err != nil {
-			return err
+		} else if taken {
+			continue
 		}
 {{- end}}
-{{- if .C.RightsOf .R}}
-		if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
-			return err
-		}
+		m.{{.Name}} = &no
+	}
 {{- end}}
-{{- if or .R.History .R.Audited (.C.Reviews .R) (.C.FilledIn .R) (.C.CheckedAt .R) (.C.Frees .R true)}}
-		if !example {
+	return nil
+}
+{{- end}}
+{{- if $records}}
+
+// begun is what follows from a new record, unless it is an example.
+func begun(ctx context.Context, tx *gorm.DB, saved *model.{{$class}}, out {{$class}}Response, example bool) error {
+	if example {
+		return nil
+	}
 {{- if .C.FilledIn .R}}
-			if err := able(ctx, tx, &model.{{.R.Root.Class}}{}, saved); err != nil {
-				return err
-			}
+	if err := able(ctx, tx, &model.{{$class}}{}, saved); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.CheckedAt .R}}
-			if err := checkable(ctx, tx, &model.{{.R.Root.Class}}{}, saved); err != nil {
-				return err
-			}
+	if err := checkable(ctx, tx, &model.{{$class}}{}, saved); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.Frees .R true}}
-			if err := freed(ctx, tx, nil, saved); err != nil {
-				return err
-			}
+	if err := freed(ctx, tx, nil, saved); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .R.History}}
-			if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), ""); err != nil {
-				return err
-			}
+	if err := audit.{{.R.Name}}Status(ctx, tx, saved, "", text(saved.{{.R.StateField.Name}}), ""); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .R.Audited}}
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
-				return err
-			}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: saved.ID, Name: called(out), After: out}); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.Reviews .R}}
-			if err := review.Open(ctx, tx, saved); err != nil {
-				return err
-			}
+	if err := review.Open(ctx, tx, saved); err != nil {
+		return err
+	}
 {{- end}}
-		}
+	return nil
+}
 {{- end}}
-		return s.emit(ctx, tx, "Create", m.ID, out)
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.{{$class}}, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+{{- if .R.Visible}}
+	// now that nobody can move it any more
+	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
+		return nil, apperr.Internal(err)
+	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+{{- end}}
+	return cur, matches(cur, match)
+}
+
+func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*{{$class}}Response, error) {
+	var out *{{$class}}Response
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
 }
 
-func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*{{.R.Root.Class}}Response, error) {
-	var out {{.R.Root.Class}}Response
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-{{- if .R.Visible}}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "update", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-{{- end}}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*{{$class}}Response, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
 {{- with .C.Defines .R}}
-		if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .Definition.From}} {
-			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
-		}
+	if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .Definition.From}} {
+		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
+	}
 {{- end}}
 {{- if and (.C.RightsOf .R) (not (.C.IsUser .R))}}
-		// here and after the change: whose rights these are may be what changes
-		if err := access.Own(ctx, tx, Segment, id); err != nil {
-			return err
-		}
+	// here and after the change: whose rights these are may be what changes
+	if err := access.Own(ctx, tx, Segment, id); err != nil {
+		return nil, err
+	}
 {{- end}}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decode{{.R.Root.Class}}(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := to{{.R.Root.Class}}Response(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := to{{$class}}Response(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := to{{$class}}Response(after, "")
+{{- if $accepts}}
+	if err := accept(ctx, tx, cur, after{{if .C.FilledIn .R}}, before, out{{end}}); err != nil {
+		return nil, err
+	}
+{{- end}}
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.{{$class}}, body jsonx.Obj) (*{{.R.Root.InputName}}, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decode{{$class}}(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any             // column → value
+	orphans map[string][]string        // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *{{.R.Root.InputName}}) changes(cur *model.{{$class}}, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
 {{- range .R.Root.Fields}}
 {{- if .Patchable}}
-		if in.{{.Name}}.Set {
-			if in.{{.Name}}.Null {
-				upd[{{quote .Column}}] = nil
-			} else {
-				upd[{{quote .Column}}] = {{if eq .Base "json"}}string(in.{{.Name}}.V){{else}}in.{{.Name}}.V{{end}}
-			}
-		}
+	jsonx.Assign(c.set, {{quote .Column}}, in.{{.Name}})
 {{- end}}
 {{- end}}
 {{- range .R.Root.Refs}}
-		if in.{{.Name}}.Set {
 {{- if .Resource}}
-			upd[{{quote .FK.Column}}] = nil
-			if in.{{.Name}}.Has() && in.{{.Name}}.V.ID.Has() {
-				if ref := b.attach({{quote .Model.Table}}, in.{{.Name}}.V.ID.V, {{quote .Wire}}, {{.Required}}); ref != nil {
-					upd[{{quote .FK.Column}}] = *ref
-				}
-			}
+	b.assign(c.set, {{quote .FK.Column}}, in.{{.Name}}, {{quote .Model.Table}}, {{quote .Wire}}, {{.Required}})
 {{- else}}
-			if cur.{{.Name}} != nil {
-				orphans[{{quote .Model.Table}}] = append(orphans[{{quote .Model.Table}}], cur.{{.Name}}.ID)
-				collect{{.Model.Class}}Refs(cur.{{.Name}}, orphans)
-			}
-			upd[{{quote .FK.Column}}] = nil
-			if in.{{.Name}}.Has() {
-				nm := in.{{.Name}}.V.toModel(b)
-				if err := tx.Create(nm).Error; err != nil {
-					return apperr.Internal(err)
-				}
-				upd[{{quote .FK.Column}}] = nm.ID
-			}
+	c.replace{{.Name}}(cur, in, b)
 {{- end}}
-		}
 {{- end}}
 {{- range .R.Root.Children}}
-		if in.{{.Name}}.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.{{.Name}} {
-				collect{{.Model.Class}}Refs(&cur.{{.Name}}[i], orphans)
-			}
-			if err := tx.Where({{quote .Model.Owner.Column}}+" = ?", id).Delete(&model.{{.Model.Class}}{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.{{.Model.Class}}, 0, len(in.{{.Name}}.V))
-			for i, ch := range in.{{.Name}}.V {
-				cm := ch.toModel(b)
-				cm.{{.Model.Owner.Name}} = id
+	c.replace{{.Name}}(cur, in, b)
+{{- end}}
+	return c
+}
+{{- range .R.Root.Refs}}
+{{- if not .Resource}}
+
+func (c *changes) replace{{.Name}}(cur *model.{{$class}}, in *{{$.R.Root.InputName}}, b *builder) {
+	if !in.{{.Name}}.Set {
+		return
+	}
+	if cur.{{.Name}} != nil {
+		c.orphans[{{quote .Model.Table}}] = append(c.orphans[{{quote .Model.Table}}], cur.{{.Name}}.ID)
+		collect{{.Model.Class}}Refs(cur.{{.Name}}, c.orphans)
+	}
+	c.set[{{quote .FK.Column}}] = nil
+	if !in.{{.Name}}.Has() {
+		return
+	}
+	m := in.{{.Name}}.V.toModel(b)
+	c.set[{{quote .FK.Column}}] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+{{- end}}
+{{- end}}
+{{- range .R.Root.Children}}
+
+// replace{{.Name}}: a present collection replaces the stored one (null = empty).
+func (c *changes) replace{{.Name}}(cur *model.{{$class}}, in *{{$.R.Root.InputName}}, b *builder) {
+	if !in.{{.Name}}.Set {
+		return
+	}
+	for i := range cur.{{.Name}} {
+		collect{{.Model.Class}}Refs(&cur.{{.Name}}[i], c.orphans)
+	}
+	items := make([]model.{{.Model.Class}}, 0, len(in.{{.Name}}.V))
+	for {{if .Model.HasRole "sortOrder"}}i{{else}}_{{end}}, ch := range in.{{.Name}}.V {
+		m := ch.toModel(b)
+		m.{{.Model.Owner.Name}} = cur.ID
 {{- if .Model.HasRole "sortOrder"}}
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
 {{- end}}
-				items = append(items, *cm)
-			}
+		items = append(items, *m)
+	}
 {{- if and .Model.VersionField .Model.WireID}}
-			{
-				prev := map[string]*model.{{.Model.Class}}{}
-				for i := range cur.{{.Name}} {
-					if id := cur.{{.Name}}[i].{{.Model.WireID.Name}}; id != nil {
-						prev[*id] = &cur.{{.Name}}[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].{{.Model.WireID.Name}} == nil {
-						continue
-					}
-					old, ok := prev[*items[i].{{.Model.WireID.Name}}]
-					if !ok || old.{{.Model.VersionField.Name}} == nil {
-						continue
-					}
-					if sameJSON(to{{.Model.Class}}Response(old, ""), to{{.Model.Class}}Response(&items[i], ""), {{quote .Model.VersionField.Wire}}) {
-						items[i].{{.Model.VersionField.Name}} = old.{{.Model.VersionField.Name}}
-					} else {
-						items[i].{{.Model.VersionField.Name}} = ptr(tmf.NextVersion(*old.{{.Model.VersionField.Name}}, false))
-					}
-				}
-			}
+	version{{.Name}}(cur.{{.Name}}, items)
 {{- end}}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, {{quote .Model.Owner.Column}}, cur.ID, items) })
+}
+{{- if and .Model.VersionField .Model.WireID}}{{$id := .Model.WireID.Name}}{{$version := .Model.VersionField}}
+
+// version{{.Name}}: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func version{{.Name}}(stored, items []model.{{.Model.Class}}) {
+	prev := map[string]*model.{{.Model.Class}}{}
+	for i := range stored {
+		if id := stored[i].{{$id}}; id != nil {
+			prev[*id] = &stored[i]
 		}
+	}
+	for i := range items {
+		if items[i].{{$id}} == nil {
+			continue
+		}
+		old, ok := prev[*items[i].{{$id}}]
+		if !ok || old.{{$version.Name}} == nil {
+			continue
+		}
+		if sameJSON(to{{.Model.Class}}Response(old, ""), to{{.Model.Class}}Response(&items[i], ""), {{quote $version.Wire}}) {
+			items[i].{{$version.Name}} = old.{{$version.Name}}
+		} else {
+			items[i].{{$version.Name}} = ptr(tmf.NextVersion(*old.{{$version.Name}}, false))
+		}
+	}
+}
 {{- end}}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-{{- with .R.Root.FieldByRole "updated"}}
-		upd[{{quote .Column}}] = time.Now().UTC()
 {{- end}}
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.{{.R.Root.Class}}{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.{{$class}}, in *{{.R.Root.InputName}}) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
 			return apperr.Internal(err)
 		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = to{{.R.Root.Class}}Response(after, "")
+	}
+{{- with .R.Root.FieldByRole "updated"}}
+	c.set[{{quote .Column}}] = time.Now().UTC()
+{{- end}}
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.{{$class}}{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+{{- if $accepts}}
+
+// accept refuses a change that leaves the record, or what depends on it, in a state it may
+// not be in, and does what follows from it elsewhere.
+func accept(ctx context.Context, tx *gorm.DB, cur, after *model.{{$class}}{{if .C.FilledIn .R}}, before, out {{$class}}Response{{end}}) error {
 {{- if .C.FilledIn .R}}
-		if err := settled(before, out); err != nil {
-			return err
-		}
+	if err := settled(before, out); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.GrantNeeds .R}}
-		if err := complete(after); err != nil {
-			return err
-		}
+	if err := complete(after); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .R.Conditional}}
-		if err := choosable(tx, cur, after); err != nil {
-			return err
-		}
+	if err := choosable(tx, cur, after); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .R.Visible}}
-		if err := within(ctx, tx, "update", id); err != nil {
-			return err
-		}
+	if err := within(ctx, tx, "update", cur.ID); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.FilledIn .R}}
-		if err := able(ctx, tx, cur, after); err != nil {
-			return err
-		}
+	if err := able(ctx, tx, cur, after); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.CheckedAt .R}}
-		if err := checkable(ctx, tx, cur, after); err != nil {
-			return err
-		}
+	if err := checkable(ctx, tx, cur, after); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.Relocatable .R}}
-		if err := access.Placed(ctx, tx, cur, after); err != nil {
-			return err
-		}
+	if err := access.Placed(ctx, tx, cur, after); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.IsUser .R}}
+	if err := signsIn(ctx, tx, cur, after); err != nil {
+		return err
+	}
+{{- else if .C.RightsOf .R}}
+	if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
+		return err
+	}
+	if err := access.Kept(ctx, tx); err != nil {
+		return err
+	}
+{{- end}}
+{{- if .C.Frees .R false}}
+	if err := freed(ctx, tx, cur, after); err != nil {
+		return err
+	}
+{{- end}}
+	return nil
+}
+{{- end}}
+{{- if .C.IsUser .R}}
+
+// signsIn guards a change of who can sign in, and as whom.
+func signsIn(ctx context.Context, tx *gorm.DB, cur, after *model.{{$class}}) error {
 {{- if .C.Security.Keep}}
-		// whoever signs in with that name is this person
-		if !samePtr(cur.{{.C.Security.User.Login.Name}}, after.{{.C.Security.User.Login.Name}}) {
-			if err := access.Above(ctx, tx, id); err != nil {
-				return err
-			}
+	// whoever signs in with that name is this person
+	if !samePtr(cur.{{.C.Security.User.Login.Name}}, after.{{.C.Security.User.Login.Name}}) {
+		if err := access.Above(ctx, tx, cur.ID); err != nil {
+			return err
 		}
+	}
 {{- end}}
 {{- with .C.ActivePatched}}
-		if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, after.{{.GoName}}){{end}} {
-			if err := access.Own(ctx, tx, Segment, id); err != nil {
-				return err
-			}
-			if err := access.Kept(ctx, tx); err != nil {
-				return err
-			}
-			if err := account.EndSessions(ctx, tx, id); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-{{- end}}
-{{- else if .C.RightsOf .R}}
-		if err := access.Own(ctx, tx, Segment, id); err != nil {
+	if {{range $i, $a := .}}{{if $i}} || {{end}}!samePtr(cur.{{.GoName}}, after.{{.GoName}}){{end}} {
+		if err := access.Own(ctx, tx, Segment, cur.ID); err != nil {
 			return err
 		}
 		if err := access.Kept(ctx, tx); err != nil {
 			return err
 		}
+		if err := account.EndSessions(ctx, tx, cur.ID); err != nil {
+			return apperr.Internal(err)
+		}
+	}
 {{- end}}
-{{- if .C.Frees .R false}}
-		if err := freed(ctx, tx, cur, after); err != nil {
+	return nil
+}
+{{- end}}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.{{$class}}, before {{$class}}Response, out *{{$class}}Response) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+{{- with .R.Root.LastUpdate}}
+		now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
+		if err := tx.Model(&model.{{$class}}{}).Where("id = ?", cur.ID).Update({{quote .Column}}, now).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		out.{{.Name}} = &now
+{{- end}}
+{{- if .R.Audited}}
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: cur.ID, Name: called(*out), Before: before, After: *out}); err != nil {
 			return err
 		}
 {{- end}}
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-{{- with .R.Root.LastUpdate}}
-			now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
-			if err := tx.Model(&model.{{$.R.Root.Class}}{}).Where("id = ?", id).Update({{quote .Column}}, now).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			out.{{.Name}} = &now
-{{- end}}
-{{- if .R.Audited}}
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
-				return err
-			}
-{{- end}}
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
 		}
+	}
 {{- if .R.PatchesHistory}}
-		if !samePtr(cur.{{.R.StateField.Name}}, after.{{.R.StateField.Name}}){{range .R.History.Copy}} || !samePtr(cur.{{.From.GoName}}, after.{{.From.GoName}}){{end}} {
-			if err := audit.{{.R.Name}}Status(ctx, tx, after, text(cur.{{.R.StateField.Name}}), text(after.{{.R.StateField.Name}}), ""); err != nil {
-				return err
-			}
+	if !samePtr(cur.{{.R.StateField.Name}}, after.{{.R.StateField.Name}}){{range .R.History.Copy}} || !samePtr(cur.{{.From.GoName}}, after.{{.From.GoName}}){{end}} {
+		if err := audit.{{.R.Name}}Status(ctx, tx, after, text(cur.{{.R.StateField.Name}}), text(after.{{.R.StateField.Name}}), ""); err != nil {
+			return err
 		}
+	}
 {{- end}}
 {{- with .R.StateField}}
-		if !samePtr(before.{{.Name}}, out.{{.Name}}) {
-			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
-				return err
-			}
-		}
-{{- end}}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+	if !samePtr(before.{{.Name}}, out.{{.Name}}) {
+		return s.emit(ctx, tx, "StateChange", cur.ID, *out)
 	}
-	return &out, nil
+{{- end}}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-{{- if .R.Visible}}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "delete", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-{{- end}}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
 {{- with .C.DeletesWhile .R}}
-		if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .}} {
-			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
-		}
+	if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .}} {
+		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
+	}
 {{- end}}
 {{- if .C.RightsOf .R}}
-		if err := access.Own(ctx, tx, Segment, id); err != nil {
-			return err
-		}
+	if err := access.Own(ctx, tx, Segment, id); err != nil {
+		return err
+	}
 {{- end}}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
 {{- if .R.Root.HasRole "deletedAt"}}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-{{- if .R.Root.HasRole "deletedBy"}}
-		upd["deleted_by"] = by
-{{- end}}
-{{- if .R.Root.HasRole "deletedReason"}}
-		upd["deleted_reason"] = "Deleted via API"
-{{- end}}
-		if err := tx.Model(&model.{{.R.Root.Class}}{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
 {{- else}}
-		if err := s.repo.purge(tx, id); err != nil {
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+{{- end}}
+{{- if .R.Files}}
+	for _, file := range []*string{ {{- range $i, $f := .R.Files}}{{if $i}}, {{end}}cur.{{.Name}}{{end -}} } {
+		if file == nil {
+			continue
+		}
+		if err := s.files.Remove(ctx, tx, *file); err != nil {
 			return apperr.Internal(err)
 		}
-{{- end}}
-{{- range .R.Files}}
-		if cur.{{.Name}} != nil {
-			if err := s.files.Remove(ctx, tx, *cur.{{.Name}}); err != nil {
-				return apperr.Internal(err)
-			}
-		}
+	}
 {{- end}}
 {{- if .C.RightsOf .R}}
-		if err := access.Kept(ctx, tx); err != nil {
-			return err
-		}
+	if err := access.Kept(ctx, tx); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .C.IsUser .R}}
-		if err := account.Forget(ctx, tx, id); err != nil {
-			return apperr.Internal(err)
-		}
+	if err := account.Forget(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
 {{- end}}
 {{- if .C.Frees .R false}}
-		if err := freed(ctx, tx, cur, nil); err != nil {
-			return err
-		}
+	if err := freed(ctx, tx, cur, nil); err != nil {
+		return err
+	}
 {{- end}}
 {{- if .R.Audited}}
-		before := to{{.R.Root.Class}}Response(cur, "")
-		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
-			return err
-		}
+	before := to{{$class}}Response(cur, "")
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+		return err
+	}
 {{- end}}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
 }
+{{- if .R.Root.HasRole "deletedAt"}}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+{{- if .R.Root.HasRole "deletedBy"}}
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+{{- end}}
+	return tx.WithContext(ctx).Model(&model.{{$class}}{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at": time.Now().UTC(),
+{{- if .R.Root.HasRole "deletedBy"}}
+		"deleted_by": by,
+{{- end}}
+{{- if .R.Root.HasRole "deletedReason"}}
+		"deleted_reason": "Deleted via API",
+{{- end}}
+	}).Error
+}
+{{- end}}
 
 {{with .C.FilledIn .R -}}
 // settled refuses a change the form does not allow any more: the answers belong to what

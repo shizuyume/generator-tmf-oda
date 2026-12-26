@@ -1,0 +1,54 @@
+# Penyesuaian point-of-sale.yaml di atas hasil dari point-of-sale.domain.yaml.
+# YAML domain belum bisa menaruh relasi di dalam daftar, jadi produk di keranjang dijadikan pilihan di sini.
+app:
+  brand: { logoLetter: K, title: Kasir, caption: Point of sale }
+  lookups:
+    items:
+      productStatusAvailable:             # hanya produk yang tersedia; harganya tampil di bawah nama
+        api: own
+        path: /product
+        noun: produk
+        ref: ProductRef
+        labelFields: [name]
+        detail: price
+        where: { status: available }
+  pages:
+    sale:
+      config:
+        form:
+          fields:
+            discount: { placeholder: mis. 5000 }
+            total: { placeholder: mis. 49000 }
+            itemItems:
+              minItems: { path: [product.id], message: Pilih minimal satu produk. }
+              item:
+                grid: 2
+                fields:                   # menggantikan seluruh daftar field
+                  - { kind: ref, name: product, lookup: productStatusAvailable, label: Produk, placeholder: Pilih produk, required: { message: Pilih produk. } }
+                  - { kind: number, name: quantity, label: Jumlah, placeholder: mis. 2, integer: true, min: 1, required: { message: Isi jumlah. } }
+                  - { kind: number, name: unitPrice, label: Harga satuan (Rp), placeholder: mis. 22000, integer: true, min: 0, required: { message: Isi harga satuan (Rp). } }
+                  - { kind: text, name: note, label: Catatan, ariaLabel: Catatan, placeholder: mis. es sedikit, maxLength: 150 }
+          payload:
+            item:
+              keepWhen: [product.id]
+              item: { product: { lovRef: product, type: ProductRef, referredType: Product, from: null, as: null } }
+        detail:
+          collections:
+            item:
+              card:
+                title: { text: null, path: product.name }
+                fields:
+                  - { label: Jumlah, value: { path: quantity } }
+                  - { label: Harga satuan (Rp), value: { path: unitPrice } }
+                  - { label: Catatan, value: { path: note } }
+              columns: { product: { value: { path: product.name } } }
+    product:
+      config:
+        form:
+          fields:
+            price: { placeholder: mis. 22000 }
+            cost: { placeholder: mis. 9000 }
+            stock: { placeholder: mis. 100 }
+            minimumStock: { placeholder: mis. 10 }
+    cashierShift:
+      config: { form: { fields: { openingCash: { placeholder: mis. 500000 } } } }

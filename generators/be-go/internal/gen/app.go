@@ -297,6 +297,11 @@ func (c *Component) applyApp(app *ir.App) error {
 		return fmt.Errorf("access.%w", err)
 	}
 	for _, res := range c.Resources { // after access: paths may end at the user
+		for _, rf := range res.Mine() {
+			if c.Security == nil || rf.Model != c.Security.User.Res.Root {
+				return fmt.Errorf("%s.%s: initial: me needs a reference to the resource access.login names", res.Name, rf.Wire)
+			}
+		}
 		if err := r.visible(res, app.Resources[res.Name].Visible); err != nil {
 			return fmt.Errorf("%s.visible: %w", res.Name, err)
 		}
@@ -576,7 +581,10 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 	}
 	for _, rf := range m.Refs {
 		spec := own.References[rf.Wire]
-		rf.Label, rf.Managed = spec.Label, spec.Managed
+		rf.Label, rf.Managed, rf.Mine = spec.Label, spec.Managed, spec.Mine
+		if rf.Mine && rf.Managed {
+			return fmt.Errorf("%s: initial is for what a request can say, and nobody sends what is managed", rf.Wire)
+		}
 		if rf.Managed {
 			rf.Required = false
 			hidden = append(hidden, rf.Wire)

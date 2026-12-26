@@ -55,7 +55,14 @@ var references = map[string][]reference{
 {{- end}}
 }
 
-// limit leaves the records r is true for, in a query on their table.
+{{with .C.PicksMine}}// mine are the attributes of a new record that are about whoever makes it, when nothing else is said.
+var mine = map[string][]string{
+{{- range $segment, $names := .}}
+	{{quote $segment}}: { {{- range $i, $name := $names}}{{if $i}}, {{end}}{{quote $name}}{{end -}} },
+{{- end}}
+}
+
+{{end}}// limit leaves the records r is true for, in a query on their table.
 func (r rule) limit(q *gorm.DB, given map[string]*string) *gorm.DB {
 	if r.sql == "" {
 		return q
@@ -130,6 +137,15 @@ func Offered(ctx context.Context, q *gorm.DB, collection string, params url.Valu
 			given[attribute] = &values[0]
 		}
 	}
+{{- if .C.PicksMine}}
+	if me := access.Me(ctx); action == "create" && me != "" {
+		for _, attribute := range mine[in] {
+			if attribute != r.attribute && given[attribute] == nil {
+				given[attribute] = &me
+			}
+		}
+	}
+{{- end}}
 	q = r.beside.limit(r.itself.limit(q, given), given)
 {{- if .C.Has "access"}}
 	if r.placed {

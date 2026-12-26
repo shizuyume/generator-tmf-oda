@@ -357,6 +357,7 @@ export function domainApi(def: any, world: World) {
     for (const [key, id] of req.params) if (key.startsWith('choiceWith.') && id) given[key.slice('choiceWith.'.length)] = { id };
     const person = access && signedIn(req);
     if (person && !giving(person, of, action).length) throw new Refusal(403, 'Forbidden');
+    if (person && action === 'create') for (const x of refsOf(of)) if (x.initial === 'me' && x.name !== attribute) given[x.name] ??= { id: person.id };
     const open = partsOf(of).filter((p) => p.attribute !== attribute && !given[p.attribute]).map((p) => p.says);
     const placed = !!person && partsOf(of).some((p) => p.attribute === attribute && p.says !== 'own');
     const form = person && formOf(of);
@@ -474,7 +475,7 @@ export function domainApi(def: any, world: World) {
   }
 
   /** What the service makes of the attributes of a request, or refuses them. */
-  function prepared(collection: string, values: Row, before?: Row): Row {
+  function prepared(collection: string, values: Row, before?: Row, person?: Row): Row {
     const { fields, unique = [], actions = [], collections = [], name } = about(collection);
     const refs = refsOf(collection);
     const asked = actions.flatMap((a: any) => (a.kind === 'copy' ? [] : (a.ask ?? []).map((q: any) => q.name ?? q)));
@@ -482,6 +483,7 @@ export function domainApi(def: any, world: World) {
     const out = Object.fromEntries(Object.entries(values).filter(([k]) => ![...fields, ...refs].some((f: any) => f.name === k && closed(f))));
     if (!before) {
       for (const f of fields) if (f.initial !== undefined) out[f.name] ??= f.initial;
+      for (const r of refs) if (r.initial === 'me' && person && isEmpty(out[r.name]?.id)) out[r.name] = ref(people, person);
     }
     const all = { ...before, ...out };
     choosable(collection, before, all);
@@ -1264,7 +1266,7 @@ export function domainApi(def: any, world: World) {
         /** The values to store for those of the request. */
         values(given: Row, before?: Row): Row {
           if (before) changeable(collection, before, given);
-          const out = prepared(collection, given, before);
+          const out = prepared(collection, given, before, person);
           if (!before && access?.review) reviewable(collection, out);
           if (before && collection === people && !same(out[access.login.name] ?? before[access.login.name], before[access.login.name]) && isAbove(before, person)) throw tooHigh();
           if (!sees({ ...before, ...out })) throw outside(person!, collection, action, { ...before, ...out });

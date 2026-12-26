@@ -9,6 +9,7 @@ import (
 {{- if .R.Files}}
 	"{{.Module}}/internal/platform/files"
 {{- end}}
+	"{{.Module}}/internal/platform/jsonx"
 	"{{.Module}}/internal/platform/tmf"
 )
 
@@ -19,6 +20,33 @@ type builder struct {
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
 }
+
+{{- if .R.HasResourceRefs}}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
+}
+{{- end}}
 
 func ptr[T any](v T) *T { return &v }
 
@@ -42,23 +70,17 @@ func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
 	m.{{.Name}} = ptr("1.0") // server-managed (parity B-17)
 {{- else if .OnWire}}
 {{- if eq .Base "json"}}
-	if in.{{.Name}}.Has() {
-		m.{{.Name}} = in.{{.Name}}.V
-	}
+	m.{{.Name}} = in.{{.Name}}.V
+{{- else if .Initial}}
+	m.{{.Name}} = in.{{.Name}}.Or({{$f.InitialExpr}})
 {{- else}}
-	if in.{{.Name}}.Has() {
-		m.{{.Name}} = ptr(in.{{.Name}}.V)
-	}{{if .Initial}} else {
-		m.{{$f.Name}} = ptr({{$f.InitialExpr}})
-	}{{end}}
+	m.{{.Name}} = in.{{.Name}}.Ptr()
 {{- end}}
 {{- end}}
 {{- end}}
 {{- range .Refs}}
 {{- if .Resource}}
-	if in.{{.Name}}.Has() && in.{{.Name}}.V.ID.Has() {
-		m.{{.FK.Name}} = b.attach({{quote .Model.Table}}, in.{{.Name}}.V.ID.V, {{quote .Wire}}, {{.Required}})
-	}
+	m.{{.FK.Name}} = b.refer(in.{{.Name}}, {{quote .Model.Table}}, {{quote .Wire}}, {{.Required}})
 {{- else}}
 	if in.{{.Name}}.Has() {
 		m.{{.Name}} = in.{{.Name}}.V.toModel(b)

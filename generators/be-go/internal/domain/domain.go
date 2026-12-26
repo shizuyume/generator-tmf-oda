@@ -103,6 +103,7 @@ type Reference struct {
 	Until   string       `json:"until"`
 	Has     *ir.HasSpec  `json:"has"`
 	Managed bool         `json:"managed"`
+	Initial string       `json:"initial"` // me = whoever makes the record
 }
 
 // Load reads, validates and converts a domain file.
@@ -245,7 +246,7 @@ func (d *Definition) app() *ir.App {
 			res.Fields[f.Name] = own
 		}
 		for _, ref := range r.References {
-			res.References[ref.Name] = ir.AppReference{Label: ref.Label, Where: ref.Where, From: ref.From, Until: ref.Until, Has: ref.Has, Managed: ref.Managed}
+			res.References[ref.Name] = ir.AppReference{Label: ref.Label, Where: ref.Where, From: ref.From, Until: ref.Until, Has: ref.Has, Managed: ref.Managed, Mine: ref.Initial == "me"}
 		}
 		for _, c := range r.Collections {
 			own := ir.AppCollection{Label: c.Label, Fields: map[string]ir.AppField{}}

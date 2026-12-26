@@ -671,7 +671,8 @@
                     "where": { "$ref": "#/$defs/fitting" }
                   }
                 },
-                "managed": { "type": "boolean" }
+                "managed": { "type": "boolean" },
+                "initial": { "description": "me = whoever makes the record, when the request does not say; the portal does not ask.", "const": "me" }
               }
             }
           },

@@ -158,6 +158,7 @@ export function layoutNames(spec) {
       return [key, {
         attributes: Object.keys(labels),
         dates: datesOf(config),
+        ...((amounts) => (amounts.length ? { amounts } : {}))((form?.fields ?? []).filter((f) => f.kind === 'number').map((f) => f.name)),
         columns: columnsOf(list).map((c) => c.key),
         filters: list.filterFields.map((f) => f.key),
         create: !!(form && list.card.primaryAction),

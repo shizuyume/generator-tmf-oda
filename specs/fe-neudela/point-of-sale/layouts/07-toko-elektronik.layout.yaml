@@ -1,0 +1,181 @@
+# 07 · Toko elektronik
+# Nila dengan bingkai gelap di atas dan samping. Padat seperti ruang kendali.
+# Susunan tampilan aplikasi kasir (neudela-layout/v1). Datanya di ../point-of-sale.domain.yaml.
+# Cara memakainya ada di ../README.md.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+theme:
+  preset: neudela
+  primary: "#4338ca"
+  neutral: gray
+  radius: sm
+  density: compact
+  font: Roboto
+  components:
+    topbar: { tone: dark }
+    sidebar: { tone: dark }
+    table: { lines: grid }
+    badge: { radius: sm }
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - pages: [home]
+    - { group: Kasir, pages: [sale, cashierShift, customer] }
+    - { group: Gudang, pages: [product, category] }
+    - { group: Cabang, pages: [outlet] }
+
+defaults:
+  form: { mode: auto, navigation: scroll, afterCreate: record }
+  detail: { template: main-aside }
+
+pages:
+  home:
+    title: Pusat kendali
+    description: Semua angka penting toko.
+    rows:
+      - - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: sale, title: Lunas, where: { status: paid } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: sale, title: Belum dibayar, where: { status: unpaid } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: cashierShift, title: Shift berjalan, where: { status: open } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: customer, title: Pelanggan Gold, where: { level: gold } }
+      - - span: 3
+          blocks:
+            - { block: breakdown, page: sale, by: status, title: Transaksi menurut status }
+        - span: 3
+          blocks:
+            - { block: breakdown, page: sale, by: paymentMethod, title: Metode bayar }
+        - span: 3
+          blocks:
+            - { block: breakdown, page: product, by: status, title: Ketersediaan produk }
+        - span: 3
+          blocks:
+            - { block: breakdown, page: customer, by: level, title: Tingkat pelanggan }
+      - - span: 9
+          blocks:
+            - { block: recent, page: sale, by: soldAt, limit: 10, title: Transaksi terbaru }
+        - span: 3
+          blocks:
+            - { block: links, title: Mulai cepat, items: [{ page: sale, create: true, label: Transaksi baru }, { page: cashierShift, create: true, label: Buka shift }, { page: product, create: true, label: Tambah produk }, { page: customer, create: true, label: Tambah pelanggan }] }
+
+  # ── penjualan ──
+  sale:
+    statusField: status
+    list:
+      view: table
+      columns: [name, customer, shift, paymentMethod, total, status]
+      filters: [name, status, paymentMethod, orderType, soldAt]
+      pageSize: 25
+      sort: -soldAt
+    form:
+      mode: page
+      navigation: scroll
+      rows:
+        - - span: 5
+            sticky: true
+            sections:
+              - key: pay
+                title: Pembayaran
+                fields: [paymentMethod, discount, total, note]
+              - key: order
+                title: Pesanan
+                fields:
+                  - orderType
+                  - { field: tableNumber, showWhen: { field: orderType, equals: dine_in } }
+                  - customer
+                  - shift
+                  - soldAt
+          - span: 7
+            sections:
+              - { key: cart, title: Keranjang, fields: [itemItems] }
+      controls:
+        soldAt: { default: now }
+        shift: { hint: Hanya shift yang sedang berjalan. }
+        orderType: { control: dropdown, default: take_away }
+        paymentMethod: { control: dropdown, default: cash }
+        customer: { hint: Kosongkan bila bukan pelanggan terdaftar. }
+        total: { hint: Jumlah semua barang dikurangi diskon. }
+      rules:
+        discount: { min: 0 }
+        total: { min: 0 }
+        itemItems: { uniqueBy: false }
+    detail:
+      rows:
+        - - span: 8
+            blocks:
+              - { block: collection, source: item }
+          - span: 4
+            blocks:
+              - { block: key-value, title: Pembayaran, items: [paymentMethod, discount, total, status] }
+        - - span: 8
+            blocks:
+              - { block: key-value, title: Pesanan, items: [shift, orderType, tableNumber, customer, note, cancelReason], display: grid }
+          - span: 4
+            blocks:
+              - { block: timeline }
+
+  cashierShift:
+    statusField: status
+    list: { columns: [name, cashierName, outlet, openedAt, openingCash, status], filters: [name, outlet, status, openedAt], sort: -openedAt }
+    form: { controls: { openedAt: { default: now }, name: { placeholder: Misalnya Sari - Pagi 26 Des } }, rules: { openingCash: { min: 0 } } }
+    detail: { related: [{ page: sale, label: Transaksi, columns: [name, soldAt, paymentMethod, total, status], first: true }] }
+
+  # ── barang ──
+  product:
+    statusField: status
+    list:
+      view: table
+      columns: [sku, name, category, cost, price, stock, status]
+      filters: [name, sku, category, status]
+      pageSize: 25
+      sort: sku
+    form:
+      mode: page
+      rows:
+        - - span: 8
+            sections:
+              - { key: general, title: Produk, fields: [name, sku, category, unit, description] }
+          - span: 4
+            sections:
+              - { key: price, title: Harga, fields: [price, cost] }
+              - { key: stock, title: Stok, fields: [stock, minimumStock] }
+      controls:
+        unit: { default: pcs }
+        sku: { placeholder: Misalnya KOP-001 }
+        minimumStock: { hint: Batas untuk belanja lagi. }
+      rules: { sku: { unique: warning }, price: { min: 0 }, cost: { min: 0 }, stock: { min: 0 }, minimumStock: { min: 0 } }
+    detail:
+      rows:
+        - - span: 4
+            blocks:
+              - { block: key-value, title: Produk, items: [sku, category, unit] }
+          - span: 4
+            blocks:
+              - { block: key-value, title: Harga, items: [price, cost] }
+          - span: 4
+            blocks:
+              - { block: key-value, title: Stok, items: [stock, minimumStock, status] }
+
+  category:
+    list: { columns: [name, description, displayOrder], sort: displayOrder }
+    detail: { related: [{ page: product, label: Produk, columns: [name, sku, price, stock, status], first: true }] }
+
+  # ── pelanggan dan outlet ──
+  customer:
+    list: { view: table, columns: [name, phone, level, point], filters: [name, phone, level] }
+    form: { controls: { level: { control: segmented, default: regular } }, rules: { phone: { unique: warning }, point: { min: 0 }, birthDate: { max: today } } }
+    detail: { related: [{ page: sale, label: Riwayat belanja, columns: [name, soldAt, total, status] }] }
+
+  outlet:
+    statusField: status
+    list: { columns: [name, address, phone, status] }
+    detail: { related: [{ page: cashierShift, label: Shift, columns: [name, cashierName, openedAt, status] }] }

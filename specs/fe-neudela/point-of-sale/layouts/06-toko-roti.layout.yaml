@@ -1,0 +1,162 @@
+# 06 · Toko roti
+# Merah muda lembut, sudut bulat, tombol bundar. Semuanya kartu dan dialog.
+# Susunan tampilan aplikasi kasir (neudela-layout/v1). Datanya di ../point-of-sale.domain.yaml.
+# Cara memakainya ada di ../README.md.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+theme:
+  preset: neudela
+  primary: "#b4376b"
+  neutral: warm
+  radius: xl
+  density: roomy
+  font: Nunito Sans
+  components:
+    button: { radius: full }
+    badge: { radius: full }
+    card: { shadow: md, border: false }
+    topbar: { tone: tint }
+    sidebar: { tone: tint }
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - pages: [home, sale]
+    - { group: Barang, pages: [product, category] }
+    - { group: Toko, pages: [cashierShift, customer, outlet] }
+
+defaults:
+  form: { mode: dialog, navigation: scroll, afterCreate: record }
+  detail: { template: aside-main }
+
+pages:
+  home:
+    title: Selamat datang
+    description: Yang baru keluar dari oven dan yang sudah habis.
+    rows:
+      - - span: 6
+          blocks:
+            - { block: links, title: Mau apa dulu?, items: [{ page: sale, create: true, label: Transaksi baru }, { page: cashierShift, create: true, label: Buka shift }, { page: product, create: true, label: Tambah produk }, { page: customer, create: true, label: Tambah pelanggan }] }
+        - span: 3
+          blocks:
+            - { block: metric, page: product, title: Produk tersedia, where: { status: available } }
+            - { block: metric, page: product, title: Produk habis, where: { status: sold_out } }
+        - span: 3
+          blocks:
+            - { block: metric, page: sale, title: Belum dibayar, where: { status: unpaid } }
+            - { block: metric, page: sale, title: Lunas, where: { status: paid } }
+      - - span: 12
+          blocks:
+            - { block: recent, page: sale, by: soldAt, limit: 4, title: Transaksi terbaru }
+
+  # ── penjualan ──
+  sale:
+    statusField: status
+    list:
+      view: cards
+      columns: [name, soldAt, customer, total, status]
+      filters: [name, status, paymentMethod, orderType, soldAt]
+      pageSize: 10
+      sort: -soldAt
+    form:
+      mode: dialog
+      navigation: scroll
+      size: lg
+      sections:
+        - key: cart
+          title: Pilih roti
+          fields: [itemItems]
+        - key: order
+          title: Pesanan
+          fields:
+            - orderType
+            - { field: shift, span: 6 }
+            - { field: soldAt, span: 6 }
+            - { field: customer, span: 6 }
+            - { field: tableNumber, span: 6, showWhen: { field: orderType, equals: dine_in } }
+        - key: pay
+          title: Pembayaran
+          fields:
+            - paymentMethod
+            - { field: discount, span: 6 }
+            - { field: total, span: 6 }
+            - note
+      controls:
+        soldAt: { default: now }
+        shift: { hint: Hanya shift yang sedang berjalan. }
+        orderType: { control: radio-cards, default: take_away }
+        paymentMethod: { control: segmented, default: cash }
+        customer: { hint: Kosongkan bila bukan pelanggan terdaftar. }
+        total: { hint: Jumlah semua barang dikurangi diskon. }
+      rules:
+        discount: { min: 0 }
+        total: { min: 0 }
+        itemItems: { uniqueBy: false }
+    detail:
+      template: aside-main
+      areas:
+        main:
+          - { block: entity-rows, source: item, limit: 8 }
+        aside:
+          - { block: key-value, title: Pembayaran, items: [paymentMethod, discount, total, status] }
+          - { block: key-value, title: Pesanan, items: [shift, orderType, tableNumber, customer, note, cancelReason] }
+          - { block: timeline }
+
+  cashierShift:
+    statusField: status
+    list: { columns: [name, cashierName, outlet, openedAt, openingCash, status], filters: [name, outlet, status, openedAt], sort: -openedAt }
+    form: { controls: { openedAt: { default: now }, name: { placeholder: Misalnya Sari - Pagi 26 Des } }, rules: { openingCash: { min: 0 } } }
+    detail: { related: [{ page: sale, label: Transaksi, columns: [name, soldAt, paymentMethod, total, status], first: true }] }
+
+  # ── barang ──
+  product:
+    statusField: status
+    list:
+      view: cards
+      columns: [name, category, price, stock, status]
+      filters: [name, sku, category, status]
+      pageSize: 10
+    form:
+      mode: dialog
+      navigation: steps
+      size: md
+      sections:
+        - key: general
+          title: Produk
+          fields: [{ field: name, span: 8 }, { field: sku, span: 4 }, { field: category, span: 6 }, { field: unit, span: 6 }, description]
+        - key: price
+          title: Harga
+          fields: [{ field: price, span: 6 }, { field: cost, span: 6 }]
+        - key: stock
+          title: Stok
+          fields: [{ field: stock, span: 6 }, { field: minimumStock, span: 6 }]
+      controls:
+        unit: { default: pcs }
+        sku: { placeholder: Misalnya KOP-001 }
+        minimumStock: { hint: Batas untuk belanja lagi. }
+      rules: { sku: { unique: warning }, price: { min: 0 }, cost: { min: 0 }, stock: { min: 0 }, minimumStock: { min: 0 } }
+    detail:
+      template: aside-main
+      areas:
+        main:
+          - { block: key-value, title: Produk, items: [sku, category, unit] }
+        aside:
+          - { block: key-value, title: Harga, items: [price, cost] }
+          - { block: key-value, title: Stok, items: [stock, minimumStock, status] }
+
+  category:
+    list: { columns: [name, description, displayOrder], sort: displayOrder }
+    detail: { related: [{ page: product, label: Produk, columns: [name, sku, price, stock, status], first: true }] }
+
+  # ── pelanggan dan outlet ──
+  customer:
+    list: { view: cards, columns: [name, phone, level, point], filters: [name, phone, level] }
+    form: { controls: { level: { control: segmented, default: regular } }, rules: { phone: { unique: warning }, point: { min: 0 }, birthDate: { max: today } } }
+    detail: { related: [{ page: sale, label: Riwayat belanja, columns: [name, soldAt, total, status] }] }
+
+  outlet:
+    statusField: status
+    list: { columns: [name, address, phone, status] }
+    detail: { related: [{ page: cashierShift, label: Shift, columns: [name, cashierName, openedAt, status] }] }

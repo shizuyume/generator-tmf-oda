@@ -107,9 +107,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.{{.R.Root.Class}}, c Cha
 	if err := tx.Model(&model.{{.R.Root.Class}}{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 {{- if .C.GrantNeeds .R}}
 	if err := complete(m); err != nil {
@@ -222,27 +222,15 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	out, there := map[string]any{}, map[string]bool{}
 {{- range .R.Root.Fields}}
 {{- if .Patchable}}
-	if in.{{.Name}}.Set {
-		out[{{quote .Column}}] = nil
-		if in.{{.Name}}.Has(){{if eq .Base "string"}} && strings.TrimSpace(in.{{.Name}}.V) != ""{{end}} {
-			out[{{quote .Column}}], there[{{quote .Wire}}] = {{if eq .Base "json"}}string(in.{{.Name}}.V){{else}}in.{{.Name}}.V{{end}}, true
-		}
-	}
+	there[{{quote .Wire}}] = jsonx.Give(out, {{quote .Column}}, in.{{.Name}})
 {{- end}}
 {{- end}}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
+{{- if .R.HasResourceRefs}}
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
 {{- range .R.Root.Refs}}
 {{- if .Resource}}
-	if in.{{.Name}}.Set {
-		out[{{quote .FK.Column}}] = nil
-		if in.{{.Name}}.Has() && in.{{.Name}}.V.ID.Has() {
-			there[{{quote .Wire}}] = true
-			if id := attach({{quote .Model.Table}}, in.{{.Name}}.V.ID.V, {{quote .Wire}}, true); id != nil {
-				out[{{quote .FK.Column}}] = *id
-			}
-		}
-	}
+	there[{{quote .Wire}}] = b.assign(out, {{quote .FK.Column}}, in.{{.Name}}, {{quote .Model.Table}}, {{quote .Wire}}, true)
+{{- end}}
 {{- end}}
 {{- end}}
 	for _, name := range required {

@@ -11,6 +11,7 @@ import { CustomCard, TextCard } from '../../layout/SharedBlocks';
 import type { HomeBlock, HomeLayout } from '../../layout/types';
 import { useAccess } from '../../service/access';
 import { Breakdown, Links, Metric, Recent, mayFollow } from './HomeBlocks';
+import { Ranking, Trend } from './TrendBlocks';
 
 /** Only some apps have work that is filled in. */
 const WorkBlock = lazy(() => import('../../fill/WorkBlock').catch(loadAgain));
@@ -18,6 +19,8 @@ const WorkBlock = lazy(() => import('../../fill/WorkBlock').catch(loadAgain));
 function renderBlock(block: HomeBlock, i: number): ReactNode {
   switch (block.block) {
     case 'metric': return <Metric key={i} block={block} />;
+    case 'trend': return <Trend key={i} block={block} />;
+    case 'ranking': return <Ranking key={i} block={block} />;
     case 'breakdown': return <Breakdown key={i} block={block} />;
     case 'recent': return <Recent key={i} block={block} />;
     case 'links': return <Links key={i} block={block} />;
@@ -28,7 +31,7 @@ function renderBlock(block: HomeBlock, i: number): ReactNode {
 }
 
 /** The Overview of `pages.home` in spec/layout.yaml. */
-export default function HomePage({ home: { title, description, rows } }: Readonly<{ home: HomeLayout }>) {
+export default function HomePage({ home: { look = 'plain', title, description, rows } }: Readonly<{ home: HomeLayout }>) {
   const { known, may } = useAccess();
   // nothing is asked or offered that the user has no right to
   const shown = (b: HomeBlock) => {
@@ -38,7 +41,7 @@ export default function HomePage({ home: { title, description, rows } }: Readonl
   };
   return (
     <div className="lab-page">
-      <header>
+      <header className={`hm-head hm-head--${look}`}>
         <PageTitle className="lab-page__title">{title ?? BRAND.title}</PageTitle>
         {description && <p className="lab-page__subtitle">{description}</p>}
       </header>

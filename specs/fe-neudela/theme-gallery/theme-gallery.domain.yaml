@@ -1,0 +1,106 @@
+# Data aplikasi contoh untuk membandingkan tema: hanya Produk dan Pesanan.
+# Hanya frontend, dengan API tiruan. Temanya ada di theme-gallery.layout.yaml.
+domain: theme-gallery
+number: thm
+title: Galeri Tema
+version: 1.0.0
+basePath: tmf-api/themeGallery/v1
+language: id
+timeZone: Asia/Jakarta
+
+resources:
+  - name: Order
+    label: Pesanan
+    fields:
+      - { name: name, label: Nomor, type: string, maxLength: 40, autoNumber: "PSN-{0000}" }
+      - { name: customerName, label: Pelanggan, type: string, required: true, maxLength: 100 }
+      - { name: orderDate, label: Tanggal, type: date, required: true }
+      - { name: paymentMethod, label: Metode bayar, type: string, required: true, enum: [cash, qris, card], labels: { cash: Tunai, qris: QRIS, card: Kartu } }
+      - { name: total, label: Total (Rp), type: integer, required: true }
+      - { name: gift, label: Bungkus kado, type: boolean }
+      - { name: note, label: Catatan, type: text }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: unpaid, enum: [unpaid, paid, cancelled], labels: { unpaid: Belum dibayar, paid: Lunas, cancelled: Dibatalkan } }
+    references:
+      - { name: product, label: Produk, resource: Product, required: true }
+    actions:
+      - { name: pay, label: Terima pembayaran, icon: Banknote, from: [unpaid], to: paid, confirm: Pastikan pembayaran sudah diterima., done: Pesanan lunas. }
+      - { name: cancel, label: Batalkan, icon: CircleX, tone: danger, from: [unpaid], to: cancelled, confirm: Pesanan yang dibatalkan tidak bisa dibuka lagi., done: Pesanan dibatalkan. }
+    examples:
+      - { id: ord-1, name: PSN-9059, customerName: Andi Contoh, orderDate: "2026-12-26", paymentMethod: qris, total: 108000, gift: false, status: unpaid, product: { id: prd-3 } }
+      - { id: ord-2, name: PSN-9058, customerName: Eko Contoh, orderDate: "2026-12-26", paymentMethod: qris, total: 31000, gift: false, status: unpaid, product: { id: prd-7 } }
+      - { id: ord-3, name: PSN-9057, customerName: Maya Contoh, orderDate: "2026-12-25", paymentMethod: card, total: 90000, gift: false, note: Tolong pakai pita merah., status: unpaid, product: { id: prd-8 } }
+      - { id: ord-4, name: PSN-9056, customerName: Sari Contoh, orderDate: "2026-12-25", paymentMethod: qris, total: 54000, gift: false, note: Tolong pakai pita merah., status: paid, product: { id: prd-3 } }
+      - { id: ord-5, name: PSN-9055, customerName: Rina Contoh, orderDate: "2026-12-25", paymentMethod: card, total: 255000, gift: true, status: unpaid, product: { id: prd-4 } }
+      - { id: ord-6, name: PSN-9054, customerName: Sari Contoh, orderDate: "2026-12-25", paymentMethod: cash, total: 108000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-7, name: PSN-9053, customerName: Dewi Contoh, orderDate: "2026-12-24", paymentMethod: cash, total: 81000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-8, name: PSN-9052, customerName: Sari Contoh, orderDate: "2026-12-23", paymentMethod: qris, total: 72000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-9, name: PSN-9051, customerName: Maya Contoh, orderDate: "2026-12-22", paymentMethod: qris, total: 76000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-10, name: PSN-9050, customerName: Budi Contoh, orderDate: "2026-12-22", paymentMethod: cash, total: 110000, gift: true, status: cancelled, product: { id: prd-1 } }
+      - { id: ord-11, name: PSN-9049, customerName: Sari Contoh, orderDate: "2026-12-22", paymentMethod: cash, total: 112000, gift: false, status: paid, product: { id: prd-2 } }
+      - { id: ord-12, name: PSN-9048, customerName: Tono Contoh, orderDate: "2026-12-21", paymentMethod: cash, total: 90000, gift: false, note: Tolong pakai pita merah., status: paid, product: { id: prd-8 } }
+      - { id: ord-13, name: PSN-9047, customerName: Dewi Contoh, orderDate: "2026-12-21", paymentMethod: cash, total: 76000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-14, name: PSN-9046, customerName: Budi Contoh, orderDate: "2026-12-20", paymentMethod: cash, total: 135000, gift: false, status: cancelled, product: { id: prd-3 } }
+      - { id: ord-15, name: PSN-9045, customerName: Rina Contoh, orderDate: "2026-12-19", paymentMethod: card, total: 18000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-16, name: PSN-9044, customerName: Sari Contoh, orderDate: "2026-12-19", paymentMethod: cash, total: 56000, gift: false, status: paid, product: { id: prd-2 } }
+      - { id: ord-17, name: PSN-9043, customerName: Rina Contoh, orderDate: "2026-12-19", paymentMethod: card, total: 114000, gift: true, status: cancelled, product: { id: prd-6 } }
+      - { id: ord-18, name: PSN-9042, customerName: Lina Contoh, orderDate: "2026-12-19", paymentMethod: card, total: 18000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-19, name: PSN-9041, customerName: Lina Contoh, orderDate: "2026-12-18", paymentMethod: qris, total: 54000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-20, name: PSN-9040, customerName: Dewi Contoh, orderDate: "2026-12-18", paymentMethod: qris, total: 54000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-21, name: PSN-9039, customerName: Eko Contoh, orderDate: "2026-12-18", paymentMethod: card, total: 27000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-22, name: PSN-9038, customerName: Rina Contoh, orderDate: "2026-12-18", paymentMethod: qris, total: 18000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-23, name: PSN-9037, customerName: Budi Contoh, orderDate: "2026-12-17", paymentMethod: cash, total: 54000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-24, name: PSN-9036, customerName: Maya Contoh, orderDate: "2026-12-17", paymentMethod: qris, total: 255000, gift: true, status: paid, product: { id: prd-4 } }
+      - { id: ord-25, name: PSN-9035, customerName: Tono Contoh, orderDate: "2026-12-16", paymentMethod: cash, total: 170000, gift: false, status: paid, product: { id: prd-4 } }
+      - { id: ord-26, name: PSN-9034, customerName: Eko Contoh, orderDate: "2026-12-16", paymentMethod: card, total: 88000, gift: false, status: paid, product: { id: prd-1 } }
+      - { id: ord-27, name: PSN-9033, customerName: Bayu Contoh, orderDate: "2026-12-16", paymentMethod: card, total: 88000, gift: true, note: Tolong pakai pita merah., status: paid, product: { id: prd-1 } }
+      - { id: ord-28, name: PSN-9032, customerName: Dewi Contoh, orderDate: "2026-12-15", paymentMethod: card, total: 22000, gift: false, note: Tolong pakai pita merah., status: cancelled, product: { id: prd-1 } }
+      - { id: ord-29, name: PSN-9031, customerName: Eko Contoh, orderDate: "2026-12-15", paymentMethod: qris, total: 76000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-30, name: PSN-9030, customerName: Tono Contoh, orderDate: "2026-12-14", paymentMethod: qris, total: 81000, gift: false, note: Diambil sore., status: cancelled, product: { id: prd-3 } }
+      - { id: ord-31, name: PSN-9029, customerName: Dewi Contoh, orderDate: "2026-12-14", paymentMethod: cash, total: 85000, gift: true, status: paid, product: { id: prd-4 } }
+      - { id: ord-32, name: PSN-9028, customerName: Eko Contoh, orderDate: "2026-12-14", paymentMethod: cash, total: 114000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-33, name: PSN-9027, customerName: Andi Contoh, orderDate: "2026-12-13", paymentMethod: cash, total: 22000, gift: false, status: paid, product: { id: prd-1 } }
+      - { id: ord-34, name: PSN-9026, customerName: Eko Contoh, orderDate: "2026-12-10", paymentMethod: qris, total: 93000, gift: false, status: paid, product: { id: prd-7 } }
+      - { id: ord-35, name: PSN-9025, customerName: Budi Contoh, orderDate: "2026-12-05", paymentMethod: qris, total: 81000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-36, name: PSN-9024, customerName: Lina Contoh, orderDate: "2026-11-29", paymentMethod: card, total: 152000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-37, name: PSN-9023, customerName: Andi Contoh, orderDate: "2026-11-24", paymentMethod: qris, total: 90000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-38, name: PSN-9022, customerName: Tono Contoh, orderDate: "2026-11-18", paymentMethod: cash, total: 155000, gift: false, note: Diambil sore., status: paid, product: { id: prd-7 } }
+      - { id: ord-39, name: PSN-9021, customerName: Sari Contoh, orderDate: "2026-11-12", paymentMethod: qris, total: 124000, gift: false, status: paid, product: { id: prd-7 } }
+      - { id: ord-40, name: PSN-9020, customerName: Budi Contoh, orderDate: "2026-11-07", paymentMethod: qris, total: 36000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-41, name: PSN-9019, customerName: Maya Contoh, orderDate: "2026-11-01", paymentMethod: qris, total: 140000, gift: false, note: Tolong pakai pita merah., status: paid, product: { id: prd-2 } }
+      - { id: ord-42, name: PSN-9018, customerName: Maya Contoh, orderDate: "2026-10-27", paymentMethod: cash, total: 18000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-43, name: PSN-9017, customerName: Dewi Contoh, orderDate: "2026-10-21", paymentMethod: cash, total: 56000, gift: true, status: paid, product: { id: prd-2 } }
+      - { id: ord-44, name: PSN-9016, customerName: Bayu Contoh, orderDate: "2026-10-15", paymentMethod: cash, total: 110000, gift: false, status: paid, product: { id: prd-1 } }
+      - { id: ord-45, name: PSN-9015, customerName: Bayu Contoh, orderDate: "2026-10-10", paymentMethod: qris, total: 54000, gift: false, status: paid, product: { id: prd-8 } }
+      - { id: ord-46, name: PSN-9014, customerName: Tono Contoh, orderDate: "2026-10-04", paymentMethod: qris, total: 22000, gift: false, status: paid, product: { id: prd-1 } }
+      - { id: ord-47, name: PSN-9013, customerName: Tono Contoh, orderDate: "2026-09-29", paymentMethod: card, total: 152000, gift: true, status: paid, product: { id: prd-6 } }
+      - { id: ord-48, name: PSN-9012, customerName: Lina Contoh, orderDate: "2026-09-23", paymentMethod: cash, total: 108000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-49, name: PSN-9011, customerName: Bayu Contoh, orderDate: "2026-09-17", paymentMethod: qris, total: 93000, gift: false, status: paid, product: { id: prd-7 } }
+      - { id: ord-50, name: PSN-9010, customerName: Rina Contoh, orderDate: "2026-09-12", paymentMethod: card, total: 112000, gift: false, note: Tolong pakai pita merah., status: paid, product: { id: prd-2 } }
+      - { id: ord-51, name: PSN-9009, customerName: Eko Contoh, orderDate: "2026-09-06", paymentMethod: cash, total: 140000, gift: false, note: Tanpa gula., status: paid, product: { id: prd-2 } }
+      - { id: ord-52, name: PSN-9008, customerName: Budi Contoh, orderDate: "2026-09-01", paymentMethod: cash, total: 85000, gift: true, note: Tolong pakai pita merah., status: paid, product: { id: prd-4 } }
+      - { id: ord-53, name: PSN-9007, customerName: Bayu Contoh, orderDate: "2026-08-26", paymentMethod: qris, total: 114000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-54, name: PSN-9006, customerName: Eko Contoh, orderDate: "2026-08-20", paymentMethod: qris, total: 190000, gift: false, status: paid, product: { id: prd-6 } }
+      - { id: ord-55, name: PSN-9005, customerName: Dewi Contoh, orderDate: "2026-08-15", paymentMethod: qris, total: 28000, gift: false, status: paid, product: { id: prd-2 } }
+      - { id: ord-56, name: PSN-9004, customerName: Andi Contoh, orderDate: "2026-08-09", paymentMethod: qris, total: 85000, gift: false, status: cancelled, product: { id: prd-4 } }
+      - { id: ord-57, name: PSN-9003, customerName: Andi Contoh, orderDate: "2026-08-04", paymentMethod: card, total: 38000, gift: false, note: Diambil sore., status: cancelled, product: { id: prd-6 } }
+      - { id: ord-58, name: PSN-9002, customerName: Bayu Contoh, orderDate: "2026-07-29", paymentMethod: cash, total: 81000, gift: false, status: paid, product: { id: prd-3 } }
+      - { id: ord-59, name: PSN-9001, customerName: Rina Contoh, orderDate: "2026-07-23", paymentMethod: qris, total: 114000, gift: false, status: cancelled, product: { id: prd-6 } }
+
+  - name: Product
+    label: Produk
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 100 }
+      - { name: price, label: Harga (Rp), type: integer, required: true }
+      - { name: stock, label: Stok, type: integer, required: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: status, label: Status, type: string, required: true, enum: [available, sold_out], labels: { available: Tersedia, sold_out: Habis } }
+    examples:
+      - { id: prd-1, name: Kopi Susu Gula Aren, price: 22000, stock: 120, description: Espresso dengan susu segar dan gula aren., status: available }
+      - { id: prd-2, name: Matcha Latte, price: 28000, stock: 45, status: available }
+      - { id: prd-3, name: Croissant Mentega, price: 27000, stock: 18, status: available }
+      - { id: prd-4, name: Biji Kopi Arabika 200 g, price: 85000, stock: 24, status: available }
+      - { id: prd-5, name: Roti Bakar Cokelat, price: 30000, stock: 0, status: sold_out }
+      - { id: prd-6, name: Nasi Goreng Kampung, price: 38000, stock: 35, status: available }
+      - { id: prd-7, name: Mie Ayam Jamur, price: 31000, stock: 8, status: available }
+      - { id: prd-8, name: Americano, price: 18000, stock: 150, status: available }
+      - { id: prd-9, name: Es Kopi Pandan, price: 24000, stock: 0, description: Menu musiman., status: sold_out }

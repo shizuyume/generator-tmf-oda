@@ -174,7 +174,8 @@ const ownReferences = (r) => (r.resourceRefs ?? []).map(({ name, targetResource,
 /** What the service is asked for when a relation is chosen; those to choose before it go by their labels. */
 function choiceConfig(r, { with: others, first }) {
   const named = first.map((name) => ({ name, label: spoken(r.resourceRefs.find((x) => x.name === name)) }));
-  return { of: r.pathSegment, with: others, ...(named.length ? { first: named } : {}) };
+  const kept = others.filter((name) => isMine(r, name));
+  return { of: r.pathSegment, with: others, ...(named.length ? { first: named } : {}), ...(kept.length ? { kept } : {}) };
 }
 
 /** What a record is called in a picker: its name, else its description, else its first texts. */
@@ -309,7 +310,8 @@ function listConfig(ir, m, opts) {
 }
 
 /** PATCH is offered when the API has an update operation with an _MVO request schema. */
-const editable = (r) => !!(r.operations.update && r.createShape && r.updateShape && !(DOMAIN && r.updateShape.properties.length === 0));
+const isMine = (r, name) => !!r.resourceRefs?.some((x) => x.mine && x.name === name);
+const editable = (r) => !!(r.operations.update && r.createShape && r.updateShape && !(DOMAIN && r.updateShape.properties.every((name) => isMine(r, name))));
 
 /** The form fields an edit shows: those read by the payload attributes a PATCH may carry. */
 function editFields(form) {
@@ -596,7 +598,7 @@ function formConfig(ir, m, relations, warnings) {
     if (c.required) guard.push({ required: f.name, message: T.isRequired(labelled(f)) });
   }
   for (const fr of [...(r.flattenedRefs ?? []), ...ownReferences(r)]) {
-    if (!m.createProps.has(fr.name)) continue;
+    if (!m.createProps.has(fr.name) || isMine(r, fr.name)) continue; // whoever makes the record: the service knows
     const req = m.required.has(fr.name);
     if (fr.own && !relations.known(fr.targetRef)) {
       warnings.push(`${r.name}.${fr.name}: ${fr.targetRef} cannot be listed by any API — no picker, left out of the create form`);

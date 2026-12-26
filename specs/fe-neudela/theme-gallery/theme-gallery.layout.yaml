@@ -1,0 +1,249 @@
+# Satu aplikasi dengan 10 tampilan. Pilih tampilannya di kanan atas aplikasi.
+#
+# Tiap tampilan membawa gayanya sendiri (warna, sudut, kepadatan, font, komponen) dan susunannya sendiri:
+#   shell      letak menu (left | right | top | rail | dock) dan lebar halaman (full | centered)
+#   defaults   bentuk form (dialog | page; scroll | tabs | steps) dan halaman record
+#   pages      beranda, bentuk daftar (table | cards | board | feed), dan isi halaman record
+# Yang tidak disebut di sebuah tampilan mengikuti bagian bersama di akhir file.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+themes:
+  # Menu kiri, angka di atas, grafik area dan donut, tabel.
+  - name: 1 · Klasik
+    preset: neudela
+    shell: { navigation: left }
+    pages:
+      home:
+        title: Beranda
+        description: Ringkasan penjualan.
+        rows:
+          - - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: order, title: Semua pesanan }] }
+            - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: order, title: Belum dibayar, where: { status: unpaid } }] }
+            - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: order, title: Penjualan lunas, sum: total, unit: Rp, where: { status: paid } }] }
+            - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: product, title: Produk habis, where: { status: sold_out } }] }
+          - - { span: { base: 12, lg: 8 }, blocks: [{ block: trend, page: order, by: orderDate, until: latest, sum: total, unit: Rp, chart: area, title: Penjualan 14 hari }] }
+            - { span: { base: 12, lg: 4 }, blocks: [{ block: breakdown, page: order, by: status, chart: donut, title: Status pesanan }] }
+          - - { span: 12, blocks: [{ block: recent, page: order, by: orderDate, limit: 5, title: Pesanan terbaru }] }
+
+  # Untuk tablet di meja kasir: menu di bawah, tombol besar, form bertahap.
+  - name: 2 · Kasir sentuh
+    primary: "#c2410c"
+    radius: xl
+    density: roomy
+    font: Nunito Sans
+    components: { topbar: { tone: brand }, card: { shadow: md, border: false }, button: { radius: full } }
+    shell: { navigation: dock, width: centered }
+    defaults: { form: { mode: page, navigation: steps }, detail: { template: stacked } }
+    pages:
+      home:
+        look: center
+        title: Mau apa sekarang?
+        rows:
+          - - span: 12
+              blocks:
+                - { block: links, look: tiles, items: [{ page: order, create: true, label: Pesanan baru, note: Catat penjualan }, { page: order, label: Daftar pesanan, note: Lihat dan terima pembayaran }, { page: product, label: Produk, note: Cek harga dan stok }] }
+          - - { span: { base: 12, md: 6 }, blocks: [{ block: metric, look: filled, page: order, title: Menunggu pembayaran, where: { status: unpaid } }] }
+            - { span: { base: 12, md: 6 }, blocks: [{ block: metric, look: filled, page: product, title: Produk habis, where: { status: sold_out } }] }
+          - - { span: 12, blocks: [{ block: recent, look: tiles, page: order, by: orderDate, limit: 8, title: Baru saja }] }
+      order: { list: { view: cards, columns: [name, status, customerName, product, total], sort: -orderDate } }
+      product: { list: { view: cards } }
+
+  # Semua angka dalam satu layar: jalur ikon, rapat, banyak grafik kecil.
+  - name: 3 · Ruang kendali
+    primary: "#4338ca"
+    neutral: gray
+    radius: sm
+    density: compact
+    font: Roboto
+    components: { topbar: { tone: dark }, sidebar: { tone: dark }, table: { striped: true, lines: grid }, chart: { palette: brand } }
+    shell: { navigation: rail }
+    pages:
+      home:
+        title: Pantauan
+        rows:
+          - - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order, title: Pesanan }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order, title: Belum dibayar, where: { status: unpaid } }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order, title: Lunas, where: { status: paid } }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order, title: Batal, where: { status: cancelled } }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: product, title: Produk }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: product, title: Habis, where: { status: sold_out } }] }
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: trend, page: order, by: orderDate, until: latest, last: 30, chart: line, title: Pesanan 30 hari }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: trend, page: order, by: orderDate, until: latest, last: 30, sum: total, unit: Rp, title: Penjualan 30 hari }] }
+          - - { span: { base: 12, lg: 3 }, blocks: [{ block: breakdown, page: order, by: status, chart: columns, title: Status }] }
+            - { span: { base: 12, lg: 3 }, blocks: [{ block: breakdown, page: order, by: paymentMethod, chart: columns, title: Metode bayar }] }
+            - { span: { base: 12, lg: 3 }, blocks: [{ block: ranking, page: product, by: stock, title: Stok terbanyak }] }
+            - { span: { base: 12, lg: 3 }, blocks: [{ block: recent, page: order, by: orderDate, limit: 5, title: Terbaru }] }
+      order:
+        list: { pageSize: 25, sort: -orderDate }
+        detail:
+          rows:
+            - - { span: { base: 12, md: 4 }, blocks: [{ block: key-value, title: Pelanggan, items: [customerName, orderDate, note], display: rows }] }
+              - { span: { base: 12, md: 4 }, blocks: [{ block: key-value, title: Barang, items: [product, total, gift], display: rows }] }
+              - { span: { base: 12, md: 4 }, blocks: [{ block: key-value, title: Pembayaran, items: [paymentMethod, status], display: rows }] }
+
+  # Halaman di tengah dengan menu atas, sedikit isi, daftar berupa baris besar.
+  - name: 4 · Butik
+    preset: mono
+    radius: none
+    density: roomy
+    font: Plus Jakarta Sans
+    components: { badge: { radius: none }, chart: { palette: brand } }
+    shell: { navigation: top, width: centered }
+    defaults: { detail: { template: stacked } }
+    pages:
+      home:
+        look: center
+        title: Koleksi musim ini
+        description: Sedikit angka, banyak ruang.
+        rows:
+          - - { span: 12, blocks: [{ block: trend, page: order, by: orderDate, per: month, last: 6, until: latest, sum: total, unit: Rp, chart: line, title: Penjualan per bulan }] }
+          - - { span: 12, blocks: [{ block: breakdown, page: order, by: paymentMethod, chart: stacked, title: Cara pelanggan membayar }] }
+          - - { span: 12, blocks: [{ block: links, look: buttons, items: [{ page: product, label: Lihat produk }, { page: order, create: true, label: Buat pesanan }] }] }
+      order: { list: { view: feed, sort: -orderDate } }
+      product: { list: { view: feed } }
+
+  # Pekerjaan sebagai papan: pesanan berpindah kolom menurut statusnya.
+  - name: 5 · Papan kerja
+    preset: forest
+    components: { sidebar: { tone: tint }, badge: { radius: full } }
+    shell: { navigation: left }
+    defaults: { form: { mode: dialog } }
+    pages:
+      home:
+        title: Pekerjaan hari ini
+        rows:
+          - - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: order, title: Sudah lunas, where: { status: paid } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: order, title: Belum dibayar, where: { status: unpaid } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: product, title: Produk tersedia, where: { status: available } }] }
+          - - { span: { base: 12, lg: 5 }, blocks: [{ block: recent, look: timeline, page: order, by: orderDate, limit: 8, title: Yang baru masuk }] }
+            - span: { base: 12, lg: 7 }
+              blocks:
+                - { block: breakdown, page: order, by: status, title: Pesanan menurut status }
+                - { block: links, look: tiles, items: [{ page: order, label: Buka papan }, { page: order, create: true, label: Pesanan baru }] }
+      order: { list: { view: board, pageSize: 25, columns: [name, status, customerName, orderDate, total], sort: -orderDate }, detail: { rows: [[{ span: { base: 12, lg: 4 }, blocks: [{ block: timeline }, { block: text, title: Langkah berikutnya, text: Terima pembayaran agar pesanan pindah ke kolom Lunas. }] }, { span: { base: 12, lg: 8 }, blocks: [{ block: key-value, title: Rincian, items: [product, customerName, total, paymentMethod, gift, note], display: grid }] }]] } }
+      product: { list: { view: board, pageSize: 25 } }
+
+  # Menu di kanan, pita sambutan, dan semuanya kartu.
+  - name: 6 · Toko roti
+    primary: "#b4376b"
+    neutral: warm
+    radius: xl
+    font: Poppins
+    components: { button: { radius: full }, field: { radius: full }, badge: { radius: full }, card: { shadow: md, border: false }, sidebar: { tone: tint } }
+    shell: { navigation: right }
+    defaults: { form: { mode: page, navigation: tabs } }
+    pages:
+      home:
+        look: banner
+        title: Selamat datang di toko
+        description: Roti baru keluar dari oven pukul tujuh.
+        rows:
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: breakdown, page: order, by: paymentMethod, chart: donut, title: Metode bayar }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: ranking, page: product, by: price, unit: Rp, title: Produk termahal }] }
+          - - { span: 12, blocks: [{ block: recent, look: tiles, page: order, by: orderDate, limit: 10, title: Pesanan terbaru }] }
+      order: { list: { view: feed, sort: -orderDate } }
+      product: { list: { view: cards } }
+
+  # Dibaca dari atas ke bawah seperti laporan bulanan.
+  - name: 7 · Laporan
+    primary: "#0f766e"
+    font: Source Sans 3
+    components: { topbar: { tone: brand }, card: { shadow: none }, table: { lines: none } }
+    shell: { navigation: top, width: centered }
+    pages:
+      home:
+        title: Laporan penjualan
+        rows:
+          - - { span: { base: 12, lg: 4 }, blocks: [{ block: text, title: Cara membaca, text: "Batang di kanan adalah penjualan per bulan. Di bawahnya, pesanan terbesar dan cara pelanggan membayar.\n\nArahkan penunjuk ke batang untuk melihat angkanya." }] }
+            - { span: { base: 12, lg: 8 }, blocks: [{ block: trend, page: order, by: orderDate, per: month, last: 6, until: latest, sum: total, unit: Rp, title: Penjualan per bulan }] }
+          - - { span: 12, blocks: [{ block: ranking, page: order, by: total, label: customerName, unit: Rp, limit: 8, title: Pesanan terbesar }] }
+          - - { span: { base: 12, md: 6 }, blocks: [{ block: breakdown, page: order, by: paymentMethod, chart: columns, title: Metode bayar }] }
+            - { span: { base: 12, md: 6 }, blocks: [{ block: breakdown, page: order, by: status, chart: columns, title: Status }] }
+
+  # Kolom kiri tetap terlihat saat kolom kanan digulir.
+  - name: 8 · Aktivitas
+    primary: "#a8321f"
+    neutral: warm
+    font: IBM Plex Sans
+    components: { sidebar: { tone: brand }, card: { shadow: sm } }
+    shell: { navigation: rail }
+    defaults: { detail: { template: aside-main } }
+    pages:
+      home:
+        title: Aktivitas
+        rows:
+          - - span: { base: 12, lg: 4 }
+              sticky: true
+              blocks:
+                - { block: metric, look: filled, page: order, title: Penjualan lunas, sum: total, unit: Rp, where: { status: paid } }
+                - { block: metric, look: ring, page: order, title: Belum dibayar, where: { status: unpaid } }
+                - { block: breakdown, page: order, by: status, chart: stacked, title: Status }
+            - span: { base: 12, lg: 8 }
+              blocks:
+                - { block: recent, look: timeline, page: order, by: orderDate, limit: 15, title: Riwayat pesanan }
+      order: { list: { view: cards, sort: -orderDate } }
+
+  # Jalan pintas di kiri, angka di kanan, batang mendatar.
+  - name: 9 · Dermaga
+    preset: ocean
+    components: { field: { radius: full }, table: { striped: true, lines: none } }
+    shell: { navigation: left }
+    defaults: { form: { mode: page, navigation: scroll }, detail: { template: aside-main } }
+    pages:
+      home:
+        look: banner
+        title: Dermaga
+        description: Penjualan mingguan dan jalan pintas.
+        rows:
+          - - { span: { base: 12, lg: 3 }, blocks: [{ block: links, title: Mulai, items: [{ page: order, create: true, label: Pesanan baru }, { page: product, create: true, label: Tambah produk }, { page: order, label: Semua pesanan }] }] }
+            - { span: { base: 12, lg: 9 }, blocks: [{ block: trend, page: order, by: orderDate, per: week, last: 12, until: latest, chart: columns, title: Pesanan per minggu }] }
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: breakdown, page: order, by: paymentMethod, title: Metode bayar }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: ranking, page: product, by: stock, title: Stok produk }] }
+
+  # Satu grafik besar lebih dulu, lalu tiga angka berwarna.
+  - name: 10 · Eksekutif
+    primary: "#6d28d9"
+    radius: lg
+    density: roomy
+    components: { topbar: { tone: dark }, sidebar: { tone: dark }, card: { shadow: lg, border: false }, chart: { palette: brand } }
+    shell: { navigation: dock }
+    defaults: { form: { mode: dialog, navigation: tabs }, detail: { template: stacked } }
+    pages:
+      home:
+        title: Ikhtisar
+        rows:
+          - - { span: 12, blocks: [{ block: trend, page: order, by: orderDate, per: week, last: 12, until: latest, sum: total, unit: Rp, chart: area, title: Penjualan per minggu }] }
+          - - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: filled, page: order, title: Total penjualan lunas, sum: total, unit: Rp, where: { status: paid } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: filled, page: order, title: Belum tertagih, sum: total, unit: Rp, where: { status: unpaid } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: filled, page: order, title: Jumlah pesanan }] }
+          - - { span: { base: 12, lg: 5 }, blocks: [{ block: breakdown, page: order, by: status, chart: donut, title: Komposisi status }] }
+            - { span: { base: 12, lg: 7 }, blocks: [{ block: ranking, page: order, by: total, label: customerName, unit: Rp, limit: 6, title: Pesanan terbesar }] }
+
+# ── bersama: berlaku di semua tampilan, kecuali ditimpa di atas ──
+shell:
+  aboutApi: false
+  menu: [{ pages: [home, order, product] }]
+
+defaults:
+  form: { mode: auto, navigation: scroll, afterCreate: record }
+  detail: { template: main-aside }
+
+pages:
+  order:
+    statusField: status
+    list: { sort: -orderDate }
+    form:
+      sections:
+        - { key: pelanggan, title: Pelanggan, fields: [{ field: customerName, span: { base: 12, md: 6 } }, { field: orderDate, span: { base: 12, md: 6 } }] }
+        - { key: pesanan, title: Pesanan, fields: [product, { field: total, span: { base: 12, md: 6 } }, { field: gift, span: { base: 12, md: 6 } }, note] }
+        - { key: pembayaran, title: Pembayaran, fields: [paymentMethod] }
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Pesanan, items: [product, customerName, total, gift, note], display: grid }
+        aside:
+          - { block: key-value, title: Pembayaran, items: [paymentMethod, status, orderDate] }
+  product:
+    statusField: status
+    detail: { related: [{ page: order }] }

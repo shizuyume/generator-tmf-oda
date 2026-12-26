@@ -3,7 +3,7 @@ import type { Expr } from './expr';
 import type { ICONS } from '../app/icons';
 import type { SortModel } from '../components/list-table/types';
 import type { LookupMore, LookupOption } from '../service/lookupService';
-import type { ArrangedPage, Scalar } from '../layout/types';
+import type { ArrangedPage, ListView, Scalar } from '../layout/types';
 
 // A resource page described as data. The runtime in src/resource renders it; the generator
 // writes one config per page (src/pages/<page>/config.ts) from the neudela-fe/v1 spec.
@@ -143,7 +143,9 @@ export interface ListConfig {
   filterFields: FilterFieldConfig[];
   rowActions: RowActionConfig[];
   /** How it opens (layout `list.view`, `pageSize`, `sort`); absent = a table of 10 in the order of the service. */
-  view?: 'table' | 'cards';
+  view?: ListView;
+  /** view board: the values of the status, a column each, in this order. */
+  board?: { attribute: string; values: { value: string; label: string }[] };
   pageSize?: number;
   sort?: SortModel;
   mobileCard: {
@@ -212,6 +214,8 @@ export interface ChoiceConfig {
   with: string[];
   /** Those of them that have to be chosen before this one, by what they are called in a sentence. */
   first?: { name: string; label: string }[];
+  /** Those of them that no form asks for, as the service fills them in: of a record that is there, they are what they were. */
+  kept?: string[];
   /** Set by the app: the step the form is for (absent: to create or to change a record), … */
   step?: string;
   /** … and what the record refers to that is not in the form, or not filled in: ids by relation. */

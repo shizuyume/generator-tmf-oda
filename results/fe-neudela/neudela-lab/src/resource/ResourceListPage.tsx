@@ -135,9 +135,9 @@ export default function ResourceListPage({
   const wanted = JSON.stringify(query);
   /** Only what the rows show: a service need not load the rest of every record. */
   const fields = useMemo(() => {
-    const read = [...Object.values(list.rowFrom).flatMap(readBy), ...askedOfRecord(config)];
+    const read = [...Object.values(list.rowFrom).flatMap(readBy), ...askedOfRecord(config), ...(list.board ? [list.board.attribute] : [])];
     return read.includes('') ? undefined : [...new Set(['id', ...read])].join();
-  }, [config, list.rowFrom]);
+  }, [config, list.rowFrom, list.board]);
   const [{ rows, total }, setAnswer] = useState<Answer>(() => seen(service).get(wanted) ?? NOTHING);
   /** The query whose answer (or refusal) is on screen; for another one the answer is still to come. */
   const [answered, setAnswered] = useState<string | null>(null);
@@ -343,7 +343,9 @@ export default function ResourceListPage({
         buttonActionVariant={card.buttonActionVariant}
         rowLabel={(r) => String(at(r, card.rowLabel))}
         renderMobileCard={renderMobileCard}
-        renderCard={list.view === 'cards' ? renderCard : undefined}
+        renderCard={list.view === 'cards' || list.board ? renderCard : undefined}
+        board={list.board && { values: list.board.values, of: (r) => String(at(r[RECORD], list.board!.attribute) ?? '') }}
+        feed={list.view === 'feed'}
         search={searchInput}
         onSearchChange={setSearchInput}
         searchPlaceholder={card.searchPlaceholder}

@@ -600,6 +600,9 @@
         "statusReason"
       ],
       "dates": [],
+      "amounts": [
+        "sequence"
+      ],
       "columns": [
         "name",
         "status",
@@ -1650,6 +1653,9 @@
       "dates": [
         "publishedAt"
       ],
+      "amounts": [
+        "maxRevision"
+      ],
       "columns": [
         "name",
         "status",
@@ -1783,6 +1789,9 @@
       "dates": [
         "startDate",
         "endDate"
+      ],
+      "amounts": [
+        "dayOfMonth"
       ],
       "columns": [
         "name",
@@ -2445,6 +2454,9 @@
         "eventCode"
       ],
       "dates": [],
+      "amounts": [
+        "reminderMinutes"
+      ],
       "columns": [
         "name",
         "eventCode",

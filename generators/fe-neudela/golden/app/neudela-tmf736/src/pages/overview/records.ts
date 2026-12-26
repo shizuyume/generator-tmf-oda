@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Scalar } from '../../layout/types';
+import type { Period, Scalar } from '../../layout/types';
 import type { ResourceService, ReviewConfig } from '../../resource/types';
 import { getErrorMessage } from '../../service';
 import { isOneOf } from '../../service/jsonpath';
+import { TEXT } from '../../text';
 
 // What the Overview asks the service: how many records there are, per value, and the latest ones.
 
@@ -75,6 +76,69 @@ export async function countPerValue(list: List, attribute: string, wanted: strin
     counts = new Map(asked.map((v, i) => [v, exact[i]]));
   }
   return { total, counts, rest: total - [...counts.values()].reduce((sum, n) => sum + n, 0), restIsEmpty: all };
+}
+
+/** Records that are read at most to add something up. */
+const MOST = 2000;
+
+/** What the values of a number come to over all records that have these values. */
+export async function sumRecords(list: List, attribute: string, where: Where = {}, signal?: AbortSignal): Promise<number> {
+  const tests = Object.entries(where).map(([a, wanted]) => isOneOf(a, [wanted].flat()));
+  const page = (offset: number) => list({ offset, limit: PAGE, sort: 'id', fields: `id,${attribute}`, ...(tests.length ? { filter: `$[?(${tests.join(' && ')})]` } : {}) }, signal);
+  const first = await page(0);
+  // a part of the sum would look like all of it
+  if (first.total > MOST) throw new Error(TEXT.home.tooMany(MOST));
+  const others = [];
+  for (let offset = PAGE; offset < first.total; offset += PAGE) others.push((await page(offset)).data);
+  return [first.data, ...others].flat().reduce((sum, r) => sum + (Number(r[attribute]) || 0), 0);
+}
+
+export interface Bucket {
+  from: Date;
+  value: number;
+}
+
+/** A day (`2026-01-31`) is that day wherever one is; a moment belongs to the day it is here. */
+const dateOf = (value: unknown): Date | null => {
+  const text = String(value ?? '');
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T00:00` : text);
+  return text && !Number.isNaN(date.getTime()) ? date : null;
+};
+
+/** The first day of the period `steps` after the one with this date; weeks begin on Monday. */
+function periodOf(date: Date, per: Period, steps = 0): Date {
+  const [y, m, d] = [date.getFullYear(), date.getMonth(), date.getDate()];
+  if (per === 'month') return new Date(y, m + steps, 1);
+  return per === 'week' ? new Date(y, m, d - ((date.getDay() + 6) % 7) + 7 * steps) : new Date(y, m, d + steps);
+}
+
+/**
+ * How many records there are per period, or what a number of them comes to. The records are read from the
+ * latest on, until the first period; of periods that could not be read whole nothing is said.
+ */
+export async function perPeriod(list: List, { by, sum, per, last, until }: { by: string; sum?: string; per: Period; last: number; until: 'today' | 'latest' }, signal?: AbortSignal): Promise<Bucket[]> {
+  let end = until === 'today' ? periodOf(new Date(), per) : undefined;
+  const read: { date: Date; value: number }[] = [];
+  let whole = false;
+  for (let offset = 0; offset < MOST && !whole; offset += PAGE) {
+    const { data, total } = await list({ offset, limit: PAGE, sort: `-${by}`, fields: ['id', by, sum].filter(Boolean).join() }, signal);
+    for (const r of data) {
+      const date = dateOf(r[by]);
+      if (!date) continue;
+      end ??= periodOf(date, per);
+      read.push({ date, value: sum ? Number(r[sum]) || 0 : 1 });
+    }
+    const oldest = read.at(-1)?.date;
+    whole = data.length === 0 || offset + data.length >= total || !!(end && oldest && oldest < periodOf(end, per, 1 - last));
+  }
+  if (!end) return [];
+  const buckets = Array.from({ length: last }, (_, i) => ({ from: periodOf(end, per, i + 1 - last), value: 0 }));
+  for (const { date, value } of read) {
+    const at = periodOf(date, per).getTime();
+    const bucket = buckets.find((b) => b.from.getTime() === at);
+    if (bucket) bucket.value += value;
+  }
+  return whole ? buckets : buckets.filter((b) => b.from > read.at(-1)!.date);
 }
 
 interface Loaded<T> {

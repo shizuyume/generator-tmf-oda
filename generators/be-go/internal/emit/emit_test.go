@@ -228,9 +228,57 @@ func TestStatusChangedByHand(t *testing.T) {
 	src, _ := os.ReadFile(filepath.Join(o.ServiceDir, "internal/insp/person/service.go"))
 	_, guarded, _ := strings.Cut(string(src), "if !samePtr(cur.Status, after.Status) {")
 	guarded, _, _ = strings.Cut(guarded, "// Events")
-	for _, call := range []string{"access.Own(ctx, tx, Segment, id)", "access.Kept(ctx, tx)", "account.EndSessions(ctx, tx, id)"} {
+	for _, call := range []string{"access.Own(ctx, tx, Segment, cur.ID)", "access.Kept(ctx, tx)", "account.EndSessions(ctx, tx, cur.ID)"} {
 		if !strings.Contains(guarded, call) {
 			t.Errorf("PATCH does not call %s:\n%s", call, guarded)
+		}
+	}
+}
+
+// When steps ask for all there is to a record, PATCH changes nothing: least of all everything.
+func TestPatchTakesNothingWhenStepsAskForAll(t *testing.T) {
+	d := definition("inspection")(t)
+	plan := d.App.Resources["InspectionPlan"]
+	plan.Actions = append(plan.Actions, ir.ActionSpec{Name: "correct", Ask: ir.Asks([]any{"endDate", "sheet", "site"})})
+	d.App.Resources["InspectionPlan"] = plan
+	o := opts(t, t.TempDir())
+	reg, _ := profile.Load("")
+	o.Profile, _ = reg.Get("enterprise")
+	if _, err := Run(o, d); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"inspectionplan": "updateProps = []string{}", "region": "updateProps = []string(nil)"} {
+		src, err := os.ReadFile(filepath.Join(o.ServiceDir, "internal/insp", file, "service.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), want+"\n") {
+			t.Errorf("%s: no %s", file, want)
+		}
+	}
+}
+
+// Whoever makes a record is known: the service fills them in, and knows them when something is
+// chosen to go with them.
+func TestRecordsAboutWhoeverMakesThem(t *testing.T) {
+	d := definition("inspection")(t)
+	placement := d.App.Resources["Placement"]
+	person := placement.References["person"]
+	person.Mine = true
+	placement.References["person"] = person
+	o := opts(t, t.TempDir())
+	reg, _ := profile.Load("")
+	o.Profile, _ = reg.Get("enterprise")
+	if _, err := Run(o, d); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"placement/service.go": `range []string{"person"} {`, "choice/choice.go": `"placement": {"person"},`} {
+		src, err := os.ReadFile(filepath.Join(o.ServiceDir, "internal/insp", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), want) {
+			t.Errorf("%s: no %s", file, want)
 		}
 	}
 }

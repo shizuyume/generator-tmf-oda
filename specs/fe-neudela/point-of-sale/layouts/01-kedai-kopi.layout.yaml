@@ -1,0 +1,157 @@
+# 01 · Kedai kopi
+# Cokelat hangat. Keranjang di kiri, pembayaran tetap terlihat di kanan.
+# Susunan tampilan aplikasi kasir (neudela-layout/v1). Datanya di ../point-of-sale.domain.yaml.
+# Cara memakainya ada di ../README.md.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+theme:
+  preset: forest
+  primary: "#7a4a2b"
+  neutral: warm
+  radius: lg
+  font: Poppins
+  components:
+    sidebar: { tone: tint }
+    badge: { radius: full }
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - pages: [home, sale]
+    - { group: Barang, pages: [product, category] }
+    - { group: Toko, pages: [cashierShift, customer, outlet] }
+
+defaults:
+  form: { mode: auto, navigation: scroll, afterCreate: record }
+  detail: { template: main-aside }
+
+pages:
+  home:
+    title: Kedai hari ini
+    description: Pesanan yang masuk dan yang masih menunggu dibayar.
+    rows:
+      - - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: sale, title: Belum dibayar, where: { status: unpaid } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: sale, title: Lunas, where: { status: paid } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: cashierShift, title: Shift berjalan, where: { status: open } }
+        - span: { base: 6, lg: 3 }
+          blocks:
+            - { block: metric, page: product, title: Produk habis, where: { status: sold_out } }
+      - - span: 8
+          blocks:
+            - { block: recent, page: sale, by: soldAt, limit: 6, title: Transaksi terbaru }
+        - span: 4
+          blocks:
+            - { block: links, title: Mulai cepat, items: [{ page: sale, create: true, label: Transaksi baru }, { page: cashierShift, create: true, label: Buka shift }, { page: product, create: true, label: Tambah produk }, { page: customer, create: true, label: Tambah pelanggan }] }
+            - { block: breakdown, page: sale, by: orderType, title: Jenis pesanan }
+
+  # ── penjualan ──
+  sale:
+    statusField: status
+    list:
+      view: table
+      columns: [name, soldAt, orderType, tableNumber, total, status]
+      filters: [name, status, paymentMethod, orderType, soldAt]
+      pageSize: 10
+      sort: -soldAt
+    form:
+      mode: page
+      navigation: scroll
+      rows:
+        - - span: 8
+            sections:
+              - { key: cart, title: Keranjang, fields: [itemItems] }
+          - span: 4
+            sticky: true
+            sections:
+              - key: pay
+                title: Pembayaran
+                fields: [paymentMethod, discount, total, note]
+              - key: order
+                title: Pesanan
+                fields:
+                  - orderType
+                  - { field: tableNumber, showWhen: { field: orderType, equals: dine_in } }
+                  - customer
+                  - shift
+                  - soldAt
+      controls:
+        soldAt: { default: now }
+        shift: { hint: Hanya shift yang sedang berjalan. }
+        orderType: { control: segmented, default: dine_in }
+        paymentMethod: { control: dropdown, default: cash }
+        customer: { hint: Kosongkan bila bukan pelanggan terdaftar. }
+        total: { hint: Jumlah semua barang dikurangi diskon. }
+      rules:
+        discount: { min: 0 }
+        total: { min: 0 }
+        itemItems: { uniqueBy: false }
+    detail:
+      template: main-aside
+      areas:
+        main:
+          - { block: collection, source: item }
+        aside:
+          - { block: key-value, title: Pembayaran, items: [paymentMethod, discount, total, status] }
+          - { block: key-value, title: Pesanan, items: [shift, orderType, tableNumber, customer, note, cancelReason] }
+          - { block: timeline }
+
+  cashierShift:
+    statusField: status
+    list: { columns: [name, cashierName, outlet, openedAt, openingCash, status], filters: [name, outlet, status, openedAt], sort: -openedAt }
+    form: { controls: { openedAt: { default: now }, name: { placeholder: Misalnya Sari - Pagi 26 Des } }, rules: { openingCash: { min: 0 } } }
+    detail: { related: [{ page: sale, label: Transaksi, columns: [name, soldAt, paymentMethod, total, status], first: true }] }
+
+  # ── barang ──
+  product:
+    statusField: status
+    list:
+      view: cards
+      columns: [name, category, price, stock, status]
+      filters: [name, sku, category, status]
+      pageSize: 10
+    form:
+      mode: page
+      rows:
+        - - span: 8
+            sections:
+              - { key: general, title: Produk, fields: [name, sku, category, unit, description] }
+          - span: 4
+            sections:
+              - { key: price, title: Harga, fields: [price, cost] }
+              - { key: stock, title: Stok, fields: [stock, minimumStock] }
+      controls:
+        unit: { default: pcs }
+        sku: { placeholder: Misalnya KOP-001 }
+        minimumStock: { hint: Batas untuk belanja lagi. }
+      rules: { sku: { unique: warning }, price: { min: 0 }, cost: { min: 0 }, stock: { min: 0 }, minimumStock: { min: 0 } }
+    detail:
+      template: main-aside
+      areas:
+        main:
+          - { block: key-value, title: Produk, items: [sku, category, unit] }
+        aside:
+          - { block: key-value, title: Harga, items: [price, cost] }
+          - { block: key-value, title: Stok, items: [stock, minimumStock, status] }
+
+  category:
+    list: { columns: [name, description, displayOrder], sort: displayOrder }
+    detail: { related: [{ page: product, label: Produk, columns: [name, sku, price, stock, status], first: true }] }
+
+  # ── pelanggan dan outlet ──
+  customer:
+    list: { view: table, columns: [name, phone, level, point], filters: [name, phone, level] }
+    form: { controls: { level: { control: segmented, default: regular } }, rules: { phone: { unique: warning }, point: { min: 0 }, birthDate: { max: today } } }
+    detail: { related: [{ page: sale, label: Riwayat belanja, columns: [name, soldAt, total, status] }] }
+
+  outlet:
+    statusField: status
+    list: { columns: [name, address, phone, status] }
+    detail: { related: [{ page: cashierShift, label: Shift, columns: [name, cashierName, openedAt, status] }] }

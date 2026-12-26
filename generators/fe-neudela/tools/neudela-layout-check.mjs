@@ -340,6 +340,29 @@ acceptsLayout('every part of a theme', (_p, l) => {
     tokens: { light: { '--color-bg-canvas': '#f6f8fb', '--shadow-sm': '0 1px 3px rgba(16, 24, 40, .1)' }, dark: { '--color-border': 'var(--slate-700)' } },
   };
 });
+rejects('themes: only one', 'must NOT have fewer than 2 items', (_p, l) => { delete l.theme; l.themes = [{ name: 'A' }]; });
+rejects('themes: one without a name', "must have required property 'name'", (_p, l) => { delete l.theme; l.themes = [{ name: 'A' }, { preset: 'ocean' }]; });
+rejects('themes: the same name twice', 'themes', (_p, l) => { delete l.theme; l.themes = [{ name: 'A' }, { name: 'A', preset: 'ocean' }]; });
+rejects('themes: next to theme', 'not both', (_p, l) => { l.theme = { preset: 'mono' }; l.themes = [{ name: 'A' }, { name: 'B' }]; });
+rejects('themes: a button nobody sees', 'themes[1].primary: #ffffff is almost white', (_p, l) => { delete l.theme; l.themes = [{ name: 'A' }, { name: 'B', primary: '#ffffff' }]; });
+acceptsLayout('themes to choose from', (_p, l) => { delete l.theme; l.themes = [{ name: 'Neudela' }, { name: 'Laut', preset: 'ocean', font: 'Poppins' }]; });
+rejects('themes: a page of one that does not exist', 'themes[1] (B): pages: "nowhere" is not a resource page', (_p, l) => { delete l.theme; l.themes = [{ name: 'A' }, { name: 'B', pages: { nowhere: { list: { view: 'cards' } } } }]; });
+rejectsHome('a trend by something that is no date', 'home.trend.by: "lifecycleStatus" does not exist', { block: 'trend', page: OFFER, by: 'lifecycleStatus' });
+rejectsHome('a sum of something that is no number', 'home.metric.sum: "name" does not exist', { block: 'metric', page: OFFER, title: 'x', sum: 'name' });
+rejectsHome('a ring without what it is a part of', 'a ring shows which part of all records it is', { block: 'metric', page: OFFER, look: 'ring' });
+rejectsHome('a chart nobody can draw', 'must be equal to one of the allowed values', { block: 'breakdown', page: OFFER, by: 'lifecycleStatus', chart: 'pie' });
+rejects('a board without a status', 'a board has a column per status', (_p, l) => { l.pages[OFFER].list = { ...l.pages[OFFER].list, view: 'board' }; delete l.pages[OFFER].statusField; });
+acceptsLayout('themes with a menu, an Overview and lists of their own', (_p, l) => {
+  delete l.theme;
+  l.themes = [{ name: 'A' }, ...['right', 'top', 'rail', 'dock'].map((navigation) => ({
+    name: navigation, shell: { navigation, width: 'centered' }, defaults: { form: { mode: 'dialog' } },
+    pages: { home: { look: 'banner', rows: [[{ blocks: [
+      ...['bars', 'columns', 'donut', 'stacked'].map((chart) => ({ block: 'breakdown', page: OFFER, by: 'lifecycleStatus', chart })),
+      ...['columns', 'line', 'area'].map((chart) => ({ block: 'trend', page: 'importJob', by: 'creationDate', per: 'month', last: 6, until: 'latest', chart })),
+      { block: 'metric', page: OFFER, look: 'ring', where: { lifecycleStatus: 'Active' } }, { block: 'recent', page: 'importJob', by: 'creationDate', look: 'timeline' }, { block: 'links', look: 'tiles', items: [{ page: OFFER }] },
+    ] }]] }, [OFFER]: { statusField: 'lifecycleStatus', list: { view: navigation === 'top' ? 'feed' : 'board' } } },
+  }))];
+});
 acceptsLayout('a font of your own', (_p, l) => { l.theme = { font: { name: 'Acme Sans', stylesheet: '/fonts/acme.css' } }; });
 acceptsLayout('every way to show a form', (p, l) => {
   l.defaults.form = { mode: 'auto', size: 'auto' };

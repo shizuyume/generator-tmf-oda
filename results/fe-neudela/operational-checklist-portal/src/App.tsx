@@ -19,6 +19,8 @@ import { createProtectedPage } from './federation/createProtectedPage';
 import { loadAgain } from './fresh';
 import { useCentered } from './hooks/useCentered';
 import { HOME, SHELL } from './layout';
+import { ARRANGED_BY_THEME, saveTheme } from './layout/chosen';
+import { THEME_NAMES, readInitialTheme, wearTheme } from './layout/themes';
 import NotFoundPage from './pages/NotFoundPage';
 import ApiOverview from './pages/overview/ApiOverview';
 import { toAddress } from './resource/address';
@@ -48,9 +50,10 @@ function readInitialDarkMode(): boolean {
  * not, so without this the page switched first and the components faded in after it.
  * `.dark-theme` sits on <html> too: the page scrollbar and color-scheme belong to the root.
  */
-function applyTheme(dark: boolean) {
+function applyTheme(dark: boolean, theme?: string) {
   const root = document.documentElement;
   root.classList.add('theme-switching');
+  wearTheme(theme);
   root.classList.toggle('dark-theme', dark);
   document.body.classList.toggle('dark-theme', dark);
   void root.offsetHeight; // force the restyle while transitions are disabled
@@ -69,6 +72,9 @@ const ProfilePage = pageOf('ProfilePage');
 const SignOutPage = pageOf('SignOutPage');
 const NoAccessPage = pageOf('NoAccessPage');
 const DeniedPage = pageOf('DeniedPage');
+
+// signing in, too, is shown in the theme that was chosen
+wearTheme(readInitialTheme());
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -97,6 +103,7 @@ function Shell() {
     home: { href: root, onClick: () => navigate('/') },
   }), [navigate, root, may]);
   const [darkMode, setDarkMode] = useState(readInitialDarkMode);
+  const [theme, setTheme] = useState(readInitialTheme);
   /** Signed in, but nobody has given them anything to do yet. */
   const rights = Object.values(access?.permissions ?? {});
   const without = !!SESSION && rights.length > 0 && rights.every((all) => all.length === 0);
@@ -108,31 +115,41 @@ function Shell() {
   // before paint, so no frame ever shows the old theme next to the new one
   // (index.html already set it on first load — this keeps it in sync afterwards)
   useLayoutEffect(() => {
-    applyTheme(darkMode);
+    applyTheme(darkMode, theme);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, darkMode ? 'dark' : 'light');
     } catch {
       // not persisted — the toggle still works for this session
     }
-  }, [darkMode]);
+  }, [darkMode, theme]);
 
   // The whole page cross-fades in one go via the View Transitions API when available;
   // flushSync makes React commit (and the layout effect apply the theme) inside the
   // transition callback, so the new snapshot already has the new theme.
-  const changeTheme = useCallback((dark: boolean) => {
+  const crossFade = useCallback((change: () => void) => {
     if (typeof document.startViewTransition !== 'function' || prefersReducedMotion()) {
-      setDarkMode(dark);
+      change();
       return;
     }
     document.startViewTransition(() => {
-      flushSync(() => setDarkMode(dark));
+      flushSync(change);
     });
   }, []);
+  const changeDark = useCallback((dark: boolean) => crossFade(() => setDarkMode(dark)), [crossFade]);
+
+  const changeLook = (name: string) => {
+    if (!ARRANGED_BY_THEME) {
+      crossFade(() => setTheme(name));
+      return;
+    }
+    saveTheme(name);
+    window.location.reload(); // chosen.ts
+  };
 
   useCentered(nav, '.is-active', known && pathname); // before that the menu is not complete
 
   return (
-    <div className={`lab-shell lab-shell--nav-${SHELL.navigation}`}>
+    <div className={`lab-shell lab-shell--nav-${SHELL.navigation} lab-shell--${SHELL.width}`}>
       <a href="#main" className="lab-skip" onClick={(e) => { e.preventDefault(); main.current!.focus(); }}>{TEXT.shell.skip}</a>
       <header className="lab-topbar">
         <div className="lab-topbar__brand">
@@ -148,9 +165,15 @@ function Shell() {
             <a className="lab-account__out" href={SHELL.account.signOut}>{TEXT.shell.signOut}</a>
           </div>
         )}
+        {/* a native list: the arrow keys go from one theme to the next */}
+        {THEME_NAMES.length > 0 && (
+          <select className="lab-themes" aria-label={TEXT.shell.theme} value={theme} onChange={(e) => changeLook(e.target.value)}>
+            {THEME_NAMES.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        )}
         {SESSION
-          ? <Suspense fallback={null}><AccountMenu dark={darkMode} onDark={changeTheme} /></Suspense>
-          : <NeuronToggle size="sm" checked={darkMode} onChange={changeTheme} label={TEXT.shell.darkMode} />}
+          ? <Suspense fallback={null}><AccountMenu dark={darkMode} onDark={changeDark} /></Suspense>
+          : <NeuronToggle size="sm" checked={darkMode} onChange={changeDark} label={TEXT.shell.darkMode} />}
       </header>
 
       <div className="lab-body">
