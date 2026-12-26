@@ -1,0 +1,38 @@
+# TMF632 Party Management: orang dan organisasi.
+apiVersion: names/v1
+spec: tmf632
+resources:
+  Individual:
+    title: { id: Orang, en: Person }
+    plural: { id: Orang, en: People }
+    called: [givenName, familyName]
+    fields:
+      givenName: { id: Nama depan, en: First name }
+      familyName: { id: Nama belakang, en: Last name }
+      status: { id: Status, en: Status, values: { initialized: { id: Baru, en: New }, validated: { id: Diperiksa, en: Verified }, deceased: { id: Meninggal, en: Deceased } } }
+      gender: { id: Jenis kelamin, en: Gender }
+      birthDate: { id: Tanggal lahir, en: Date of birth }
+      nationality: { id: Kewarganegaraan, en: Nationality }
+      contactMedium: { id: Kontak, en: Contacts }
+      contactMedium.contactType: { id: Jenis, en: Kind }
+      contactMedium.emailAddress: { id: Email, en: Email }
+      contactMedium.phoneNumber: { id: Telepon, en: Phone }
+      contactMedium.street1: { id: Alamat, en: Address }
+      contactMedium.city: { id: Kota, en: City }
+      contactMedium.preferred: { id: Utama, en: Preferred }
+  Organization:
+    title: { id: Perusahaan, en: Organization }
+    plural: { id: Perusahaan, en: Organizations }
+    fields:
+      name: { id: Nama, en: Name }
+      tradingName: { id: Nama dagang, en: Trading name }
+      organizationType: { id: Jenis usaha, en: Kind of organization }
+      status: { id: Status, en: Status, values: { initialized: { id: Baru, en: New }, validated: { id: Diperiksa, en: Verified }, closed: { id: Tutup, en: Closed } } }
+      isHeadOffice: { id: Kantor pusat, en: Head office }
+      contactMedium: { id: Kontak, en: Contacts }
+      contactMedium.contactType: { id: Jenis, en: Kind }
+      contactMedium.emailAddress: { id: Email, en: Email }
+      contactMedium.phoneNumber: { id: Telepon, en: Phone }
+      contactMedium.street1: { id: Alamat, en: Address }
+      contactMedium.city: { id: Kota, en: City }
+      contactMedium.preferred: { id: Utama, en: Preferred }

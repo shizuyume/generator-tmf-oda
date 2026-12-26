@@ -1,0 +1,79 @@
+# TMF687 Stock Management: stok barang, pemesanan, dan penyesuaiannya.
+apiVersion: names/v1
+spec: tmf687
+resources:
+  ProductStock:
+    title: { id: Stok barang, en: Product stock }
+    plural: { id: Stok barang, en: Product stock }
+    fields:
+      name: { id: Nama, en: Name }
+      productStockStatusType:
+        id: Status
+        en: Status
+        values:
+          available: { id: Tersedia, en: Available }
+          reserved: { id: Dipesan, en: Reserved }
+          unavailable: { id: Tidak tersedia, en: Unavailable }
+          unknown: { id: Belum diketahui, en: Unknown }
+      productStockLevel: { id: Jumlah tersedia, en: Available quantity }
+      minStockLevel: { id: Batas minimum, en: Minimum level }
+      reorderQuantity: { id: Jumlah pesan ulang, en: Reorder quantity }
+      replenishmentDate: { id: Rencana pengisian, en: Next replenishment }
+      place: { id: Lokasi, en: Place }
+      lastUpdate: { id: Terakhir diubah, en: Last changed }
+  ReserveProductStock:
+    title: { id: Pemesanan stok, en: Stock reservation }
+    plural: { id: Pemesanan stok, en: Stock reservations }
+    fields:
+      reserveProductStockState:
+        id: Status
+        en: Status
+        values:
+          accepted: { id: Diterima, en: Accepted }
+          inProgress: { id: Diproses, en: In progress }
+          done: { id: Selesai, en: Done }
+          terminatedWithError: { id: Gagal, en: Failed }
+      creationDate: { id: Dibuat, en: Created }
+      requiredAvailabilityDate: { id: Dibutuhkan pada, en: Needed on }
+      reserveProductStockItem: { id: Barang, en: Products }
+      reserveProductStockItem.requestedProduct.productOffering: { id: Barang, en: Product }
+      reserveProductStockItem.quantityRequested: { id: Jumlah diminta, en: Requested quantity }
+      reserveProductStockItem.quantityReserved: { id: Jumlah ditahan, en: Quantity on hold }
+      reserveProductStockItem.productStockReserved: { id: Diambil dari, en: Taken from }
+  AdjustProductStock:
+    title: { id: Penyesuaian stok, en: Stock adjustment }
+    plural: { id: Penyesuaian stok, en: Stock adjustments }
+    called: [creationDate]
+    fields:
+      state: &request
+        id: Status
+        en: Status
+        values:
+          accepted: { id: Diterima, en: Accepted }
+          inProgress: { id: Diproses, en: In progress }
+          done: { id: Selesai, en: Done }
+          terminatedWithError: { id: Gagal, en: Failed }
+      creationDate: { id: Dibuat, en: Created }
+      adjustReason: { id: Alasan, en: Reason }
+      adjustProductStockItem: { id: Yang disesuaikan, en: What is adjusted }
+      adjustProductStockItem.productStockTarget: { id: Stok barang, en: Product stock }
+      adjustProductStockItem.adjustProductStockQuantity: { id: Tambahannya, en: Change }
+  CheckProductStock:
+    title: { id: Pemeriksaan stok, en: Stock check }
+    plural: { id: Pemeriksaan stok, en: Stock checks }
+    called: [creationDate]
+    fields:
+      state: *request
+      creationDate: { id: Dibuat, en: Created }
+      requestedAvailabilityDate: { id: Dibutuhkan pada, en: Needed on }
+      checkProductStockItem: { id: Barang, en: Products }
+      checkProductStockItem.checkedProductStock: { id: Stok barang, en: Product stock }
+      checkProductStockItem.requestedQuantity: { id: Jumlah, en: Quantity }
+  QueryProductStock:
+    title: { id: Pencarian stok, en: Stock query }
+    plural: { id: Pencarian stok, en: Stock queries }
+    called: [creationDate]
+    fields:
+      state: *request
+      creationDate: { id: Dibuat, en: Created }
+      requestedAvailabilityDate: { id: Dibutuhkan pada, en: Needed on }

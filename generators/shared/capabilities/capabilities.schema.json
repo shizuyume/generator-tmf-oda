@@ -129,7 +129,7 @@
         "title": { "$ref": "#/$defs/text" },
         "plural": { "$ref": "#/$defs/text" },
         "nameField": {
-          "description": "Field yang menjadi sebutan recordnya; beberapa field digabung dengan koma, yang kosong dilewati. Tidak pernah memuat field personal, karena sebutan ikut tampil di riwayat proses. null: belum ada, jadi record ini tidak ditawarkan di pemilih.",
+          "description": "Field yang menjadi sebutan recordnya; beberapa field digabung dengan koma, dua teks berurutan dengan spasi (Budi Santoso), yang kosong dilewati. Tidak pernah memuat field personal, karena sebutan ikut tampil di riwayat proses. null: belum ada, jadi record ini tidak ditawarkan di pemilih.",
           "oneOf": [{ "$ref": "#/$defs/path" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/path" } }, { "type": "null" }]
         },
         "path": { "type": "string", "pattern": "^/" },
