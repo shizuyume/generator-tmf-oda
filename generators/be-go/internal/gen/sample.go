@@ -10,7 +10,7 @@ import (
 // element. Generated tests use it (and so does the CTK payload, Stage 7).
 func (r *Resource) SamplePayload() string {
 	v := sample(r.Root, r.CreateProps, 0)
-	if f := r.Root.FieldByRole(RoleType); f != nil && f.OnWire() {
+	if f := r.Root.FieldByRole(RoleType); f != nil && f.OnWire() && (!r.Root.Full || r.CreateProps == nil || slices.Contains(r.CreateProps, f.Wire)) {
 		v[f.Wire] = r.Name
 	}
 	data, _ := json.Marshal(v)

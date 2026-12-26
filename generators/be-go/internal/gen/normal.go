@@ -252,9 +252,3 @@ func (r *Resource) CheckedModels() []*Model {
 	}
 	return out
 }
-
-// NeedsOthers reports whether a new record has to refer to another one that is there, so that a
-// payload made up by itself cannot be created.
-func (r *Resource) NeedsOthers() bool {
-	return r.RequiresResourceRefs() || slices.ContainsFunc(r.Root.Refs, func(rf *Ref) bool { return rf.Checks != nil && rf.Required })
-}
