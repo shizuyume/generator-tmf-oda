@@ -69,6 +69,9 @@ type Solution struct {
 	ir.Solution
 	// Shapes say which error body the paths of each API have.
 	Shapes []Shape
+	// Offers are what the orchestrator may ask of each component, as permissions: the actions and
+	// queries of its capability list.
+	Offers map[string][]string
 }
 
 // Shape is the error body of the paths below one base path.
