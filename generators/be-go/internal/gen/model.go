@@ -203,6 +203,9 @@ type Component struct {
 	Security *Security // nil: callers and their rights come from outside
 	Audit    *Audit
 	Forms    []*Form
+
+	// Behavior is what a behavior file says about a TMF API (behavior.go); nil = nothing.
+	Behavior *Behavior
 }
 
 // Ops are the operations a resource declares.
@@ -364,6 +367,9 @@ func Build(doc *ir.Document) (*Component, error) {
 		}
 	}
 	if err := c.applyApp(doc.App); err != nil {
+		return nil, err
+	}
+	if err := c.applyBehavior(doc); err != nil {
 		return nil, err
 	}
 	c.SeedOrder = seedOrder(c.Resources)

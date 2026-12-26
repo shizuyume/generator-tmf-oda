@@ -6,8 +6,7 @@
 //	files/resource/   one file per resource (model, DTO, mapper, repository, service, handler)
 //	files/builtin/    a directory per built-in component of a solution (emit.RegisterBuiltin)
 //
-// service/solution/ is what a solution gets besides, or instead of, the files of a service on
-// its own: each template is at the path of its output.
+// service/solution/ has what a solution gets instead of the file of the same name.
 // Template names in internal/plan are relative to files/.
 package templates
 

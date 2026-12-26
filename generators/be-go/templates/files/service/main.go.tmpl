@@ -5,12 +5,6 @@
 //	{{.Service}} migrate status|down|force   see `migrate` without arguments
 //	{{.Service}} seed [--force]        create the spec examples
 //	{{.Service}} events status|requeue show, or send again, events that were given up
-{{- if .Solution}}
-//	{{.Service}} database create       make the database when it is not there
-//	{{.Service}} ready                 whether the process at $PORT takes requests
-//
-// COMPONENTS says which parts of the application the process serves; empty = all of them.
-{{- end}}
 package main
 
 import (

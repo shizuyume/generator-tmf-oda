@@ -7,8 +7,5 @@ import "embed"
 //go:embed platform/*.sql{{range .PlatformDirs}} {{.}}/*.sql{{end}}{{range .Components}} {{.Package}}/*.sql{{end}}
 var FS embed.FS
 
-{{if .Solution}}// Platform are the directories of what all components share; those of the components have their names.
-var Platform = []string{"platform"{{range .PlatformDirs}}, {{quote .}}{{end}}}
-
-{{end}}// Dirs lists the migration directories in apply order.
+// Dirs lists the migration directories in apply order.
 var Dirs = []string{"platform"{{range .PlatformDirs}}, {{quote .}}{{end}}{{range .Components}}, {{quote .Package}}{{end}}}

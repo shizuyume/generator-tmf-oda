@@ -1,0 +1,21 @@
+apiVersion: names/v1
+spec: tmf900
+resources:
+  Shelf: { title: { id: Rak, en: Shelf }, plural: { id: Rak, en: Shelves } }
+  Booking:
+    title: { id: Pemesanan, en: Booking }
+    fields:
+      bookingItem.goods.product: { id: Barang, en: Goods }
+      bookingItem.wanted: { id: Diminta, en: Wanted }
+      validFor: { id: Berlaku, en: Valid }
+  PartOrder:
+    title: { id: Pesanan, en: Order }
+    fields:
+      category: { id: Kategori, en: Category, values: { rush: { id: Mendesak, en: Rush }, normal: { id: Biasa, en: Normal } } }
+      partOrderItem: { id: Barang, en: Items }
+      partOrderItem.product: { id: Barang, en: Goods }
+      partOrderItem.quantity: { id: Jumlah, en: Quantity }
+      note: { id: Catatan, en: Notes }
+      note.text: { id: Isi, en: Text }
+  CancelPartOrder: { title: { id: Pembatalan, en: Cancellation } }
+  PartBill: { title: { id: Tagihan, en: Bill } }

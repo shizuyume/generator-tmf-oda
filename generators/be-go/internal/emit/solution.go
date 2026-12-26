@@ -387,10 +387,7 @@ func (s *solution) collisions() error {
 
 // data is what the templates get, but for what they are about.
 func (s *solution) data(p profile.Profile) Data {
-	sol := &Solution{Solution: s.o.Solution, Offers: map[string][]string{}}
-	for id, list := range s.capabilities {
-		sol.Offers[id] = offers(list)
-	}
+	sol := &Solution{Solution: s.o.Solution}
 	for i, in := range s.in {
 		if i < len(s.comps) {
 			sol.Shapes = append(sol.Shapes, Shape{Path: "/" + s.comps[i].BasePath, TMF: in.Profile.Has("tmfErrorShape")})
@@ -398,25 +395,6 @@ func (s *solution) data(p profile.Profile) Data {
 	}
 	return Data{Module: s.o.Module, Service: s.o.Solution.Name, Port: s.o.Port, Broker: s.o.Broker,
 		Caps: p.Capabilities, Components: s.comps, Solution: sol}
-}
-
-// offers are the permissions of the actions and queries in a capability list, each of them once.
-func offers(list []byte) []string {
-	type offer struct{ Permission string }
-	var said struct{ Actions, Queries map[string]offer }
-	if json.Unmarshal(list, &said) != nil {
-		return nil
-	}
-	var out []string
-	for _, offered := range []map[string]offer{said.Actions, said.Queries} {
-		for _, o := range offered {
-			if o.Permission != "" {
-				out = append(out, o.Permission)
-			}
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
 }
 
 // shared renders everything but the built-in components: they are done.

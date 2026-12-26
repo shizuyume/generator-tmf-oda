@@ -35,7 +35,7 @@ func startInstance(t *testing.T) *instance {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	_ = l.Close()
-	cfg, err := config.Load({{if .Solution}}"serve"{{end}})
+	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}

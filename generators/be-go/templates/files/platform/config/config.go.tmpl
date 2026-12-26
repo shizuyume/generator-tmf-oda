@@ -100,18 +100,12 @@ type Config struct {
 	WebhookNets     []netip.Prefix // private networks callbacks may go to
 
 	MetricsEnabled bool
-	MetricsPort    int // 0 = {{if .Solution}}not served: Port is open to everybody{{else}}served on Port{{end}}
-{{- if .Solution}}
-
-	Solution
-{{- end}}
+	MetricsPort    int // 0 = served on Port
 }
 
-{{if .Solution}}// Load reads and validates what a command has to know.
-func Load(command string) (*Config, error) {
-{{else}}// Load reads and validates the configuration.
+// Load reads and validates the configuration.
 func Load() (*Config, error) {
-{{end}}	var errs []string
+	var errs []string
 	r := reader{errs: &errs}
 	c := &Config{
 		ServiceName:     r.str("SERVICE_NAME", {{quote .Service}}),
@@ -146,7 +140,7 @@ func Load() (*Config, error) {
 		CORSOrigins:     r.list("CORS_ORIGINS"),
 		CORSCredentials: r.bool("CORS_CREDENTIALS", false),
 
-		AuthMode:            {{if .Solution}}r.str("AUTH_MODE", ""), // unfit{{else}}r.oneOf("AUTH_MODE", {{if .Has "access"}}"password", "password", {{else}}{{quote .AuthMode}}, {{end}}"none", "apikey", "jwt"),{{end}}
+		AuthMode:            r.oneOf("AUTH_MODE", {{if .Has "access"}}"password", "password", {{else}}{{quote .AuthMode}}, {{end}}"none", "apikey", "jwt"),
 		APIKey:              r.str("API_KEY", ""),
 		APIKeyPrevious:      r.str("API_KEY_PREVIOUS", ""),
 		JWTJWKSURL:          r.str("JWT_JWKS_URL", ""),
@@ -200,10 +194,6 @@ func Load() (*Config, error) {
 
 		MetricsEnabled: r.bool("METRICS_ENABLED", true),
 		MetricsPort:    r.int("METRICS_PORT", 0),
-{{- if .Solution}}
-
-		Solution: r.solution(),
-{{- end}}
 	}
 
 	need := func(ok bool, msg string) {
@@ -211,12 +201,7 @@ func Load() (*Config, error) {
 			errs = append(errs, msg)
 		}
 	}
-{{- if .Solution}}
-	errs = append(errs, c.unfit(command)...)
-	need(c.DatabaseURL != "" || command == "ready" || command == "bff", "DATABASE_URL is required")
-{{- else}}
 	need(c.DatabaseURL != "", "DATABASE_URL is required")
-{{- end}}
 	need(c.Port > 0 && c.Port < 65536, "PORT must be 1..65535")
 	need(c.ListDefaultLimit >= 1 && c.ListDefaultLimit <= c.ListMaxLimit, "LIST_DEFAULT_LIMIT must be between 1 and LIST_MAX_LIMIT")
 	need(c.ShutdownDelay >= 0, "SHUTDOWN_DELAY must not be negative")
