@@ -1,0 +1,61 @@
+# TMF678 Customer Bill Management: tagihan dan rinciannya.
+apiVersion: names/v1
+spec: tmf678
+resources:
+  CustomerBill:
+    title: { id: Tagihan, en: Bill }
+    plural: { id: Tagihan, en: Bills }
+    called: [billNo]
+    fields:
+      billNo: { id: Nomor tagihan, en: Bill number }
+      state:
+        id: Status
+        en: Status
+        values:
+          new: { id: Baru, en: New }
+          onHold: { id: Ditunda, en: On hold }
+          validated: { id: Diperiksa, en: Verified }
+          sent: { id: Terkirim, en: Sent }
+          partiallyPaid: { id: Dibayar sebagian, en: Partly paid }
+          settled: { id: Selesai, en: Settled }
+      category: { id: Jenis, en: Kind }
+      billDate: { id: Tanggal tagihan, en: Bill date }
+      paymentDueDate: { id: Jatuh tempo, en: Due on }
+      taxIncludedAmount: { id: Jumlah, en: Amount }
+      amountDue: { id: Yang ditagih, en: Amount due }
+      remainingAmount: { id: Sisa tagihan, en: Left to pay }
+      billingAccount: { id: Akun penagihan, en: Billing account }
+      appliedPayment: { id: Pembayaran, en: Payments }
+      appliedPayment.appliedAmount: { id: Jumlah, en: Amount }
+      appliedPayment.payment: { id: Dari, en: From }
+      lastUpdate: { id: Terakhir diubah, en: Last changed }
+  AppliedCustomerBillingRate:
+    title: { id: Rincian tagihan, en: Bill item }
+    plural: { id: Rincian tagihan, en: Bill items }
+    fields:
+      name: { id: Untuk, en: For }
+      bill: { id: Tagihan, en: Bill }
+      date: { id: Tanggal, en: Date }
+      taxIncludedAmount: { id: Jumlah, en: Amount }
+      isBilled: { id: Sudah ditagih, en: Billed }
+  BillCycle:
+    title: { id: Jadwal tagihan, en: Billing cycle }
+    plural: { id: Jadwal tagihan, en: Billing cycles }
+    fields:
+      billingPeriod: { id: Periode, en: Period }
+      billingDate: { id: Tanggal tagihan, en: Billing date }
+      paymentDueDate: { id: Jatuh tempo, en: Due on }
+  CustomerBillOnDemand:
+    title: { id: Permintaan tagihan, en: Bill request }
+    plural: { id: Permintaan tagihan, en: Bill requests }
+    fields:
+      state:
+        id: Status
+        en: Status
+        values:
+          inProgress: { id: Diproses, en: In progress }
+          rejected: { id: Ditolak, en: Refused }
+          done: { id: Selesai, en: Done }
+          terminatedWithError: { id: Gagal, en: Failed }
+      billingAccount: { id: Akun penagihan, en: Billing account }
+      customerBill: { id: Tagihan, en: Bill }

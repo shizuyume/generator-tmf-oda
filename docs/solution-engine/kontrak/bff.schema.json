@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bff.schema.json",
+  "title": "bff/v1: tampilan gabungan dan aksi sederhana",
+  "description": "Pemilik: tahap 6. Letak nantinya: generators/shared/bff/bff.schema.json. Nilai, jalur, dan syarat memakai bahasa alur (flow.schema.json); artinya di bff-api.md bagian 3 dan flow-api.md bagian 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind"],
+  "anyOf": [{ "required": ["views"] }, { "required": ["actions"] }],
+  "properties": {
+    "apiVersion": { "const": "bff/v1" },
+    "kind": { "const": "Bff" },
+    "views": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/view" } },
+    "actions": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/action" } }
+  },
+  "$defs": {
+    "name": { "description": "Bagian terakhir alamatnya: /bff/view/<name>, /bff/do/<name>.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 60 },
+    "key": { "description": "Nama isian, bacaan, atau hitungan.", "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "maxLength": 40, "not": { "enum": ["ask", "item", "by", "now", "computed", "missing"] } },
+    "label": {
+      "description": "Satu teks, atau satu teks per bahasa.",
+      "anyOf": [
+        { "type": "string", "minLength": 1, "maxLength": 200 },
+        { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 200 }, "en": { "type": "string", "minLength": 1, "maxLength": 200 } } }
+      ]
+    },
+    "resource": { "description": "<component>.<resource>", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*$" },
+    "path": {
+      "description": "Letak sebuah nilai: ask.x, <bacaan>.x, computed.x, item.x (baris dari each atau sum), by.id, now. Di belakangnya nama isian di daftar kemampuan. Di dalam `each` dan `sum` atas daftar yang sama, bacaan ber-`each` berarti record milik baris itu.",
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^[a-z][A-Za-z0-9]*(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$"
+    },
+    "plain": { "type": ["string", "number", "boolean"] },
+    "from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": { "from": { "$ref": "#/$defs/path" }, "take": { "enum": ["first", "last", "count", "sum", "min", "max"] }, "or": { "$ref": "#/$defs/plain" } }
+    },
+    "value": {
+      "description": "Seperti di alur: tulisan apa adanya, { from }, { text }, { value }, atau { each, as }.",
+      "anyOf": [
+        { "$ref": "#/$defs/plain" },
+        { "$ref": "#/$defs/from" },
+        { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string", "maxLength": 2000 } } },
+        { "type": "object", "additionalProperties": false, "required": ["value"], "properties": { "value": {} } },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["each", "as"],
+          "properties": { "each": { "$ref": "#/$defs/path" }, "when": { "$ref": "#/$defs/when" }, "as": { "anyOf": [{ "$ref": "#/$defs/value" }, { "$ref": "#/$defs/inputs" }] } }
+        }
+      ]
+    },
+    "inputs": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z@_][A-Za-z0-9@_.-]*$" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+    "when": { "description": "Sebuah syarat, seperti di alur (flow.schema.json, when).", "type": "object", "minProperties": 1 },
+    "ask": {
+      "description": "Yang diisi orang, menurut urutannya di form. Bentuknya sama dengan `input` di daftar kemampuan, tanpa `at`.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 30,
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/question" }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["text", "number", "integer", "boolean", "date", "datetime", "choice", "money", "quantity", "reference", "list"] },
+        "title": { "$ref": "#/$defs/label", "description": "Tanpa ini: judul resource yang dirujuk." },
+        "help": { "$ref": "#/$defs/label" },
+        "required": { "type": "boolean" },
+        "default": { "$ref": "#/$defs/plain" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "maxLength": { "type": "integer", "minimum": 1, "maximum": 2000 },
+        "maxRows": { "description": "list: paling banyak berapa baris. Bawaan 50.", "type": "integer", "minimum": 1, "maximum": 100 },
+        "options": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["value", "title"], "properties": { "value": { "$ref": "#/$defs/plain" }, "title": { "$ref": "#/$defs/label" } } } },
+        "to": { "anyOf": [{ "$ref": "#/$defs/resource" }, { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/resource" } }] },
+        "of": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": { "$ref": "#/$defs/question" } }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "reference" } } }, "then": { "required": ["to"] }, "else": { "not": { "required": ["to"] } } },
+        { "if": { "properties": { "type": { "const": "list" } } }, "then": { "required": ["of"] }, "else": { "not": { "anyOf": [{ "required": ["of"] }, { "required": ["maxRows"] }] } } },
+        { "if": { "properties": { "type": { "const": "choice" } } }, "then": { "required": ["options"] }, "else": { "not": { "required": ["options"] } } }
+      ]
+    },
+    "read": {
+      "description": "Yang dibaca, menurut namanya. Yang tidak saling membutuhkan dibaca bersamaan.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "title": "Satu record, atau satu record per baris",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["get", "id"],
+            "properties": {
+              "get": { "anyOf": [{ "$ref": "#/$defs/resource" }, { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/resource" } }] },
+              "id": { "$ref": "#/$defs/value" },
+              "each": { "$ref": "#/$defs/path" },
+              "required": { "type": "boolean", "description": "Tanpa record ini, seluruhnya tidak bisa dijawab. Bawaan: ya di aksi, tidak di tampilan." }
+            }
+          },
+          {
+            "title": "Beberapa record",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["find"],
+            "properties": {
+              "find": { "$ref": "#/$defs/resource" },
+              "where": { "$ref": "#/$defs/inputs" },
+              "sort": { "description": "Nama isian; tanda - di depan = terbesar atau terbaru dulu.", "type": "string", "pattern": "^-?[@A-Za-z_][@A-Za-z0-9_.-]*$" },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "required": { "type": "boolean" }
+            }
+          },
+          {
+            "title": "Angka, seperti di grafik",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stats"],
+            "properties": {
+              "stats": { "$ref": "#/$defs/resource" },
+              "where": { "$ref": "#/$defs/inputs" },
+              "sum": { "type": "string" },
+              "by": { "type": "string" },
+              "date": { "type": "string" },
+              "per": { "enum": ["day", "week", "month"] },
+              "last": { "type": "integer", "minimum": 1, "maximum": 366 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+            }
+          }
+        ]
+      }
+    },
+    "number": {
+      "description": "Angka, uang, atau jumlah: tetap, dari sebuah isian (jalurnya, atau { from }), atau hasil hitungan lain. Desimalnya tepat; satuan yang berbeda tidak pernah dijumlahkan.",
+      "anyOf": [
+        { "type": "number" },
+        { "$ref": "#/$defs/path" },
+        { "$ref": "#/$defs/from" },
+        { "type": "object", "additionalProperties": false, "required": ["value"], "properties": { "value": { "type": "object" } } },
+        { "$ref": "#/$defs/compute" }
+      ]
+    },
+    "compute": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["times"], "properties": { "times": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/$defs/number" } } } },
+        { "type": "object", "additionalProperties": false, "required": ["plus"], "properties": { "plus": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/$defs/number" } } } },
+        { "type": "object", "additionalProperties": false, "required": ["minus"], "properties": { "minus": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/number" } } } },
+        { "type": "object", "additionalProperties": false, "required": ["sum", "of"], "properties": { "sum": { "$ref": "#/$defs/path" }, "when": { "$ref": "#/$defs/when" }, "of": { "$ref": "#/$defs/number" } } }
+      ]
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "read"],
+      "properties": { "name": { "$ref": "#/$defs/name" }, "title": { "$ref": "#/$defs/label" }, "ask": { "$ref": "#/$defs/ask" }, "read": { "$ref": "#/$defs/read" } }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "write"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/label" },
+        "hint": { "$ref": "#/$defs/label" },
+        "icon": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "Nama ikon lucide." },
+        "ask": { "$ref": "#/$defs/ask" },
+        "read": { "$ref": "#/$defs/read" },
+        "need": {
+          "description": "Syarat sebelum menulis. Yang tidak terpenuhi dijawab 422 dengan kalimatnya.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "type": "object", "additionalProperties": false, "required": ["when", "else"], "properties": { "when": { "$ref": "#/$defs/when" }, "else": { "$ref": "#/$defs/label" }, "at": { "description": "Isian yang salah.", "$ref": "#/$defs/path" } } }
+        },
+        "compute": { "type": "object", "minProperties": 1, "maxProperties": 20, "propertyNames": { "$ref": "#/$defs/key" }, "additionalProperties": { "$ref": "#/$defs/compute" } },
+        "write": {
+          "description": "Tepat satu. Mengubah lebih dari satu component, menunggu, atau membatalkan adalah pekerjaan alur (flow/v1).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "input"],
+          "properties": { "action": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$" }, "input": { "$ref": "#/$defs/inputs" } }
+        }
+      }
+    }
+  }
+}
