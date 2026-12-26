@@ -2,7 +2,7 @@
 export GOTOOLCHAIN = local
 export GOFLAGS = -p=2
 
-.PHONY: build test verify golden-update render-sweep build-sweep scenario
+.PHONY: build test verify same-output golden-update render-sweep build-sweep scenario
 
 build:
 	go build -o bin/tmfoda ./cmd/tmfoda
@@ -14,6 +14,10 @@ verify:
 	@test -z "$$(gofmt -l internal cmd templates/*.go)" || (gofmt -l internal cmd templates/*.go && exit 1)
 	go vet ./...
 	go test -count=1 ./...
+
+# Applications without a solution.yaml get, byte for byte, what they got at scripts/same-output.base.
+same-output:
+	bash scripts/same-output.sh
 
 # After an intended change to templates or the model builder.
 golden-update:

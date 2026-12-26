@@ -126,6 +126,23 @@ resources:
         orderTotalPrice: [{ priceType: nonRecurring, price: { taxIncludedAmount: { unit: IDR, value: 12000000 }, "@type": Price }, "@type": OrderPrice }]
         "@type": ProductOrder
     actions:
+      - name: create
+        kind: create                                     # POST standar /productOrder; dipakai BFF dan alur. Klien TMF biasa tidak merasakan bedanya
+        label: { id: Buat pesanan, en: Place an order }
+        icon: ShoppingCart
+        ask:
+          - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[0].partyOrPartyRole", with: { "@type": PartyRef }, personal: true }
+          - name: items
+            label: { id: Barang, en: Items }
+            at: productOrderItem
+            of:
+              - { name: product, label: { id: Barang, en: Product }, at: productOffering }
+              - { name: quantity, label: { id: Jumlah, en: Quantity }, min: 1 }
+          - { name: total, label: { id: Nilai pesanan, en: Order value }, at: "orderTotalPrice[0].price.taxIncludedAmount", optional: true }
+        send: { "relatedParty[].role": Customer, "productOrderItem[].id": "{n}", "productOrderItem[].action": add, "orderTotalPrice[].priceType": nonRecurring, "orderTotalPrice[].price.@type": Price }
+        undo: { never: { id: Pesanan yang sudah dibuat dibatalkan lewat "Batalkan pesanan"., en: Use "Cancel the order" for an order that has been placed. } }
+        example: { input: { customer: { id: par-1, name: Contoh pelanggan, "@referredType": Individual }, items: [{ product: { id: off-1 }, quantity: 2 }], total: { unit: IDR, value: 12000000 } } }
+
       - name: hold
         label: { id: Tahan pesanan, en: Hold the order }
         hint: { id: Pesanan berhenti dulu sampai masalahnya selesai., en: The order waits until the problem is solved. }
