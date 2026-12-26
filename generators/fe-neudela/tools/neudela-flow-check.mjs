@@ -247,6 +247,249 @@ parts.empty = async () => {
   same('without a catalog nothing is said to be gone', missing(without), []);
 };
 
+// ── changes ──
+
+parts.changes = async () => {
+  const { graphOf } = await runtime('flow/graph.ts');
+  const { arrange } = await runtime('flow/arrange.ts');
+  const C = await runtime('flow/change.ts');
+  const { START } = await runtime('flow/types.ts');
+  const { exitsOf, stepOf } = await runtime('flow/kinds.ts');
+  const { default: Ajv } = await import('ajv/dist/2020.js');
+  const fits = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(text(path.join(GENERATORS, 'shared', 'flow', 'flow.schema.json'))));
+  const actions = CATALOG.components.flatMap((c) => Object.entries(c.actions)).filter(([, a]) => !a.hidden);
+  const lost = (d) => { const { reached } = graphOf(d); return d.steps.filter((s) => !reached.has(s.id)).map((s) => s.id); };
+  const open = (d) => d.steps.flatMap((s) => exitsOf(s).filter((e) => !e.to || (!d.steps.some((x) => x.id === e.to) && !['undo', 'attention'].includes(e.to))).map((e) => `${s.id}.${e.name}`));
+
+  // any changes, one after the other
+  const rnd = randomly(5);
+  const pick = (all) => all[Math.floor(rnd() * all.length)];
+  let done = 0;
+  const wrong = [];
+  for (let run = 0; run < 500; run += 1) {
+    let d = structuredClone(run % 4 ? FLOWS[run % 3] : C.blank('baru', 'Baru'));
+    const past = [];
+    let clip;
+    for (let i = 0; i < 12; i += 1) {
+      const p = arrange(graphOf(d), { heightOf: () => 72 });
+      if (d.steps.length === 0) break; // everything is undone at once: nothing left to change
+      const spots = [...p.lines.map(C.onLine), ...p.trunks.map((t) => C.onTrunk(p, t))];
+      const spot = pick(spots);
+      const id = d.steps.filter((s) => s.type !== 'end').length ? pick(d.steps.filter((s) => s.type !== 'end')).id : undefined;
+      const before = JSON.stringify(d);
+      const what = pick(['add', 'add', 'add', 'move', 'move', 'remove', 'connect', 'copy', 'paste', 'way', 'drop', 'order']);
+      let next = null;
+      if (what === 'add') {
+        const [name, action] = pick(actions);
+        const choice = pick([{ type: 'action', name, action }, { type: 'decision' }, { type: 'approval' }, { type: 'wait' }, { type: 'waitEvent' }, { type: 'parallel' }, { type: 'each' }, { type: 'find' }, { type: 'flow', name: 'periksa-barang', title: 'Pemeriksaan barang' }, { type: 'undo' }, { type: 'end' }]);
+        // the steps left on a way that ends now go; not too often
+        if (choice.type !== 'end' || rnd() < 0.3) next = C.insert(d, spot, choice, CATALOG).document;
+      } else if (id && what === 'move') next = C.move(d, id, spot)?.document;
+      else if (id && what === 'remove') next = C.remove(d, id, pick([undefined, ...C.waysOn(d, id).map((w) => w.to)])).document;
+      else if (what === 'connect') next = C.connect(d, spot, pick(d.steps).id).document;
+      else if (id && what === 'copy') clip = C.copy(d, id, rnd() < 0.5);
+      else if (clip && what === 'paste') next = C.paste(d, spot, clip).document;
+      else if (what === 'way') { const s = d.steps.find((x) => ['decision', 'parallel', 'approval'].includes(x.type)); if (s) next = C.addWay(d, s.id); } else if (what === 'drop') { const s = d.steps.find((x) => ['decision', 'approval'].includes(x.type) && (x.branches ?? x.outcomes).length > 1); if (s) next = C.dropWay(d, s.id, [s.type === 'decision' ? 'branches' : 'outcomes', 0]).document; } else if (what === 'order') { const s = d.steps.find((x) => x.type === 'decision' && x.branches.length > 1); if (s) next = C.moveWay(d, s.id, 'branches', 0, 1); }
+      if (JSON.stringify(d) !== before) wrong.push(`${what} changed the flow it was given`);
+      if (!next) continue;
+      past.push([d, before]);
+      done += 1;
+      if (!fits(next)) wrong.push(`${what}: ${JSON.stringify(fits.errors[0])}`);
+      if (lost(next).length) wrong.push(`${what}: nothing leads to ${lost(next)} (run ${run}, ${i})`);
+      if (open(next).length) wrong.push(`${what}: ${open(next)} leads nowhere (run ${run}, ${i})`);
+      if (new Set(next.steps.map((s) => s.id)).size !== next.steps.length) wrong.push(`${what}: two steps with one name`);
+      arrange(graphOf(next), { heightOf: () => 72 });
+      d = next;
+    }
+    for (const [was, text] of past) if (JSON.stringify(was) !== text) wrong.push('taking it back would not give the flow as it was');
+  }
+  check(`${done} random changes: every flow fits the schema, no step is left behind, and going back gives it as it was`, wrong.length === 0 && done > 2500, `${done} changes, ${wrong.length} faults: ${[...new Set(wrong)].slice(0, 6).join('\n        ')}`);
+
+  // the changes somebody makes to the first example
+  const [order, purchase] = FLOWS;
+  const steps = (d) => d.steps.map((s) => s.id);
+  const spotOf = (d, from, name = 'next') => { const p = arrange(graphOf(d), { heightOf: () => 72 }); return C.onLine(p.lines.find((l) => l.from === from && l.exits.some((e) => e.name === name))); };
+  const trunkOf = (d, to) => { const p = arrange(graphOf(d), { heightOf: () => 72 }); return C.onTrunk(p, p.trunks.find((t) => t.to === to)); };
+  const more = C.insert(order, spotOf(order, 'reserve'), { type: 'wait' }, CATALOG);
+  same('a step on a line is between the two it joined', [stepOf(more.document, 'reserve').next, stepOf(more.document, more.id).next, more.id], ['tunggu', 'big-order', 'tunggu']);
+  const both = C.insert(order, trunkOf(order, 'accept-order'), { type: 'wait' }, CATALOG).document;
+  same('a step where ways meet is for all that come by', [stepOf(both, 'big-order').otherwise.next, stepOf(both, 'approve').outcomes[0].next, stepOf(both, 'tunggu').next], ['tunggu', 'tunggu', 'accept-order']);
+  const less = C.remove(order, 'approve');
+  same('without the approval both rules lead on, and what only it led to is gone', [stepOf(less.document, 'big-order').branches.map((b) => b.next), less.gone.map((s) => s.id).sort()], [['accept-order', 'accept-order'], ['approve']]);
+  const { defaults: _none, ...bare } = order;
+  same('…but what refusals fall back to stays; without them it goes too', C.remove(bare, 'approve').gone.map((s) => s.id).sort(), ['approve', 'cancel-order', 'put-back', 'refused']);
+  const moved = C.move(order, 'make-bill', spotOf(order, 'reserve'));
+  same('a card dropped on another line changes its place in the order', [stepOf(moved.document, 'reserve').next, stepOf(moved.document, 'make-bill').next, stepOf(moved.document, 'accept-order').next], ['make-bill', 'big-order', 'done']);
+  same('a step cannot go into its own branch', C.move(order, 'big-order', spotOf(order, 'approve', 'outcomes.0')), null);
+  const whole = C.move(purchase, 'prepare', spotOf(purchase, 'complaints'));
+  same('ways that go on together move as a whole, and meet at the new place', [stepOf(whole.document, 'accept').next, stepOf(whole.document, 'complaints').next, stepOf(whole.document, 'prepare').join, stepOf(whole.document, 'arrive').next, stepOf(whole.document, 'make-room').outcomes[0].next], ['latest', 'prepare', 'close', 'close', 'close']);
+  const twin = C.paste(order, spotOf(order, 'make-bill'), C.copy(order, 'big-order', true));
+  check('a branch is copied with all that is only its own', twin.document.steps.some((s) => s.id === 'pesanan-besar' && s.branches[0].next === 'persetujuan-manajer') && stepOf(twin.document, 'persetujuan-manajer').outcomes[0].next === 'done', JSON.stringify(twin.document.steps.slice(-6)));
+  same('names of steps are made of letters, once each', [C.idFor(order, 'Tahan pesanan'), C.idFor(order, 'Ça va? 100%'), C.idFor(order, 'Undo'), C.idFor(order, 'Reserve'), C.idFor(order, '…')], ['tahan-pesanan', 'ca-va-100', 'undo-2', 'reserve-2', 'step']);
+  const swapped = C.moveWay({ ...order, view: { straight: { 'big-order': 'branches.0' } } }, 'big-order', 'branches', 0, 1);
+  same('the way straight on stays the same way when their order changes', [swapped.view.straight, stepOf(swapped, 'big-order').branches.map((b) => b.title)], [{ 'big-order': 'branches.1' }, ['Nilainya belum diisi', 'Di atas 10 juta']]);
+  check('the folded and the straight ones of a step that is gone are forgotten', !JSON.stringify(C.remove({ ...order, view: { straight: { approve: 'overdue' }, folded: ['approve'] } }, 'approve').document.view).includes('approve'));
+  same('what nobody knows is kept', C.write({ ...order, extra: { a: 1 } }, START, ['title'], 'X').extra, { a: 1 });
+  same('a way of a decision goes with its steps', C.dropWay(C.dropWay(order, 'big-order', ['branches', 1]).document, 'big-order', ['branches', 0]).gone.map((s) => s.id), ['approve']);
+  check('a new decision has two ways, each of them a line of its own', (() => { const d = C.insert(order, spotOf(order, 'accept-order'), { type: 'decision' }, CATALOG); const p = arrange(graphOf(d.document), { heightOf: () => 72 }); return p.lines.filter((l) => l.from === d.id).length === 2; })());
+  void steps;
+};
+
+// ── two versions, and two people ──
+
+parts.versions = async () => {
+  const { contextOf } = await runtime('flow/check.ts');
+  const { clashWords, differenceWords, differences, equal, merge, noteOf, settle } = await runtime('flow/compare.ts');
+  const C = await runtime('flow/change.ts');
+  const { arrange } = await runtime('flow/arrange.ts');
+  const { graphOf } = await runtime('flow/graph.ts');
+  const { stepOf } = await runtime('flow/kinds.ts');
+  const [order] = FLOWS;
+  const more = { kinds: new Map(), currency: 'IDR' };
+  const said = (was, now) => differences(was, now).map((d) => differenceWords(contextOf(CATALOG, now, more), contextOf(CATALOG, was, more), d));
+  const spotOf = (d, from, name = 'next') => { const p = arrange(graphOf(d), { heightOf: () => 72 }); return C.onLine(p.lines.find((l) => l.from === from && l.exits.some((e) => e.name === name))); };
+
+  same('nothing has changed', differences(order, structuredClone(order)), []);
+  same('how it is shown is no change', differences(order, C.straighten(order, 'big-order', 'branches.0')), []);
+  let now = C.write(order, 'big-order', ['branches', 0, 'when'], { all: [{ field: 'start.total', atLeast: { value: { value: 25000000, unit: 'IDR' } } }] });
+  now = C.write(now, 'approve', ['due'], '2d');
+  same('a limit and a time', said(order, now), ['Syarat di atas 10 juta: nilai pesanan paling sedikit Rp\u00a025.000.000, dulu nilai pesanan paling sedikit Rp\u00a010.000.000.', 'Batas waktu: 2 hari, dulu 1 hari.']);
+  same('…as a note', noteOf(contextOf(CATALOG, now, more), contextOf(CATALOG, order, more), differences(order, now)), 'Pesanan besar?, syarat di atas 10 juta: nilai pesanan paling sedikit Rp\u00a025.000.000, dulu nilai pesanan paling sedikit Rp\u00a010.000.000. Persetujuan manajer, batas waktu: 2 hari, dulu 1 hari.');
+  const moved = C.move(order, 'make-bill', spotOf(order, 'reserve')).document;
+  same('a step that was moved is not gone and new', said(order, moved), ['“Terbitkan tagihan” dipindah ke sesudah “Pesan stok”.']);
+  same('a new step says where it is', said(order, C.insert(order, spotOf(order, 'reserve'), { type: 'wait' }, CATALOG).document), ['“Tunggu” baru ditambahkan, sesudah “Pesan stok”.']);
+  same('a step that is gone', said(order, C.remove(order, 'accept-order').document), ['“Terima pesanan” dihapus.']);
+  const elsewhere = C.connect(order, { ways: [{ from: 'reserve', at: ['refused', 'no-stock'] }], joins: [], to: 'hold-order' }, 'undo').document;
+  same('a way that leads elsewhere', said(order, elsewhere), ['Barang ini belum punya stok: sekarang ke “Batalkan semuanya”, dulu ke “Tahan pesanan karena stok kurang”.']);
+
+  // somebody else at the same time
+  const mine = C.write(order, 'approve', ['due'], '2d');
+  const theirs = C.write(order, 'hold-order', ['title'], 'Tahan pesanan');
+  const quiet = merge(order, mine, theirs);
+  same('changes in two places are both there', [quiet.clashes.length, stepOf(quiet.document, 'approve').due, stepOf(quiet.document, 'hold-order').title, quiet.took.length], [0, '2d', 'Tahan pesanan', 1]);
+  const loud = merge(order, mine, C.write(theirs, 'approve', ['due'], '3d'));
+  same('only what is really the same is asked about', loud.clashes.map((c) => [c.step, c.at.join('.'), c.mine, c.theirs]), [['approve', 'due', '2d', '3d']]);
+  same('…in words', clashWords(contextOf(CATALOG, loud.document, more), contextOf(CATALOG, theirs, more), loud.clashes[0]), { what: 'Persetujuan manajer: batas waktu', mine: '2 hari', theirs: '3 hari' });
+  same('…and the answer is put in', stepOf(settle(loud.document, loud.clashes[0], 'theirs'), 'approve').due, '3d');
+  const [a, b] = [C.insert(order, spotOf(order, 'reserve'), { type: 'wait' }, CATALOG).document, C.insert(order, spotOf(order, 'make-bill'), { type: 'wait' }, CATALOG).document];
+  const twins = merge(order, a, b);
+  same('two new steps of the same name stay two', [twins.clashes.length, stepOf(twins.document, 'reserve').next, stepOf(twins.document, 'make-bill').next], [0, 'tunggu-2', 'tunggu']);
+  const gone = merge(order, C.remove(order, 'accept-order').document, C.write(order, 'accept-order', ['title'], 'Terima'));
+  same('a step one took out while the other changed it is asked about', [gone.clashes.length, gone.clashes[0].gone, stepOf(gone.document, 'approve').outcomes[0].next], [1, 'mine', 'accept-order']);
+  check('…it goes when that is the answer', !stepOf(settle(gone.document, gone.clashes[0], 'mine'), 'accept-order') && stepOf(settle(gone.document, gone.clashes[0], 'mine'), 'approve').outcomes[0].next === 'make-bill');
+  same('…and stays with the new name otherwise', stepOf(settle(gone.document, gone.clashes[0], 'theirs'), 'accept-order').title, 'Terima');
+
+  // any two sets of changes to words and times: nothing is lost
+  const rnd = randomly(11);
+  const pick = (all) => all[Math.floor(rnd() * all.length)];
+  const places = order.steps.filter((s) => s.type !== 'end').flatMap((s) => [[s.id, ['title']], [s.id, ['note']]]).concat([['approve', ['due']], ['reserve', ['retry']], ['make-bill', ['input', 'subject']], ['big-order', ['branches', 0, 'title']], ['big-order', ['branches', 1, 'title']]]);
+  let missed = 0;
+  for (let i = 0; i < 400; i += 1) {
+    const change = (d, who) => { const at = Array.from({ length: 3 }, () => pick(places)); return [at.reduce((x, [id, place]) => C.write(x, id, place, place[0] === 'retry' ? { for: who === 'a' ? '2h' : '3h' } : `${who}${i}`), d), at]; };
+    const [m, mineAt] = change(order, 'a');
+    const [t, theirsAt] = change(order, 'b');
+    const { document, clashes } = merge(order, m, t);
+    const value = (d, [id, place]) => place.reduce((x, k) => x?.[k], stepOf(d, id));
+    const clash = ([id, place]) => clashes.some((c) => c.step === id && (c.at.join('.') === place.join('.') || place.join('.').startsWith(`${c.at.join('.')}.`) || c.at.join('.').startsWith(`${place.join('.')}.`)));
+    for (const x of mineAt) if (!equal(value(document, x), value(m, x))) missed += 1;
+    for (const x of theirsAt) if (!equal(value(document, x), value(t, x)) && !clash(x)) missed += 1;
+  }
+  check('400 pairs of changes brought together: nothing is lost without a question', missed === 0, `${missed} lost`);
+};
+
+// ── how a draft is kept ──
+
+parts.keeping = async () => {
+  const { Keeping } = await runtime('flow/keeping.ts');
+  const { ApiError } = await runtime('service/api.ts');
+  const C = await runtime('flow/change.ts');
+  const { stepOf } = await runtime('flow/kinds.ts');
+  const [order] = FLOWS;
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  /** A service in memory: one draft with a version. `slow` = how long a save takes. */
+  const world = ({ slow = 0 } = {}) => {
+    const w = { document: order, version: 0, saves: 0, busy: 0, most: 0, down: false, copy: null, seen: new WeakMap() };
+    w.service = {
+      read: async () => { if (w.down) throw new ApiError('network', 'x'); const draft = { document: w.document, changedBy: { id: 'usr-sari', name: 'Sari' } }; w.seen.set(draft, w.version); return draft; },
+      write: async (document, seen) => {
+        w.busy += 1;
+        w.most = Math.max(w.most, w.busy);
+        await wait(slow);
+        w.busy -= 1;
+        if (w.down) throw new ApiError('network', 'x');
+        if (w.refuse) throw w.refuse;
+        if (w.seen.get(seen) !== w.version) throw new ApiError('modified', 'x', { status: 412, problem: 'changed' });
+        w.document = document;
+        w.version += 1;
+        w.saves += 1;
+        const answer = { differs: true, problems: [] };
+        w.seen.set(answer, w.version);
+        if (w.lose) { w.lose = false; throw new ApiError('timeout', 'x'); }
+        return answer;
+      },
+    };
+    w.store = { get: () => w.copy, set: (copy) => { w.copy = copy; } };
+    w.open = async () => new Keeping({ draft: await w.service.read(), service: w.service, store: w.store, pause: 5, again: 20 });
+    return w;
+  };
+  const due = (d, span) => C.write(d, 'approve', ['due'], span);
+
+  let w = world({ slow: 15 });
+  let k = await w.open();
+  for (const span of ['2d', '3d', '4d', '5d']) { k.show(due(order, span)); await wait(6); }
+  check('a copy is on this device while it is not sent', w.copy?.mine.steps.length === order.steps.length);
+  await k.flush();
+  check('one request at a time, and the last word gets there', w.most === 1 && stepOf(w.document, 'approve').due === '5d' && w.saves < 4 && k.state.kind === 'kept' && w.copy === null, JSON.stringify({ most: w.most, saves: w.saves, state: k.state.kind, copy: !!w.copy }));
+
+  w = world();
+  k = await w.open();
+  w.down = true;
+  k.show(due(order, '2d'));
+  await k.flush();
+  check('without a connection it is kept here', k.state.kind === 'unreachable' && w.copy !== null);
+  w.down = false;
+  await wait(40);
+  check('…and sent by itself once there is one', k.state.kind === 'kept' && stepOf(w.document, 'approve').due === '2d' && w.copy === null, k.state.kind);
+
+  w = world();
+  k = await w.open();
+  const brought = [];
+  k.brought = (document, took, who) => brought.push([stepOf(document, 'hold-order').title, took.length, who.name]);
+  w.document = C.write(order, 'hold-order', ['title'], 'Tahan');
+  w.version += 1;
+  k.show(due(order, '2d'));
+  await k.flush();
+  same('what somebody else changed elsewhere is brought in', [brought, stepOf(w.document, 'hold-order').title, stepOf(w.document, 'approve').due, k.state.kind], [[['Tahan', 1, 'Sari']], 'Tahan', '2d', 'kept']);
+
+  w = world();
+  k = await w.open();
+  w.document = due(order, '3d');
+  w.version += 1;
+  k.show(due(order, '2d'));
+  await k.flush();
+  check('the same place in another way is asked about, and nothing is sent', k.state.kind === 'clash' && w.saves === 0 && stepOf(w.document, 'approve').due === '3d');
+  k.settle(due(order, '2d'));
+  await k.flush();
+  same('…until it was answered', [k.state.kind, stepOf(w.document, 'approve').due], ['kept', '2d']);
+
+  w = world();
+  k = await w.open();
+  w.lose = true;
+  k.show(due(order, '2d'));
+  await k.flush();
+  await wait(40);
+  await k.flush();
+  check('a lost answer is no change of somebody else', k.state.kind === 'kept' && stepOf(w.document, 'approve').due === '2d' && k.dirty === false, k.state.kind);
+
+  w = world();
+  k = await w.open();
+  w.refuse = new ApiError('forbidden', 'x', { status: 403 });
+  k.show(due(order, '2d'));
+  await k.flush();
+  check('whoever may no longer change it is told, and keeps what they wrote', k.state.kind === 'refused' && k.state.right && w.copy !== null);
+  k.stop();
+};
+
 for (const [name, run] of Object.entries(parts)) {
   if (only && !only.includes(name)) continue;
   try {

@@ -47,5 +47,5 @@ registerHooks({
   },
 });
 
-/** A module of the part, by its path: `flow/arrange.ts` or `../mock/flow.ts`. */
-export const runtime = (file, lang = 'id') => import(`${url.pathToFileURL(path.join(PART, 'src', file)).href}?lang=${lang}`);
+/** A module by its path, of the part or else of the app: `flow/arrange.ts`, `../mock/flow.ts`, `service/api.ts`. */
+export const runtime = (file, lang = 'id') => import(`${url.pathToFileURL(ROOTS.map((r) => path.join(r, 'src', file)).find((f) => fs.existsSync(f)) ?? file).href}?lang=${lang}`);

@@ -34,7 +34,7 @@ const FRAME = 14;
 
 export type Point = [number, number];
 
-/** Ways out of one step that lead to the same place: one line. */
+/** One line out of a step: a way of its own, or several that lead to the same place for the same reason. */
 export interface Way {
   /** What it leads to in the picture: a step, or an end of its own. */
   to: string;
@@ -131,6 +131,18 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
     seen.set(id, 2);
   };
 
+  /** It is only drawn for the way that leads to it: an end, or a way back. */
+  const nodeIs = (to: string, target: string | undefined) => target !== undefined && to !== target;
+  /**
+   * Several answers or refusals that lead to the same place are one line. The ways of a decision are not, unless
+   * they begin something that is only theirs: on each of them something else can come yet.
+   */
+  const together = (id: string, target: string | undefined): boolean => {
+    const type = steps.get(id)?.type;
+    if (target === undefined || type === undefined || type === 'parallel') return false;
+    return type !== 'decision' || (!isEnd(target) && g.into.get(target)!.every((a) => a.from === id && !a.exit.main));
+  };
+
   const visit = (id: string) => {
     seen.set(id, 1);
     nodes.set(id, { h: heightOf(id), kind: 'step' });
@@ -140,12 +152,15 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
     const shown = closed && join === undefined ? all.filter((e) => e.main) : closed ? [] : all;
     const own: Way[] = [];
     const add = (to: string, target: string | undefined, exit: Exit) => {
-      const known = own.find((w) => w.to === to);
+      const known = exit.main ? undefined : own.find((w) => !w.main && w.target === target && together(id, target));
       if (known) {
         known.exits.push(exit);
-        known.main ||= exit.main;
         known.told ||= exit.told;
-      } else own.push({ to, target, exits: [exit], main: exit.main, told: exit.told, back: false });
+        return;
+      }
+      // an end belongs to one way only
+      const at = nodeIs(to, target) && own.some((w) => w.to === to) ? `${to}:${exit.name}` : to;
+      own.push({ to: at, target, exits: [exit], main: exit.main, told: exit.told, back: false });
     };
 
     // the ways of a step that go on together meet below all of them, so that place is known first
@@ -175,7 +190,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
       if (!seen.has(w.to)) {
         if (w.to === `+${id}`) small(w.to, 'folded', { of: id });
         else if (w.target === undefined) small(w.to, 'open', { of: id });
-        else if (w.to === `${w.target}<${id}`) small(w.to, 'again', { target: w.target });
+        else if (w.to.startsWith(`${w.target}<`)) small(w.to, 'again', { target: w.target });
         else if (isEnd(w.target)) small(w.to, 'end', { target: w.target });
         else visit(w.to);
       }
@@ -190,6 +205,8 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
 
   // ── each step hangs under the first way that reaches it, the way straight on before the others ──
   const owner = new Map<string, string | null>([[START, null]]);
+  /** The way each hangs on. */
+  const held = new Map<string, Way>();
   const claim = (id: string) => {
     const own = ways.get(id)!;
     const join = joins.get(id);
@@ -198,6 +215,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
     for (const w of [...own.filter((x) => x.main), ...own.filter((x) => !x.main)]) {
       if (owner.has(w.to)) continue;
       owner.set(w.to, id);
+      held.set(w.to, w);
       claim(w.to);
     }
     if (mine !== undefined) claim(mine);
@@ -241,7 +259,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
   const meetOf = (id: string) => y.get(id)! - TRUNK + 2;
 
   // ── 3. which column ──
-  const slot = (id: string, w: Way) => `${id}>${w.to}`;
+  const slot = (id: string, w: Way) => `${id}>${w.exits[0].name}`;
   const take = (s: Shape, c: number, from: number, to: number, kind: Taken[2]) => { (s.by[c] ??= []).push([from, to, kind]); };
   const clash = ([a, b, k]: Taken, [c, d, l]: Taken) => a < d && c < b && (k === 'across' ? l === 'card' : l === 'across' ? k === 'card' : true);
   const fits = (s: Shape, t: Shape, k: number) => t.by.every((own, c) => !s.by[c + k] || own.every((p) => !s.by[c + k].some((q) => clash(p, q))));
@@ -262,7 +280,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
   const build = (id: string): Shape => {
     const s: Shape = { by: [], cols: new Map([[id, 0]]), open: [] };
     const own = ways.get(id)!;
-    const hangs = (w: Way) => owner.get(w.to) === id && w.to !== joins.get(id);
+    const hangs = (w: Way) => held.get(w.to) === w;
     /** The line down in its own column, to its step or to where it meets others. */
     const down = (t: Shape, w: Way, from: number) => {
       take(t, 0, from, hangs(w) ? y.get(w.to)! - ROOM : meetOf(w.to), 'line');
@@ -320,7 +338,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
   for (const id of order) {
     for (const w of ways.get(id)!) {
       const [from, to] = [places.get(id)!, places.get(w.to)!];
-      const x = owner.get(w.to) === id && (w.main || w.to !== joins.get(id)) ? to.x : w.main ? from.x : cols.get(slot(id, w))! * PITCH;
+      const x = held.get(w.to) === w ? to.x : w.main ? from.x : cols.get(slot(id, w))! * PITCH;
       const bus = below(id) + BUS;
       const points: Point[] = [[from.x, below(id)]];
       if (x !== from.x) points.push([from.x, bus], [x, bus]);
