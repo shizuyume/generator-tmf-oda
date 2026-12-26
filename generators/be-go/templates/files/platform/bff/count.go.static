@@ -1,0 +1,94 @@
+package bff
+
+import (
+	"errors"
+	"fmt"
+
+	"example.com/svc/internal/platform/when"
+)
+
+// errUnclear is a number nobody can tell: a value is missing or is no number, or two currencies meet.
+var errUnclear = errors.New("it cannot be calculated")
+
+// count works out a number: { times }, { plus }, { minus }, { sum, when, of }, a path or { from }, or what is
+// written. Decimals are exact, and what has a unit keeps it.
+func count(how any, s when.Scope) (when.Number, error) {
+	switch x := how.(type) {
+	case string:
+		return numberAt(when.Resolve(s.Data, x), x)
+	case map[string]any:
+		for name, two := range operations {
+			if parts, ok := x[name].([]any); ok {
+				return fold(parts, two, s)
+			}
+		}
+		if path, ok := x["sum"].(string); ok {
+			return sum(path, x["when"], x["of"], s)
+		}
+		if _, ok := x["from"]; ok {
+			v, clear := when.Value(x, s)
+			if !clear {
+				return when.Number{}, fmt.Errorf("%w: %v has several values", errUnclear, x["from"])
+			}
+			return numberAt([]any{v}, fmt.Sprint(x["from"]))
+		}
+		how = x["value"]
+	}
+	return numberAt([]any{how}, "a fixed value")
+}
+
+var operations = map[string]func(a, b when.Number) (when.Number, bool){"times": when.Number.Times, "plus": when.Number.Plus, "minus": when.Number.Minus}
+
+func numberAt(values []any, what string) (when.Number, error) {
+	if len(values) != 1 || when.Empty(values[0]) {
+		return when.Number{}, fmt.Errorf("%w: %s has %d values", errUnclear, what, len(values))
+	}
+	n, ok := when.NumberOf(values[0])
+	if !ok {
+		return n, fmt.Errorf("%w: %s is no number", errUnclear, what)
+	}
+	return n, nil
+}
+
+func fold(parts []any, two func(a, b when.Number) (when.Number, bool), s when.Scope) (when.Number, error) {
+	var out when.Number
+	for i, part := range parts {
+		n, err := count(part, s)
+		if err != nil {
+			return out, err
+		}
+		if i == 0 {
+			out = n
+			continue
+		}
+		var ok bool
+		if out, ok = two(out, n); !ok {
+			return out, fmt.Errorf("%w: the units do not go together", errUnclear)
+		}
+	}
+	return out, nil
+}
+
+func sum(path string, only, of any, s when.Scope) (when.Number, error) {
+	var out when.Number
+	for _, row := range when.Resolve(s.Data, path) {
+		in := s.With("item", row)
+		if c, ok := only.(map[string]any); ok {
+			switch when.Holds(c, in) {
+			case when.Unclear:
+				return out, fmt.Errorf("%w: whether a row of %s counts", errUnclear, path)
+			case when.No:
+				continue
+			}
+		}
+		n, err := count(of, in)
+		if err != nil {
+			return out, err
+		}
+		var ok bool
+		if out, ok = out.Plus(n); !ok {
+			return out, fmt.Errorf("%w: the units of %s do not go together", errUnclear, path)
+		}
+	}
+	return out, nil
+}

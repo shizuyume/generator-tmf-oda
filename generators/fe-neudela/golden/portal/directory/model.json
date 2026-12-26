@@ -1,0 +1,48 @@
+{
+ "$schema": "oda-solution-model/v1",
+ "name": "directory",
+ "title": "Directory",
+ "language": "en",
+ "timeZone": "Europe/London",
+ "currency": "GBP",
+ "port": 4900,
+ "broker": "none",
+ "components": [
+  {
+   "id": "party",
+   "title": "Directory",
+   "kind": "spec",
+   "file": "documents/tmf632/5.0.0",
+   "resources": [
+    "individual",
+    "organization"
+   ],
+   "basePath": "/tmf-api/partyManagement/v5"
+  }
+ ],
+ "references": [],
+ "services": [
+  {
+   "name": "directory",
+   "port": 4900,
+   "auth": "jwt",
+   "database": "directory",
+   "components": [
+    "party"
+   ]
+  }
+ ],
+ "entry": {
+  "port": 4900,
+  "inside": "directory"
+ },
+ "identity": {
+  "provider": null,
+  "login": null,
+  "grants": {}
+ },
+ "flows": [],
+ "portal": {
+  "layout": null
+ }
+}

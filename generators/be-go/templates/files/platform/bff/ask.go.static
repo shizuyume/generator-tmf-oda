@@ -1,0 +1,212 @@
+package bff
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/when"
+)
+
+const (
+	mostText = 2000 // characters, when a question does not say
+	mostRows = 50
+)
+
+// fromQuery reads the answers from an address: ?customer=party.organization/org-7&from=2026-12-01.
+func fromQuery(ask []Question, q url.Values, errs *jsonx.Errs) map[string]any {
+	given := map[string]any{}
+	for _, name := range slices.Sorted(maps.Keys(q)) {
+		i := slices.IndexFunc(ask, func(x Question) bool { return x.Name == name })
+		if i < 0 {
+			errs.AddCode(name, "unknown", nil, "is not asked for")
+			continue
+		}
+		text := q.Get(name)
+		switch ask[i].Type {
+		case "boolean":
+			if on, err := strconv.ParseBool(text); err == nil {
+				given[name] = on
+				continue
+			}
+		case "reference":
+			if of, id, ok := strings.Cut(text, "/"); ok && slices.Contains(ask[i].To, of) {
+				_, resource := split(of)
+				given[name] = map[string]any{"id": id, "@referredType": strings.ToUpper(resource[:1]) + resource[1:]}
+				continue
+			}
+		}
+		given[name] = text
+	}
+	return answers(ask, given, "", errs)
+}
+
+// answers checks what somebody has said against the questions. Nothing unknown gets through, and what is
+// missing is left out.
+func answers(ask []Question, given map[string]any, at string, errs *jsonx.Errs) map[string]any {
+	out := map[string]any{}
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		if !slices.ContainsFunc(ask, func(q Question) bool { return q.Name == name }) {
+			errs.AddCode(jsonx.Path(at, name), "unknown", nil, "is not asked for")
+		}
+	}
+	for _, q := range ask {
+		v, path := given[q.Name], jsonx.Path(at, q.Name)
+		if when.Empty(v) {
+			v = q.Default
+		}
+		if when.Empty(v) {
+			if q.Required {
+				errs.AddCode(path, "required", nil, "is required")
+			}
+			continue
+		}
+		if v = q.answer(v, path, errs); v != nil {
+			out[q.Name] = v
+		}
+	}
+	return out
+}
+
+func wrong(path, kind string, errs *jsonx.Errs) any {
+	errs.AddCode(path, "type", map[string]string{"type": kind}, "must be of type %s", kind)
+	return nil
+}
+
+// answer is one of them as the rest of the package wants it; nil when it cannot be.
+func (q Question) answer(v any, path string, errs *jsonx.Errs) any {
+	text, isText := v.(string)
+	switch q.Type {
+	case "text":
+		return q.text(v, path, errs)
+	case "number", "integer", "money", "quantity":
+		return q.number(v, path, errs)
+	case "boolean":
+		if _, ok := v.(bool); !ok {
+			return wrong(path, q.Type, errs)
+		}
+	case "date", "datetime":
+		layout := map[string]string{"date": time.DateOnly, "datetime": time.RFC3339}[q.Type]
+		if _, err := time.Parse(layout, text); !isText || err != nil {
+			return wrong(path, q.Type, errs)
+		}
+	case "choice":
+		i := slices.IndexFunc(q.Options, func(o Option) bool { return fmt.Sprint(o.Value) == fmt.Sprint(v) })
+		if i < 0 {
+			errs.AddCode(path, "option", nil, "is none of the choices")
+			return nil
+		}
+		return q.Options[i].Value
+	case "reference":
+		return reference(v, path, errs)
+	case "list":
+		return q.rows(v, path, errs)
+	}
+	return v
+}
+
+func (q Question) text(v any, path string, errs *jsonx.Errs) any {
+	text, ok := v.(string)
+	if !ok {
+		return wrong(path, q.Type, errs)
+	}
+	most := q.MaxLength
+	if most == 0 {
+		most = mostText
+	}
+	if utf8.RuneCountInString(text) > most {
+		errs.AddCode(path, "max-length", map[string]string{"max": strconv.Itoa(most)}, "must be at most %d characters long", most)
+		return nil
+	}
+	if strings.ContainsRune(text, 0) {
+		return wrong(path, q.Type, errs)
+	}
+	return strings.TrimSpace(text)
+}
+
+// measures are the parts of an amount of money, and of a quantity.
+var measures = map[string][2]string{"money": {"value", "unit"}, "quantity": {"amount", "units"}}
+
+func (q Question) number(v any, path string, errs *jsonx.Errs) any {
+	n, ok := when.NumberOf(v)
+	if keys, measured := measures[q.Type]; measured {
+		m, isObject := v.(map[string]any)
+		if !isObject || !ok || m[keys[0]] == nil || len(m) > 2 {
+			return wrong(path, q.Type, errs)
+		}
+	} else if _, isObject := v.(map[string]any); isObject || !ok {
+		return wrong(path, q.Type, errs)
+	}
+	if q.Type == "integer" && strings.Contains(n.String(), ".") {
+		return wrong(path, q.Type, errs)
+	}
+	plain, _ := when.NumberOf(json.Number(n.String()))
+	for _, bound := range []struct {
+		code, says string
+		limit      *json.Number
+		beyond     int
+	}{{"min", "at least", q.Min, -1}, {"max", "at most", q.Max, 1}} {
+		if bound.limit == nil {
+			continue
+		}
+		limit, _ := when.NumberOf(*bound.limit)
+		if c, _ := plain.Compare(limit); c == bound.beyond {
+			errs.AddCode(path, bound.code, map[string]string{bound.code: limit.String()}, "must be %s %s", bound.says, limit.String())
+			return nil
+		}
+	}
+	return n.JSON()
+}
+
+// reference is a record somebody has chosen: { id, @referredType }. A name that comes along is not
+// believed; it is read from the record.
+func reference(v any, path string, errs *jsonx.Errs) any {
+	out := map[string]any{}
+	switch x := v.(type) {
+	case string:
+		out["id"] = strings.TrimSpace(x)
+	case map[string]any:
+		id, _ := x["id"].(string)
+		out["id"] = strings.TrimSpace(id)
+		if kind, ok := x["@referredType"].(string); ok && kind != "" {
+			out["@referredType"] = kind
+		}
+	}
+	if id, _ := out["id"].(string); id == "" || len(id) > 200 || strings.ContainsFunc(id, func(r rune) bool { return r < ' ' }) {
+		return wrong(path, "reference", errs)
+	}
+	return out
+}
+
+func (q Question) rows(v any, path string, errs *jsonx.Errs) any {
+	list, ok := v.([]any)
+	if !ok {
+		return wrong(path, q.Type, errs)
+	}
+	most := q.MaxRows
+	if most == 0 {
+		most = mostRows
+	}
+	if len(list) > most {
+		errs.AddCode(path, "items-max", map[string]string{"max": strconv.Itoa(most)}, "must contain at most %d items", most)
+		return nil
+	}
+	out := make([]any, 0, len(list))
+	for i, row := range list {
+		at := jsonx.Index(path, i)
+		given, ok := row.(map[string]any)
+		if !ok {
+			wrong(at, "object", errs)
+			continue
+		}
+		out = append(out, answers(q.Of, given, at, errs))
+	}
+	return out
+}

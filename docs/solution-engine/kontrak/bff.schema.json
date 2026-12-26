@@ -25,7 +25,7 @@
     },
     "resource": { "description": "<component>.<resource>", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*$" },
     "path": {
-      "description": "Letak sebuah nilai: ask.x, <bacaan>.x, computed.x, item.x (baris dari each atau sum), by.id, now. Di belakangnya nama isian di daftar kemampuan. Di dalam `each` dan `sum` atas daftar yang sama, bacaan ber-`each` berarti record milik baris itu.",
+      "description": "Letak sebuah nilai: ask.x, <bacaan>.x, computed.x, item.x (baris dari each atau sum), by.id, now. Di belakangnya nama isian di daftar kemampuan. Bacaan ber-`each` mengisi baris daftarnya: item.<bacaan>.x.",
       "type": "string",
       "maxLength": 300,
       "pattern": "^[a-z][A-Za-z0-9]*(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$"
@@ -102,7 +102,7 @@
             "properties": {
               "get": { "anyOf": [{ "$ref": "#/$defs/resource" }, { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/resource" } }] },
               "id": { "$ref": "#/$defs/value" },
-              "each": { "$ref": "#/$defs/path" },
+              "each": { "$ref": "#/$defs/path", "description": "Satu record untuk setiap baris daftar ini, disimpan di barisnya: item.<nama bacaan>." },
               "required": { "type": "boolean", "description": "Tanpa record ini, seluruhnya tidak bisa dijawab. Bawaan: ya di aksi, tidak di tampilan." }
             }
           },

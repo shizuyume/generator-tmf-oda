@@ -1,0 +1,334 @@
+// files.mjs — every file of a portal, from its spec: the files every app has (template/files, with the joints of
+// joints.mjs), those only a portal has (template/parts/portal, and parts/flow when it has processes), and what
+// depends on the spec. Pure and deterministic, like emitApp: the same spec gives the same bytes, and nothing is
+// written here.
+import {
+  configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs,
+} from '../emitApp.mjs';
+import { fixedFiles, readFixed } from '../scaffold.mjs';
+import { code, quote, tsLiteral } from '../tsLiteral.mjs';
+import { JOINTS, joined } from './joints.mjs';
+import { PORTAL_LAYOUT_VERSION, portalLayoutSchema, portalNames } from './layout.mjs';
+import { mergedApp } from './merge.mjs';
+import { mockFiles } from './mock.mjs';
+import { keyOf } from './names.mjs';
+import { SCREEN_FILES, partsOf, screensOf } from './parts.mjs';
+import { starterPortalLayout } from './starter.mjs';
+
+/** The app is served by the entry of the application, so there is no web server of its own to set up. */
+const NOT_HERE = /^(deploy|mock\/seed)/;
+
+const sorted = (list) => [...new Set(list)].sort((a, b) => a.localeCompare(b));
+
+// ── what the app knows of its components ──
+
+function componentsTs(spec) {
+  const { app } = spec;
+  const components = Object.fromEntries(Object.entries(app.components).map(([id, c]) => [id, {
+    title: c.title,
+    basePath: c.api.basePath,
+    probe: c.services?.[0]?.path ?? '/engine',
+    ...(id === app.flow?.component ? { engine: true } : {}),
+  }]));
+  const resources = Object.fromEntries(Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.pages ?? {}).map(([name, { config }]) => [keyOf(id, name), { noun: config.list.card.noun[0], page: keyOf(id, name) }])));
+  const refusals = Object.assign({}, ...Object.values(app.components).map((c) => c.refusals ?? {}).reverse());
+  return `// The components of this application, and what its amounts are in: from its solution.yaml.
+export interface Component {
+  /** What people call it. */
+  title: string;
+  /** Where it answers. */
+  basePath: string;
+  /** What it is asked to find out whether it answers again. */
+  probe: string;
+  /** It runs the processes. */
+  engine?: true;
+}
+export const COMPONENTS: Record<string, Component> = ${tsLiteral(components, 0, 'export const COMPONENTS: Record<string, Component> = '.length)};
+
+/** The component people sign in to, and the one with the processes; null = there is none. */
+export const PEOPLE: string | null = ${app.identity ? quote(app.identity.component) : 'null'};
+export const FLOW: string | null = ${app.flow ? quote(app.flow.component) : 'null'};
+
+/** Of an amount that names no currency, a quantity that names no unit, and of every hour. */
+export const CURRENCY = ${quote(app.meta.currency)};
+export const UNIT = ${quote(app.meta.unit)};
+export const TIME_ZONE = ${quote(app.meta.timeZone)};
+
+/** What a record is called, and its page: for whatever names it as \`order.productOrder\`. */
+export const RESOURCES: Record<string, { noun: string; page: string }> = ${tsLiteral(resources, 0, 'export const RESOURCES: Record<string, { noun: string; page: string }> = '.length)};
+
+/** Why a component refuses something, by the word it gives for it. */
+export const REFUSALS: Record<string, string> = ${tsLiteral(refusals, 0, 'export const REFUSALS: Record<string, string> = '.length)};
+`;
+}
+
+/** How the records of each page are kept, for the services of the app and for its mock API. */
+function recordsTs(spec) {
+  const all = Object.fromEntries(Object.entries(spec.app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).map(([name, { filters: _filters, ...records }]) => [`${id}.${name}`, records])));
+  return `// How the attributes the pages show are kept in the records of each API: from the capabilities of the components.
+import type { Collection } from '../portal/shape';
+
+export const RECORDS: Record<string, Omit<Collection, 'component' | 'path'>> = ${tsLiteral(all, 0, 'export const RECORDS: Record<string, Omit<Collection, \'component\' | \'path\'>> = '.length)};
+`;
+}
+
+function servicesTs(spec, merged) {
+  const { services } = merged.app;
+  const types = sorted(services.flatMap((s) => [s.type, s.create, s.update].filter(Boolean)));
+  const lines = [
+    '// The collections of every component, as the pages use them (src/portal/service.ts).',
+    "import { portalService } from '../portal/service';",
+    `import type { ${types.join(', ')} } from '../types';`,
+    "import { RECORDS } from './records';",
+    '',
+  ];
+  for (const [id, c] of Object.entries(spec.app.components)) {
+    for (const [name, page] of Object.entries(c.pages ?? {})) {
+      const at = `${c.api.basePath}${c.services.find((s) => s.name === page.service).path}`;
+      const s = services.find((x) => x.path === at);
+      const generics = [s.type, s.create ?? 'never', ...(s.update ? [s.update] : [])].join(', ');
+      lines.push(`export const ${s.name} = portalService<${s.create || s.update ? generics : s.type}>({ component: ${quote(id)}, path: ${quote(at)}${c.records?.[name] ? `, ...RECORDS[${quote(keyOf(id, name))}]` : ''} });`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** The attributes an expression reads. */
+function readBy(expr) {
+  return Object.entries(expr ?? {}).flatMap(([key, value]) => {
+    if (key === 'parts') return value.flatMap((p) => readBy(p.expr));
+    if (key === 'pick' || key === 'span') return value.map((p) => p.split('.')[0]);
+    return ['path', 'dateTime', 'day', 'money', 'amount', 'unit', 'oneOf', 'yesNo'].includes(key) && typeof value === 'string' ? [value.split('.')[0]] : [];
+  });
+}
+
+/** What a page is searched for and shown by where only a line of it is seen: a picker, and the search over everything. */
+function sourceOf(spec, merged, key) {
+  const [id, name] = key.split('.');
+  const component = spec.app.components[id];
+  const { config } = component.pages[name];
+  const { list, detail } = config;
+  const shape = component.records?.[name]?.shape;
+  const title = detail.header.titleFrom ?? { path: detail.header.title };
+  // what tells two of the same name apart: what it costs, or what kind it is
+  const amount = shape && Object.entries(shape).find(([, a]) => a.kind === 'money');
+  const relation = shape && Object.entries(shape).find(([, a]) => a.kind === 'reference' && a.to);
+  const own = Object.values(component.lookups).find((l) => l.to.length === 1 && keyOf(id, l.to[0]) === key && l.detail);
+  const detailExpr = own ? { path: own.detail } : amount && !detail.header.titleFrom && !relation ? { money: amount[0], unit: `${amount[0]}Unit` } : relation && !readBy(title).includes(relation[0]) ? { pick: [`${relation[0]}.name`] } : undefined;
+  return {
+    page: key,
+    title: list.card.noun[0].charAt(0).toUpperCase() + list.card.noun[0].slice(1),
+    list: code(`${merged.app.pages[key].service}.list`),
+    name: title,
+    ...(detailExpr ? { detail: detailExpr } : {}),
+    fields: [...new Set(['id', ...readBy(title), ...readBy(detailExpr)])],
+    searched: [list.card.searchParam].flat(),
+  };
+}
+
+function lookupsTs(spec, merged) {
+  const { app } = spec;
+  const lookups = Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.lookups ?? {}).map(([name, l]) => [`${id}.${name}`, { ...l, to: l.to.map((t) => keyOf(id, t)) }]));
+  const pages = sorted([...lookups.flatMap(([, l]) => l.to), ...(app.search ?? [])]);
+  const sources = Object.fromEntries(pages.map((key) => [key, sourceOf(spec, merged, key)]));
+  const services = sorted(pages.map((key) => merged.app.pages[key].service));
+  const value = Object.fromEntries(lookups.map(([key, { to, noun, labelFields = ['name'], detail, where }]) => [key, {
+    noun, service: app.components[to[0].split('.')[0]].title, own: true, path: merged.app.lookups.items[key].path, limit: 20, labelFields, ...(detail === undefined ? {} : { detail }), ...(where ? { where } : {}),
+    sources: to.map((t) => code(`SOURCES[${quote(t)}]`)),
+  }]));
+  return `// What can be chosen from in a form, each searched in the component that keeps it (src/portal/lookups.ts).
+import { searchPortal } from '../portal/lookups';
+import type { PortalLookup, Source } from '../portal/lookups';
+import type { LookupConfig, LookupMore } from '../service/lookupService';
+import { ${services.join(', ')} } from './services';
+
+/** Records as a line: in a picker, and in the search over everything. */
+export const SOURCES: Record<string, Source> = ${tsLiteral(sources, 0, 'export const SOURCES: Record<string, Source> = '.length)};
+
+/** The pages the search looks in, in this order. */
+export const SEARCHED: string[] = ${tsLiteral(app.search ?? [], 0, 'export const SEARCHED: string[] = '.length, 120)};
+
+const CHOICES: Record<string, PortalLookup> = ${tsLiteral(value, 0, 'const CHOICES: Record<string, PortalLookup> = '.length)};
+export const LOOKUPS: Record<string, LookupConfig> = CHOICES;
+
+export const LOOKUP_ENV: Record<string, string> = {};
+export const LOOKUP_REFS: Record<string, string> = ${tsLiteral(Object.fromEntries(lookups.map(([key]) => [key, merged.app.lookups.items[key].ref])), 0, 'export const LOOKUP_REFS: Record<string, string> = '.length)};
+
+/** Stable search functions, one per lookup (the form keeps one state per key). */
+export const LOOKUP_FNS = Object.fromEntries(
+  Object.entries(CHOICES).map(([key, config]) => [key, (query: string, signal?: AbortSignal, more?: LookupMore) => searchPortal(config, query, signal, more)]),
+);
+`;
+}
+
+// ── the shell ──
+
+function shellTsx(spec, merged, files) {
+  const { app } = spec;
+  const screens = screensOf(spec, files);
+  const items = app.navigation.filter((n) => !(n.page in SCREEN_FILES) || screens.includes(n));
+  const fileOf = (n) => merged.app.pages[n.page]?.expose?.file;
+  const taken = new Set(items.map(fileOf));
+  const iconName = (icon) => (taken.has(icon) ? `${icon}Icon` : icon);
+  const counted = files.has('src/portal/tasks/TaskCount.tsx');
+  const icons = sorted(items.map((n) => n.icon));
+  const imports = items.filter((n) => n.page.includes('.')).map((n) => `import ${fileOf(n)} from '../exposes/${fileOf(n)}';`);
+  const component = (n) => (n.page === 'home' ? 'OverviewPage' : SCREEN_FILES[n.page]?.[0] ?? fileOf(n));
+  const icon = (n) => { const own = `<${iconName(n.icon)} size={18} />`; return n.page === 'task' && counted ? `<TaskCount>${own}</TaskCount>` : own; };
+  const lazy = screens.map((n) => `const ${SCREEN_FILES[n.page][0]} = createProtectedPage(() => import(${quote(SCREEN_FILES[n.page][1])}), { pageName: ${quote(SCREEN_FILES[n.page][0])} });`);
+  return `// Shell of this portal: brand, theme storage key and everything the menu can lead to (in order).
+import type { ComponentType, ReactNode } from 'react';
+import { ${icons.map((i) => (iconName(i) === i ? i : `${i} as ${iconName(i)}`)).join(', ')} } from 'lucide-react';
+import { createProtectedPage } from '../federation/createProtectedPage';
+import OverviewPage from '../pages/overview';
+${counted && screens.some((n) => n.page === 'task') ? "import TaskCount from '../portal/tasks/TaskCount';\n" : ''}${imports.join('\n')}
+
+export interface NavItem {
+  path: string;
+  label: string;
+  icon: ReactNode;
+  page: ComponentType;
+}
+
+export const BRAND = ${tsLiteral(app.brand, 0, 'export const BRAND = '.length, 1)};
+
+export const THEME_STORAGE_KEY = ${quote(themeKey(merged))};
+
+${lazy.join('\n')}
+
+export const NAV_ITEMS: NavItem[] = [
+${items.map((n) => `  { path: ${quote(n.path)}, label: ${quote(n.label)}, icon: ${icon(n)}, page: ${component(n)} },`).join('\n')}
+];
+`;
+}
+
+/** The pages of the records, and the two of the processes: only whoever may read those has a way to them. */
+function portalPagesTs(spec, merged, files) {
+  const own = pagesTs(merged);
+  const screens = screensOf(spec, files).filter((n) => ['run', 'flow'].includes(n.page));
+  if (!screens.length) return own;
+  const base = spec.app.components[spec.app.flow.component].api.basePath;
+  const entries = Object.fromEntries(screens.map((n) => [`${spec.app.flow.component}.${n.page}`, {
+    path: n.path, label: n.label, noun: [n.label.toLowerCase(), n.label.toLowerCase()], service: { path: `${base}/${n.page}`, list: code(`(params, signal) => apiGetList(${quote(`${base}/${n.page}`)}, params, signal)`) }, title: 'title', labels: {}, options: {},
+  }]));
+  return `${own.replace("import type { PageInfo } from '../pages/overview/records';\n", "import type { PageInfo } from '../pages/overview/records';\nimport { apiGetList } from '../service/api';\n")}
+// what the processes are looked at in is not made from records, but has a right of its own
+Object.assign(PAGES, ${tsLiteral(entries, 0, 'Object.assign(PAGES, '.length)} satisfies Record<string, PageInfo>);
+`;
+}
+
+function envTs(spec, merged) {
+  const { api, meta } = merged.app;
+  return `// Every service of a portal has its whole address, so there is nothing to put in front of it.
+export const TMF_BASE = '';
+/** The language of the app. */
+export const LANG: 'en' | 'id' = ${quote(meta.uiLang)};
+/** Where one signs in with a password; null = that happens at the gateway in front of the app. */
+export const SESSION: string | null = ${api.session ? quote(api.session) : 'null'};
+/** Where the service says who the user is and what they may do everywhere; null = it does not. */
+export const ACCESS: string | null = ${api.access ? quote(api.access) : 'null'};
+`;
+}
+
+/** The first segments every request to a component begins with: what the dev server passes on. */
+const prefixes = (spec) => sorted(Object.values(spec.app.components).map((c) => `/${c.api.basePath.split('/')[1]}`));
+
+function viteConfig(spec, files) {
+  const { environment, flow } = spec.app;
+  const flowMock = !!flow && files.has('mock/flow.ts');
+  const runs = !!flow && files.has('mock/runs.ts');
+  return `import { defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
+${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
+import { portalGuard, unknownAddress } from './mock/portal.ts';
+${runs ? "import { runsMock } from './mock/runs.ts';\n" : ''}import { MOCK } from './mock/seed.ts';
+import { layoutYaml } from './tools/layoutYaml.ts';
+
+// One app over all components of the application, served by its entry.
+//
+// \`npm run dev\`      → requests to every component go to that entry (API_PROXY_TARGET).
+// \`npm run dev:mock\` → nothing else is needed: every component answers from memory (data: mock/seed.ts).
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const useMock = mode === 'mock';
+  const target = env.API_PROXY_TARGET || ${quote(environment.apiProxyTargetDefault)};${runs ? '\n  const runs = useMock ? runsMock(MOCK) : null;' : ''}
+
+  return {
+    // where the app lives on its host, with a slash at both ends
+    base: env.BASE_PATH || '/',
+    plugins: [
+      react(),
+      layoutYaml(),
+      // in this order: who asks and whether they may, the components, the processes, and last what nobody knows
+      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? ', flowMock({ ...FLOWS, runs: runs?.count })' : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
+    ],
+    build: { target: 'es2022' },
+    server: {
+      host: '127.0.0.1',
+      port: Number(env.PORT) || ${environment.port},
+      strictPort: true,
+      proxy: useMock
+        ? undefined
+        : Object.fromEntries([${prefixes(spec).map(quote).join(', ')}].map((prefix) => [prefix, {
+            target,
+            // as the browser sent it: the service compares Host with the page a request comes from
+            changeOrigin: false,
+          }])),
+    },
+    preview: { host: '127.0.0.1', port: Number(env.PORT) || ${environment.port}, strictPort: true },
+  };
+});
+`;
+}
+
+const LAYOUT_LINE = '# yaml-language-server: $schema=./layout.schema.json\n';
+
+/**
+ * Every file of the portal. `layout` = the text of its layout file; `examples` = records for its mock API, by page,
+ * in the names of the pages (specs/solutions/<name>/examples.yaml).
+ */
+export function portalFiles(spec, { layout = starterPortalLayout(spec), examples = {}, flows } = {}) {
+  const merged = mergedApp(spec);
+  const files = new Map();
+  const put = (at, content) => files.set(at, content);
+  for (const rel of fixedFiles()) if (!NOT_HERE.test(rel)) put(rel, joined(rel, readFixed(rel)));
+  for (const file of Object.keys(JOINTS)) if (!files.has(file)) throw new Error(`portal joints: there is no template/files/${file} any more`);
+  for (const [rel, content] of partsOf(spec)) put(rel, content);
+
+  put('package.json', packageJson(merged));
+  put('package-lock.json', packageLock(merged));
+  put('index.html', indexHtml(merged));
+  put('public/theme.js', themeJs(merged));
+  put('vite.config.ts', viteConfig(spec, files));
+  put('.env.example', envExample({ app: { environment: spec.app.environment } }));
+  put('.env.mock', '# Loaded by `npm run dev:mock` (vite --mode mock): every component answers from memory (mock/).\n');
+  put('.gitignore', gitignore(merged));
+  put('src/app/env.ts', envTs(spec, merged));
+  put('src/app/records.ts', recordsTs(spec));
+  put('src/app/services.ts', servicesTs(spec, merged));
+  put('src/app/lookups.ts', lookupsTs(spec, merged));
+  put('src/app/icons.ts', iconsTs(merged));
+  put('src/app/shell.tsx', shellTsx(spec, merged, files));
+  put('src/app/summary.ts', summaryTs(merged));
+  put('src/app/pages.ts', portalPagesTs(spec, merged, files));
+  put('src/app/theme.css', themeCss(merged));
+  put('src/portal/components.ts', componentsTs(spec));
+  for (const [key, page] of resourcePages(merged)) {
+    put(`src/pages/${page.dir}/config.ts`, configTs(merged, key, page));
+    put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(key, page));
+    put(`src/exposes/${page.expose.file}.tsx`, exposeTsx(page));
+  }
+  put('src/types/portal.ts', typesTs(merged));
+  put('src/types/index.ts', typesIndex(merged));
+  for (const [rel, content] of mockFiles(spec, { examples, flows })) put(rel, content);
+  // the menu and the rights of a layout: only what this portal has
+  const names = portalNames(spec, merged);
+  const screens = new Set(screensOf(spec, files).map((n) => n.page));
+  for (const page of Object.keys(SCREEN_FILES)) if (!screens.has(page)) delete names.menu[page];
+  put('spec/layout.yaml', layout.startsWith(LAYOUT_LINE.trimEnd()) ? layout : `${LAYOUT_LINE}${layout}`);
+  put('spec/layout.names.json', `${JSON.stringify(names, null, 2)}\n`);
+  put('spec/layout.schema.json', schemaText(portalLayoutSchema(names)));
+  return new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+export { PORTAL_LAYOUT_VERSION };

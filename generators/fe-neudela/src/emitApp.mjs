@@ -617,3 +617,5 @@ export function emitApp(spec, { layout = spec.app.tmf ? DEFAULT_LAYOUT : starter
 }
 
 export { pascal };
+/** The parts of an app that a portal has too (portal/files.mjs). */
+export { configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, remark, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs };

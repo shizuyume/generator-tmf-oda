@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -55,6 +56,43 @@ type Manifest struct {
 	Profile          string               `json:"profile"`
 	Components       map[string]Component `json:"components"`
 	Files            map[string]string    `json:"files"` // path → sha256 of generated content
+
+	// Solution is the name of the solution this is; the rest is only there with it.
+	Solution string `json:"solution,omitempty"`
+	// Parked are components that were taken out. Their tables are still in the database, so what is
+	// known of them comes back with them.
+	Parked map[string]Component `json:"parked,omitempty"`
+	// Numbered are files whose content gets a new number whenever it changes: flows, by their path.
+	Numbered map[string]Numbered `json:"numbered,omitempty"`
+}
+
+// Numbered is the number of a content, and what it was.
+type Numbered struct {
+	Number int    `json:"number"`
+	SHA256 string `json:"sha256"`
+}
+
+// Number gives the content of a file its number: the one it has, or the next when it changed.
+func (m *Manifest) Number(path string, content []byte) int {
+	if m.Numbered == nil {
+		m.Numbered = map[string]Numbered{}
+	}
+	n := m.Numbered[path]
+	if sum := hash(content); n.SHA256 != sum {
+		n = Numbered{Number: n.Number + 1, SHA256: sum}
+		m.Numbered[path] = n
+	}
+	return n.Number
+}
+
+// Clone is a copy that can be tried out: Apply changes a manifest even when it writes nothing.
+func (m *Manifest) Clone() (*Manifest, error) {
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	var out Manifest
+	return &out, json.Unmarshal(data, &out)
 }
 
 // Component records one TMF API emitted into the service.
@@ -80,10 +118,29 @@ type Component struct {
 	Migrations int `json:"migrations"`
 	// Parts is what the API has beyond data (internal/gen, Part…): sign-in, files, …
 	Parts []string `json:"parts,omitempty"`
+
+	// Of a component of a solution only.
+
+	// Title is what people call it.
+	Title string `json:"title,omitempty"`
+	// Profile is the profile it was generated with; a service on its own has one for all its APIs.
+	Profile string `json:"profile,omitempty"`
+	// Builtin is what builtin: named: its code comes with the generator.
+	Builtin string `json:"builtin,omitempty"`
+	// External are relations to resources that were not chosen, resource.attribute: they stay
+	// references, even when the resource is chosen later.
+	External []string `json:"external,omitempty"`
+	// Relations is table.column → the table its foreign key points to.
+	Relations map[string]string `json:"relations,omitempty"`
+	// Kept are tables of resources that are no longer generated. They are still in the database.
+	Kept map[string]map[string]string `json:"kept,omitempty"`
 }
 
 // Has reports whether the API has a part.
 func (c Component) Has(part string) bool { return slices.Contains(c.Parts, part) }
+
+// Tables are the names of its tables, sorted.
+func (c Component) Tables() []string { return slices.Sorted(maps.Keys(c.Schema)) }
 
 // Result lists what a run did, each list sorted.
 type Result struct {

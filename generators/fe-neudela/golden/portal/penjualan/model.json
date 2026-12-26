@@ -1,0 +1,187 @@
+{
+ "$schema": "oda-solution-model/v1",
+ "name": "penjualan",
+ "title": "Penjualan",
+ "language": "id",
+ "timeZone": "Asia/Jakarta",
+ "currency": "IDR",
+ "port": 4800,
+ "broker": "none",
+ "components": [
+  {
+   "id": "party",
+   "title": "Pelanggan",
+   "kind": "spec",
+   "file": "documents/tmf632/5.0.0",
+   "resources": [
+    "individual",
+    "organization"
+   ],
+   "basePath": "/tmf-api/partyManagement/v5"
+  },
+  {
+   "id": "catalog",
+   "title": "Katalog",
+   "kind": "spec",
+   "file": "documents/tmf620/5.0.0",
+   "resources": [
+    "category",
+    "productOffering",
+    "productOfferingPrice"
+   ],
+   "basePath": "/tmf-api/productCatalogManagement/v5"
+  },
+  {
+   "id": "order",
+   "title": "Pesanan",
+   "kind": "spec",
+   "file": "documents/tmf622/5.0.0",
+   "resources": [
+    "productOrder",
+    "cancelProductOrder"
+   ],
+   "basePath": "/tmf-api/productOrdering/v5"
+  },
+  {
+   "id": "stock",
+   "title": "Stok",
+   "kind": "spec",
+   "file": "documents/tmf687/4.0.0",
+   "resources": [
+    "productStock",
+    "reserveProductStock"
+   ],
+   "basePath": "/tmf-api/stock/v4"
+  },
+  {
+   "id": "bill",
+   "title": "Tagihan",
+   "kind": "spec",
+   "file": "documents/tmf678/5.0.0",
+   "resources": [
+    "customerBill",
+    "appliedCustomerBillingRate"
+   ],
+   "basePath": "/tmf-api/customerBill/v5"
+  },
+  {
+   "id": "people",
+   "title": "Pengguna",
+   "kind": "domain",
+   "file": "people.domain.yaml",
+   "basePath": "/api/people/v1"
+  },
+  {
+   "id": "flow",
+   "title": "Alur",
+   "kind": "builtin",
+   "basePath": "/api/flow/v1"
+  }
+ ],
+ "references": [],
+ "services": [
+  {
+   "name": "penjualan",
+   "port": 4800,
+   "auth": "password",
+   "database": "penjualan",
+   "components": [
+    "party",
+    "catalog",
+    "order",
+    "stock",
+    "bill",
+    "people",
+    "flow"
+   ]
+  }
+ ],
+ "entry": {
+  "port": 4800,
+  "inside": "penjualan"
+ },
+ "identity": {
+  "provider": "people",
+  "login": "people",
+  "grants": {
+   "admin": {
+    "read": [
+     "party",
+     "catalog",
+     "order",
+     "stock",
+     "bill",
+     "flow"
+    ],
+    "update": [
+     "flow.flow"
+    ],
+    "do": [
+     "flow.flow.publish",
+     "flow.run.start",
+     "flow.run.handle"
+    ]
+   },
+   "manajer-penjualan": {
+    "read": [
+     "party",
+     "catalog",
+     "order",
+     "stock",
+     "bill",
+     "flow.run"
+    ],
+    "do": [
+     "order.productOrder.hold",
+     "order.productOrder.cancel",
+     "flow.run.start"
+    ]
+   },
+   "admin-penjualan": {
+    "all": [
+     "party",
+     "order"
+    ],
+    "read": [
+     "catalog",
+     "stock",
+     "bill"
+    ],
+    "create": [
+     "stock"
+    ],
+    "update": [
+     "stock"
+    ],
+    "do": [
+     "order.productOrder.create",
+     "order.productOrder.hold",
+     "order.productOrder.cancel"
+    ]
+   },
+   "pengelola-proses": {
+    "read": [
+     "party",
+     "catalog",
+     "order",
+     "stock",
+     "bill",
+     "flow"
+    ],
+    "do": [
+     "flow.run.start",
+     "flow.run.handle",
+     "bill.customerBill.issue",
+     "bill.customerBill.withdraw",
+     "stock.productStock.release"
+    ]
+   }
+  }
+ },
+ "flows": [
+  "pesanan-sampai-tagihan"
+ ],
+ "portal": {
+  "layout": null
+ }
+}
