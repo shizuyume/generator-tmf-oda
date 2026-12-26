@@ -90,7 +90,7 @@ export function within(g: Graph): Map<string, string[]> {
 }
 
 /** Does leaving a step this way mean that it has a result? Somebody who did not answer has not decided anything. */
-const gives = (step: Step, exit: Exit) => ['next', 'outcomes'].includes(String(exit.at[0]));
+const gives = (exit: Exit) => ['next', 'outcomes'].includes(String(exit.at[0]));
 
 export interface Known {
   /** Has a result, whatever way the process came. */
@@ -125,7 +125,7 @@ function resultsOf(g: Graph) {
   const after = (a: Arrival, of: Map<string, Set<string>>) => {
     const step = g.steps.get(a.from);
     const had = of.get(a.from) ?? new Set<string>();
-    return step && gives(step, a.exit) ? new Set([...had, a.from]) : had;
+    return step && gives(a.exit) ? new Set([...had, a.from]) : had;
   };
   const both = (sets: Set<string>[]) => (sets.length ? new Set([...sets[0]].filter((x) => sets.every((s) => s.has(x)))) : new Set<string>());
   for (let changed = true; changed;) {

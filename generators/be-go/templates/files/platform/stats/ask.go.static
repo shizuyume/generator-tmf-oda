@@ -1,0 +1,202 @@
+// Package stats counts the records of a collection for charts: how many there are and what a number of
+// them comes to, altogether, per value or per period. PostgreSQL does it, so a chart is right however
+// many records there are, and it only looks at those that whoever asks may see. What can be asked for is
+// in a list; nothing a request says ever becomes part of a statement.
+package stats
+
+import (
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"example.com/svc/internal/platform/filter"
+	"example.com/svc/internal/platform/jsonx"
+)
+
+// Kind is what a field holds.
+type Kind int
+
+const (
+	Text Kind = iota // also the choices
+	Bool
+	Number
+	Measure   // a number with a unit: money, a quantity
+	Reference // to another record
+	Moment    // timestamptz
+	Day       // text such as 2027-01-31
+)
+
+// Schema is what the records of a collection can be counted by.
+type Schema struct {
+	Table    string
+	Newest   string         // the column that says which record was made last
+	Zone     *time.Location // whose days, weeks and months count
+	Currency string         // of money that does not say
+	Lists    map[string]Hop // lists whose rows can be counted: productOrderItem
+	Fields   map[string]Field
+}
+
+// Field is a value of a record, or of the rows of one of its lists.
+type Field struct {
+	Kind Kind
+	List string // whose rows have it; "" = the record itself
+	Way  []Hop  // to the table it is in
+	// Column has the value: the number of a Measure, the id of a Reference.
+	Column string
+	Unit   string // of a Measure
+	Money  bool   // a Measure whose unit is a currency
+	Name   string // of a Reference: what the record is called there
+	Type   string // of a Reference: which kind of record it is
+}
+
+// Hop is a step to another table.
+type Hop struct {
+	Table string
+	Key   string // of the table we come from, which has the id of the row; or, with Back, the one that has ours
+	Back  bool
+	Many  bool        // there may be several rows: the first one counts
+	Only  [][2]string // column and value that a row has to have
+	Order string      // the number that says where a row stands, if the table has one
+}
+
+// Question is what a chart asks for.
+type Question struct {
+	Sum, By, Date string
+	Unit          string
+	Per           string // day, week, month
+	Last          int
+	Until         string // today, latest, or a day
+	Limit         int
+}
+
+var own = []string{"sum", "by", "date", "unit", "per", "last", "until", "limit"}
+
+// usual and most are how many periods a chart has when it does not say, and at most.
+var usual, most = map[string]int{"day": 14, "week": 12, "month": 12}, map[string]int{"day": 366, "week": 106, "month": 60}
+
+const (
+	usualGroups = 10
+	mostGroups  = 100
+)
+
+// Conditions are the parameters that say which records count, as the list takes them.
+func Conditions(q url.Values) url.Values {
+	out := maps.Clone(q)
+	for _, name := range own {
+		out.Del(name)
+	}
+	return out
+}
+
+// Parse reads the question. A name nobody knows is an error, also among the conditions: a chart that
+// leaves one out would look right and be wrong.
+func Parse(s *Schema, conditions *filter.Schema, q url.Values, errs *jsonx.Errs) Question {
+	ask := Question{Sum: q.Get("sum"), By: q.Get("by"), Date: q.Get("date"), Unit: q.Get("unit"), Per: q.Get("per"), Until: q.Get("until")}
+	for _, name := range slices.Sorted(maps.Keys(q)) {
+		if !slices.Contains(own, name) && !known(conditions, name) {
+			errs.AddCode(name, "unknown", nil, "is not known here")
+		}
+	}
+	s.kind("sum", ask.Sum, errs, Number, Measure)
+	s.kind("by", ask.By, errs, Text, Bool, Reference)
+	s.kind("date", ask.Date, errs, Moment, Day)
+	sum, by := s.Fields[ask.Sum], s.Fields[ask.By]
+	if ask.Sum != "" && by.List != "" && sum.List != by.List {
+		// each row of the list would count all of it once more
+		errs.AddCode("sum", "level", nil, "has to be in %s as well, or it would be counted several times", by.List)
+	}
+	if ask.Unit != "" && sum.Kind != Measure {
+		errs.AddCode("unit", "unknown", nil, "only means something for a sum that has a unit")
+	}
+	ask.Limit = whole(q, "limit", usualGroups, mostGroups, errs)
+	if ask.Per == "" {
+		for _, name := range []string{"date", "last", "until"} {
+			if q.Get(name) != "" {
+				errs.AddCode(name, "unknown", nil, "only means something together with per")
+			}
+		}
+		return ask
+	}
+	if usual[ask.Per] == 0 {
+		errs.AddCode("per", "option", nil, "must be one of: day, week, month")
+		return ask
+	}
+	if ask.By != "" {
+		errs.AddCode("by", "unknown", nil, "cannot be asked for together with per")
+	}
+	if ask.Date == "" {
+		errs.AddCode("date", "required", nil, "is required with per")
+	}
+	ask.Last = whole(q, "last", usual[ask.Per], most[ask.Per], errs)
+	if ask.Until == "" {
+		ask.Until = "today"
+	}
+	if _, err := time.Parse(time.DateOnly, ask.Until); err != nil && ask.Until != "today" && ask.Until != "latest" {
+		errs.AddCode("until", "type", map[string]string{"type": "date"}, "must be today, latest, or a day such as 2027-01-31")
+	}
+	return ask
+}
+
+func (s *Schema) kind(param, name string, errs *jsonx.Errs, kinds ...Kind) {
+	if name == "" {
+		return
+	}
+	if f, ok := s.Fields[name]; ok && slices.Contains(kinds, f.Kind) {
+		return
+	}
+	var can []string
+	for _, other := range slices.Sorted(maps.Keys(s.Fields)) {
+		if slices.Contains(kinds, s.Fields[other].Kind) {
+			can = append(can, other)
+		}
+	}
+	errs.AddCode(param, "option", nil, "must be one of: %s", strings.Join(can, ", "))
+}
+
+func whole(q url.Values, name string, usual, most int, errs *jsonx.Errs) int {
+	if q.Get(name) == "" {
+		return usual
+	}
+	n, err := strconv.Atoi(q.Get(name))
+	if err != nil || n < 1 || n > most {
+		errs.AddCode(name, "max", map[string]string{"max": strconv.Itoa(most)}, "must be a whole number from 1 to %d", most)
+		return usual
+	}
+	return n
+}
+
+// known reports whether the list understands a condition; it would leave out one that it does not.
+func known(s *filter.Schema, name string) bool {
+	if name == "filter" || name == "q" && s.NameColumn+s.DescriptionColumn != "" || name == "name" && s.NameColumn != "" {
+		return true
+	}
+	for _, operator := range []string{".eq", ".ne", ".gt", ".gte", ".lt", ".lte", ".regex"} {
+		name = strings.TrimSuffix(name, operator)
+	}
+	in := func(attrs map[string]filter.Attr, refs map[string]filter.Ref, at string) bool {
+		rest, ok := strings.CutPrefix(name, at)
+		if _, there := attrs[rest]; ok && there {
+			return true
+		}
+		for ref, r := range refs {
+			if inner, ok := strings.CutPrefix(name, at+ref+"."); ok {
+				if _, there := r.Attrs[inner]; there {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if in(s.Attrs, s.Refs, "") {
+		return true
+	}
+	for list, a := range s.Arrays {
+		if in(a.Attrs, a.Refs, list+".") {
+			return true
+		}
+	}
+	return false
+}

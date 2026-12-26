@@ -108,6 +108,8 @@ var Parts = []Part{
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.
 	{Name: "bff", Platform: []string{"bff"}, Solution: true},
+	// Numbers for charts: GET /<collection>/stats.
+	{Name: "stats", Platform: []string{"stats"}, Solution: true},
 	// People who sign in at an OpenID Connect provider such as Keycloak (identity.sso).
 	{Name: "oidc", Platform: []string{"oidc"}, Migrations: []string{"oidc"}},
 	// What every component can do, how to ask for it and what an answer means (internal/capability).
