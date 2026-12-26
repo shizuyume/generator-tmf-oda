@@ -178,12 +178,19 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl := func(p, t string, sc Scope) {
 		items = append(items, Item{Path: p, Template: t, Kind: KindTemplate, Scope: sc})
 	}
+	// what a solution has instead is in service/solution/
+	other := func(t string) string {
+		if svc.Solution {
+			return "service/solution/" + t
+		}
+		return "service/" + t
+	}
 
 	tpl("go.mod", "service/go.mod.tmpl", ScopeService)
 	items = append(items, Item{Path: "go.sum", Template: "service/go.sum.static", Kind: KindStatic, Scope: ScopeService})
 	tpl("cmd/"+svc.Name+"/main.go", "service/main.go.tmpl", ScopeService)
 	tpl("internal/app/app.go", "service/app.go.tmpl", ScopeService)
-	tpl("internal/app/components.go", "service/components.go.tmpl", ScopeService)
+	tpl("internal/app/components.go", other("components.go.tmpl"), ScopeService)
 	tpl("migrations/migrations.go", "service/migrations.go.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.up.sql", "service/platform.up.sql.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.down.sql", "service/platform.down.sql.tmpl", ScopeService)
@@ -194,13 +201,15 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl("api/api.go", "service/api.go.tmpl", ScopeService)
 	tpl(".env.example", "service/env.example.tmpl", ScopeService)
 	tpl(".gitignore", "service/gitignore.tmpl", ScopeService)
-	tpl("README.md", "service/README.md.tmpl", ScopeService)
+	tpl("README.md", other("README.md.tmpl"), ScopeService)
 	tpl("Makefile", "service/Makefile.tmpl", ScopeService)
 	tpl(".golangci.yml", "service/golangci.yml.tmpl", ScopeService)
 	tpl("sonar-project.properties", "service/sonar-project.properties.tmpl", ScopeService)
 	tpl("configs/rbac.example.yaml", "service/rbac.example.yaml.tmpl", ScopeService)
-	tpl("deploy/Dockerfile", "service/Dockerfile.tmpl", ScopeService)
-	tpl("deploy/k8s/deployment.yaml", "service/k8s-deployment.yaml.tmpl", ScopeService)
+	if !svc.Solution { // one image and a deployment per service: generators/shared/solution/steps/deploy.mjs
+		tpl("deploy/Dockerfile", "service/Dockerfile.tmpl", ScopeService)
+		tpl("deploy/k8s/deployment.yaml", "service/k8s-deployment.yaml.tmpl", ScopeService)
+	}
 	tpl("internal/app/app_integration_test.go", "service/app_integration_test.go.tmpl", ScopeService)
 	tpl("internal/app/restart_integration_test.go", "service/restart_integration_test.go.tmpl", ScopeService)
 	tpl(".dockerignore", "service/dockerignore.tmpl", ScopeService)
@@ -314,7 +323,9 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 
 // PrunePrefixes are the directories an emit of doc owns completely, so files the
 // generator no longer produces there are deleted (see write.Writer.Apply).
-func PrunePrefixes(doc *ir.Document) []string {
-	comp := ComponentPackage(doc.IR.Meta)
+func PrunePrefixes(doc *ir.Document) []string { return PruneOf(ComponentPackage(doc.IR.Meta)) }
+
+// PruneOf is the same for the package of a component.
+func PruneOf(comp string) []string {
 	return []string{"internal/" + comp, "api/" + comp, "ctk/" + comp, "internal/platform", "test/integration/" + comp + "_test.go"}
 }

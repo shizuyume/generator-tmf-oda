@@ -55,6 +55,8 @@ type Data struct {
 	Components []write.Component // all components of the service, sorted by package
 	C          *gen.Component
 	R          *gen.Resource
+	// B is the built-in component a template belongs to.
+	B *BuiltinData
 	// Solution is nil for a service on its own. What a template writes for solutions only is inside
 	// of {{if .Solution}}: the output of the others must not change (scripts/same-output.sh).
 	Solution *Solution
@@ -171,7 +173,7 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	res.Items = items
 	data := Data{Module: o.Module, Service: o.Service, Port: o.Port, AuthMode: o.AuthMode, Broker: o.Broker,
 		Caps: o.Profile.Capabilities, Components: comps, C: comp, Solution: o.Solution}
-	files, err := renderAll(o, items, data, comp)
+	files, err := renderItems(o.Templates, o.Module, items, data, doc)
 	if err != nil {
 		return nil, err
 	}
@@ -193,11 +195,15 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	return res, nil
 }
 
-func renderAll(o Options, items []plan.Item, data Data, comp *gen.Component) ([]write.File, error) {
-	r := render.New(o.Templates)
+// renderItems renders planned files. doc is what the component of data is made from, nil for the
+// files a service has once.
+func renderItems(tmpl fs.FS, module string, items []plan.Item, data Data, doc *ir.Document) ([]write.File, error) {
+	r := render.New(tmpl)
 	byName := map[string]*gen.Resource{}
-	for _, res := range comp.Resources {
-		byName[res.Name] = res
+	if data.C != nil {
+		for _, res := range data.C.Resources {
+			byName[res.Name] = res
+		}
 	}
 	files := make([]write.File, 0, len(items))
 	for _, it := range items {
@@ -205,13 +211,17 @@ func renderAll(o Options, items []plan.Item, data Data, comp *gen.Component) ([]
 		var err error
 		switch it.Kind {
 		case plan.KindStatic:
-			out, err = fs.ReadFile(o.Templates, it.Template)
-			out = bytes.ReplaceAll(out, []byte(ModuleToken), []byte(o.Module))
+			out, err = fs.ReadFile(tmpl, it.Template)
+			out = bytes.ReplaceAll(out, []byte(ModuleToken), []byte(module))
 			if err == nil && strings.HasSuffix(it.Path, ".go") {
 				// The module path changes import grouping width; keep gofmt output.
 				out, err = format.Source(out)
 			}
 		case plan.KindSpec:
+			if doc != nil && doc.OpenAPI != "" { // only some resources of the spec
+				out = []byte(doc.OpenAPI)
+				break
+			}
 			out, err = os.ReadFile(it.Template)
 		default:
 			d := data

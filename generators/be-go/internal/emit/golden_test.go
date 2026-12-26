@@ -42,22 +42,36 @@ func TestGolden(t *testing.T) {
 			if _, err := Run(o, c.load(t)); err != nil {
 				t.Fatal(err)
 			}
-			got := hashTree(t, dir)
-			path := filepath.Join("..", "..", "golden", c.name+".sha256")
-			if *update {
-				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			want, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("%v (run with -update to create it)", err)
-			}
-			if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
-				t.Fatalf("generated output differs from %s; review the change and rerun with -update.\n%s", path, diffLines(string(want), got))
-			}
+			sameAsGolden(t, c.name, dir)
 		})
+	}
+	// all kinds of components together; TMFODA_KEEP=<dir> keeps it, to compile it
+	t.Run("solution", func(t *testing.T) {
+		dir := t.TempDir()
+		if keep := os.Getenv("TMFODA_KEEP"); keep != "" {
+			dir = filepath.Join(keep, "demo")
+		}
+		runDemo(t, dir, nil)
+		sameAsGolden(t, "solution", dir)
+	})
+}
+
+func sameAsGolden(t *testing.T, name, dir string) {
+	t.Helper()
+	got := hashTree(t, dir)
+	path := filepath.Join("..", "..", "golden", name+".sha256")
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if got != strings.ReplaceAll(string(want), "\r\n", "\n") {
+		t.Fatalf("generated output differs from %s; review the change and rerun with -update.\n%s", path, diffLines(string(want), got))
 	}
 }
 
