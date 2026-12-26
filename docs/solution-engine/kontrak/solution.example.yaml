@@ -78,5 +78,10 @@ identity:                                    # tahap 4
   grants:                                    # <id peran>: { read | create | update | delete | all: […], do: [aksi] }
     manajer-penjualan: { read: [order, party, stock, flow.run], do: [order.productOrder.cancel] }
 
+  # Masuk lewat Keycloak bila OIDC_ISSUER diisi di .env; bila kosong, dengan kata sandi.
+  sso: { kind: oidc }                        # roles: { <peran di Keycloak>: <id peran> } bila namanya berbeda
+
+bff: [bff/penjualan.bff.yaml]                # tahap 6: tampilan gabungan dan aksi sederhana
+
 portal:                                      # tahap 4
   layout: portal.layout.yaml

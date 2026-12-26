@@ -28,6 +28,8 @@ type Document struct {
 	OpenAPI string `json:"openapi,omitempty"`
 	// App is only there for a domain definition.
 	App *App `json:"-"`
+	// Behavior is what a behavior file adds to a TMF spec (internal/domain); nil = nothing.
+	Behavior *Behavior `json:"-"`
 	// Solution is only there for a component of a solution. What is generated for the others does
 	// not depend on it (scripts/same-output.sh).
 	Solution *Solution `json:"-"`

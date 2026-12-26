@@ -96,6 +96,8 @@ var Parts = []Part{
 		{"fill.go", "component/fill.go.tmpl"}, {"filldoc.go", "component/filldoc.go.tmpl"}, {"publish.go", "component/publish.go.tmpl"}}},
 	{Name: "choice", Files: []PartFile{{"choice/choice.go", "component/choice.go.tmpl"}}},
 	{Name: "leftover", Files: []PartFile{{"leftover/leftover.go", "component/leftover.go.tmpl"}}},
+	// Conditions and values (internal/when) come with what decides with them: flows, and actions with an effect.
+	{Name: "when", Platform: []string{"when"}},
 }
 
 // leftOut reports whether a directory below platform/ belongs to parts the service does not have.
