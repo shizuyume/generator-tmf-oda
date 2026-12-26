@@ -1,0 +1,862 @@
+# Backend: JAHRA Talent Management Platform (BRD v1.0.0, 20 Juli 2026).
+# Input generator Go (profile enterprise). Jalankan dari generators/be-go:
+#   bin/tmfoda --profile enterprise emit --domain ../../specs/be/jahra-talent-management.domain.yaml -p 3740
+#
+# File ini satu-satunya sumber data, label, hak akses, dan aksi. Spec portalnya dibuat dari file yang sama, dan
+# susunan tampilannya di specs/fe-neudela/jahra-talent-management.layout.yaml (perintahnya ada di sana).
+# Arti setiap kunci: generators/be-go/docs/app-contract.md.
+#
+# "§" di komentar = nomor bab BRD. Daftar lengkap requirement dan tempatnya ada di AKHIR FILE INI, termasuk yang
+# belum bisa dinyatakan di YAML dan harus ditulis sebagai kode ([KODE]).
+#
+# Keputusan pemodelan:
+# - Batas data antar klien (§3.6, §4.4) dijaga service lewat `visible`. "Tempat" sebuah hak akses = perusahaan klien.
+#   Akun klien mendapat dua pemberian role Klien: satu untuk perusahaannya, satu untuk "Talent Pool".
+# - "Talent Pool" adalah satu baris ClientCompany (clt-pool). Profil yang Open to Work menunjuk ke sana lewat
+#   `visibleTo`, jadi klien hanya melihat profil yang memang dibuka. Setelah direkrut, `visibleTo` = klien perekrutnya.
+# - Cuti, izin, sakit, SPJ, lembur, dan clock-in request adalah satu resource (EmployeeRequest), karena BRD meminta
+#   satu tabel dan satu antrian approval (§2.4, §2.5).
+# - Klien tidak disimpan di pengguna (§4.1). Absensi, pengajuan, laporan, dan penilaian menunjuk ke penugasannya
+#   (`assignment`), yang menentukan klien mana yang boleh melihat. `client` disimpan juga karena BRD memintanya untuk
+#   filter; service menolak bila isinya tidak sama dengan klien di penugasan yang dipilih.
+# - role_menu, permissions, dan role_permission (§3.8) menjadi satu matriks: RoleMenuPermission. user_menu_override
+#   menjadi role tambahan untuk orang itu (UserRole), supaya sumber hak akses tetap satu.
+# - Absensi, pengajuan, laporan, profil, dan penilai diisi service dengan pengguna yang masuk (`initial: me`).
+# - Nilai yang bisa dihitung tidak disimpan, kecuali yang harus tampil di daftar. Yang ditandai "diisi hook" dihitung
+#   oleh kode di hooks.go; sebelum kodenya ada, nilainya kosong.
+#
+# Isi `examples` adalah contoh karangan, kecuali Role, Menu, RoleMenuPermission, dan clt-pool yang dipakai aturan akses.
+domain: jahra-talent-management
+number: jahra
+title: JAHRA Talent Management Platform
+version: 1.0.0
+basePath: tmf-api/jahraTalentManagement/v1
+language: id
+timeZone: Asia/Jakarta          # §2.2, §2.3: semua jam WIB
+
+# ── Masuk dan hak akses (§2.1, §3.1 sampai §3.3, §3.8, §4.4) ──
+access:
+  login: { resource: AppUser, name: email, display: name, photo: photo, active: { status: active } }
+  role: { resource: Role, active: { status: active }, reach: dataScope }
+  grant: { resource: UserRole, user: user, role: role, from: startDate, until: endDate }
+  matrix:
+    resource: RoleMenuPermission
+    role: role
+    feature: menu
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete, approve: canApprove, export: canExport }
+    buttons: { list: button, action: action }
+    group: module
+  features:
+    # semua orang dalam (Employee dan Admin)
+    mnu-attendance: { create: [attendance], read: [attendance, workShift, shiftAssignment, clientTalentAssignment] }
+    mnu-request:
+      create: [request]
+      read: [request, requestHistory, leaveQuota]
+      update: [request, request.change, request.cancel]      # `request` di sini hanya untuk mengunggah lampiran
+    mnu-weekly-report: { all: [weeklyReport] }
+    mnu-assessment: { read: [assessment] }
+    mnu-profile: { create: [talentProfile], read: [talentProfile, department], update: [talentProfile, talentProfile.openToWork, talentProfile.closeToWork] }
+    mnu-calendar: { read: [calendarEvent] }
+    mnu-directory: { read: [user, department] }
+    mnu-notification: { read: [notification], update: [notification.markRead] }
+    # admin
+    mnu-approval: { read: [request, requestHistory], approve: [request.approve, request.reject, request.close, request.revoke, request.correct] }
+    mnu-users:
+      all: [user, userRole, department]
+      buttons: [user.resetPassword, user.activate, user.deactivate]
+    mnu-clients:
+      all: [clientCompany, clientRegistration]
+      update: [clientCompany.activate, clientCompany.deactivate]
+      approve: [clientRegistration.approve, clientRegistration.reject]
+    mnu-schedule: { all: [workShift, shiftAssignment, leaveQuota], update: [workShift.activate, workShift.deactivate] }
+    mnu-assessment-admin: { all: [assessment] }
+    mnu-report-all: { all: [attendance], update: [attendance.addDay], read: [request, requestHistory, weeklyReport] }
+    mnu-hiring:
+      create: [clientTalentAssignment]
+      read: [hireRequest, clientTalentAssignment, talentProfile]
+      update: [clientTalentAssignment, talentProfile]
+      approve: [hireRequest.approve, hireRequest.reject, clientTalentAssignment.end, talentProfile.recruit, talentProfile.endContract, talentProfile.reopen]
+    mnu-calendar-admin: { all: [calendarEvent] }
+    mnu-permission: { all: [role, roleMenuPermission], read: [menu], update: [role.activate, role.deactivate] }
+    mnu-audit: { read: [auditLog] }
+    # admin dan klien
+    mnu-export: { create: [exportJob], read: [exportJob], export: [exportJob.retry] }
+    # klien
+    mnu-talent-pool: { read: [talentProfile] }
+    mnu-favorite: { create: [favorite], read: [favorite], delete: [favorite] }
+    mnu-hire: { create: [hireRequest], read: [hireRequest] }
+    mnu-my-talent: { read: [clientTalentAssignment] }
+    mnu-client-report: { read: [attendance, weeklyReport, request, requestHistory, assessment] }
+    mnu-client-setting: { read: [clientCompany], update: [clientCompany] }
+  place:
+    resource: ClientCompany
+    when: scopeType
+    forms:
+      all_data: all
+      one_client: { is: client }
+  keep: [mnu-users, mnu-permission]       # selalu ada admin yang bisa mengelola akses
+
+# ── Catatan audit (§4.4). Alamat IP belum bisa dicatat dari YAML: lihat [KODE] di akhir file ──
+audit:
+  resource: AuditLog
+  at: occurredAt
+  action: action
+  type: objectType
+  key: objectKey
+  name: objectName
+  reason: reason
+  by: actor
+  changes: { list: change, attribute: attribute, old: oldValue, new: newValue }
+
+resources:
+  # ── Pengguna dan akses ──
+  - name: Department
+    label: Departemen
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+    examples:
+      - { id: dep-hcm, name: HCM }
+      - { id: dep-it, name: Teknologi Informasi }
+
+  # Bernama AppUser karena `user` adalah kata khusus di PostgreSQL. Alamat API-nya tetap /user.
+  - name: AppUser
+    label: Pengguna
+    path: user
+    description: Admin, karyawan, talenta, dan akun klien.  # §2.7 Manage Users, §2.8 Profile Page
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: email, label: Email, type: string, required: true, maxLength: 200, unique: true, description: Dipakai untuk masuk. }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: photo, label: Foto, type: file, accept: [image/jpeg, image/png], maxSizeKb: 1024, public: true }
+      - { name: position, label: Posisi, type: string, maxLength: 150 }
+      - { name: registeredBy, label: Didaftarkan lewat, type: string, managed: true, initial: admin, enum: [admin, self], labels: { admin: Admin, self: Pendaftaran mandiri } }
+      # §3.4: pending_verification = pendaftar mandiri yang belum memasukkan OTP
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [pending_verification, active, inactive], labels: { pending_verification: Menunggu verifikasi email, active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, maxLength: 500, managed: true }
+    references:
+      - { name: department, label: Departemen, resource: Department }
+    actions:
+      # §3.4, §3.5: kontrak berakhir = akun nonaktif. Sesinya langsung berakhir dan data lamanya tetap ada.
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Pengguna ini langsung keluar dan tidak bisa masuk lagi. Data lamanya tetap tersimpan., done: Pengguna dinonaktifkan. }
+      - { name: activate, label: Aktifkan, icon: UserCheck, from: [pending_verification, inactive], to: active, set: { statusReason: null }, done: Pengguna diaktifkan. }
+    examples:
+      - { id: usr-admin, name: Admin Contoh, email: admin@example.com, position: Staf HCM, status: active, department: { id: dep-hcm } }
+      - { id: usr-admin-2, name: Admin Kedua, email: admin2@example.com, position: Kepala HCM, status: active, department: { id: dep-hcm } }
+      - { id: usr-budi, name: Budi Contoh, email: budi@example.com, position: Backend Developer, status: active, department: { id: dep-it } }
+      - { id: usr-tari, name: Tari Contoh, email: tari@example.com, position: UI Designer, registeredBy: self, status: active }
+      - { id: usr-klien-a, name: PIC Klien A, email: pic.a@example.com, status: active }
+      - { id: usr-klien-b, name: PIC Klien B, email: pic.b@example.com, status: active }
+
+  - name: Role
+    label: Role
+    description: Kumpulan hak akses yang diberikan ke pengguna.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: dataScope, label: Jangkauan data, type: string, required: true, enum: [own, scoped, all], labels: { own: Milik sendiri, scoped: Milik klien yang ditentukan, all: Seluruh data }, description: Data siapa yang terlihat dengan role ini. }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+    actions: &onOff
+      - { name: deactivate, label: Nonaktifkan, icon: CircleOff, tone: danger, from: [active], to: inactive, confirm: Data yang nonaktif tidak bisa dipilih lagi. Data lama tetap tampil., done: Sudah dinonaktifkan. }
+      - { name: activate, label: Aktifkan, icon: CircleCheck, from: [inactive], to: active, done: Sudah diaktifkan. }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: role-admin, name: Admin, description: Approval dan pengelolaan. Beri juga role Employee supaya admin bisa absen dan mengajukan., dataScope: all, status: active }
+      - { id: role-employee, name: Employee, description: "Karyawan dan talenta yang sudah direkrut: absensi, pengajuan, dan laporan milik sendiri.", dataScope: own, status: active }
+      - { id: role-talent, name: Talenta Open to Work, description: Talenta yang belum direkrut. Hanya profil dan notifikasi., dataScope: own, status: active }
+      - { id: role-client, name: Klien, description: Melihat talenta yang di-hire perusahaannya dan mengajukan hire request., dataScope: scoped, status: active }
+
+  - name: Menu
+    label: Menu
+    description: Menu aplikasi yang bisa diberi izin per role.  # §3.8 tabel menus
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: module, label: Kelompok, type: string, required: true, enum: [employee, admin, client, shared], labels: { employee: Karyawan, admin: Admin, client: Klien, shared: Bersama } }
+      - { name: icon, label: Ikon, type: string, maxLength: 50 }
+      - { name: route, label: Alamat, type: string, maxLength: 200 }
+      - { name: displayOrder, label: Urutan, type: integer, required: true }
+      - { name: isActive, label: Aktif, type: boolean }
+    references:
+      - { name: parent, label: Menu induk, resource: Menu }
+    operations: [list, retrieve]
+    events: []
+    examples:
+      - { id: mnu-panel, name: Admin Panel, module: admin, icon: Settings, displayOrder: 20, isActive: true }
+      - { id: mnu-attendance, name: Absensi, module: employee, icon: Clock, route: /attendance, displayOrder: 1, isActive: true }
+      - { id: mnu-request, name: Pengajuan, module: employee, icon: FileText, route: /request, displayOrder: 2, isActive: true }
+      - { id: mnu-weekly-report, name: Laporan mingguan, module: employee, icon: NotebookPen, route: /weekly-report, displayOrder: 3, isActive: true }
+      - { id: mnu-assessment, name: Penilaian saya, module: employee, icon: Star, route: /assessment, displayOrder: 4, isActive: true }
+      - { id: mnu-profile, name: Profil talenta, module: employee, icon: IdCard, route: /talent-profile, displayOrder: 5, isActive: true }
+      - { id: mnu-calendar, name: Kalender, module: employee, icon: Calendar, route: /calendar-event, displayOrder: 6, isActive: true }
+      - { id: mnu-directory, name: Daftar pengguna dan approver, module: employee, icon: Users, displayOrder: 7, isActive: true }
+      - { id: mnu-notification, name: Notifikasi, module: shared, icon: Bell, route: /notification, displayOrder: 8, isActive: true }
+      - { id: mnu-export, name: Ekspor Excel, module: shared, icon: Download, route: /export-job, displayOrder: 9, isActive: true }
+      - { id: mnu-approval, name: Permintaan (approval), module: admin, icon: ClipboardCheck, route: /request, displayOrder: 21, isActive: true }
+      - { id: mnu-report-all, name: Semua laporan, module: admin, icon: ChartColumn, displayOrder: 22, isActive: true }
+      - { id: mnu-hiring, name: Hire request dan penugasan, module: admin, icon: Handshake, route: /hire-request, displayOrder: 23, isActive: true }
+      - { id: mnu-users, name: Users, module: admin, icon: Users, route: /user, displayOrder: 24, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-clients, name: Clients dan registrasi, module: admin, icon: Building2, route: /client-company, displayOrder: 25, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-schedule, name: Jadwal kerja dan kuota cuti, module: admin, icon: CalendarClock, route: /work-shift, displayOrder: 26, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-assessment-admin, name: Penilaian, module: admin, icon: Star, route: /assessment, displayOrder: 27, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-calendar-admin, name: Event dan hari libur, module: admin, icon: CalendarPlus, route: /calendar-event, displayOrder: 28, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-permission, name: Konfigurasi menu dan permission, module: admin, icon: ShieldCheck, route: /role, displayOrder: 29, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-audit, name: Catatan audit, module: admin, icon: ScrollText, route: /audit-log, displayOrder: 30, isActive: true, parent: { id: mnu-panel } }
+      - { id: mnu-talent-pool, name: Talent Pool, module: client, icon: Search, route: /talent-profile, displayOrder: 41, isActive: true }
+      - { id: mnu-favorite, name: Talenta favorit, module: client, icon: Bookmark, route: /favorite, displayOrder: 42, isActive: true }
+      - { id: mnu-hire, name: Hire request, module: client, icon: Handshake, route: /hire-request, displayOrder: 43, isActive: true }
+      - { id: mnu-my-talent, name: My Talent, module: client, icon: Users, route: /client-talent-assignment, displayOrder: 44, isActive: true }
+      - { id: mnu-client-report, name: Reports, module: client, icon: ChartColumn, displayOrder: 45, isActive: true }
+      - { id: mnu-client-setting, name: Settings, module: client, icon: Settings, route: /client-company, displayOrder: 46, isActive: true }
+
+  - name: RoleMenuPermission
+    label: Hak akses menu
+    description: Yang boleh dilakukan setiap role di setiap menu. Yang tidak dicentang tidak boleh.  # §3.8 role_menu, permissions, role_permission
+    fields:
+      - { name: canCreate, label: Buat, type: boolean }
+      - { name: canRead, label: Lihat, type: boolean }
+      - { name: canUpdate, label: Ubah, type: boolean }
+      - { name: canDelete, label: Hapus, type: boolean }
+      - { name: canApprove, label: Setujui, type: boolean }
+      - { name: canExport, label: Ekspor, type: boolean }
+    collections:
+      - name: button
+        label: Tombol
+        description: Tombol yang diizinkan satu per satu.
+        fields:
+          - { name: action, label: Tombol, type: string, required: true, maxLength: 100 }
+    references:
+      - { name: role, label: Role, resource: Role, required: true }
+      - { name: menu, label: Menu, resource: Menu, required: true }
+    unique: [[role, menu]]
+    examples:
+      # Admin: hanya pengelolaan. Menu karyawannya datang dari role Employee yang juga ia pegang (§3.2), jadi absensi,
+      # pengajuan, dan notifikasi pribadinya tetap terbatas pada miliknya sendiri.
+      - { id: rm-admin-export, role: { id: role-admin }, menu: { id: mnu-export }, canCreate: true, canRead: true, canExport: true }
+      - { id: rm-admin-approval, role: { id: role-admin }, menu: { id: mnu-approval }, canRead: true, canApprove: true }
+      - { id: rm-admin-report, role: { id: role-admin }, menu: { id: mnu-report-all }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-admin-hiring, role: { id: role-admin }, menu: { id: mnu-hiring }, canCreate: true, canRead: true, canUpdate: true, canApprove: true }
+      - { id: rm-admin-users, role: { id: role-admin }, menu: { id: mnu-users }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, button: [{ action: user.resetPassword }, { action: user.activate }, { action: user.deactivate }] }
+      - { id: rm-admin-clients, role: { id: role-admin }, menu: { id: mnu-clients }, canCreate: true, canRead: true, canUpdate: true, canDelete: true, canApprove: true }
+      - { id: rm-admin-schedule, role: { id: role-admin }, menu: { id: mnu-schedule }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-admin-assessment, role: { id: role-admin }, menu: { id: mnu-assessment-admin }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-admin-calendar, role: { id: role-admin }, menu: { id: mnu-calendar-admin }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-admin-permission, role: { id: role-admin }, menu: { id: mnu-permission }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-admin-audit, role: { id: role-admin }, menu: { id: mnu-audit }, canRead: true }
+      # Employee (§3.8)
+      - { id: rm-employee-attendance, role: { id: role-employee }, menu: { id: mnu-attendance }, canCreate: true, canRead: true }
+      - { id: rm-employee-request, role: { id: role-employee }, menu: { id: mnu-request }, canCreate: true, canRead: true, canUpdate: true }
+      - { id: rm-employee-weekly, role: { id: role-employee }, menu: { id: mnu-weekly-report }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: rm-employee-assessment, role: { id: role-employee }, menu: { id: mnu-assessment }, canRead: true }
+      - { id: rm-employee-profile, role: { id: role-employee }, menu: { id: mnu-profile }, canCreate: true, canRead: true, canUpdate: true }
+      - { id: rm-employee-calendar, role: { id: role-employee }, menu: { id: mnu-calendar }, canRead: true }
+      - { id: rm-employee-directory, role: { id: role-employee }, menu: { id: mnu-directory }, canRead: true }
+      - { id: rm-employee-notification, role: { id: role-employee }, menu: { id: mnu-notification }, canRead: true, canUpdate: true }
+      # Talenta yang belum direkrut: tanpa HRIS (§3.4 "semua fitur HRIS tidak bisa diakses"), dan tanpa melihat daftar pengguna.
+      - { id: rm-talent-profile, role: { id: role-talent }, menu: { id: mnu-profile }, canCreate: true, canRead: true, canUpdate: true }
+      - { id: rm-talent-notification, role: { id: role-talent }, menu: { id: mnu-notification }, canRead: true, canUpdate: true }
+      # Klien: hanya melihat, kecuali favorit, hire request, ekspor, dan profil perusahaannya (§3.3)
+      - { id: rm-client-pool, role: { id: role-client }, menu: { id: mnu-talent-pool }, canRead: true }
+      - { id: rm-client-favorite, role: { id: role-client }, menu: { id: mnu-favorite }, canCreate: true, canRead: true, canDelete: true }
+      - { id: rm-client-hire, role: { id: role-client }, menu: { id: mnu-hire }, canCreate: true, canRead: true }
+      - { id: rm-client-talent, role: { id: role-client }, menu: { id: mnu-my-talent }, canRead: true }
+      - { id: rm-client-report, role: { id: role-client }, menu: { id: mnu-client-report }, canRead: true }
+      - { id: rm-client-setting, role: { id: role-client }, menu: { id: mnu-client-setting }, canRead: true, canUpdate: true }
+      - { id: rm-client-export, role: { id: role-client }, menu: { id: mnu-export }, canCreate: true, canRead: true, canExport: true }
+      - { id: rm-client-notification, role: { id: role-client }, menu: { id: mnu-notification }, canRead: true, canUpdate: true }
+
+  - name: UserRole
+    label: Role pengguna
+    description: Role yang dipegang seseorang. Role tambahan memberi izin lebih kepada satu orang saja.  # §3.2, §3.8 user_menu_override
+    fields:
+      - { name: scopeType, label: Berlaku untuk, type: string, required: true, enum: [all_data, one_client], labels: { all_data: Semua klien, one_client: Satu klien saja } }
+      - { name: startDate, label: Mulai, type: datetime, required: true }
+      - { name: endDate, label: Sampai, type: datetime }
+    references:
+      - { name: user, label: Pengguna, resource: AppUser, required: true }
+      - { name: role, label: Role, resource: Role, required: true, where: { status: active } }
+      - { name: client, label: Klien, resource: ClientCompany }
+    visible: { own: user }
+    examples:
+      - { id: ur-admin, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-admin }, role: { id: role-admin } }
+      - { id: ur-admin-2, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-admin-2 }, role: { id: role-admin } }
+      - { id: ur-admin-employee, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-admin }, role: { id: role-employee } }
+      - { id: ur-admin-2-employee, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-admin-2 }, role: { id: role-employee } }
+      - { id: ur-budi, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-budi }, role: { id: role-employee } }
+      - { id: ur-tari, scopeType: all_data, startDate: "2026-01-01T00:00:00Z", user: { id: usr-tari }, role: { id: role-talent } }
+      - { id: ur-klien-a, scopeType: one_client, startDate: "2026-01-01T00:00:00Z", user: { id: usr-klien-a }, role: { id: role-client }, client: { id: clt-a } }
+      - { id: ur-klien-a-pool, scopeType: one_client, startDate: "2026-01-01T00:00:00Z", user: { id: usr-klien-a }, role: { id: role-client }, client: { id: clt-pool } }
+      - { id: ur-klien-b, scopeType: one_client, startDate: "2026-01-01T00:00:00Z", user: { id: usr-klien-b }, role: { id: role-client }, client: { id: clt-b } }
+      - { id: ur-klien-b-pool, scopeType: one_client, startDate: "2026-01-01T00:00:00Z", user: { id: usr-klien-b }, role: { id: role-client }, client: { id: clt-pool } }
+
+  # ── Klien (§2.7, §3.3.1) ──
+  - name: ClientRegistration
+    label: Registrasi klien
+    description: Permintaan menjadi klien yang harus divalidasi admin.  # §3.3.1, §4.1 client_registrations
+    fields:
+      - { name: name, label: Nama perusahaan, type: string, required: true, maxLength: 200 }
+      - { name: picName, label: Nama PIC, type: string, maxLength: 200 }
+      - { name: email, label: Email PIC, type: string, required: true, maxLength: 200 }
+      - { name: phone, label: Nomor telepon, type: string, required: true, maxLength: 30 }
+      - { name: address, label: Alamat perusahaan, type: text, required: true }
+      - { name: documentProof, label: "Bukti perusahaan (NPWP, akta, atau SIUP/NIB)", type: file, accept: [application/pdf, image/jpeg, image/png], maxSizeKb: 2048 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: pending, enum: [pending, approved, rejected], labels: { pending: Menunggu validasi, approved: Disetujui, rejected: Ditolak } }
+      - { name: validatedAt, label: Divalidasi pada, type: datetime, managed: true }
+      - { name: rejectedReason, label: Alasan penolakan, type: text, managed: true }
+    references:
+      - { name: validatedBy, label: Divalidasi oleh, resource: AppUser, managed: true }
+    actions:
+      - { name: approve, label: Setujui, icon: Check, from: [pending], to: approved, set: { validatedBy: me, validatedAt: now }, confirm: Pastikan bukti perusahaannya sudah diperiksa., done: "Disetujui. Lanjutkan dengan membuat perusahaan klien, akun PIC, dan rolenya." }
+      - { name: reject, label: Tolak, icon: X, tone: danger, from: [pending], to: rejected, ask: [rejectedReason], set: { validatedBy: me, validatedAt: now }, done: Registrasi ditolak. }
+    examples:
+      - { id: reg-a, name: PT Klien A Contoh, picName: PIC Klien A, email: pic.a@example.com, phone: "0210000001", address: Jakarta, status: approved, validatedAt: "2026-01-02T03:00:00Z", validatedBy: { id: usr-admin } }
+      - { id: reg-c, name: PT Klien C Contoh, picName: PIC Klien C, email: pic.c@example.com, phone: "0210000003", address: Bandung, status: pending }
+
+  - name: ClientCompany
+    label: Perusahaan klien
+    description: Perusahaan yang merekrut talenta.  # §2.7 Manage Clients, §3.3.2 Settings
+    fields:
+      - { name: name, label: Nama perusahaan, type: string, required: true, maxLength: 200, unique: true }
+      - { name: kind, label: Jenis, type: string, required: true, managed: true, initial: company, enum: [company, talent_pool], labels: { company: Perusahaan, talent_pool: Talent Pool } }
+      - { name: address, label: Alamat, type: text }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: email, label: Email, type: string, maxLength: 200 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+    references:
+      # Klien hanya melihat perusahaan yang PIC-nya dia sendiri; nama klien lain tidak terlihat.
+      - { name: pic, label: PIC, resource: AppUser, where: { status: active } }
+      - { name: registration, label: Registrasi, resource: ClientRegistration, where: { status: approved } }
+    visible: { own: pic }
+    actions: *onOff
+    examples:
+      - { id: clt-pool, name: Talent Pool, kind: talent_pool, status: active }
+      - { id: clt-a, name: PT Klien A Contoh, kind: company, address: Jakarta, phone: "0210000001", email: pic.a@example.com, status: active, pic: { id: usr-klien-a }, registration: { id: reg-a } }
+      - { id: clt-b, name: PT Klien B Contoh, kind: company, address: Surabaya, phone: "0310000002", email: pic.b@example.com, status: active, pic: { id: usr-klien-b } }
+
+  # ── Talenta dan hiring (§3.3.3, §3.4, §3.5) ──
+  - name: TalentProfile
+    label: Profil talenta
+    description: Profil yang dilihat klien di Talent Pool.  # §3.4 Profile Building
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200, description: Nama yang dilihat klien. }
+      - { name: photo, label: Foto profil, type: file, accept: [image/jpeg, image/png], maxSizeKb: 1024 }
+      - { name: bio, label: Bio singkat, type: string, maxLength: 1000 }
+      - { name: city, label: Lokasi (kota), type: string, maxLength: 100 }
+      - { name: specialization, label: Spesialisasi utama, type: string, maxLength: 150 }
+      - { name: lastEducation, label: Pendidikan terakhir, type: string, enum: [sma_smk, diploma, s1, s2, s3], labels: { sma_smk: SMA/SMK, diploma: Diploma, s1: S1, s2: S2, s3: S3 } }
+      - { name: yearsOfExperience, label: Pengalaman (tahun), type: integer }
+      - { name: publicContact, label: Kontak untuk klien, type: string, maxLength: 200, description: Kosongkan bila kontak tidak boleh dilihat klien. }
+      - { name: portfolioFile, label: File portofolio, type: file, accept: [application/pdf], maxSizeKb: 2048 }
+      - { name: profileCompleteness, label: Kelengkapan profil (%), type: integer }  # diisi hook, bobot di §3.4
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: draft, enum: [draft, open_to_work, recruited, ended], labels: { draft: Belum dibuka, open_to_work: Open to Work, recruited: Recruited, ended: Kontrak berakhir } }
+      - { name: recruitedAt, label: Direkrut pada, type: datetime, managed: true }
+    collections:
+      - name: skill
+        label: Skill
+        fields:
+          - { name: name, label: Skill, type: string, required: true, maxLength: 100 }
+      - name: experience
+        label: Pengalaman kerja
+        fields:
+          - { name: company, label: Perusahaan, type: string, required: true, maxLength: 200 }
+          - { name: position, label: Posisi, type: string, required: true, maxLength: 150 }
+          - { name: duration, label: Durasi, type: string, required: true, maxLength: 100 }
+          - { name: description, label: Deskripsi, type: text }
+      - name: education
+        label: Pendidikan
+        fields:
+          - { name: institution, label: Institusi, type: string, required: true, maxLength: 200 }
+          - { name: major, label: Jurusan, type: string, required: true, maxLength: 150 }
+          - { name: graduationYear, label: Tahun lulus, type: integer, required: true }
+      - name: portfolioLink
+        label: Tautan portofolio
+        fields:
+          - { name: title, label: Judul, type: string, required: true, maxLength: 150 }
+          - { name: url, label: Tautan, type: string, required: true, maxLength: 500 }
+    references:
+      - { name: user, label: Pengguna, resource: AppUser, required: true, initial: me }
+      - { name: department, label: Departemen, resource: Department }
+      - { name: visibleTo, label: Terlihat oleh, resource: ClientCompany, managed: true }
+    visible: { own: user, place: visibleTo }
+    actions:
+      - { name: openToWork, label: Aktifkan Open to Work, icon: Eye, from: [draft], to: open_to_work, set: { visibleTo: clt-pool }, confirm: "Profil Anda akan terlihat oleh semua klien di Talent Pool. Syaratnya, kelengkapan profil minimal 80%.", done: Profil tampil di Talent Pool. }
+      - { name: closeToWork, label: Matikan Open to Work, icon: EyeOff, tone: neutral, from: [open_to_work], to: draft, set: { visibleTo: null }, done: Profil tidak tampil lagi di Talent Pool. }
+      # §3.4 Recruited, Kontrak Talent Berakhir
+      - { name: recruit, label: Tandai Recruited, icon: UserCheck, from: [open_to_work], to: recruited, ask: [visibleTo], set: { recruitedAt: now }, confirm: "Pilih klien yang merekrut. Setelah ini hanya klien itu yang melihat profilnya.", done: "Talenta sudah Recruited. Beri role Employee supaya bisa memakai absensi dan pengajuan." }
+      - { name: endContract, label: Kontrak berakhir, icon: UserMinus, tone: danger, from: [recruited], to: ended, set: { visibleTo: null }, confirm: Profil ini tidak terlihat klien lagi., done: "Kontrak berakhir. Nonaktifkan juga akunnya di halaman Pengguna." }
+      - { name: reopen, label: Buka lagi untuk Open to Work, icon: RotateCcw, from: [ended], to: open_to_work, set: { visibleTo: clt-pool, recruitedAt: null }, done: "Talenta kembali Open to Work. Aktifkan akunnya dan ganti rolenya menjadi Talenta Open to Work." }
+    examples:
+      - id: tal-tari
+        name: Tari Contoh
+        bio: Perancang antarmuka aplikasi web.
+        city: Bandung
+        specialization: UI Design
+        lastEducation: s1
+        yearsOfExperience: 3
+        profileCompleteness: 90
+        status: open_to_work
+        user: { id: usr-tari }
+        department: { id: dep-it }
+        visibleTo: { id: clt-pool }
+        skill: [{ name: Figma }, { name: Prototyping }, { name: User Research }]
+        experience: [{ company: PT Contoh Desain, position: UI Designer, duration: 3 tahun, description: Merancang aplikasi internal. }]
+        education: [{ institution: Universitas Contoh, major: Desain Komunikasi Visual, graduationYear: 2022 }]
+        portfolioLink: [{ title: Portofolio, url: "https://example.com/tari" }]
+      - id: tal-budi
+        name: Budi Contoh
+        bio: Pengembang backend.
+        city: Jakarta
+        specialization: Backend
+        lastEducation: s1
+        yearsOfExperience: 5
+        profileCompleteness: 80
+        status: recruited
+        recruitedAt: "2026-02-01T02:00:00Z"
+        user: { id: usr-budi }
+        department: { id: dep-it }
+        visibleTo: { id: clt-a }
+        skill: [{ name: Go }, { name: PostgreSQL }, { name: Docker }]
+        experience: [{ company: PT Contoh Teknologi, position: Backend Developer, duration: 5 tahun }]
+        education: [{ institution: Institut Contoh, major: Informatika, graduationYear: 2020 }]
+
+  - name: Favorite
+    label: Talenta favorit
+    description: Daftar talenta pilihan, disimpan per klien.  # §3.3.3, §4.1 favorites
+    fields:
+      - { name: note, label: Catatan, type: string, maxLength: 500 }
+    references:
+      - { name: talent, label: Talenta, resource: TalentProfile, required: true, where: { status: open_to_work } }
+      - { name: client, label: Klien, resource: ClientCompany, required: true, where: { kind: company, status: active } }
+    unique: [[client, talent]]
+    visible: { place: client }
+    examples:
+      - { id: fav-a-tari, talent: { id: tal-tari }, client: { id: clt-a } }
+
+  - name: HireRequest
+    label: Hire request
+    description: Permintaan klien untuk merekrut talenta.  # §3.5, §4.1 HireRequest
+    fields:
+      - { name: name, label: Nomor, type: string, autoNumber: "HIRE-{yyyy}{MM}-{0000}", maxLength: 50, unique: true }
+      - { name: notes, label: Pesan untuk admin, type: text, required: true }
+      - { name: proposedDuration, label: Durasi kontrak yang diusulkan, type: string, required: true, maxLength: 100 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: pending, enum: [pending, approved, rejected], labels: { pending: Menunggu admin, approved: Disetujui, rejected: Ditolak } }
+      - { name: approvedAt, label: Diputuskan pada, type: datetime, managed: true }
+      - { name: rejectedReason, label: Alasan penolakan, type: text, managed: true }
+    references:
+      # §3.5: talenta yang sudah Recruited tidak bisa di-hire
+      - { name: talent, label: Talenta, resource: TalentProfile, required: true, where: { status: open_to_work } }
+      - { name: client, label: Klien, resource: ClientCompany, required: true, where: { kind: company, status: active } }
+      - { name: approvedBy, label: Diputuskan oleh, resource: AppUser, managed: true }
+    visible: { place: client }
+    operations: [list, create, retrieve]
+    events: [Create, StateChange]          # dipakai pengirim notifikasi dan email
+    actions:
+      - { name: approve, label: Setujui, icon: Check, from: [pending], to: approved, set: { approvedBy: me, approvedAt: now }, confirm: Tinjau dulu profil talenta dan pesan kliennya., done: "Disetujui. Lanjutkan dengan membuat penugasan, lalu tandai talentanya Recruited." }
+      - { name: reject, label: Tolak, icon: X, tone: danger, from: [pending], to: rejected, ask: [rejectedReason], set: { approvedBy: me, approvedAt: now }, done: Hire request ditolak. }
+    examples:
+      - { id: hire-1, name: CONTOH-HIRE-1, notes: Untuk proyek aplikasi internal., proposedDuration: 12 bulan, status: approved, approvedAt: "2026-02-01T02:00:00Z", talent: { id: tal-budi }, client: { id: clt-a }, approvedBy: { id: usr-admin } }
+      - { id: hire-2, name: CONTOH-HIRE-2, notes: Membutuhkan perancang antarmuka., proposedDuration: 6 bulan, status: pending, talent: { id: tal-tari }, client: { id: clt-b } }
+
+  - name: ClientTalentAssignment
+    label: Penugasan talenta
+    plural: Penugasan talenta
+    description: Talenta yang bekerja untuk sebuah klien, beserta riwayatnya.  # §3.5, §4.1 client_talent_assignments
+    fields:
+      - { name: name, label: Nama penugasan, type: string, required: true, maxLength: 250, unique: true, description: "Tampil sebagai nama talenta di halaman klien, misalnya Budi - PT Klien A." }
+      - { name: position, label: Posisi, type: string, maxLength: 150 }
+      - { name: contractType, label: Jenis kontrak, type: string, required: true, initial: kontrak, enum: [kontrak], labels: { kontrak: Kontrak } }
+      - { name: startDate, label: Mulai kontrak, type: date, required: true }
+      - { name: endDate, label: Selesai kontrak, type: date, required: true }
+      - { name: overtimeRoundingMinutes, label: Pembulatan lembur (menit), type: integer, description: Kosong berarti jam lembur tidak dibulatkan. }  # §2.4 Lembur
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, ended], labels: { active: Aktif, ended: Berakhir } }
+      - { name: endedAt, label: Diakhiri pada, type: datetime, managed: true }
+    references:
+      - { name: client, label: Klien, resource: ClientCompany, required: true, where: { kind: company, status: active } }
+      - { name: talent, label: Talenta, resource: AppUser, required: true, where: { status: active } }
+      - { name: hireRequest, label: Hire request, resource: HireRequest, where: { status: approved, client: { same: client } } }
+      - { name: approvedBy, label: Disetujui oleh, resource: AppUser, has: { resource: UserRole, by: user, from: startDate, until: endDate, where: { role.dataScope: all } } }
+    unique: [[client, talent, startDate]]
+    visible: { own: talent, place: client }
+    operations: [list, create, retrieve, update]
+    actions:
+      - { name: end, label: Akhiri penugasan, icon: CircleStop, tone: danger, from: [active], to: ended, set: { endedAt: now }, reason: { label: Alasan, optional: true }, confirm: Data absensi dan laporannya tetap tersimpan., done: "Penugasan berakhir. Akhiri juga kontrak di profil talentanya dan nonaktifkan akunnya." }
+    examples:
+      - { id: asg-budi-a, name: Budi Contoh - PT Klien A, position: Backend Developer, contractType: kontrak, startDate: "2026-02-01", endDate: "2027-01-31", overtimeRoundingMinutes: 30, status: active, client: { id: clt-a }, talent: { id: usr-budi }, hireRequest: { id: hire-1 }, approvedBy: { id: usr-admin } }
+
+  # ── Jadwal dan absensi (§2.3, §2.7) ──
+  - name: WorkShift
+    label: Shift kerja
+    description: Jam kerja dan batas waktu absen.
+    fields:
+      - { name: name, label: Nama shift, type: string, required: true, maxLength: 150, unique: true }
+      - { name: startTime, label: Jam mulai, type: time, required: true }
+      - { name: endTime, label: Jam selesai, type: time, required: true }
+      - { name: earlyCheckInMinutes, label: Boleh absen sebelum mulai (menit), type: integer, required: true, initial: 60 }   # §2.3: 1 jam sebelum
+      - { name: lateToleranceMinutes, label: Toleransi setelah mulai (menit), type: integer, required: true, initial: 120 }   # §2.3: maksimal 2 jam
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+    collections:
+      - name: workDay
+        label: Hari kerja
+        minItems: 1
+        fields:
+          - { name: day, label: Hari, type: string, required: true, enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday], labels: { monday: Senin, tuesday: Selasa, wednesday: Rabu, thursday: Kamis, friday: Jumat, saturday: Sabtu, sunday: Minggu } }
+    actions: *onOff
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: shf-regular, name: Reguler, startTime: "08:00", endTime: "17:00", earlyCheckInMinutes: 60, lateToleranceMinutes: 120, status: active, workDay: [{ day: monday }, { day: tuesday }, { day: wednesday }, { day: thursday }, { day: friday }] }
+
+  - name: ShiftAssignment
+    label: Jadwal karyawan
+    plural: Jadwal karyawan
+    fields:
+      - { name: startDate, label: Berlaku mulai, type: date, required: true }
+      - { name: endDate, label: Berlaku sampai, type: date }
+    references:
+      - { name: employee, label: Karyawan, resource: AppUser, required: true, where: { status: active } }
+      - { name: workShift, label: Shift, resource: WorkShift, required: true, where: { status: active } }
+    unique: [[employee, startDate]]
+    visible: { own: employee }
+    examples:
+      - { id: sch-budi, startDate: "2026-02-01", employee: { id: usr-budi }, workShift: { id: shf-regular } }
+      - { id: sch-admin, startDate: "2026-01-01", employee: { id: usr-admin }, workShift: { id: shf-regular } }
+
+  - name: Attendance
+    label: Absensi
+    plural: Absensi
+    description: Satu catatan per orang per hari. Tidak ada check-out.  # §2.3
+    fields:
+      - { name: workDate, label: Tanggal, type: date, required: true }
+      - { name: workType, label: Tipe, type: string, required: true, enum: [wfo, wfh], labels: { wfo: WFO (di kantor), wfh: WFH (di rumah) } }
+      - { name: checkInAt, label: Jam masuk, type: datetime, required: true }              # hook menggantinya dengan jam server
+      - { name: status, label: Status, type: string, required: true, enum: [present, late, absent], labels: { present: Hadir, late: Terlambat, absent: Tidak hadir }, initial: present }  # diisi hook dari jadwalnya
+      - { name: lateMinutes, label: Terlambat (menit), type: integer }                      # diisi hook
+    references:
+      - { name: employee, label: Karyawan, resource: AppUser, required: true, initial: me, where: { status: active } }
+      - &assignmentOf { name: assignment, label: Penugasan, resource: ClientTalentAssignment, where: { status: active, talent: { same: employee }, client: { same: client } } }
+      - &clientOf { name: client, label: Klien, resource: ClientCompany, where: { kind: company }, has: { resource: ClientTalentAssignment, by: client, where: { status: active, talent: { same: employee } } } }
+      - { name: correction, label: Clock-in request, resource: EmployeeRequest, where: { requestType: clock_in, status: approved, employee: { same: employee } } }
+    unique: [[employee, workDate]]
+    visible: { own: employee, place: assignment.client }
+    actions:
+      # Absen selalu atas nama yang masuk. Untuk hari yang terlewat, admin menyalin salah satu absensi orang itu.
+      - { name: addDay, kind: copy, label: Tambah absensi hari lain, icon: CalendarPlus, ask: [workDate, workType, checkInAt, status, { name: correction, optional: true }], reason: { label: Alasan }, set: { lateMinutes: null }, done: Absensi ditambahkan. }
+    examples:
+      - { id: att-budi-1, workDate: "2026-07-01", workType: wfo, checkInAt: "2026-07-01T00:55:00Z", status: present, lateMinutes: 0, employee: { id: usr-budi }, assignment: { id: asg-budi-a }, client: { id: clt-a } }
+      - { id: att-budi-2, workDate: "2026-07-02", workType: wfh, checkInAt: "2026-07-02T01:20:00Z", status: late, lateMinutes: 20, employee: { id: usr-budi }, assignment: { id: asg-budi-a }, client: { id: clt-a } }
+      - { id: att-admin-1, workDate: "2026-07-01", workType: wfo, checkInAt: "2026-07-01T00:50:00Z", status: present, lateMinutes: 0, employee: { id: usr-admin } }
+
+  # ── Pengajuan dan approval (§2.4, §2.5) ──
+  - name: LeaveQuota
+    label: Kuota cuti
+    description: Jatah cuti seseorang dalam satu tahun. Sisanya dihitung dari cuti yang disetujui.
+    fields:
+      - { name: year, label: Tahun, type: integer, required: true }
+      - { name: quotaDays, label: Jatah (hari), type: integer, required: true }
+    references:
+      - { name: employee, label: Karyawan, resource: AppUser, required: true, where: { status: active } }
+    unique: [[employee, year]]
+    visible: { own: employee }
+    examples:
+      - { id: lq-budi-2026, year: 2026, quotaDays: 12, employee: { id: usr-budi } }
+
+  - name: EmployeeRequest
+    label: Pengajuan
+    path: request
+    description: Cuti, izin, sakit, SPJ, lembur, dan clock-in request.
+    fields:
+      - { name: name, label: Nomor, type: string, autoNumber: "REQ-{yyyy}{MM}-{0000}", maxLength: 50, unique: true }
+      - { name: requestType, label: Jenis pengajuan, type: string, required: true, enum: [leave, permission, sick, travel, overtime, clock_in], labels: { leave: Cuti, permission: Izin, sick: Sakit, travel: SPJ, overtime: Lembur, clock_in: Clock-in request } }
+      - { name: startDate, label: Tanggal mulai, type: date, required: true }
+      - { name: endDate, label: Tanggal selesai, type: date }
+      - { name: startTime, label: Jam mulai lembur, type: time }
+      - { name: endTime, label: Jam selesai lembur, type: time }
+      - { name: clockInTime, label: Jam clock-in yang benar, type: time }
+      - { name: description, label: Alasan atau keterangan, type: text, required: true }
+      - { name: totalDays, label: Total hari, type: integer }                                       # diisi hook
+      - { name: totalHours, label: Total jam lembur, type: decimal, precision: 6, scale: 2 }        # diisi hook, dengan pembulatan penugasannya
+      # §2.4: dokumen maksimal 2 MB, gambar maksimal 1 MB
+      - { name: document, label: Dokumen pendukung (PDF), type: file, accept: [application/pdf], maxSizeKb: 2048 }
+      - { name: photo, label: Foto pendukung, type: file, accept: [image/jpeg, image/png], maxSizeKb: 1024 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: pending, enum: [pending, approved, rejected, cancelled, closed], labels: { pending: Pending, approved: Disetujui, rejected: Ditolak, cancelled: Dibatalkan, closed: Selesai (SPJ ditutup) } }
+      - { name: decidedAt, label: Diputuskan pada, type: datetime, managed: true }
+      - { name: rejectedReason, label: Alasan penolakan (minimal 15 karakter), type: text, managed: true }
+    references:
+      - { name: employee, label: Pengaju, resource: AppUser, required: true, initial: me, where: { status: active } }
+      # §2.4, §4.4: hanya Admin internal yang bisa dipilih, bukan klien
+      - { name: approver, label: Approver, resource: AppUser, where: { status: active }, has: { resource: UserRole, by: user, from: startDate, until: endDate, where: { role.dataScope: all } } }
+      - *assignmentOf
+      - *clientOf
+      - { name: decidedBy, label: Diputuskan oleh, resource: AppUser, managed: true }
+    visible: { own: employee, place: assignment.client }
+    history: { resource: RequestHistory, of: request, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason }
+    operations: [list, create, retrieve, update]
+    actions:
+      # Semua isian ditanyakan `change` atau `correct`, jadi tidak ada yang bisa diubah di luar kedua aksi itu: pengaju
+      # hanya selama Pending, admin untuk membetulkan data. Perlu generator dengan perbaikan 26 Des 2026 (`accepted`).
+      - name: change
+        label: Ubah pengajuan
+        icon: Pencil
+        tone: neutral
+        from: [pending]
+        ask:
+          - { name: requestType, optional: true }
+          - { name: startDate, optional: true }
+          - { name: endDate, optional: true }
+          - { name: startTime, optional: true }
+          - { name: endTime, optional: true }
+          - { name: clockInTime, optional: true }
+          - { name: description, optional: true }
+          - { name: approver, optional: true }
+          - { name: assignment, optional: true }
+        done: Pengajuan diubah.
+      - { name: correct, label: Betulkan data, icon: PencilRuler, tone: neutral, from: [pending, approved], ask: [{ name: employee, optional: true }, { name: client, optional: true }, { name: totalDays, optional: true }, { name: totalHours, optional: true }], reason: { label: Alasan }, done: Data pengajuan dibetulkan. }
+      - { name: approve, label: Setujui, icon: Check, from: [pending], to: approved, set: { decidedBy: me, decidedAt: now }, confirm: Keputusan tidak bisa diubah setelah dikonfirmasi., done: Pengajuan disetujui. }
+      - { name: reject, label: Tolak, icon: X, tone: danger, from: [pending], to: rejected, ask: [rejectedReason], set: { decidedBy: me, decidedAt: now }, confirm: Keputusan tidak bisa diubah setelah dikonfirmasi., done: Pengajuan ditolak. }
+      - { name: cancel, label: Batalkan, icon: Ban, tone: danger, from: [pending], to: cancelled, confirm: Pengajuan ini tidak akan diproses., done: Pengajuan dibatalkan. }
+      - { name: close, label: Tutup SPJ, icon: FolderCheck, tone: neutral, from: [approved], to: closed, confirm: Hanya untuk SPJ yang sudah selesai., done: SPJ ditutup. }
+      # §2.4: yang sudah disetujui hanya bisa dibatalkan lewat admin
+      - { name: revoke, label: Batalkan yang disetujui, icon: Undo2, tone: danger, from: [approved], to: cancelled, reason: { label: Alasan }, done: Pengajuan dibatalkan. }
+    examples:
+      - { id: req-leave, name: CONTOH-REQ-1, requestType: leave, startDate: "2026-08-03", endDate: "2026-08-04", totalDays: 2, description: Keperluan keluarga di luar kota., status: pending, employee: { id: usr-budi }, assignment: { id: asg-budi-a }, client: { id: clt-a } }
+      - { id: req-overtime, name: CONTOH-REQ-2, requestType: overtime, startDate: "2026-07-03", startTime: "18:00", endTime: "20:30", totalHours: 2.5, description: Rilis aplikasi klien., status: approved, decidedAt: "2026-07-04T02:00:00Z", employee: { id: usr-budi }, approver: { id: usr-admin }, assignment: { id: asg-budi-a }, client: { id: clt-a }, decidedBy: { id: usr-admin } }
+
+  - name: RequestHistory
+    label: Riwayat status pengajuan
+    plural: Riwayat status pengajuan
+    audit: false
+    fields:
+      - { name: fromStatus, label: Status sebelumnya, type: string, maxLength: 50 }
+      - { name: toStatus, label: Status, type: string, required: true, maxLength: 50 }
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: reason, label: Alasan, type: string, maxLength: 1000 }
+    references:
+      - { name: request, label: Pengajuan, resource: EmployeeRequest, required: true }
+      - { name: actor, label: Oleh, resource: AppUser }
+    visible: { as: request }
+    operations: [list, retrieve]
+    events: []
+
+  # ── Laporan dan penilaian (§2.6, §3.9, §3.10) ──
+  - name: WeeklyReport
+    label: Laporan mingguan
+    plural: Laporan mingguan
+    description: Cukup dikirim, tanpa persetujuan.  # §2.6, §3.9
+    fields:
+      - { name: weekStart, label: Awal minggu, type: date, required: true }
+      - { name: activity, label: Aktivitas, type: text, required: true }
+      - { name: achievement, label: Pencapaian, type: text, required: true }
+      - { name: obstacle, label: Kendala, type: text }
+      - { name: attachment, label: Lampiran, type: file, accept: [application/pdf, image/jpeg, image/png], maxSizeKb: 2048 }
+    references:
+      - { name: employee, label: Karyawan, resource: AppUser, required: true, initial: me, where: { status: active } }
+      - *assignmentOf
+      - *clientOf
+    unique: [[employee, weekStart]]
+    visible: { own: employee, place: assignment.client }
+    examples:
+      - { id: wr-budi-1, weekStart: "2026-06-29", activity: Mengerjakan modul laporan., achievement: Modul laporan selesai diuji., obstacle: Tidak ada., employee: { id: usr-budi }, assignment: { id: asg-budi-a }, client: { id: clt-a } }
+
+  - name: Assessment
+    label: Penilaian talenta
+    plural: Penilaian talenta
+    description: Dibuat admin. Talenta dan kliennya hanya bisa melihat.  # §3.10, §4.1 assessments
+    fields:
+      - { name: name, label: Periode, type: string, required: true, maxLength: 100, description: Misalnya Q3 2026. }  # period
+      - { name: startDate, label: Mulai periode, type: date, required: true }
+      - { name: endDate, label: Akhir periode, type: date, required: true }
+      # kompetensi teknis, 1 sampai 10
+      - { name: workQuality, label: Kualitas pekerjaan, type: integer, required: true }
+      - { name: speed, label: Kecepatan, type: integer, required: true }
+      - { name: comprehension, label: Pemahaman, type: integer, required: true }
+      - { name: toolMastery, label: Penguasaan tools, type: integer, required: true }
+      - { name: problemSolving, label: Problem solving, type: integer, required: true }
+      - { name: technicalNote, label: Catatan teknis, type: text }
+      # kompetensi non-teknis, 1 sampai 10
+      - { name: discipline, label: Disiplin, type: integer, required: true }
+      - { name: communication, label: Komunikasi, type: integer, required: true }
+      - { name: teamwork, label: Teamwork, type: integer, required: true }
+      - { name: ethics, label: Etika, type: integer, required: true }
+      - { name: initiative, label: Inisiatif, type: integer, required: true }
+      - { name: nonTechnicalNote, label: Catatan non-teknis, type: text }
+      - { name: technicalAverage, label: Rata-rata teknis, type: decimal, precision: 4, scale: 2 }         # diisi hook (§3.3.4)
+      - { name: nonTechnicalAverage, label: Rata-rata non-teknis, type: decimal, precision: 4, scale: 2 }  # diisi hook (§3.3.4)
+    references:
+      - { name: employee, label: Talenta, resource: AppUser, required: true, where: { status: active } }
+      - { name: assessor, label: Penilai, resource: AppUser, required: true, initial: me, where: { status: active }, has: { resource: UserRole, by: user, from: startDate, until: endDate, where: { role.dataScope: all } } }
+      - *assignmentOf
+      - *clientOf
+    visible: { own: employee, place: assignment.client }
+    examples:
+      - { id: asm-budi-q2, name: Q2 2026, startDate: "2026-04-01", endDate: "2026-06-30", workQuality: 8, speed: 7, comprehension: 8, toolMastery: 9, problemSolving: 8, technicalAverage: 8, discipline: 9, communication: 7, teamwork: 8, ethics: 9, initiative: 7, nonTechnicalAverage: 8, employee: { id: usr-budi }, assessor: { id: usr-admin }, assignment: { id: asg-budi-a }, client: { id: clt-a } }
+
+  # ── Kalender, notifikasi, ekspor, audit ──
+  - name: CalendarEvent
+    label: Event dan hari libur
+    plural: Event dan hari libur
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: eventType, label: Jenis, type: string, required: true, enum: [event, company_holiday, national_holiday], labels: { event: Event, company_holiday: Libur perusahaan, national_holiday: Libur nasional } }
+      - { name: startDate, label: Mulai, type: date, required: true }
+      - { name: endDate, label: Sampai, type: date }
+      - { name: description, label: Keterangan, type: text }
+    examples:
+      - { id: cal-independence, name: Hari Kemerdekaan RI, eventType: national_holiday, startDate: "2026-08-17" }
+      - { id: cal-townhall, name: Town hall contoh, eventType: event, startDate: "2026-08-20", description: Pertemuan seluruh karyawan. }
+
+  - name: Notification
+    label: Notifikasi
+    plural: Notifikasi
+    description: Pemberitahuan untuk satu orang.  # §2.8, §3.3, §3.5; ditulis pengirim notifikasi
+    audit: false
+    fields:
+      - { name: name, label: Judul, type: string, required: true, maxLength: 200 }
+      - { name: message, label: Isi, type: text }
+      - { name: category, label: Jenis, type: string, required: true, enum: [approval, hiring, client_registration, assignment, calendar], labels: { approval: Pengajuan, hiring: Hire request, client_registration: Registrasi klien, assignment: Penugasan, calendar: Kalender } }
+      - { name: emailedAt, label: Email dikirim, type: datetime, managed: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: unread, enum: [unread, read], labels: { unread: Belum dibaca, read: Sudah dibaca } }
+      - { name: readAt, label: Dibaca pada, type: datetime, managed: true }
+    references:
+      - { name: recipient, label: Penerima, resource: AppUser, required: true }
+    visible: { own: recipient }
+    operations: [list, retrieve]
+    events: []
+    actions:
+      - { name: markRead, label: Tandai sudah dibaca, icon: CheckCheck, tone: neutral, from: [unread], to: read, set: { readAt: now } }
+    examples:
+      - { id: ntf-budi-1, name: Lembur disetujui, message: Pengajuan lembur 3 Juli 2026 sudah disetujui., category: approval, status: unread, recipient: { id: usr-budi } }
+      - { id: ntf-klien-b-1, name: Hire request terkirim, message: Hire request untuk Tari sedang menunggu admin., category: hiring, status: unread, recipient: { id: usr-klien-b } }
+
+  # File .xlsx dibuat oleh pekerja ekspor ([KODE]). Permintaannya, izinnya, dan catatan auditnya sudah berlaku.
+  - name: ExportJob
+    label: Ekspor Excel
+    plural: Ekspor Excel
+    description: Permintaan file Excel menurut periode dan klien.  # §1, §2.6, §3.7
+    fields:
+      - { name: dataset, label: Data, type: string, required: true, enum: [dashboard, attendance, overtime, travel, leave, weekly_report, request], labels: { dashboard: Dashboard, attendance: Absensi, overtime: Lembur, travel: Pengajuan SPJ, leave: Cuti, weekly_report: Laporan mingguan, request: Semua pengajuan } }
+      - { name: startDate, label: Dari tanggal, type: date, required: true }
+      - { name: endDate, label: Sampai tanggal, type: date, required: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: queued, enum: [queued, processing, ready, failed], labels: { queued: Menunggu, processing: Diproses, ready: Siap diunduh, failed: Gagal } }
+      - { name: fileName, label: Nama file, type: string, maxLength: 255, managed: true }       # {modul}_{rentang_tanggal}_{YYYYMMDD_HHmmss}.xlsx
+      - { name: fileUrl, label: Unduh, type: string, maxLength: 1000, managed: true }
+      - { name: finishedAt, label: Selesai pada, type: datetime, managed: true }
+    references:
+      - { name: client, label: Klien, resource: ClientCompany, where: { kind: company } }
+    visible: { place: client }
+    operations: [list, create, retrieve]
+    events: [Create, StateChange]
+    actions:
+      - { name: retry, label: Coba lagi, icon: RefreshCw, tone: neutral, from: [failed], to: queued }
+
+  - name: AuditLog
+    label: Catatan audit
+    plural: Catatan audit
+    fields:
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: action, label: Aksi, type: string, required: true, maxLength: 100 }
+      - { name: objectType, label: Jenis data, type: string, required: true, maxLength: 100 }
+      - { name: objectKey, label: ID data, type: string, required: true, maxLength: 100 }
+      - { name: objectName, label: Data, type: string, maxLength: 250 }
+      - { name: reason, label: Alasan, type: text }
+    references:
+      - { name: actor, label: Oleh, resource: AppUser }
+    collections:
+      - name: change
+        label: Perubahan
+        fields:
+          - { name: attribute, label: Atribut, type: string, required: true, maxLength: 100 }
+          - { name: oldValue, label: Sebelum, type: text }
+          - { name: newValue, label: Sesudah, type: text }
+    operations: [list, retrieve]
+    events: []
+
+# ══ Requirement BRD dan tempatnya ══
+# [YAML]   sudah berlaku dari file ini atau dari layout portalnya
+# [MESIN]  sudah disediakan generator, cukup diatur
+# [KODE]   belum bisa dinyatakan di YAML; ditulis di hooks.go, src/custom, atau pekerja terpisah. hooks.go hanya berjalan
+#          saat membuat, mengubah, menghapus, dan membaca. Syarat pada tombol aksi (bertanda *) perlu tambahan di generator.
+#
+# §1 Ekspor Excel
+#   [YAML] permintaan ekspor per modul, periode, dan klien (ExportJob); izin khusus; tercatat di audit; status proses
+#   [KODE] membuat .xlsx dan nama filenya, mengunduh, ekspor sesuai filter tabel yang sedang aktif, batas 1x per 30 detik
+# §2.1 Role dan akses
+#   [YAML] role Admin, Employee, Talenta, Klien; batas data; 403 di service
+#   [MESIN] login email dan kata sandi, cookie HttpOnly, kunci setelah 5 kali gagal selama 15 menit, halaman masuk
+#           otomatis, penangkap error. Atur SESSION_IDLE=24h dan SESSION_MAX lebih besar dari itu.
+#   [KODE] captcha 4 digit
+# §2.2 Dashboard
+#   [YAML] jumlah hadir dan terlambat, pengajuan terbaru, menu cepat. Daftar absensi, terbaru dulu, ada di menu Absensi
+#   [KODE] salam menurut jam, angka khusus hari ini dan bulan ini, persentase kehadiran, tabel 10 absensi hari ini
+# §2.3 Absensi
+#   [YAML] WFO/WFH, satu absensi per orang per hari, shift dan toleransinya, tanpa check-out, riwayat dan filter
+#   [KODE] jam server sebagai jam masuk, tolak di luar hari dan jam shift, tolak saat cuti, hitung terlambat,
+#          jam berjalan, ringkasan bulanan (termasuk "Belum absen", cuti, izin, dan sakit pada hari itu)
+# §2.4 Pengajuan
+#   [YAML] satu tabel untuk semua jenis, filter jenis dan tanggal, approver hanya Admin, ubah dan batal hanya saat
+#          Pending, lampiran 2 MB (PDF) dan 1 MB (gambar), tutup SPJ, kuota cuti per tahun, pembulatan lembur.
+#          Menghapus pengajuan Pending = Batalkan, supaya riwayatnya tetap ada
+#   [YAML] isian wajib per jenis dan keterangan minimal 10 karakter: baru diperiksa di portal
+#   [KODE] periksa ulang di service: isian wajib per jenis, H-1 dan tanggal lewat untuk cuti, sisa kuota, lampiran
+#          wajib SPJ dan lembur (diunggah setelah pengajuan disimpan, dan masih bisa diganti setelah disetujui); hitung
+#          total hari dan jam (sekarang admin mengisinya lewat "Betulkan data"); isi penugasan dan klien otomatis (§3.6)
+# §2.5 Approval
+#   [YAML] antrian, setujui dan tolak dengan alasan wajib, pencatatan admin dan waktu, riwayat status, keputusan tetap
+#   [KODE] alasan minimal 15 karakter*, admin tidak menyetujui pengajuannya sendiri*, absensi ikut dibetulkan setelah
+#          clock-in request disetujui* (sekarang admin menambahkannya lewat "Tambah absensi hari lain")
+# §2.6, §3.9 Laporan
+#   [YAML] laporan mingguan tanpa approval, satu per minggu, lampiran; admin melihat semua dengan filter
+#   [KODE] ubah dan hapus hanya di minggu yang sama
+# §2.7 Admin Panel
+#   [YAML] pengguna, klien dan PIC, registrasi, shift dan jadwal, penilaian. Hapus = soft delete [MESIN]
+# §2.8 Profil, notifikasi, kalender
+#   [YAML] profil, daftar event dan hari libur (libur nasional diisi admin), daftar notifikasi
+#   [KODE] tampilan kalender bulanan, libur nasional otomatis, pembuat notifikasi, ubah nomor telepon sendiri (sekarang
+#          lewat admin; foto dan kata sandi sudah bisa sendiri)
+# §3.2, §3.8 Permission engine
+#   [YAML] menu dan izin per role di database, izin tambahan per orang lewat role tambahan
+#   [MESIN] GET /access menggantikan /api/user/menus; perubahan izin langsung berlaku tanpa masuk ulang
+#   [KODE] susunan menu portal masih dari layout, belum dari tabel Menu
+# §3.3.1 Registrasi klien
+#   [YAML] formulir, bukti perusahaan, validasi setuju atau tolak dengan alasan
+#   [KODE] halaman publik, bukti wajib saat mendaftar, email hasil validasi, pembuatan akun otomatis (sekarang admin
+#          membuat perusahaan, pengguna, dan kedua role Kliennya)
+# §3.3.2 Dashboard klien
+#   [YAML] jumlah talenta dan talenta aktif, pengajuan terbaru, notifikasi, menu klien, ubah profil perusahaan
+#   [KODE] talenta cuti hari ini, clock-in terbaru di beranda
+# §3.3.3 Talent Pool
+#   [YAML] kartu talenta Open to Work, filter departemen, pendidikan, kota, dan spesialisasi (semuanya AND), favorit
+#          per klien, profil lengkap, hire request
+#   [KODE] pencarian menurut beberapa skill, slider pengalaman, tombol Hire dan bookmark langsung dari kartu
+# §3.3.4 Monitoring
+#   [YAML] My Talent dengan tab absensi, laporan mingguan, pengajuan, dan penilaian; klien hanya bisa melihat
+# §3.4 Talenta
+#   [YAML] profil bertahap, daftar skill, pengalaman, pendidikan, portofolio, Open to Work, Recruited, kontrak berakhir
+#   [KODE] pendaftaran mandiri dan OTP email, menghitung kelengkapan profil (foto 10, bio 10, skill >=3 15,
+#          spesialisasi 10, pengalaman >=1 20, pendidikan >=1 15, portofolio 10, lokasi 10), menolak Open to Work
+#          di bawah 80%*, satu profil per orang
+# §3.5 Hiring
+#   [YAML] hire request dengan pesan dan durasi, antrian admin, setuju dan tolak, talenta Recruited tidak bisa di-hire,
+#          penugasan dengan tanggal kontrak dan riwayat, akhiri penugasan, nonaktifkan akun
+#   [KODE] menjalankan langkah lanjutannya sekaligus: buat penugasan dan ubah status setelah disetujui*, nonaktifkan
+#          akun setelah penugasan berakhir* (sekarang tiap langkah satu tombol); batas 10 hire request per jam
+# §3.6 Filter klien
+#   [YAML] filter lewat penugasan (namanya memuat nama klien) di absensi, pengajuan, laporan, dan penilaian; data antar
+#          klien terpisah di service menurut penugasannya. Karyawan memilih penugasannya sendiri
+#   [KODE] mengisi `client` dan `assignment` otomatis saat membuat, supaya bisa juga difilter langsung menurut klien
+# §3.7 Laporan klien
+#   [YAML] jumlah absensi menurut tipe WFO/WFH, ekspor untuk klien
+#   [KODE] tab "Per Client" berisi rekap dan persentase, grafik per periode
+# §3.10 Penilaian
+#   [YAML] periode, 10 kompetensi wajib bernilai 1 sampai 10 (rentangnya diperiksa di portal), dua catatan
+#   [KODE] rata-rata teknis dan non-teknis, periksa rentang 1 sampai 10 di service
+# §4.4 Keamanan
+#   [YAML] batas data di service, dokumen perusahaan, izin ekspor, catatan audit
+#   [KODE] alamat IP di catatan audit
+# §4.5 Tema
+#   [KODE] warna berbeda untuk klien (biru) dan admin (oranye); sekarang satu tema untuk semua
+# §4.6 Server di luar cakupan BRD. Teknologi di §1.3, §4.3, dan §6.1 (Laravel, Zustand, MUI) digantikan Go dan neudela.
+#
+# Hal di BRD yang saling bertentangan atau belum jelas, dan yang dipakai di sini:
+#   1. Approver clock-in request: §2.4 "user lain atau admin", §4.4 "hanya Admin internal". Dipakai: hanya Admin.
+#   2. Akun terkunci: §2.1 "harus menghubungi admin", §4.4 "5x/15 menit". Dipakai: terbuka sendiri setelah 15 menit.
+#   3. Kontrak berakhir: §3.4 akun dinonaktifkan, tetapi bisa kembali Open to Work tanpa HRIS. Dipakai: dua langkah,
+#      dan role Talenta Open to Work untuk yang kembali.
+#   4. §4.4 menyebut "approve/reject penilaian", padahal §3.10 tidak punya persetujuan. Dipakai: tanpa persetujuan.
+#   5. Jatah cuti per tahun tidak disebut. Kuotanya diisi admin per orang; 12 hari di contoh hanya karangan.

@@ -1,0 +1,2329 @@
+{
+  "tokens": [
+    "--color-primary",
+    "--color-primary-hover",
+    "--color-primary-active",
+    "--color-primary-light",
+    "--color-primary-border",
+    "--color-success",
+    "--color-success-hover",
+    "--color-success-light",
+    "--color-success-border",
+    "--color-warning",
+    "--color-warning-hover",
+    "--color-warning-light",
+    "--color-warning-border",
+    "--color-danger",
+    "--color-danger-hover",
+    "--color-danger-light",
+    "--color-danger-border",
+    "--color-info",
+    "--color-info-hover",
+    "--color-info-light",
+    "--color-info-border",
+    "--color-bg",
+    "--color-bg-canvas",
+    "--color-bg-subtle",
+    "--color-bg-surface",
+    "--color-bg-surface-hover",
+    "--color-bg-sidebar",
+    "--color-border",
+    "--color-border-hover",
+    "--color-text-primary",
+    "--color-text-secondary",
+    "--color-text-tertiary",
+    "--color-text-on-primary",
+    "--color-nav-active-bg",
+    "--color-nav-active-text",
+    "--color-nav-active-border",
+    "--color-hero-bg",
+    "--brand-25",
+    "--brand-50",
+    "--brand-100",
+    "--brand-200",
+    "--brand-300",
+    "--brand-400",
+    "--brand-500",
+    "--brand-600",
+    "--brand-700",
+    "--brand-800",
+    "--brand-900",
+    "--brand-950",
+    "--slate-25",
+    "--slate-50",
+    "--slate-100",
+    "--slate-200",
+    "--slate-300",
+    "--slate-400",
+    "--slate-500",
+    "--slate-600",
+    "--slate-700",
+    "--slate-800",
+    "--slate-900",
+    "--slate-950",
+    "--gray-25",
+    "--gray-50",
+    "--gray-100",
+    "--gray-200",
+    "--gray-300",
+    "--gray-400",
+    "--gray-500",
+    "--gray-600",
+    "--gray-700",
+    "--gray-800",
+    "--gray-900",
+    "--gray-950",
+    "--emerald-50",
+    "--emerald-100",
+    "--emerald-200",
+    "--emerald-300",
+    "--emerald-400",
+    "--emerald-500",
+    "--emerald-600",
+    "--emerald-700",
+    "--emerald-800",
+    "--emerald-900",
+    "--emerald-950",
+    "--amber-50",
+    "--amber-100",
+    "--amber-200",
+    "--amber-300",
+    "--amber-400",
+    "--amber-500",
+    "--amber-600",
+    "--amber-700",
+    "--amber-800",
+    "--amber-900",
+    "--amber-950",
+    "--red-50",
+    "--red-100",
+    "--red-200",
+    "--red-300",
+    "--red-400",
+    "--red-500",
+    "--red-600",
+    "--red-700",
+    "--red-800",
+    "--red-900",
+    "--red-950",
+    "--sky-50",
+    "--sky-100",
+    "--sky-200",
+    "--sky-300",
+    "--sky-400",
+    "--sky-500",
+    "--sky-600",
+    "--sky-700",
+    "--sky-800",
+    "--sky-900",
+    "--sky-950",
+    "--blue-50",
+    "--blue-100",
+    "--blue-200",
+    "--blue-300",
+    "--blue-400",
+    "--blue-500",
+    "--blue-600",
+    "--blue-700",
+    "--blue-800",
+    "--blue-900",
+    "--blue-950",
+    "--purple-50",
+    "--purple-100",
+    "--purple-200",
+    "--purple-300",
+    "--purple-400",
+    "--purple-500",
+    "--purple-600",
+    "--purple-700",
+    "--purple-800",
+    "--purple-900",
+    "--purple-950",
+    "--pink-50",
+    "--pink-100",
+    "--pink-200",
+    "--pink-300",
+    "--pink-400",
+    "--pink-500",
+    "--pink-600",
+    "--pink-700",
+    "--pink-800",
+    "--pink-900",
+    "--pink-950",
+    "--orange-50",
+    "--orange-100",
+    "--orange-200",
+    "--orange-300",
+    "--orange-400",
+    "--orange-500",
+    "--orange-600",
+    "--orange-700",
+    "--orange-800",
+    "--orange-900",
+    "--orange-950",
+    "--radius-xs",
+    "--radius-sm",
+    "--radius-md",
+    "--radius-lg",
+    "--radius-xl",
+    "--radius-full",
+    "--shadow-sm",
+    "--shadow-md",
+    "--shadow-lg",
+    "--shadow-xl",
+    "--space-1",
+    "--space-2",
+    "--space-3",
+    "--space-4",
+    "--space-5",
+    "--space-6",
+    "--space-8",
+    "--space-10",
+    "--space-12",
+    "--space-16",
+    "--space-20",
+    "--space-24",
+    "--fs-display-2xl",
+    "--fs-display-xl",
+    "--fs-display-lg",
+    "--fs-display-md",
+    "--fs-display-sm",
+    "--fs-display-xs",
+    "--fs-text-xl",
+    "--fs-text-lg",
+    "--fs-text-md",
+    "--fs-text-sm",
+    "--fs-text-xs",
+    "--lh-display-2xl",
+    "--lh-display-xl",
+    "--lh-display-lg",
+    "--lh-display-md",
+    "--lh-display-sm",
+    "--lh-display-xs",
+    "--lh-text-xl",
+    "--lh-text-lg",
+    "--lh-text-md",
+    "--lh-text-sm",
+    "--lh-text-xs",
+    "--font-weight-regular",
+    "--font-weight-medium",
+    "--font-weight-semibold",
+    "--font-weight-bold",
+    "--lab-font-mono"
+  ],
+  "menu": {
+    "home": "/",
+    "department": "/department",
+    "user": "/user",
+    "role": "/role",
+    "menu": "/menu",
+    "roleMenuPermission": "/role-menu-permission",
+    "userRole": "/user-role",
+    "clientRegistration": "/client-registration",
+    "clientCompany": "/client-company",
+    "talentProfile": "/talent-profile",
+    "favorite": "/favorite",
+    "hireRequest": "/hire-request",
+    "clientTalentAssignment": "/client-talent-assignment",
+    "workShift": "/work-shift",
+    "shiftAssignment": "/shift-assignment",
+    "attendance": "/attendance",
+    "leaveQuota": "/leave-quota",
+    "request": "/request",
+    "requestHistory": "/request-history",
+    "weeklyReport": "/weekly-report",
+    "assessment": "/assessment",
+    "calendarEvent": "/calendar-event",
+    "notification": "/notification",
+    "exportJob": "/export-job",
+    "auditLog": "/audit-log"
+  },
+  "pages": {
+    "department": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [],
+      "columns": [
+        "name"
+      ],
+      "filters": [
+        "name"
+      ],
+      "create": true,
+      "sorts": [
+        "name"
+      ],
+      "fields": {
+        "name": true
+      },
+      "inputs": {
+        "name": "text"
+      },
+      "limits": {
+        "name": 150
+      },
+      "stats": [],
+      "details": [],
+      "collections": {},
+      "related": {
+        "user": [
+          "department"
+        ],
+        "talentProfile": [
+          "department"
+        ]
+      }
+    },
+    "user": {
+      "attributes": [
+        "id",
+        "photo",
+        "status",
+        "email",
+        "phone",
+        "position",
+        "registeredBy",
+        "statusReason"
+      ],
+      "dates": [],
+      "columns": [
+        "photo",
+        "name",
+        "status",
+        "department",
+        "email",
+        "phone",
+        "position",
+        "registeredBy",
+        "statusReason"
+      ],
+      "filters": [
+        "name",
+        "department",
+        "email",
+        "phone",
+        "position",
+        "registeredBy",
+        "status",
+        "statusReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "email",
+        "phone",
+        "position",
+        "registeredBy",
+        "statusReason"
+      ],
+      "fields": {
+        "name": true,
+        "email": true,
+        "phone": false,
+        "position": false,
+        "department": false
+      },
+      "inputs": {
+        "name": "text",
+        "email": "text",
+        "phone": "text",
+        "position": "text",
+        "department": "ref"
+      },
+      "limits": {
+        "name": 200,
+        "email": 200,
+        "phone": 30,
+        "position": 150
+      },
+      "options": {
+        "status": [
+          "pending_verification",
+          "active",
+          "inactive"
+        ],
+        "registeredBy": [
+          "admin",
+          "self"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "department",
+        "email",
+        "phone",
+        "position",
+        "registeredBy",
+        "status",
+        "statusReason",
+        "photo"
+      ],
+      "collections": {},
+      "related": {
+        "userRole": [
+          "user"
+        ],
+        "clientCompany": [
+          "pic"
+        ],
+        "talentProfile": [
+          "user"
+        ],
+        "clientTalentAssignment": [
+          "talent",
+          "approvedBy"
+        ],
+        "shiftAssignment": [
+          "employee"
+        ],
+        "attendance": [
+          "employee"
+        ],
+        "leaveQuota": [
+          "employee"
+        ],
+        "request": [
+          "employee",
+          "approver"
+        ],
+        "weeklyReport": [
+          "employee"
+        ],
+        "assessment": [
+          "employee",
+          "assessor"
+        ],
+        "notification": [
+          "recipient"
+        ]
+      }
+    },
+    "role": {
+      "attributes": [
+        "id",
+        "status",
+        "dataScope",
+        "description"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "dataScope",
+        "description"
+      ],
+      "filters": [
+        "name",
+        "description",
+        "dataScope",
+        "status"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "dataScope",
+        "description"
+      ],
+      "fields": {
+        "name": true,
+        "dataScope": true,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "dataScope": "enum",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 150
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ],
+        "dataScope": [
+          "own",
+          "scoped",
+          "all"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "dataScope",
+        "status"
+      ],
+      "collections": {},
+      "related": {
+        "roleMenuPermission": [
+          "role"
+        ],
+        "userRole": [
+          "role"
+        ]
+      }
+    },
+    "menu": {
+      "attributes": [
+        "id",
+        "module",
+        "displayOrder",
+        "icon",
+        "route"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "parent",
+        "module",
+        "displayOrder",
+        "icon",
+        "route",
+        "isActive"
+      ],
+      "filters": [
+        "name",
+        "parent",
+        "module",
+        "icon",
+        "route"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "module",
+        "displayOrder",
+        "icon",
+        "route",
+        "isActive"
+      ],
+      "options": {
+        "module": [
+          "employee",
+          "admin",
+          "client",
+          "shared"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "parent",
+        "module",
+        "icon",
+        "route",
+        "displayOrder",
+        "isActive"
+      ],
+      "collections": {},
+      "related": {
+        "menu": [
+          "parent"
+        ],
+        "roleMenuPermission": [
+          "menu"
+        ]
+      }
+    },
+    "roleMenuPermission": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [],
+      "columns": [
+        "role",
+        "menu",
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport",
+        "button"
+      ],
+      "filters": [
+        "role",
+        "menu"
+      ],
+      "create": true,
+      "sorts": [
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport"
+      ],
+      "fields": {
+        "role": true,
+        "menu": true,
+        "canCreate": false,
+        "canRead": false,
+        "canUpdate": false,
+        "canDelete": false,
+        "canApprove": false,
+        "canExport": false,
+        "buttonItems": false
+      },
+      "inputs": {
+        "role": "ref",
+        "menu": "ref",
+        "canCreate": "boolean",
+        "canRead": "boolean",
+        "canUpdate": "boolean",
+        "canDelete": "boolean",
+        "canApprove": "boolean",
+        "canExport": "boolean",
+        "buttonItems": "list",
+        "buttonItems.action": "text"
+      },
+      "limits": {
+        "buttonItems.action": 100
+      },
+      "stats": [
+        "button"
+      ],
+      "details": [
+        "role",
+        "menu",
+        "canCreate",
+        "canRead",
+        "canUpdate",
+        "canDelete",
+        "canApprove",
+        "canExport"
+      ],
+      "collections": {
+        "button": [
+          "action"
+        ]
+      }
+    },
+    "userRole": {
+      "attributes": [
+        "id",
+        "scopeType"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "user",
+        "role",
+        "client",
+        "scopeType",
+        "startDate",
+        "endDate"
+      ],
+      "filters": [
+        "user",
+        "role",
+        "client",
+        "scopeType",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "scopeType",
+        "startDate",
+        "endDate"
+      ],
+      "fields": {
+        "user": true,
+        "role": true,
+        "scopeType": true,
+        "startDate": true,
+        "endDate": false,
+        "client": false
+      },
+      "inputs": {
+        "user": "ref",
+        "role": "ref",
+        "scopeType": "enum",
+        "startDate": "datetime",
+        "endDate": "datetime",
+        "client": "ref"
+      },
+      "limits": {},
+      "options": {
+        "scopeType": [
+          "all_data",
+          "one_client"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "user",
+        "role",
+        "client",
+        "scopeType"
+      ],
+      "collections": {}
+    },
+    "clientRegistration": {
+      "attributes": [
+        "id",
+        "status",
+        "email",
+        "phone",
+        "picName",
+        "address",
+        "documentProof",
+        "rejectedReason"
+      ],
+      "dates": [
+        "validatedAt"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "email",
+        "phone",
+        "validatedBy",
+        "picName",
+        "address",
+        "documentProof",
+        "validatedAt",
+        "rejectedReason"
+      ],
+      "filters": [
+        "name",
+        "validatedBy",
+        "picName",
+        "email",
+        "phone",
+        "address",
+        "status",
+        "validatedAt",
+        "rejectedReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "email",
+        "phone",
+        "picName",
+        "address",
+        "validatedAt",
+        "rejectedReason"
+      ],
+      "fields": {
+        "name": true,
+        "picName": false,
+        "email": true,
+        "phone": true,
+        "address": true
+      },
+      "inputs": {
+        "name": "text",
+        "picName": "text",
+        "email": "text",
+        "phone": "text",
+        "address": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "picName": 200,
+        "email": 200,
+        "phone": 30
+      },
+      "options": {
+        "status": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "validatedBy",
+        "picName",
+        "email",
+        "phone",
+        "address",
+        "status",
+        "rejectedReason",
+        "documentProof"
+      ],
+      "collections": {},
+      "related": {
+        "clientCompany": [
+          "registration"
+        ]
+      }
+    },
+    "clientCompany": {
+      "attributes": [
+        "id",
+        "status",
+        "kind",
+        "address",
+        "phone",
+        "email"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "pic",
+        "registration",
+        "kind",
+        "address",
+        "phone",
+        "email"
+      ],
+      "filters": [
+        "name",
+        "pic",
+        "registration",
+        "kind",
+        "address",
+        "phone",
+        "email",
+        "status"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "kind",
+        "address",
+        "phone",
+        "email"
+      ],
+      "fields": {
+        "name": true,
+        "phone": false,
+        "email": false,
+        "pic": false,
+        "registration": false,
+        "address": false
+      },
+      "inputs": {
+        "name": "text",
+        "phone": "text",
+        "email": "text",
+        "pic": "ref",
+        "registration": "ref",
+        "address": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "phone": 30,
+        "email": 200
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ],
+        "kind": [
+          "company",
+          "talent_pool"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "pic",
+        "registration",
+        "kind",
+        "address",
+        "phone",
+        "email",
+        "status"
+      ],
+      "collections": {},
+      "related": {
+        "userRole": [
+          "client"
+        ],
+        "favorite": [
+          "client"
+        ],
+        "hireRequest": [
+          "client"
+        ],
+        "clientTalentAssignment": [
+          "client"
+        ],
+        "attendance": [
+          "client"
+        ],
+        "request": [
+          "client"
+        ],
+        "weeklyReport": [
+          "client"
+        ],
+        "assessment": [
+          "client"
+        ],
+        "exportJob": [
+          "client"
+        ]
+      }
+    },
+    "talentProfile": {
+      "attributes": [
+        "id",
+        "photo",
+        "status",
+        "bio",
+        "city",
+        "specialization",
+        "lastEducation",
+        "publicContact",
+        "portfolioFile"
+      ],
+      "dates": [
+        "recruitedAt"
+      ],
+      "columns": [
+        "photo",
+        "name",
+        "status",
+        "user",
+        "department",
+        "visibleTo",
+        "bio",
+        "city",
+        "specialization",
+        "lastEducation",
+        "yearsOfExperience",
+        "publicContact",
+        "portfolioFile",
+        "profileCompleteness",
+        "recruitedAt",
+        "skill",
+        "experience",
+        "education",
+        "portfolioLink"
+      ],
+      "filters": [
+        "name",
+        "user",
+        "department",
+        "visibleTo",
+        "bio",
+        "city",
+        "specialization",
+        "lastEducation",
+        "publicContact",
+        "status",
+        "recruitedAt"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "bio",
+        "city",
+        "specialization",
+        "lastEducation",
+        "yearsOfExperience",
+        "publicContact",
+        "profileCompleteness",
+        "recruitedAt"
+      ],
+      "fields": {
+        "name": true,
+        "city": false,
+        "specialization": false,
+        "lastEducation": false,
+        "yearsOfExperience": false,
+        "publicContact": false,
+        "profileCompleteness": false,
+        "department": false,
+        "bio": false,
+        "skillItems": false,
+        "experienceItems": false,
+        "educationItems": false,
+        "portfolioLinkItems": false
+      },
+      "inputs": {
+        "name": "text",
+        "city": "text",
+        "specialization": "text",
+        "lastEducation": "enum",
+        "yearsOfExperience": "number",
+        "publicContact": "text",
+        "profileCompleteness": "number",
+        "department": "ref",
+        "bio": "textarea",
+        "skillItems": "list",
+        "skillItems.name": "text",
+        "experienceItems": "list",
+        "experienceItems.company": "text",
+        "experienceItems.position": "text",
+        "experienceItems.duration": "text",
+        "experienceItems.description": "textarea",
+        "educationItems": "list",
+        "educationItems.institution": "text",
+        "educationItems.major": "text",
+        "educationItems.graduationYear": "number",
+        "portfolioLinkItems": "list",
+        "portfolioLinkItems.title": "text",
+        "portfolioLinkItems.url": "textarea"
+      },
+      "limits": {
+        "name": 200,
+        "city": 100,
+        "specialization": 150,
+        "publicContact": 200,
+        "bio": 1000,
+        "skillItems.name": 100,
+        "experienceItems.company": 200,
+        "experienceItems.position": 150,
+        "experienceItems.duration": 100,
+        "educationItems.institution": 200,
+        "educationItems.major": 150,
+        "portfolioLinkItems.title": 150,
+        "portfolioLinkItems.url": 500
+      },
+      "numbers": {
+        "yearsOfExperience": {
+          "whole": true
+        },
+        "profileCompleteness": {
+          "whole": true
+        },
+        "educationItems.graduationYear": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "draft",
+          "open_to_work",
+          "recruited",
+          "ended"
+        ],
+        "lastEducation": [
+          "sma_smk",
+          "diploma",
+          "s1",
+          "s2",
+          "s3"
+        ]
+      },
+      "stats": [
+        "skill",
+        "experience",
+        "education",
+        "portfolioLink"
+      ],
+      "details": [
+        "user",
+        "department",
+        "visibleTo",
+        "bio",
+        "city",
+        "specialization",
+        "lastEducation",
+        "yearsOfExperience",
+        "publicContact",
+        "profileCompleteness",
+        "status",
+        "photo",
+        "portfolioFile"
+      ],
+      "collections": {
+        "skill": [
+          "name"
+        ],
+        "experience": [
+          "company",
+          "position",
+          "duration",
+          "description"
+        ],
+        "education": [
+          "institution",
+          "major",
+          "graduationYear"
+        ],
+        "portfolioLink": [
+          "title",
+          "url"
+        ]
+      },
+      "related": {
+        "favorite": [
+          "talent"
+        ],
+        "hireRequest": [
+          "talent"
+        ]
+      }
+    },
+    "favorite": {
+      "attributes": [
+        "id",
+        "note"
+      ],
+      "dates": [],
+      "columns": [
+        "talent",
+        "client",
+        "note"
+      ],
+      "filters": [
+        "talent",
+        "client",
+        "note"
+      ],
+      "create": true,
+      "sorts": [
+        "note"
+      ],
+      "fields": {
+        "talent": true,
+        "client": true,
+        "note": false
+      },
+      "inputs": {
+        "talent": "ref",
+        "client": "ref",
+        "note": "textarea"
+      },
+      "limits": {
+        "note": 500
+      },
+      "stats": [],
+      "details": [
+        "talent",
+        "client",
+        "note"
+      ],
+      "collections": {}
+    },
+    "hireRequest": {
+      "attributes": [
+        "id",
+        "status",
+        "proposedDuration",
+        "notes",
+        "rejectedReason"
+      ],
+      "dates": [
+        "approvedAt"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "talent",
+        "client",
+        "proposedDuration",
+        "approvedBy",
+        "notes",
+        "approvedAt",
+        "rejectedReason"
+      ],
+      "filters": [
+        "name",
+        "talent",
+        "client",
+        "approvedBy",
+        "notes",
+        "proposedDuration",
+        "status",
+        "approvedAt",
+        "rejectedReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "proposedDuration",
+        "notes",
+        "approvedAt",
+        "rejectedReason"
+      ],
+      "fields": {
+        "talent": true,
+        "client": true,
+        "proposedDuration": true,
+        "notes": true
+      },
+      "inputs": {
+        "talent": "ref",
+        "client": "ref",
+        "proposedDuration": "text",
+        "notes": "textarea"
+      },
+      "limits": {
+        "proposedDuration": 100
+      },
+      "options": {
+        "status": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "talent",
+        "client",
+        "approvedBy",
+        "notes",
+        "proposedDuration",
+        "status",
+        "rejectedReason"
+      ],
+      "collections": {},
+      "related": {
+        "clientTalentAssignment": [
+          "hireRequest"
+        ]
+      }
+    },
+    "clientTalentAssignment": {
+      "attributes": [
+        "id",
+        "status",
+        "contractType",
+        "position"
+      ],
+      "dates": [
+        "endedAt",
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "client",
+        "talent",
+        "contractType",
+        "startDate",
+        "endDate",
+        "hireRequest",
+        "approvedBy",
+        "position",
+        "overtimeRoundingMinutes",
+        "endedAt"
+      ],
+      "filters": [
+        "name",
+        "client",
+        "talent",
+        "hireRequest",
+        "approvedBy",
+        "position",
+        "contractType",
+        "startDate",
+        "endDate",
+        "status",
+        "endedAt"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "contractType",
+        "startDate",
+        "endDate",
+        "position",
+        "overtimeRoundingMinutes",
+        "endedAt"
+      ],
+      "fields": {
+        "name": true,
+        "client": true,
+        "talent": true,
+        "position": false,
+        "contractType": true,
+        "startDate": true,
+        "endDate": true,
+        "overtimeRoundingMinutes": false,
+        "hireRequest": false,
+        "approvedBy": false
+      },
+      "inputs": {
+        "name": "text",
+        "client": "ref",
+        "talent": "ref",
+        "position": "text",
+        "contractType": "enum",
+        "startDate": "date",
+        "endDate": "date",
+        "overtimeRoundingMinutes": "number",
+        "hireRequest": "ref",
+        "approvedBy": "ref"
+      },
+      "limits": {
+        "name": 250,
+        "position": 150
+      },
+      "numbers": {
+        "overtimeRoundingMinutes": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "active",
+          "ended"
+        ],
+        "contractType": [
+          "kontrak"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "client",
+        "talent",
+        "hireRequest",
+        "approvedBy",
+        "position",
+        "contractType",
+        "startDate",
+        "endDate",
+        "overtimeRoundingMinutes",
+        "status"
+      ],
+      "collections": {},
+      "related": {
+        "attendance": [
+          "assignment"
+        ],
+        "request": [
+          "assignment"
+        ],
+        "weeklyReport": [
+          "assignment"
+        ],
+        "assessment": [
+          "assignment"
+        ]
+      }
+    },
+    "workShift": {
+      "attributes": [
+        "id",
+        "status",
+        "startTime",
+        "endTime"
+      ],
+      "dates": [],
+      "columns": [
+        "name",
+        "status",
+        "startTime",
+        "endTime",
+        "earlyCheckInMinutes",
+        "lateToleranceMinutes",
+        "workDay"
+      ],
+      "filters": [
+        "name",
+        "status"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "startTime",
+        "endTime",
+        "earlyCheckInMinutes",
+        "lateToleranceMinutes"
+      ],
+      "fields": {
+        "name": true,
+        "startTime": true,
+        "endTime": true,
+        "earlyCheckInMinutes": true,
+        "lateToleranceMinutes": true,
+        "workDayItems": true
+      },
+      "inputs": {
+        "name": "text",
+        "startTime": "time",
+        "endTime": "time",
+        "earlyCheckInMinutes": "number",
+        "lateToleranceMinutes": "number",
+        "workDayItems": "list",
+        "workDayItems.day": "enum"
+      },
+      "limits": {
+        "name": 150
+      },
+      "numbers": {
+        "earlyCheckInMinutes": {
+          "whole": true
+        },
+        "lateToleranceMinutes": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "active",
+          "inactive"
+        ],
+        "workDayItems.day": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday"
+        ]
+      },
+      "stats": [
+        "workDay"
+      ],
+      "details": [
+        "startTime",
+        "endTime",
+        "earlyCheckInMinutes",
+        "lateToleranceMinutes",
+        "status"
+      ],
+      "collections": {
+        "workDay": [
+          "day"
+        ]
+      },
+      "related": {
+        "shiftAssignment": [
+          "workShift"
+        ]
+      }
+    },
+    "shiftAssignment": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "employee",
+        "workShift",
+        "startDate",
+        "endDate"
+      ],
+      "filters": [
+        "employee",
+        "workShift",
+        "startDate",
+        "endDate"
+      ],
+      "create": true,
+      "sorts": [
+        "startDate",
+        "endDate"
+      ],
+      "fields": {
+        "employee": true,
+        "workShift": true,
+        "startDate": true,
+        "endDate": false
+      },
+      "inputs": {
+        "employee": "ref",
+        "workShift": "ref",
+        "startDate": "date",
+        "endDate": "date"
+      },
+      "limits": {},
+      "stats": [],
+      "details": [
+        "employee",
+        "workShift",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {}
+    },
+    "attendance": {
+      "attributes": [
+        "status",
+        "workType"
+      ],
+      "dates": [
+        "checkInAt",
+        "workDate"
+      ],
+      "columns": [
+        "id",
+        "status",
+        "employee",
+        "workDate",
+        "workType",
+        "checkInAt",
+        "assignment",
+        "client",
+        "correction",
+        "lateMinutes"
+      ],
+      "filters": [
+        "employee",
+        "assignment",
+        "client",
+        "correction",
+        "workDate",
+        "workType",
+        "checkInAt",
+        "status"
+      ],
+      "create": true,
+      "sorts": [
+        "id",
+        "status",
+        "workDate",
+        "workType",
+        "checkInAt",
+        "lateMinutes"
+      ],
+      "fields": {
+        "workDate": true,
+        "workType": true,
+        "checkInAt": true,
+        "status": true,
+        "lateMinutes": false,
+        "assignment": false,
+        "client": false,
+        "correction": false
+      },
+      "inputs": {
+        "workDate": "date",
+        "workType": "enum",
+        "checkInAt": "datetime",
+        "status": "enum",
+        "lateMinutes": "number",
+        "assignment": "ref",
+        "client": "ref",
+        "correction": "ref"
+      },
+      "limits": {},
+      "numbers": {
+        "lateMinutes": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "present",
+          "late",
+          "absent"
+        ],
+        "workType": [
+          "wfo",
+          "wfh"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "employee",
+        "assignment",
+        "client",
+        "correction",
+        "workDate",
+        "workType",
+        "status",
+        "lateMinutes"
+      ],
+      "collections": {}
+    },
+    "leaveQuota": {
+      "attributes": [
+        "id"
+      ],
+      "dates": [],
+      "columns": [
+        "employee",
+        "year",
+        "quotaDays"
+      ],
+      "filters": [
+        "employee"
+      ],
+      "create": true,
+      "sorts": [
+        "year",
+        "quotaDays"
+      ],
+      "fields": {
+        "employee": true,
+        "year": true,
+        "quotaDays": true
+      },
+      "inputs": {
+        "employee": "ref",
+        "year": "number",
+        "quotaDays": "number"
+      },
+      "limits": {},
+      "numbers": {
+        "year": {
+          "whole": true
+        },
+        "quotaDays": {
+          "whole": true
+        }
+      },
+      "stats": [],
+      "details": [
+        "employee",
+        "year",
+        "quotaDays"
+      ],
+      "collections": {}
+    },
+    "request": {
+      "attributes": [
+        "id",
+        "photo",
+        "status",
+        "requestType",
+        "startTime",
+        "endTime",
+        "clockInTime",
+        "description",
+        "document",
+        "rejectedReason"
+      ],
+      "dates": [
+        "decidedAt",
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "photo",
+        "name",
+        "status",
+        "employee",
+        "requestType",
+        "startDate",
+        "approver",
+        "assignment",
+        "client",
+        "decidedBy",
+        "endDate",
+        "startTime",
+        "endTime",
+        "clockInTime",
+        "description",
+        "totalDays",
+        "totalHours",
+        "document",
+        "decidedAt",
+        "rejectedReason"
+      ],
+      "filters": [
+        "name",
+        "employee",
+        "approver",
+        "assignment",
+        "client",
+        "decidedBy",
+        "requestType",
+        "startDate",
+        "endDate",
+        "description",
+        "status",
+        "decidedAt",
+        "rejectedReason"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "status",
+        "requestType",
+        "startDate",
+        "endDate",
+        "startTime",
+        "endTime",
+        "clockInTime",
+        "description",
+        "totalDays",
+        "totalHours",
+        "decidedAt",
+        "rejectedReason"
+      ],
+      "fields": {
+        "requestType": true,
+        "startDate": true,
+        "endDate": false,
+        "startTime": false,
+        "endTime": false,
+        "clockInTime": false,
+        "totalDays": false,
+        "totalHours": false,
+        "approver": false,
+        "assignment": false,
+        "client": false,
+        "description": true
+      },
+      "inputs": {
+        "requestType": "enum",
+        "startDate": "date",
+        "endDate": "date",
+        "startTime": "time",
+        "endTime": "time",
+        "clockInTime": "time",
+        "totalDays": "number",
+        "totalHours": "number",
+        "approver": "ref",
+        "assignment": "ref",
+        "client": "ref",
+        "description": "textarea"
+      },
+      "limits": {},
+      "numbers": {
+        "totalDays": {
+          "whole": true
+        }
+      },
+      "options": {
+        "status": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled",
+          "closed"
+        ],
+        "requestType": [
+          "leave",
+          "permission",
+          "sick",
+          "travel",
+          "overtime",
+          "clock_in"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "employee",
+        "approver",
+        "assignment",
+        "client",
+        "decidedBy",
+        "requestType",
+        "startDate",
+        "endDate",
+        "startTime",
+        "endTime",
+        "clockInTime",
+        "totalDays",
+        "totalHours",
+        "status",
+        "rejectedReason",
+        "document",
+        "photo"
+      ],
+      "collections": {},
+      "related": {
+        "attendance": [
+          "correction"
+        ],
+        "requestHistory": [
+          "request"
+        ]
+      }
+    },
+    "requestHistory": {
+      "attributes": [
+        "id",
+        "fromStatus",
+        "reason"
+      ],
+      "dates": [
+        "occurredAt"
+      ],
+      "columns": [
+        "toStatus",
+        "request",
+        "actor",
+        "occurredAt",
+        "fromStatus",
+        "reason"
+      ],
+      "filters": [
+        "toStatus",
+        "request",
+        "actor",
+        "fromStatus",
+        "occurredAt",
+        "reason"
+      ],
+      "create": false,
+      "sorts": [
+        "toStatus",
+        "occurredAt",
+        "fromStatus",
+        "reason"
+      ],
+      "options": {
+        "fromStatus": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled",
+          "closed"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "request",
+        "actor",
+        "fromStatus",
+        "reason"
+      ],
+      "collections": {}
+    },
+    "weeklyReport": {
+      "attributes": [
+        "id",
+        "achievement",
+        "obstacle",
+        "attachment"
+      ],
+      "dates": [
+        "weekStart"
+      ],
+      "columns": [
+        "activity",
+        "employee",
+        "assignment",
+        "client",
+        "weekStart",
+        "achievement",
+        "obstacle",
+        "attachment"
+      ],
+      "filters": [
+        "activity",
+        "employee",
+        "assignment",
+        "client",
+        "weekStart",
+        "achievement",
+        "obstacle"
+      ],
+      "create": true,
+      "sorts": [
+        "activity",
+        "weekStart",
+        "achievement",
+        "obstacle"
+      ],
+      "fields": {
+        "weekStart": true,
+        "assignment": false,
+        "client": false,
+        "activity": true,
+        "achievement": true,
+        "obstacle": false
+      },
+      "inputs": {
+        "weekStart": "date",
+        "assignment": "ref",
+        "client": "ref",
+        "activity": "textarea",
+        "achievement": "textarea",
+        "obstacle": "textarea"
+      },
+      "limits": {},
+      "stats": [],
+      "details": [
+        "employee",
+        "assignment",
+        "client",
+        "weekStart",
+        "achievement",
+        "obstacle",
+        "attachment"
+      ],
+      "collections": {}
+    },
+    "assessment": {
+      "attributes": [
+        "id",
+        "technicalNote",
+        "nonTechnicalNote"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "employee",
+        "startDate",
+        "endDate",
+        "workQuality",
+        "speed",
+        "comprehension",
+        "assessor",
+        "assignment",
+        "client",
+        "toolMastery",
+        "problemSolving",
+        "technicalNote",
+        "discipline",
+        "communication",
+        "teamwork",
+        "ethics",
+        "initiative",
+        "nonTechnicalNote",
+        "technicalAverage",
+        "nonTechnicalAverage"
+      ],
+      "filters": [
+        "name",
+        "employee",
+        "assessor",
+        "assignment",
+        "client",
+        "startDate",
+        "endDate",
+        "technicalNote",
+        "nonTechnicalNote"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "startDate",
+        "endDate",
+        "workQuality",
+        "speed",
+        "comprehension",
+        "toolMastery",
+        "problemSolving",
+        "technicalNote",
+        "discipline",
+        "communication",
+        "teamwork",
+        "ethics",
+        "initiative",
+        "nonTechnicalNote",
+        "technicalAverage",
+        "nonTechnicalAverage"
+      ],
+      "fields": {
+        "name": true,
+        "employee": true,
+        "startDate": true,
+        "endDate": true,
+        "workQuality": true,
+        "speed": true,
+        "comprehension": true,
+        "toolMastery": true,
+        "problemSolving": true,
+        "discipline": true,
+        "communication": true,
+        "teamwork": true,
+        "ethics": true,
+        "initiative": true,
+        "technicalAverage": false,
+        "nonTechnicalAverage": false,
+        "assignment": false,
+        "client": false,
+        "technicalNote": false,
+        "nonTechnicalNote": false
+      },
+      "inputs": {
+        "name": "text",
+        "employee": "ref",
+        "startDate": "date",
+        "endDate": "date",
+        "workQuality": "number",
+        "speed": "number",
+        "comprehension": "number",
+        "toolMastery": "number",
+        "problemSolving": "number",
+        "discipline": "number",
+        "communication": "number",
+        "teamwork": "number",
+        "ethics": "number",
+        "initiative": "number",
+        "technicalAverage": "number",
+        "nonTechnicalAverage": "number",
+        "assignment": "ref",
+        "client": "ref",
+        "technicalNote": "textarea",
+        "nonTechnicalNote": "textarea"
+      },
+      "limits": {
+        "name": 100
+      },
+      "numbers": {
+        "workQuality": {
+          "whole": true
+        },
+        "speed": {
+          "whole": true
+        },
+        "comprehension": {
+          "whole": true
+        },
+        "toolMastery": {
+          "whole": true
+        },
+        "problemSolving": {
+          "whole": true
+        },
+        "discipline": {
+          "whole": true
+        },
+        "communication": {
+          "whole": true
+        },
+        "teamwork": {
+          "whole": true
+        },
+        "ethics": {
+          "whole": true
+        },
+        "initiative": {
+          "whole": true
+        }
+      },
+      "stats": [],
+      "details": [
+        "employee",
+        "assessor",
+        "assignment",
+        "client",
+        "startDate",
+        "endDate",
+        "workQuality",
+        "speed",
+        "comprehension",
+        "toolMastery",
+        "problemSolving",
+        "technicalNote",
+        "discipline",
+        "communication",
+        "teamwork",
+        "ethics",
+        "initiative",
+        "nonTechnicalNote",
+        "technicalAverage",
+        "nonTechnicalAverage"
+      ],
+      "collections": {}
+    },
+    "calendarEvent": {
+      "attributes": [
+        "id",
+        "eventType",
+        "description"
+      ],
+      "dates": [
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "name",
+        "eventType",
+        "startDate",
+        "endDate",
+        "description"
+      ],
+      "filters": [
+        "name",
+        "eventType",
+        "startDate",
+        "endDate",
+        "description"
+      ],
+      "create": true,
+      "sorts": [
+        "name",
+        "eventType",
+        "startDate",
+        "endDate",
+        "description"
+      ],
+      "fields": {
+        "name": true,
+        "eventType": true,
+        "startDate": true,
+        "endDate": false,
+        "description": false
+      },
+      "inputs": {
+        "name": "text",
+        "eventType": "enum",
+        "startDate": "date",
+        "endDate": "date",
+        "description": "textarea"
+      },
+      "limits": {
+        "name": 200
+      },
+      "options": {
+        "eventType": [
+          "event",
+          "company_holiday",
+          "national_holiday"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "eventType",
+        "startDate",
+        "endDate"
+      ],
+      "collections": {}
+    },
+    "notification": {
+      "attributes": [
+        "id",
+        "status",
+        "category",
+        "message"
+      ],
+      "dates": [
+        "emailedAt",
+        "readAt"
+      ],
+      "columns": [
+        "name",
+        "status",
+        "recipient",
+        "category",
+        "message",
+        "emailedAt",
+        "readAt"
+      ],
+      "filters": [
+        "name",
+        "recipient",
+        "message",
+        "category",
+        "emailedAt",
+        "status",
+        "readAt"
+      ],
+      "create": false,
+      "sorts": [
+        "name",
+        "status",
+        "category",
+        "message",
+        "emailedAt",
+        "readAt"
+      ],
+      "options": {
+        "status": [
+          "unread",
+          "read"
+        ],
+        "category": [
+          "approval",
+          "hiring",
+          "client_registration",
+          "assignment",
+          "calendar"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "recipient",
+        "message",
+        "category",
+        "status"
+      ],
+      "collections": {}
+    },
+    "exportJob": {
+      "attributes": [
+        "id",
+        "status",
+        "dataset",
+        "fileUrl"
+      ],
+      "dates": [
+        "finishedAt",
+        "startDate",
+        "endDate"
+      ],
+      "columns": [
+        "fileName",
+        "status",
+        "client",
+        "dataset",
+        "startDate",
+        "endDate",
+        "fileUrl",
+        "finishedAt"
+      ],
+      "filters": [
+        "fileName",
+        "client",
+        "dataset",
+        "startDate",
+        "endDate",
+        "status",
+        "fileUrl",
+        "finishedAt"
+      ],
+      "create": true,
+      "sorts": [
+        "fileName",
+        "status",
+        "dataset",
+        "startDate",
+        "endDate",
+        "fileUrl",
+        "finishedAt"
+      ],
+      "fields": {
+        "dataset": true,
+        "startDate": true,
+        "endDate": true,
+        "client": false
+      },
+      "inputs": {
+        "dataset": "enum",
+        "startDate": "date",
+        "endDate": "date",
+        "client": "ref"
+      },
+      "limits": {},
+      "options": {
+        "status": [
+          "queued",
+          "processing",
+          "ready",
+          "failed"
+        ],
+        "dataset": [
+          "dashboard",
+          "attendance",
+          "overtime",
+          "travel",
+          "leave",
+          "weekly_report",
+          "request"
+        ]
+      },
+      "stats": [],
+      "details": [
+        "client",
+        "dataset",
+        "startDate",
+        "endDate",
+        "status",
+        "fileUrl"
+      ],
+      "collections": {}
+    },
+    "auditLog": {
+      "attributes": [
+        "id",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "dates": [
+        "occurredAt"
+      ],
+      "columns": [
+        "objectName",
+        "occurredAt",
+        "action",
+        "objectType",
+        "actor",
+        "reason",
+        "change"
+      ],
+      "filters": [
+        "objectName",
+        "actor",
+        "occurredAt",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "create": false,
+      "sorts": [
+        "objectName",
+        "occurredAt",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "options": {
+        "action": [
+          "create",
+          "update",
+          "delete",
+          "resetPassword",
+          "deactivate",
+          "activate",
+          "approve",
+          "reject",
+          "openToWork",
+          "closeToWork",
+          "recruit",
+          "endContract",
+          "reopen",
+          "end",
+          "addDay",
+          "change",
+          "correct",
+          "cancel",
+          "close",
+          "revoke",
+          "markRead",
+          "retry"
+        ],
+        "objectType": [
+          "department",
+          "user",
+          "role",
+          "menu",
+          "roleMenuPermission",
+          "userRole",
+          "clientRegistration",
+          "clientCompany",
+          "talentProfile",
+          "favorite",
+          "hireRequest",
+          "clientTalentAssignment",
+          "workShift",
+          "shiftAssignment",
+          "attendance",
+          "leaveQuota",
+          "request",
+          "requestHistory",
+          "weeklyReport",
+          "assessment",
+          "calendarEvent",
+          "notification",
+          "exportJob"
+        ]
+      },
+      "stats": [
+        "change"
+      ],
+      "details": [
+        "actor",
+        "action",
+        "objectType",
+        "reason"
+      ],
+      "collections": {
+        "change": [
+          "attribute",
+          "oldValue",
+          "newValue"
+        ]
+      }
+    }
+  }
+}

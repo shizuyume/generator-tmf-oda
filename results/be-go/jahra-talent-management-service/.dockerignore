@@ -1,0 +1,10 @@
+# Secrets and everything the build does not need stay out of the image.
+.env
+.env.*
+.git
+bin/
+ctk/
+deploy/
+coverage.out
+data/
+*_test.go

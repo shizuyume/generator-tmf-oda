@@ -1,0 +1,470 @@
+# yaml-language-server: $schema=./layout.schema.json
+# Frontend: susunan tampilan JAHRA Talent Management Platform (neudela-layout/v1).
+# Field, label, tombol, dan hak aksesnya berasal dari specs/be/jahra-talent-management.domain.yaml; file ini mengatur
+# menu, beranda, daftar, form, dan halaman detail. File ini milik developer: generator tidak menimpanya.
+#
+# Membuat portalnya, dari root repo:
+#   ./tmfgen fe-spec --domain specs/be/jahra-talent-management.domain.yaml -o specs/fe-neudela/jahra-talent-management.yaml --api-port 3740
+#   ./tmfgen fe-gen scaffold --spec specs/fe-neudela/jahra-talent-management.yaml --port 4740
+# Perintah pertama membuat spec turunan dari YAML backend; yang kedua membuat aplikasinya dengan file ini.
+#
+# Satu portal untuk Admin, Employee, dan Klien (BRD §3.1). Menu, tombol, dan blok beranda yang tidak diizinkan untuk
+# role seseorang tidak tampil. "§" = nomor bab BRD; daftar requirement ada di akhir YAML backend.
+apiVersion: neudela-layout/v1
+kind: FrontendLayout
+
+# §4.5 meminta biru untuk klien dan oranye untuk admin. Satu portal hanya punya satu tema, jadi dipakai biru.
+theme: { preset: ocean }
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - pages: [home, notification, calendarEvent]
+    - group: Kehadiran dan pengajuan
+      pages: [attendance, request, weeklyReport, assessment]
+    - group: Talenta dan hiring
+      pages: [talentProfile, favorite, hireRequest, clientTalentAssignment]
+    - group: Laporan
+      pages: [exportJob]
+    - group: Klien
+      pages: [clientRegistration, clientCompany]
+    - group: Jadwal dan kuota
+      pages: [shiftAssignment, workShift, leaveQuota]
+    - group: Pengguna dan akses
+      pages: [user, department, role, auditLog]
+  hidden: [userRole, menu, roleMenuPermission, requestHistory]
+
+defaults:
+  form: { mode: auto, afterCreate: record }
+  detail: { template: main-aside }
+
+pages:
+  # §2.2 Dashboard, §3.3.2 Dashboard klien, §3.5 antrian hire request
+  home:
+    title: Beranda
+    description: Ringkasan kehadiran, pengajuan, dan talenta.
+    rows:
+      - - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: attendance, title: Total hadir, where: { status: [present, late] } }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: attendance, title: Terlambat, where: { status: late } }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: request, title: Pengajuan menunggu, where: { status: pending } }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: notification, title: Notifikasi belum dibaca, where: { status: unread } }] }
+      - - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: clientTalentAssignment, title: Total penugasan talenta }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: clientTalentAssignment, title: Penugasan talenta aktif, where: { status: active } }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: hireRequest, title: Hire request menunggu, where: { status: pending } }] }
+        - { span: { base: 6, lg: 3 }, blocks: [{ block: metric, page: clientRegistration, title: Registrasi klien menunggu, where: { status: pending } }] }
+      - - span: 7
+          blocks:
+            - { block: recent, page: request, by: startDate, title: Pengajuan terbaru, limit: 10 }
+        - span: 5
+          blocks:
+            - block: links
+              title: Menu cepat
+              items:
+                - { page: attendance, create: true, label: Absen sekarang, note: Pilih WFO atau WFH. }
+                - { page: request, create: true, label: Buat pengajuan, note: "Cuti, izin, sakit, SPJ, lembur, atau clock-in request." }
+                - { page: weeklyReport, create: true, label: Laporan mingguan }
+                - { page: assessment, label: Penilaian }
+                - { page: talentProfile, label: Talenta }
+                - { page: exportJob, create: true, label: Ekspor Excel }
+            - { block: breakdown, page: attendance, by: workType, title: Absensi menurut tipe, values: [wfo, wfh] }
+            - { block: breakdown, page: request, by: status, title: Pengajuan menurut status }
+
+  # ── Kehadiran dan pengajuan ──
+  attendance:                         # §2.3, §3.3.4, §3.6
+    statusField: status
+    list:
+      columns: [employee, workDate, checkInAt, workType, status, lateMinutes, assignment]
+      filters: [employee, assignment, client, workDate, workType, status]
+      pageSize: 10
+      sort: -workDate
+    form:
+      mode: dialog
+      size: md
+      hidden: [lateMinutes, client]      # klien mengikuti penugasannya
+      controls:
+        workDate: { default: today }
+        checkInAt: { default: now }
+        workType: { control: radio-cards }
+        status: { default: present }
+        assignment: { hint: Isi bila Anda sedang bertugas di klien. }
+        correction: { hint: Diisi admin saat membetulkan absensi dari clock-in request. }
+      sections:
+        - key: checkin
+          title: Absensi
+          fields: [{ field: workDate, span: 6 }, workType, { field: checkInAt, span: 6 }, { field: status, span: 6 }]
+        - key: client
+          title: Penugasan
+          fields: [assignment, correction]
+    detail:
+      areas:
+        main: [{ block: key-value, title: Absensi, items: [employee, workDate, workType, status, lateMinutes] }]
+        aside: [{ block: key-value, title: Penugasan, items: [assignment, client, correction] }, { block: timeline }]
+
+  request:                            # §2.4, §2.5
+    statusField: status
+    list:
+      columns: [name, employee, requestType, startDate, endDate, status, approver, assignment]
+      filters: [requestType, startDate, status, employee, assignment, client, approver, name]
+      sort: -startDate
+    form:
+      mode: page
+      hidden: [totalDays, totalHours, client]
+      controls:
+        requestType: { control: radio-cards }
+        startDate: { hint: "Tanggal cuti, izin, SPJ, lembur, atau absensi yang terlewat. Cuti diajukan paling lambat sehari sebelumnya." }
+        endDate: { hint: Sama dengan tanggal mulai bila hanya satu hari. }
+        description: { rows: 4, placeholder: Tulis alasan atau keterangannya, hint: "Minimal 10 karakter. Untuk lembur, tulis pekerjaan yang dilakukan. Lampiran ditambahkan sesudah pengajuan disimpan; wajib untuk SPJ dan lembur." }
+        approver: { hint: Admin yang akan memeriksa pengajuan ini. }
+        assignment: { hint: Isi bila Anda sedang bertugas di klien. }
+      rules:
+        description: { minLength: 10 }
+        endDate: { required: true, notBefore: startDate }
+        startTime: { required: true }
+        endTime: { required: true }
+        clockInTime: { required: true }
+        approver: { required: true }
+      sections:
+        - key: type
+          title: Jenis pengajuan
+          fields: [requestType]
+        - key: when
+          title: Waktu
+          fields:
+            - { field: startDate, span: 6 }
+            - { field: endDate, span: 6, showWhen: { field: requestType, equals: [leave, permission, sick, travel] } }
+            - { field: startTime, span: 3, showWhen: { field: requestType, equals: overtime } }
+            - { field: endTime, span: 3, showWhen: { field: requestType, equals: overtime } }
+            - { field: clockInTime, span: 6, showWhen: { field: requestType, equals: clock_in } }
+        - key: why
+          title: Keterangan
+          fields:
+            - description
+            # cuti masuk ke antrian semua admin, jadi tanpa memilih approver
+            - { field: approver, span: 6, showWhen: { field: requestType, equals: [permission, sick, travel, overtime, clock_in] } }
+        - key: client
+          title: Penugasan
+          fields: [assignment]
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Pengajuan, items: [employee, requestType, startDate, endDate, totalDays, startTime, endTime, totalHours, clockInTime] }
+          - { block: key-value, title: Lampiran, items: [document, photo] }
+        aside:
+          - { block: key-value, title: Keputusan, items: [status, approver, decidedBy, rejectedReason] }
+          - { block: key-value, title: Penugasan, items: [assignment, client] }
+          - { block: timeline }
+      related: [{ page: requestHistory, label: Riwayat status, columns: [toStatus, fromStatus, actor, reason, occurredAt] }]
+
+  requestHistory: { list: { sort: -occurredAt } }
+
+  weeklyReport:                       # §2.6
+    list:
+      columns: [activity, employee, weekStart, assignment]
+      filters: [employee, weekStart, assignment, client]
+      sort: -weekStart
+    form:
+      mode: page
+      hidden: [client]
+      controls:
+        weekStart: { hint: Tanggal hari Senin di minggu itu. }
+        activity: { rows: 4 }
+        achievement: { rows: 4 }
+        obstacle: { rows: 3 }
+        assignment: { hint: Isi bila Anda sedang bertugas di klien. }
+      sections:
+        - key: report
+          title: Laporan
+          fields: [{ field: weekStart, span: 6 }, activity, achievement, obstacle]
+        - key: client
+          title: Penugasan
+          fields: [assignment]
+    detail:
+      areas:
+        main: [{ block: key-value, title: Laporan, items: [achievement, obstacle] }]
+        aside: [{ block: key-value, title: Keterangan, items: [employee, weekStart, assignment, client, attachment] }]
+
+  assessment:                         # §3.10
+    list:
+      columns: [name, employee, startDate, endDate, technicalAverage, nonTechnicalAverage, client]
+      filters: [name, employee, client, startDate]
+      sort: -startDate
+    form:
+      mode: page
+      hidden: [technicalAverage, nonTechnicalAverage]
+      controls:
+        workQuality: &score { control: rating }
+        speed: *score
+        comprehension: *score
+        toolMastery: *score
+        problemSolving: *score
+        discipline: *score
+        communication: *score
+        teamwork: *score
+        ethics: *score
+        initiative: *score
+      rules:
+        endDate: { notBefore: startDate }
+        workQuality: &range { min: 1, max: 10 }
+        speed: *range
+        comprehension: *range
+        toolMastery: *range
+        problemSolving: *range
+        discipline: *range
+        communication: *range
+        teamwork: *range
+        ethics: *range
+        initiative: *range
+      sections:
+        - key: period
+          title: Periode
+          fields:
+            - { field: employee, span: 6 }
+            - { field: name, span: 4 }
+            - { field: startDate, span: 4 }
+            - { field: endDate, span: 4 }
+            - { field: assignment, span: 6 }
+            - { field: client, span: 6 }
+        - key: technical
+          title: Kompetensi teknis (1 sampai 10)
+          fields: [workQuality, speed, comprehension, toolMastery, problemSolving, technicalNote]
+        - key: nonTechnical
+          title: Kompetensi non-teknis (1 sampai 10)
+          fields: [discipline, communication, teamwork, ethics, initiative, nonTechnicalNote]
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Kompetensi teknis, items: [workQuality, speed, comprehension, toolMastery, problemSolving, technicalAverage, technicalNote] }
+          - { block: key-value, title: Kompetensi non-teknis, items: [discipline, communication, teamwork, ethics, initiative, nonTechnicalAverage, nonTechnicalNote] }
+        aside:
+          - { block: key-value, title: Periode, items: [employee, startDate, endDate, assessor, assignment, client] }
+
+  # ── Talenta dan hiring ──
+  talentProfile:                      # §3.3.3 Talent Pool, §3.4 Profile Building
+    statusField: status
+    list:
+      view: cards
+      columns: [photo, name, specialization, city, department, profileCompleteness, status]
+      filters: [name, department, lastEducation, city, specialization, bio, status]
+      sort: name
+    form:
+      mode: page
+      navigation: steps
+      hidden: [profileCompleteness]
+      controls:
+        name: { hint: Nama yang dilihat klien. }
+        city: { placeholder: Misalnya Bandung }
+        bio: { rows: 4 }
+        specialization: { placeholder: Misalnya Backend }
+        publicContact: { hint: Kosongkan bila kontak Anda tidak boleh dilihat klien. }
+        experienceItems.duration: { placeholder: Misalnya 2 tahun }
+      rules:
+        yearsOfExperience: { min: 0, max: 60 }
+        skillItems: { uniqueBy: [name] }
+        educationItems.graduationYear: { min: 1950, max: 2100 }
+      sections:
+        - key: basic
+          title: Informasi dasar
+          fields: [{ field: name, span: 6 }, { field: city, span: 6 }, { field: department, span: 6 }, bio, publicContact]
+        - key: skills
+          title: Skill dan spesialisasi
+          fields: [specialization, skillItems]
+        - key: experience
+          title: Pengalaman kerja
+          fields: [{ field: yearsOfExperience, span: 6 }, experienceItems]
+        - key: education
+          title: Pendidikan
+          fields: [{ field: lastEducation, span: 6 }, educationItems]
+        - key: portfolio
+          title: Portofolio
+          fields: [portfolioLinkItems]
+    detail:
+      areas:
+        main:
+          - { block: key-value, title: Tentang, items: [bio, specialization, yearsOfExperience, lastEducation] }
+          - { block: collection, source: skill }
+          - { block: collection, source: experience }
+          - { block: collection, source: education }
+          - { block: collection, source: portfolioLink }
+        aside:
+          - { block: key-value, title: Informasi umum, items: [photo, city, department, publicContact, portfolioFile] }
+          - { block: key-value, title: Status, items: [status, profileCompleteness, user, visibleTo] }
+          - { block: timeline }
+      related: [{ page: hireRequest, label: Hire request, columns: [name, client, proposedDuration, status] }]
+
+  favorite:
+    list: { columns: [talent, client, note], filters: [talent, client, note] }
+    form: { controls: { client: { hint: Perusahaan Anda. } } }
+
+  hireRequest:                        # §3.5
+    statusField: status
+    list:
+      columns: [name, talent, client, proposedDuration, status, approvedAt]
+      filters: [status, talent, client, approvedAt, name]
+      sort: -name
+    form:
+      controls:
+        talent: { hint: Hanya talenta yang sedang Open to Work. }
+        client: { hint: Perusahaan Anda. }
+        proposedDuration: { placeholder: Misalnya 12 bulan }
+        notes: { rows: 4 }
+    detail:
+      areas:
+        main: [{ block: key-value, title: Permintaan, items: [talent, client, proposedDuration, notes] }]
+        aside: [{ block: key-value, title: Keputusan, items: [status, approvedBy, rejectedReason] }, { block: timeline }]
+      related: [{ page: clientTalentAssignment, label: Penugasan, columns: [name, startDate, endDate, status] }]
+
+  clientTalentAssignment:             # §3.3.4 My Talent: tiap tab hanya untuk dilihat klien
+    statusField: status
+    list:
+      columns: [name, position, client, startDate, endDate, status]
+      filters: [name, client, talent, position, status, startDate, endDate]
+      sort: name
+    form:
+      mode: page
+      controls:
+        name: { placeholder: Misalnya Budi - PT Klien A }
+        overtimeRoundingMinutes: { placeholder: Misalnya 30 }
+        contractType: { default: kontrak }
+      rules:
+        endDate: { notBefore: startDate }
+        overtimeRoundingMinutes: { min: 1, max: 60 }
+      sections:
+        - key: who
+          title: Talenta dan klien
+          fields: [{ field: client, span: 6 }, { field: talent, span: 6 }, { field: name, span: 6 }, { field: position, span: 6 }, { field: hireRequest, span: 6 }, { field: approvedBy, span: 6 }]
+        - key: contract
+          title: Kontrak
+          fields: [{ field: startDate, span: 6 }, { field: endDate, span: 6 }, { field: contractType, span: 6 }, { field: overtimeRoundingMinutes, span: 6 }]
+    detail:
+      areas:
+        main: [{ block: key-value, title: Penugasan, items: [talent, position, client, contractType, startDate, endDate] }]
+        aside: [{ block: key-value, title: Keterangan, items: [status, hireRequest, approvedBy, overtimeRoundingMinutes] }, { block: timeline }]
+      related:
+        - { page: attendance, label: Absensi, columns: [employee, workDate, checkInAt, workType, status], first: true }
+        - { page: weeklyReport, label: Laporan mingguan, columns: [activity, weekStart] }
+        - { page: request, label: Pengajuan, columns: [name, requestType, startDate, endDate, status] }
+        - { page: assessment, label: Penilaian, columns: [name, startDate, endDate, technicalAverage, nonTechnicalAverage] }
+
+  # ── Laporan ──
+  exportJob:                          # §1
+    statusField: status
+    list:
+      columns: [fileName, dataset, startDate, endDate, client, status, fileUrl]
+      filters: [dataset, client, status, startDate]
+      sort: -startDate
+    form:
+      controls: { client: { hint: Kosong berarti semua klien. Akun klien wajib memilih perusahaannya. } }
+      rules: { endDate: { notBefore: startDate } }
+
+  # ── Admin Panel ──
+  user:                               # §2.7 Manage Users
+    statusField: status
+    list:
+      columns: [photo, name, email, position, department, status]
+      filters: [name, email, department, position, status, registeredBy]
+      sort: name
+    form:
+      controls: { email: { hint: Dipakai untuk masuk. Kata sandi pertamanya dibuat sesudah pengguna ini disimpan. } }
+      rules: { email: { pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$', message: Tulis alamat email yang benar. } }
+    detail:
+      areas:
+        main: [{ block: key-value, title: Rincian, items: [email, phone, position, department] }]
+        aside: [{ block: key-value, title: Akun, items: [photo, status, statusReason, registeredBy] }]
+      related:
+        - { page: userRole, label: Role, columns: [role, scopeType, client, startDate, endDate] }
+        - { page: shiftAssignment, label: Jadwal, columns: [workShift, startDate, endDate] }
+        - { page: leaveQuota, label: Kuota cuti, columns: [year, quotaDays] }
+        - { page: clientTalentAssignment, by: talent, label: Penugasan, columns: [name, startDate, endDate, status] }
+        - { page: request, by: employee, label: Pengajuan, columns: [name, requestType, startDate, status] }
+
+  userRole:
+    form:
+      controls:
+        scopeType: { control: radio-cards, hint: "Karyawan dan admin: semua klien. Akun klien: satu baris untuk perusahaannya dan satu untuk Talent Pool." }
+        startDate: { default: now }
+        endDate: { hint: Kosong berarti seterusnya. }
+      rules: { client: { required: true }, endDate: { notBefore: startDate } }
+      sections:
+        - key: who
+          title: Siapa dan sebagai apa
+          fields: [{ field: user, span: 6 }, { field: role, span: 6 }, scopeType, { field: client, showWhen: { field: scopeType, equals: one_client } }]
+        - key: when
+          title: Kapan
+          fields: [{ field: startDate, span: 6 }, { field: endDate, span: 6 }]
+
+  clientRegistration:                 # §3.3.1
+    statusField: status
+    list:
+      columns: [name, picName, email, phone, status, validatedAt]
+      filters: [status, name, email, validatedAt]
+      sort: name
+    form:
+      controls: { address: { rows: 3 } }
+      rules: { email: { pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$', message: Tulis alamat email yang benar. } }
+    detail:
+      areas:
+        main: [{ block: key-value, title: Perusahaan, items: [picName, email, phone, address, documentProof] }]
+        aside: [{ block: key-value, title: Validasi, items: [status, validatedBy, rejectedReason] }, { block: timeline }]
+
+  clientCompany:                      # §2.7 Manage Clients, §3.3.2 Settings
+    statusField: status
+    list: { columns: [name, pic, email, phone, status], filters: [name, pic, email, status], sort: name }
+    form: { controls: { pic: { hint: Akun yang boleh melihat dan mengubah profil perusahaan ini. } } }
+    detail:
+      areas:
+        main: [{ block: key-value, title: Profil perusahaan, items: [address, phone, email, pic, registration] }]
+        aside: [{ block: key-value, title: Status, items: [status, kind] }]
+      related:                        # §3.6, §3.7: seluruh data satu klien
+        - { page: clientTalentAssignment, label: Talenta, columns: [name, position, startDate, endDate, status] }
+        - { page: attendance, label: Absensi, columns: [employee, workDate, workType, status] }
+        - { page: request, label: Pengajuan, columns: [name, employee, requestType, startDate, status] }
+        - { page: weeklyReport, label: Laporan mingguan, columns: [activity, employee, weekStart] }
+        - { page: assessment, label: Penilaian, columns: [name, employee, technicalAverage, nonTechnicalAverage] }
+        - { page: hireRequest, label: Hire request, columns: [name, talent, proposedDuration, status] }
+        - { page: userRole, label: Akun, columns: [user, role, startDate, endDate] }
+
+  workShift:                          # §2.7 Atur Jadwal Kerja
+    statusField: status
+    list: { columns: [name, startTime, endTime, status] }
+    form:
+      controls:
+        earlyCheckInMinutes: { default: 60 }
+        lateToleranceMinutes: { default: 120 }
+        workDayItems: { control: checkboxes }
+      rules: { earlyCheckInMinutes: { min: 0 }, lateToleranceMinutes: { min: 0 } }
+    detail: { related: [{ page: shiftAssignment, label: Karyawan, columns: [employee, startDate, endDate] }] }
+  shiftAssignment:
+    list: { columns: [employee, workShift, startDate, endDate], filters: [employee, workShift, startDate], sort: -startDate }
+    form: { controls: { startDate: { default: today }, endDate: { hint: Kosong berarti seterusnya. } }, rules: { endDate: { notBefore: startDate } } }
+  leaveQuota:
+    list: { columns: [employee, year, quotaDays], sort: -year }
+    form: { rules: { year: { min: 2020, max: 2100 }, quotaDays: { min: 0, max: 366 } } }
+  department: { list: { columns: [name] } }
+
+  calendarEvent:                      # §2.8
+    list: { columns: [name, eventType, startDate, endDate], filters: [name, eventType, startDate], sort: startDate }
+    form: { controls: { eventType: { control: radio-cards } }, rules: { endDate: { notBefore: startDate } } }
+
+  notification:
+    statusField: status
+    list: { columns: [name, category, message, status], filters: [name, category, status], sort: -status }
+
+  # ── Akses dan audit ──
+  role:                               # §3.8: matriks hak akses tampil sebagai tab di halaman role
+    statusField: status
+    list: { columns: [name, description, dataScope, status] }
+    form: { controls: { dataScope: { control: radio-cards } } }
+    detail: { related: [{ page: userRole, label: Pengguna, columns: [user, scopeType, client, startDate, endDate] }] }
+  menu:
+    list: { columns: [name, module, parent, displayOrder, isActive], sort: displayOrder }
+
+  auditLog:                           # §4.4
+    list:
+      columns: [occurredAt, actor, action, objectType, objectName, reason]
+      filters: [occurredAt, actor, action, objectType, objectName]
+      sort: -occurredAt
+    detail:
+      areas:
+        main: [{ block: collection, source: change }]
+        aside: [{ block: key-value, title: Kejadian, items: [actor, action, objectType, reason] }, { block: timeline }]
