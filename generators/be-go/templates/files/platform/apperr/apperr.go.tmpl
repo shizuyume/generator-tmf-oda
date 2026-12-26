@@ -80,8 +80,31 @@ const (
 	ShapeGeneric              // {code, reason, message, status}
 )
 
-var shape = {{if .Caps.tmfErrorShape}}ShapeTMF{{else}}ShapeGeneric{{end}}
+{{if .Solution}}// shapes are the error bodies of the APIs served here, by their base path.
+var shapes = []struct {
+	path  string
+	shape Shape
+}{
+{{- range .Solution.Shapes}}
+	{ {{- quote .Path}}, {{if .TMF}}ShapeTMF{{else}}ShapeGeneric{{end -}} },
+{{- end}}
+}
 
+// shapeOf is the error body for a path: that of the API it belongs to. Below /tmf-api/ even an API
+// nobody serves here answers as those of TM Forum do.
+func shapeOf(path string) Shape {
+	for _, s := range shapes {
+		if rest, ok := strings.CutPrefix(path, s.path); ok && (rest == "" || rest[0] == '/') {
+			return s.shape
+		}
+	}
+	if strings.HasPrefix(path, "/tmf-api/") {
+		return ShapeTMF
+	}
+	return ShapeGeneric
+}
+{{else}}var shape = {{if .Caps.tmfErrorShape}}ShapeTMF{{else}}ShapeGeneric{{end}}
+{{end}}
 // Logger receives 5xx causes. The app sets it at startup.
 var Logger = slog.Default()
 
@@ -182,7 +205,7 @@ func Write(c *gin.Context, err error) {
 		reason = "Unknown"
 	}
 	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details, Problem: e.Problem}
-	if shape == ShapeTMF {
+	if {{if .Solution}}shapeOf(c.Request.URL.Path){{else}}shape{{end}} == ShapeTMF {
 		b.Type = "Error"
 	}
 	c.AbortWithStatusJSON(e.Status, b)

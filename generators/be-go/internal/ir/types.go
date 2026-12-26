@@ -23,8 +23,42 @@ type Document struct {
 	// CTK is tmfgen's Open API CTK kit (collection, runner, README), paths
 	// relative to the component's ctk/ directory.
 	CTK []TextFile `json:"ctk"`
+	// OpenAPI is the contract of an API that has only some of the resources of its spec. Empty: the
+	// spec file is the contract.
+	OpenAPI string `json:"openapi,omitempty"`
 	// App is only there for a domain definition.
 	App *App `json:"-"`
+	// Solution is only there for a component of a solution. What is generated for the others does
+	// not depend on it (scripts/same-output.sh).
+	Solution *Solution `json:"-"`
+}
+
+// Solution is what a component has to know of the solution it is part of (solution.yaml).
+type Solution struct {
+	Name     string // penjualan
+	Language string // of what people read: id, en
+	TimeZone string
+	Currency string // of an amount that does not say; may be empty
+	// References are the attributes of this component that refer to records of others.
+	References []Reference
+}
+
+// Reference is an attribute that refers to records of other components.
+type Reference struct {
+	Component string `json:"component"` // the one whose records refer
+	Resource  string `json:"resource"`  // as in its path: productOrder
+	// Path is the attribute, written as in behavior/v1: productOrderItem.productOffering, or only of
+	// some entries of a list, relatedParty[role=Customer].partyOrPartyRole.
+	Path string `json:"path"`
+	// To are the kinds of record it can be; with more than one, @referredType says which.
+	To []ReferenceTarget `json:"to"`
+}
+
+// ReferenceTarget is one kind of record a reference can be to.
+type ReferenceTarget struct {
+	Component string `json:"component"`
+	Resource  string `json:"resource"`
+	Type      string `json:"type"` // @type of the record: Organization
 }
 
 // TextFile is a generated text file.
@@ -51,6 +85,9 @@ type IR struct {
 
 // Meta describes the API the IR was built from.
 type Meta struct {
+	// Component is what the API is called in a solution, the id in solution.yaml. Its Go package, its
+	// permissions, its migrations, and its events are called so. Empty: tmf<number>, or the domain.
+	Component             string `json:"component,omitempty"`
 	TMFNumber             string `json:"tmfNumber"`
 	SpecTitle             string `json:"specTitle"`
 	SpecVersion           string `json:"specVersion"`

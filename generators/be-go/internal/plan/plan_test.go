@@ -105,6 +105,41 @@ func TestBuildRejects(t *testing.T) {
 	}
 }
 
+// What belongs to a part is only there with it, and then all of it.
+func TestParts(t *testing.T) {
+	kept := Parts
+	t.Cleanup(func() { Parts = kept })
+	Parts = append(slices.Clone(kept), Part{Name: "everywhere", Platform: []string{"ssrf"}, Solution: true}, Part{Name: "second", Platform: []string{"files", "forms"}})
+	built := func(s Service) []string {
+		t.Helper()
+		s.Name, s.Profile = "svc", prof(t, "tmf-openapi")
+		items, err := Build(s, load(t), templates.FS())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return paths(items)
+	}
+	check := func(what string, got []string, file string, want bool) {
+		t.Helper()
+		if slices.Contains(got, file) != want {
+			t.Errorf("%s: %s, want %t", what, file, want)
+		}
+	}
+	alone := built(Service{})
+	for _, file := range []string{"internal/platform/account/account.go", "migrations/account/0001_account.up.sql", "internal/platform/files/files.go", "internal/platform/ssrf/ssrf.go"} {
+		check("nothing asked for", alone, file, false)
+	}
+	access := built(Service{Parts: []string{"access"}, Own: []string{"access"}})
+	for _, file := range []string{"internal/platform/account/account.go", "migrations/account/0001_account.up.sql", "internal/tmf736/access/access.go", "internal/tmf736/matrix.go"} {
+		check("access", access, file, true)
+	}
+	check("a part of another API", built(Service{Parts: []string{"access"}}), "internal/tmf736/access/access.go", false)
+	check("a solution", built(Service{Solution: true}), "internal/platform/ssrf/ssrf.go", true)
+	// a package can belong to more than one part
+	check("the second of two", built(Service{Parts: []string{"second"}}), "internal/platform/files/files.go", true)
+	check("the first of two", built(Service{Parts: []string{"files"}}), "internal/platform/files/files.go", true)
+}
+
 func TestPrunePrefixes(t *testing.T) {
 	got := PrunePrefixes(load(t))
 	if slices.Contains(got, "migrations/tmf736") {
