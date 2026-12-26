@@ -1,6 +1,6 @@
 // validate.mjs — neudela-fe/v1 spec validator: ajv (fe-neudela/schema/neudela-fe.schema.json) plus the
 // design rules ajv cannot express (cross references, LOV-only relations, lucide icon names).
-// API: validateSpec(spec) → { ok, errors: [{ path, message }] }
+// API: validateSpec(spec) → { ok, errors: [{ path, message }] }; a portal gives a schema of its own
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
@@ -8,10 +8,12 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { FIELDS } from '../template/files/tools/layoutRegistry.mjs';
 
 const here = path.dirname(url.fileURLToPath(import.meta.url));
-const SCHEMA = JSON.parse(fs.readFileSync(path.join(here, '..', 'schema', 'neudela-fe.schema.json'), 'utf8'));
-const ICONS = new Set(JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'shared', 'schema', 'lucide-icons.json'), 'utf8')));
+export const V1_SCHEMA = JSON.parse(fs.readFileSync(path.join(here, '..', 'schema', 'neudela-fe.schema.json'), 'utf8'));
+export const ICONS = new Set(JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'shared', 'schema', 'lucide-icons.json'), 'utf8')));
 
-let validateSchema;
+/** schema → its check, made once. */
+const compiled = new Map();
+const checkOf = (schema) => compiled.get(schema) ?? compiled.set(schema, new Ajv2020({ allErrors: true, strict: false }).compile(schema)).get(schema);
 
 function walk(value, pointer, visit) {
   visit(value, pointer);
@@ -55,8 +57,8 @@ function limitProblems(f, where, beside) {
   return out;
 }
 
-export function validateSpec(spec) {
-  validateSchema ??= new Ajv2020({ allErrors: true, strict: false }).compile(SCHEMA);
+export function validateSpec(spec, schema = V1_SCHEMA) {
+  const validateSchema = checkOf(schema);
   const errors = [];
   const err = (p, message) => errors.push({ path: p, message });
 

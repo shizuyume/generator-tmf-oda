@@ -334,6 +334,29 @@ Ada dua cara masuk. API TMF memakai SSO di gateway. App dari YAML domain yang pu
 - **Web server** app ini juga meneruskan `/tmf-api` ke service, karena tidak ada gateway di depannya. `deploy/nginx.conf` dan `deploy/README.md` app sudah disesuaikan.
 - **Mencoba tanpa service:** `npm run dev:mock` memakai kata sandi `trial-password` untuk semua orang di contoh datanya.
 
+## Portal: satu app untuk beberapa component
+
+Sebuah solution (`specs/solutions/<nama>/solution.yaml`) mendapat **satu** app untuk semua component-nya: satu login, satu
+menu, tautan dan pemilih antar-component. Aplikasi v1 di atas tidak berubah. Spec-nya `neudela-fe/v2`
+(`schema/neudela-fe.v2.schema.json`), susunannya `neudela-layout/v2`.
+
+| Bagian | Isi |
+|---|---|
+| `src/portal/fromModel.mjs` | model solution + `capabilities.json` tiap component → spec v2. Component YAML domain memakai pembuat v1 (`emitSpec.mjs`), component TMF memakai `component.mjs` |
+| `src/portal/merge.mjs` | spec v2 sebagai satu app v1 dengan nama ber-component (`order.productOrder`), sehingga pemeriksa dan pembuat v1 dipakai lagi |
+| `src/portal/files.mjs` | spec v2 → seluruh file app |
+| `src/portal/joints.mjs` | potongan kecil file bersama yang berbeda di portal. Tiap teks harus ada tepat satu kali; bila tidak, generator berhenti |
+| `template/parts/portal` | file yang hanya ada di portal: `src/portal/**`, `mock/portal.ts`, `tools/portalBlocks.mjs`. Jangan menambah file portal di `template/files` |
+
+Halaman memakai nama dari daftar kemampuan, misalnya `customer`. Letak aslinya di API
+(`relatedParty[role=Customer].partyOrPartyRole`) hanya diketahui `src/portal/shape.ts`, yang membaca, menulis, menyaring,
+dan mengurutkan. Atribut tanpa nama tidak tampil, dan nilainya utuh saat record diubah.
+
+```bash
+node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
+node fe-neudela/tools/neudela-typecheck.mjs --portal
+```
+
 ## Kontrak dengan backend
 
 Spec dibaca langsung dari OpenAPI di `documents/`, sama seperti generator Go. `shared/ir-cache` hanya dipakai bila folder
