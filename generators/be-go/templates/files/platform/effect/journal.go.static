@@ -1,0 +1,108 @@
+package effect
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/capability"
+)
+
+// done is one action that was carried out, or refused (table action_done). It is never cleaned up:
+// a request that comes again, whenever that is, gets the answer the first one got.
+type done struct {
+	ID            string          `gorm:"column:id;primaryKey"`
+	Component     string          `gorm:"column:component"`
+	Action        string          `gorm:"column:action"`
+	RecordID      *string         `gorm:"column:record_id"`
+	Caller        string          `gorm:"column:caller"`
+	Key           *string         `gorm:"column:key"`
+	Hash          string          `gorm:"column:request_hash"`
+	Changes       json.RawMessage `gorm:"column:changes;type:jsonb"`
+	Refused       *string         `gorm:"column:refused"`
+	CorrelationID *string         `gorm:"column:correlation_id"`
+	CreatedAt     time.Time       `gorm:"column:created_at"`
+	UndoneAt      *time.Time      `gorm:"column:undone_at"`
+}
+
+func (done) TableName() string { return "action_done" }
+
+// Known reports whether a request with this key was answered before, with a yes or a no.
+func Known(ctx context.Context, db *gorm.DB, component, caller, key string) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	var n int64
+	err := db.WithContext(ctx).Model(&done{}).Where("key = ? AND caller = ? AND component = ?", key, caller, component).Limit(1).Count(&n).Error
+	return n > 0, err
+}
+
+// entry is the line of the journal for a request.
+func (e *Engine) entry(ctx context.Context, action string, about string, body any, key string) (*done, error) {
+	text, err := capability.Text(map[string]any{"of": about, "body": body})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	h := sha256.Sum256([]byte(text)) // keys in order at every level, so only what is said counts
+	d := &done{ID: uuid.NewString(), Component: e.Component, Action: action, Caller: caller(ctx), Hash: hex.EncodeToString(h[:]),
+		Changes: json.RawMessage("[]"), CreatedAt: time.Now().UTC()}
+	if key != "" {
+		d.Key = &key
+	}
+	if id := correlation(ctx); id != "" {
+		d.CorrelationID = &id
+	}
+	return d, nil
+}
+
+// claim writes the line down before anything else happens. A second request with the same key waits
+// here until the first one is through, and gets its line instead.
+func (d *done) claim(tx *gorm.DB) (before *done, err error) {
+	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(d)
+	if res.Error != nil {
+		return nil, apperr.Internal(res.Error)
+	}
+	if res.RowsAffected == 1 {
+		return nil, nil
+	}
+	var first done
+	if err := tx.Where("key = ? AND caller = ? AND component = ? AND action = ?", d.Key, d.Caller, d.Component, d.Action).Take(&first).Error; err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if first.Hash != d.Hash {
+		return nil, apperr.New(http.StatusUnprocessableEntity, "Idempotency-Key was already used for a different request")
+	}
+	return &first, nil
+}
+
+// finish notes what has come of it.
+func (d *done) finish(tx *gorm.DB, record string, log []Entry) error {
+	changes, err := json.Marshal(log)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if log == nil {
+		changes = []byte("[]")
+	}
+	if err := tx.Model(&done{}).Where("id = ?", d.ID).Updates(map[string]any{"record_id": record, "changes": string(changes)}).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// log is what the action has done.
+func (d *done) log() ([]Entry, error) {
+	var out []Entry
+	if err := decode(d.Changes, &out); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
