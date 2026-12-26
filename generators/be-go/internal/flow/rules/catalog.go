@@ -280,6 +280,13 @@ func (c *Catalog) Component(id string) *Component {
 	return nil
 }
 
+// With is the catalog with the flows and roles there are at the moment.
+func (c *Catalog) With(flows map[string]FlowInfo, roles map[string]string) *Catalog {
+	out := *c
+	out.Flows, out.Roles = flows, roles
+	return &out
+}
+
 // EventOf finds an event by the exchange it comes from and the type it says it is.
 func (c *Catalog) EventOf(exchange, eventType string) *Event {
 	for _, e := range c.events {

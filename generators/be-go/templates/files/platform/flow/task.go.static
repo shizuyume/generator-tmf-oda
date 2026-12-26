@@ -1,0 +1,327 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+// syncTask keeps the task of a step that waits for somebody in line with the step: it is asked for when
+// the step begins to wait, and closed when nobody has to answer any more.
+func (e *Engine) syncTask(tx *gorm.DB, m *rules.Machine, p *process, v *rules.Visit) error {
+	waits := v.Active() && v.State == rules.WaitsFor && v.Wait != nil && v.Wait.Kind == "person"
+	open, err := e.openTask(tx, p.run.ID, v.Seq)
+	if err != nil {
+		return err
+	}
+	switch {
+	case waits && open == "":
+		return e.askSomebody(tx, m, p, v)
+	case waits:
+		return e.changeTask(tx, m, p, v, open)
+	case open != "":
+		return e.closeTask(tx, m, p, v, open)
+	}
+	return nil
+}
+
+func (e *Engine) openTask(tx *gorm.DB, run string, seq int) (id string, err error) {
+	err = tx.Raw(`SELECT "id" FROM "flow_task" WHERE "run" = ? AND "seq" = ? AND "state" = 'open'`, run, seq).Row().Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
+}
+
+func (e *Engine) askSomebody(tx *gorm.DB, m *rules.Machine, p *process, v *rules.Visit) error {
+	s, d := p.doc.Step(v.Step), m.Deciders(v)
+	kind, title, facts := "approval", s.Called(), m.Facts(v, e.Language)
+	if v.Kind == "undo" {
+		back := p.run.Visit(v.Of).Back
+		kind, facts = "undo", []any{}
+		if back.Text != "" {
+			title = back.Text
+		}
+	}
+	id := uuid.NewString()
+	submitted := map[string]any{"by": ref(p.run.Start["by"]), "at": p.run.StartedAt.UTC().Format(when.Instant)}
+	err := tx.Exec(`INSERT INTO "flow_task" ("id", "run", "seq", "kind", "title", "facts", "who", "roles", "persons", "except", "about_resource", "about_id", "about_name", "submitted", "asked_at", "due_at")
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?::text[], ?::text[], ?::text[], ?, ?, ?, ?, ?, ?)`,
+		id, p.run.ID, v.Seq, kind, cut(title, 200), tojson(facts), tojson(d.Who), array(d.Roles), array(d.Persons), array(d.Without),
+		null(p.about.Resource), null(p.about.ID), null(p.about.Name), tojson(submitted), p.now, v.Wait.Until).Error
+	if err != nil {
+		return err
+	}
+	if err := e.tell(tx, "task", "created", id, p.run.ID, taskNews(id, title, "open", p)); err != nil {
+		return err
+	}
+	return e.ask(tx, p, id, title, "asked", d)
+}
+
+// changeTask follows a step that still waits: somebody was reminded, it is late, or it was handed over.
+func (e *Engine) changeTask(tx *gorm.DB, m *rules.Machine, p *process, v *rules.Visit, id string) error {
+	d := m.Deciders(v)
+	if err := tx.Exec(`UPDATE "flow_task" SET "late" = ?, "due_at" = ?, "who" = ?, "roles" = ?::text[], "persons" = ?::text[], "rev" = "rev" + 1 WHERE "id" = ?`,
+		v.Wait.Late, v.Wait.Until, tojson(d.Who), array(d.Roles), array(d.Persons), id).Error; err != nil {
+		return err
+	}
+	title := p.doc.Step(v.Step).Called()
+	if slices.ContainsFunc(p.run.Log, func(l rules.Entry) bool { return l.Code == "reminded" && l.Step == v.Step }) {
+		return e.ask(tx, p, id, title, "reminder", d)
+	}
+	return e.tell(tx, "task", "changed", id, p.run.ID, taskNews(id, title, "open", p))
+}
+
+// closeTask notes the decision, or why nobody has to decide any more.
+func (e *Engine) closeTask(tx *gorm.DB, m *rules.Machine, p *process, v *rules.Visit, id string) error {
+	state, decided, by, closed := "closed", any(nil), any(nil), any(nil)
+	if who := ref(v.Output["by"]); v.State != rules.Stopped && who != nil {
+		state, by = "decided", who["id"]
+		decided = map[string]any{"outcome": v.Output["outcome"], "title": outcomeTitle(p, v), "by": who, "insteadOf": v.Output["insteadOf"], "note": v.Output["note"], "at": v.Output["at"]}
+	} else {
+		closed = e.whyClosed(m, p, v)
+	}
+	title := p.doc.Step(v.Step).Called()
+	if err := tx.Exec(`UPDATE "flow_task" SET "state" = ?, "decided" = ?, "decided_by" = ?, "closed" = ?, "over_at" = ?, "rev" = "rev" + 1 WHERE "id" = ?`,
+		state, tojson(decided), by, tojson(closed), p.now, id).Error; err != nil {
+		return err
+	}
+	return e.tell(tx, "task", "changed", id, p.run.ID, taskNews(id, title, state, p))
+}
+
+func (e *Engine) whyClosed(m *rules.Machine, p *process, v *rules.Visit) map[string]any {
+	why, title := "undone", ""
+	leaving, ended := p.run.Undo, p.run.Ended
+	switch {
+	case v.State != rules.Stopped:
+		why = "overdue"
+	case v.Exit == "stop":
+		why = "stop"
+	case v.Exit == "cancel" || v.Exit == "" && ended != nil && ended.As == "cancelled":
+		why = "cancelled"
+	}
+	if leaving != nil {
+		title = leaving.Title
+	} else if ended != nil {
+		title = ended.Title
+	}
+	out := map[string]any{"why": why, "at": p.now.UTC().Format(when.Instant)}
+	if title != "" {
+		out["title"] = title
+	}
+	return out
+}
+
+func outcomeTitle(p *process, v *rules.Visit) any {
+	for _, o := range p.doc.Step(v.Step).Outcomes {
+		if o.ID == v.Output["outcome"] && o.Title != "" {
+			return o.Title
+		}
+	}
+	return v.Output["outcome"]
+}
+
+// ref is a person as everybody gets to see one; nil when there is none.
+func ref(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	if m["id"] == nil {
+		return nil
+	}
+	return map[string]any{"id": m["id"], "name": m["name"]}
+}
+
+func taskNews(id, title, state string, p *process) map[string]any {
+	return map[string]any{"id": id, "title": title, "state": state, "run": map[string]any{"id": p.run.ID, "number": p.run.Number},
+		"flow": map[string]any{"id": p.flow, "title": p.doc.Called()}, "about": p.aboutJSON()}
+}
+
+// ask tells whoever sends messages to people that somebody has to do something: reason is asked,
+// reminder or attention.
+func (e *Engine) ask(tx *gorm.DB, p *process, id, title, reason string, d rules.Deciders) error {
+	news := taskNews(id, title, "open", p)
+	news["reason"], news["who"] = reason, map[string]any{"roles": d.Roles, "persons": d.Persons, "except": d.Without}
+	return e.tell(tx, "task", "informationRequired", id, p.run.ID, news)
+}
+
+// ── deciding ──
+
+// taskRow is a task as it is read for somebody.
+type taskRow struct {
+	ID, Run, Kind, State, Title         string
+	Seq, Rev                            int
+	Number                              int64
+	Flow, FlowTitle                     string
+	Facts, Who, Submitted               sql.NullString
+	Decided, Closed                     sql.NullString
+	Roles, Persons, Except              string
+	AboutResource, AboutID, AboutName   string
+	AboutChangedAt, DueAt               *time.Time
+	AskedAt                             time.Time
+	Late                                bool
+}
+
+const taskColumns = `t."id", t."run", t."kind", t."state", t."title", t."seq", t."rev", r."number", r."flow", f."title", t."facts", t."who", t."submitted", t."decided", t."closed",
+	array_to_string(t."roles", E'\n'), array_to_string(t."persons", E'\n'), array_to_string(t."except", E'\n'),
+	COALESCE(t."about_resource", ''), COALESCE(t."about_id", ''), COALESCE(t."about_name", ''), t."about_changed_at", t."due_at", t."asked_at", t."late"`
+
+const taskFrom = ` FROM "flow_task" t JOIN "flow_run" r ON r."id" = t."run" JOIN "flow_flow" f ON f."id" = r."flow" `
+
+func scanTask(row interface{ Scan(...any) error }) (*taskRow, error) {
+	t := &taskRow{}
+	err := row.Scan(&t.ID, &t.Run, &t.Kind, &t.State, &t.Title, &t.Seq, &t.Rev, &t.Number, &t.Flow, &t.FlowTitle, &t.Facts, &t.Who, &t.Submitted, &t.Decided, &t.Closed,
+		&t.Roles, &t.Persons, &t.Except, &t.AboutResource, &t.AboutID, &t.AboutName, &t.AboutChangedAt, &t.DueAt, &t.AskedAt, &t.Late)
+	return t, err
+}
+
+// may says whether somebody may answer a task, and for whom. It asks nobody, so a list can use it; when
+// the answer is given, the rules look once more.
+func (t *taskRow) may(who rules.Person) (insteadOf *rules.Person, why string) {
+	if t.State != "open" {
+		return nil, t.State
+	}
+	if has(lines(t.Except), who.ID) {
+		return nil, "own-work"
+	}
+	if t.meant(who) {
+		return nil, ""
+	}
+	for i := range who.For {
+		if t.meant(who.For[i]) && !has(lines(t.Except), who.For[i].ID) {
+			return &who.For[i], ""
+		}
+	}
+	return nil, "not-yours"
+}
+
+func (t *taskRow) meant(p rules.Person) bool {
+	return has(lines(t.Persons), p.ID) || slices.ContainsFunc(lines(t.Roles), func(role string) bool { return has(p.Roles, role) })
+}
+
+// decide is the answer of somebody to a task. The first one counts; whoever comes later is told who it was.
+func (e *Engine) decide(ctx context.Context, t *taskRow, rev int, outcome, note string, who rules.Person) error {
+	return e.change(ctx, t.Run, func(tx *gorm.DB, p *process, m *rules.Machine) error {
+		now, err := scanTask(tx.Raw(`SELECT `+taskColumns+taskFrom+`WHERE t."id" = ?`, t.ID).Row())
+		if err != nil {
+			return err
+		}
+		if err := now.stillOpen(); err != nil {
+			return err
+		}
+		if rev > 0 && now.Rev != rev {
+			return errChanged
+		}
+		v := p.run.Visit(t.Seq)
+		if v == nil {
+			return errGone
+		}
+		insteadOf, why := m.May(v, who)
+		if why != "" {
+			return refusal(why)
+		}
+		if err := checkOutcome(p, v, outcome, note); err != nil {
+			return err
+		}
+		m.Decide(v, outcome, note, who, insteadOf)
+		return nil
+	})
+}
+
+func checkOutcome(p *process, v *rules.Visit, outcome, note string) error {
+	if v.Kind == "undo" {
+		if outcome != "done" {
+			return inputError("outcome", "unknown")
+		}
+		return nil
+	}
+	for _, o := range p.doc.Step(v.Step).Outcomes {
+		if o.ID != outcome {
+			continue
+		}
+		if o.Note == "required" && when.Empty(note) {
+			return inputProblem("note", "note", "required")
+		}
+		return nil
+	}
+	return inputError("outcome", "unknown")
+}
+
+// aboutChanged notes on open tasks that the record they are about was changed after they were asked for,
+// unless it was the process itself that did it, or one that it began.
+func (e *Engine) aboutChanged(tx *gorm.DB, resource, id, correlation string, at time.Time) error {
+	return tx.Exec(`UPDATE "flow_task" t SET "about_changed_at" = ?, "rev" = t."rev" + 1 WHERE t."state" = 'open' AND t."about_id" = ? AND t."about_resource" = ? AND t."asked_at" < ?
+		AND t."run"::text <> ? AND NOT EXISTS (SELECT 1 FROM "flow_run" c WHERE c."id"::text = ? AND t."run" = ANY(c."line"))`,
+		at, id, resource, at, correlation, correlation).Error
+}
+
+// ── who is there to decide ──
+
+// nobody looks for tasks that nobody can answer: nobody has the role, or only who asked for it. Without
+// an answer about the roles the task stays as it is.
+func (e *Engine) nobody(ctx context.Context) error {
+	if e.People == nil {
+		return nil
+	}
+	rows, err := e.DB.WithContext(ctx).Raw(`SELECT ` + taskColumns + taskFrom + `WHERE t."state" = 'open' AND r."ended_at" IS NULL ORDER BY t."asked_at" LIMIT 500`).Rows()
+	if err != nil {
+		return err
+	}
+	var open []*taskRow
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		open = append(open, t)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	known := map[string][]rules.Person{}
+	for _, t := range open {
+		if !e.isNobody(ctx, t, known) {
+			continue
+		}
+		err := e.change(ctx, t.Run, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+			if v := p.run.Visit(t.Seq); v != nil {
+				m.Nobody(v)
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errGone) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) isNobody(ctx context.Context, t *taskRow, known map[string][]rules.Person) bool {
+	without := lines(t.Except)
+	for _, id := range lines(t.Persons) {
+		if !has(without, id) {
+			return false
+		}
+	}
+	for _, role := range lines(t.Roles) {
+		people, asked := known[role]
+		if !asked {
+			var ok bool
+			if people, ok = e.People.Holders(ctx, role); !ok {
+				return false
+			}
+			known[role] = people
+		}
+		if slices.ContainsFunc(people, func(p rules.Person) bool { return !has(without, p.ID) }) {
+			return false
+		}
+	}
+	return true
+}

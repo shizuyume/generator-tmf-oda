@@ -127,6 +127,12 @@ type Wait struct {
 	Until    *time.Time `json:"until,omitempty"`
 	Reminded int        `json:"reminded,omitempty"`
 	Late     bool       `json:"late,omitempty"`
+	// Look: what it waits for may have happened before it was here, so the engine looks once more.
+	Look bool `json:"look,omitempty"`
+	// Told: the process of another flow knows that it has to take back what it did.
+	Told bool `json:"told,omitempty"`
+	// Who decides in place of whom the flow says, since somebody handed it over.
+	Who *Who `json:"who,omitempty"`
 }
 
 // Rows is how far a step is that has others inside.

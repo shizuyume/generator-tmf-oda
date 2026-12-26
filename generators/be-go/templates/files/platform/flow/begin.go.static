@@ -1,0 +1,175 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+// Limits of the engine as a whole.
+const (
+	mostLive  = 10000 // processes that are under way; the others are held until there is room
+	mostLines = 8     // processes that began each other, one after the other
+)
+
+// birth is what a process begins with.
+type birth struct {
+	flow    string
+	version int
+	start   map[string]any
+	by      started
+	event   string // the event that began it
+	parent  string
+	seq     int
+	line    []string // the processes it came from
+	held    bool     // the flow is paused
+}
+
+// errRunning says that a process for the same key is under way already.
+type errRunning struct {
+	id     string
+	number int64
+}
+
+func (errRunning) Error() string { return "flow: a process for the same thing is under way" }
+
+// begin makes a process and lets it take its first steps. The database sees to it that there is only one
+// for a key, and only one for an event.
+func (e *Engine) begin(ctx context.Context, tx *gorm.DB, b birth) (*process, error) {
+	doc, err := e.document(tx, b.flow, b.version)
+	if err != nil {
+		return nil, err
+	}
+	now, err := clock(tx)
+	if err != nil {
+		return nil, err
+	}
+	p := &process{doc: doc, flow: b.flow, version: b.version, by: b.by, event: b.event, parent: b.parent, seq: b.seq, line: b.line, now: now,
+		turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}, rev: 1,
+		run: &rules.Run{ID: uuid.NewString(), Status: rules.Held, StartedAt: now, Start: b.start}}
+	scope := when.Scope{Data: map[string]any{"start": b.start}, Zone: e.Zone}
+	p.key = cut(doc.Key(scope), 500)
+	if about := doc.About(b.start); about != nil {
+		p.about.Resource, _ = about["resource"].(string)
+		p.about.ID, _ = about["id"].(string)
+		p.about.Name, _ = about["name"].(string)
+	}
+	if !b.held {
+		if b.held, err = e.full(tx); err != nil {
+			return nil, err
+		}
+	}
+	res := tx.Raw(`INSERT INTO "flow_run" ("id", "flow", "version", "key", "status", "about_resource", "about_id", "about_name", "start", "started_by", "event_id", "parent", "parent_seq", "line", "look", "started_at", "changed_at")
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::uuid[], ?, ?, ?) ON CONFLICT DO NOTHING RETURNING "number"`,
+		p.run.ID, p.flow, p.version, null(p.key), p.run.Status, null(p.about.Resource), null(p.about.ID), null(cut(p.about.Name, 500)), tojson(p.run.Start), tojson(p.by), null(p.event),
+		null(p.parent), p.seq, array(p.line), len(doc.Stop) > 0, now, now).Scan(&p.run.Number)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, e.running(tx, p.flow, p.key)
+	}
+	if err := e.tell(tx, "run", "created", p.run.ID, p.run.ID, runNews(p)); err != nil {
+		return nil, err
+	}
+	p.head = p.headline()
+	if b.held {
+		p.run.Log = append(p.run.Log, rules.Entry{Code: "held"})
+	} else {
+		e.machine(p).Begin()
+	}
+	return p, e.save(ctx, tx, p)
+}
+
+// running finds the process that is under way for a key.
+func (e *Engine) running(tx *gorm.DB, flow, key string) error {
+	var there errRunning
+	err := tx.Raw(`SELECT "id", "number" FROM "flow_run" WHERE "flow" = ? AND "key" = ? AND "ended_at" IS NULL`, flow, key).Row().Scan(&there.id, &there.number)
+	if err != nil {
+		return errRunning{} // it was for an event that began one before, or it has just ended
+	}
+	return there
+}
+
+// full says whether so many processes are under way that a new one has to wait.
+func (e *Engine) full(tx *gorm.DB) (bool, error) {
+	var n int64
+	err := tx.Raw(`SELECT count(*) FROM (SELECT 1 FROM "flow_run" WHERE "ended_at" IS NULL AND "status" <> 'held' LIMIT ?) x`, mostLive).Row().Scan(&n)
+	return n >= mostLive, err
+}
+
+// Start begins a process of a published flow because somebody, or another flow, asks for it.
+func (e *Engine) Start(ctx context.Context, tx *gorm.DB, flow string, start map[string]any, by started, parent *process, seq int) (*process, error) {
+	var f struct {
+		Current *int
+		Paused  bool
+	}
+	res := tx.Raw(`SELECT "current", "paused" FROM "flow_flow" WHERE "id" = ?`, flow).Scan(&f)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 || f.Current == nil {
+		return nil, errNotPublished
+	}
+	b := birth{flow: flow, version: *f.Current, start: start, by: by, held: f.Paused}
+	if parent != nil {
+		b.parent, b.seq, b.line = parent.run.ID, seq, append(slices.Clone(parent.line), parent.run.ID)
+	}
+	return e.begin(ctx, tx, b)
+}
+
+var errNotPublished = errors.New("flow: the flow was not published")
+
+// beginChildren begins the flows that steps of p asked for, in the same transaction.
+func (e *Engine) beginChildren(ctx context.Context, tx *gorm.DB, p *process) error {
+	children := p.run.Children
+	p.run.Children = nil
+	for _, c := range children {
+		if len(p.line) >= mostLines {
+			return e.childFails(ctx, tx, p, c.Visit, "too-long")
+		}
+		child, err := e.Start(ctx, tx, c.Flow, c.Input, started{Kind: "flow", Title: p.doc.Called()}, p, c.Visit.Seq)
+		var running errRunning
+		switch {
+		case errors.Is(err, errNotPublished):
+			return e.childFails(ctx, tx, p, c.Visit, "gone")
+		case errors.As(err, &running):
+			return e.childFails(ctx, tx, p, c.Visit, "running")
+		case err != nil:
+			return err
+		}
+		soon := p.now.Add(lookAtChild)
+		c.Visit.RunBelow, c.Visit.Due = child.run.ID, &soon
+		if err := e.save(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// childFails stops at a step whose flow cannot begin.
+func (e *Engine) childFails(ctx context.Context, tx *gorm.DB, p *process, v *rules.Visit, code string) error {
+	e.machine(p).Unable(v, code)
+	return e.save(ctx, tx, p)
+}
+
+// Release begins what was held, or drops it.
+func (e *Engine) release(ctx context.Context, id string, drop bool, by map[string]any, reason string) error {
+	return e.change(ctx, id, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+		if p.run.Status != rules.Held {
+			return nil
+		}
+		if drop {
+			m.Cancel(false, by, reason)
+		} else {
+			m.Begin()
+		}
+		return nil
+	})
+}

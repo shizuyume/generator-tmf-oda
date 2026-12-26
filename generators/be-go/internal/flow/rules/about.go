@@ -13,6 +13,11 @@ func (w Words) In(language string) string {
 	return w["en"]
 }
 
+// WordsFor are texts that no flow says.
+func WordsFor(what string) Words {
+	return map[string]Words{"done": words("Sudah dikerjakan", "Done")}[what]
+}
+
 // About describes a type of step as data, so the canvas can draw one it has never heard of.
 type About struct {
 	Type  string

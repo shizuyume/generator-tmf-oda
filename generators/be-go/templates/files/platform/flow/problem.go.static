@@ -1,0 +1,125 @@
+package flow
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/when"
+)
+
+// refused is an error with the word a program knows it by (flow-api.md, 7). The body is the one every
+// service answers with; only the details say more than those of others.
+type refused struct {
+	status    int
+	problem   string
+	message   string
+	component string // that did not answer
+	details   []detail
+}
+
+type detail struct {
+	Path    string         `json:"path"`
+	Message string         `json:"message"`
+	Code    string         `json:"code,omitempty"`
+	Params  map[string]any `json:"params,omitempty"`
+}
+
+func (r *refused) Error() string { return r.problem + ": " + r.message }
+
+func refuse(status int, problem, message string, details ...detail) error {
+	return &refused{status: status, problem: problem, message: message, details: details}
+}
+
+func inputError(field, code string) error { return inputProblem("input", field, code) }
+
+func inputProblem(problem, field, code string) error {
+	return refuse(http.StatusBadRequest, problem, field+" is not right", detail{Path: field, Code: code, Message: code})
+}
+
+var errChanged = refuse(http.StatusPreconditionFailed, "changed", "It was changed since it was read")
+
+// refusal is why somebody may not answer a task.
+func refusal(why string) error {
+	switch why {
+	case "own-work":
+		return refuse(http.StatusForbidden, why, "Nobody decides about what they asked for themselves")
+	case "not-yours":
+		return refuse(http.StatusForbidden, why, "This task is for somebody else")
+	}
+	return refuse(http.StatusConflict, "closed", "The task is closed")
+}
+
+// stillOpen refuses to decide again, and says who did, or why nobody has to any more.
+func (t *taskRow) stillOpen() error {
+	switch t.State {
+	case "decided":
+		return refuse(http.StatusConflict, "decided", "Somebody has decided already", detail{Code: "decided", Message: "decided", Params: object(t.Decided.String)})
+	case "closed":
+		return refuse(http.StatusConflict, "closed", "The task is closed", detail{Code: "closed", Message: "closed", Params: object(t.Closed.String)})
+	}
+	return nil
+}
+
+func object(text string) map[string]any {
+	var out map[string]any
+	if text != "" {
+		_ = unjson(text, &out)
+	}
+	return out
+}
+
+// answer turns what went wrong inside into what a caller is told.
+func answer(err error) error {
+	var running errRunning
+	switch {
+	case errors.Is(err, errGone), errors.Is(err, errNoFlow):
+		return apperr.New(http.StatusNotFound, "Not found")
+	case errors.Is(err, errNotPublished):
+		return refuse(http.StatusConflict, "not-published", "The flow was not published")
+	case errors.As(err, &running):
+		return refuse(http.StatusConflict, "running", "A process for the same thing is under way",
+			detail{Code: "running", Message: "running", Params: map[string]any{"run": running.id, "number": running.number}})
+	}
+	return err
+}
+
+// write answers a request with an error.
+func write(c *gin.Context, err error) {
+	var r *refused
+	if err = answer(err); !errors.As(err, &r) {
+		apperr.Write(c, err)
+		return
+	}
+	body := map[string]any{"code": strconv.Itoa(r.status), "status": strconv.Itoa(r.status), "reason": http.StatusText(r.status), "message": r.message, "problem": r.problem}
+	if len(r.details) > 0 {
+		body["errors"] = r.details
+	}
+	if r.component != "" {
+		body["component"] = r.component
+		c.Header("Retry-After", "1")
+	}
+	c.AbortWithStatusJSON(r.status, body)
+}
+
+func stamp(t time.Time) string { return t.UTC().Format(when.Instant) }
+
+func stampOf(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return stamp(*t)
+}
+
+// asIs is a text from a json column as it is, or null.
+func asIs(text string) any {
+	if text == "" {
+		return nil
+	}
+	return json.RawMessage(text)
+}

@@ -156,6 +156,32 @@ func (m *Machine) Expects(v *Visit, name string, event map[string]any) when.Verd
 	return m.Hears(s.Match, s.When, v.Place, event)
 }
 
+// HearsOf is the record whose events a visit waits for; empty when the flow does not say it that simply.
+func (m *Machine) HearsOf(v *Visit) string {
+	s := m.Doc.Step(v.Step)
+	if s == nil || s.Match["event.id"] == "" {
+		return ""
+	}
+	return m.idAt(s.Match["event.id"], v.Place)
+}
+
+// StopsOf is the record whose events end the process by a rule; empty when the flow does not say it that simply.
+func (m *Machine) StopsOf(rule *Stop) string {
+	if rule.Match["event.id"] == "" {
+		return ""
+	}
+	return m.idAt(rule.Match["event.id"], "")
+}
+
+func (m *Machine) idAt(path, place string) string {
+	v, _ := when.Value(map[string]any{"from": path}, m.scope(place))
+	if ref, ok := v.(map[string]any); ok {
+		v = ref["id"]
+	}
+	id, _ := v.(string)
+	return id
+}
+
 // Happened is what a visit waited for.
 func (m *Machine) Happened(v *Visit, event map[string]any) {
 	s := m.Doc.Step(v.Step)

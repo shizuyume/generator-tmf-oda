@@ -1,0 +1,116 @@
+package flow
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/broker"
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+// Direct takes events straight from the outbox when the application has no broker. Every process of the
+// application has it, also one without the orchestrator: they share one outbox, and whichever takes an
+// event out marks it as sent, so with nobody there to listen the flows would never hear of it.
+func Direct(db *gorm.DB, given fs.FS) broker.Publisher {
+	cat, _, err := readLists(given)
+	return direct{db: db, cat: cat, err: err}
+}
+
+type direct struct {
+	db  *gorm.DB
+	cat *rules.Catalog
+	err error
+}
+
+func (d direct) Publish(ctx context.Context, topic string, m broker.Message) error {
+	if d.err != nil {
+		return d.err
+	}
+	return take(ctx, d.db, d.cat, topic, m)
+}
+
+func (direct) Close() error { return nil }
+
+// news is an event as the components send it.
+type news struct {
+	EventID       string                     `json:"eventId"`
+	EventTime     string                     `json:"eventTime"`
+	CorrelationID string                     `json:"correlationId"`
+	Event         map[string]json.RawMessage `json:"event"`
+	By            json.RawMessage            `json:"by"`
+}
+
+// take keeps an event that a flow listens to, once, however often it comes. An event it cannot read is
+// kept too, so that somebody sees it; only a database that is away is an error, and then the event waits
+// where it is.
+func take(ctx context.Context, db *gorm.DB, cat *rules.Catalog, exchange string, m broker.Message) error {
+	event := cat.EventOf(exchange, m.Type)
+	if event == nil {
+		return nil // nobody could listen to it
+	}
+	var n news
+	var record any
+	state, problem, at := "waiting", any(nil), m.Time
+	id := ""
+	if err := unjson(string(m.Body), &n); err != nil {
+		state, problem = "failed", tojson(map[string]any{"code": "unreadable"})
+	} else {
+		record, id = recordIn(event, n)
+	}
+	if t, ok := when.Moment(n.EventTime); ok {
+		at = t
+	}
+	if at.IsZero() {
+		at = time.Now()
+	}
+	correlation := n.CorrelationID
+	if correlation == "" {
+		correlation = m.CorrelationID
+	}
+	var by any
+	if len(n.By) > 0 {
+		by = string(n.By)
+	}
+	return db.WithContext(ctx).Exec(`INSERT INTO "flow_event" ("event_id", "name", "record_id", "at", "correlation", "by", "record", "state", "problem")
+		SELECT ?, ?, ?, ?, ?, ?::jsonb, ?::json, ?, ?::jsonb WHERE EXISTS (SELECT 1 FROM "flow_interest" WHERE "event" = ?)
+		ON CONFLICT ("event_id") DO NOTHING`,
+		first(n.EventID, m.ID), event.Name, null(id), at, null(cut(correlation, 128)), by, record, state, problem, event.Name).Error
+}
+
+func first(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// recordIn finds the record in the content of an event.
+func recordIn(event *rules.Event, n news) (text any, id string) {
+	raw, ok := n.Event[event.Resource[len(rules.ComponentOf(event.Resource))+1:]]
+	if event.At != "" {
+		var all map[string]any
+		if whole, err := json.Marshal(map[string]any{"event": n.Event}); err == nil && unjson(string(whole), &all) == nil {
+			raw, _ = json.Marshal(when.Read(all, event.At))
+			ok = true
+		}
+	}
+	if !ok {
+		return nil, ""
+	}
+	var record struct {
+		ID any `json:"id"`
+	}
+	_ = unjson(string(raw), &record)
+	switch x := record.ID.(type) {
+	case string:
+		id = x
+	case json.Number:
+		id = x.String()
+	}
+	return string(raw), id
+}

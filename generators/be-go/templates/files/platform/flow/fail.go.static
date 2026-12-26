@@ -1,0 +1,6 @@
+//go:build !flowfail
+
+package flow
+
+// hit is where a test can have the process die (fail_on.go, built with -tags flowfail).
+func hit(string) {}

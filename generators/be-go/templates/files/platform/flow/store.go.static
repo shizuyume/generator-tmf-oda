@@ -1,0 +1,403 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/database"
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// process is one process as it is in the database, with its row held until the transaction ends.
+type process struct {
+	run     *rules.Run
+	doc     *rules.Document
+	flow    string
+	version int
+	key     string
+	about   record
+	by      started
+	parent  string // the process whose step began this one
+	seq     int    // that step
+	line    []string
+	rev     int
+	event   string
+
+	turns  map[int]int   // who has a step
+	heard  map[int]int64 // which event a step got
+	stored map[int]string
+	head   string
+	now    time.Time
+}
+
+// record is a record of a component.
+type record struct {
+	Resource string `json:"resource"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+}
+
+// started is who or what began a process.
+type started struct {
+	Kind  string         `json:"kind"` // event, manual, flow, schedule
+	Title string         `json:"title,omitempty"`
+	Who   map[string]any `json:"who"`
+}
+
+var errGone = errors.New("flow: there is no such process")
+
+const runColumns = `r."id", r."number", r."flow", r."version", COALESCE(r."key", ''), r."status", COALESCE(r."about_resource", ''), COALESCE(r."about_id", ''), COALESCE(r."about_name", ''),
+	r."start", r."started_by", COALESCE(r."event_id", ''), COALESCE(r."parent"::text, ''), COALESCE(r."parent_seq", 0), array_to_string(r."line", ','), r."undo", r."ended", r."left_behind", r."seq", r."rev", r."started_at"`
+
+func (e *Engine) scanRun(rows interface{ Scan(...any) error }) (*process, error) {
+	p := &process{run: &rules.Run{}, turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}}
+	var line string
+	var start, by, undo, ended, left sql.NullString
+	err := rows.Scan(&p.run.ID, &p.run.Number, &p.flow, &p.version, &p.key, &p.run.Status, &p.about.Resource, &p.about.ID, &p.about.Name,
+		&start, &by, &p.event, &p.parent, &p.seq, &line, &undo, &ended, &left, &p.run.Seq, &p.rev, &p.run.StartedAt)
+	if err != nil {
+		return nil, err
+	}
+	if line != "" {
+		p.line = strings.Split(line, ",")
+	}
+	for _, x := range []struct {
+		text sql.NullString
+		into any
+	}{{start, &p.run.Start}, {by, &p.by}, {undo, &p.run.Undo}, {ended, &p.run.Ended}, {left, &p.run.Left}} {
+		if x.text.Valid {
+			if err := unjson(x.text.String, x.into); err != nil {
+				return nil, fmt.Errorf("process %s: %w", p.run.ID, err)
+			}
+		}
+	}
+	return p, nil
+}
+
+// load brings a process with everything it did. With hold nobody else can change it until tx ends.
+func (e *Engine) load(tx *gorm.DB, id string, hold bool) (*process, error) {
+	lock := ""
+	if hold {
+		lock = ` FOR UPDATE`
+	}
+	p, err := e.scanRun(tx.Raw(`SELECT `+runColumns+` FROM "flow_run" r WHERE r."id" = ?`+lock, id).Row())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	if p.now, err = clock(tx); err != nil { // after the row is ours, so that nobody else is later
+		return nil, err
+	}
+	if p.doc, err = e.document(tx, p.flow, p.version); err != nil {
+		return nil, err
+	}
+	if err := e.loadVisits(tx, p); err != nil {
+		return nil, err
+	}
+	p.head = p.headline()
+	return p, nil
+}
+
+func clock(tx *gorm.DB) (now time.Time, err error) {
+	err = tx.Raw(`SELECT clock_timestamp()`).Row().Scan(&now)
+	return now.UTC().Truncate(time.Millisecond), err
+}
+
+func (e *Engine) loadVisits(tx *gorm.DB, p *process) error {
+	rows, err := tx.Raw(`SELECT "seq", "end_seq", "step", "place", "nth", "kind", "of_seq", "state", "started_at", "ended_at", "due_at", "turn", COALESCE("component", ''),
+		"call", "request", "input", "output", "back", COALESCE("exit", ''), "problem", "wait", "rows", "handled", COALESCE("run_below"::text, ''), COALESCE("heard", 0)
+		FROM "flow_step" WHERE "run" = ? ORDER BY "seq"`, p.run.ID).Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v := &rules.Visit{}
+		var turn int
+		var heard int64
+		var component string
+		var call, request, input, output, back, problem, wait, inner, handled sql.NullString
+		if err := rows.Scan(&v.Seq, &v.End, &v.Step, &v.Place, &v.Nth, &v.Kind, &v.Of, &v.State, &v.StartedAt, &v.EndedAt, &v.Due, &turn, &component,
+			&call, &request, &input, &output, &back, &v.Exit, &problem, &wait, &inner, &handled, &v.RunBelow, &heard); err != nil {
+			return err
+		}
+		for _, x := range []struct {
+			text sql.NullString
+			into any
+		}{{call, &v.Call}, {input, &v.Input}, {output, &v.Output}, {back, &v.Back}, {problem, &v.Problem}, {wait, &v.Wait}, {inner, &v.Rows}, {handled, &v.Handled}} {
+			if x.text.Valid {
+				if err := unjson(x.text.String, x.into); err != nil {
+					return fmt.Errorf("process %s, step %s: %w", p.run.ID, v.Step, err)
+				}
+			}
+		}
+		if v.Call != nil {
+			v.Call.Component = component
+			if request.Valid {
+				v.Call.Request = []byte(request.String)
+			}
+		}
+		p.run.Visits = append(p.run.Visits, v)
+		p.turns[v.Seq], p.heard[v.Seq] = turn, heard
+		p.stored[v.Seq] = p.print(v)
+	}
+	return rows.Err()
+}
+
+// machine makes the decisions about a process.
+func (e *Engine) machine(p *process) *rules.Machine {
+	return &rules.Machine{Doc: p.doc, Cat: e.cat, Run: p.run, Now: p.now, Zone: e.Zone}
+}
+
+// print is everything about a visit, to see whether it changed.
+func (p *process) print(v *rules.Visit) string {
+	text, _ := json.Marshal(struct {
+		*rules.Visit
+		Heard int64
+	}{v, p.heard[v.Seq]})
+	return string(text)
+}
+
+func (p *process) headline() string {
+	text, _ := json.Marshal([]any{p.run.Status, p.run.Undo, p.run.Ended, p.run.Left, p.run.Seq, p.run.Start})
+	return string(text)
+}
+
+var stepColumns = []string{"run", "seq", "end_seq", "step", "place", "nth", "kind", "of_seq", "state", "started_at", "ended_at", "due_at", "component", "call", "request",
+	"input", "output", "back", "exit", "problem", "wait", "rows", "handled", "run_below", "hears", "hears_id", "heard"}
+
+func (e *Engine) stepRow(m *rules.Machine, p *process, v *rules.Visit) []any {
+	var component, request, hears, hearsID any
+	if v.Call != nil {
+		component = v.Call.Component
+		if v.Call.Request != nil {
+			request = string(v.Call.Request)
+		}
+	}
+	if s := p.doc.Step(v.Step); v.Active() && v.State == rules.WaitsFor && s != nil && s.Event != "" {
+		hears = s.Event
+		if id := m.HearsOf(v); id != "" {
+			hearsID = id
+		}
+	}
+	return []any{p.run.ID, v.Seq, v.End, v.Step, v.Place, v.Nth, v.Kind, v.Of, v.State, v.StartedAt, v.EndedAt, v.Due, component, tojson(callOf(v)), request,
+		tojson(v.Input), tojson(v.Output), tojson(v.Back), null(v.Exit), tojson(v.Problem), tojson(v.Wait), tojson(v.Rows), tojson(v.Handled), null(v.RunBelow), hears, hearsID, nullInt(p.heard[v.Seq])}
+}
+
+// callOf is a call without the request, which has a column of its own.
+func callOf(v *rules.Visit) *rules.Call {
+	if v.Call == nil {
+		return nil
+	}
+	c := *v.Call
+	c.Request = nil
+	return &c
+}
+
+// save stores what a decision changed: the process, its steps, tasks, history, and the events it causes.
+func (e *Engine) save(ctx context.Context, tx *gorm.DB, p *process) error {
+	m := e.machine(p)
+	var values []any
+	n := 0
+	for _, v := range p.run.Visits {
+		if p.stored[v.Seq] == p.print(v) {
+			continue
+		}
+		e.prune(p, v)
+		if err := e.syncTask(tx, m, p, v); err != nil {
+			return err
+		}
+		values = append(values, e.stepRow(m, p, v)...)
+		p.stored[v.Seq] = p.print(v)
+		n++
+	}
+	if n > 0 {
+		row := "(" + strings.TrimSuffix(strings.Repeat("?, ", len(stepColumns)), ", ") + ")"
+		set := make([]string, 0, len(stepColumns))
+		for _, c := range stepColumns[2:] {
+			set = append(set, fmt.Sprintf(`"%s" = EXCLUDED."%s"`, c, c))
+		}
+		statement := `INSERT INTO "flow_step" ("` + strings.Join(stepColumns, `", "`) + `") VALUES ` + strings.TrimSuffix(strings.Repeat(row+", ", n), ", ") +
+			` ON CONFLICT ("run", "seq") DO UPDATE SET ` + strings.Join(set, ", ")
+		if err := tx.Exec(statement, values...).Error; err != nil {
+			return err
+		}
+	}
+	if err := e.saveLog(tx, p); err != nil {
+		return err
+	}
+	if err := e.saveRun(tx, p); err != nil {
+		return err
+	}
+	return e.beginChildren(ctx, tx, p)
+}
+
+// prune leaves of a result what the flow reads, and what identifies a record: nothing else is kept.
+func (e *Engine) prune(p *process, v *rules.Visit) {
+	s := p.doc.Step(v.Step)
+	if v.Output == nil || s == nil {
+		return
+	}
+	used, root := e.used(p), "steps."+v.Step
+	switch s.Type {
+	case "action":
+		for key, x := range v.Output {
+			if m, ok := x.(map[string]any); ok {
+				v.Output[key] = used.Keep(m, root+"."+key)
+			}
+		}
+	case "find", "waitEvent":
+		if rows, ok := v.Output["rows"].([]any); ok && s.Take == "list" {
+			for i, x := range rows {
+				if m, ok := x.(map[string]any); ok {
+					rows[i] = used.Keep(m, root+".rows")
+				}
+			}
+			return
+		}
+		v.Output = used.Keep(v.Output, root)
+	}
+}
+
+func (e *Engine) used(p *process) rules.Used { return e.usedBy(p.doc) }
+
+// usedBy are the names a flow reads. They are the same for every process of a version.
+func (e *Engine) usedBy(d *rules.Document) rules.Used {
+	if u, ok := e.reads.Load(d); ok {
+		return u.(rules.Used)
+	}
+	u := d.Used()
+	e.reads.Store(d, u)
+	return u
+}
+
+func (e *Engine) saveLog(tx *gorm.DB, p *process) error {
+	for _, l := range p.run.Log {
+		if err := tx.Exec(`INSERT INTO "flow_log" ("run", "at", "code", "step", "title", "who", "params") VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			p.run.ID, p.now, l.Code, null(l.Step), null(cut(l.Title, 200)), tojson(l.Who), tojson(l.Params)).Error; err != nil {
+			return err
+		}
+	}
+	p.run.Log = nil
+	return nil
+}
+
+func (e *Engine) saveRun(tx *gorm.DB, p *process) error {
+	if p.head == p.headline() {
+		return nil
+	}
+	var endedAt any
+	if p.run.Ended != nil {
+		endedAt = p.run.Ended.At
+	}
+	if err := tx.Exec(`UPDATE "flow_run" SET "status" = ?, "undo" = ?, "ended" = ?, "left_behind" = ?, "seq" = ?, "rev" = "rev" + 1, "changed_at" = ?, "ended_at" = ? WHERE "id" = ?`,
+		p.run.Status, tojson(p.run.Undo), tojson(p.run.Ended), tojson(p.run.Left), p.run.Seq, p.now, endedAt, p.run.ID).Error; err != nil {
+		return err
+	}
+	p.rev++
+	p.head = p.headline()
+	return e.tell(tx, "run", "stateChanged", p.run.ID, p.run.ID, runNews(p))
+}
+
+// change lets the rules decide about a process and stores what they did. A decision about a process that
+// is gone, or that do does not make, changes nothing.
+func (e *Engine) change(ctx context.Context, id string, do func(tx *gorm.DB, p *process, m *rules.Machine) error) error {
+	var ended bool
+	var parent string
+	var seq int
+	err := database.WithTx(ctx, e.DB, func(tx *gorm.DB) error {
+		p, err := e.load(tx, id, true)
+		if err != nil {
+			return err
+		}
+		if err := do(tx, p, e.machine(p)); err != nil {
+			return err
+		}
+		if err := e.save(ctx, tx, p); err != nil {
+			return err
+		}
+		ended, parent, seq = p.run.Ended != nil, p.parent, p.seq
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if ended && parent != "" {
+		// the step that began this process looks by itself now and then, so this may fail
+		_ = e.DB.WithContext(ctx).Exec(`UPDATE "flow_step" SET "due_at" = clock_timestamp() WHERE "run" = ? AND "seq" = ? AND "ended_at" IS NULL`, parent, seq).Error
+	}
+	e.nudge()
+	return nil
+}
+
+func (e *Engine) inTx(ctx context.Context, do func(tx *gorm.DB) error) error {
+	return database.WithTx(ctx, e.DB, do)
+}
+
+// ── values ──
+
+func unjson(text string, into any) error {
+	d := json.NewDecoder(strings.NewReader(text))
+	d.UseNumber()
+	return d.Decode(into)
+}
+
+// tojson is a value for a json column; nothing is NULL.
+func tojson(v any) any {
+	data, err := json.Marshal(v)
+	if err != nil || string(data) == "null" {
+		return nil
+	}
+	return string(data)
+}
+
+func null(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullInt(n int64) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}
+
+// cut keeps a text within a column.
+func cut(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most-1]) + "…"
+	}
+	return s
+}
+
+// array is a list as PostgreSQL writes one.
+func array(list []string) string {
+	quoted := make([]string, len(list))
+	for i, s := range list {
+		quoted[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	}
+	return "{" + strings.Join(quoted, ",") + "}"
+}
+
+func has(list []string, s string) bool { return slices.Contains(list, s) }
+
+// lines are the entries of a list that was read as one text.
+func lines(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}

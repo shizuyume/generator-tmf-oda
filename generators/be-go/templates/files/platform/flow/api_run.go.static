@@ -1,0 +1,820 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+// ── who may see a record ──
+
+// Reader says which records of a component a caller may read: it asks their owner, for the caller.
+type Reader interface {
+	// Readable gives those of ids that are there and that whoever asks may see. ctx is that of the
+	// request that is being answered.
+	Readable(ctx context.Context, resource string, ids []string) ([]string, error)
+}
+
+// down is the owner of a record that does not answer.
+type down struct{ component string }
+
+func (d down) Error() string { return "flow: " + d.component + " does not answer" }
+
+// readable says whether the caller may see a record. Only its owner can tell, because of limits that no
+// name of a right shows: whoever sees the inspections of one building must not see those of another.
+func (a *api) readable(ctx context.Context, resource, id string) (bool, error) {
+	key := seenKey{resource: resource, id: id}
+	if who, ok := entry.Who(ctx); ok {
+		key.who = who.ID
+	}
+	if yes, known := a.seen.get(key); known {
+		return yes, nil
+	}
+	component := rules.ComponentOf(resource)
+	if a.lists[component] == nil || a.lists[component].Resource(resource) == nil {
+		return false, nil
+	}
+	there, err := a.ownerSays(ctx, component, resource, id)
+	if err != nil {
+		return false, &refused{status: http.StatusServiceUnavailable, problem: "component-down", message: component + " does not answer", component: component}
+	}
+	a.seen.put(key, there)
+	return there, nil
+}
+
+// ownerSays asks the component for the record, for whoever is asking us.
+func (a *api) ownerSays(ctx context.Context, component, resource, id string) (bool, error) {
+	client, base, own, err := a.way(component)
+	if err != nil || !own {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	address := strings.TrimSuffix(base, "/") + strings.TrimSuffix(a.lists[component].BasePath, "/") + a.lists[component].Resource(resource).Path + "/" + pathEscape(id) + "?fields=id"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return false, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode < 300:
+		return true, nil
+	case res.StatusCode >= 500, res.StatusCode == http.StatusTooManyRequests:
+		return false, down{component}
+	}
+	return false, nil
+}
+
+// ── processes ──
+
+func (a *api) listRuns(c *gin.Context) {
+	about := c.Query("about")
+	full := a.may(c, readRuns)
+	if !full && about == "" {
+		apperr.OnError(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	offset, limit, err := a.page(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	where, args, err := a.runFilter(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	if !full {
+		resource, id, _ := strings.Cut(about, "/")
+		ok, err := a.readable(c.Request.Context(), resource, id)
+		if err == nil && !ok {
+			err = errGone
+		}
+		if err != nil {
+			write(c, err)
+			return
+		}
+	}
+	items, total, err := a.runs(a.DB.WithContext(c.Request.Context()), where, args, offset, limit, full)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	a.list(c, items, total, offset)
+}
+
+func (a *api) runFilter(c *gin.Context) (string, []any, error) {
+	where, args := []string{"true"}, []any{}
+	add := func(condition string, values ...any) { where, args = append(where, condition), append(args, values...) }
+	if v := c.Query("flow"); v != "" {
+		add(`r."flow" = ?`, v)
+	}
+	if v := c.Query("status"); v != "" {
+		add(`r."status" = ANY(?::text[])`, array(strings.Split(v, ",")))
+	}
+	if v := c.Query("about"); v != "" {
+		resource, id, ok := strings.Cut(v, "/")
+		if !ok || id == "" || strings.Count(resource, ".") != 1 {
+			return "", nil, inputError("about", "type")
+		}
+		add(`r."about_resource" = ? AND r."about_id" = ?`, resource, id)
+	}
+	if v := strings.TrimSpace(c.Query("q")); v != "" {
+		if n, err := strconv.ParseInt(strings.TrimPrefix(v, "#"), 10, 64); err == nil {
+			add(`(r."number" = ? OR r."about_name" ILIKE ?)`, n, "%"+like(v)+"%")
+		} else {
+			add(`r."about_name" ILIKE ?`, "%"+like(v)+"%")
+		}
+	}
+	for name, column := range map[string]string{"from": `r."started_at" >= ?`, "until": `r."started_at" < ?`} {
+		at, err := moment(c, name)
+		if err != nil {
+			return "", nil, err
+		}
+		if at != nil {
+			add(column, *at)
+		}
+	}
+	if c.Query("mine") == "true" {
+		own, err := a.ownFlows(c)
+		if err != nil {
+			return "", nil, err
+		}
+		add(`(r."flow", r."version") IN (SELECT split_part(x, '/', 1), split_part(x, '/', 2)::integer FROM unnest(?::text[]) x)`, array(own))
+	}
+	return strings.Join(where, " AND "), args, nil
+}
+
+func like(s string) string { return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s) }
+
+// ownFlows are the versions whose owner the caller is. A flow without an owner belongs to everybody who
+// may handle processes, so that no process with a problem is overlooked.
+func (a *api) ownFlows(c *gin.Context) ([]string, error) {
+	who, err := a.person(c)
+	if err != nil {
+		return nil, err
+	}
+	db := a.DB.WithContext(c.Request.Context())
+	var versions []struct {
+		Flow    string
+		Version int
+	}
+	if err := db.Raw(`SELECT DISTINCT "flow", "version" FROM "flow_run"`).Scan(&versions).Error; err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, v := range versions {
+		d, err := a.document(db, v.Flow, v.Version)
+		if err != nil {
+			return nil, err
+		}
+		if d.Owner == nil && a.may(c, handleRuns) || d.Owner != nil && rules.Belongs(d.Owner, who) {
+			out = append(out, v.Flow+"/"+strconv.Itoa(v.Version))
+		}
+	}
+	return out, nil
+}
+
+func (a *api) runs(db *gorm.DB, where string, args []any, offset, limit int, full bool) ([]any, int64, error) {
+	var total int64
+	if err := db.Raw(`SELECT count(*) FROM "flow_run" r WHERE `+where, args...).Row().Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := db.Raw(`SELECT `+runColumns+`, r."changed_at", r."ended_at" FROM "flow_run" r WHERE `+where+` ORDER BY r."number" DESC LIMIT ? OFFSET ?`, append(slices.Clone(args), limit, offset)...).Rows()
+	if err != nil {
+		return nil, 0, err
+	}
+	var list []*process
+	times := map[string][2]any{}
+	for rows.Next() {
+		var changed time.Time
+		var ended *time.Time
+		p, err := a.scanRun(withMore{rows, []any{&changed, &ended}})
+		if err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		times[p.run.ID] = [2]any{stamp(changed), stampOf(ended)}
+		list = append(list, p)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, 0, err
+	}
+	out := make([]any, 0, len(list))
+	for _, p := range list {
+		if p.doc, err = a.document(db, p.flow, p.version); err != nil {
+			return nil, 0, err
+		}
+		if p.run.Ended == nil {
+			if err := a.loadVisits(db, p); err != nil {
+				return nil, 0, err
+			}
+		}
+		if full {
+			out = append(out, a.runJSON(p, times[p.run.ID][0], times[p.run.ID][1]))
+		} else {
+			out = append(out, a.summary(p, times[p.run.ID][0], times[p.run.ID][1]))
+		}
+	}
+	return out, total, nil
+}
+
+// withMore reads more columns than the ones a scan function knows.
+type withMore struct {
+	row  interface{ Scan(...any) error }
+	more []any
+}
+
+func (w withMore) Scan(into ...any) error { return w.row.Scan(append(into, w.more...)...) }
+
+// runJSON is a process in a list.
+func (a *api) runJSON(p *process, changed, ended any) map[string]any {
+	out := map[string]any{"id": p.run.ID, "number": p.run.Number, "flow": map[string]any{"id": p.flow, "title": p.doc.Called(), "version": p.version}, "about": p.aboutJSON(),
+		"status": p.run.Status, "now": a.nowJSON(p, true), "attention": nil, "startedAt": stamp(p.run.StartedAt), "changedAt": changed, "endedAt": ended}
+	for _, v := range p.run.Visits {
+		if v.Active() && v.State == rules.Stuck {
+			out["attention"] = map[string]any{"step": v.Step, "code": v.Problem.Code, "since": stamp(v.Problem.Since), "params": paramsOf(v.Problem.Params)}
+			break
+		}
+	}
+	return out
+}
+
+func paramsOf(m map[string]any) map[string]any {
+	if m == nil {
+		return map[string]any{}
+	}
+	return m
+}
+
+// nowJSON is where a process is: the steps that are not over. Those that only hold others are left out
+// when one of the others is there.
+func (a *api) nowJSON(p *process, full bool) []map[string]any {
+	out := []map[string]any{}
+	for _, v := range p.run.Visits {
+		if !v.Active() || v.Rows != nil && v.State == rules.WaitsFor {
+			continue
+		}
+		s := p.doc.Step(v.Step)
+		one := map[string]any{"title": s.Called(), "state": v.State}
+		if v.Kind == "undo" {
+			if back := p.run.Visit(v.Of).Back; back != nil && back.Title != "" {
+				one["title"] = back.Title
+			}
+		}
+		if waits := a.waitsJSON(p, v, full); waits != nil {
+			one["waits"] = waits
+		}
+		if full {
+			one["step"] = v.Step
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+func (a *api) waitsJSON(p *process, v *rules.Visit, full bool) map[string]any {
+	if v.State != rules.WaitsFor || v.Wait == nil {
+		return nil
+	}
+	s := p.doc.Step(v.Step)
+	out := map[string]any{"kind": v.Wait.Kind, "title": nil, "due": stampOf(v.Wait.Until)}
+	switch v.Wait.Kind {
+	case "event":
+		if event := a.cat.Event(s.Event); event != nil {
+			out["title"] = event.Title
+		}
+	case "flow":
+		out["title"] = s.Called()
+	case "person":
+		if full {
+			who := a.machine(p).Deciders(v).Who
+			out["who"] = []any{a.whoJSON(&who)}
+			if len(who.Any) > 0 {
+				all := []any{}
+				for i := range who.Any {
+					all = append(all, a.whoJSON(&who.Any[i]))
+				}
+				out["who"] = all
+			}
+		}
+	}
+	return out
+}
+
+func (a *api) whoJSON(w *rules.Who) map[string]any {
+	if w.Role != "" {
+		title := w.Role
+		if roles := a.titles(); roles[w.Role] != "" {
+			title = roles[w.Role]
+		}
+		return map[string]any{"role": map[string]any{"id": w.Role, "title": title}}
+	}
+	if m, ok := w.Person.(map[string]any); ok && m["id"] != nil {
+		return map[string]any{"person": ref(m)}
+	}
+	return map[string]any{"person": map[string]any{"id": w.Person, "name": nil}}
+}
+
+func (a *api) oneRun(c *gin.Context) {
+	id, err := uuidOf(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	out, rev, err := a.runInFull(c.Request.Context(), id, a.may(c, handleRuns))
+	reads(c, out, rev, err)
+}
+
+func (a *api) runInFull(ctx context.Context, id string, handles bool) (map[string]any, int, error) {
+	db := a.DB.WithContext(ctx)
+	p, err := a.load(db, id, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	var changed time.Time
+	var ended *time.Time
+	if err := db.Raw(`SELECT "changed_at", "ended_at" FROM "flow_run" WHERE "id" = ?`, id).Row().Scan(&changed, &ended); err != nil {
+		return nil, 0, err
+	}
+	out := a.runJSON(p, stamp(changed), stampOf(ended))
+	out["startedBy"] = map[string]any{"kind": p.by.Kind, "title": null(p.by.Title), "who": p.by.Who}
+	out["ended"] = a.endedJSON(p, true)
+	steps := []any{}
+	for _, v := range p.run.Visits {
+		if v.Kind == "do" {
+			steps = append(steps, a.stepJSON(p, v))
+		}
+	}
+	out["steps"], out["may"] = steps, []string{}
+	if handles {
+		out["may"] = p.run.Can()
+	}
+	if out["parent"], out["children"], err = family(db, p); err != nil {
+		return nil, 0, err
+	}
+	text, err := versionText(db, p.flow, strconv.Itoa(p.version))
+	out["document"] = json.RawMessage(text)
+	return out, p.rev, err
+}
+
+// family are the process whose step began this one, and those that its own steps began.
+func family(db *gorm.DB, p *process) (parent any, children []any, err error) {
+	children = []any{}
+	rows, err := db.Raw(`SELECT r."id", r."number", r."flow", f."title", r."status", COALESCE(r."parent"::text, '') = ? FROM "flow_run" r JOIN "flow_flow" f ON f."id" = r."flow" WHERE r."parent" = ?::uuid OR r."id" = ?::uuid ORDER BY r."number"`,
+		p.run.ID, p.run.ID, null(p.parent)).Rows()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, flow, title, status string
+		var n int64
+		var child bool
+		if err := rows.Scan(&id, &n, &flow, &title, &status, &child); err != nil {
+			return nil, nil, err
+		}
+		one := map[string]any{"id": id, "number": n, "flow": map[string]any{"id": flow, "title": title}, "status": status}
+		if child {
+			children = append(children, one)
+		} else {
+			parent = one
+		}
+	}
+	return parent, children, rows.Err()
+}
+
+func (a *api) endedJSON(p *process, full bool) any {
+	e := p.run.Ended
+	if e == nil {
+		return nil
+	}
+	out := map[string]any{"as": e.As, "title": null(e.Title)}
+	if full {
+		left := []any{}
+		for _, l := range e.Left {
+			left = append(left, l)
+		}
+		out["by"], out["reason"], out["left"] = ref(e.By), null(e.Reason), left
+	}
+	return out
+}
+
+// stepJSON is a step of a process, for whoever may look at processes. Personal values are left out.
+func (a *api) stepJSON(p *process, v *rules.Visit) map[string]any {
+	m, s := a.machine(p), p.doc.Step(v.Step)
+	in, outFields := m.Fields(s)
+	out := map[string]any{"step": v.Step, "visit": v.Nth, "row": rowOf(p, v), "title": s.Called(), "type": s.Type, "state": v.State,
+		"startedAt": stamp(v.StartedAt), "endedAt": stampOf(v.EndedAt), "input": a.cat.ShownAll(v.Input, in, false)}
+	if s.Type == "action" {
+		out["output"] = a.cat.ShownAll(v.Output, outFields, false)
+	}
+	if v.Call != nil {
+		out["attempts"] = v.Call.Attempts
+		if v.Call.Attempts > 1 && v.Active() {
+			out["lastAt"], out["nextAt"] = stampOf(v.Call.LastAt), stampOf(v.Due)
+		}
+	}
+	if chose := m.Chosen(v, a.Language); chose != nil {
+		out["chose"] = chose
+	}
+	if by := ref(v.Output["by"]); s.Type == "approval" && by != nil {
+		out["decided"] = map[string]any{"outcome": v.Output["outcome"], "title": outcomeTitle(p, v), "by": by, "insteadOf": v.Output["insteadOf"], "note": v.Output["note"], "at": v.Output["at"]}
+	}
+	if waits := a.waitsJSON(p, v, true); waits != nil {
+		out["waits"] = waits
+	}
+	if v.Rows != nil && s.Type == "each" {
+		stuck := 0
+		for _, x := range p.run.Visits {
+			if x.Active() && x.State == rules.Stuck && strings.HasPrefix(x.Place, strings.TrimPrefix(v.Place+"/"+v.Step+"#", "/")) {
+				stuck++
+			}
+		}
+		out["rows"] = map[string]any{"total": v.Rows.Total, "done": len(v.Rows.Done), "stuck": stuck}
+	}
+	if v.Problem != nil {
+		out["problem"] = map[string]any{"code": v.Problem.Code, "params": paramsOf(v.Problem.Params)}
+	}
+	if v.Handled != nil {
+		out["skipped"] = map[string]any{"by": ref(v.Handled.By), "reason": v.Handled.Reason, "at": stamp(v.Handled.At)}
+	}
+	if undo := undoJSON(p, v); undo != nil {
+		out["undo"] = undo
+	}
+	return out
+}
+
+// rowOf is the number of the row a step is in, from 1; nil outside of a list.
+func rowOf(p *process, v *rules.Visit) any {
+	last := v.Place[strings.LastIndex(v.Place, "/")+1:]
+	step, n, ok := strings.Cut(last, "#")
+	if s := p.doc.Step(step); !ok || s == nil || s.Type != "each" {
+		return nil
+	}
+	i, err := strconv.Atoi(n)
+	if err != nil {
+		return nil
+	}
+	return i + 1
+}
+
+func undoJSON(p *process, v *rules.Visit) map[string]any {
+	b := v.Back
+	if b == nil {
+		return nil
+	}
+	out := map[string]any{"state": b.State}
+	if b.State == "none" {
+		out["state"] = "never"
+	}
+	for name, value := range map[string]string{"title": b.Title, "why": b.Why, "text": b.Text} {
+		if value != "" {
+			out[name] = value
+		}
+	}
+	if b.At != nil {
+		out["at"] = stamp(*b.At)
+	}
+	for _, x := range p.run.Visits { // what is being done about it now
+		if x.Of == v.Seq && x.Active() && x.State == rules.Stuck {
+			out["state"], out["problem"] = "failed", map[string]any{"code": x.Problem.Code, "params": paramsOf(x.Problem.Params)}
+		}
+	}
+	return out
+}
+
+func (a *api) readLog(c *gin.Context) {
+	id, err := uuidOf(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	offset, limit, err := a.page(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	db := a.DB.WithContext(c.Request.Context())
+	var total int64
+	if err := db.Raw(`SELECT count(*) FROM "flow_log" WHERE "run" = ?`, id).Row().Scan(&total); err != nil {
+		write(c, err)
+		return
+	}
+	rows, err := db.Raw(`SELECT "at", "code", "step", "title", "who", "params" FROM "flow_log" WHERE "run" = ? ORDER BY "id" LIMIT ? OFFSET ?`, id, limit, offset).Rows()
+	if err != nil {
+		write(c, err)
+		return
+	}
+	defer rows.Close()
+	items := []any{}
+	for rows.Next() {
+		var at time.Time
+		var code string
+		var step, title, who, params sql.NullString
+		if err := rows.Scan(&at, &code, &step, &title, &who, &params); err != nil {
+			write(c, err)
+			return
+		}
+		more := asIs(params.String)
+		if more == nil {
+			more = map[string]any{}
+		}
+		items = append(items, map[string]any{"at": stamp(at), "code": code, "step": text(step), "title": text(title), "who": asIs(who.String), "params": more})
+	}
+	if rows.Err() != nil {
+		write(c, rows.Err())
+		return
+	}
+	a.list(c, items, total, offset)
+}
+
+// ── beginning and handling ──
+
+// startRun begins a process because somebody asks for it. The engine works with the rights of the
+// application, so whoever asks must be able to see every record they name: else they could have it do
+// something to a record they are not allowed to look at.
+func (a *api) startRun(r *request) (*response, error) {
+	flow, err := r.text("flow", true, "input")
+	if err != nil {
+		return nil, err
+	}
+	db := a.DB.WithContext(r.ctx)
+	f, err := flowByID(db, flow, false)
+	if err != nil {
+		return nil, err
+	}
+	if !f.Current.Valid {
+		return nil, errNotPublished
+	}
+	if f.Paused {
+		return nil, refuse(http.StatusConflict, "paused", "The flow is paused")
+	}
+	d, err := a.document(db, f.ID, int(f.Current.Int64))
+	if err != nil {
+		return nil, err
+	}
+	start, err := a.startOf(r, d)
+	if err != nil {
+		return nil, err
+	}
+	if by := whom(r.c); by != nil && start["by"] == nil {
+		start["by"] = by
+	}
+	scope := when.Scope{Data: map[string]any{"start": start, "now": stamp(time.Now())}, Zone: a.Zone}
+	if d.Begins(scope) != when.Yes {
+		return nil, refuse(http.StatusConflict, "not-met", "The conditions of the flow are not met")
+	}
+	var id string
+	err = a.inTx(r.ctx, func(tx *gorm.DB) error {
+		p, err := a.Start(r.ctx, tx, f.ID, start, started{Kind: "manual", Who: whom(r.c)}, nil, 0)
+		if p != nil {
+			id = p.run.ID
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.nudge()
+	if a.may(r.c, readRuns) {
+		out, rev, err := a.runInFull(r.ctx, id, a.may(r.c, handleRuns))
+		if err != nil {
+			return nil, err
+		}
+		answer, err := said(http.StatusCreated, out)
+		if err == nil {
+			answer.at(rev)
+		}
+		return answer, err
+	}
+	items, _, err := a.runs(db, `r."id" = ?`, []any{id}, 0, 1, false)
+	if err != nil || len(items) == 0 {
+		return nil, errors.Join(err, errGone)
+	}
+	return said(http.StatusCreated, items[0])
+}
+
+// startOf is what a process begins with: the answers to the questions of the flow, or the record in
+// about for a flow that an event starts.
+func (a *api) startOf(r *request, d *rules.Document) (map[string]any, error) {
+	if d.Start.Event != "" {
+		about, err := r.text("about", true, "input")
+		if err != nil {
+			return nil, err
+		}
+		resource, id, _ := strings.Cut(about, "/")
+		if resource != d.AboutKind() {
+			return nil, inputError("about", "type")
+		}
+		ok, err := a.readable(r.ctx, resource, id)
+		if err == nil && !ok {
+			err = errGone
+		}
+		if err != nil {
+			return nil, err
+		}
+		return a.recordNow(r.ctx, d, resource, id)
+	}
+	if d.Start.Manual == nil {
+		return nil, refuse(http.StatusConflict, "status", "The flow begins by itself")
+	}
+	given, err := r.object("start")
+	if err != nil {
+		return nil, err
+	}
+	out, wrong := rules.Answers(d.Start.Manual.Ask, given)
+	details := []detail{}
+	for _, w := range wrong {
+		details = append(details, detail{Path: "start." + w.Name, Code: w.Code, Message: w.Code})
+	}
+	if len(details) > 0 {
+		return nil, refuse(http.StatusBadRequest, "input", "Some answers are not right", details...)
+	}
+	for _, ask := range d.Start.Manual.Ask {
+		ref, ok := out[ask.Name].(map[string]any)
+		if ask.Type != "reference" || !ok || len(ask.To) == 0 {
+			continue
+		}
+		id, _ := ref["id"].(string)
+		found := false
+		for _, resource := range ask.To {
+			yes, err := a.readable(r.ctx, resource, id)
+			if err != nil {
+				return nil, err
+			}
+			found = found || yes
+		}
+		if !found {
+			return nil, refuse(http.StatusUnprocessableEntity, "input", "A record is not there", detail{Path: "start." + ask.Name, Code: "reference", Message: "reference"})
+		}
+	}
+	return out, nil
+}
+
+// recordNow reads the record a flow would have got from an event.
+func (a *api) recordNow(ctx context.Context, d *rules.Document, resource, id string) (map[string]any, error) {
+	component := rules.ComponentOf(resource)
+	client, base, _, err := a.way(component)
+	if err != nil {
+		return nil, down{component}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	list := a.lists[component]
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+strings.TrimSuffix(list.BasePath, "/")+list.Resource(resource).Path+"/"+pathEscape(id), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := client.Do(req)
+	if err != nil || res.StatusCode >= 500 {
+		return nil, &refused{status: http.StatusServiceUnavailable, problem: "component-down", message: component + " does not answer", component: component}
+	}
+	defer res.Body.Close()
+	var doc map[string]any
+	decoder := json.NewDecoder(res.Body)
+	decoder.UseNumber()
+	if res.StatusCode >= 300 || decoder.Decode(&doc) != nil {
+		return nil, errGone
+	}
+	return a.usedBy(d).Keep(a.facts(d.Start.Event, doc), "start"), nil
+}
+
+// handle does something about a step that somebody has to look at.
+func (a *api) handle(r *request, what string, do func(m *rules.Machine, v *rules.Visit) error) (*response, error) {
+	id, err := uuidOf(r.c)
+	if err != nil {
+		return nil, err
+	}
+	step, err := r.text("step", false, "input")
+	if err != nil {
+		return nil, err
+	}
+	err = a.change(r.ctx, id, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+		if p.run.Ended != nil {
+			return refuse(http.StatusConflict, "ended", "The process has ended")
+		}
+		if !r.fits(p.rev) {
+			return errChanged
+		}
+		v := p.run.StuckAt(step)
+		if v == nil || !v.Allows(what) {
+			return refuse(http.StatusConflict, "status", "This cannot be done now")
+		}
+		return do(m, v)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.runSaid(r, id)
+}
+
+func (a *api) runSaid(r *request, id string) (*response, error) {
+	out, rev, err := a.runInFull(r.ctx, id, true)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := said(http.StatusOK, out)
+	if err == nil {
+		answer.at(rev)
+	}
+	return answer, err
+}
+
+func (a *api) retry(r *request) (*response, error) {
+	sure, err := r.text("sure", false, "input")
+	if err != nil {
+		return nil, err
+	}
+	return a.handle(r, "retry", func(m *rules.Machine, v *rules.Visit) error {
+		if m.MustBeSure(v, a.forgotten(v, m.Now)) && sure != "not-done" {
+			return refuse(http.StatusConflict, "unsure", "Nobody knows whether it was done; it has to be looked up first")
+		}
+		m.Retry(v, whom(r.c), sure == "not-done")
+		return nil
+	})
+}
+
+// forgotten says whether the component may not know the key of a call any more.
+func (a *api) forgotten(v *rules.Visit, now time.Time) bool {
+	action := a.cat.Action(v.Call.Action)
+	if action == nil || v.Call.LastAt == nil || action.Call.KeptFor == "forever" {
+		return false
+	}
+	kept, ok := when.Span(action.Call.KeptFor)
+	if !ok {
+		kept = 24 * time.Hour
+	}
+	return now.Sub(*v.Call.LastAt) > kept-time.Hour
+}
+
+func (a *api) skip(r *request) (*response, error) {
+	reason, err := r.text("reason", true, "reason")
+	if err != nil {
+		return nil, err
+	}
+	output, err := r.object("output")
+	if err != nil {
+		return nil, err
+	}
+	return a.handle(r, "skip", func(m *rules.Machine, v *rules.Visit) error {
+		if v.Kind == "do" {
+			details := []detail{}
+			for _, path := range m.Doc.Needed(v.Step, output) {
+				details = append(details, detail{Path: "output." + path, Code: "required", Message: "required"})
+			}
+			if len(details) > 0 {
+				return refuse(http.StatusConflict, "needs-output", "Later steps need the result of this one", details...)
+			}
+		}
+		m.Skip(v, output, whom(r.c), reason)
+		return nil
+	})
+}
+
+func (a *api) cancel(r *request) (*response, error) {
+	id, err := uuidOf(r.c)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := r.text("reason", true, "reason")
+	if err != nil {
+		return nil, err
+	}
+	undo, err := r.flag("undo", true)
+	if err != nil {
+		return nil, err
+	}
+	err = a.change(r.ctx, id, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+		if p.run.Ended != nil {
+			return refuse(http.StatusConflict, "ended", "The process has ended")
+		}
+		if !r.fits(p.rev) {
+			return errChanged
+		}
+		m.Cancel(undo, whom(r.c), reason)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.runSaid(r, id)
+}

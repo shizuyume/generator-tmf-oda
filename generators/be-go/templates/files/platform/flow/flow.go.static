@@ -1,0 +1,250 @@
+// Package flow carries out processes: it keeps flows and their versions, hears what happens in the
+// components, asks them to do things, waits for people, and takes back what was done when it has to.
+//
+// What comes next is decided by the package rules, in memory. This package brings a process from the
+// database, lets the rules decide, and stores the decision, in one transaction that holds the row of the
+// process. So two things never change a process at the same time, and a step and what follows from it are
+// always stored together.
+//
+// Any number of processes of the application may run it. There is no leader: whatever is due is taken
+// with a lease (work.go), and whoever loses it may not write any more.
+package flow
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// Peers is the way to the other components, wherever they run.
+type Peers interface {
+	// To gives a client and the address a component is reached at. The client puts the proof of who
+	// asks on a request to another process.
+	To(component string) (*http.Client, string, error)
+}
+
+// People knows who has a role.
+type People interface {
+	// Holders are the people who have a role now. false: nobody can tell at the moment.
+	Holders(ctx context.Context, role string) ([]rules.Person, bool)
+	// Roles are the titles of all roles by id; nil when nobody can tell.
+	Roles(ctx context.Context) map[string]string
+}
+
+// Config is what the engine needs.
+type Config struct {
+	DB       *gorm.DB
+	Logger   *slog.Logger
+	Zone     *time.Location
+	Language string
+	// Exchange is where its own events go, and BasePath where its API is.
+	Exchange, BasePath string
+	// Given has flows/<name>.json and capabilities/<component>.json as they were generated.
+	Given  fs.FS
+	Peers  Peers
+	People People
+	// Broker brings the events; nil: they come straight from the outbox (Direct).
+	Broker Broker
+	// Application is the name of the solution.
+	Application string
+	// Workers is how many steps are done at the same time; Idle how long nobody looks when nothing is due.
+	Workers int
+	Idle    time.Duration
+}
+
+// Engine carries out processes.
+type Engine struct {
+	Config
+	cat   *rules.Catalog
+	lists map[string]*capability.List
+	docs  sync.Map // "<flow>/<version>" → *rules.Document; a version never changes
+	reads sync.Map // *rules.Document → rules.Used
+	wake  chan struct{}
+	paces map[string]*pace
+	seen  seen
+	roles struct {
+		mu   sync.Mutex
+		list map[string]string
+		at   time.Time
+	}
+	listening sync.Mutex
+	queues    map[string]bool // by component, whether its events come in
+	numbers
+}
+
+// New reads what the application was generated with.
+func New(cfg Config) (*Engine, error) {
+	if cfg.Workers <= 0 {
+		cfg.Workers = 4
+	}
+	if cfg.Idle <= 0 {
+		cfg.Idle = 500 * time.Millisecond
+	}
+	if cfg.Zone == nil {
+		cfg.Zone = time.UTC
+	}
+	e := &Engine{Config: cfg, lists: map[string]*capability.List{}, wake: make(chan struct{}, 1), paces: map[string]*pace{}, numbers: newNumbers()}
+	var err error
+	if e.cat, e.lists, err = readLists(cfg.Given); err != nil {
+		return nil, err
+	}
+	for id := range e.lists {
+		e.paces[id] = &pace{every: time.Second / callsPerSecond}
+	}
+	return e, nil
+}
+
+func readLists(given fs.FS) (*rules.Catalog, map[string]*capability.List, error) {
+	files, err := fs.Glob(given, "capabilities/*.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	lists, raw := map[string]*capability.List{}, make([][]byte, 0, len(files))
+	for _, file := range files {
+		data, err := fs.ReadFile(given, file)
+		if err != nil {
+			return nil, nil, err
+		}
+		l, err := capability.Parse(data)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", file, err)
+		}
+		lists[l.Component] = l
+		raw = append(raw, data)
+	}
+	cat, err := rules.NewCatalog(raw...)
+	return cat, lists, err
+}
+
+// givenFlow is a flow as it was generated from YAML.
+type givenFlow struct {
+	Path     string          `json:"path"`
+	Number   int             `json:"number"`
+	Document json.RawMessage `json:"document"`
+	name     string
+}
+
+func readFlows(given fs.FS) ([]givenFlow, error) {
+	files, err := fs.Glob(given, "flows/*.json")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]givenFlow, len(files))
+	for i, file := range files {
+		data, err := fs.ReadFile(given, file)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, &out[i]); err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		out[i].name = strings.TrimSuffix(path.Base(file), ".json")
+	}
+	return out, nil
+}
+
+// Run works until ctx is over. It returns no error for what can pass: a database that is away is asked
+// again, so a process of the application never ends because of it.
+func (e *Engine) Run(ctx context.Context) error {
+	if !e.untilDone(ctx, "reading the flows of the application", e.Bring) {
+		return nil
+	}
+	g, ctx := errgroup.WithContext(ctx)
+	for range e.Workers {
+		g.Go(func() error { e.loop(ctx, "step", e.wake, e.step); return nil })
+	}
+	g.Go(func() error { e.loop(ctx, "event", nil, e.hear); return nil })
+	g.Go(func() error { e.upkeep(ctx); return nil })
+	if e.Broker != nil {
+		for _, exchange := range e.exchanges() {
+			g.Go(func() error { e.listen(ctx, exchange); return nil })
+		}
+	}
+	return g.Wait()
+}
+
+// loop does the next thing as long as there is one, and then waits a little.
+func (e *Engine) loop(ctx context.Context, what string, wake <-chan struct{}, next func(context.Context) (bool, error)) {
+	pause := time.NewTimer(0)
+	defer pause.Stop()
+	failed := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-pause.C:
+		}
+		for ctx.Err() == nil {
+			more, err := next(ctx)
+			if err != nil && ctx.Err() == nil {
+				if failed++; failed == 1 {
+					e.Logger.WarnContext(ctx, "flow: a "+what+" has to wait", "error", err)
+				}
+				break
+			}
+			failed = 0
+			if !more {
+				break
+			}
+		}
+		pause.Reset(e.Idle * time.Duration(1<<min(failed, 5)))
+	}
+}
+
+// nudge has a worker look at once. Processes of the application that are elsewhere look by themselves.
+func (e *Engine) nudge() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+// untilDone repeats something until it works. false: ctx is over.
+func (e *Engine) untilDone(ctx context.Context, what string, do func(context.Context) error) bool {
+	for try := 0; ; try++ {
+		err := do(ctx)
+		if err == nil {
+			return true
+		}
+		if ctx.Err() == nil {
+			e.Logger.WarnContext(ctx, "flow: "+what+" has to wait", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(time.Second << min(try, 5)):
+		}
+	}
+}
+
+// document is a version of a flow, ready to be followed.
+func (e *Engine) document(tx *gorm.DB, flow string, version int) (*rules.Document, error) {
+	key := fmt.Sprintf("%s/%d", flow, version)
+	if d, ok := e.docs.Load(key); ok {
+		return d.(*rules.Document), nil
+	}
+	var text string
+	if err := tx.Raw(`SELECT "document" FROM "flow_version" WHERE "flow" = ? AND "number" = ?`, flow, version).Row().Scan(&text); err != nil {
+		return nil, fmt.Errorf("version %s: %w", key, err)
+	}
+	d, problems := rules.Parse([]byte(text))
+	if d == nil {
+		return nil, fmt.Errorf("version %s cannot be read: %v", key, problems)
+	}
+	e.docs.Store(key, d)
+	return d, nil
+}

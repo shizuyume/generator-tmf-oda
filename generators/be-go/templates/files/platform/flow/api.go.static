@@ -1,0 +1,330 @@
+package flow
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/httpx"
+	"example.com/svc/internal/platform/runtime"
+)
+
+// Rights that people can have (generators/shared/flow/access.json).
+const (
+	readFlows   = "flow:flow:read"
+	editFlows   = "flow:flow:update"
+	publishes   = "flow:flow:publish"
+	readRuns    = "flow:run:read"
+	startRuns   = "flow:run:start"
+	handleRuns  = "flow:run:handle"
+	longestText = 500
+)
+
+// api answers requests; the contract is flow-api.md.
+type api struct {
+	*Engine
+	d runtime.Deps
+}
+
+// Register adds the routes.
+func (e *Engine) Register(g *gin.RouterGroup, d runtime.Deps) {
+	a := &api{Engine: e, d: d}
+	may := d.Guard
+	g.GET("/flow", a.listFlows)
+	g.POST("/flow", may(editFlows), a.does(a.newFlow))
+	g.GET("/flow/:id", may(readFlows), a.oneFlow)
+	g.GET("/flow/:id/draft", may(readFlows), a.readDraft)
+	g.PUT("/flow/:id/draft", may(editFlows), a.does(a.saveDraft))
+	g.DELETE("/flow/:id/draft", may(editFlows), a.does(a.dropDraft))
+	g.POST("/flow/:id/draft/check", may(editFlows), a.does(a.checkDraft))
+	g.POST("/flow/:id/draft/try", may(editFlows), a.does(a.tryDraft))
+	g.POST("/flow/:id/publish", may(publishes), a.does(a.publish))
+	g.POST("/flow/:id/pause", may(publishes), a.does(a.pause))
+	g.POST("/flow/:id/resume", may(publishes), a.does(a.resume))
+	g.GET("/flow/:id/version", may(readFlows), a.listVersions)
+	g.GET("/flow/:id/version/:number", may(readFlows), a.oneVersion)
+	g.GET("/flow/:id/version/:number/export", may(readFlows), a.exportVersion)
+	g.GET("/catalog", may(readFlows), a.readCatalog)
+	g.GET("/catalog/used", may(readFlows), a.usedNames)
+
+	g.GET("/run", a.listRuns)
+	g.POST("/run", may(startRuns), a.does(a.startRun))
+	g.GET("/run/:id", may(readRuns), a.oneRun)
+	g.GET("/run/:id/log", may(readRuns), a.readLog)
+	g.POST("/run/:id/retry", may(handleRuns), a.does(a.retry))
+	g.POST("/run/:id/skip", may(handleRuns), a.does(a.skip))
+	g.POST("/run/:id/cancel", may(handleRuns), a.does(a.cancel))
+
+	g.GET("/task", a.listTasks)
+	g.GET("/task/:id", a.oneTask)
+	g.POST("/task/:id/decide", a.does(a.decideTask))
+	g.POST("/task/:id/handOver", may(handleRuns), a.does(a.handOver))
+	g.GET("/absence", a.listAbsences)
+	g.POST("/absence", a.does(a.newAbsence))
+	g.DELETE("/absence/:id", a.does(a.dropAbsence))
+
+	g.GET("/engine", may(handleRuns), a.readEngine)
+	g.GET("/event", may(handleRuns), a.listEvents)
+	g.POST("/event/:id/retry", may(handleRuns), a.does(a.retryEvent))
+	g.POST("/event/:id/drop", may(handleRuns), a.does(a.dropEvent))
+}
+
+// ── who asks ──
+
+func (a *api) may(c *gin.Context, right string) bool {
+	p, ok := auth.FromContext(c)
+	return ok && a.d.RBAC.Allowed(p, right)
+}
+
+// person is who asks, with whom they stand in for.
+func (a *api) person(c *gin.Context) (rules.Person, error) {
+	who, ok := entry.Who(c)
+	if !ok || who.ID == "" {
+		return rules.Person{}, apperr.New(http.StatusUnauthorized, "Invalid or missing credentials")
+	}
+	return a.standsIn(c.Request.Context(), rules.Person{ID: who.ID, Name: who.Name, Roles: who.Roles})
+}
+
+// whom is who asks, as everybody gets to see them.
+func whom(c *gin.Context) map[string]any {
+	who, _ := entry.Who(c)
+	if who.ID == "" {
+		return nil
+	}
+	name := any(nil)
+	if who.Name != "" {
+		name = who.Name
+	}
+	return map[string]any{"id": who.ID, "name": name}
+}
+
+func uuidOf(c *gin.Context) (string, error) {
+	id := c.Param("id")
+	if len(id) != 36 || strings.Count(id, "-") != 4 || strings.Trim(id, "0123456789abcdefABCDEF-") != "" {
+		return "", errGone
+	}
+	return id, nil
+}
+
+// ── requests that change something ──
+
+// request is what somebody sends to have something done.
+type request struct {
+	c    *gin.Context
+	ctx  context.Context
+	id   string // in the address
+	body map[string]json.RawMessage
+	revs []int64 // If-Match; nil: any
+}
+
+// response is what they get; it is stored with the key of the request, so that sending it again gets the
+// same one.
+type response struct {
+	Status int             `json:"status"`
+	Body   json.RawMessage `json:"body,omitempty"`
+	Rev    int64           `json:"rev"`
+}
+
+func said(status int, body any) (*response, error) {
+	if body == nil {
+		return &response{Status: status, Rev: -1}, nil
+	}
+	data, err := json.Marshal(body)
+	return &response{Status: status, Body: data, Rev: -1}, err
+}
+
+func (r *response) at(rev int) *response { r.Rev = int64(rev); return r }
+
+// does reads a request, and carries it out once for its Idempotency-Key.
+func (a *api) does(do func(*request) (*response, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		out, err := a.once(c, do)
+		if err != nil {
+			write(c, err)
+			return
+		}
+		if out.Rev >= 0 {
+			httpx.ETag(c, out.Rev)
+		}
+		if out.Body == nil {
+			c.Status(out.Status)
+			return
+		}
+		c.Data(out.Status, "application/json; charset=utf-8", out.Body)
+	}
+}
+
+func (a *api) once(c *gin.Context, do func(*request) (*response, error)) (*response, error) {
+	r := &request{c: c, ctx: c.Request.Context(), id: c.Param("id"), revs: httpx.IfMatch(c), body: map[string]json.RawMessage{}}
+	if c.Request.Method != http.MethodDelete && c.Request.ContentLength != 0 {
+		body, err := httpx.ReadObject(c)
+		if err != nil {
+			return nil, err
+		}
+		r.body = body
+	}
+	key, err := httpx.IdempotencyKey(c)
+	if err != nil {
+		return nil, err
+	}
+	if key == "" || c.Request.Method != http.MethodPost {
+		return do(r)
+	}
+	return a.remembered(r, key, do)
+}
+
+// remembered answers a request that was carried out before with the answer it got then. While the first
+// one is under way, the second waits for it. A refusal is not remembered: what was wrong may be put right.
+func (a *api) remembered(r *request, key string, do func(*request) (*response, error)) (*response, error) {
+	db := a.DB.WithContext(r.ctx)
+	who, _ := entry.Who(r.c)
+	body, err := json.Marshal(r.body) // the keys are written in order
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(body)
+	scope, hash := r.c.FullPath()+" "+r.id+" "+who.ID, hex.EncodeToString(sum[:])
+	for range 50 {
+		// a request whose process died is given up after a minute
+		res := db.Exec(`INSERT INTO "flow_reply" ("scope", "key", "hash") VALUES (?, ?, ?) ON CONFLICT ("scope", "key") DO UPDATE SET "at" = clock_timestamp()
+			WHERE "flow_reply"."reply" IS NULL AND "flow_reply"."hash" = EXCLUDED."hash" AND "flow_reply"."at" < clock_timestamp() - interval '60 seconds'`, scope, key, hash)
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.RowsAffected == 1 {
+			return a.first(r, scope, key, do)
+		}
+		var before string
+		var reply sql.NullString
+		err := db.Raw(`SELECT "hash", "reply" FROM "flow_reply" WHERE "scope" = ? AND "key" = ?`, scope, key).Row().Scan(&before, &reply)
+		switch {
+		case errors.Is(err, sql.ErrNoRows): // the first one was refused
+			continue
+		case err != nil:
+			return nil, err
+		case before != hash:
+			return nil, apperr.Unprocessable("Idempotency-Key was already used for a different request")
+		case reply.Valid:
+			out := &response{}
+			return out, unjson(reply.String, out)
+		}
+		select {
+		case <-r.ctx.Done():
+			return nil, r.ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return nil, &apperr.Error{Status: http.StatusServiceUnavailable, Message: "The same request is still being carried out", After: time.Second}
+}
+
+func (a *api) first(r *request, scope, key string, do func(*request) (*response, error)) (*response, error) {
+	db := a.DB.WithContext(context.WithoutCancel(r.ctx))
+	out, err := do(r)
+	if err != nil {
+		_ = db.Exec(`DELETE FROM "flow_reply" WHERE "scope" = ? AND "key" = ?`, scope, key).Error
+		return nil, err
+	}
+	text, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	return out, db.Exec(`UPDATE "flow_reply" SET "reply" = ? WHERE "scope" = ? AND "key" = ?`, string(text), scope, key).Error
+}
+
+func (r *request) text(name string, required bool, problem string) (string, error) {
+	var s string
+	if raw, ok := r.body[name]; ok && string(raw) != "null" {
+		if json.Unmarshal(raw, &s) != nil {
+			return "", inputProblem(problem, name, "type")
+		}
+	}
+	s = strings.TrimSpace(s)
+	if s == "" && required {
+		return "", inputProblem(problem, name, "required")
+	}
+	if len([]rune(s)) > longestText {
+		return "", inputProblem(problem, name, "too-long")
+	}
+	return s, nil
+}
+
+func (r *request) object(name string) (map[string]any, error) {
+	raw, ok := r.body[name]
+	if !ok || string(raw) == "null" {
+		return nil, nil
+	}
+	var out map[string]any
+	if unjson(string(raw), &out) != nil {
+		return nil, inputError(name, "type")
+	}
+	return out, nil
+}
+
+func (r *request) flag(name string, otherwise bool) (bool, error) {
+	raw, ok := r.body[name]
+	if !ok || string(raw) == "null" {
+		return otherwise, nil
+	}
+	var b bool
+	if json.Unmarshal(raw, &b) != nil {
+		return false, inputError(name, "type")
+	}
+	return b, nil
+}
+
+// fits says whether If-Match allows a version.
+func (r *request) fits(rev int) bool { return r.revs == nil || slices.Contains(r.revs, int64(rev)) }
+
+// ── reading ──
+
+// reads answers with a value, or with 304 when the caller has it already.
+func reads(c *gin.Context, value any, rev int, err error) {
+	if err != nil {
+		write(c, err)
+		return
+	}
+	if rev >= 0 {
+		httpx.ETag(c, int64(rev))
+		if c.GetHeader("If-None-Match") == `"`+strconv.Itoa(rev)+`"` {
+			c.Status(http.StatusNotModified)
+			return
+		}
+	}
+	c.JSON(http.StatusOK, value)
+}
+
+func (a *api) page(c *gin.Context) (offset, limit int, err error) { return httpx.Paging(c, a.d.List) }
+
+func (a *api) list(c *gin.Context, items []any, total int64, offset int) {
+	if items == nil {
+		items = []any{}
+	}
+	httpx.WriteList(c, a.d.List, items, total, len(items), offset)
+}
+
+func moment(c *gin.Context, name string) (*time.Time, error) {
+	text := c.Query(name)
+	if text == "" {
+		return nil, nil
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.DateOnly} {
+		if t, err := time.Parse(layout, text); err == nil {
+			return &t, nil
+		}
+	}
+	return nil, inputError(name, "type")
+}

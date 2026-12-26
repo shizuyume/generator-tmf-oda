@@ -8,69 +8,6 @@ import (
 	"tmfoda/internal/when"
 )
 
-// Facts are the fields of a record by the names in the list of capabilities, wherever they are in the
-// record itself. What the list does not name is not taken along.
-func (c *Catalog) Facts(raw map[string]any, r *Resource, language string, zone *time.Location) map[string]any {
-	if raw == nil || r == nil {
-		return nil
-	}
-	out := factsOf(raw, r.Fields)
-	for _, key := range []string{"id", "href", "@type"} {
-		if v := raw[key]; !when.Empty(v) {
-			out[key] = v
-		}
-	}
-	if r.Fields.Get("name") == nil {
-		if name := NameOf(out, r, language, zone); name != "" {
-			out["name"] = name
-		}
-	}
-	return out
-}
-
-func factsOf(raw map[string]any, fields *Fields) map[string]any {
-	out := map[string]any{}
-	if fields == nil {
-		return out
-	}
-	for _, name := range fields.Names {
-		f := fields.Get(name)
-		if v := factOf(when.Read(raw, either(f.At, name)), f); !when.Empty(v) {
-			put(out, name, v)
-		}
-	}
-	return out
-}
-
-func factOf(v any, f *Field) any {
-	switch f.Type {
-	case "reference", "record":
-		if m, ok := v.(map[string]any); ok {
-			return referenceOf(m)
-		}
-	case "list":
-		list, ok := v.([]any)
-		if !ok || f.Of == nil {
-			return v
-		}
-		out := make([]any, 0, len(list))
-		for _, row := range list {
-			m, ok := row.(map[string]any)
-			if !ok {
-				out = append(out, row)
-				continue
-			}
-			one := factsOf(m, f.Of)
-			if id := m["id"]; !when.Empty(id) && one["id"] == nil {
-				one["id"] = id
-			}
-			out = append(out, one)
-		}
-		return out
-	}
-	return v
-}
-
 // referenceOf is a record or a reference as a reference: its id, its name, and what it refers to.
 func referenceOf(m map[string]any) map[string]any {
 	out := map[string]any{}
@@ -88,64 +25,6 @@ func referenceOf(m map[string]any) map[string]any {
 		return nil
 	}
 	return out
-}
-
-// put sets a value whose name may have dots, without changing what others hold.
-func put(into map[string]any, name string, v any) {
-	keys := strings.Split(name, ".")
-	for _, key := range keys[:len(keys)-1] {
-		inner, _ := into[key].(map[string]any)
-		copied := map[string]any{}
-		for k, x := range inner {
-			copied[k] = x
-		}
-		into[key] = copied
-		into = copied
-	}
-	into[keys[len(keys)-1]] = v
-}
-
-// NameOf is what people call a record: the fields the component says, or nothing.
-func NameOf(facts map[string]any, r *Resource, language string, zone *time.Location) string {
-	var out []string
-	for _, name := range r.NameField {
-		if said := Say(when.Read(facts, name), language, zone); said != "" {
-			out = append(out, said)
-		}
-	}
-	return strings.Join(out, ", ")
-}
-
-var months = map[string][]string{
-	"id": {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"},
-	"en": {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
-}
-
-// Say is a value as people read it: a day in their language, a reference by its name.
-func Say(v any, language string, zone *time.Location) string {
-	names := months[language]
-	if names == nil {
-		names = months["en"]
-	}
-	if zone == nil {
-		zone = time.UTC
-	}
-	if t, ok := when.Moment(v); ok {
-		t = t.In(zone)
-		clock := "15:04"
-		if language == "id" {
-			clock = "15.04"
-		}
-		return t.Format("2 ") + names[t.Month()-1] + t.Format(" 2006 "+clock)
-	}
-	if text, ok := v.(string); ok {
-		if t, err := time.Parse(time.DateOnly, text); err == nil {
-			return t.Format("2 ") + names[t.Month()-1] + t.Format(" 2006")
-		}
-	}
-	said, _ := when.Value(map[string]any{"text": "{v}"}, when.Scope{Data: map[string]any{"v": v}})
-	text, _ := said.(string)
-	return text
 }
 
 // ── inputs, in the form a component asks for them ──

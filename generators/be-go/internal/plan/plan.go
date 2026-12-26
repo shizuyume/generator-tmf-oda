@@ -98,6 +98,8 @@ var Parts = []Part{
 	{Name: "leftover", Files: []PartFile{{"leftover/leftover.go", "component/leftover.go.tmpl"}}},
 	// Conditions and values (internal/when) come with what decides with them: flows, and actions with an effect.
 	{Name: "when", Platform: []string{"when"}},
+	// The orchestrator carries out processes (internal/flow; builtin: orchestrator).
+	{Name: "flow", Platform: []string{"flow", "when"}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.

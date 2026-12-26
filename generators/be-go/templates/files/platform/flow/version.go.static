@@ -1,0 +1,230 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// flowRow is a flow as it is kept.
+type flowRow struct {
+	ID, Title, Origin string
+	Description       sql.NullString
+	Current, Offered  sql.NullInt64
+	Paused            bool
+	View              sql.NullString
+	Draft             sql.NullString
+	DraftOn           sql.NullInt64
+	DraftAt           sql.NullTime
+	DraftBy           sql.NullString
+	DraftRev          int
+	Given             int
+	GivenPrint        sql.NullString
+}
+
+const flowColumns = `f."id", f."title", f."origin", f."description", f."current", f."offered", f."paused", f."view", f."draft", f."draft_on", f."draft_at", f."draft_by", f."draft_rev", f."given", f."given_print"`
+
+func scanFlow(row interface{ Scan(...any) error }) (*flowRow, error) {
+	f := &flowRow{}
+	err := row.Scan(&f.ID, &f.Title, &f.Origin, &f.Description, &f.Current, &f.Offered, &f.Paused, &f.View, &f.Draft, &f.DraftOn, &f.DraftAt, &f.DraftBy, &f.DraftRev, &f.Given, &f.GivenPrint)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errNoFlow
+	}
+	return f, err
+}
+
+var errNoFlow = errors.New("flow: there is no such flow")
+
+// flowByID reads a flow; with hold nobody else changes it until tx ends.
+func flowByID(tx *gorm.DB, id string, hold bool) (*flowRow, error) {
+	lock := ""
+	if hold {
+		lock = ` FOR UPDATE`
+	}
+	return scanFlow(tx.Raw(`SELECT `+flowColumns+` FROM "flow_flow" f WHERE f."id" = ?`+lock, id).Row())
+}
+
+// catalog is what flows can be made of at the moment: what the components can do, the other flows, and
+// the roles there are.
+func (e *Engine) catalog(ctx context.Context, tx *gorm.DB) (*rules.Catalog, error) {
+	var there []struct {
+		ID      string
+		Current int
+	}
+	if err := tx.Raw(`SELECT "id", "current" FROM "flow_flow" WHERE "current" IS NOT NULL ORDER BY "id"`).Scan(&there).Error; err != nil {
+		return nil, err
+	}
+	flows := map[string]rules.FlowInfo{}
+	for _, f := range there {
+		d, err := e.document(tx, f.ID, f.Current)
+		if err != nil {
+			return nil, err
+		}
+		if d.Start.Manual != nil {
+			flows[f.ID] = rules.FlowInfo{Title: d.Called(), Ask: d.Start.Manual.Ask}
+		}
+	}
+	var roles map[string]string
+	if e.People != nil {
+		roles = e.People.Roles(ctx)
+	}
+	return e.cat.With(flows, roles), nil
+}
+
+// ── versions ──
+
+// version is what is published.
+type version struct {
+	flow   string
+	doc    *rules.Document
+	text   []byte
+	source string // yaml, canvas
+	note   string
+	by     map[string]any
+}
+
+// addVersion stores a version with the next number, and what it listens to. It does not say yet that new
+// processes follow it.
+func (e *Engine) addVersion(tx *gorm.DB, v version) (int, error) {
+	print, err := rules.Fingerprint(v.text)
+	if err != nil {
+		return 0, err
+	}
+	var number int
+	err = tx.Raw(`INSERT INTO "flow_version" ("flow", "number", "document", "print", "source", "note", "published_by")
+		SELECT ?, COALESCE(max("number"), 0) + 1, ?::json, ?, ?, ?, ?::jsonb FROM "flow_version" WHERE "flow" = ? RETURNING "number"`,
+		v.flow, string(v.text), print, v.source, null(cut(v.note, 500)), tojson(v.by), v.flow).Row().Scan(&number)
+	if err != nil {
+		return 0, err
+	}
+	for _, event := range v.doc.Listens() {
+		if err := tx.Exec(`INSERT INTO "flow_interest" ("event", "flow", "version") VALUES (?, ?, ?)`, event, v.flow, number).Error; err != nil {
+			return 0, err
+		}
+	}
+	return number, nil
+}
+
+// follow has new processes follow a version.
+func (e *Engine) follow(tx *gorm.DB, flow string, number int, d *rules.Document) error {
+	return tx.Exec(`UPDATE "flow_flow" SET "current" = ?, "title" = ?, "description" = ?, "view" = NULL WHERE "id" = ?`, number, d.Called(), null(d.Description), flow).Error
+}
+
+func (e *Engine) printOf(tx *gorm.DB, flow string, number int64) (print, source string, err error) {
+	err = tx.Raw(`SELECT "print", "source" FROM "flow_version" WHERE "flow" = ? AND "number" = ?`, flow, number).Row().Scan(&print, &source)
+	return print, source, err
+}
+
+// ── flows from YAML ──
+
+// bringLock keeps two processes that start together from bringing the same flow twice.
+const bringLock = 7240701
+
+// Bring takes in the flows the application was generated with. A flow that somebody changed on the canvas
+// is never overwritten: the new version is kept and offered. The number of a file goes up with every
+// change, so an older copy of the application that starts late does not bring back what was before.
+func (e *Engine) Bring(ctx context.Context) error {
+	flows, err := readFlows(e.Given)
+	if err != nil {
+		return err
+	}
+	return e.inTx(ctx, func(tx *gorm.DB) error {
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(?)`, bringLock).Error; err != nil {
+			return err
+		}
+		names := make([]string, len(flows))
+		// flows that others run come first, so that those can be checked
+		slices.SortStableFunc(flows, func(a, b givenFlow) int { return begun(b) - begun(a) })
+		for i, f := range flows {
+			names[i] = f.name
+			if err := e.bringOne(ctx, tx, f); err != nil {
+				return fmt.Errorf("%s: %w", f.Path, err)
+			}
+		}
+		// a flow whose file is gone stops taking new processes; nothing of it is lost
+		return tx.Exec(`UPDATE "flow_flow" SET "paused" = true, "given" = 0 WHERE "origin" = 'yaml' AND "given" > 0 AND NOT ("id" = ANY(?::text[]))`, array(names)).Error
+	})
+}
+
+func begun(f givenFlow) int {
+	var d struct {
+		Start struct {
+			Manual json.RawMessage `json:"manual"`
+		} `json:"start"`
+	}
+	if json.Unmarshal(f.Document, &d) == nil && d.Start.Manual != nil {
+		return 1
+	}
+	return 0
+}
+
+func (e *Engine) bringOne(ctx context.Context, tx *gorm.DB, given givenFlow) error {
+	print, err := rules.Fingerprint(given.Document)
+	if err != nil {
+		return err
+	}
+	f, err := flowByID(tx, given.name, true)
+	isNew := errors.Is(err, errNoFlow)
+	if err != nil && !isNew {
+		return err
+	}
+	if !isNew && (given.Number <= f.Given || f.GivenPrint.String == print) {
+		if given.Number > f.Given { // only the drawing changed
+			return tx.Exec(`UPDATE "flow_flow" SET "given" = ? WHERE "id" = ?`, given.Number, f.ID).Error
+		}
+		return nil
+	}
+	d, problems := rules.Parse(given.Document)
+	if d != nil {
+		cat, err := e.catalog(ctx, tx)
+		if err != nil {
+			return err
+		}
+		problems = rules.Check(d, cat, e.Language)
+	}
+	if rules.Broken(problems) { // it was checked when it was generated, so a component is another one than it was then
+		e.Logger.ErrorContext(ctx, "flow: a flow of the application cannot run and is not published", "flow", given.name, "problems", problems)
+		if isNew {
+			return tx.Exec(`INSERT INTO "flow_flow" ("id", "title", "origin", "draft", "draft_rev") VALUES (?, ?, 'yaml', ?::json, 1)`, given.name, given.name, string(given.Document)).Error
+		}
+		return nil
+	}
+	if isNew {
+		if err := tx.Exec(`INSERT INTO "flow_flow" ("id", "title", "description", "origin") VALUES (?, ?, ?, 'yaml')`, given.name, d.Called(), null(d.Description)).Error; err != nil {
+			return err
+		}
+	}
+	source, same := "yaml", ""
+	if !isNew && f.Current.Valid {
+		if same, source, err = e.printOf(tx, f.ID, f.Current.Int64); err != nil {
+			return err
+		}
+	}
+	set := `UPDATE "flow_flow" SET "origin" = 'yaml', "given" = ?, "given_print" = ? WHERE "id" = ?`
+	if err := tx.Exec(set, given.Number, print, given.name).Error; err != nil {
+		return err
+	}
+	if same == print { // what is on the canvas has come back as YAML: from now on it follows the file again
+		return tx.Exec(`UPDATE "flow_version" SET "source" = 'yaml' WHERE "flow" = ? AND "number" = ?`, f.ID, f.Current.Int64).Error
+	}
+	number, err := e.addVersion(tx, version{flow: given.name, doc: d, text: given.Document, source: "yaml"})
+	if err != nil {
+		return err
+	}
+	if source != "yaml" {
+		return tx.Exec(`UPDATE "flow_flow" SET "offered" = ? WHERE "id" = ?`, number, f.ID).Error
+	}
+	if !isNew && f.Paused && f.Given == 0 { // its file was gone and has come back
+		if err := tx.Exec(`UPDATE "flow_flow" SET "paused" = false WHERE "id" = ?`, f.ID).Error; err != nil {
+			return err
+		}
+	}
+	return e.follow(tx, given.name, number, d)
+}

@@ -202,6 +202,9 @@ func (m *Machine) May(v *Visit, p Person) (insteadOf *Person, why string) {
 	if v.Kind == kindUndo {
 		who, except = m.Run.Visit(v.Of).Back.By, &[]any{}
 	}
+	if v.Wait.Who != nil {
+		who = v.Wait.Who
+	}
 	scope := m.scope(v.Place)
 	if m.excepted(except, p, scope) {
 		return nil, "own-work"
@@ -215,6 +218,79 @@ func (m *Machine) May(v *Visit, p Person) (insteadOf *Person, why string) {
 		}
 	}
 	return nil, "not-yours"
+}
+
+// Deciders are who may decide about a visit, as the task has them: roles, persons, and who may not.
+type Deciders struct {
+	Who                     Who
+	Roles, Persons, Without []string
+}
+
+// Deciders finds who may decide about a visit.
+func (m *Machine) Deciders(v *Visit) Deciders {
+	s := m.Doc.Step(v.Step)
+	who, except := s.Who, s.Except
+	if v.Kind == kindUndo {
+		who, except = m.Run.Visit(v.Of).Back.By, &[]any{}
+	}
+	if v.Wait != nil && v.Wait.Who != nil {
+		who = v.Wait.Who
+	}
+	if except == nil {
+		except = &[]any{map[string]any{"from": "start.by"}}
+	}
+	out, scope := Deciders{}, m.scope(v.Place)
+	if who != nil {
+		out.Who = *who
+		out.add(who, scope)
+	}
+	for _, x := range *except {
+		if id := personOf(x, scope); id != "" {
+			out.Without = append(out.Without, id)
+		}
+	}
+	return out
+}
+
+func (d *Deciders) add(who *Who, s when.Scope) {
+	if who.Role != "" {
+		d.Roles = append(d.Roles, who.Role)
+	}
+	if id := personOf(who.Person, s); id != "" {
+		d.Persons = append(d.Persons, id)
+	}
+	for i := range who.Any {
+		d.add(&who.Any[i], s)
+	}
+}
+
+// personOf is the id of a person that an expression means.
+func personOf(x any, s when.Scope) string {
+	v, _ := when.Value(x, s)
+	if ref, ok := v.(map[string]any); ok {
+		v = ref["id"]
+	}
+	id, _ := v.(string)
+	return id
+}
+
+// Nobody stops at a decision that nobody can take.
+func (m *Machine) Nobody(v *Visit) {
+	if v.Active() && v.State == WaitsFor {
+		m.stick(v, "nobody", nil)
+		m.settle()
+	}
+}
+
+// HandOver gives a decision to somebody else.
+func (m *Machine) HandOver(v *Visit, to Who, by map[string]any) {
+	m.log("handed-over", v, by, map[string]any{"to": to.Person})
+	if v.State == Stuck && v.Kind == kindDo {
+		v.Problem = nil
+		kinds["approval"].enter(m, v, m.Doc.Step(v.Step))
+	}
+	v.Wait.Who = &to
+	m.settle()
 }
 
 // belongs says whether a person is one of who.
@@ -231,6 +307,9 @@ func belongs(who *Who, p Person, s when.Scope) bool {
 	return slices.ContainsFunc(who.Any, func(w Who) bool { return belongs(&w, p, s) })
 }
 
+// Belongs says whether a person is one of who, where who is written down and not found in a process.
+func Belongs(who *Who, p Person) bool { return belongs(who, p, when.Scope{}) }
+
 func (m *Machine) excepted(except *[]any, p Person, s when.Scope) bool {
 	if except == nil {
 		except = &[]any{map[string]any{"from": "start.by"}}
@@ -238,13 +317,7 @@ func (m *Machine) excepted(except *[]any, p Person, s when.Scope) bool {
 	return slices.ContainsFunc(*except, func(x any) bool { return isPerson(x, p, s) })
 }
 
-func isPerson(x any, p Person, s when.Scope) bool {
-	v, clear := when.Value(x, s)
-	if ref, ok := v.(map[string]any); ok {
-		v = ref["id"]
-	}
-	return clear && v == p.ID && p.ID != ""
-}
+func isPerson(x any, p Person, s when.Scope) bool { return p.ID != "" && personOf(x, s) == p.ID }
 
 // Decide is the answer of somebody who may give it.
 func (m *Machine) Decide(v *Visit, outcome, note string, p Person, insteadOf *Person) {

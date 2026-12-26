@@ -38,10 +38,11 @@ func init() {
 			}
 		},
 		enter: func(m *Machine, v *Visit, s *Step) {
-			v.State, v.Wait = WaitsFor, &Wait{Kind: "event", Until: m.after(s.Due)}
-			v.Due = v.Wait.Until
+			now := m.Now
+			v.State, v.Wait, v.Due = WaitsFor, &Wait{Kind: "event", Until: m.after(s.Due), Look: true}, &now
 		},
 		due: func(m *Machine, v *Visit, s *Step) {
+			v.Wait.Look = false // the engine has looked, and there was nothing
 			if v.Wait.Until == nil || m.Now.Before(*v.Wait.Until) {
 				v.Due = v.Wait.Until
 				return

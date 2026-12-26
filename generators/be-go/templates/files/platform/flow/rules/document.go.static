@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
+	"slices"
 )
 
 // APIVersion is the format this package runs.
@@ -63,7 +64,11 @@ type Manual struct {
 type Ask struct {
 	Name string `json:"name"`
 	Field
+	raw json.RawMessage
 }
+
+// MarshalJSON gives the question as it was written.
+func (a Ask) MarshalJSON() ([]byte, error) { return a.raw, nil }
 
 // UnmarshalJSON reads the name and the field, which has its own way of reading.
 func (a *Ask) UnmarshalJSON(data []byte) error {
@@ -71,7 +76,7 @@ func (a *Ask) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &named); err != nil {
 		return err
 	}
-	a.Name = named.Name
+	a.Name, a.raw = named.Name, slices.Clone(data)
 	return json.Unmarshal(data, &a.Field)
 }
 

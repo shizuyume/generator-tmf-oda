@@ -18,6 +18,7 @@ import (
 	"tmfoda/internal/config"
 	"tmfoda/internal/domain"
 	"tmfoda/internal/emit"
+	"tmfoda/internal/flow" // and with it the built-in component orchestrator
 	"tmfoda/internal/ir"
 	"tmfoda/internal/plan"
 	"tmfoda/internal/profile"
@@ -113,6 +114,7 @@ func newRoot(stdout, stderr io.Writer) *cobra.Command {
 		planCmd(g),
 		emitCmd(g),
 		solutionCmd(g),
+		flow.Command(),
 	)
 	return root
 }

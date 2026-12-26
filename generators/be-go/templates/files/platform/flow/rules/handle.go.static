@@ -52,6 +52,19 @@ func (r *Run) StuckAt(step string) *Visit {
 	return nil
 }
 
+// Unable stops at a step that cannot be done here: what it calls is gone, or something is wrong inside.
+func (m *Machine) Unable(v *Visit, code string) {
+	m.stick(v, code, map[string]any{"title": m.Doc.Step(v.Step).Called()})
+	m.settle()
+}
+
+// Wrong stops at a step whose input the component would not understand.
+func (m *Machine) Wrong(v *Visit, title string) {
+	in, _ := m.Fields(m.Doc.Step(v.Step))
+	m.stick(v, "input", map[string]any{"title": titleIn(in, title)})
+	m.settle()
+}
+
 // Allows says whether one of these can be done about a visit.
 func (v *Visit) Allows(what string) bool {
 	return v.State == Stuck && slices.Contains(may[v.Problem.Code], what)
