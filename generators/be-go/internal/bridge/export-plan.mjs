@@ -7,8 +7,9 @@
 // would drift. Node runs at generate time only (decision D-A, approved 2026-12-20).
 //
 // Usage: node export-plan.mjs --spec <file> [--md <file>] [--overrides <json file>]
-//          [--ref-strategy table|flatten] [--soft-delete roots|all] [--nested-routes]
-// Output (stdout): { bridgeVersion, ir, plans: [{resource, entities, nested}], names, warnings }
+//          [--ref-strategy table|flatten] [--soft-delete roots|all] [--nested-routes] [--normal full]
+// Output (stdout): { bridgeVersion, ir, plans: [{resource, entities, nested}], names, warnings },
+// with --normal full also { exceptions, references }: see be-nest/emit/normalPlan.mjs
 // Exit: 0 ok, 2 bad args, 3 spec cannot load, 9 planning error (message on stderr).
 
 import { createHash } from 'node:crypto';
@@ -39,11 +40,14 @@ function parseArgs(argv) {
     else if (a === '--nested-routes') o.nestedRoutes = true;
     else if (a === '--tmf') o.tmf = next();
     else if (a === '--base-path') o.basePath = next();
+    else if (a === '--normal') o.normal = next();
     else fail(2, `unknown argument ${a}`);
   }
   if (!o.spec) fail(2, '--spec is required');
   if (!['table', 'flatten'].includes(o.refStrategy)) fail(2, '--ref-strategy must be table|flatten');
   if (!['roots', 'all'].includes(o.softDelete)) fail(2, '--soft-delete must be roots|all');
+  if (o.normal && o.normal !== 'full') fail(2, '--normal must be full');
+  if (o.normal && (o.refStrategy !== 'table' || o.softDelete !== 'roots')) fail(2, '--normal full has tables for everything, and soft-deletes records only');
   return o;
 }
 
@@ -57,6 +61,7 @@ const { loadSpec } = await imp('shared/ingest/loadSpec.mjs');
 const { buildIR } = await imp('shared/ir/buildIR.mjs');
 const { mergeMarkdown } = await imp('shared/ir/mergeMarkdown.mjs');
 const { buildEntityPlan, resolveEntityNames } = await imp('be-nest/emit/entityPlan.mjs');
+const { normalPlans, normalReport } = await imp('be-nest/emit/normalPlan.mjs');
 const { nestedRouteInfo, parentKeyColumn } = await imp('be-nest/emit/nestedRoutes.mjs');
 const { buildCtk } = await imp('be-nest/ctk/buildCtk.mjs');
 
@@ -87,11 +92,14 @@ const ir = buildIR(loaded, {
 const merge = mergeMarkdown(ir, opts.md ?? null);
 if (merge.applied.length) ir.meta.markdownEnrichments = merge.applied;
 
-const warnings = [...(ir.warnings ?? [])];
 const plans = [];
+const normal = opts.normal ? normalPlans(loaded.doc, ir, { overrides }) : null;
+// in third normal form a value of several kinds has a column for each
+const warnings = (ir.warnings ?? []).filter(w => !normal || !/one column cannot hold both/.test(w));
 for (const resource of ir.resources) {
-  const plan = buildEntityPlan(resource, { refStrategy: opts.refStrategy, softDelete: opts.softDelete, overrides });
-  warnings.push(...plan.warnings);
+  const plan = normal?.plans.find(p => p.resource === resource.name)
+    ?? buildEntityPlan(resource, { refStrategy: opts.refStrategy, softDelete: opts.softDelete, overrides });
+  warnings.push(...(plan.warnings ?? []));
   const nested = nestedRouteInfo(resource, opts.nestedRoutes);
   if (nested) {
     const root = plan.entities.find(e => e.kind === 'root');
@@ -103,7 +111,7 @@ for (const resource of ir.resources) {
   plans.push({ resource: resource.name, entities: plan.entities, nested: nested ?? null });
 }
 
-const { names, merged, errors, collisions } = resolveEntityNames(plans.flatMap(p => p.entities));
+const { names, merged, errors, collisions } = normal ?? resolveEntityNames(plans.flatMap(p => p.entities));
 warnings.push(...collisions);
 
 // tmfgen rejects table names over PostgreSQL's 63-byte limit and asks for a manual
@@ -140,10 +148,11 @@ const ctk = buildCtk(ir).files
 process.stdout.write(JSON.stringify({
   ctk,
   bridgeVersion: BRIDGE_VERSION,
-  options: { refStrategy: opts.refStrategy, softDelete: opts.softDelete, nestedRoutes: opts.nestedRoutes },
+  options: { refStrategy: opts.refStrategy, softDelete: opts.softDelete, nestedRoutes: opts.nestedRoutes, ...(opts.normal ? { normal: opts.normal } : {}) },
   ir,
   plans,
   names: Object.fromEntries(names),
   merged,
   warnings,
+  ...(normal ? normalReport(plans, names) : {}),
 }, null, 2));
