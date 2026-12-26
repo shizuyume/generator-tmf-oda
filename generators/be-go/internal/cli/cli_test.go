@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +12,10 @@ import (
 
 const repoRoot = "../../../.."
 
-var spec736 = filepath.Join(repoRoot, "documents", "tmf736", "5.0.0")
+// documents holds the specs of TM Forum. They are not in git; TMFGEN_DOCUMENTS says where they are.
+var documents = cmp.Or(os.Getenv("TMFGEN_DOCUMENTS"), filepath.Join(repoRoot, "documents"))
+
+var spec736 = filepath.Join(documents, "tmf736", "5.0.0")
 
 func run(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
@@ -28,7 +32,7 @@ func needBridge(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repoRoot, "generators")); err != nil {
 		t.Fatalf("repoRoot does not point at the workspace: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(repoRoot, "documents")); err != nil {
+	if _, err := os.Stat(documents); err != nil {
 		t.Skip("documents/ not in workspace")
 	}
 	if _, err := os.Stat(spec736); err != nil {
