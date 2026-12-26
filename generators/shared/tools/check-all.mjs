@@ -200,6 +200,12 @@ const gates = [
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
+  {
+    name: 'capabilities (capabilities/v1 schema and example, and the rules that services and browser share: shared/capabilities/vectors.json)',
+    cmd: ['shared/capabilities/check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',

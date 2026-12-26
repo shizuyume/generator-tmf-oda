@@ -100,6 +100,8 @@ var Parts = []Part{
 	{Name: "when", Platform: []string{"when"}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
+	// What every component can do, how to ask for it and what an answer means (internal/capability).
+	{Name: "capability", Platform: []string{"capability", "when"}, Solution: true},
 }
 
 // leftOut reports whether a directory below platform/ belongs to parts the service does not have.
