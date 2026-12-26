@@ -48,6 +48,12 @@ func (p Place) Name(doc *ir.Document) error {
 		n.TableName = table
 		doc.Names[key] = n
 	}
+	for i := range doc.Exceptions {
+		doc.Exceptions[i].Table = gen.Identifier(p.Tables + doc.Exceptions[i].Table)
+	}
+	for i := range doc.References {
+		doc.References[i].Table = gen.Identifier(p.Tables + doc.References[i].Table)
+	}
 	root := map[string]string{}
 	for _, pl := range doc.Plans {
 		root[pl.Resource] = doc.Names[pl.Root().Key].TableName
@@ -69,6 +75,9 @@ type Solution struct {
 	ir.Solution
 	// Shapes say which error body the paths of each API have.
 	Shapes []Shape
+	// Offers are what the orchestrator may ask of each component, as permissions: the actions and
+	// queries of its capability list.
+	Offers map[string][]string
 }
 
 // Shape is the error body of the paths below one base path.

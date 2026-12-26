@@ -13,9 +13,14 @@ import (
 	"tmfoda/templates"
 )
 
-func doc(t *testing.T) *ir.Document {
+func doc(t *testing.T) *ir.Document { return fixture(t, "tmf736") }
+
+// parcel has every shape that tables in third normal form have a rule for.
+func parcel(t *testing.T) *ir.Document { return fixture(t, "parcel") }
+
+func fixture(t *testing.T, name string) *ir.Document {
 	t.Helper()
-	d, err := ir.Load("../ir/testdata/tmf736.bridge.json")
+	d, err := ir.Load("../ir/testdata/" + name + ".bridge.json")
 	if err != nil {
 		t.Fatal(err)
 	}

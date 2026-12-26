@@ -1,0 +1,401 @@
+package filter
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Tree is a table and what can be reached from it, for records that are rows of many tables
+// (platform/tree). A path can go through objects and lists, however deep:
+//
+//	productOrderItem.product.productCharacteristic.name=colour
+//	filter=productOrderItem.product.productCharacteristic[?(@.name=='colour' && @.value=='red')]
+//
+// Attribute-style keys that go through the same list are about the same element of it.
+type Tree struct {
+	Table string
+	Attrs map[string]Attr   // "" in a list of plain values: the value itself
+	Mixed map[string]Mixed  // the same for values that are not always of one kind
+	Ones  map[string]Branch // objects: Column is the one here that leads to them
+	Lists map[string]Branch // Column is the one there that leads here
+}
+
+// Branch is where an attribute leads.
+type Branch struct {
+	Column string
+	To     func() *Tree
+}
+
+// Mixed are the columns of a value that can be of several kinds; "" = it never is one.
+type Mixed struct {
+	Text, Number, Boolean string
+	List                  *Branch
+}
+
+// BuildTree is Build for such a record.
+func BuildTree(root *Tree, q url.Values, lim Limits) (*Query, error) {
+	out := &Query{}
+	if err := root.build(out, q, lim.orDefaults()); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (t *Tree) build(out *Query, q url.Values, lim Limits) (err error) {
+	defer guard(&err)
+	own := &Schema{Table: t.Table, Sortable: map[string]string{}}
+	for name, a := range t.Attrs {
+		own.Sortable[name] = a.Column
+	}
+	if a, ok := t.Attrs["name"]; ok && a.Type == String {
+		own.NameColumn = a.Column
+	}
+	if a, ok := t.Attrs["description"]; ok && a.Type == String {
+		own.DescriptionColumn = a.Column
+	}
+	if err := own.build(out, url.Values{"name": q["name"], "q": q["q"], "sort": q["sort"]}, lim); err != nil {
+		return err
+	}
+	if len(q["filter"]) > lim.MaxParams {
+		fail("more than %d filter= parameters", lim.MaxParams)
+	}
+	for i, f := range q["filter"] {
+		path, expr := parseTree(f, lim)
+		out.Where = append(out.Where, t.clause("f"+strconv.Itoa(i), func(c *treeSQL, s *scope) string {
+			if len(path) == 0 {
+				return c.expr(s, expr)
+			}
+			return c.element(s, path, func(in *scope) string { return c.expr(in, expr) })
+		}))
+	}
+	if g := t.asked(q, lim); g != nil {
+		out.Where = append(out.Where, t.clause("a", func(c *treeSQL, s *scope) string { return c.group(s, g) }))
+	}
+	return nil
+}
+
+// parseTree is parseScope with a list that can be anywhere below the record.
+func parseTree(expr string, lim Limits) (list []string, e Node) {
+	if len(expr) > lim.MaxLength {
+		fail("longer than %d characters", lim.MaxLength)
+	}
+	p := &parser{toks: tokenize(expr), src: expr, lim: lim}
+	if p.isSym("$") {
+		p.pos++
+	} else {
+		list = append(list, p.segment())
+	}
+	for p.isSym(".") {
+		p.pos++
+		list = append(list, p.segment())
+	}
+	p.expectSym("[")
+	p.expectSym("?(")
+	e = p.or(0)
+	p.expectSym(")")
+	p.expectSym("]")
+	if t := p.peek(); t != nil {
+		fail("unexpected text at %d", t.pos)
+	}
+	return list, e
+}
+
+// group is what attribute-style keys ask of one row: conditions, and what they ask of an element of
+// the lists below it.
+type group struct {
+	conds []*Cond
+	order []string
+	lists map[string]*group // by the path to the list
+}
+
+func (g *group) list(path string) *group {
+	if in, ok := g.lists[path]; ok {
+		return in
+	}
+	if g.lists == nil {
+		g.lists = map[string]*group{}
+	}
+	in := &group{}
+	g.lists[path] = in
+	g.order = append(g.order, path)
+	return in
+}
+
+// asked collects the attribute-style keys this record can be filtered by; nil = none.
+func (t *Tree) asked(q url.Values, lim Limits) *group {
+	root, any := &group{}, false
+	for _, key := range sortedKeys(q) {
+		if slices.Contains(reserved, key) || !isAttrPath(key) {
+			continue
+		}
+		path, _, conds := attributeConds(key, q[key])
+		if len(conds) == 0 || !t.knows(path) {
+			continue
+		}
+		n := 0
+		for _, c := range conds {
+			text, _ := c.Value.(string)
+			if len(text) > lim.MaxLength {
+				fail("%s: longer than %d characters", key, lim.MaxLength)
+			}
+			n += countConds(anyOf(c))
+		}
+		if n > lim.MaxConditions {
+			fail("%s: more than %d conditions", key, lim.MaxConditions)
+		}
+		g, rest := t.place(root, path)
+		for _, c := range conds {
+			g.conds = append(g.conds, &Cond{Path: rest, Op: c.Op, Value: c.Value})
+		}
+		any = true
+	}
+	if !any {
+		return nil
+	}
+	return root
+}
+
+// place finds the group of a path, and what is left of the path below it.
+func (t *Tree) place(g *group, path []string) (*group, []string) {
+	at := t
+	for i, step := range path {
+		if one, ok := at.Ones[step]; ok {
+			at = one.To()
+			continue
+		}
+		list, ok := at.Lists[step]
+		if !ok {
+			break
+		}
+		return list.To().place(g.list(joinPath(path[:i+1])), path[i+1:])
+	}
+	return g, path
+}
+
+// knows reports whether a path leads to a value.
+func (t *Tree) knows(path []string) bool {
+	for i, step := range path {
+		if b, ok := t.Ones[step]; ok {
+			t = b.To()
+			continue
+		}
+		if b, ok := t.Lists[step]; ok {
+			t = b.To()
+			continue
+		}
+		return i == len(path)-1 && t.has(step)
+	}
+	return t.has("")
+}
+
+func (t *Tree) has(name string) bool {
+	_, plain := t.Attrs[name]
+	_, mixed := t.Mixed[name]
+	return plain || mixed
+}
+
+func (t *Tree) known() string {
+	names := append(sortedKeys(t.Attrs), sortedKeys(t.Mixed)...)
+	for _, name := range append(sortedKeys(t.Ones), sortedKeys(t.Lists)...) {
+		names = append(names, name+".…")
+	}
+	return strings.Join(slices.DeleteFunc(names, func(n string) bool { return n == "" }), ", ")
+}
+
+// scope is the rows of one table in a query, with the objects that are joined to them.
+type scope struct {
+	tree  *Tree
+	alias string
+	joins []string
+	at    map[string]string // path of an object → its alias
+}
+
+type treeSQL struct {
+	prefix string
+	scopes int
+	args   []any
+}
+
+// clause is `"<root>"."id" IN (SELECT …)`: a match keeps all of its lists.
+func (t *Tree) clause(prefix string, where func(*treeSQL, *scope) string) Clause {
+	c := &treeSQL{prefix: prefix}
+	return Clause{SQL: col(t.Table, "id") + " IN " + c.rows(t, "id", where), Args: c.args}
+}
+
+// rows is a query for column of the rows of t that where holds for.
+func (c *treeSQL) rows(t *Tree, column string, where func(*treeSQL, *scope) string) string {
+	s := &scope{tree: t, alias: c.prefix + strconv.Itoa(c.scopes), at: map[string]string{}}
+	c.scopes++
+	condition := where(c, s)
+	// a row inside of another one has no owner, and one NULL would make NOT IN say nothing
+	return fmt.Sprintf("(SELECT %s FROM %s AS %s%s WHERE %s IS NOT NULL AND %s)",
+		col(s.alias, column), quote(t.Table), quote(s.alias), strings.Join(s.joins, ""), col(s.alias, column), condition)
+}
+
+// object is where a path of objects leads in s.
+func (s *scope) object(path []string) (alias string, t *Tree) {
+	alias, t = s.alias, s.tree
+	for i, step := range path {
+		b := t.Ones[step]
+		t = b.To()
+		at := joinPath(path[:i+1])
+		if s.at[at] == "" {
+			s.at[at] = s.alias + "_" + strconv.Itoa(len(s.joins))
+			s.joins = append(s.joins, fmt.Sprintf(" LEFT JOIN %s AS %s ON %s = %s", quote(t.Table), quote(s.at[at]), col(s.at[at], "id"), col(alias, b.Column)))
+		}
+		alias = s.at[at]
+	}
+	return alias, t
+}
+
+// objects is how many steps of a path are objects.
+func (t *Tree) objects(path []string) int {
+	for i, step := range path {
+		b, ok := t.Ones[step]
+		if !ok {
+			return i
+		}
+		t = b.To()
+	}
+	return len(path)
+}
+
+func (c *treeSQL) expr(s *scope, e Node) string {
+	join := func(items []Node, by string) string {
+		parts := make([]string, len(items))
+		for i, item := range items {
+			parts[i] = c.expr(s, item)
+		}
+		return "(" + strings.Join(parts, by) + ")"
+	}
+	switch e := e.(type) {
+	case *Cond:
+		return c.cond(s, e, e.Path)
+	case *Not:
+		return "NOT (" + c.expr(s, e.Item) + ")"
+	case *And:
+		return join(e.Items, " AND ")
+	case *Or:
+		return join(e.Items, " OR ")
+	}
+	fail("unsupported expression %T", e)
+	return ""
+}
+
+func (c *treeSQL) group(s *scope, g *group) string {
+	var parts []string
+	for _, cond := range g.conds {
+		parts = append(parts, c.expr(s, anyOf(cond)))
+	}
+	for _, list := range g.order {
+		parts = append(parts, c.element(s, strings.Split(list, "."), func(in *scope) string { return c.group(in, g.lists[list]) }))
+	}
+	return "(" + strings.Join(parts, " AND ") + ")"
+}
+
+// element holds when a list below s has an element that where holds for.
+func (c *treeSQL) element(s *scope, path []string, where func(*scope) string) string {
+	n := s.tree.objects(path)
+	alias, t := s.object(path[:n])
+	if n == len(path) {
+		fail(`"%s" is no list`, joinPath(path))
+	}
+	list, ok := t.Lists[path[n]]
+	if !ok {
+		fail(`unknown list "%s" (there is: %s)`, joinPath(path), t.known())
+	}
+	return col(alias, "id") + " IN " + c.rows(list.To(), list.Column, func(_ *treeSQL, in *scope) string {
+		if rest := path[n+1:]; len(rest) > 0 {
+			return c.element(in, rest, where)
+		}
+		return where(in)
+	})
+}
+
+// cond compares what path leads to from s. In a list, one element has to fit.
+func (c *treeSQL) cond(s *scope, e *Cond, path []string) string {
+	n := s.tree.objects(path)
+	t := s.tree
+	for _, step := range path[:n] {
+		t = t.Ones[step].To()
+	}
+	name := joinPath(path[n:])
+	if t.has(name) {
+		alias, _ := s.object(path[:n])
+		if a, ok := t.Attrs[name]; ok {
+			return c.compare(alias, a, e)
+		}
+		return c.mixed(alias, t.Mixed[name], e)
+	}
+	if n < len(path) {
+		if _, ok := t.Lists[path[n]]; ok {
+			return c.element(s, path[:n+1], func(in *scope) string { return c.cond(in, e, path[n+1:]) })
+		}
+	}
+	fail(`unknown attribute "%s" (filterable: %s)`, joinPath(e.Path), t.known())
+	return ""
+}
+
+// compare is one condition on one column, as in any other table.
+func (c *treeSQL) compare(alias string, a Attr, e *Cond) string {
+	label := joinPath(e.Path)
+	one := &scopeSQL{node: node{attrs: map[string]Attr{label: a}}, alias: alias, label: "$"}
+	sql := one.cond(&Cond{Path: []string{label}, Op: e.Op, Value: e.Value, IgnoreCase: e.IgnoreCase})
+	c.args = append(c.args, one.args...)
+	return sql
+}
+
+// mixed compares a value that can be of several kinds, as the kinds that what it is compared with can be.
+func (c *treeSQL) mixed(alias string, m Mixed, e *Cond) string {
+	if e.Op == OpNe {
+		same := c.mixed(alias, m, &Cond{Path: e.Path, Op: OpEq, Value: e.Value})
+		return "NOT COALESCE(" + same + ", FALSE)"
+	}
+	if e.Value == nil {
+		var parts []string
+		for _, column := range []string{m.Text, m.Number, m.Boolean} {
+			if column != "" {
+				parts = append(parts, col(alias, column)+" IS NULL")
+			}
+		}
+		return "(" + strings.Join(parts, " AND ") + ")"
+	}
+	var parts []string
+	for _, k := range kindsOf(m, e) {
+		parts = append(parts, c.compare(alias, k, e))
+	}
+	if m.List != nil {
+		list := m.List.To()
+		parts = append(parts, col(alias, "id")+" IN "+c.rows(list, m.List.Column, func(_ *treeSQL, in *scope) string {
+			return c.mixed(in.alias, list.Mixed[""], e)
+		}))
+	}
+	if len(parts) == 0 {
+		fail("%s cannot be compared with %s", joinPath(e.Path), jsonText(e.Value))
+	}
+	return "(" + strings.Join(parts, " OR ") + ")"
+}
+
+// kindsOf are the columns a value can be compared with. Which of two texts comes first says nothing
+// about numbers, so an order is only looked for among values of the same kind.
+func kindsOf(m Mixed, e *Cond) []Attr {
+	text, isText := e.Value.(string)
+	_, number := e.Value.(float64)
+	_, isBool := e.Value.(bool)
+	number = number || isText && isNumber(text)
+	order := e.Op != OpEq && e.Op != OpContains
+	var out []Attr
+	if m.Text != "" && !(order && number) && !(order && isBool) {
+		out = append(out, Attr{Column: m.Text, Type: String})
+	}
+	if m.Number != "" && number && e.Op != OpContains {
+		out = append(out, Attr{Column: m.Number, Type: Number})
+	}
+	if m.Boolean != "" && (isBool || text == "true" || text == "false") && e.Op == OpEq {
+		out = append(out, Attr{Column: m.Boolean, Type: Boolean})
+	}
+	return out
+}

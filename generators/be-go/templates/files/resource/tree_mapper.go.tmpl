@@ -1,0 +1,191 @@
+package {{.R.Package}}
+
+import (
+	"cmp"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/tmf"
+	"{{.Module}}/internal/platform/tree"
+)
+
+// builder carries what payload→model mapping needs beyond the payload:
+// looking for the records of this API that a reference is about (inside the transaction).
+type builder struct {
+	// attach looks for one: it returns the id, or nil to leave out an optional reference to a
+	// record that is not there.
+	attach func(table, id, path string, required bool) *string
+}
+
+func ptr[T any](v T) *T { return &v }
+
+var (
+	_ = json.Valid
+	_ = cmp.Or[string]
+	_ = time.Time{}
+	_ = tmf.Href
+)
+{{range .R.Models}}{{$m := .}}{{if .List}}
+// new{{.Class}} are the rows of a list of plain values.
+func new{{.Class}}(values []{{if .Several}}tree.Any{{else}}{{.Value.WireType}}{{end}}) []model.{{.Class}} {
+	rows := make([]model.{{.Class}}, len(values))
+	for i, v := range values {
+		rows[i] = model.{{.Class}}{ID: uuid.NewString(), {{(.FieldByRole "sortOrder").Name}}: ptr(int64(i))
+{{- with .Several}}{{with .Text}}, {{.Name}}: v.Text{{end}}{{with .Number}}, {{.Name}}: v.Number{{end}}{{with .Boolean}}, {{.Name}}: v.Boolean{{end}}{{with .Object}}, {{.Name}}: v.Object{{end}}
+{{- else}}, {{.Value.Name}}: {{if eq .Value.Base "json"}}v{{else}}&v{{end}}{{end}}}
+	}
+	return rows
+}
+
+func shown{{.Class}}(rows []model.{{.Class}}) []{{if .Several}}tree.Any{{else}}{{.Value.WireType}}{{end}} {
+	out := make([]{{if .Several}}tree.Any{{else}}{{.Value.WireType}}{{end}}, len(rows))
+	for i, m := range rows {
+{{- with .Several}}
+		out[i] = tree.Any{ {{- with .Text}}Text: m.{{.Name}}, {{end}}{{with .Number}}Number: m.{{.Name}}, {{end}}{{with .Boolean}}Boolean: m.{{.Name}}, {{end}}{{with .Object}}Object: m.{{.Name}}{{end -}} }
+{{- else}}
+{{- with .Value}}
+{{- if eq .Base "json"}}
+		out[i] = m.{{.Name}}
+{{- else if eq .Base "time"}}
+		out[i] = m.{{.Name}}.UTC()
+{{- else}}
+		out[i] = *m.{{.Name}}
+{{- end}}
+{{- end}}
+{{- end}}
+	}
+	return out
+}
+{{else}}
+// toModel maps a validated payload to a new {{.Class}} row and all that hang on it.
+func (in *{{.InputName}}) toModel(b *builder) *model.{{.Class}} {
+	m := &model.{{.Class}}{ID: {{if eq .Kind "root"}}cmp.Or(in.ID.V, uuid.NewString()){{else}}uuid.NewString(){{end}}}
+{{- range $f := .Fields}}
+{{- if and .OnWire (ne .Role "pk")}}
+{{- if eq .Base "json"}}
+	m.{{.Name}} = in.{{.Name}}.V
+{{- else if .Initial}}
+	m.{{.Name}} = in.{{.Name}}.Or({{$f.InitialExpr}})
+{{- else}}
+	m.{{.Name}} = in.{{.Name}}.Ptr()
+{{- end}}
+{{- end}}
+{{- end}}
+{{- range .Mixed}}{{$x := .}}
+{{- with .Text}}
+	m.{{.Name}} = in.{{$x.Name}}.V.Text
+{{- end}}
+{{- with .Number}}
+	m.{{.Name}} = in.{{$x.Name}}.V.Number
+{{- end}}
+{{- with .Boolean}}
+	m.{{.Name}} = in.{{$x.Name}}.V.Boolean
+{{- end}}
+{{- with .Object}}
+	m.{{.Name}} = in.{{$x.Name}}.V.Object
+{{- end}}
+{{- with .List}}
+	m.{{.Name}} = new{{.Model.Class}}(in.{{$x.Name}}.V.List)
+{{- end}}
+{{- end}}
+{{- range .Refs}}
+	m.{{.Name}} = {{if .Checks}}b.about{{.Model.Class}}(in.{{.Name}}, {{quote .Checks.Table}}, {{quote .Wire}}, {{.Required}}){{else}}tree.Row(in.{{.Name}}, b, (*{{.Model.InputName}}).{{.Model.Maker}}){{end}}
+{{- end}}
+{{- range .WireChildren}}
+{{- if .Model.List}}
+	m.{{.Name}} = new{{.Model.Class}}(in.{{.Name}}.V)
+{{- else}}
+	m.{{.Name}} = tree.RowsOf(in.{{.Name}}, b, (*{{.Model.InputName}}).{{.Model.Maker}}, func(m *model.{{.Model.Class}}, i int64) { m.{{(.Model.FieldByRole "sortOrder").Name}} = &i })
+{{- end}}
+{{- end}}
+{{- with .Nest}}
+	m.{{.Name}} = tree.RowsOf(in.{{.Name}}, b, (*{{$m.InputName}}).toModel, func(m *model.{{$m.Class}}, i int64) { m.{{($m.FieldByRole "sortOrder").Name}} = &i })
+{{- end}}
+	return m
+}
+{{- with .Nest}}
+
+// toTree is toModel for a row that is inside of no other one: those that are inside of it are told so.
+func (in *{{$m.InputName}}) toTree(b *builder) *model.{{$m.Class}} {
+	m := in.toModel(b)
+	settle{{$m.Class}}(m.{{.Name}}, m.ID, m.ID)
+	return m
+}
+
+func settle{{$m.Class}}(rows []model.{{$m.Class}}, parent, root string) {
+	for i := range rows {
+		rows[i].{{.Parent.Name}}, rows[i].{{.Root.Name}} = &parent, &root
+		settle{{$m.Class}}(rows[i].{{.Name}}, rows[i].ID, root)
+	}
+}
+{{- end}}
+
+// to{{.Class}}Response maps a row and what hangs on it to its representation.
+func to{{.Class}}Response(m *model.{{.Class}}, _ string) {{.Class}}Response {
+	return {{.Class}}Response{
+{{- range .WireFields}}
+{{- if eq .Role "pk"}}
+		{{.Name}}: ptr(m.ID),
+{{- else if and (eq .Role "wireID") (eq $m.Kind "child") (not $m.RefLike)}}
+		{{.Name}}: cmp.Or(m.{{.Name}}, &m.ID), // no client id: expose the surrogate (parity B-36)
+{{- else if eq .Base "time"}}
+		{{.Name}}: tree.UTC(m.{{.Name}}),
+{{- else}}
+		{{.Name}}: m.{{.Name}},
+{{- end}}
+{{- end}}
+{{- if eq .Kind "root"}}
+		Href:       tmf.Href(BasePath, Segment, m.ID),
+		RowVersion: m.RowVersion,
+{{- end}}
+{{- range .Mixed}}
+		{{.Name}}: tree.Any{ {{- with .Text}}Text: m.{{.Name}}, {{end}}{{with .Number}}Number: m.{{.Name}}, {{end}}{{with .Boolean}}Boolean: m.{{.Name}}, {{end}}{{with .Object}}Object: m.{{.Name}}{{end -}} }.Or({{with .List}}shown{{.Model.Class}}(m.{{.Name}}){{else}}nil{{end}}),
+{{- end}}
+{{- range .Refs}}
+		{{.Name}}: tree.Shown(m.{{.Name}}, to{{.Model.Class}}Response),
+{{- end}}
+{{- range .WireChildren}}
+		{{.Name}}: {{if .Model.List}}shown{{.Model.Class}}(m.{{.Name}}){{else}}tree.Each(m.{{.Name}}, to{{.Model.Class}}Response){{end}},
+{{- end}}
+{{- with .Nest}}
+		{{.Name}}: tree.Each(m.{{.Name}}, to{{$m.Class}}Response),
+{{- end}}
+	}
+}
+
+// gather{{.Class}} notes m and what is below it that does not go with it when it is deleted: a row
+// goes with the one it belongs to, not with the one that refers to it.
+func gather{{.Class}}(m *model.{{.Class}}, found map[string][]string) {
+	if m == nil {
+		return
+	}
+{{- if eq .Kind "ref"}}
+	found[{{quote .Table}}] = append(found[{{quote .Table}}], m.ID)
+{{- end}}
+{{- range .Refs}}
+	gather{{.Model.Class}}(m.{{.Name}}, found)
+{{- end}}
+{{- range .WireChildren}}
+{{- if not .Model.List}}
+	tree.Gather(m.{{.Name}}, found, gather{{.Model.Class}})
+{{- end}}
+{{- end}}
+{{- with .Nest}}
+	tree.Gather(m.{{.Name}}, found, gather{{$m.Class}})
+{{- end}}
+}
+{{end}}{{end}}
+{{- range .R.CheckedModels}}
+
+// about{{.Class}} is a reference to a record of this API, which has to be there.
+func (b *builder) about{{.Class}}(in jsonx.Field[*{{.InputName}}], table, path string, required bool) *model.{{.Class}} {
+	if !in.Has() || b.attach(table, in.V.{{.WireID.Name}}.V, path, required) == nil {
+		return nil
+	}
+	return in.V.{{.Maker}}(b)
+}
+{{- end}}

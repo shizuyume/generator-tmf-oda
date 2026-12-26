@@ -14,6 +14,11 @@ ALTER TABLE {{sqlIdent $m.Table}} ADD CONSTRAINT {{sqlIdent (constraint "fk" $m.
     FOREIGN KEY ({{sqlIdent .Column}}) REFERENCES {{sqlIdent $m.OwnerModel.Table}} ("id") ON DELETE CASCADE;
 CREATE INDEX {{sqlIdent (constraint "ix" $m.Table .Column)}} ON {{sqlIdent $m.Table}} ({{sqlIdent .Column}});
 {{- end}}
+{{- with .Nest}}{{range $f := .Keys}}
+ALTER TABLE {{sqlIdent $m.Table}} ADD CONSTRAINT {{sqlIdent (constraint "fk" $m.Table .Column)}}
+    FOREIGN KEY ({{sqlIdent .Column}}) REFERENCES {{sqlIdent $m.Table}} ("id") ON DELETE CASCADE;
+CREATE INDEX {{sqlIdent (constraint "ix" $m.Table .Column)}} ON {{sqlIdent $m.Table}} ({{sqlIdent .Column}});
+{{- end}}{{end}}
 {{- range .Refs}}
 ALTER TABLE {{sqlIdent $m.Table}} ADD CONSTRAINT {{sqlIdent (constraint "fk" $m.Table .FK.Column)}}
     FOREIGN KEY ({{sqlIdent .FK.Column}}) REFERENCES {{sqlIdent .Model.Table}} ("id") ON DELETE SET NULL;
@@ -35,5 +40,15 @@ CREATE INDEX {{sqlIdent (constraint "ix" $m.Table (join $key "_"))}} ON {{sqlIde
 {{- if .HasRole "deletedAt"}}
 CREATE INDEX {{sqlIdent (constraint "ix" .Table "live")}} ON {{sqlIdent .Table}} ({{if .HasRole "created"}}"created_date", {{end}}"id") WHERE "deleted_at" IS NULL;
 {{- end}}
+{{- end}}
+{{- end}}
+{{- if .C.Full}}
+
+-- Where each table comes from in the spec, and why a column is JSON.
+{{- range .C.Models}}
+COMMENT ON TABLE {{sqlIdent .Table}} IS {{sqlText .Comment}};
+{{- end}}
+{{- range .C.Exceptions}}
+COMMENT ON COLUMN {{sqlIdent .Table}}.{{sqlIdent .Column}} IS {{sqlText (printf "JSON: %s" .Reason)}};
 {{- end}}
 {{- end}}

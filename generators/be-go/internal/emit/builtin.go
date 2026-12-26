@@ -76,6 +76,14 @@ func RegisterBuiltin(name string, b Builtin) {
 	builtins[name] = b
 }
 
+// BuiltinOf is what a component is built in as; nil when it is generated from something.
+func (d Data) BuiltinOf(c write.Component) *Builtin {
+	if b, ok := builtins[c.Builtin]; ok {
+		return &b
+	}
+	return nil
+}
+
 // Builtins are the names of the built-in components, sorted.
 func Builtins() []string { return keys(builtins) }
 

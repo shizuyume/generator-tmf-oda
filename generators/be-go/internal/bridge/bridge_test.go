@@ -7,7 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
+
+	"tmfoda/internal/ir"
 )
 
 const repoRoot = "../../../.."
@@ -70,6 +73,30 @@ func TestRunTMF736(t *testing.T) {
 	var be *Error
 	if !errors.As(err, &be) || be.Code != ExitSpecLoad {
 		t.Fatalf("missing spec: err=%v", err)
+	}
+}
+
+// What the tests of internal/emit are made from is what the bridge says about that spec today.
+// node internal/bridge/export-plan.mjs --spec ../shared/ir/testdata/parcel.oas.yaml --tmf 999 --normal full
+func TestNormalFixtureIsCurrent(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not on PATH")
+	}
+	generators := filepath.Join(repoRoot, "generators")
+	_, got, err := Run(context.Background(), Options{Spec: filepath.Join(generators, "shared", "ir", "testdata", "parcel.oas.yaml"), TMF: "999", TmfgenRoot: generators, Normal: ir.NormalFull})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := ir.Load("../ir/testdata/parcel.bridge.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.IR.Meta.SourceSpec = want.IR.Meta.SourceSpec
+	if !reflect.DeepEqual(got, want) {
+		t.Error("internal/ir/testdata/parcel.bridge.json is not what the bridge prints; write it again and look at the difference")
+	}
+	if !got.Full() || len(got.Exceptions) == 0 || len(got.References) != 2 {
+		t.Errorf("full %v, %d exceptions, %d references", got.Full(), len(got.Exceptions), len(got.References))
 	}
 }
 
