@@ -95,7 +95,7 @@
         { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 80 }, "en": { "type": "string", "minLength": 1, "maxLength": 80 } } }
       ]
     },
-    "serviceName": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
+    "serviceName": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40, "description": "Huruf kecil, angka, dan tanda hubung, diawali huruf." },
     "componentId": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}$", "description": "2 sampai 20 huruf kecil atau angka, tanpa tanda hubung: dipakai sebagai awalan tabel, nama hak akses, nama kejadian, dan paket Go." },
     "resourceName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$", "description": "Segmen alamat sebuah resource, misalnya productOffering." },
     "file": { "type": "string", "pattern": "^[^\\\\]+$", "minLength": 1, "description": "Alamat file, relatif terhadap solution.yaml, dengan garis miring biasa." },
@@ -167,7 +167,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$" },
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$", "description": "<component>.<resource>.<aksi>" },
           "description": "Aksi, satu per satu: <component>.<resource>.<aksi>, dengan nama di daftar kemampuan."
         }
       }

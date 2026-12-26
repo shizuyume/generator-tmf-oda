@@ -96,10 +96,13 @@ func solutionCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			list, unnamed := m.described(cfg)
+			emit.Describe = list
 			res, err := emit.RunSolution(o, in)
 			if err != nil {
 				return fail(ExitPlanError, "%v", err)
 			}
+			res.Warnings = append(res.Warnings, unnamed()...)
 			return reportSolution(cmd.OutOrStdout(), out, res, dryRun, asJSON)
 		},
 	}
@@ -176,7 +179,7 @@ func (c modelComponent) input(ctx context.Context, cfg config.Config, reg profil
 	}
 	switch c.Kind {
 	case "spec":
-		_, in.Doc, err = runBridge(ctx, cfg, c.File, specFlags{})
+		_, in.Doc, err = runBridge(ctx, cfg, c.File, specFlags{normal: "full"}) // every table of a solution is in third normal form
 	case "domain":
 		if in.Doc, err = domain.Load(c.File); err != nil {
 			err = fail(ExitBadArgs, "%v", err)

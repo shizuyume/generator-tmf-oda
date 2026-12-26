@@ -200,7 +200,11 @@ func names(doc map[string]any, fields map[string]*Field) map[string]any {
 	out := map[string]any{}
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
 		f := fields[key]
-		if v := f.named(when.Read(doc, f.place(key))); v != nil {
+		var is any = doc
+		if f.place(key) != This {
+			is = when.Read(doc, f.place(key))
+		}
+		if v := f.named(is); v != nil {
 			_ = Put(out, key, v) // a key with dots is a place of its own
 		}
 	}

@@ -4,3 +4,5 @@ tmfgenRoot: ..
 # `unique: error` di layout FE menjadi unique index di database
 layouts:
   tmf620: ../../specs/fe-neudela/tmf620.layout.yaml
+# Nama yang dibaca orang untuk resource, atribut, dan nilai tiap API (daftar kemampuan)
+names: ../../specs/names
