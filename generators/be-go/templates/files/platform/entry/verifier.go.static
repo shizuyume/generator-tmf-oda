@@ -39,6 +39,13 @@ func As(ctx context.Context, p *auth.Principal) context.Context {
 	return context.WithValue(ctx, markKey{}, mark{as: p})
 }
 
+// IsInside reports whether a request comes from this process itself, for the orchestrator or for somebody it
+// has identified already.
+func IsInside(ctx context.Context) bool {
+	_, ok := ctx.Value(markKey{}).(mark)
+	return ok
+}
+
 // Verifier knows the callers of an application: the orchestrator within this process, then
 // whoever inner knows (the session cookie, a gateway, the key of an outside system; nil = there is
 // no such way in), then who a token of another process is about.

@@ -1,0 +1,188 @@
+// Package bff is the front door of an application (backend for frontend): the one address its portal
+// knows. It serves the portal, hands every request on to the component it is for, in this process or in
+// another one, and puts together what a page needs from several of them. A simple action may calculate
+// something and then change one thing; whatever changes more than one component is a flow. It keeps
+// nothing. The contract with the portal is docs/solution-engine/kontrak/bff-api.md of the generator.
+package bff
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/entry"
+)
+
+// Config is what the door leads to.
+type Config struct {
+	Portal string   // folder of the built portal; empty = there is none here
+	Routes []Route  // every component with an address of its own
+	Here   []string // the components of this process; the others are asked over HTTP
+	People string   // the component that keeps the people; empty = they sign in at a gateway
+	Token  entry.Config
+	Access time.Duration // how long what somebody may do is remembered; 0 = it is asked for every time
+	// Origins are other sites whose pages may change something here (CORS_ORIGINS).
+	Origins []string
+	Zone    *time.Location
+	Logger  *slog.Logger
+	// Defined are the combined views and simple actions, and Lists what each component can do.
+	Defined *Definitions
+	Lists   map[string]*capability.List
+}
+
+// Route says where a component answers.
+type Route struct {
+	Component string
+	BasePath  string // with a slash in front
+	TMF       bool   // its errors have the shape of TMF630
+}
+
+// Peers gives a client and the address of a component. The client says who is asking (peer.Directory).
+type Peers interface {
+	To(component string) (*http.Client, string, error)
+}
+
+// Door is the front door.
+type Door struct {
+	cfg   Config
+	peers Peers
+	sites *http.CrossOriginProtection
+	out   http.RoundTripper
+	known *known
+	files *portal
+}
+
+// New returns the door. Nothing is asked of a component yet.
+func New(cfg Config, peers Peers) (*Door, error) {
+	d := &Door{cfg: cfg, peers: peers, sites: http.NewCrossOriginProtection(), out: transport()}
+	if cfg.Logger == nil {
+		d.cfg.Logger = slog.New(slog.DiscardHandler)
+	}
+	for _, o := range cfg.Origins {
+		if o == "*" {
+			continue // may read, but not change anything
+		}
+		if err := d.sites.AddTrustedOrigin(strings.TrimSuffix(strings.ToLower(o), "/")); err != nil {
+			return nil, fmt.Errorf("CORS_ORIGINS: %w", err)
+		}
+	}
+	if len(d.away()) > 0 {
+		if err := cfg.Token.Check(); err != nil {
+			return nil, err
+		}
+	}
+	d.known = &known{ask: d.askAccess, last: cfg.Access, now: time.Now}
+	if cfg.Portal != "" {
+		d.files = &portal{dir: cfg.Portal}
+	}
+	return d, nil
+}
+
+// away are the components of other processes.
+func (d *Door) away() []Route {
+	return slices.DeleteFunc(slices.Clone(d.cfg.Routes), func(r Route) bool { return slices.Contains(d.cfg.Here, r.Component) })
+}
+
+// Clean runs before anything else in the process browsers come to. It refuses (cross-site) what a page of
+// another site makes a browser change here, for every component, and takes away what only another process
+// of the application could prove: from outside it is a forgery.
+func (d *Door) Clean() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if entry.IsInside(c.Request.Context()) {
+			return
+		}
+		if d.sites.Check(c.Request) != nil {
+			d.refuse(c, http.StatusForbidden, "cross-site", "This request comes from another site", "")
+			return
+		}
+		if d.cfg.People != "" { // else a gateway in front has put it there
+			c.Request.Header.Del("Authorization")
+		}
+	}
+}
+
+// Register adds what the door answers itself, and the components of other processes. Whatever is no address of
+// a component is a page of the portal. guards say who is asking, in the process that keeps the people; without
+// them the door asks the component that does.
+func (d *Door) Register(e *gin.Engine, guards ...gin.HandlerFunc) {
+	if len(guards) == 0 {
+		guards = []gin.HandlerFunc{d.identify}
+	}
+	if d.cfg.Defined != nil {
+		g := e.Group("/bff", guards...)
+		g.GET("/view/:name", d.view)
+		g.POST("/do/:name", d.do)
+	}
+	for _, r := range d.away() {
+		h := d.forward(r)
+		e.Any(r.BasePath, h)
+		e.Any(r.BasePath+"/*rest", h)
+	}
+	e.NoRoute(d.page)
+}
+
+// identify puts whoever has signed in into the context of a request.
+func (d *Door) identify(c *gin.Context) {
+	p, ok := d.person(c)
+	if !ok {
+		return
+	}
+	c.Request = c.Request.WithContext(auth.NewContext(c.Request.Context(), p))
+}
+
+// of finds the component an address belongs to.
+func (d *Door) of(path string) *Route {
+	var best *Route
+	for i, r := range d.cfg.Routes {
+		if (path == r.BasePath || strings.HasPrefix(path, r.BasePath+"/")) && (best == nil || len(r.BasePath) > len(best.BasePath)) {
+			best = &d.cfg.Routes[i]
+		}
+	}
+	return best
+}
+
+// refusal is an error as the components write them (apperr.Body), with the component that is away.
+type refusal struct {
+	apperr.Body
+	Component string `json:"component,omitempty"`
+}
+
+// refuse answers for a component. In the log it is the middleware's business.
+func (d *Door) refuse(c *gin.Context, status int, problem, message, component string) {
+	h := c.Writer.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cache-Control", "no-store")
+	if status == http.StatusServiceUnavailable {
+		h.Set("Retry-After", "1")
+	}
+	b := refusal{Body: apperr.Body{Code: strconv.Itoa(status), Reason: http.StatusText(status), Message: message, Status: strconv.Itoa(status), Problem: problem}, Component: component}
+	if r := d.of(c.Request.URL.Path); r != nil && r.TMF {
+		b.Type = "Error"
+	}
+	c.AbortWithStatusJSON(status, b)
+}
+
+// down says that a component does not answer. Nothing has been changed there as far as anybody knows.
+func (d *Door) down(c *gin.Context, component string) {
+	d.refuse(c, http.StatusServiceUnavailable, "component-down", component+" does not answer", component)
+}
+
+// left reports whether whoever has asked is gone; nobody reads an answer then.
+func left(c *gin.Context, err error) bool {
+	if errors.Is(err, context.Canceled) && c.Request.Context().Err() != nil {
+		c.AbortWithStatus(499)
+		return true
+	}
+	return false
+}

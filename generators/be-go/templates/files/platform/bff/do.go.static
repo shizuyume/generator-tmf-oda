@@ -1,0 +1,376 @@
+package bff
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/httpx"
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/when"
+)
+
+const (
+	writeIn = 20 * time.Second
+	allIn   = 30 * time.Second
+)
+
+// missing is a part of a view that could not be read.
+type missing struct {
+	Name      string `json:"name"`
+	Problem   string `json:"problem"`
+	Component string `json:"component"`
+}
+
+// ready makes the task for a request of whoever has signed in. What it asks the components for, it asks for in
+// their name.
+func (d *Door) ready(c *gin.Context, ask map[string]any) *task {
+	ctx := c.Request.Context()
+	if p, ok := auth.FromContext(ctx); ok {
+		ctx = entry.As(ctx, p)
+	}
+	who, _ := entry.Who(c.Request.Context())
+	return d.task(ctx, map[string]any{"ask": ask, "by": map[string]any{"id": who.ID, "name": who.Name}})
+}
+
+// input is a 400 that names each answer and what is wrong with it.
+func input(errs *jsonx.Errs) error {
+	e := apperr.Problems(http.StatusBadRequest, errs)
+	e.Problem = "input"
+	return e
+}
+
+// view answers GET /bff/view/<name>: records of several components in one answer. A part that cannot be read
+// is null and named in missing; the others are there all the same.
+func (d *Door) view(c *gin.Context) {
+	i := slices.IndexFunc(d.cfg.Defined.Views, func(v View) bool { return v.Name == c.Param("name") })
+	if i < 0 {
+		apperr.NoRoute(c)
+		return
+	}
+	v := d.cfg.Defined.Views[i]
+	var errs jsonx.Errs
+	ask := fromQuery(v.Ask, c.Request.URL.Query(), &errs)
+	if !errs.Empty() {
+		apperr.Write(c, input(&errs))
+		return
+	}
+	t := d.ready(c, ask)
+	troubles := t.all(v.Read)
+	out, gone := map[string]any{}, []missing{}
+	for _, r := range v.Read {
+		no := troubles[r.Name]
+		if no != nil {
+			d.cfg.Logger.WarnContext(c.Request.Context(), "a part of a view cannot be read", "view", v.Name, "part", r.Name, "component", no.component, "problem", no.problem, "error", no.err)
+		}
+		if r.Required && !d.whole(c, r, no, t.scope.Data[r.Name]) {
+			return
+		}
+		if no != nil {
+			gone = append(gone, missing{Name: r.Name, Problem: no.problem, Component: no.component})
+		}
+		if r.Each == "" {
+			out[r.Name] = t.scope.Data[r.Name]
+		}
+	}
+	out["missing"] = gone
+	c.JSON(http.StatusOK, out)
+}
+
+// whole reports whether a part that everything depends on is there; if not, it answers.
+func (d *Door) whole(c *gin.Context, r Read, no *trouble, value any) bool {
+	switch {
+	case no != nil && left(c, no.err):
+	case no != nil && no.problem == awayComponent:
+		d.down(c, no.component)
+	case no != nil && no.problem == noRight:
+		apperr.Write(c, apperr.Refuse(http.StatusForbidden, noRight, "You may not see "+r.Name))
+	case no != nil:
+		apperr.Write(c, apperr.Internal(no))
+	case value == nil && r.Each == "":
+		apperr.Write(c, apperr.Refuse(http.StatusNotFound, notThere, r.Name+" was not found"))
+	default:
+		return true
+	}
+	return false
+}
+
+// do answers POST /bff/do/<name>: it checks what was sent, reads what it needs, calculates, and changes one
+// thing. With ?try=1 it stops before that.
+func (d *Door) do(c *gin.Context) {
+	i := slices.IndexFunc(d.cfg.Defined.Actions, func(a Action) bool { return a.Name == c.Param("name") })
+	if i < 0 {
+		apperr.NoRoute(c)
+		return
+	}
+	a, try := d.cfg.Defined.Actions[i], c.Query("try") != ""
+	t, err := d.asked(c, a, try)
+	if err != nil {
+		apperr.Write(c, err)
+		return
+	}
+	if !d.prepare(c, a, t) {
+		return
+	}
+	if try {
+		c.JSON(http.StatusOK, gin.H{"computed": t.scope.Data["computed"]})
+		return
+	}
+	d.write(c, a, t)
+}
+
+// asked is the task for an action, with what was sent.
+func (d *Door) asked(c *gin.Context, a Action, try bool) (*task, error) {
+	key, err := httpx.IdempotencyKey(c)
+	if err != nil {
+		return nil, err
+	}
+	if key == "" && !try {
+		// nobody but the person who waits repeats this, and they cannot know whether the first one arrived
+		return nil, apperr.Refuse(http.StatusBadRequest, "key", "Idempotency-Key is required")
+	}
+	body, err := httpx.ReadGiven(c)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	given := map[string]any{}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&given); err != nil {
+		return nil, apperr.BadRequest("request body is not valid JSON")
+	}
+	var errs jsonx.Errs
+	ask := answers(a.Ask, given, "", &errs)
+	if !errs.Empty() {
+		return nil, input(&errs)
+	}
+	t := d.ready(c, ask)
+	t.key = key
+	return t, nil
+}
+
+// prepare reads and calculates. When it returns false the answer is written already.
+func (d *Door) prepare(c *gin.Context, a Action, t *task) bool {
+	var errs jsonx.Errs
+	ask, _ := t.scope.Data["ask"].(map[string]any)
+	if err := t.trust(a.Ask, ask, "", &errs); err != nil {
+		var no *trouble
+		if !errors.As(err, &no) {
+			no = &trouble{broken, "", err}
+		}
+		return d.whole(c, Read{Name: "a reference"}, no, nil)
+	}
+	if !errs.Empty() {
+		e := apperr.Problems(http.StatusUnprocessableEntity, &errs)
+		e.Problem = "input"
+		apperr.Write(c, e)
+		return false
+	}
+	troubles := t.all(a.Read)
+	for _, r := range a.Read {
+		if r.Required && !d.whole(c, r, troubles[r.Name], t.scope.Data[r.Name]) {
+			return false
+		}
+	}
+	for _, n := range a.Need {
+		if verdict := when.Holds(n.When, t.scope); verdict != when.Yes {
+			errs.AddCode(strings.TrimPrefix(n.At, "ask."), "need", nil, "%s", n.Else)
+		}
+	}
+	if !errs.Empty() {
+		e := apperr.Problems(http.StatusUnprocessableEntity, &errs)
+		e.Problem = "need"
+		e.Message = strings.Join(each(errs.Problems(), func(p jsonx.Problem) string { return p.Message }), " ")
+		apperr.Write(c, e)
+		return false
+	}
+	computed := map[string]any{}
+	for _, x := range a.Compute {
+		n, err := count(x.How, t.scope)
+		if err != nil {
+			d.cfg.Logger.WarnContext(c.Request.Context(), "a number cannot be calculated", "action", a.Name, "number", x.Name, "error", err)
+			apperr.Write(c, apperr.Refuse(http.StatusUnprocessableEntity, "unclear", x.Name+" cannot be calculated"))
+			return false
+		}
+		computed[x.Name] = n.JSON()
+		t.scope = t.scope.With("computed", computed)
+	}
+	if len(computed) == 0 {
+		t.scope = t.scope.With("computed", computed)
+	}
+	return true
+}
+
+// write changes the one thing, and says which record came of it.
+func (d *Door) write(c *gin.Context, a Action, t *task) {
+	component, _ := split(a.Write.Action)
+	l, err := t.list(component)
+	if err != nil {
+		apperr.Write(c, apperr.Internal(err))
+		return
+	}
+	in, unclear := when.Inputs(a.Write.Input, t.scope)
+	if unclear != "" {
+		apperr.Write(c, apperr.Refuse(http.StatusUnprocessableEntity, "unclear", unclear+" cannot be told"))
+		return
+	}
+	req, err := l.Request(a.Write.Action, in)
+	if err != nil {
+		var p *capability.Problem
+		if errors.As(err, &p) && p.Code == "required" {
+			var errs jsonx.Errs
+			errs.AddCode(a.questionOf(p.Input), "required", nil, "is required")
+			apperr.Write(c, input(&errs))
+			return
+		}
+		apperr.Write(c, apperr.Internal(err))
+		return
+	}
+	action := l.Actions[a.Write.Action]
+	keyHeader := action.Call.KeyHeader
+	if keyHeader == "" {
+		keyHeader = "Idempotency-Key"
+	}
+	req.Headers[keyHeader] = t.key
+	status, header, body, err := t.send(component, req.Method, req.Path, req.Body, req.Headers, writeIn)
+	if err != nil {
+		if !left(c, err) {
+			d.cfg.Logger.WarnContext(c.Request.Context(), "a simple action has no answer", "action", a.Name, "error", err)
+			d.down(c, component)
+		}
+		return
+	}
+	got := l.Read(a.Write.Action, status, header, body)
+	if got.Outcome != capability.Done {
+		d.no(c, a, l, component, status, body, got)
+		return
+	}
+	d.done(c, a, t, l, body)
+}
+
+func (d *Door) done(c *gin.Context, a Action, t *task, l *capability.List, body []byte) {
+	action := l.Actions[a.Write.Action]
+	var doc map[string]any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	_ = dec.Decode(&doc)
+	out := gin.H{"computed": t.scope.Data["computed"]}
+	if f := action.Output["record"]; f != nil && doc != nil {
+		resource := f.Target(doc)
+		record := gin.H{"resource": resource, "id": idOf(doc["id"]), "name": idOf(doc["id"])}
+		if ref := l.Reference(resource, doc, d.cfg.Zone); ref["name"] != nil {
+			record["name"] = ref["name"]
+		}
+		out["record"] = record
+	}
+	status := http.StatusOK
+	if action.Kind == "create" {
+		status = http.StatusCreated
+	}
+	c.JSON(status, out)
+}
+
+// no passes on why the component has refused, with the names of the questions instead of those of its API.
+func (d *Door) no(c *gin.Context, a Action, l *capability.List, component string, status int, body []byte, got capability.Answer) {
+	log := []any{"action", a.Name, "component", component, "status", status, "problem", got.Code, "message", got.Message}
+	if got.Outcome == capability.Unsure {
+		d.cfg.Logger.WarnContext(c.Request.Context(), "a component does not answer", log...)
+		d.down(c, component)
+		return
+	}
+	d.cfg.Logger.InfoContext(c.Request.Context(), "a simple action was refused", log...)
+	if status == http.StatusUnprocessableEntity && strings.HasPrefix(got.Message, "Idempotency-Key was already used") {
+		apperr.Write(c, apperr.Refuse(http.StatusConflict, "already-sent", "This has been sent before, and something it was calculated from has changed since; look for it in the list"))
+		return
+	}
+	var said struct {
+		Errors []jsonx.Problem `json:"errors"`
+	}
+	_ = json.Unmarshal(body, &said)
+	e := apperr.Refuse(status, got.Code, got.Message)
+	if got.Outcome == capability.Refused {
+		for _, r := range l.Actions[a.Write.Action].Refusals {
+			if r.Code == got.Code {
+				e.Message = r.Title // as people read it
+			}
+		}
+	}
+	for _, p := range said.Errors {
+		p.Path = a.questionAt(l.Actions[a.Write.Action], p.Path)
+		e.Details = append(e.Details, p)
+	}
+	apperr.Write(c, e)
+}
+
+// questionOf is the question an input of the write is filled from, else the input itself.
+func (a Action) questionOf(input string) string {
+	name, rest, deep := strings.Cut(input, ".")
+	from, _ := a.Write.Input[name].(map[string]any)
+	path, _ := from["from"].(string)
+	if list, ok := from["each"].(string); ok {
+		path = list
+		if as, ok := from["as"].(map[string]any); ok && deep {
+			if inner, ok := as[rest].(map[string]any); ok {
+				if at, _ := inner["from"].(string); strings.HasPrefix(at, "item.") {
+					path += "." + strings.TrimPrefix(at, "item.")
+				}
+			}
+		}
+	}
+	if at, ok := strings.CutPrefix(path, "ask."); ok {
+		return at
+	}
+	return input
+}
+
+// questionAt is the question a place in the request of the component was filled from: relatedParty[0].… is
+// the customer. A place nobody was asked about stays what it is.
+func (a Action) questionAt(action *capability.Action, place string) string {
+	best, name := "", ""
+	for input, f := range action.Input {
+		at := f.At
+		if at == "" {
+			at = input
+		}
+		if (place == at || strings.HasPrefix(place, at+".") || strings.HasPrefix(place, at+"[")) && len(at) > len(best) {
+			best, name = at, input
+		}
+	}
+	if name == "" {
+		return place
+	}
+	question := a.questionOf(name)
+	row, rest, isRow := strings.Cut(strings.TrimPrefix(place, best), "]")
+	if !isRow || action.Input[name].Type != "list" {
+		return question
+	}
+	question += row + "]"
+	rest = strings.TrimPrefix(rest, ".")
+	for inner, f := range action.Input[name].Of {
+		at := f.At
+		if at == "" {
+			at = inner
+		}
+		if rest == at || strings.HasPrefix(rest, at+".") {
+			if as := a.questionOf(name + "." + inner); strings.Contains(as, ".") {
+				return question + as[strings.LastIndex(as, "."):]
+			}
+			return question + "." + inner
+		}
+	}
+	return question
+}

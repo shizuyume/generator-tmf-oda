@@ -1,0 +1,428 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "people",
+ "title": "Pengguna",
+ "language": "id",
+ "source": {
+  "domain": "people.domain.yaml"
+ },
+ "revision": "75d00d87a0ee71ab",
+ "basePath": "/api/people/v1",
+ "resources": {
+  "person": {
+   "title": "Pengguna",
+   "nameField": "name",
+   "path": "/person",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "loginName": {
+     "type": "text",
+     "title": "Nama login"
+    },
+    "email": {
+     "type": "text",
+     "title": "Email"
+    },
+    "photo": {
+     "type": "file",
+     "title": "Foto"
+    },
+    "phone": {
+     "type": "text",
+     "title": "Nomor telepon"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "active",
+       "title": "Aktif"
+      },
+      {
+       "value": "inactive",
+       "title": "Nonaktif"
+      }
+     ]
+    },
+    "statusReason": {
+     "type": "text",
+     "title": "Alasan nonaktif"
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "role": {
+   "title": "Peran",
+   "nameField": "name",
+   "path": "/role",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "description": {
+     "type": "text",
+     "title": "Deskripsi"
+    },
+    "dataScope": {
+     "type": "choice",
+     "title": "Jangkauan data",
+     "options": [
+      {
+       "value": "own",
+       "title": "Milik sendiri"
+      },
+      {
+       "value": "all",
+       "title": "Seluruh data"
+      }
+     ]
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "active",
+       "title": "Aktif"
+      },
+      {
+       "value": "inactive",
+       "title": "Nonaktif"
+      }
+     ]
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "feature": {
+   "title": "Fitur",
+   "nameField": "name",
+   "path": "/feature",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "module": {
+     "type": "text",
+     "title": "Bagian"
+    }
+   }
+  },
+  "rolePermission": {
+   "title": "Hak peran",
+   "nameField": null,
+   "path": "/rolePermission",
+   "fields": {
+    "canCreate": {
+     "type": "boolean",
+     "title": "Buat"
+    },
+    "canRead": {
+     "type": "boolean",
+     "title": "Lihat"
+    },
+    "canUpdate": {
+     "type": "boolean",
+     "title": "Ubah"
+    },
+    "canDelete": {
+     "type": "boolean",
+     "title": "Hapus"
+    },
+    "role": {
+     "type": "reference",
+     "title": "Peran",
+     "to": "people.role"
+    },
+    "feature": {
+     "type": "reference",
+     "title": "Fitur",
+     "to": "people.feature"
+    },
+    "button": {
+     "type": "list",
+     "title": "Tombol",
+     "of": {
+      "action": {
+       "type": "text",
+       "title": "Tombol"
+      }
+     }
+    }
+   }
+  },
+  "grant": {
+   "title": "Pemberian peran",
+   "nameField": "name",
+   "path": "/grant",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nomor"
+    },
+    "startDate": {
+     "type": "datetime",
+     "title": "Berlaku mulai"
+    },
+    "endDate": {
+     "type": "datetime",
+     "title": "Berlaku sampai"
+    },
+    "person": {
+     "type": "reference",
+     "title": "Pengguna",
+     "to": "people.person"
+    },
+    "role": {
+     "type": "reference",
+     "title": "Peran",
+     "to": "people.role"
+    }
+   }
+  },
+  "auditLog": {
+   "title": "Catatan audit",
+   "nameField": null,
+   "path": "/auditLog",
+   "fields": {
+    "occurredAt": {
+     "type": "datetime",
+     "title": "Waktu"
+    },
+    "action": {
+     "type": "text",
+     "title": "Aksi"
+    },
+    "objectType": {
+     "type": "text",
+     "title": "Jenis data"
+    },
+    "objectKey": {
+     "type": "text",
+     "title": "ID"
+    },
+    "objectName": {
+     "type": "text",
+     "title": "Data"
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan"
+    },
+    "actor": {
+     "type": "reference",
+     "title": "Oleh",
+     "to": "people.person"
+    },
+    "change": {
+     "type": "list",
+     "title": "Perubahan",
+     "of": {
+      "attribute": {
+       "type": "text",
+       "title": "Atribut"
+      },
+      "oldValue": {
+       "type": "text",
+       "title": "Sebelum"
+      },
+      "newValue": {
+       "type": "text",
+       "title": "Sesudah"
+      }
+     }
+    }
+   }
+  }
+ },
+ "events": {
+  "people.person.created": {
+   "title": "Pengguna dibuat",
+   "resource": "person",
+   "eventType": "PersonCreateEvent",
+   "exchange": "people.events",
+   "permission": "people:person:read"
+  },
+  "people.person.changed": {
+   "title": "Pengguna berubah",
+   "resource": "person",
+   "eventType": "PersonAttributeValueChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:person:read"
+  },
+  "people.person.stateChanged": {
+   "title": "Status pengguna berubah",
+   "resource": "person",
+   "eventType": "PersonStateChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:person:read"
+  },
+  "people.role.created": {
+   "title": "Peran dibuat",
+   "resource": "role",
+   "eventType": "RoleCreateEvent",
+   "exchange": "people.events",
+   "permission": "people:role:read"
+  },
+  "people.role.changed": {
+   "title": "Peran berubah",
+   "resource": "role",
+   "eventType": "RoleAttributeValueChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:role:read"
+  },
+  "people.role.stateChanged": {
+   "title": "Status peran berubah",
+   "resource": "role",
+   "eventType": "RoleStateChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:role:read"
+  },
+  "people.rolePermission.created": {
+   "title": "Hak peran dibuat",
+   "resource": "rolePermission",
+   "eventType": "RolePermissionCreateEvent",
+   "exchange": "people.events",
+   "permission": "people:rolePermission:read"
+  },
+  "people.rolePermission.changed": {
+   "title": "Hak peran berubah",
+   "resource": "rolePermission",
+   "eventType": "RolePermissionAttributeValueChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:rolePermission:read"
+  },
+  "people.rolePermission.deleted": {
+   "title": "Hak peran dihapus",
+   "resource": "rolePermission",
+   "eventType": "RolePermissionDeleteEvent",
+   "exchange": "people.events",
+   "permission": "people:rolePermission:read"
+  },
+  "people.grant.created": {
+   "title": "Pemberian peran dibuat",
+   "resource": "grant",
+   "eventType": "GrantCreateEvent",
+   "exchange": "people.events",
+   "permission": "people:grant:read"
+  },
+  "people.grant.changed": {
+   "title": "Pemberian peran berubah",
+   "resource": "grant",
+   "eventType": "GrantAttributeValueChangeEvent",
+   "exchange": "people.events",
+   "permission": "people:grant:read"
+  }
+ },
+ "actions": {},
+ "queries": {
+  "people.person.find": {
+   "title": "Cari pengguna",
+   "resource": "person",
+   "call": {
+    "method": "GET",
+    "path": "/person"
+   },
+   "filters": [
+    "name",
+    "loginName",
+    "email",
+    "phone",
+    "status",
+    "statusReason"
+   ],
+   "permission": "people:person:list"
+  },
+  "people.role.find": {
+   "title": "Cari peran",
+   "resource": "role",
+   "call": {
+    "method": "GET",
+    "path": "/role"
+   },
+   "filters": [
+    "name",
+    "description",
+    "dataScope",
+    "status"
+   ],
+   "permission": "people:role:list"
+  },
+  "people.feature.find": {
+   "title": "Cari fitur",
+   "resource": "feature",
+   "call": {
+    "method": "GET",
+    "path": "/feature"
+   },
+   "filters": [
+    "name",
+    "module"
+   ],
+   "permission": "people:feature:list"
+  },
+  "people.rolePermission.find": {
+   "title": "Cari hak peran",
+   "resource": "rolePermission",
+   "call": {
+    "method": "GET",
+    "path": "/rolePermission"
+   },
+   "filters": [
+    "canCreate",
+    "canRead",
+    "canUpdate",
+    "canDelete",
+    "role",
+    "feature"
+   ],
+   "permission": "people:rolePermission:list"
+  },
+  "people.grant.find": {
+   "title": "Cari pemberian peran",
+   "resource": "grant",
+   "call": {
+    "method": "GET",
+    "path": "/grant"
+   },
+   "filters": [
+    "name",
+    "startDate",
+    "endDate",
+    "person",
+    "role"
+   ],
+   "permission": "people:grant:list"
+  },
+  "people.auditLog.find": {
+   "title": "Cari catatan audit",
+   "resource": "auditLog",
+   "call": {
+    "method": "GET",
+    "path": "/auditLog"
+   },
+   "filters": [
+    "occurredAt",
+    "action",
+    "objectType",
+    "objectKey",
+    "objectName",
+    "reason",
+    "actor"
+   ],
+   "permission": "people:auditLog:list"
+  }
+ }
+}

@@ -17,7 +17,7 @@ if [ -n "${FRESH:-}" ] || [ ! -d "$to" ]; then
   go build -o "$out/tmfoda$exe" ./cmd/tmfoda
   "$out/tmfoda$exe" --profile enterprise emit --force --domain internal/domain/testdata/inspection.domain.yaml -r "$out" -n entry -p 3798 > "$out/entry.log"
 fi
-for p in entry oidc bff; do
+for p in entry oidc bff when capability; do
   [ -d "templates/files/platform/$p" ] || continue
   (cd "templates/files/platform/$p" && find . -type f -name '*.static') | while read -r f; do
     mkdir -p "$(dirname "$to/$p/$f")"

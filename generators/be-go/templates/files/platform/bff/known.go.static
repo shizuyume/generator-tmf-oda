@@ -1,0 +1,178 @@
+package bff
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/entry"
+)
+
+// goodFor is how long an answer counts while the component that keeps the people is away. Then nobody can
+// be told apart any more, which is no reason to send them away (503, not 401).
+const goodFor = time.Minute
+
+const (
+	mostKnown = 10000 // people at the same time
+	accessIn  = 5 * time.Second
+)
+
+// cookies are those that say who somebody is: of account and of oidc.
+var cookies = []string{"session", "sso"}
+
+// answer is what somebody may do, or that nobody is signed in.
+type answer struct {
+	person     *auth.Principal // nil = nobody
+	mustChange bool
+	status     int
+	at         time.Time
+}
+
+// known remembers for a moment who is behind a cookie, so that a page with many requests asks once.
+type known struct {
+	ask    func(ctx context.Context, cookie string) (answer, error)
+	last   time.Duration
+	now    func() time.Time
+	flight singleflight.Group
+
+	mu   sync.Mutex
+	seen map[[32]byte]answer
+}
+
+// cookieOf is what a request says about who it is from, and what that is remembered by: the digest is of no use
+// to sign in with.
+func cookieOf(r *http.Request) (cookie string, key [32]byte) {
+	var said []string
+	for _, name := range cookies {
+		for _, c := range r.CookiesNamed(name) {
+			said = append(said, c.Name+"="+c.Value)
+		}
+	}
+	cookie = strings.Join(said, "; ")
+	return cookie, sha256.Sum256([]byte(cookie))
+}
+
+func (k *known) forget(r *http.Request) {
+	_, key := cookieOf(r)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.seen, key)
+}
+
+func (k *known) of(r *http.Request) (answer, error) {
+	cookie, key := cookieOf(r)
+	if cookie == "" {
+		return answer{status: http.StatusUnauthorized}, nil
+	}
+	old, there := k.recall(key)
+	if there && k.now().Sub(old.at) < k.last {
+		return old, nil
+	}
+	v, err, _ := k.flight.Do(string(key[:]), func() (any, error) {
+		// one asks for all: it goes on when the first of them has left
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), accessIn)
+		defer cancel()
+		a, err := k.ask(ctx, cookie)
+		if err != nil {
+			return nil, err
+		}
+		a.at = k.now()
+		k.keep(key, a)
+		return a, nil
+	})
+	if err != nil {
+		if there && k.now().Sub(old.at) < goodFor {
+			return old, nil
+		}
+		return answer{}, fmt.Errorf("%w: %w", errPeopleAway, err)
+	}
+	return v.(answer), nil
+}
+
+func (k *known) recall(key [32]byte) (answer, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	a, ok := k.seen[key]
+	return a, ok
+}
+
+// keep remembers somebody, and forgets nobody else who was here within the last minute, unless there are
+// too many.
+func (k *known) keep(key [32]byte, a answer) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if a.person == nil {
+		delete(k.seen, key)
+		return
+	}
+	if k.seen == nil {
+		k.seen = map[[32]byte]answer{}
+	}
+	if len(k.seen) >= mostKnown/2 {
+		for other, was := range k.seen {
+			if a.at.Sub(was.at) > goodFor || len(k.seen) >= mostKnown {
+				delete(k.seen, other)
+			}
+		}
+	}
+	k.seen[key] = a
+}
+
+// askAccess asks the component that keeps the people who somebody is and what they may do.
+func (d *Door) askAccess(ctx context.Context, cookie string) (answer, error) {
+	_, address, err := d.peers.To(d.cfg.People)
+	if err != nil {
+		return answer{}, err
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(address, "/")+"/access", nil)
+	if err != nil {
+		return answer{}, err
+	}
+	r.Header.Set("Cookie", cookie)
+	res, err := d.out.RoundTrip(r)
+	if err != nil {
+		return answer{}, err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return answer{}, err
+	}
+	switch res.StatusCode {
+	case http.StatusOK:
+	case http.StatusUnauthorized, http.StatusTooManyRequests:
+		return answer{status: res.StatusCode}, nil
+	default:
+		return answer{}, fmt.Errorf("status %d", res.StatusCode)
+	}
+	var said struct {
+		Subject    string                         `json:"subject"`
+		Name       string                         `json:"name"`
+		RoleIDs    []string                       `json:"roleIds"`
+		MustChange bool                           `json:"mustChangePassword"`
+		Components map[string]map[string][]string `json:"components"`
+	}
+	if err := json.Unmarshal(body, &said); err != nil || said.Subject == "" {
+		return answer{}, fmt.Errorf("an answer nobody can read: %v", err)
+	}
+	p := &auth.Principal{Subject: said.Subject, Claims: map[string]any{entry.NameClaim: said.Name, entry.RolesClaim: said.RoleIDs}}
+	for component, collections := range said.Components {
+		for collection, actions := range collections {
+			for _, action := range actions {
+				p.Permissions = append(p.Permissions, component+":"+collection+":"+action)
+			}
+		}
+	}
+	slices.Sort(p.Permissions)
+	return answer{person: p, mustChange: said.MustChange, status: http.StatusOK}, nil
+}
