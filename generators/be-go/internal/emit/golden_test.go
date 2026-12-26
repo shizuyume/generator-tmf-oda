@@ -30,6 +30,7 @@ func TestGolden(t *testing.T) {
 		load          func(t *testing.T) *ir.Document
 	}{
 		{"tmf736", "tmf-openapi", doc},
+		{"parcel", "tmf-openapi", parcel}, // tables in third normal form
 		{"procurement", "enterprise", definition("procurement")},
 		{"inspection", "enterprise", definition("inspection")}, // sign-in, access, actions, forms, files
 	}

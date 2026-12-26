@@ -1,0 +1,128 @@
+package tree
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"example.com/svc/internal/platform/jsonx"
+)
+
+func object(t *testing.T, text string) jsonx.Obj {
+	t.Helper()
+	o, err := jsonx.ParseObject([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+func TestAnyComesBackAsItWasSent(t *testing.T) {
+	for _, text := range []string{`"red"`, `""`, `16`, `1.50`, `-3`, `true`, `false`, `{"a":[1,{"b":null}]}`, `["red",16,true,{"a":1},[1,2]]`} {
+		var a Any
+		if err := json.Unmarshal([]byte(text), &a); err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if got, err := json.Marshal(a); err != nil || string(got) != text {
+			t.Errorf("%s came back as %s (%v)", text, got, err)
+		}
+	}
+	var a Any
+	if err := json.Unmarshal([]byte(`[1,null]`), &a); err == nil {
+		t.Error("nothing in a list has no row")
+	}
+	if (Any{}).Or(nil) != nil || (Any{}).Or([]Any{{}}) == nil {
+		t.Error("no value is no attribute, and rows are a list")
+	}
+}
+
+func TestGetAnyTakesWhatTheSpecHas(t *testing.T) {
+	o := object(t, `{"text":"a","list":["a",{"b":1}],"none":null}`)
+	for key, want := range map[string]int{"text": 0, "list": 1, "none": 0, "absent": 0} {
+		var errs jsonx.Errs
+		GetAny(o, key, "at", &errs, Text, Number, List)
+		if len(errs.Problems()) != want {
+			t.Errorf("%s: %v", key, errs.Messages())
+		}
+	}
+}
+
+func TestGetList(t *testing.T) {
+	var errs jsonx.Errs
+	f := GetList[string](object(t, `{"label":["a","b"]}`), "label", "", &errs)
+	if !errs.Empty() || !reflect.DeepEqual(f.V, []string{"a", "b"}) {
+		t.Errorf("%v %v", f.V, errs.Messages())
+	}
+	for text, want := range map[string]string{
+		`{"label":["a",1]}`:    "label[1] must be a string",
+		`{"label":["a",null]}`: "label[1] must not be null",
+		`{"label":"a"}`:        "label must be an array",
+	} {
+		var errs jsonx.Errs
+		GetList[string](object(t, text), "label", "", &errs)
+		if got := strings.Join(errs.Messages(), "; "); got != want {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
+	if f := GetList[string](object(t, `{"label":null}`), "label", "", &errs); !f.Set || !f.Null {
+		t.Error("null takes a list away")
+	}
+}
+
+func TestRefuse(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"product":{"id":"1","name":"a"}}`:                      "",
+		`{"product":{"id":"1","part":[],"price":null}}`:          "",
+		`{"product":{"id":"1","part":[{"id":"2"}]}}`:             "in.product.part",
+		`{"product":[{"id":"1"},{"id":"2","price":{"unit":1}}]}`: "in.product[1].price",
+		`{}`: "",
+	} {
+		var errs jsonx.Errs
+		Refuse(object(t, text), "product", "in", "Product", &errs, "part", "price")
+		got := ""
+		for _, p := range errs.Problems() {
+			got += p.Path
+			if p.Code != "reference-only" || !strings.Contains(p.Message, "reference to the Product") {
+				t.Errorf("%+v", p)
+			}
+		}
+		if got != want {
+			t.Errorf("%s: refused %q, not %q", text, got, want)
+		}
+	}
+}
+
+func TestShallow(t *testing.T) {
+	deep := func(n int) jsonx.Obj {
+		return jsonx.Obj{"item": json.RawMessage(strings.Repeat(`{"item":[`, n) + strings.Repeat("]}", n)), "text": json.RawMessage(`"[[[{{{\"["`)}
+	}
+	var errs jsonx.Errs
+	if o := deep(MaxDepth / 2); len(o) != 2 {
+		t.Fatal(o)
+	} else if Shallow(o, &errs); !errs.Empty() || len(o) != 2 {
+		t.Errorf("%v", errs.Messages())
+	}
+	o := deep(MaxDepth)
+	if Shallow(o, &errs); errs.Empty() || len(o) != 1 {
+		t.Error("too deep, and taken")
+	}
+}
+
+func TestRowsGoToWhoeverTheyBelongTo(t *testing.T) {
+	got := map[string][]string{}
+	each([]string{"a1", "a2", "b1", "-", "-", "c1", "c2"}, func(s *string) string { return strings.Trim((*s)[:1], "-") }, func(of string, rows []string) {
+		if got[of] = rows; cap(rows) != len(rows) {
+			t.Error("a list that grows would write over the next one")
+		}
+	})
+	if want := map[string][]string{"a": {"a1", "a2"}, "b": {"b1"}, "c": {"c1", "c2"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestIdsAsPostgreSQLReadsThem(t *testing.T) {
+	if got, _ := (ids{`a`, `b"c`, `d\e`, `f,{g}`}).Value(); got != `{"a","b\"c","d\\e","f,{g}"}` {
+		t.Errorf("%s", got)
+	}
+}

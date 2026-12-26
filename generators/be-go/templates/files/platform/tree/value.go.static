@@ -1,0 +1,158 @@
+package tree
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/tmf"
+)
+
+// Any is a value that is not always of the same kind. At most one of the fields is there; each has a
+// column of its own, and a list has rows.
+type Any struct {
+	Text    *string
+	Number  *tmf.Decimal
+	Boolean *bool
+	Object  json.RawMessage // also a list inside of a list
+	List    []Any
+}
+
+// Kinds of value an Any can be.
+const (
+	Text    = "Text"
+	Number  = "Number"
+	Boolean = "Boolean"
+	Object  = "Object"
+	List    = "List"
+)
+
+// UnmarshalJSON reads whatever it is.
+func (a *Any) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || bytes.Equal(b, []byte("null")) {
+		return errors.New("no value")
+	}
+	switch b[0] {
+	case '"':
+		return json.Unmarshal(b, &a.Text)
+	case 't', 'f':
+		return json.Unmarshal(b, &a.Boolean)
+	case '{':
+		a.Object = slices.Clone(b)
+		return nil
+	case '[':
+		return a.list(b)
+	}
+	return json.Unmarshal(b, &a.Number)
+}
+
+func (a *Any) list(b []byte) error {
+	var items []json.RawMessage
+	if err := json.Unmarshal(b, &items); err != nil {
+		return err
+	}
+	a.List = make([]Any, len(items))
+	for i, item := range items {
+		if bytes.HasPrefix(bytes.TrimSpace(item), []byte("[")) {
+			a.List[i].Object = slices.Clone(item)
+			continue
+		}
+		if err := a.List[i].UnmarshalJSON(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MarshalJSON writes it as it was sent.
+func (a Any) MarshalJSON() ([]byte, error) {
+	switch {
+	case a.Text != nil:
+		return json.Marshal(a.Text)
+	case a.Number != nil:
+		return json.Marshal(a.Number)
+	case a.Boolean != nil:
+		return json.Marshal(a.Boolean)
+	case a.Object != nil:
+		return a.Object, nil
+	case a.List != nil:
+		return json.Marshal(a.List)
+	}
+	return []byte("null"), nil
+}
+
+// Or is a itself, with list for when it is one; nil when there is no value.
+func (a Any) Or(list []Any) *Any {
+	if a.Text != nil || a.Number != nil || a.Boolean != nil || a.Object != nil {
+		return &a
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return &Any{List: list}
+}
+
+func (a Any) kind() string {
+	switch {
+	case a.Text != nil:
+		return Text
+	case a.Number != nil:
+		return Number
+	case a.Boolean != nil:
+		return Boolean
+	case a.Object != nil:
+		return Object
+	}
+	return List
+}
+
+// GetAny reads an attribute whose value can be of any of kinds.
+func GetAny(o jsonx.Obj, key, parent string, errs *jsonx.Errs, kinds ...string) jsonx.Field[Any] {
+	f := jsonx.Get[Any](o, key, parent, errs)
+	if !f.Has() {
+		return f
+	}
+	ok := slices.Contains(kinds, f.V.kind())
+	for _, item := range f.V.List {
+		ok = ok && slices.Contains(kinds, item.kind())
+	}
+	if !ok {
+		errs.AddCode(jsonx.Path(parent, key), "type", nil, "must be a %s", strings.ToLower(strings.Join(kinds, ", a ")))
+		f.Set = false
+	}
+	return f
+}
+
+// GetList reads a list of plain values.
+func GetList[T any](o jsonx.Obj, key, parent string, errs *jsonx.Errs) jsonx.Field[[]T] {
+	raw := jsonx.Get[json.RawMessage](o, key, parent, errs)
+	f := jsonx.Field[[]T]{Set: raw.Set, Null: raw.Null}
+	if !raw.Has() {
+		return f
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw.V, &items); err != nil {
+		errs.Add(jsonx.Path(parent, key), "must be an array")
+		f.Set = false
+		return f
+	}
+	if len(items) > jsonx.MaxItems {
+		errs.AddCode(jsonx.Path(parent, key), "items-max", nil, "must contain at most %d items", jsonx.MaxItems)
+		return f
+	}
+	f.V = make([]T, 0, len(items))
+	for i, item := range items {
+		// read like an attribute called [i], so that what is wrong with it is said in the same words
+		at := jsonx.Index(key, i)
+		v := jsonx.Get[T](jsonx.Obj{at: item}, at, parent, errs)
+		if v.Null {
+			errs.AddCode(jsonx.Path(parent, at), "required", nil, "must not be null")
+		}
+		f.V = append(f.V, v.V)
+	}
+	return f
+}

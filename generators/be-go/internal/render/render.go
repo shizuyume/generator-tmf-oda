@@ -50,6 +50,7 @@ func Funcs() template.FuncMap {
 		"join":       strings.Join,
 		"comment":    Comment,
 		"sqlIdent":   SQLIdent,
+		"sqlText":    SQLText,
 		"constraint": Constraint,
 		"uniqueExpr": UniqueExpr,
 		"accepted":   Accepted,
@@ -141,6 +142,9 @@ func numbered(src []byte) string {
 	}
 	return b.String()
 }
+
+// SQLText is a text as an SQL literal.
+func SQLText(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // SQLIdent double-quotes an SQL identifier.
 func SQLIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
