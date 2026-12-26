@@ -9,6 +9,10 @@ export const JOINTS = {
     ["import App from './App';\n", "import App from './App';\nimport Notices from './portal/Notices';\n"],
     ['    <App />\n', '    <Notices><App /></Notices>\n'],
   ],
+  // the Overview of a portal: what there is to do, and figures the services count
+  'src/pages/overview/index.tsx': [
+    ["import HomePage from './HomePage';\n", "import HomePage from '../../portal/HomePage';\n"],
+  ],
   // rights of every component, by the path of the collection
   'src/service/access.ts': [
     ["import { ApiError, apiGet, contact, forbidden, unauthorized } from './api';\n", "import { acrossComponents } from '../portal/rights';\nimport { ApiError, apiGet, contact, forbidden, unauthorized } from './api';\n"],
@@ -53,6 +57,23 @@ export const JOINTS = {
   if ('span' in expr) return spanText(at(record, expr.span[0]), at(record, expr.span[1])) ?? expr.empty;
   if ('oneOf' in expr) {
 `],
+  ],
+  // a list and a record whose component is back are read again by themselves
+  'src/resource/ResourceListPage.tsx': [
+    ["import { useAccess } from '../service/access';\n", "import { useBack } from '../portal/availability';\nimport { useAccess } from '../service/access';\n"],
+    ['  useEffect(() => { void loadData(); }, [loadData, changes]);\n', '  const back = useBack(service.path);\n  useEffect(() => { void loadData(); }, [loadData, changes, back]);\n'],
+  ],
+  'src/resource/useRecord.ts': [
+    ["import { isAborted } from '../service';\n", "import { useBack } from '../portal/availability';\nimport { isAborted } from '../service';\n"],
+    ['    return () => request.abort();\n  }, [reload]);\n', '    return () => request.abort();\n  }, [reload, back]);\n'],
+    ['  const [error, setError] = useState<unknown>(null);\n', '  const [error, setError] = useState<unknown>(null);\n  const back = useBack(service.path);\n'],
+  ],
+  // statuses of the APIs whose records go through steps
+  'src/components/StatusBadge.tsx': [
+    ["available enabled cleared published'],", "available enabled cleared published settled validated inprogress.accepted'],"],
+    ["planned initialized running open'],", "planned initialized running open new sent accepted'],"],
+    ["changesneeded revisionrequired'],", "changesneeded revisionrequired onhold partiallypaid reserved assessingcancellation pendingcancellation'],"],
+    ["aborted terminated raised expired'],", "aborted terminated raised expired terminatedwitherror unavailable'],"],
   ],
   // of a mock API: one copy of the records, which its steps change too
   'mock/mockApi.ts': [

@@ -352,9 +352,19 @@ Halaman memakai nama dari daftar kemampuan, misalnya `customer`. Letak aslinya d
 (`relatedParty[role=Customer].partyOrPartyRole`) hanya diketahui `src/portal/shape.ts`, yang membaca, menulis, menyaring,
 dan mengurutkan. Atribut tanpa nama tidak tampil, dan nilainya utuh saat record diubah.
 
+**Beranda** memakai blok `metric`, `trend`, `breakdown`, `ranking`, `recent`, `todo`, dan `low`. Angkanya dihitung service
+(`GET /<koleksi>/stats`), mengikuti rentang yang dipilih pengguna (7, 30, atau 90 hari), dan dibandingkan dengan periode
+sebelumnya. Pilihannya di `template/parts/portal/tools/portalBlocks.mjs`, gambarnya di `src/portal/figures/`.
+
+**Data tiruan** (`npm run dev:mock`) menjalankan semua component dalam satu program: satu login, satu matriks hak, dan
+langkah tiap record. Isinya dari `specs/solutions/<nama>/examples.yaml`, dengan nama isian yang dipakai halaman. Tombol di
+kiri bawah membuka "Keadaan contoh": ganti orang, matikan satu bagian, perlambat koneksi.
+
 ```bash
 node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
+node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
+node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser
 ```
 
 ## Kontrak dengan backend

@@ -18,6 +18,10 @@ const UNIT = 'pcs';
 
 const symbolOf = (currency, lang) => new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-US', { style: 'currency', currency }).formatToParts(0).find((p) => p.type === 'currency').value;
 
+/** What the resources of the APIs are about, where the first word of a name says something else. */
+const ICONS = [[/bill(ing)?rate/i, 'ListChecks'], [/bill|invoice/i, 'ReceiptText'], [/organi[sz]ation/i, 'Building2'], [/individual|person$/i, 'UserRound'], [/reserve|reservation/i, 'PackageCheck'], [/stock|inventory/i, 'Warehouse'], [/^cancel/i, 'Ban']];
+const iconOf = (name) => ICONS.find(([is]) => is.test(name))?.[1] ?? pageIcon(name);
+
 /** The blocks of a component made from a domain definition: those of an app of its own, under the names of the portal. */
 function domainBlock(component, caps) {
   const { spec, warnings } = emitNeudelaSpec(component.ir);
@@ -90,7 +94,7 @@ export function portalSpec(model, capabilities) {
     const made = isDomain ? domainBlock(component, caps) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir });
     blocks[component.id] = isDomain ? made.block : { ...made.block, mock: componentMock(caps, component.ir) };
     warnings.push(...made.warnings);
-    for (const name of Object.keys(made.block.pages)) icons[keyOf(component.id, name)] = made.icons?.[name] ?? pageIcon(name);
+    for (const name of Object.keys(made.block.pages)) icons[keyOf(component.id, name)] = made.icons?.[name] ?? iconOf(name);
   }
   relatedTabs(capabilities, blocks, pages);
   for (const [id, caps] of Object.entries(capabilities)) {

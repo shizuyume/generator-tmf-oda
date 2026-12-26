@@ -91,7 +91,7 @@ app:
                   render: primary-plain
                   empty: em-dash
                   value: { oneOf: status, labels: { initialized: New, validated: Checked, deceased: Deceased } }
-                - { key: birthDate, label: Date of birth, sortable: true, width: 170, render: datetime-stack }
+                - { key: birthDate, label: Date of birth, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: gender
                   label: Gender
@@ -547,6 +547,6 @@ app:
   navigation:
     - { path: /, label: Overview, icon: LayoutDashboard, page: home }
     - { path: /search, label: Search, icon: Search, page: search }
-    - { path: /party-individual, label: People, icon: Users, page: party.individual }
-    - { path: /party-organization, label: Companies, icon: Users, page: party.organization }
+    - { path: /party-individual, label: People, icon: UserRound, page: party.individual }
+    - { path: /party-organization, label: Companies, icon: Building2, page: party.organization }
     - { path: /menu, label: Menu, icon: Menu, page: menu }
