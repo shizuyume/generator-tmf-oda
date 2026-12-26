@@ -1,0 +1,218 @@
+{
+  "$comment": "Contoh v1, pemilik: tahap 2. Satu file per component, dihasilkan generator dari spec, behavior, dan kamus nama. Bentuknya dijaga capabilities.schema.json.",
+  "apiVersion": "capabilities/v1",
+  "component": "stock",
+  "title": "Stok",
+  "language": "id",
+  "source": { "spec": "tmf687/4.0.0" },
+  "revision": "de4d3fc1beb4d4b0",
+  "basePath": "/tmf-api/stock/v4",
+  "resources": {
+    "productStock": {
+      "title": "Stok barang",
+      "nameField": "name",
+      "path": "/productStock",
+      "fields": {
+        "name": { "type": "text", "title": "Nama" },
+        "productStockStatusType": {
+          "type": "choice",
+          "title": "Status",
+          "options": [
+            { "value": "reserved", "title": "Dipesan" },
+            { "value": "available", "title": "Tersedia" },
+            { "value": "unavailable", "title": "Tidak tersedia" },
+            { "value": "unknown", "title": "Belum diketahui" }
+          ]
+        },
+        "productStockLevel": { "type": "quantity", "title": "Jumlah tersedia" },
+        "minStockLevel": { "type": "quantity", "title": "Batas minimum" },
+        "reorderQuantity": { "type": "quantity", "title": "Jumlah pesan ulang" },
+        "replenishmentDate": { "type": "datetime", "title": "Rencana pengisian" },
+        "place": { "type": "reference", "title": "Lokasi", "to": null },
+        "lastUpdate": { "type": "datetime", "title": "Terakhir diubah" },
+        "product": { "type": "reference", "title": "Barang", "at": "stockedProduct.productOffering", "to": "catalog.productOffering" }
+      },
+      "states": { "field": "productStockStatusType", "moves": [] }
+    },
+    "reserveProductStock": {
+      "title": "Pemesanan stok",
+      "nameField": ["creationDate"],
+      "path": "/reserveProductStock",
+      "fields": {
+        "reserveProductStockState": {
+          "type": "choice",
+          "title": "Status",
+          "options": [
+            { "value": "accepted", "title": "Ditahan" },
+            { "value": "terminatedWithError", "title": "Gagal" },
+            { "value": "inProgress", "title": "Diproses" },
+            { "value": "done", "title": "Selesai" }
+          ]
+        },
+        "creationDate": { "type": "datetime", "title": "Dibuat" },
+        "requiredAvailabilityDate": { "type": "datetime", "title": "Dibutuhkan pada" },
+        "reserveProductStockItem": {
+          "type": "list",
+          "title": "Barang",
+          "of": {
+            "requestedProduct.productOffering": { "type": "reference", "title": "Barang", "to": "catalog.productOffering" },
+            "quantityRequested": { "type": "quantity", "title": "Jumlah diminta" },
+            "quantityReserved": { "type": "quantity", "title": "Jumlah ditahan" },
+            "productStockReserved": { "type": "reference", "title": "Diambil dari", "to": "stock.productStock" }
+          }
+        }
+      },
+      "states": {
+        "field": "reserveProductStockState",
+        "moves": [
+          { "from": null, "to": "accepted", "action": "stock.productStock.reserve" },
+          { "from": "accepted", "to": "done", "action": "stock.productStock.release" }
+        ]
+      }
+    }
+  },
+  "events": {
+    "stock.productStock.created": {
+      "title": "Stok barang dibuat",
+      "resource": "productStock",
+      "eventType": "ProductStockCreateEvent",
+      "exchange": "stock.events",
+      "permission": "stock:productStock:read"
+    },
+    "stock.productStock.changed": {
+      "title": "Stok barang berubah",
+      "resource": "productStock",
+      "eventType": "ProductStockAttributeValueChangeEvent",
+      "exchange": "stock.events",
+      "permission": "stock:productStock:read"
+    },
+    "stock.productStock.stateChanged": {
+      "title": "Status stok barang berubah",
+      "resource": "productStock",
+      "eventType": "ProductStockStateChangeEvent",
+      "exchange": "stock.events",
+      "permission": "stock:productStock:read"
+    },
+    "stock.productStock.deleted": {
+      "title": "Stok barang dihapus",
+      "resource": "productStock",
+      "eventType": "ProductStockDeleteEvent",
+      "exchange": "stock.events",
+      "permission": "stock:productStock:read"
+    },
+    "stock.reserveProductStock.created": {
+      "title": "Pemesanan stok dibuat",
+      "resource": "reserveProductStock",
+      "eventType": "ReserveProductStockCreateEvent",
+      "exchange": "stock.events",
+      "permission": "stock:reserveProductStock:read"
+    },
+    "stock.reserveProductStock.changed": {
+      "title": "Pemesanan stok berubah",
+      "resource": "reserveProductStock",
+      "eventType": "ReserveProductStockAttributeValueChangeEvent",
+      "exchange": "stock.events",
+      "permission": "stock:reserveProductStock:read"
+    },
+    "stock.reserveProductStock.stateChanged": {
+      "title": "Status pemesanan stok berubah",
+      "resource": "reserveProductStock",
+      "eventType": "ReserveProductStockStateChangeEvent",
+      "exchange": "stock.events",
+      "permission": "stock:reserveProductStock:read"
+    }
+  },
+  "actions": {
+    "stock.productStock.reserve": {
+      "title": "Pesan stok",
+      "description": "Menahan sejumlah barang untuk sebuah pesanan. Ditolak bila stok tidak cukup.",
+      "icon": "PackageCheck",
+      "resource": "productStock",
+      "kind": "create",
+      "to": "accepted",
+      "call": {
+        "method": "POST",
+        "path": "/reserveProductStock",
+        "headers": { "Prefer": "handling=strict" },
+        "fixed": { "reserveProductStockItem[].id": "{n}", "relatedEntity[].role": "reservedFor" },
+        "idempotent": true,
+        "keptFor": "forever"
+      },
+      "input": {
+        "items": {
+          "type": "list",
+          "title": "Barang",
+          "of": {
+            "product": {
+              "type": "reference",
+              "title": "Barang",
+              "to": "catalog.productOffering",
+              "with": { "@referredType": "ProductOffering" },
+              "required": true,
+              "at": "requestedProduct.productOffering"
+            },
+            "quantity": { "type": "number", "title": "Jumlah", "min": 1, "required": true, "at": "quantityRequested.amount" }
+          },
+          "required": true,
+          "at": "reserveProductStockItem"
+        },
+        "for": {
+          "type": "reference",
+          "title": "Untuk",
+          "to": "order.productOrder",
+          "with": { "@referredType": "ProductOrder" },
+          "at": "relatedEntity[0]"
+        }
+      },
+      "output": {
+        "record": { "type": "record", "title": "Pemesanan stok", "to": "stock.reserveProductStock" },
+        "done": { "type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Mengurangi jumlah tersedia pada stok barang"],
+      "refusals": [{ "code": "not-enough", "title": "Stok tidak cukup" }, { "code": "no-stock", "title": "Barang ini belum punya stok" }],
+      "undo": { "action": "stock.productStock.release", "input": { "record": "output.record" }, "title": "Lepas stok" },
+      "permission": "stock:reserveProductStock:create",
+      "example": { "items": [{ "product": { "id": "off-1" }, "quantity": 2 }] },
+      "emits": ["stock.productStock.changed", "stock.reserveProductStock.created"]
+    },
+    "stock.productStock.release": {
+      "title": "Lepas stok",
+      "description": "Mengembalikan barang yang ditahan ke stok.",
+      "icon": "PackageOpen",
+      "resource": "productStock",
+      "kind": "change",
+      "from": ["accepted"],
+      "to": "done",
+      "call": { "method": "POST", "path": "/reserveProductStock/{record}/release", "idempotent": true, "keptFor": "forever" },
+      "input": { "record": { "type": "reference", "title": "Pemesanan stok", "to": "stock.reserveProductStock", "required": true } },
+      "output": {
+        "record": { "type": "record", "title": "Pemesanan stok", "to": "stock.reserveProductStock" },
+        "done": { "type": "text", "title": "Nomor pelaksanaan", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Menambah jumlah tersedia pada stok barang"],
+      "refusals": [
+        { "code": "status", "title": "Tidak bisa pada status pemesanan stok sekarang" },
+        { "code": "stock-gone", "title": "Catatan stok asalnya sudah dihapus" }
+      ],
+      "undo": { "never": "Barang yang sudah dilepas bisa langsung dipakai pesanan lain. Pesan lagi bila masih perlu." },
+      "permission": "stock:reserveProductStock:release",
+      "emits": ["stock.productStock.changed", "stock.reserveProductStock.changed", "stock.reserveProductStock.stateChanged"]
+    }
+  },
+  "queries": {
+    "stock.productStock.find": {
+      "title": "Cari stok barang",
+      "resource": "productStock",
+      "call": { "method": "GET", "path": "/productStock" },
+      "filters": ["name", "productStockStatusType", "replenishmentDate", "place", "lastUpdate", "product"],
+      "permission": "stock:productStock:list"
+    },
+    "stock.reserveProductStock.find": {
+      "title": "Cari pemesanan stok",
+      "resource": "reserveProductStock",
+      "call": { "method": "GET", "path": "/reserveProductStock" },
+      "filters": ["reserveProductStockState", "creationDate", "requiredAvailabilityDate"],
+      "permission": "stock:reserveProductStock:list"
+    }
+  }
+}

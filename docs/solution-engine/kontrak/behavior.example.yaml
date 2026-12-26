@@ -1,0 +1,240 @@
+# Contoh v1, pemilik: tahap 2. Perilaku tiga component TMF pada aplikasi contoh A.
+# Tiga dokumen di file ini nantinya tiga file: behaviors/stock.yaml, behaviors/order.yaml, behaviors/bill.yaml.
+#
+# Bahasanya adalah bahasa `actions` pada YAML domain (generators/be-go/docs/app-contract.md 1.4), ditambah `effects`.
+# Bentuk data, tipe, dan pilihan nilainya tetap milik spec: file ini hanya menambah arti dan akibatnya.
+#
+#   nilai    : tulisan apa adanya | now | me | null | { from: <jalur> } | { from: <jalur>, or: <nilai> }
+#   jalur    : atribut record ini (`this` = record ini sebagai referensi). ask.x = isian pengguna, item.x = baris dari `each`,
+#              record.x = record yang diubah efek, <nama>.x = record yang dibuat efek sebelumnya (`as`).
+#              Semua `from` membaca isi sebelum aksi.
+#   daftar   : note[] = semua baris, relatedEntity[0] = baris pertama, relatedParty[role=Customer] = baris pertama yang cocok
+#   syarat   : `when` ditulis seperti syarat di alur (flow-api.md bagian 1). personal: true = data pribadi, disamarkan di riwayat proses
+#   label    : satu teks, atau { id, en }. Yang tidak ditulis di sini diambil dari kamus nama (specs/names)
+---
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf687/4.0.0
+title: { id: Stok, en: Stock }
+
+resources:
+  - name: ProductStock
+    status: productStockStatusType                       # spec tidak memakai nama status, state, atau lifecycleStatus
+    fields:
+      - { name: product, label: { id: Barang, en: Product }, at: stockedProduct.productOffering }   # nama pendek untuk jalur yang dalam
+    examples:
+      - { id: stk-1, name: Gudang pusat, productStockStatusType: available, productStockLevel: { amount: 3, units: pcs }, stockedProduct: { productOffering: { id: off-1, name: Contoh barang } } }
+      - { id: stk-2, name: Gudang timur, productStockStatusType: available, productStockLevel: { amount: 1, units: pcs }, stockedProduct: { productOffering: { id: off-2, name: Contoh lain } } }
+
+  - name: ReserveProductStock
+    called: [for, creationDate]                          # record tanpa nama disebut dengan isian ini: "ORD-202612-00012, 26 Des 2026 10.15"
+    status: reserveProductStockState
+    fields:
+      - { name: for, label: { id: Untuk, en: For }, at: "relatedEntity[role=reservedFor]" }
+      - { name: creationDate, initial: now, managed: true }
+      - name: reserveProductStockState
+        initial: inProgress
+        managed: true                                    # diisi service, seperti kata konformansi TMF687
+        labels:
+          accepted: { id: Ditahan, en: On hold }
+          inProgress: { id: Diproses, en: In progress }
+          done: { id: Selesai, en: Finished }
+          terminatedWithError: { id: Gagal, en: Failed }
+    actions:
+      - name: reserve
+        kind: create                                     # berjalan saat record ini dibuat: POST standar /reserveProductStock
+        about: ProductStock                              # di kanvas aksi ini milik Stok barang
+        label: { id: Pesan stok, en: Reserve stock }
+        hint: { id: Menahan sejumlah barang untuk sebuah pesanan. Ditolak bila stok tidak cukup., en: Holds a quantity of products for an order. Refused when there is not enough. }
+        icon: PackageCheck
+        ask:
+          - name: items
+            label: { id: Barang, en: Products }
+            at: reserveProductStockItem
+            of:
+              - { name: product, label: { id: Barang, en: Product }, at: requestedProduct.productOffering }
+              - { name: quantity, label: { id: Jumlah, en: Quantity }, at: quantityRequested.amount, min: 1 }
+          - { name: for, label: { id: Untuk, en: For }, at: "relatedEntity[0]", optional: true }
+        send: { "reserveProductStockItem[].id": "{n}", "relatedEntity[].role": reservedFor }   # yang diwajibkan spec tetapi tidak ditanyakan
+        to: accepted
+        failed: { to: terminatedWithError, set: { "reserveProductStockItem[].reserveProductStockState": terminatedWithError } }
+        effects:
+          - do: subtract
+            each: reserveProductStockItem
+            record:
+              find: ProductStock
+              where:
+                stockedProduct.productOffering.id: { from: item.requestedProduct.productOffering.id }   # harus sama; kosong = tidak ada yang cocok
+                id: { same: item.productStockRequested.id }                                             # hanya membatasi bila disebut
+                place.id: { same: place.id }
+                productStockStatusType: available
+              none: no-stock
+            field: productStockLevel
+            amount: { from: item.quantityRequested }
+            min: 0
+            refuse: not-enough
+            fill: { productStockReserved: { from: record }, quantityReserved: { from: item.quantityRequested }, reserveProductStockState: accepted }
+        refusals:
+          not-enough: { id: Stok tidak cukup, en: Not enough in stock }
+          no-stock: { id: Barang ini belum punya stok, en: There is no stock of this product }
+        undo: release
+        example: { input: { items: [{ product: { id: off-1 }, quantity: 2 }] } }
+
+      - name: release
+        about: ProductStock
+        label: { id: Lepas stok, en: Release stock }
+        hint: { id: Mengembalikan barang yang ditahan ke stok., en: Puts the products on hold back in stock. }
+        icon: PackageOpen
+        from: [accepted]
+        to: done
+        set: { validFor.endDateTime: now, "reserveProductStockItem[].reserveProductStockState": done }
+        effects:
+          - do: add
+            each: reserveProductStockItem
+            record: item.productStockReserved
+            none: stock-gone
+            field: productStockLevel
+            amount: { from: item.quantityReserved }
+            fill: { quantityReserved.amount: 0 }
+        refusals:
+          stock-gone: { id: Catatan stok asalnya sudah dihapus, en: The stock it came from has been deleted }
+        undo: { never: { id: Barang yang sudah dilepas bisa langsung dipakai pesanan lain. Pesan lagi bila masih perlu., en: Others can take the products at once. Reserve again if they are still needed. } }
+---
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf622/5.0.0
+title: { id: Pesanan, en: Orders }
+
+resources:
+  - name: ProductOrder
+    called: [number]                                     # tanpa pelanggan: sebutan ikut tampil di riwayat proses dan di component lain
+    status: state
+    fields:
+      # Nomor pesanan adalah id-nya. ProductOrder tidak punya atribut nama atau nomor, dan externalId menurut spec
+      # berisi nomor dari sistem lain. Diberikan hanya bila pengirim tidak memilih id sendiri.
+      - { name: number, label: { id: Nomor pesanan, en: Order number }, at: id, autoNumber: "ORD-{yyyy}{MM}-{00000}" }
+      - { name: state, initial: { from: requestedInitialState, or: acknowledged } }   # spec: tanpa permintaan, acknowledged
+      - { name: "productOrderItem[].state", initial: acknowledged }
+      - { name: creationDate, initial: now, managed: true }
+      - { name: total, label: { id: Nilai pesanan, en: Order value }, at: "orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount" }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[role=Customer].partyOrPartyRole", personal: true }
+    examples:
+      - id: ORD-1
+        state: acknowledged
+        relatedParty: [{ role: Customer, partyOrPartyRole: { id: par-1, name: Contoh pelanggan, "@type": PartyRef, "@referredType": Individual }, "@type": RelatedPartyRefOrPartyRoleRef }]
+        productOrderItem: [{ id: "1", action: add, quantity: 2, state: acknowledged, productOffering: { id: off-1, name: Contoh barang, "@type": ProductOfferingRef }, "@type": ProductOrderItem }]
+        orderTotalPrice: [{ priceType: nonRecurring, price: { taxIncludedAmount: { unit: IDR, value: 12000000 }, "@type": Price }, "@type": OrderPrice }]
+        "@type": ProductOrder
+    actions:
+      - name: hold
+        label: { id: Tahan pesanan, en: Hold the order }
+        hint: { id: Pesanan berhenti dulu sampai masalahnya selesai., en: The order waits until the problem is solved. }
+        icon: CirclePause
+        from: [acknowledged, pending, inProgress, inProgress.accepted]
+        to: held
+        reason: { label: { id: Alasan, en: Reason }, optional: true }
+        set: { "productOrderItem[].state": held }
+        effects:
+          - { do: append, list: note, when: { field: ask.reason, filled: true }, set: { text: { from: ask.reason }, author: me, date: now } }
+        undo: auto                                       # status pesanan dan barisnya kembali seperti sebelum ditahan
+        example: { record: ORD-1, input: { reason: Stok tidak cukup } }
+
+      - name: approve
+        label: { id: Setujui pesanan, en: Approve the order }
+        icon: CircleCheck
+        from: [acknowledged, pending, held]
+        to: inProgress.accepted
+        set: { "productOrderItem[].state": inProgress }
+        undo: auto
+        example: { record: ORD-1 }
+
+  - name: CancelProductOrder
+    called: [productOrder, creationDate]
+    status: state
+    fields:
+      - { name: creationDate, initial: now, managed: true }
+      - { name: state, initial: acknowledged, managed: true }
+    actions:
+      - name: cancel
+        kind: create                                     # POST standar /cancelProductOrder
+        about: ProductOrder
+        label: { id: Batalkan pesanan, en: Cancel the order }
+        icon: Ban
+        tone: danger
+        ask:
+          - { name: order, label: { id: Pesanan, en: Order }, at: productOrder }
+          - { name: reason, label: { id: Alasan, en: Reason }, at: cancellationReason }
+        to: done
+        failed: rejected
+        set: { effectiveCancellationDate: now }
+        effects:
+          - do: change
+            record: productOrder
+            from: [draft, acknowledged, pending, held, inProgress, inProgress.accepted, assessingCancellation, pendingCancellation]
+            refuse: too-late
+            to: cancelled
+            set: { cancellationDate: now, cancellationReason: { from: cancellationReason }, "productOrderItem[].state": cancelled }
+        refusals:
+          too-late: { id: Pesanan sudah selesai atau sudah dibatalkan, en: The order is finished or cancelled already }
+        undo: { never: { id: Pesanan yang sudah dibatalkan tidak dihidupkan lagi. Buat pesanan baru., en: A cancelled order does not come back. Make a new one. } }
+        example: { input: { order: { id: ORD-1 }, reason: Contoh } }
+---
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf678/5.0.0
+title: { id: Tagihan, en: Bills }
+
+resources:
+  - name: CustomerBill
+    called: [billNo]
+    status: state
+    fields:
+      - { name: billNo, label: { id: Nomor tagihan, en: Bill number }, autoNumber: "INV-{yyyy}{MM}-{00000}" }
+      - { name: state, initial: new }
+      - { name: category, labels: { normal: { id: Tagihan biasa, en: Regular bill }, credit note: { id: Nota kredit, en: Credit note } } }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[role=Customer].partyOrPartyRole", personal: true }
+    actions:
+      - name: issue
+        kind: create                                     # spec tidak punya POST /customerBill, jadi alamatnya POST /customerBill/issue
+        label: { id: Terbitkan tagihan, en: Issue a bill }
+        icon: ReceiptText
+        ask:
+          - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[0].partyOrPartyRole", with: { "@type": PartyRef }, personal: true }   # spec menerima PartyRef atau PartyRoleRef
+          - { name: amount, label: { id: Jumlah, en: Amount }, at: taxIncludedAmount }
+          - { name: due, label: { id: Jatuh tempo, en: Due on }, at: paymentDueDate, optional: true }
+          - { name: subject, label: { id: Untuk, en: For }, type: text, maxLength: 255 }   # isian lepas: bukan atribut tagihan, dipakai efek di bawah
+        send: { "relatedParty[].role": Customer }
+        to: new
+        set: { amountDue: { from: taxIncludedAmount }, remainingAmount: { from: taxIncludedAmount }, billDate: now, category: normal, runType: offCycle, lastUpdate: now }
+        effects:
+          - do: create                                   # rincian tagihan
+            resource: AppliedCustomerBillingRate
+            set: { name: { from: ask.subject }, date: now, isBilled: true, taxIncludedAmount: { from: taxIncludedAmount }, appliedBillingRateType: appliedBillingCharge, bill: { from: this } }
+        undo: withdraw
+        example: { input: { customer: { id: par-1, name: Contoh pelanggan, "@referredType": Individual }, amount: { unit: IDR, value: 12000000 }, subject: Pesanan contoh } }
+
+      - name: withdraw                                   # tagihan yang sudah terbit tidak dihapus: ditutup dengan nota kredit
+        label: { id: Batalkan tagihan, en: Withdraw the bill }
+        hint: { id: Menutup tagihan dengan nota kredit sebesar sisanya., en: Closes the bill with a credit note for what is left of it. }
+        icon: ReceiptText
+        tone: danger
+        from: [new, onHold, validated, sent]
+        to: settled
+        set: { remainingAmount.value: 0, lastUpdate: now }
+        effects:
+          - do: create
+            resource: CustomerBill
+            as: credit
+            set:
+              category: credit note
+              state: settled
+              runType: offCycle
+              billDate: now
+              lastUpdate: now
+              billingAccount: { from: billingAccount }
+              relatedParty: { from: relatedParty }
+              taxIncludedAmount: { from: remainingAmount }
+          - { do: append, list: appliedPayment, set: { appliedAmount: { from: remainingAmount }, payment: { from: credit } } }
+        refusals:
+          status: { id: Tagihan sudah dibayar atau sudah ditutup, en: The bill has been paid or closed already }
+        undo: { never: { id: Nota kredit yang sudah terbit tidak ditarik lagi. Terbitkan tagihan baru., en: A credit note is not taken back. Issue a new bill. } }

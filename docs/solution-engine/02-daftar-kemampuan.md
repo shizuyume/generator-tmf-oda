@@ -1,0 +1,450 @@
+# Plan tahap 2: daftar kemampuan component
+
+Status: **rencana, belum ada kode**. Ditulis 2026-12-26, mengikuti [00-rencana-induk.md](00-rencana-induk.md). Kontrak milik tahap ini:
+
+- [kontrak/capabilities.example.json](kontrak/capabilities.example.json) dan skemanya [kontrak/capabilities.schema.json](kontrak/capabilities.schema.json);
+- [kontrak/behavior.example.yaml](kontrak/behavior.example.yaml): perilaku lengkap aplikasi contoh A (stok, pesanan, tagihan).
+
+Singkatan letak file: `G/` = `generators/be-go/internal/`, `T/` = `generators/be-go/templates/files/`.
+
+## 1. Ringkasan untuk pemilik
+
+- Setiap bagian aplikasi (stok, pesanan, tagihan) punya **daftar resmi**: apa yang bisa dilakukan dan kejadian apa yang bisa ditunggu, dengan nama yang dipahami orang. Kanvas menampilkan daftar ini sebagai pilihan.
+- Pilihannya **sungguhan**. "Pesan stok" mengurangi stok, "Batalkan pesanan" membatalkan pesanan, "Terbitkan tagihan" membuat tagihan. Hari ini ketiganya hanya dicatat, tidak ada yang berubah.
+- Satu aksi berhasil seluruhnya atau tidak mengubah apa pun. Bila dua pesanan berebut barang terakhir, tepat satu yang mendapatkannya.
+- Setiap aksi punya cara membatalkannya, atau kalimat yang menjelaskan mengapa tidak bisa dibatalkan.
+- Permintaan yang terkirim dua kali hanya dikerjakan sekali, kapan pun kiriman keduanya datang.
+- Aksi baru biasanya cukup ditulis di satu file pengaturan, tanpa program baru.
+- Sebelum versi baru dipasang, ada perintah yang menyebut alur mana yang akan rusak.
+- Rancangannya sudah dicoba sebagai simulasi untuk stok, pesanan, dan tagihan (bagian 7), belum di aplikasi sungguhan.
+
+## 2. Keadaan sekarang
+
+| # | Fakta | Bukti |
+|---|---|---|
+| 1 | Aksi hanya ada untuk YAML domain. Dokumen TMF tidak punya `App`, dan `applyApp` langsung selesai | `G/ir/types.go:26-27`, `G/gen/app.go:267-270` |
+| 2 | Aksi hanya mengubah kolom record itu sendiri. Jumlah stok berada di tabel lain (`quantity.amount`) | `T/resource/steps.go.tmpl:86-109`, `G/gen/model.go:541-553` |
+| 3 | Pola mengubah beberapa record dengan urutan kunci tetap sudah ada, tetapi khusus untuk form | `T/component/publish.go.tmpl:48-63,102-134`, `T/component/leftover.go.tmpl:119-138` |
+| 4 | Status hanya dikenali bila bernama `lifecycleStatus`, `state`, atau `status`. TMF687 memakai `productStockStatusType` dan `reserveProductStockState`, jadi event perubahan statusnya **tidak pernah dikirim** walau spec menyebutnya. Sama halnya 9 dari 62 resource di 37 spec yang ada di cache | `G/gen/model.go:630-635`, `T/resource/service.go.tmpl:865-869` |
+| 5 | **Pesanan baru tidak punya status.** `ProductOrder_FVO` tidak memuat `state`, service membuang yang tidak ada di sana, dan tidak ada yang mengisinya. Sama halnya 16 dari 144 resource | `T/resource/service.go.tmpl:75,330,433-450`; test Go: `nil` |
+| 6 | Kunci pengulangan hanya ingat id record, bukan apa yang diubah, dan hilang setelah 24 jam | `T/platform/idempotency/idempotency.go.static:43-72`, `T/platform/outbox/maintain.go.static:41-42` |
+| 7 | Rujukan dikunci `FOR SHARE` saat record dibuat. Bila aksi lalu meminta kunci penuh atas record itu, dua permintaan bisa saling menunggu | `T/platform/database/database.go.static:142-143`, `T/resource/service.go.tmpl:179-198` |
+| 8 | Isi JSON tidak bisa dicari. Barang pada stok ada di JSON (`stockedProduct.productOffering`) | `G/gen/helpers.go:218-224` |
+| 9 | Nama TMF untuk orang = nama atributnya dipecah menjadi kata Inggris. Label hanya ada di YAML domain | `generators/fe-neudela/src/attributes.mjs:32-38` |
+| 10 | Pola "daftar yang disaring menurut hak" sudah ada (`GET /access`). Sistem dengan API key dikenali sebagai pemanggil tanpa batas data | `T/platform/auth/access.go.static:21-48`, `T/platform/auth/auth.go.static:36-38,133` |
+
+**Yang dikatakan spec**, dan mengoreksi contoh v0:
+
+| Spec | Isi |
+|---|---|
+| TMF687 v4 | Status stok hanya `reserved`, `available`, `unavailable`, `unknown`; `outOfStock` tidak ada. Pemesanan: `accepted`, `inProgress`, `done`, `terminatedWithError`; tidak ada operasi melepas. Barang yang dijual ada di `stockedProduct.productOffering`. `409` tercantum sebagai jawaban. CTK resminya memesan **tanpa menyebut barang** dan mengharapkan `201` |
+| TMF622 v5 | `held`, `inProgress.accepted`, dan `cancelled` ada. `cancelProductOrder` punya status `rejected` dan `done`, dan `409` tercantum |
+| TMF678 v5 | Tagihan tidak punya status "batal". `category` menyebut nota kredit. `customerBillOnDemand` tidak memuat jumlah uang |
+
+## 3. Rancangan
+
+### 3.1 Gambaran
+
+```
+spec TMF ─┐
+behavior ─┼─ generator ─┬─ kode aksi (mesin efek + data aksi) ── POST standar dan alamat aksi
+nama ─────┘             └─ capabilities.json ── GET /<basePath>/capabilities ── orchestrator ── kanvas
+YAML domain ────────────── keduanya, dari `actions` yang sudah ada
+```
+
+Semua ini hanya ada bila component dibuat lewat `solution.yaml` (`doc.Solution` terisi). Tanpa itu tidak ada satu template pun yang berubah hasilnya (D10).
+
+### 3.2 `capabilities.json`
+
+| Bagian | Isi |
+|---|---|
+| `resources` | Nama, sebutan record (`nameField`), field, status (`states.field`) dan perpindahannya (`states.moves`: dari, ke, oleh aksi apa) |
+| `events` | Hanya kejadian yang **benar-benar dikirim**: dibuat, berubah, berubah status, dihapus. `informationRequired`, `Batch`, dan `Milestone` dideklarasikan spec tetapi belum ada yang mengirim, jadi tidak masuk |
+| `actions` | Nama, isian (`input`), hasil (`output`), akibat (`does`), kejadian yang ditimbulkan (`emits`), penolakan, pembatalan, izin, dan resep panggilannya (`call`) |
+| `queries` | Pencarian dan field yang bisa dicari. `id` selalu bisa |
+
+**Tipe nilai:** `text`, `number`, `integer`, `boolean`, `date`, `time`, `datetime`, `choice`, `money`, `quantity`, `period`, `reference`, `record`, `list`, `file`. Uang dan jumlah adalah satu nilai, bukan dua. Bila dibandingkan dengan angka, yang dipakai `value` atau `amount`-nya.
+
+**Field yang dibuka.** Sebuah field masuk daftar bila **punya nama** dalam bahasa aplikasi (3.7); yang tidak punya nama tidak ditawarkan. Kedalamannya: atribut record, isi satu baris daftar, dan jalur dalam yang sengaja diberi nama pendek (`at`). JSON bebas tidak pernah dibuka. Pengaturnya penyusun aplikasi, lewat `fields` di `behavior` (`label`, `at`, `hidden`).
+
+**Letak (`at`)** ditulis dengan satu tata bahasa di semua tempat: `a.b`, `daftar[]` (semua baris), `daftar[0]`, `daftar[role=Customer]` (baris pertama yang cocok).
+
+**Resep panggilan.** Isian yang dilihat admin sederhana, sedangkan isi permintaan TMF dalam dan panjang. `input.*.at`, `with`, dan `call.fixed` mengubah yang satu menjadi yang lain. Contoh "Pesan stok":
+
+```
+isian      { items: [{ product: off-1, quantity: 2 }], for: ord-1 }
+permintaan POST /tmf-api/stock/v4/reserveProductStock      Prefer: handling=strict      Idempotency-Key: …
+           { "reserveProductStockItem": [{ "id": "1", "quantityRequested": { "amount": 2 },
+               "requestedProduct": { "productOffering": { "id": "off-1", "@referredType": "ProductOffering" } } }],
+             "relatedEntity": [{ "id": "ord-1", "role": "reservedFor", "@referredType": "ProductOrder" }] }
+```
+
+Tahap 3 tidak menyusun permintaan sendiri: paket `platform/capability` (T8) yang mengerjakannya dan membaca jawabannya.
+
+| Jawaban | Arti | Yang dilakukan orchestrator |
+|---|---|---|
+| 200, 201 | Berhasil. `record` = record sesudahnya, `done` = nomor pelaksanaan (header `X-Action-Id`) | lanjut |
+| 4xx yang `problem`-nya, atau `errors[].code`-nya, ada di `refusals` | Ditolak aturan bisnis | cabang penolakan; tidak diulang |
+| 4xx lain | Alur salah susun atau haknya kurang | perlu ditangani orang |
+| 408, 429, 5xx, tanpa jawaban | Gangguan | ulangi dengan kunci **dan isi** yang sama |
+
+### 3.3 Bahasa `behavior`
+
+Bukan bahasa baru: `actions` milik YAML domain (`generators/be-go/docs/app-contract.md` 1.4) dengan tambahan di bawah. Bentuk data tetap milik spec, jadi `type`, `required`, dan `enum` tidak ditulis. Kunci bertanda * juga berlaku di YAML domain.
+
+| Kunci | Arti |
+|---|---|
+| resource: `status` | Atribut yang berisi status, bila namanya bukan yang tiga itu |
+| resource: `called` | Isian yang menjadi sebutan record tanpa nama |
+| field: `at` | Nama pendek untuk letak yang dalam; hanya untuk dibaca |
+| field: `initial` | Seperti di domain, ditambah `now`, `{ from: <jalur>, or: <nilai> }`, dan letak di dalam daftar |
+| resource: `offers: [create]` * | Menawarkan "Buat <nama>" sebagai aksi. Isiannya atribut yang boleh dikirim dan punya nama. Kebalikannya menghapus record itu, bila ada operasi hapus; selain itu `never` |
+| field dan isian: `personal: true` * | Data pribadi; disamarkan di riwayat proses |
+| rujukan: `external: true` * | Hanya di YAML domain: menunjuk record component lain (`references` di `solution.yaml`), disimpan sebagai `{ id, name, href, @referredType }` |
+| aksi: `kind: create` | Berjalan saat record dibuat. Alamatnya `POST` standar bila spec memilikinya (`/reserveProductStock`), selain itu `POST /<koleksi>/<aksi>` (`/customerBill/issue`). Aksi domain `kind: copy` juga masuk daftar sebagai `create` |
+| aksi: `about` | Resource tempat aksi ini tampil di kanvas |
+| aksi: `ask` | Ditambah `at`, `of` (isi baris), `label`, `min`, `max`, `with`. Isian dengan `type` = isian lepas: bukan atribut record, dipakai efek lewat `ask.<nama>`; tidak boleh pada `POST` standar |
+| aksi: `send` | Yang diwajibkan spec tetapi tidak perlu ditanyakan. `{n}` = nomor baris |
+| aksi: `failed` | Status record bila gagal, untuk klien TMF biasa (3.6) |
+| aksi: `effects` * | Akibat di record lain, berurutan |
+| aksi: `refusals` * | Kode penolakan dan kalimatnya |
+| aksi: `undo` * | `auto`, nama aksi kebalikannya, atau `{ never: <alasan> }` |
+| aksi: `hint`, `example`, `retired` * | Penjelasan; isian contoh untuk uji otomatis dan uji coba di kanvas; sudah pensiun tetapi masih berjalan |
+
+**Jenis efek** adalah daftar (registry). Tiap jenis: satu file di `G/gen/`, satu file di `platform/effect/`, satu potong skema, satu kalimat per bahasa.
+
+| `do` | Mengerjakan | Kebalikan otomatisnya |
+|---|---|---|
+| `change` | Pindah status dan mengisi nilai record lain (`from`, `to`, `set`, `refuse`) | Nilai lama dikembalikan, bila belum diubah lagi |
+| `add`, `subtract` | Menambah atau mengurangi angka, `Quantity`, atau `Money`, dengan `min`, `max`, `refuse`. Satuan yang berbeda ditolak (`unit`) | Angka yang sama dengan arah sebaliknya, dengan batas yang sama |
+| `create` | Membuat record lain; `as` memberinya nama untuk efek berikutnya | Dihapus, bila belum diubah dan resource-nya punya operasi hapus. Kalau tidak: `undo` wajib ditulis |
+| `append` | Menambah baris pada daftar: catatan, hubungan | Baris itu diambil lagi |
+
+Kunci bersama: `each` (untuk setiap baris), `when` (syarat; bentuk dan artinya sama dengan [flow-api.md](kontrak/flow-api.md) bagian 1), `record` (record yang diubah), `fill` (isi baris atau record yang meminta, sesudahnya). `record` berupa rujukan (`productOrder`, `item.productStockReserved`) atau pencarian:
+
+```yaml
+record: { find: ProductStock, where: { stockedProduct.productOffering.id: { from: item.requestedProduct.productOffering.id },
+                                       place.id: { same: place.id }, productStockStatusType: available }, none: no-stock }
+```
+
+Di `where`: `from` = harus sama, dan bila kosong tidak ada yang cocok. `same` = hanya membatasi bila terisi, artinya sama dengan di app-contract 1.2. Yang dipilih adalah record pertama menurut id yang jumlahnya cukup. Pencarian hanya di component sendiri; record milik component lain ditolak generator (D8).
+
+### 3.4 Cara sebuah aksi dijalankan
+
+Mesinnya bekerja atas **bentuk JSON record**, seperti yang dijawab API, bukan atas kolom tabel. Dengan begitu satu mesin cukup untuk semua spec, dan setiap penulisan melewati pemeriksaan, riwayat, dan event yang sudah ada. Yang ditulis kembali hanya atribut teratas yang berubah. Sudah diuji: record TMF622 berisi 4 baris yang disimpan ulang dari jawabannya sendiri menghasilkan jawaban yang sama persis.
+
+Satu aksi = satu transaksi:
+
+1. **Catat kuncinya** di jurnal `action_done`. Bila sudah ada, jawab dengan yang tercatat. Kiriman kembar menunggu di sini, sebelum memegang kunci lain.
+2. **Baca** record itu dan cari record yang akan diubah, tanpa mengunci.
+3. **Kunci** semuanya: tabel menurut abjad, lalu id dari kecil ke besar. Setiap aksi memakai urutan ini, jadi tidak ada yang saling menunggu. Rujukan (fakta 7) dibaca sesudahnya, saat kunci penuhnya sudah dipegang.
+4. **Baca ulang dan periksa**: status, batas angka, dan apakah pencariannya masih menemukan record yang sama. Bila tidak, transaksi diulang dari awal, paling banyak 3 kali, lalu `503`.
+5. **Tulis** semua perubahan beserta event-nya (outbox) di transaksi yang sama, dengan `X-Correlation-ID` dari permintaan.
+6. **Simpan jurnal** dan selesai. Kegagalan di langkah mana pun membatalkan semuanya.
+7. **Bila ditolak**, penolakannya dicatat bersama kuncinya di transaksi kedua, baru dijawab. Bila kiriman kembar sudah tercatat lebih dulu, jawaban itulah yang dipakai.
+
+**Satu kunci, satu jawaban.** Tanpa langkah 7, kiriman lama yang terlambat bisa berhasil setelah orchestrator menerima "stok tidak cukup", dan stok tertahan tanpa pemilik. Model kecil atas semua urutan (tiga kiriman, stok berubah di tengah, mati kapan pun) menemukan pelanggaran itu; dengan langkah 7 tidak ada pelanggaran di 475 keadaan. Mencoba lagi setelah ditolak berarti kunci baru.
+
+- Angka dihitung sebagai desimal, bukan biner: 0,1 + 0,2 = 0,3, walau kolomnya `double precision`.
+- Semua `from` membaca isi sebelum aksi. Pengecualiannya angka: dua baris untuk barang yang sama dihitung berurutan.
+- Record baru disimpan dulu, lalu efeknya, lalu isian akhirnya. Event `created` dikirim sekali di akhir, berisi keadaan akhirnya.
+- Izin aksi mencakup akibatnya. Batas data pemanggil diperiksa pada record yang ia sebut, bukan pada record yang ditemukan efek.
+
+```sql
+CREATE TABLE "action_done" (                 -- dipasang hanya bila ada aksi; tidak dihapus berkala
+  "id" varchar(100) PRIMARY KEY,             -- nomor pelaksanaan (X-Action-Id)
+  "component" varchar(50) NOT NULL, "action" varchar(200) NOT NULL, "record_id" varchar(100),
+  "caller" varchar(255) NOT NULL, "key" varchar(200), "request_hash" char(64) NOT NULL,
+  "changes" jsonb NOT NULL DEFAULT '[]',     -- per record: letak, isi lama, isi baru; untuk angka: selisihnya
+  "refused" varchar(100),                    -- kode penolakan; kosong = berhasil
+  "correlation_id" varchar(128), "created_at" timestamptz NOT NULL DEFAULT now(), "undone_at" timestamptz,
+  UNIQUE ("component", "action", "caller", "key") );
+```
+
+Karena kuncinya tinggal di jurnal, kiriman ulang sebuah **aksi** aman kapan pun (F8), dan daftar menyebutnya: `call.keptFor: forever`. Kunci untuk `POST` biasa tetap 24 jam.
+
+Batas antara generator, template, dan mesin, supaya T3 dan T4 bisa dikerjakan terpisah:
+
+```go
+type Doc = map[string]any // representasi record; angka sebagai json.Number
+type Records interface {  // satu koleksi, dibuat template resource/records.go.tmpl
+	Find(ctx context.Context, tx *gorm.DB, where map[string]any) ([]string, error)  // id berurutan, tanpa kunci
+	Hold(ctx context.Context, tx *gorm.DB, ids []string) error                      // FOR UPDATE menurut id
+	Read(ctx context.Context, tx *gorm.DB, id string) (Doc, error)                  // nil = tidak ada
+	Make(ctx context.Context, tx *gorm.DB, doc Doc) error                           // record baru, belum mengirim event
+	Save(ctx context.Context, tx *gorm.DB, id string, was, is Doc, w Why) (Doc, error) // yang berubah, riwayat, audit, event
+	Tell(ctx context.Context, tx *gorm.DB, kind, id string, doc Doc) error          // event created, di akhir
+	Drop(ctx context.Context, tx *gorm.DB, id string) error                         // membatalkan record buatan
+}
+func (e *Engine) Do(ctx context.Context, db *gorm.DB, a Action, c Call) (Answer, error) // Call: ID, Body, Key, Match, Strict
+func (e *Engine) Undo(ctx context.Context, db *gorm.DB, a Action, id, done, key string) (Answer, error)
+```
+
+### 3.5 Pembatalan
+
+| `undo` | Artinya | Di daftar |
+|---|---|---|
+| `auto` (bawaan untuk aksi pada record yang ada) | Mesin mengembalikan yang dicatat jurnal. Ditolak `changed-since` bila isinya sudah diubah lagi. Angka boleh sudah berubah, karena yang dikembalikan selisihnya; batasnya tetap diperiksa | aksi tersembunyi `undo<Aksi>`: `POST /<koleksi>/{id}/<aksi>/undo` dengan `done` |
+| `<aksi>` | Aksi biasa dengan arti bisnisnya sendiri: pesan ↔ lepas, terbitkan ↔ nota kredit | `undo.action` dan `undo.input` |
+| `{ never: … }` | Tidak bisa dibatalkan | `undo.never`: kalimat untuk pengguna |
+
+- Untuk tahap 3 bentuknya selalu sama: jalankan `undo.action` dengan `undo.input`, atau berhenti karena `never`.
+- Setiap aksi harus punya salah satunya; skema menolak yang tidak. Untuk `kind: create`, `undo` wajib ditulis.
+- Yang dilihat pengguna: di kanvas, kalimat `never` tampil saat langkah itu dipilih, sebelum alur diterbitkan. Saat berjalan, penolakan pembatalan ("Tagihan sudah dibayar") membuat prosesnya menunggu orang.
+- Dua aksi atas record yang sama dibatalkan dari yang terakhir. Membatalkan yang lebih dulu selagi yang kemudian masih berlaku ditolak.
+- Pembatalan yang sama dikirim dua kali dijawab sama dan tidak berbuat apa-apa lagi.
+
+### 3.6 Kepatuhan pada kontrak TMF
+
+1. **Dua cara menjawab penolakan.** Dengan `Prefer: handling=strict` (RFC 7240), yang dikirim orchestrator: `409` dengan `problem`, dan tidak ada yang tersimpan. Tanpa itu, yang dikirim klien TMF dan CTK: `201`, dan recordnya berstatus `failed` (`terminatedWithError`, `rejected`); ia disimpan di transaksi baru, sesudah yang pertama dibatalkan. Alamat tambahan selalu cara pertama.
+2. Bentuk permintaan dan jawaban tidak ditambah satu atribut pun. Nomor pelaksanaan ada di header.
+3. Generator menolak `behavior` yang memakai atribut, tipe, atau pilihan di luar spec, dan `managed` pada atribut yang wajib dikirim menurut spec.
+4. Yang ditulis `fill` dan `managed` dibuang dari kiriman klien, sesuai konformansi ("generated by the server").
+5. `PATCH` tetap seperti spec, termasuk atas status. Aturan domain "status harus `managed`" (`G/gen/app.go:670-672`) tidak berlaku untuk TMF. Efek hanya berjalan lewat aksi.
+6. Alamat tambahan hanya `/<koleksi>/<aksi>`, `/<koleksi>/{id}/<aksi>`, `…/undo`, dan `/capabilities`. Bila spec sudah memakainya, generate berhenti dengan pesan.
+
+### 3.7 Nama untuk manusia
+
+Urutannya: `behavior` atau YAML domain → `specs/names/<spec>.yaml` → `specs/names/common.yaml` (`name`, `description`, `creationDate`, …).
+
+```yaml
+apiVersion: names/v1
+spec: tmf687
+resources:
+  ProductStock:
+    title: { id: Stok barang, en: Product stock }
+    fields: { productStockLevel: { id: Jumlah tersedia, en: Available quantity } }
+```
+
+- **Yang menulis:** pemelihara generator, sekali per API, dua bahasa. `tmfoda capabilities names <spec>` mencetak kerangka yang belum terisi. Letaknya di `specs/`, bukan di generator, karena berisi kata seperti "stok" (aturan mesin 1).
+- **Bila belum ada:** field tidak ditampilkan. Nama resource, aksi, isian wajib, dan nilai status tidak bisa disembunyikan, jadi generate berhenti dan menyebut semuanya sekaligus. Nama teknis tidak pernah tampil.
+- Kalimat kejadian, pencarian, dan `does` disusun generator dari nama itu ("Status pesanan berubah").
+- Ukurannya wajar: ke-11 resource contoh A punya 149 nama field berbeda di tingkat atas, 30 di antaranya dipakai bersama.
+
+### 3.8 Dibuat, disimpan, dibaca
+
+- **Dibuat** setiap generate, dari data yang sama dengan kodenya. Hasilnya tetap untuk masukan yang sama; `revision` = sidik isinya.
+- **Disimpan** di `api/<component>/capabilities.json`, di sebelah kontrak OpenAPI-nya, dan ditanam ke program. Dalam satu aplikasi semua daftar sudah ada di sana, jadi orchestrator tidak perlu bertanya saat berjalan.
+- **Dibaca** di `GET /<basePath>/capabilities`, dengan `ETag`. Pemanggil harus dikenal. Aksi tampil bila ia punya izinnya; resource, kejadian, dan pencarian bila ia boleh membacanya.
+
+### 3.9 Bila kemampuan berubah
+
+| Golongan | Contoh |
+|---|---|
+| merusak | aksi, kejadian, pencarian, field, nilai pilihan, atau hasil hilang; tipe berubah; isian wajib baru; batas menyempit |
+| perlu dilihat | `undo` menjadi `never`; penolakan atau pilihan baru; `from`, `does`, atau izin berubah |
+| aman | tambahan lain; judul |
+
+- `tmfoda capabilities diff <lama> <baru> [--used <file>]`: masing-masing berupa file atau alamat service yang sedang berjalan. `--used` berisi nama yang dipakai alur yang berlaku (dibuat tahap 3), jadi yang tampil hanya yang benar-benar berakibat. Kode keluar 8 bila ada yang merusak.
+- Generate membandingkan dengan file yang ada di folder hasil, dan berhenti (kode 8) bila merusak, kecuali `--accept-breaking`.
+- Cara menghapus dengan aman: tandai `retired: { since, instead }`, pindahkan alurnya, lalu hapus pada versi berikutnya.
+
+### 3.10 Sumber lain: API biasa
+
+Bentuk yang sama sudah menampungnya. Bedanya hanya `source.openapi`, `server` (nama pengaturan, bukan nilainya), nama header kunci, dan cara mengenali penolakan:
+
+```json
+"call": { "method": "POST", "path": "/charges", "idempotent": true, "keyHeader": "X-Request-Key", "fixed": { "capture": true } },
+"input": { "amount": { "type": "number", "title": "Jumlah", "required": true, "at": "amount" }, "card": { "type": "text", "title": "Kartu", "at": "source.token" } },
+"refusals": [{ "code": "no-funds", "title": "Saldo tidak cukup", "match": { "status": 422, "at": "error.code", "is": "insufficient_funds" } }]
+```
+
+`idempotent: false` berarti langkah yang hasilnya tidak diketahui harus ditangani orang, tidak diulang. File `behavior`-nya kelak memakai `ask`, `send`, `refusals`, dan `undo` yang sama, ditambah `call: POST /charges`; belum dikerjakan di tahap ini.
+
+### 3.11 Pilihan yang ditolak
+
+| Pilihan | Mengapa tidak |
+|---|---|
+| Alamat khusus orchestrator dengan isi sederhana | Dua jalan untuk hal yang sama, `POST` standar tetap tidak berefek, dan API luar tetap butuh resep |
+| Kode Go yang dibuat per efek | Bentuk TMF terlalu beragam; tiap jenis efek dikali tiap bentuk harus diuji sendiri |
+| Service membaca YAML `behavior` saat menyala | Salah tulis baru ketahuan saat berjalan. Sekarang ditolak saat generate |
+| Selalu `409`, atau selalu `201` | Yang pertama menggagalkan CTK TMF687, yang kedua membuat orchestrator tidak tahu alasannya |
+| Status baru di luar spec, misalnya tagihan `cancelled` | Jawabannya tidak lagi sesuai skema TMF |
+| Menyimpan "status sebelumnya" di satu kolom | Salah begitu dua aksi dibatalkan berurutan; jurnal per pelaksanaan benar |
+| `UPDATE … SET amount = amount - n` tanpa mengunci recordnya | `PATCH` mengganti baris `quantity` dengan yang baru (`T/resource/service.go.tmpl:653-668`), jadi perubahannya bisa hilang |
+
+## 4. Kontrak
+
+**Diberikan**
+
+| Ke tahap | Isi |
+|---|---|
+| 3 | `capabilities/v1`, `GET /<basePath>/capabilities`, paket Go `platform/capability`: `Request(aksi, isian)`, `Read(aksi, jawaban)`, `Filter(daftar, hak)` (T8), `Diff(lama, baru)` (T9) |
+| 5 | Contoh dan skemanya; `generators/shared/capabilities/vectors.json`: isian → permintaan dan jawaban → hasil, dipakai mesin Go **dan** tiruan API di kanvas |
+| 4 | Nama dari `specs/names`; `emits` dan `states` untuk pemantauan; aksi per record di `GET /<koleksi>/{id}/actions` juga untuk TMF |
+| 1 | `domain.LoadBehavior(file, doc)`, `capability.Commands()`, bagian baru `actions` |
+
+**Aturan yang mengikat:**
+
+- Pada `kind: change`, isian `record` adalah record yang diubah. Hasil selalu punya `record`; setiap aksi yang ditawarkan juga punya `done`.
+- Nilai sebuah `reference` = `{ id, name, "@referredType" }`. Yang ketiga diambil dari `@type` recordnya, dan wajib bila `to` berisi beberapa resource.
+- Kunci pengulangan sama = isi permintaan sama, dan jawabannya sama: berhasil tetap berhasil, ditolak tetap ditolak. Isi yang berbeda dengan kunci yang sama dijawab `422`.
+- Event dari service di dalam solution menyebut pelakunya: `by: { id, name }` di samping `correlationId`. Pelanggan hub ikut menerimanya.
+
+**Dibutuhkan:** `id` component, bahasa, dan `references` dari tahap 1; kunci dan isi yang tersimpan bersama dari tahap 3; identitas sistem dari tahap 4 (bagian 11).
+
+## 5. Kejadian sulit
+
+Nomor dalam kurung = daftar di rencana induk bagian 7.
+
+| Kejadian | Perilaku | Cara mengujinya |
+|---|---|---|
+| Berjalan lancar (1) | Stok berkurang, pesanan pindah status, tagihan terbit; event di transaksi yang sama | T10 pada ketiga component |
+| Stok tidak cukup (2), juga bila hanya baris kedua yang kurang | `409 not-enough`; baris pertama pun tidak berubah | T10: isi seluruh component sama sebelum dan sesudah |
+| Dua pesanan memperebutkan barang terakhir (7) | Yang kedua menunggu kunci, membaca ulang, lalu ditolak. Bila menunggu terlalu lama: `503`, diulang | T10: dua permintaan serentak, 50 putaran, tepat satu berhasil, stok tidak pernah kurang dari nol |
+| Dua aksi menyentuh record yang sama dari arah berbeda | Urutan kunci tetap; tidak saling menunggu | T4: pesan dan lepas serentak atas dua stok; `pg_stat_database.deadlocks` tidak bertambah |
+| Orchestrator mati sesudah mengirim (8), component mati lalu hidup (4) | Kiriman ulang dengan kunci yang sama mendapat jawaban yang sama, kapan pun | T10: kirim ulang setelah `created_at` jurnal dimundurkan 30 hari |
+| Kiriman kembar datang bersamaan, atau kiriman lama datang sesudah penolakan (4, 8) | Semuanya mendapat jawaban yang tercatat pertama | T3: modelnya menjadi test. T10: tolak, tambah stok, kirim ulang kunci lama: tetap ditolak |
+| Pesanan dibatalkan di tengah (3) | Langkah yang selesai dibatalkan dari yang terakhir | T10: aksi, aksi, batal, batal |
+| Recordnya diubah orang sebelum dibatalkan (11) | `409 changed-since`; tidak ada yang tertimpa | T10: `PATCH` di antaranya |
+| Pembatalan juga gagal (11): tagihan sudah dibayar, stok asalnya dihapus | Penolakan dengan kalimatnya; proses menunggu orang | T10 dan T11 |
+| Alur memicu dirinya sendiri (12) | `emits` memperlihatkan lingkarannya sebelum diterbitkan | Diperiksa tahap 3; T7 menguji `emits` = event yang benar-benar masuk outbox |
+| Kemampuan hilang saat alur masih memakainya (9) | Generate berhenti; `diff --used` menyebut alurnya | T9 |
+| Klien TMF biasa memesan barang yang tidak ada | `201`, `terminatedWithError`, stok tetap | T10 dan CTK di T11 |
+| RabbitMQ mati (5) | Tidak berpengaruh: event menunggu di outbox | sudah diuji di `T/platform/outbox/outbox_integration_test.go.static` |
+
+## 6. Tugas
+
+Sebelum mulai, di worktree sendiri: `npm install` di `generators/`; `documents/` dibaca dari checkout utama dengan alamat lengkap; `.env` tidak dibutuhkan. Uji generator memakai spec kecil buatan sendiri (`parts`), jadi tidak bergantung pada `documents/`. Setiap tugas berakhir dengan `make verify` lulus dan ketiga golden lama tidak berubah.
+
+| Tugas | File | Hasil | Uji yang membuktikannya | Menunggu |
+|---|---|---|---|---|
+| **T1** Bahasa dan pembacanya | `G/domain/behavior.go`, `behavior.schema.json`, `domain.schema.json` dan `domain.go` (kunci bertanda *), `generators/shared/ir/domain.mjs` (`external`), `G/ir/app.go`, `G/ir/types.go` (`Document.Solution`), `G/ir/testdata/parts.bridge.json` beserta `parts.oas.yaml`, `G/domain/testdata/parts.behavior.yaml` | `LoadBehavior` mengisi `doc.App` untuk dokumen TMF. `ir.App.Domain` membedakan keduanya, karena `C.Language` sekarang berarti "ini domain" (`T/resource/dto.go.tmpl:49,65`) | `go test ./internal/domain`: ketiga dokumen `behavior.example.yaml` diterima; kunci asing ditolak dengan tempatnya; tanpa behavior, `App` tetap `nil`; rujukan `external` dibaca sama oleh Go dan Node (`neudela-domain-check.mjs`) | gelombang 0 |
+| **T2** Arti dan pemeriksaan | `G/gen/app.go`, `model.go`, `path.go` (baru), `effect.go` dan `effect_*.go` (baru, registry) | `status`, `called`, `initial` baru; jalur dan nilai dicocokkan ke model; `managed` dan pembatasan `PATCH` hanya untuk domain; urutan kunci dan `emits` dihitung | `go test ./internal/gen`: 12 kesalahan sengaja di bagian 7 ditolak dengan nama tempatnya | T1 |
+| **T3** Mesin efek | `T/platform/effect/{path,number,engine,journal,undo}.go.static` beserta test, `T/service/action.{up,down}.sql.tmpl` | `Do` dan `Undo` lengkap untuk kelima jenis efek, dan satu kunci satu jawaban | Test tanpa database, `Records` di memori: seluruh skenario bagian 7, dua pembatalan berurutan, desimal. Test integrasi: kiriman kembar, urutan kunci | gelombang 0 |
+| **T4** Penghubung | `T/resource/records.go.tmpl`, `T/component/actions.go.tmpl` (baru); bersyarat: `T/resource/service.go.tmpl` (nilai awal, pencarian di JSON, `by` di event), `routes.go.tmpl` (`POST` diserahkan ke mesin), `T/component/init.up.sql.tmpl` (indeks untuk jalur `where` di JSON), `T/component/component.go.tmpl` | Service dari `parts` + behavior berjalan: `POST` standar berefek, alamat aksi, dua cara menjawab, `X-Action-Id` | Golden baru `parts`; `complexity_test.go` mencakup file baru; `go build` dan `go vet` hasilnya; uji deadlock di bagian 5 | T2, T3 |
+| **T5** Aksi YAML domain | `T/resource/actions.go.tmpl`, `steps.go.tmpl` (bersyarat) | Aksi domain yang ada tetap di jalurnya, ditambah jurnal, `X-Action-Id`, dan `undo`. Yang punya `effects`, dan `offers: [create]`, lewat mesin | `scripts/scenario.sh` tetap lulus; skenario baru: tetapkan petugas lalu kembalikan, batalkan pemeriksaan lalu kembalikan, riwayat mencatat keduanya | T4 |
+| **T6** Nama | `specs/names/{common,tmf620,tmf622,tmf632,tmf678,tmf687}.yaml`, `G/names/` (baru) beserta skemanya | Semua yang tampil di contoh A bernama, dalam dua bahasa | `go test ./internal/names`: tidak ada nama kosong atau dobel, dan semuanya menunjuk atribut yang ada (bagian ini dilewati bila `documents/` tidak ada) | gelombang 0 |
+| **T7** Pembuat daftar | `G/capability/{build,words}.go`, `schema.json` (salinan kontrak), `T/component/capabilities.go.tmpl` | File di folder hasil dan `GET /capabilities` yang tersaring | Keluaran untuk stok **sama persis** dengan `kontrak/capabilities.example.json`; pemanggil tanpa izin tidak melihat aksinya; nama yang kurang menghentikan generate | T2, T6; satu barisnya di `component.go.tmpl` sesudah T4 |
+| **T8** Paket pemanggil | `T/platform/capability/*.go.static`, `generators/shared/capabilities/{vectors.json,check.mjs}` | `Request`, `Read`, `Filter` | Vektor yang sama dibaca Go dan Node; tiap permintaan contoh diperiksa terhadap OpenAPI aslinya | gelombang 0 |
+| **T9** Membandingkan versi | `G/capability/{diff,command}.go`; `diff.go` disalin apa adanya ke `T/platform/capability/`, dijaga test | `capabilities diff`, `names`, `check`; generate berhenti bila merusak | Test tabel untuk tiap baris 3.9; kode keluar | T7 |
+| **T10** Uji otomatis tiap aksi | `T/component/actions_integration_test.go.tmpl`, `generators/be-go/scripts/actions.sh` | Lihat di bawah | `parts` lulus; efek yang sengaja dirusak (tanda dibalik, `fill` dihapus) membuatnya gagal | T4, T5, T7, T8 |
+| **T11** Aplikasi contoh | `specs/solutions/penjualan/behaviors/{stock,order,bill}.yaml`, `specs/solutions/pengadaan/procurement.domain.yaml` dan `inspection.domain.yaml` (salinan data uji ditambah label, `offers: [create]`, pemasok sebagai rujukan `external` ke `party.organization`, dan aksi `approve`, `send`, `receive`, `close`, `cancel` pada pembelian) | Contoh A dan B punya semua aksi yang dipakai alurnya | `scripts/actions.sh` untuk TMF687, 622, 678, dan kedua domain; `make ctk` pada ketiga service: hasilnya sama dengan dan tanpa `behavior` | T10 |
+| **T12** Sambungan dan dokumen | `generators/be-go/docs/app-contract.md` (1.7 behavior, 5 jurnal dan `undo`, 10 daftar kemampuan), `generators/be-go/README.md` | `tmfgen solution` menghasilkan semuanya | Satu component dalam dua bentuk topologi: `capabilities.json` sama persis | T7, dan permintaan 1 ke tahap 1 |
+
+**Urutan.** T1, T3, T6, dan T8 bisa bersamaan sejak awal. Sesudahnya dua jalur yang tidak berbagi file: T2 → T4 → T5, dan T7 → T9. Keduanya bertemu di T10, lalu T11. Tahap 3 cukup menunggu T8 untuk mulai, dan T11 untuk uji utuhnya. Bila hanya satu pekerja: T1, T2, T3, T4, T6, T7, T8, T5, T9, T10, T11, T12.
+
+**Yang dikerjakan uji di T10**, untuk setiap aksi di daftar, tanpa menulis test sendiri:
+
+1. Isi database dengan `examples`, lalu simpan jawaban API untuk **semua** record component.
+2. Untuk setiap status di `from`: jalankan aksi dari daftar dengan `example`-nya. Yang berubah hanya field yang ditulis aksi itu, dan event yang masuk outbox hanya yang ada di `emits`.
+3. Kirim ulang dengan kunci yang sama: jawaban sama, tidak ada yang berubah lagi.
+4. Jalankan pembatalannya. Record yang sudah ada sebelumnya harus **sama persis** dengan langkah 1, kecuali `lastUpdate`. Yang dibuat aksi boleh tinggal, dan hanya di resource yang memang ia buat.
+5. Batalkan sekali lagi: jawaban sama.
+6. Status di luar `from`, dan angka yang kurang: penolakannya sesuai, tidak ada yang berubah.
+7. Untuk `subtract`: dua permintaan serentak atas jumlah terakhir.
+
+Aksi yang isiannya tidak bisa dibuat sendiri oleh generator dan tidak punya `example` menghentikan generate.
+
+## 7. Pengujian
+
+**Sudah dijalankan untuk plan ini** (purwarupa sekali pakai, sudah dihapus):
+
+| Yang diperiksa | Hasil |
+|---|---|
+| Setiap letak field dan nilai pilihan di `behavior.example.yaml` terhadap OpenAPI TMF687, 622, 678 | 146 letak dan 49 nilai, 0 salah. 12 kesalahan yang disengaja (`outOfStock`, tagihan `cancelled`, menjumlahkan status, …) semuanya ketemu |
+| Simulasi di memori: pesan lalu lepas; tahan lalu kembalikan; setujui, tahan, kembalikan keduanya; batal; terbitkan lalu nota kredit; kiriman ulang; penolakan; kiriman CTK | Data kembali sama persis. Semua permintaan dan jawaban sesuai skema aslinya |
+| Model "satu kunci, satu jawaban" (3.4) | Tanpa mengingat penolakan: ketemu pelanggaran. Dengan mengingatnya: 475 keadaan, tidak ada |
+| `capabilities.example.json` terhadap skemanya, dengan ajv **dan** pustaka yang dipakai generator Go | Lolos. 14 kerusakan ditolak. Skema yang sama menerima daftar dari domain `inspection` dan API pembayaran biasa |
+| Alur pertama di `flow.example.yaml` (tahap 3) terhadap daftar ketiga component | 11 langkah: semua aksi, isian, penolakan, dan field-nya ada |
+| Go: record TMF622 disimpan ulang dari jawabannya sendiri; rute tambahan di gin 1.12 | Sama persis (7.689 byte, 4 baris); tidak ada rute yang bentrok |
+
+Memeriksa ulang contoh kontrak, dari root repo:
+
+```powershell
+node -e "const f=require('fs'),A=require('./generators/node_modules/ajv/dist/2020.js').default,r=p=>JSON.parse(f.readFileSync('docs/solution-engine/kontrak/'+p)),v=new A({strict:false}).compile(r('capabilities.schema.json'));console.log(v(r('capabilities.example.json'))||v.errors)"
+```
+
+**Gate saat eksekusi.** Tetap: `make verify` dan `node generators/shared/tools/check-all.mjs`. Bertambah: golden `parts`, `scripts/actions.sh <folder>` (butuh `TEST_DATABASE_URL` ke database yang boleh dihapus), dan `node generators/shared/capabilities/check.mjs`. Jalankan satu per satu karena memorinya terbatas.
+
+**Belum bisa diuji di komputer ini:** CTK resmi (butuh Docker; penggantinya CTK buatan generator) dan event lewat RabbitMQ sungguhan (F13).
+
+## 8. Cara menambah kemampuan
+
+**Aksi baru, tanpa kode.** "Sesuaikan stok" setelah hitung ulang, ditambahkan ke `behaviors/stock.yaml`. Sudah dicoba di purwarupa: 3,3 kg dikurangi 1 menjadi 2,3 kg, dan dikurangi 9 ditolak.
+
+```yaml
+- name: AdjustProductStock
+  called: [creationDate]
+  fields: [{ name: state, initial: inProgress, managed: true }, { name: creationDate, initial: now, managed: true }]
+  actions:
+    - name: adjust
+      kind: create
+      about: ProductStock
+      label: Sesuaikan stok
+      ask:
+        - { name: items, label: Yang disesuaikan, at: adjustProductStockItem, of: [
+            { name: stock, label: Stok barang, at: productStockTarget },
+            { name: quantity, label: Tambahannya (boleh kurang dari nol), at: adjustProductStockQuantity.amount } ] }
+        - { name: reason, label: Alasan, at: adjustReason }
+      send: { "adjustProductStockItem[].id": "{n}" }
+      to: done
+      failed: { to: terminatedWithError, set: { "adjustProductStockItem[].state": terminatedWithError } }
+      effects:
+        - { do: add, each: adjustProductStockItem, record: item.productStockTarget, none: stock-gone, field: productStockLevel,
+            amount: { from: item.adjustProductStockQuantity }, min: 0, refuse: below-zero, fill: { state: done } }
+      refusals: { below-zero: Stok tidak boleh kurang dari nol, stock-gone: Catatan stoknya sudah dihapus }
+      undo: { never: Buat penyesuaian baru dengan angka kebalikannya. }
+```
+
+Generate, dan aksinya muncul di daftar, di kanvas, dan di uji otomatis.
+
+**Jenis efek baru**, misalnya `sum` untuk menjumlahkan biaya yang belum ditagih: `G/gen/effect_sum.go` (arti dan pemeriksaan), `T/platform/effect/sum.go.static` (menjalankan dan membalik), satu potong `behavior.schema.json`, dua kalimat di `G/capability/words.go`, dan satu aksi di `parts.behavior.yaml` supaya T10 mengujinya. Tidak ada cabang `if` di mesinnya.
+
+## 9. Di luar lingkup
+
+- Menjalankan alur, menampilkan daftar, dan menyimpan alur yang dipakai (tahap 3 dan 5).
+- Memecah satu baris pesanan ke beberapa stok, dan melepas pemesanan yang kedaluwarsa dengan sendirinya. Yang kedua cukup dengan alur berwaktu yang memanggil "Lepas stok".
+- Tagihan dari biaya yang belum ditagih lewat `customerBillOnDemand`: butuh efek `sum`.
+- Efek ke component lain dalam satu transaksi (D8), dan membaca OpenAPI sistem luar; hanya bentuknya yang disiapkan.
+- Aksi pengisian form (`start`, `fill`, `submit`, `approve`, `revise`), kata sandi, dan matriks akses: milik orang, bukan orchestrator. Alur menunggu kejadian statusnya.
+- Mengubah record lewat `PATCH` sebagai langkah alur. Yang perlu diubah ditulis sebagai aksi, supaya bernama dan bisa dibatalkan.
+
+## 10. Risiko dan pertanyaan untuk pemilik
+
+| Risiko | Penanganan |
+|---|---|
+| Menulis lewat bentuk JSON membuat ulang baris daftar yang berubah; lambat untuk daftar yang sangat panjang | Batas 1.000 baris per daftar sudah ada (`T/platform/jsonx/jsonx.go.static:211-212`). T10 mencatat waktu untuk 1.000 baris; bila lebih dari 1 detik, angka ditulis langsung ke barisnya |
+| Arti yang kami beri pada status TMF (misalnya `accepted` = sedang ditahan) bisa berbeda dari sistem lain | Tertulis di `behavior`, mengikuti contoh di dokumen TMF, dan bisa diubah tanpa kode |
+| `action_done` tumbuh terus | Satu baris kecil per aksi. Pembersihan ditambahkan bila perlu, tidak pernah lebih pendek dari proses terlama |
+| Rujukan yang bukan `EntityRef` kehilangan `@referredType` saat disimpan (`relatedEntity` di TMF687; `generators/shared/ir/nesting.mjs:24,290`) | Tujuannya diketahui dari `references` di `solution.yaml` |
+
+1. **Tagihan yang dibatalkan: ditutup dengan nota kredit, atau dihapus selama belum dikirim?** Saran: selalu nota kredit. Nomornya tidak hilang dan jejaknya lengkap; contoh dibuat begitu.
+2. **Bila satu dari beberapa barang kurang stoknya, apakah yang ada tetap ditahan?** Saran: tidak. Semua atau tidak sama sekali, dan alur yang menentukan kelanjutannya.
+3. **Siapa yang memeriksa nama berbahasa Indonesia?** Saran: kami menulis drafnya, Anda memeriksa satu halaman per bagian aplikasi sebelum dipakai. Setelah itu nama hanya berubah bila Anda memintanya.
+
+## 11. Permintaan ke tahap lain
+
+**Tahap 1**
+
+1. Di samping `Meta.Component`, isi `doc.Solution = { Language, References }` sebelum `gen.Build`, dan panggil `domain.LoadBehavior` untuk component dengan `behavior`. Component `openapi` ditolak dengan pesan "belum didukung" sampai 3.10 dikerjakan.
+2. Di file milik Anda (isinya kami siapkan, di T12 tinggal disambungkan):
+   - `internal/plan`: bagian `actions` memasang `platform/effect`, `platform/capability`, dan migrasi `action` (`plan.go:62,117`; file SQL-nya kami tulis di `T/service/`), serta file baru per component (`plan.go:168`);
+   - `internal/emit`: panggil `capability.Compare` sebelum menulis, dan kenali indeks atas letak di JSON (`schema.go:65-72` hanya mengenal nama kolom);
+   - `internal/cli`: satu baris yang mendaftarkan `capability.Commands()`, dengan kode keluar 8; `internal/config`: `names: ../../specs/names`.
+3. `resources` yang disaring harus tetap memuat resource yang dipakai `behavior` (`reserveProductStock`, `cancelProductOrder`, `appliedCustomerBillingRate`); selain itu ditolak dengan pesan.
+4. Pemeriksaan relasi ke component lain dilakukan **sebelum** transaksi aksi dibuka, dan tidak diulang saat membatalkan. Tanpa itu, stok terkunci selama menunggu service lain.
+5. Sudah masuk ke plan ini dari permintaan Anda: letak di `api/<id>/`, nama tabel selalu dari model, `reference.to` dari `references`, dan rujukan `external` di YAML domain (T1).
+
+**Tahap 3**
+
+1. Susun dan baca panggilan lewat `platform/capability`. Simpan isi permintaan bersama kuncinya: kunci yang sama dengan isi berbeda dijawab `422`.
+2. Langkah yang hasilnya tidak diketahui dikirim ulang dengan kunci yang sama sampai ada jawaban, baru dibatalkan. Kunci aksi tidak kedaluwarsa, jadi `unsure` hanya perlu untuk API luar.
+3. Pakai `emits` untuk menemukan alur yang memicu dirinya sendiri, dan `undo.never` untuk memperingatkan langkah yang sebaiknya diletakkan di akhir.
+4. Sediakan daftar kemampuan yang dipakai alur yang berlaku, untuk `diff --used`.
+5. Letakkan penilai syarat (`when`) di paket sendiri, misalnya `platform/when`, supaya kedua mesin memakai kode dan `vectors.json` yang sama.
+6. Sudah masuk dari permintaan Anda: satu kunci satu jawaban (3.4), `by` di event, `keptFor`, `personal`, arti `when`, dan semua aksi yang ditawarkan `idempotent`.
+
+**Tahap 4**
+
+1. Orchestrator masuk sebagai sistem (API key), termasuk ke component yang dipakai orang masuk dengan kata sandi. Saat ini satu service hanya mengenal satu cara masuk (`T/service/app.go.tmpl:239-262`), padahal dalam bentuk satu service keduanya dibutuhkan sekaligus.
+2. Di portal, jangan tawarkan mengubah status lewat form bila resource-nya punya aksi. Tombolnya dari `GET /<koleksi>/{id}/actions`.
+3. `GET /catalog` disaring dua kali: hak orchestrator (yang bisa dijalankan) dan hak admin (yang boleh dilihat).
+4. Ambil label halaman TMF dari `specs/names` dan `behavior`, supaya portal dan kanvas memakai kata yang sama.
+
+**Tahap 5**
+
+1. Tampilkan `does`, `refusals`, dan `undo.never` pada langkah yang dipilih; sembunyikan yang `hidden`; yang `retired` hanya tampil pada alur yang sudah memakainya.
+2. Pakai `vectors.json` di tiruan API, supaya uji coba di kanvas sama dengan yang dijalankan mesin.
+
+**Sesi induk:** `informationRequired` di aturan penamaan belum dikirim component mana pun, jadi belum muncul di daftar.

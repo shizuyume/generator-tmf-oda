@@ -1,0 +1,138 @@
+{
+  "$comment": "Contoh v1, pemilik: tahap 4. Dipakai tahap 1 (pintu masuk, pemeriksaan rujukan), tahap 3 (orang, peran, orchestrator), dan tahap 5 (hak di kanvas). Alasannya di 04-portal-induk.md bagian 3.4 dan 3.5. Alamat tanpa awalan relatif terhadap basePath component orang masuk. Kunci $comment hanya keterangan, bukan isi jawaban. Component dan koleksinya dipersingkat.",
+  "answers": {
+    "GET /access": {
+      "$comment": "Siapa pemanggilnya dan apa haknya. `roleIds` dan `components` baru; yang lain sama seperti sekarang. `roles` = nama untuk dibaca, `roleIds` = id yang sama dengan `who.role` di alur. `components` memuat semua component, termasuk component orang masuk (isinya sama dengan `permissions`). Koleksi tanpa hak ditulis [], tidak dihilangkan: portal menganggap yang tidak disebut boleh semuanya.",
+      "status": 200,
+      "body": {
+        "subject": "usr-budi",
+        "name": "Budi Santoso",
+        "signIn": "password",
+        "user": { "id": "usr-budi", "name": "Budi Santoso", "login": "budi.santoso" },
+        "roles": ["Manajer penjualan"],
+        "roleIds": ["manajer-penjualan"],
+        "mustChangePassword": false,
+        "expiresIn": 1800,
+        "permissions": { "person": [], "role": [] },
+        "components": {
+          "party": { "individual": ["list", "read"], "organization": ["list", "read"] },
+          "catalog": { "category": [], "productOffering": [], "productOfferingPrice": [] },
+          "order": { "productOrder": ["list", "read"], "cancelProductOrder": ["list", "read", "create"] },
+          "stock": { "productStock": ["list", "read"], "reserveProductStock": ["list", "read"] },
+          "bill": { "customerBill": [], "appliedCustomerBillingRate": [] },
+          "people": { "person": [], "role": [] },
+          "flow": { "flow": [], "run": ["read"] }
+        }
+      }
+    },
+    "GET /access/role": {
+      "$comment": "Peran yang berlaku, menurut judul. `people` = jumlah orang aktif yang memegangnya sekarang. Untuk orchestrator, dan untuk pemegang flow:flow:read.",
+      "status": 200,
+      "body": [
+        { "id": "admin", "title": "Admin aplikasi", "people": 1 },
+        { "id": "admin-penjualan", "title": "Admin penjualan", "people": 4 },
+        { "id": "manajer-penjualan", "title": "Manajer penjualan", "people": 2 },
+        { "id": "pengelola-proses", "title": "Pengelola proses", "people": 0 }
+      ]
+    },
+    "GET /access/person?q=bud": {
+      "$comment": "Orang aktif menurut nama, paling banyak 20, untuk memilih pengganti dan mengalihkan tugas. Boleh dibaca siapa pun yang sudah masuk; `q` paling sedikit dua huruf. `detail` membedakan nama yang sama. Dengan ?role=manajer-penjualan sebagai ganti `q`: semua pemegang peran itu, hanya untuk orchestrator, yang memakainya untuk `nobody` dan untuk menyebut siapa yang ditunggu.",
+      "status": 200,
+      "body": [{ "id": "usr-budi", "name": "Budi Santoso", "detail": "Manajer penjualan" }, { "id": "usr-budiman", "name": "Budiman Hakim", "detail": "Admin penjualan" }]
+    }
+  },
+  "tokens": {
+    "$comment": "Dikirim sebagai Authorization: Bearer <JWT>, hanya antar-service; browser tidak pernah menerimanya. Ditandatangani HS256 dengan ENTRY_SECRET; ENTRY_SECRET_PREVIOUS tetap diterima selama masa pergantian. `iss` = name di solution.yaml. Umurnya paling lama 60 detik. Penerima menolak `alg` atau `iss` lain dan `exp` yang sudah lewat.",
+    "person": {
+      "$comment": "Dibuat pintu masuk dari jawaban GET /access, dan oleh service yang memanggil service lain atas nama orang itu. `roles` = roleIds, `permissions` = isi `components`. Di component orang masuk, token ini hanya bisa membaca.",
+      "header": { "alg": "HS256", "typ": "JWT" },
+      "payload": {
+        "iss": "penjualan",
+        "iat": 1798268400,
+        "exp": 1798268460,
+        "sub": "usr-budi",
+        "name": "Budi Santoso",
+        "roles": ["manajer-penjualan"],
+        "permissions": [
+          "flow:run:read",
+          "order:cancelProductOrder:create",
+          "order:cancelProductOrder:list",
+          "order:cancelProductOrder:read",
+          "order:productOrder:list",
+          "order:productOrder:read",
+          "party:individual:list",
+          "party:individual:read",
+          "party:organization:list",
+          "party:organization:read",
+          "stock:productStock:list",
+          "stock:productStock:read",
+          "stock:reserveProductStock:list",
+          "stock:reserveProductStock:read"
+        ]
+      }
+    },
+    "system": {
+      "$comment": "Dibuat proses yang memuat orchestrator. Haknya tidak dibawa token: penerima memberinya aksi dan pencarian di daftar kemampuannya sendiri, tanpa batas data per orang. `sub` selalu flow, karena kunci pengulangan berlaku per pemanggil.",
+      "header": { "alg": "HS256", "typ": "JWT" },
+      "payload": { "iss": "penjualan", "iat": 1798268400, "exp": 1798268460, "sub": "flow", "system": true }
+    }
+  },
+  "refusals": {
+    "$comment": "Bentuknya sama dengan kesalahan lain di service. Alamat TMF juga berisi \"@type\": \"Error\"; alamat component domain tidak. `message` untuk log dan programmer; kalimat untuk orang disusun portal dari `problem`.",
+    "session": {
+      "$comment": "Belum masuk, atau sesinya berakhir.",
+      "request": "GET /tmf-api/productOrdering/v5/productOrder",
+      "status": 401,
+      "body": { "code": "401", "reason": "Unauthorized", "message": "Invalid or missing credentials", "status": "401", "@type": "Error", "problem": "session" }
+    },
+    "password-change": {
+      "$comment": "Kata sandi sementara harus diganti dulu. Hanya /access, /session, dan /session/password yang tetap dijawab.",
+      "request": "GET /tmf-api/stock/v4/productStock",
+      "status": 403,
+      "body": {
+        "code": "403",
+        "reason": "Forbidden",
+        "message": "The temporary password has to be changed first",
+        "status": "403",
+        "@type": "Error",
+        "problem": "password-change"
+      }
+    },
+    "cross-site": {
+      "$comment": "Perubahan yang dikirim browser dari halaman situs lain.",
+      "request": "POST /api/people/v1/session",
+      "status": 403,
+      "body": { "code": "403", "reason": "Forbidden", "message": "This request comes from another site", "status": "403", "problem": "cross-site" }
+    },
+    "component-down": {
+      "$comment": "Dijawab pintu masuk dalam 1 detik. `component` = id component yang mati; portal menampilkan judulnya.",
+      "request": "GET /tmf-api/stock/v4/productStock",
+      "status": 503,
+      "headers": { "Retry-After": "1" },
+      "body": {
+        "code": "503",
+        "reason": "Service Unavailable",
+        "message": "stock does not answer",
+        "status": "503",
+        "@type": "Error",
+        "problem": "component-down",
+        "component": "stock"
+      }
+    },
+    "component-down saat menyimpan": {
+      "$comment": "Dijawab pemeriksaan rujukan (tahap 1): component yang dipanggil hidup, pemilik record yang dirujuk mati. Tidak ada yang tersimpan, jadi aman diulang.",
+      "request": "POST /tmf-api/stock/v4/productStock",
+      "status": 503,
+      "headers": { "Retry-After": "1" },
+      "body": {
+        "code": "503",
+        "reason": "Service Unavailable",
+        "message": "catalog does not answer",
+        "status": "503",
+        "@type": "Error",
+        "problem": "component-down",
+        "component": "catalog"
+      }
+    }
+  }
+}
