@@ -1,0 +1,31 @@
+-- People who sign in at an OpenID Connect provider (internal/platform/oidc). Tokens are kept as digests or
+-- sealed with ENTRY_SECRET: reading these tables is not enough to sign in as somebody.
+CREATE TABLE "oidc_attempt" (               -- a sign-in that has not come back from the provider yet
+  "state" char(64) PRIMARY KEY,
+  "browser" char(64) NOT NULL,              -- the one it was started in
+  "sealed" text NOT NULL,
+  "ends_at" timestamptz NOT NULL
+);
+CREATE INDEX "idx_oidc_attempt_ends_at" ON "oidc_attempt" ("ends_at");
+
+CREATE TABLE "oidc_session" (
+  "token" char(64) PRIMARY KEY,             -- what the cookie has, as a digest
+  "person" varchar(100) NOT NULL,
+  "subject" varchar(255) NOT NULL,          -- who it is at the provider
+  "refresh" text NOT NULL,                  -- sealed; empty = the provider cannot be asked again
+  "created_at" timestamptz NOT NULL,
+  "seen_at" timestamptz NOT NULL,
+  "ends_at" timestamptz NOT NULL,
+  "fresh_until" timestamptz NOT NULL,       -- then the provider is asked again
+  "vouched_until" timestamptz NOT NULL,     -- without its answer the session ends then
+  "leased_until" timestamptz                -- somebody is asking it at this moment
+);
+CREATE INDEX "idx_oidc_session_person" ON "oidc_session" ("person");
+CREATE INDEX "idx_oidc_session_seen_at" ON "oidc_session" ("seen_at");
+
+CREATE TABLE "oidc_person" (                -- the roles the provider has given somebody, as it said last
+  "person" varchar(100) PRIMARY KEY,
+  "subject" varchar(255) NOT NULL,
+  "roles" jsonb NOT NULL,
+  "at" timestamptz NOT NULL
+);

@@ -1,0 +1,66 @@
+# pesanan-sampai-tagihan
+
+Setiap kali pesanan dibuat dan status adalah Diterima:
+1. Pesan stok untuk setiap barang di pesanan.
+   Jika stok tidak cukup atau barang ini belum punya stok:
+   - Tahan pesanan karena stok kurang dengan alasan “Stok tidak cukup”.
+   lalu berhenti: pesanan ditahan.
+2. Periksa nilai pesanan.
+   Jika nilai pesanan paling sedikit Rp 10.000.000 atau nilai pesanan belum diisi:
+   - Minta persetujuan Manajer penjualan, paling lama 1 hari.
+      Jika jawabannya “Tolak” atau lewat 1 hari:
+      - Kembalikan semua yang sudah dikerjakan, dari langkah yang terakhir.
+      - Batalkan pesanan dengan alasan “Tidak disetujui”.
+      lalu berhenti: pesanan tidak disetujui.
+   lalu lanjut ke “Terima pesanan”.
+3. Terima pesanan.
+4. Terbitkan tagihan sebesar nilai pesanan.
+Lalu selesai.
+Bila pesanan dibatalkan di tengah jalan: prosesnya berhenti dan semua yang sudah dikerjakan dikembalikan.
+
+# pembelian-barang
+
+Setiap kali pembelian dibuat:
+1. Minta persetujuan Kepala bagian, paling lama 2 hari.
+   Jika jawabannya “Minta perbaikan”:
+   - Tunggu sampai pembelian berubah, paling lama 7 hari.
+      Jika lewat 7 hari: lanjut ke “Batalkan yang sudah dikerjakan”.
+   lalu kembali ke “Persetujuan kepala bagian”.
+   Jika jawabannya “Tolak”: lanjut ke “Batalkan yang sudah dikerjakan”.
+   Jika lewat 2 hari: menunggu ditangani orang.
+2. Periksa nilai pembelian.
+   Jika nilai pembelian lebih dari 50.000.000:
+   - Minta persetujuan Direktur atau Wakil direktur, paling lama 2 hari.
+      Jika jawabannya “Tolak”:
+      - Kembalikan semua yang sudah dikerjakan, dari langkah yang terakhir.
+      - Batalkan pembelian dengan alasan “Tidak disetujui”.
+      lalu berhenti: pembelian tidak jadi.
+      Jika lewat 2 hari: menunggu ditangani orang.
+   lalu lanjut ke “Setujui pembelian”.
+3. Setujui pembelian.
+4. Pada saat yang sama:
+   Pengiriman:
+   - Kirim ke pemasok.
+   - Tunggu sampai status pembelian berubah dan status adalah Barang diterima, paling lama 14 hari.
+      Jika lewat 14 hari: menunggu ditangani orang.
+   Tempat:
+   - Siapkan tempat di gudang: tunggu sampai Bagian gudang mengerjakannya, paling lama 7 hari.
+      Jika lewat 7 hari: menunggu ditangani orang.
+5. Baca pesanan terbaru.
+   Jika tidak ada yang cocok: menunggu ditangani orang.
+6. Untuk setiap barang yang dibeli:
+   - Jalankan alur “Pemeriksaan barang” dan tunggu sampai selesai.
+      Jika alur itu berhenti: menunggu ditangani orang.
+7. Tunggu 3 hari.
+8. Tutup pembelian.
+Lalu selesai.
+
+# periksa-barang
+
+Saat seseorang memulainya:
+1. Jadwalkan pemeriksaan.
+2. Tunggu sampai status pemeriksaan berubah dan status adalah Selesai atau status adalah Lewat waktu, paling lama 3 hari.
+   Jika lewat 3 hari: menunggu ditangani orang.
+3. Periksa status.
+   Jika status adalah Selesai: selesai.
+Lalu berhenti: tidak sempat diperiksa.

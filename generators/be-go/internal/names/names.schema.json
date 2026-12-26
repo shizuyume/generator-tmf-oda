@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tmfoda.names.schema.json",
+  "title": "What people call the records and attributes of an API (names/v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion"],
+  "oneOf": [{ "required": ["spec", "resources"] }, { "required": ["fields"] }],
+  "properties": {
+    "apiVersion": { "const": "names/v1" },
+    "spec": { "description": "The API: tmf687.", "type": "string", "pattern": "^tmf[0-9]+$" },
+    "resources": { "type": "object", "minProperties": 1, "propertyNames": { "pattern": "^[A-Z][A-Za-z0-9]*$" }, "additionalProperties": { "$ref": "#/$defs/resource" } },
+    "fields": { "description": "The same in many APIs (common.yaml).", "$ref": "#/$defs/fields" }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "en"],
+      "properties": { "id": { "type": "string", "pattern": "\\S" }, "en": { "type": "string", "pattern": "\\S" } }
+    },
+    "place": { "type": "string", "pattern": "^[@A-Za-z][@A-Za-z0-9_-]*(\\.[@A-Za-z][@A-Za-z0-9_-]*)*$" },
+    "fields": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/place" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "en"],
+        "properties": {
+          "id": { "type": "string", "pattern": "\\S" },
+          "en": { "type": "string", "pattern": "\\S" },
+          "values": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/text" } }
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "plural": { "$ref": "#/$defs/text" },
+        "called": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/place" } },
+        "fields": { "$ref": "#/$defs/fields" }
+      }
+    }
+  }
+}

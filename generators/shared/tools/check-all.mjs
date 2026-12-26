@@ -99,6 +99,12 @@ const gates = [
     ok: out => /all golden checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'tables in third normal form (option normal: full; the rules, every spec, golden of five)',
+    cmd: ['be-nest/tools/normal-check.mjs'],
+    ok: out => /all normal-form checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks' + (/^SKIP/m.test(out) ? ', without documents/' : ''),
+  },
   /* ---- FE section (todo 12, static — no install) ---- */
   {
     name: 'FE fe-gen golden matrix + determinism (6 cases: mui full/mfe + fe-default full/dashboard/mfe + mcs-common)',
@@ -200,6 +206,12 @@ const gates = [
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
+  {
+    name: 'capabilities (capabilities/v1 schema and example, and the rules that services and browser share: shared/capabilities/vectors.json)',
+    cmd: ['shared/capabilities/check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',
@@ -238,6 +250,12 @@ const gates = [
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
   {
+    name: 'FE neudela flows (the canvas: arranged, changed, checked and put into words; conditions as in shared/flow/vectors.json)',
+    cmd: ['fe-neudela/tools/neudela-flow-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
     name: 'FE neudela mock API (sign-in, rights, steps, forms and files as the contract with the Go service says)',
     cmd: ['fe-neudela/tools/neudela-mock-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
@@ -255,6 +273,12 @@ const gates = [
     ok: out => /all neudela layout checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'FE portal (one app over the components of a solution: spec, files, joints, wrong documents)',
+    cmd: ['fe-neudela/tools/portal-check.mjs'],
+    ok: out => /all portal checks passed/.test(out),
+    summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
 ];
 
 // opt-in: generated neudela apps build (tsc + vite) for TMF736 + a sweep, and the TMF736 one
@@ -263,6 +287,12 @@ if (process.argv.includes('--neudela-build')) {
   gates.push({
     name: 'FE neudela type check (the app of every TMF spec, and a read-only one)',
     cmd: ['fe-neudela/tools/neudela-typecheck.mjs'],
+    ok: out => /all \d+ apps compile/.test(out),
+    summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
+  });
+  gates.push({
+    name: 'FE portal type check',
+    cmd: ['fe-neudela/tools/neudela-typecheck.mjs', '--portal'],
     ok: out => /all \d+ apps compile/.test(out),
     summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
   });

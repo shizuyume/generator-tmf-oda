@@ -1,0 +1,21 @@
+# Nama yang sama di banyak API. File tiap API boleh menggantinya.
+apiVersion: names/v1
+fields:
+  name: { id: Nama, en: Name }
+  description: { id: Keterangan, en: Description }
+  category: { id: Kategori, en: Category }
+  creationDate: { id: Dibuat, en: Created }
+  lastUpdate: { id: Terakhir diubah, en: Last changed }
+  validFor: { id: Berlaku, en: Valid }
+  lifecycleStatus:
+    id: Status
+    en: Status
+    values:
+      In study: { id: Dikaji, en: In study }
+      In design: { id: Dirancang, en: In design }
+      In test: { id: Diuji, en: In test }
+      Active: { id: Aktif, en: Active }
+      Launched: { id: Dijual, en: Launched }
+      Retired: { id: Tidak dijual lagi, en: Retired }
+      Obsolete: { id: Usang, en: Obsolete }
+      Rejected: { id: Ditolak, en: Rejected }
