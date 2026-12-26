@@ -59,6 +59,10 @@ export async function makeApp({ lang = 'id', seeds = SEEDS } = {}) {
   fs.cpSync(PART, dir, { recursive: true });
   const at = (rel) => path.join(dir, ...rel.split('/'));
 
+  // before the screens are there: something to compile
+  if (!fs.existsSync(at('src/flow/index.tsx'))) write(at('src/flow/index.tsx'), 'export default function FlowPage() { return null; }\n');
+  if (!fs.existsSync(at('src/flow/run.tsx'))) write(at('src/flow/run.tsx'), "import type { Run, RunStep } from './types';\n\nexport function RunPicture(_: Readonly<{ run: Run; picked?: string; onPick?: (step: string) => void; say?: (step: RunStep) => string | undefined }>) { return null; }\n");
+
   // what a portal would say about itself
   write(at('src/portal/components.ts'), "export const FLOW: string | null = 'flow';\nexport const CURRENCY = 'IDR';\nexport const TIME_ZONE = 'Asia/Jakarta';\n");
   write(at('src/portal/service.ts'), "/** Every address begins with that of the app itself here (src/app/env.ts). */\nexport const apiAt = (component: string): string => `/of/${component}`;\n");

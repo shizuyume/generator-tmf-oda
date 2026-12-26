@@ -434,12 +434,16 @@ parts.keeping = async () => {
   };
   const due = (d, span) => C.write(d, 'approve', ['due'], span);
 
-  let w = world({ slow: 15 });
+  let w = world({ slow: 30 });
   let k = await w.open();
-  for (const span of ['2d', '3d', '4d', '5d']) { k.show(due(order, span)); await wait(6); }
+  k.show(due(order, '2d'));
   check('a copy is on this device while it is not sent', w.copy?.mine.steps.length === order.steps.length);
+  const first = k.flush();
+  // changed three times more while the first save is on its way
+  for (const span of ['3d', '4d', '5d']) { k.show(due(order, span)); void k.flush(); }
+  await first;
   await k.flush();
-  check('one request at a time, and the last word gets there', w.most === 1 && stepOf(w.document, 'approve').due === '5d' && w.saves < 4 && k.state.kind === 'kept' && w.copy === null, JSON.stringify({ most: w.most, saves: w.saves, state: k.state.kind, copy: !!w.copy }));
+  check('one request at a time, and the last word gets there', w.most === 1 && stepOf(w.document, 'approve').due === '5d' && w.saves === 2 && k.state.kind === 'kept' && w.copy === null, JSON.stringify({ most: w.most, saves: w.saves, state: k.state.kind, copy: !!w.copy }));
 
   w = world();
   k = await w.open();
