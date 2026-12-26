@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oda-solution.schema.json",
+  "title": "Aplikasi dari beberapa component (solution.yaml, oda-solution/v1)",
+  "$comment": "Skema menjaga bentuk; pemeriksaan arti (resource ada di spec, relasi ada ujungnya, component tepat di satu service) ada di generators/shared/solution/check.mjs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "name", "title", "components"],
+  "properties": {
+    "apiVersion": { "const": "oda-solution/v1" },
+    "kind": { "const": "Solution" },
+    "name": {
+      "$ref": "#/$defs/serviceName",
+      "description": "Nama folder hasil, binary, image, dan database (tanda - menjadi _)."
+    },
+    "title": { "$ref": "#/$defs/label", "description": "Nama aplikasi yang dibaca orang." },
+    "language": { "enum": ["id", "en"], "default": "id" },
+    "timeZone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+\\-]+)*$", "default": "Asia/Jakarta", "description": "Nama zona waktu, misalnya Asia/Jakarta." },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "IDR", "description": "Kode ISO 4217. Dipakai saat sebuah nilai uang tidak menyebut mata uangnya." },
+    "port": { "type": "integer", "minimum": 1024, "maximum": 65000, "default": 4800, "description": "Pintu masuk aplikasi. Satu service hanya memakai port ini, karena pintu masuk dan component-nya satu proses. Bila ada beberapa service, masing-masing memakai port berikutnya, dan tidak berubah setelah dibagikan." },
+    "components": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/component" } },
+    "references": {
+      "type": "array",
+      "default": [],
+      "description": "Siapa pemilik record yang dirujuk component lain. Service memeriksa bahwa recordnya ada sebelum menyimpan.",
+      "items": { "$ref": "#/$defs/reference" }
+    },
+    "topology": { "$ref": "#/$defs/topology" },
+    "messaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "broker": { "enum": ["auto", "rabbitmq", "none"], "default": "auto", "description": "auto = rabbitmq bila ada lebih dari satu service, selain itu kejadian diteruskan langsung. none = selalu langsung; untuk beberapa service hanya bila databasenya shared." }
+      }
+    },
+    "orchestration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flows"],
+      "properties": {
+        "flows": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/file" }, "description": "Alur bawaan (flow/v1), milik tahap 3." }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": { "anyOf": [{ "const": "sso" }, { "$ref": "#/$defs/componentId" }], "description": "Component yang punya access.login, atau sso bila orang masuk di gateway perusahaan. Milik tahap 4." },
+        "grants": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}$" },
+          "additionalProperties": { "$ref": "#/$defs/grant" },
+          "description": "Hak awal tiap peran atas component lain. Kuncinya id peran di component orang masuk. Dipakai satu kali, saat haknya pertama kali dikenal; sesudah itu admin yang mengaturnya. Milik tahap 4."
+        },
+        "sso": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "description": "Orang masuk lewat Keycloak atau penyedia OpenID Connect lain, bila OIDC_ISSUER diisi di .env. Bila kosong, dengan kata sandi. `provider` tetap component orang masuk: di sana orangnya terdaftar. Milik tahap 6.",
+          "properties": {
+            "kind": { "const": "oidc" },
+            "roles": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "minLength": 1, "maxLength": 100 },
+              "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.\\-]{0,99}$" },
+              "description": "Nama peran di penyedia → id peran di aplikasi. Tanpa ini, nama yang sama berarti peran yang sama."
+            }
+          }
+        }
+      }
+    },
+    "bff": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/file" },
+      "description": "Tampilan gabungan dan aksi sederhana (bff/v1), untuk yang tidak memerlukan orchestrator. Milik tahap 6."
+    },
+    "portal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layout"],
+      "properties": {
+        "layout": { "$ref": "#/$defs/file", "description": "Susunan halaman portal, milik tahap 4." }
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "description": "Satu teks, atau satu teks per bahasa.",
+      "anyOf": [
+        { "type": "string", "minLength": 1, "maxLength": 80 },
+        { "type": "object", "additionalProperties": false, "minProperties": 1, "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 80 }, "en": { "type": "string", "minLength": 1, "maxLength": 80 } } }
+      ]
+    },
+    "serviceName": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40, "description": "Huruf kecil, angka, dan tanda hubung, diawali huruf." },
+    "componentId": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}$", "description": "2 sampai 20 huruf kecil atau angka, tanpa tanda hubung: dipakai sebagai awalan tabel, nama hak akses, nama kejadian, dan paket Go." },
+    "resourceName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$", "description": "Segmen alamat sebuah resource, misalnya productOffering." },
+    "file": { "type": "string", "pattern": "^[^\\\\]+$", "minLength": 1, "description": "Alamat file, relatif terhadap solution.yaml, dengan garis miring biasa." },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/componentId" },
+        "title": { "$ref": "#/$defs/label", "description": "Nama yang dibaca orang. Tanpa ini: dari file behavior, YAML domain, atau kamus nama." },
+        "spec": { "type": "string", "pattern": "^(tmf[0-9]{3,4}/[0-9]+(\\.[0-9]+)*|\\.{1,2}/.+)$", "description": "Spec TM Forum di documents/ (tmf632/5.0.0), atau alamat folder atau file spec sendiri yang dimulai dengan ./ atau ../" },
+        "domain": { "$ref": "#/$defs/file", "description": "YAML domain: component buatan sendiri." },
+        "builtin": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Component bawaan mesin, misalnya orchestrator." },
+        "openapi": { "$ref": "#/$defs/file", "description": "API sistem lain yang hanya dipanggil alur. Tidak menghasilkan service atau tabel; alamat dan kuncinya diisi di .env." },
+        "resources": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/resourceName" }, "description": "Hanya untuk spec: resource yang dipakai. Tanpa ini: semua." },
+        "behavior": { "$ref": "#/$defs/file", "description": "Untuk spec dan openapi: arti dan akibat aksinya (behavior/v1), milik tahap 2." },
+        "unique": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/resourceName" },
+          "additionalProperties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+          "description": "Hanya untuk spec: atribut teks yang tidak boleh sama di dua record hidup. YAML domain sudah punya kuncinya sendiri."
+        },
+        "basePath": { "type": "string", "pattern": "^[A-Za-z0-9_\\-]+(/[A-Za-z0-9_.\\-]+)+$", "description": "Hanya bila dua component memakai spec yang sama, supaya alamatnya berbeda." },
+        "adopt": { "$ref": "#/$defs/file", "description": "Folder service hasil generate yang datanya dipakai terus. Nama tabel, riwayat migrasi, dan hooks.go diambil dari sana." }
+      },
+      "oneOf": [
+        { "required": ["spec"] },
+        { "required": ["domain"] },
+        { "required": ["builtin"] },
+        { "required": ["openapi"] }
+      ],
+      "dependentSchemas": {
+        "domain": { "not": { "anyOf": [{ "required": ["resources"] }, { "required": ["behavior"] }, { "required": ["unique"] }] } },
+        "builtin": { "not": { "anyOf": [{ "required": ["resources"] }, { "required": ["behavior"] }, { "required": ["unique"] }, { "required": ["adopt"] }] } },
+        "openapi": { "not": { "anyOf": [{ "required": ["resources"] }, { "required": ["unique"] }, { "required": ["basePath"] }, { "required": ["adopt"] }] } }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9]*(\\.[@A-Za-z][A-Za-z0-9_]*(\\[([@A-Za-z][A-Za-z0-9_]*=[^\\]]+)?\\])?)+$",
+          "description": "<component>.<resource>.<atribut>. Daftar boleh ditulis apa adanya (semua baris) atau dengan [role=Customer] (baris yang cocok saja)."
+        },
+        "to": {
+          "description": "<component>.<resource>, satu atau beberapa.",
+          "anyOf": [
+            { "$ref": "#/$defs/target" },
+            { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/target" } }
+          ]
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "read": { "$ref": "#/$defs/pages" },
+        "create": { "$ref": "#/$defs/pages" },
+        "update": { "$ref": "#/$defs/pages" },
+        "delete": { "$ref": "#/$defs/pages" },
+        "all": { "$ref": "#/$defs/pages", "description": "Keempat hak di atas sekaligus." },
+        "do": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$", "description": "<component>.<resource>.<aksi>" },
+          "description": "Aksi, satu per satu: <component>.<resource>.<aksi>, dengan nama di daftar kemampuan."
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}(\\.[A-Za-z][A-Za-z0-9-]*)?$" },
+      "description": "<component> untuk semua resource-nya, atau <component>.<resource>."
+    },
+    "target": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9]*$" },
+    "topology": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["single", "per-component", "custom"], "default": "single" },
+        "database": { "enum": ["shared", "per-service"], "default": "shared", "description": "shared = satu database, tabelnya berawalan id component. per-service = tiap service punya database sendiri." },
+        "services": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Hanya dipakai pada mode custom, dan boleh tetap tertulis pada mode lain.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "components"],
+            "properties": {
+              "name": { "$ref": "#/$defs/serviceName" },
+              "components": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/componentId" } }
+            }
+          }
+        }
+      },
+      "if": { "properties": { "mode": { "const": "custom" } }, "required": ["mode"] },
+      "then": { "required": ["services"] }
+    }
+  }
+}
