@@ -109,7 +109,7 @@
         "min": { "type": "number" },
         "max": { "type": "number" },
         "maxLength": { "type": "integer", "minimum": 1 },
-        "with": { "type": "object", "description": "reference: nilai tetap yang ikut dikirim bersama id.", "additionalProperties": { "$ref": "#/$defs/scalar" } },
+        "with": { "type": "object", "description": "reference: nilai tetap yang ikut dikirim bersama id dan name.", "additionalProperties": { "$ref": "#/$defs/scalar" } },
         "of": { "additionalProperties": { "$ref": "#/$defs/input" }, "propertyNames": { "$ref": "#/$defs/name" } }
       }
     },
@@ -129,7 +129,7 @@
         "title": { "$ref": "#/$defs/text" },
         "plural": { "$ref": "#/$defs/text" },
         "nameField": {
-          "description": "Field yang menjadi sebutan recordnya. null: belum ada, jadi record ini tidak ditawarkan di pemilih.",
+          "description": "Field yang menjadi sebutan recordnya; beberapa field digabung dengan koma, yang kosong dilewati. Tidak pernah memuat field personal, karena sebutan ikut tampil di riwayat proses. null: belum ada, jadi record ini tidak ditawarkan di pemilih.",
           "oneOf": [{ "$ref": "#/$defs/path" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/path" } }, { "type": "null" }]
         },
         "path": { "type": "string", "pattern": "^/" },
@@ -175,7 +175,7 @@
         "path": { "type": "string", "pattern": "^/", "description": "Relatif terhadap basePath. {kunci} diganti id dari isian itu." },
         "headers": { "type": "object", "additionalProperties": { "type": "string" } },
         "fixed": { "type": "object", "description": "Nilai tetap di isi permintaan, per letak. Baris daftar hanya diisi bila barisnya ada. {n} = nomor baris.", "propertyNames": { "$ref": "#/$defs/path" }, "additionalProperties": { "$ref": "#/$defs/scalar" } },
-        "idempotent": { "type": "boolean", "description": "Aman dikirim ulang dengan kunci dan isi yang sama." },
+        "idempotent": { "type": "boolean", "description": "Aman dikirim ulang dengan kunci yang sama dan teks isi yang sama persis." },
         "keyHeader": { "type": "string", "description": "Bawaan Idempotency-Key." },
         "keptFor": { "type": "string", "pattern": "^(forever|[1-9][0-9]*[mhdw])$", "description": "Berapa lama kuncinya diingat, beserta jawabannya. Tanpa ini: 24h." }
       }
@@ -253,7 +253,7 @@
         "title": { "$ref": "#/$defs/text" },
         "resource": { "$ref": "#/$defs/name" },
         "call": { "$ref": "#/$defs/call" },
-        "filters": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/path" }, "description": "Field resource yang bisa dicari; `id` selalu bisa. Parameternya = letak field itu; untuk reference ditambah .id." },
+        "filters": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/path" }, "description": "Field resource yang bisa dicari; `id` selalu bisa. Selalu dikirim sebagai `filter=` (TMF630), satu per lingkup: letak biasa menjadi $[?(@.letak=='nilai')], dan daftar[kunci=isi].sisa menjadi daftar[?(@.kunci=='isi' && @.sisa=='nilai')]. Untuk reference ditambah .id. Tanda ' dan \\ di dalam nilai diawali \\. API sistem lain: `param` field itu." },
         "permission": { "$ref": "#/$defs/text" }
       }
     }

@@ -43,6 +43,10 @@ type exitError struct {
 func (e *exitError) Error() string { return e.err.Error() }
 func (e *exitError) Unwrap() error { return e.err }
 
+// ExitCode is what the process exits with. An error of another package that has this method decides
+// it in the same way, so a command can live next to what it does.
+func (e *exitError) ExitCode() int { return e.code }
+
 func fail(code int, format string, a ...any) error {
 	return &exitError{code: code, err: fmt.Errorf(format, a...)}
 }
@@ -76,9 +80,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return ExitOK
 	}
 	fmt.Fprintln(stderr, "error:", err)
-	var ee *exitError
-	if errors.As(err, &ee) {
-		return ee.code
+	var coded interface{ ExitCode() int }
+	if errors.As(err, &coded) {
+		return coded.ExitCode()
 	}
 	return ExitFailure
 }

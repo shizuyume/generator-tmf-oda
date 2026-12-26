@@ -8,7 +8,8 @@ const here = path.dirname(url.fileURLToPath(import.meta.url));
 
 export const GENERATORS = path.resolve(here, '..');
 export const REPO = path.resolve(GENERATORS, '..');
-export const DOCUMENTS = path.join(REPO, 'documents');
+/** Spec TM Forum, tidak masuk git. TMFGEN_DOCUMENTS menunjuk ke folder yang sudah ada, misalnya dari worktree lain. */
+export const DOCUMENTS = process.env.TMFGEN_DOCUMENTS ? path.resolve(process.env.TMFGEN_DOCUMENTS) : path.join(REPO, 'documents');
 export const SPECS = path.join(REPO, 'specs');
 export const RESULTS = path.join(REPO, 'results');
 

@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "flow.schema.json",
+  "title": "flow/v1: sebuah alur",
+  "description": "Bentuk alur di YAML dan di kanvas. Yang belum lengkap (langkah yang belum disambung, isian yang belum diisi) diterima di sini, supaya draf bisa disimpan setengah jadi; pemeriksaan sebelum terbit yang menemukannya (flow-api.md bagian 6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "name", "steps"],
+  "properties": {
+    "apiVersion": { "const": "flow/v1" },
+    "kind": { "const": "Flow" },
+    "name": { "description": "Tetap selama alur ini ada; judulnya boleh berubah.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 100 },
+    "title": { "$ref": "#/$defs/title" },
+    "description": { "$ref": "#/$defs/text" },
+    "owner": { "description": "Yang diberi tahu bila sebuah proses perlu ditangani.", "$ref": "#/$defs/who" },
+    "start": { "$ref": "#/$defs/start" },
+    "stop": { "description": "Kejadian yang menghentikan proses, di langkah mana pun ia berada.", "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/stop" } },
+    "defaults": { "$ref": "#/$defs/defaults" },
+    "steps": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/step" } },
+    "view": { "$ref": "#/$defs/view" }
+  },
+  "$defs": {
+    "title": { "description": "Dibaca orang. Judul langkah juga tampil di ringkasan proses, yang terbaca semua orang yang boleh membuka recordnya, jadi jangan memuat hal rahasia.", "type": "string", "maxLength": 200 },
+    "text": { "type": "string", "maxLength": 2000 },
+    "id": { "description": "Tetap selama langkah ini ada. `undo` dan `attention` adalah tujuan bawaan, jadi bukan nama langkah.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 50, "not": { "enum": ["undo", "attention"] } },
+    "target": { "description": "Id langkah, `undo` = batalkan semuanya lalu berhenti, atau `attention` = tunggu orang.", "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 50 },
+    "span": { "description": "Lamanya: 30m, 12h, 3d, 2w.", "type": "string", "pattern": "^[1-9][0-9]{0,4}(m|h|d|w)$" },
+    "path": { "description": "Letak sebuah isian: start.x, steps.<langkah>.x, item.x, event.x, run.x, now. Di belakangnya nama isian di daftar kemampuan, dengan cara menulis yang sama: daftar[] atau daftar = semua baris, daftar[0], daftar[kunci=nilai].", "type": "string", "maxLength": 300, "pattern": "^(now|(start|item|event|run|steps\\.[a-z][a-z0-9-]*)(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*)$" },
+    "event": { "description": "<component>.<resource>.<kejadian>", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.(created|changed|stateChanged|deleted|informationRequired)$" },
+    "action": { "description": "<component>.<resource>.<aksi>", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$" },
+    "query": { "description": "<component>.<resource>.find", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.find$" },
+    "code": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_-]*$", "maxLength": 60 },
+    "plain": { "type": ["string", "number", "boolean"] },
+    "take": { "description": "Bila jalurnya melewati daftar: nilai mana yang dipakai.", "enum": ["first", "last", "count", "sum", "min", "max"] },
+
+    "value": {
+      "description": "Nilai sebuah isian. Tulisan biasa selalu dipakai apa adanya.",
+      "anyOf": [
+        { "$ref": "#/$defs/plain" },
+        { "$ref": "#/$defs/from" },
+        { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "description": "Kalimat dengan isian di antara kurung kurawal. Referensi ditulis dengan namanya.", "type": "string", "maxLength": 2000 } } },
+        { "type": "object", "additionalProperties": false, "required": ["value"], "properties": { "value": { "description": "Nilai berbentuk objek atau daftar, apa adanya." } } },
+        { "type": "object", "additionalProperties": false, "required": ["each", "as"], "properties": {
+          "each": { "$ref": "#/$defs/path" },
+          "when": { "description": "Hanya baris yang memenuhi ini.", "$ref": "#/$defs/when" },
+          "as": { "anyOf": [{ "$ref": "#/$defs/value" }, { "$ref": "#/$defs/inputs" }] } } }
+      ]
+    },
+    "from": {
+      "type": "object", "additionalProperties": false, "required": ["from"],
+      "properties": {
+        "from": { "$ref": "#/$defs/path" },
+        "take": { "$ref": "#/$defs/take" },
+        "or": { "description": "Bila kosong.", "$ref": "#/$defs/plain" },
+        "plus": { "description": "Untuk waktu.", "$ref": "#/$defs/span" },
+        "minus": { "$ref": "#/$defs/span" }
+      }
+    },
+    "inputs": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z@_][A-Za-z0-9@_.-]*$" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+
+    "when": {
+      "description": "Sebuah syarat. Pembanding: flow-api.md bagian 1.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["all"], "properties": { "all": { "$ref": "#/$defs/whens" } } },
+        { "type": "object", "additionalProperties": false, "required": ["any"], "properties": { "any": { "$ref": "#/$defs/whens" } } },
+        { "type": "object", "additionalProperties": false, "required": ["where"], "minProperties": 2, "maxProperties": 2, "properties": {
+          "some": { "$ref": "#/$defs/path" }, "every": { "$ref": "#/$defs/path" }, "none": { "$ref": "#/$defs/path" }, "where": { "$ref": "#/$defs/when" } } },
+        { "$ref": "#/$defs/compare" }
+      ]
+    },
+    "whens": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/when" } },
+    "side": { "anyOf": [{ "$ref": "#/$defs/plain" }, { "$ref": "#/$defs/from" }, { "$ref": "#/$defs/measure" }] },
+    "measure": {
+      "description": "Uang atau jumlah yang ditulis tetap, dengan satuannya.",
+      "type": "object", "additionalProperties": false, "required": ["value"],
+      "properties": { "value": { "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["value", "unit"], "properties": { "value": { "type": "number" }, "unit": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["amount", "units"], "properties": { "amount": { "type": "number" }, "units": { "type": "string", "minLength": 1 } } }
+      ] } }
+    },
+    "compare": {
+      "type": "object", "additionalProperties": false, "required": ["field"],
+      "properties": {
+        "field": { "$ref": "#/$defs/path" },
+        "take": { "$ref": "#/$defs/take" },
+        "filled": { "type": "boolean" },
+        "is": { "$ref": "#/$defs/side" }, "isNot": { "$ref": "#/$defs/side" },
+        "in": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/plain" } },
+        "notIn": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/plain" } },
+        "contains": { "$ref": "#/$defs/side" },
+        "atLeast": { "$ref": "#/$defs/side" }, "atMost": { "$ref": "#/$defs/side" }, "moreThan": { "$ref": "#/$defs/side" }, "lessThan": { "$ref": "#/$defs/side" },
+        "between": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/side" } },
+        "before": { "$ref": "#/$defs/side" }, "after": { "$ref": "#/$defs/side" }, "on": { "$ref": "#/$defs/side" }
+      },
+      "oneOf": [
+        { "required": ["filled"] }, { "required": ["is"] }, { "required": ["isNot"] }, { "required": ["in"] }, { "required": ["notIn"] }, { "required": ["contains"] },
+        { "required": ["atLeast"] }, { "required": ["atMost"] }, { "required": ["moreThan"] }, { "required": ["lessThan"] }, { "required": ["between"] },
+        { "required": ["before"] }, { "required": ["after"] }, { "required": ["on"] }
+      ]
+    },
+    "match": {
+      "description": "Kejadian milik proses yang mana: isian kejadian harus sama dengan isian proses.",
+      "type": "object", "minProperties": 1, "maxProperties": 1,
+      "propertyNames": { "pattern": "^event(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)+$" },
+      "additionalProperties": { "$ref": "#/$defs/path" }
+    },
+    "who": {
+      "description": "Siapa yang boleh: pemegang sebuah peran, orang tertentu, atau salah satu dari beberapa.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["role"], "properties": { "role": { "type": "string", "minLength": 1, "maxLength": 100 } } },
+        { "type": "object", "additionalProperties": false, "required": ["person"], "properties": { "person": { "$ref": "#/$defs/side" } } },
+        { "type": "object", "additionalProperties": false, "required": ["any"], "properties": { "any": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/$defs/who" } } } }
+      ]
+    },
+
+    "start": {
+      "description": "Yang memulai sebuah proses: kejadian, orang (atau alur lain, atau API), atau jadwal.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "event": { "$ref": "#/$defs/event" },
+        "manual": { "type": "object", "additionalProperties": false, "properties": { "ask": { "description": "Yang ditanyakan saat dimulai, menurut urutannya di form.", "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/ask" } } } },
+        "schedule": { "type": "object", "additionalProperties": false, "required": ["every", "at"], "properties": {
+          "every": { "enum": ["day", "week", "month"] },
+          "on": { "description": "Hari dalam minggu (mon … sun), atau tanggal dalam bulan (1 … 31).", "type": "array", "minItems": 1, "items": { "anyOf": [{ "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }, { "type": "integer", "minimum": 1, "maximum": 31 }] } },
+          "at": { "description": "Jam di zona waktu aplikasi.", "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" } } },
+        "when": { "$ref": "#/$defs/when" },
+        "next": { "description": "Langkah pertama. Bawaan: yang pertama di daftar.", "$ref": "#/$defs/target" },
+        "about": { "description": "Record yang dimaksud proses ini. Bawaan: record dari kejadian, atau satu-satunya referensi di `ask`.", "$ref": "#/$defs/path" },
+        "key": { "description": "Paling banyak satu proses berjalan per nilai ini. Bawaan: start.id.", "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string", "maxLength": 500 } } }] }
+      },
+      "not": { "anyOf": [{ "required": ["event", "manual"] }, { "required": ["event", "schedule"] }, { "required": ["manual", "schedule"] }] }
+    },
+    "ask": {
+      "description": "Satu isian yang ditanyakan saat proses dimulai. Selain `name`, bentuknya sama dengan `input` di daftar kemampuan. Dibaca sebagai start.<name>.",
+      "type": "object", "required": ["name", "type"],
+      "properties": { "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "not": { "enum": ["by"] } }, "type": { "type": "string" }, "title": { "$ref": "#/$defs/title" }, "required": { "type": "boolean" }, "to": { "type": "string" }, "min": { "type": "number" }, "max": { "type": "number" } }
+    },
+    "stop": {
+      "type": "object", "additionalProperties": false, "required": ["event"],
+      "properties": { "title": { "$ref": "#/$defs/title" }, "event": { "$ref": "#/$defs/event" }, "match": { "$ref": "#/$defs/match" }, "when": { "$ref": "#/$defs/when" }, "next": { "description": "Bawaan: undo.", "$ref": "#/$defs/target" } }
+    },
+    "defaults": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "retry": { "$ref": "#/$defs/retry" }, "failed": { "description": "Bila gangguan tidak berhenti. Bawaan: attention.", "$ref": "#/$defs/target" }, "refused": { "description": "Bila ditolak dengan sebab yang dikenal tetapi tidak diatur. Bawaan: undo.", "$ref": "#/$defs/target" } }
+    },
+    "retry": { "type": "object", "additionalProperties": false, "required": ["for"], "properties": { "for": { "description": "Paling lama 30d untuk aksi component sendiri, dan 20h untuk sistem luar.", "$ref": "#/$defs/span" } } },
+    "overdue": { "type": "object", "additionalProperties": false, "required": ["next"], "properties": { "next": { "$ref": "#/$defs/target" } } },
+
+    "step": {
+      "type": "object", "required": ["id", "type"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "type": { "enum": ["action", "find", "decision", "approval", "wait", "waitEvent", "parallel", "each", "flow", "undo", "end"] } },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "action" } } }, "then": { "$ref": "#/$defs/actionStep" } },
+        { "if": { "properties": { "type": { "const": "find" } } }, "then": { "$ref": "#/$defs/findStep" } },
+        { "if": { "properties": { "type": { "const": "decision" } } }, "then": { "$ref": "#/$defs/decisionStep" } },
+        { "if": { "properties": { "type": { "const": "approval" } } }, "then": { "$ref": "#/$defs/approvalStep" } },
+        { "if": { "properties": { "type": { "const": "wait" } } }, "then": { "$ref": "#/$defs/waitStep" } },
+        { "if": { "properties": { "type": { "const": "waitEvent" } } }, "then": { "$ref": "#/$defs/waitEventStep" } },
+        { "if": { "properties": { "type": { "const": "parallel" } } }, "then": { "$ref": "#/$defs/parallelStep" } },
+        { "if": { "properties": { "type": { "const": "each" } } }, "then": { "$ref": "#/$defs/eachStep" } },
+        { "if": { "properties": { "type": { "const": "flow" } } }, "then": { "$ref": "#/$defs/flowStep" } },
+        { "if": { "properties": { "type": { "const": "undo" } } }, "then": { "$ref": "#/$defs/undoStep" } },
+        { "if": { "properties": { "type": { "const": "end" } } }, "then": { "$ref": "#/$defs/endStep" } }
+      ]
+    },
+    "actionStep": {
+      "title": "Aksi: memanggil satu aksi component",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" },
+        "action": { "$ref": "#/$defs/action" },
+        "input": { "$ref": "#/$defs/inputs" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "failed": { "$ref": "#/$defs/target" },
+        "refused": { "description": "Sebab penolakan → tujuan. `other` = sebab lain yang dikenal.", "type": "object", "propertyNames": { "$ref": "#/$defs/code" }, "additionalProperties": { "$ref": "#/$defs/target" } },
+        "undo": {
+          "description": "Pengganti pembatalan dari daftar kemampuan.",
+          "oneOf": [
+            { "const": "none" },
+            { "type": "object", "additionalProperties": false, "required": ["action"], "properties": { "action": { "$ref": "#/$defs/action" }, "input": { "$ref": "#/$defs/inputs" } } },
+            { "type": "object", "additionalProperties": false, "required": ["by", "text"], "properties": { "by": { "$ref": "#/$defs/who" }, "text": { "$ref": "#/$defs/text" } } }
+          ]
+        }
+      }
+    },
+    "findStep": {
+      "title": "Cari: membaca record tanpa mengubah apa pun",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" },
+        "find": { "$ref": "#/$defs/query" },
+        "where": { "$ref": "#/$defs/inputs" },
+        "take": { "description": "`one`: isian record itu langsung di steps.<id>.x. `list`: steps.<id>.rows.", "enum": ["one", "list"] },
+        "none": { "description": "Bila tidak ada yang cocok.", "$ref": "#/$defs/target" },
+        "retry": { "$ref": "#/$defs/retry" },
+        "failed": { "$ref": "#/$defs/target" }
+      }
+    },
+    "decisionStep": {
+      "title": "Syarat: memilih satu jalan",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" },
+        "branches": { "type": "array", "maxItems": 20, "items": { "type": "object", "additionalProperties": false, "properties": { "title": { "$ref": "#/$defs/title" }, "when": { "$ref": "#/$defs/when" }, "next": { "$ref": "#/$defs/target" } } } },
+        "otherwise": { "type": "object", "additionalProperties": false, "properties": { "title": { "$ref": "#/$defs/title" }, "next": { "$ref": "#/$defs/target" } } }
+      }
+    },
+    "approvalStep": {
+      "title": "Persetujuan: menunggu keputusan orang",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" },
+        "who": { "$ref": "#/$defs/who" },
+        "except": { "description": "Yang tidak boleh memutuskan. Bawaan: yang mengajukan. [] = siapa pun di `who` boleh.", "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/side" } },
+        "due": { "$ref": "#/$defs/span" },
+        "remind": { "description": "Berapa lama sebelum batasnya.", "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/span" } },
+        "show": { "description": "Yang tampil di tugas, dan hanya ini. Untuk daftar: `of` memilih kolomnya.", "type": "array", "maxItems": 30, "items": { "anyOf": [
+          { "$ref": "#/$defs/path" },
+          { "type": "object", "additionalProperties": false, "required": ["field", "of"], "properties": { "field": { "$ref": "#/$defs/path" }, "of": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } } } ] } },
+        "outcomes": { "type": "array", "maxItems": 6, "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": {
+          "id": { "$ref": "#/$defs/code" }, "title": { "$ref": "#/$defs/title" }, "note": { "description": "Alasan. Bawaan: optional.", "enum": ["optional", "required"] }, "next": { "$ref": "#/$defs/target" } } } },
+        "overdue": { "$ref": "#/$defs/overdue" }
+      }
+    },
+    "waitStep": {
+      "title": "Tunggu waktu",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" },
+        "for": { "$ref": "#/$defs/span" },
+        "until": { "$ref": "#/$defs/from" }
+      },
+      "not": { "required": ["for", "until"] }
+    },
+    "waitEventStep": {
+      "title": "Tunggu kejadian",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" },
+        "event": { "$ref": "#/$defs/event" },
+        "match": { "$ref": "#/$defs/match" },
+        "when": { "$ref": "#/$defs/when" },
+        "since": { "description": "Kejadian sesudah langkah ini saja. Bawaan: sejak proses dimulai.", "$ref": "#/$defs/id" },
+        "due": { "$ref": "#/$defs/span" },
+        "overdue": { "$ref": "#/$defs/overdue" }
+      }
+    },
+    "parallelStep": {
+      "title": "Bersamaan: beberapa cabang berjalan bersama, lalu bertemu di `join`",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" },
+        "branches": { "type": "array", "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "properties": { "title": { "$ref": "#/$defs/title" }, "next": { "$ref": "#/$defs/target" } } } },
+        "join": { "$ref": "#/$defs/target" }
+      }
+    },
+    "eachStep": {
+      "title": "Per baris: langkah yang sama untuk setiap isi daftar",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" },
+        "rows": { "$ref": "#/$defs/path" },
+        "atOnce": { "description": "Berapa baris sekaligus. Bawaan: 1, berurutan.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "do": { "$ref": "#/$defs/target" },
+        "join": { "$ref": "#/$defs/target" }
+      }
+    },
+    "flowStep": {
+      "title": "Alur lain: menjalankannya dan menunggu sampai selesai",
+      "additionalProperties": false,
+      "properties": {
+        "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" },
+        "flow": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 100 },
+        "input": { "$ref": "#/$defs/inputs" },
+        "stopped": { "description": "Bila alur itu berakhir berhenti atau batal. Bawaan: undo.", "$ref": "#/$defs/target" }
+      }
+    },
+    "undoStep": {
+      "title": "Batalkan: membatalkan langkah yang sudah selesai, dari yang terakhir",
+      "additionalProperties": false,
+      "properties": { "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "next": { "$ref": "#/$defs/target" } }
+    },
+    "endStep": {
+      "title": "Selesai",
+      "additionalProperties": false,
+      "properties": { "id": true, "type": true, "title": { "$ref": "#/$defs/title" }, "note": { "$ref": "#/$defs/text" }, "as": { "description": "Bawaan: completed.", "enum": ["completed", "stopped"] } }
+    },
+    "view": {
+      "description": "Tampilan di kanvas. Tidak memengaruhi jalannya proses dan tidak membuat versi baru.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "straight": { "description": "Langkah → jalan keluarnya yang digambar lurus, misalnya otherwise atau branches.0.", "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "type": "string", "maxLength": 100 } },
+        "folded": { "description": "Langkah yang cabangnya dilipat.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+      }
+    }
+  }
+}

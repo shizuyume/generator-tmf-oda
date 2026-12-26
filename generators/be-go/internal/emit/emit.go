@@ -38,6 +38,10 @@ type Options struct {
 	Version    string
 	// Unique: resource (camel case) → attributes no two live records may share.
 	Unique map[string][]string
+	// Place is what the API is called here.
+	Place Place
+	// Solution is nil for a service on its own.
+	Solution *Solution
 }
 
 // Data is what every template receives.
@@ -51,10 +55,16 @@ type Data struct {
 	Components []write.Component // all components of the service, sorted by package
 	C          *gen.Component
 	R          *gen.Resource
+	// Solution is nil for a service on its own. What a template writes for solutions only is inside
+	// of {{if .Solution}}: the output of the others must not change (scripts/same-output.sh).
+	Solution *Solution
 }
 
-// Has reports whether any API of the service has a part (gen.Part…).
+// Has reports whether any API of the service has a part (gen.Part…), or every solution has it.
 func (d Data) Has(part string) bool {
+	if d.Solution != nil && slices.ContainsFunc(plan.Parts, func(p plan.Part) bool { return p.Name == part && p.Solution }) {
+		return true
+	}
 	return slices.ContainsFunc(d.Components, func(c write.Component) bool { return c.Has(part) })
 }
 
@@ -66,9 +76,9 @@ func (d Data) Contracts() []write.Component {
 // PlatformDirs are the migration directories of the optional platform packages.
 func (d Data) PlatformDirs() []string {
 	var out []string
-	for _, x := range [][2]string{{gen.PartAccess, "account"}, {gen.PartFiles, "files"}, {gen.PartNumbers, "numbers"}} {
-		if d.Has(x[0]) {
-			out = append(out, x[1])
+	for _, p := range plan.Parts {
+		if d.Has(p.Name) {
+			out = append(out, p.Migrations...)
 		}
 	}
 	return out
@@ -95,6 +105,9 @@ type Result struct {
 
 // Run emits doc into the service.
 func Run(o Options, doc *ir.Document) (*Result, error) {
+	if err := o.Place.Name(doc); err != nil {
+		return nil, err
+	}
 	comp, err := gen.Build(doc)
 	if err != nil {
 		return nil, err
@@ -151,13 +164,13 @@ func Run(o Options, doc *ir.Document) (*Result, error) {
 	slices.SortFunc(comps, func(a, b write.Component) int { return strings.Compare(a.Package, b.Package) })
 	slices.Sort(names)
 
-	items, err := plan.Build(plan.Service{Name: o.Service, Profile: o.Profile, Components: names, Parts: slices.Compact(parts), Own: comp.Parts, Steps: comp.Steps()}, doc, o.Templates)
+	items, err := plan.Build(plan.Service{Name: o.Service, Profile: o.Profile, Components: names, Parts: slices.Compact(parts), Own: comp.Parts, Steps: comp.Steps(), Solution: o.Solution != nil}, doc, o.Templates)
 	if err != nil {
 		return nil, err
 	}
 	res.Items = items
 	data := Data{Module: o.Module, Service: o.Service, Port: o.Port, AuthMode: o.AuthMode, Broker: o.Broker,
-		Caps: o.Profile.Capabilities, Components: comps, C: comp}
+		Caps: o.Profile.Capabilities, Components: comps, C: comp, Solution: o.Solution}
 	files, err := renderAll(o, items, data, comp)
 	if err != nil {
 		return nil, err

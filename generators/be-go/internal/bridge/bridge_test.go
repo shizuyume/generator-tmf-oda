@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -10,6 +11,9 @@ import (
 )
 
 const repoRoot = "../../../.."
+
+// documents holds the specs of TM Forum. They are not in git; TMFGEN_DOCUMENTS says where they are.
+var documents = cmp.Or(os.Getenv("TMFGEN_DOCUMENTS"), filepath.Join(repoRoot, "documents"))
 
 func TestComponentInputs(t *testing.T) {
 	dir := t.TempDir()
@@ -43,12 +47,12 @@ func TestRunTMF736(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not on PATH")
 	}
-	spec := filepath.Join(repoRoot, "documents", "tmf736", "5.0.0", "openapi",
+	spec := filepath.Join(documents, "tmf736", "5.0.0", "openapi",
 		"TMF736-Revenue_Sharing_Algorithm_Management-v5.0.0.oas.yaml")
 	if _, err := os.Stat(filepath.Join(repoRoot, "generators")); err != nil {
 		t.Fatalf("repoRoot does not point at the workspace: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(repoRoot, "documents")); err != nil {
+	if _, err := os.Stat(documents); err != nil {
 		t.Skip("documents/ not in workspace")
 	}
 	if _, err := os.Stat(spec); err != nil {
