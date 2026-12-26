@@ -126,36 +126,47 @@ export function request(list, name, input = {}) {
   return { method: a.call.method, path, headers: { 'Content-Type': 'application/json', ...a.call.headers }, body: text(body) };
 }
 
-function condition(f, key, v) {
+/** The test for the value at a place, and the list whose rows it is about: '' = the record itself. null: it cannot be looked for. */
+function condition(place, value) {
   const names = [];
   let of = '', fixed = '';
-  for (const s of [...parsePlace(f.at ?? key), ...(f.type === 'reference' ? [{ key: 'id', index: -1 }] : [])]) {
+  for (const s of parsePlace(place)) {
     names.push(s.key);
-    if (s.index >= 0 || (of && (s.every || s.name))) throw new Problem(key, 'unknown');
+    if (s.index >= 0 || (of && (s.every || s.name))) return null; // the first row, or a list in a list
     if (s.every || s.name) {
       of = names.splice(0).join('.');
       if (s.name) fixed = `@.${s.name}==${literal(s.is)} && `;
     }
   }
-  if (!names.length) throw new Problem(key, 'unknown');
-  const is = f.type === 'reference' ? idOf(v) : v;
-  return [of, `${fixed}@.${names.join('.')}==${['number', 'integer', 'boolean'].includes(f.type) ? is : literal(is)}`];
+  return names.length ? [of, `${fixed}@.${names.join('.')}==${typeof value === 'string' ? literal(value) : value}`] : null;
 }
 
-/** The request for the records that have all these values. Conditions go as filter= (TMF630), one for each scope. */
+/** Conditions as filter= takes them (TMF630), one for each scope: place → the value there. */
+export function filters(where) {
+  const own = [], out = [];
+  for (const place of Object.keys(where).sort()) {
+    const [of, test] = condition(place, where[place]) ?? [];
+    if (test === undefined) throw new Error(`"${place}" cannot be looked for`);
+    if (of) out.push(`${of}[?(${test})]`); else own.push(test);
+  }
+  return own.length ? [`$[?(${own.join(' && ')})]`, ...out] : out;
+}
+
+/** The request for the records that have all these values. */
 export function search(list, name, where = {}, { offset, limit, sort } = {}) {
   const q = list.queries[name], fields = list.resources[q?.resource]?.fields;
   if (!fields) throw new Problem('', 'unknown');
-  const own = [], params = [];
+  const conditions = {}, params = [];
   for (const key of Object.keys(where).sort()) {
-    const f = fields[key] ?? (key === 'id' ? { type: 'text' } : undefined);
+    const f = fields[key] ?? (key === 'id' ? { type: 'text' } : undefined), v = where[key];
     if (!f || (key !== 'id' && !q.filters.includes(key))) throw new Problem(key, 'unknown');
-    if (isEmpty(where[key])) throw new Problem(key, 'required');
-    if (list.server) { params.push(param(f.param ?? f.at ?? key, f.type === 'reference' ? idOf(where[key]) : where[key])); continue; }
-    const [of, test] = condition(f, key, where[key]);
-    if (of) params.push(param('filter', `${of}[?(${test})]`)); else own.push(test);
+    if (isEmpty(v)) throw new Problem(key, 'required');
+    const place = (f.at ?? key) + (f.type === 'reference' ? '.id' : '');
+    if (list.server) { params.push(param(f.param ?? f.at ?? key, f.type === 'reference' ? idOf(v) : v)); continue; }
+    if (!condition(place, '')) throw new Problem(key, 'unknown');
+    conditions[place] = f.type === 'reference' ? idOf(v) : ['number', 'integer', 'boolean'].includes(f.type) ? v : String(v);
   }
-  if (own.length) params.unshift(param('filter', `$[?(${own.join(' && ')})]`));
+  params.push(...filters(conditions).map((x) => param('filter', x)));
   if (limit > 0) params.push(param('limit', limit));
   if (offset > 0) params.push(param('offset', offset));
   if (sort) params.push(param('sort', sort));

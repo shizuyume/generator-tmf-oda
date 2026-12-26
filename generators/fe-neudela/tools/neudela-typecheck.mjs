@@ -6,6 +6,7 @@
  *
  *   node fe-neudela/tools/neudela-typecheck.mjs [--only tmf620] [--lanes 2]
  *   node fe-neudela/tools/neudela-typecheck.mjs --spec ../specs/fe-neudela/tmf620.yaml    one spec file
+ *   node fe-neudela/tools/neudela-typecheck.mjs --portal                                  the portals of golden/portal
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +21,7 @@ import { starterLayout } from '../src/layout.mjs';
 import { loadSpecFile, loadSpecText } from '../src/loadSpec.mjs';
 import { fixedFiles, readFixed } from '../src/scaffold.mjs';
 import { validateSpec } from '../src/validate.mjs';
+import { CASES, portalOf } from './portalKit.mjs';
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -56,11 +58,13 @@ function readOnly(spec) {
   return spec;
 }
 
-const cases = option('--spec')
+const cases = args.includes('--portal')
+  ? CASES.map((name) => ({ name: `portal ${name}`, files: () => portalOf(name).files }))
+  : option('--spec')
   ? [{ name: path.basename(option('--spec')), spec: () => loadSpecFile(path.resolve(option('--spec'))) }]
   : fs.readdirSync(IR_CACHE).filter((f) => f.endsWith('.ir.json') && f.startsWith(option('--only') ?? '')).sort()
     .map((f) => ({ name: f.replace('.ir.json', ''), spec: () => specOf(f, 'go') }));
-const first = cases.find((c) => c.name.startsWith('tmf620')) ?? cases[0];
+const first = args.includes('--portal') ? undefined : cases.find((c) => c.name.startsWith('tmf620')) ?? cases[0];
 if (first) cases.push({ name: `${first.name} (read-only)`, spec: () => readOnly(first.spec()) });
 
 const configs = ['tsconfig.json', 'tsconfig.node.json'].map((name) => ({ name, json: JSON.parse(FIXED.find(([f]) => f === name)[1]) }));
@@ -101,7 +105,8 @@ function compile(files, { name, json }) {
   });
 }
 
-function check({ name, spec: make }) {
+function check({ name, spec: make, files: whole }) {
+  if (whole) return { name, problems: configs.flatMap((c) => compile(new Map([...whole()].filter(([f]) => !/\.(png|svg|ico|woff2?)$/.test(f))), c)) };
   const spec = make();
   const { ok, errors } = validateSpec(spec);
   if (!ok) return { name, problems: errors.map((e) => `spec: ${e.path}: ${e.message}`) };

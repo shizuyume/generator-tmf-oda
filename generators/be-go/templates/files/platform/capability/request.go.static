@@ -209,7 +209,8 @@ func (l *List) Search(name string, where map[string]any, page Page) (Request, er
 		return Request{}, &Problem{Input: "", Code: "unknown"}
 	}
 	fields := l.Resources[q.Resource].Fields
-	var own, params []string
+	var params []string
+	conditions := map[string]any{}
 	for _, key := range slices.Sorted(maps.Keys(where)) {
 		f, v := fields[key], where[key]
 		if key == "id" && f == nil {
@@ -225,18 +226,18 @@ func (l *List) Search(name string, where map[string]any, page Page) (Request, er
 			params = append(params, param(f.param(key), f.word(v)))
 			continue
 		}
-		list, test, p := f.condition(key, v)
-		switch {
-		case p != nil:
+		where, p := f.condition(key, v)
+		if p != nil {
 			return Request{}, p
-		case list == "":
-			own = append(own, test)
-		default:
-			params = append(params, param("filter", list+"[?("+test+")]"))
 		}
+		maps.Copy(conditions, where)
 	}
-	if len(own) > 0 {
-		params = slices.Insert(params, 0, param("filter", "$[?("+strings.Join(own, " && ")+")]"))
+	filters, err := Filters(conditions)
+	if err != nil {
+		return Request{}, err
+	}
+	for _, filter := range filters {
+		params = append(params, param("filter", filter))
 	}
 	if page.Limit > 0 {
 		params = append(params, param("limit", strconv.Itoa(page.Limit)))
@@ -262,38 +263,23 @@ func (f *Field) param(key string) string {
 	return f.place(key)
 }
 
-// condition is the test for a value, and the list whose rows it is about: "" = the record itself.
-func (f *Field) condition(key string, v any) (list, test string, p *Problem) {
-	steps, err := parsePlace(f.place(key))
-	if err != nil {
-		return "", "", &Problem{Input: key, Code: "type"}
+// condition is the place and the value to look for there.
+func (f *Field) condition(key string, v any) (map[string]any, *Problem) {
+	place := f.place(key)
+	if !CanFilter(place) && !(f.Type == "reference" && CanFilter(place+".id")) {
+		return nil, &Problem{Input: key, Code: "unknown"}
 	}
-	if f.Type == "reference" {
-		steps = append(steps, step{key: "id", index: -1})
+	switch {
+	case f.Type == "reference":
+		return map[string]any{place + ".id": idOf(v)}, nil
+	case slices.Contains([]string{"number", "integer"}, f.Type):
+		v = json.Number(f.word(v))
+	case f.Type == "boolean":
+		v = f.word(v) == "true"
+	default:
+		v = f.word(v)
 	}
-	var names, before []string
-	fixed := ""
-	for _, s := range steps {
-		names = append(names, s.key)
-		if s.index >= 0 || (list != "" && (s.every || s.name != "")) {
-			return "", "", &Problem{Input: key, Code: "unknown"} // the first row, or a list in a list, cannot be looked for
-		}
-		if s.every || s.name != "" {
-			before, names = names, nil
-			list = strings.Join(before, ".")
-			if s.name != "" {
-				fixed = "@." + s.name + "==" + literal(s.is) + " && "
-			}
-		}
-	}
-	if len(names) == 0 {
-		return "", "", &Problem{Input: key, Code: "unknown"}
-	}
-	word := literal(f.word(v))
-	if slices.Contains([]string{"number", "integer", "boolean"}, f.Type) {
-		word = f.word(v)
-	}
-	return list, fixed + "@." + strings.Join(names, ".") + "==" + word, nil
+	return map[string]any{place: v}, nil
 }
 
 // word is a value as it is written in an address.
@@ -305,10 +291,6 @@ func (f *Field) word(v any) string {
 		return strconv.FormatFloat(n, 'f', -1, 64)
 	}
 	return fmt.Sprint(v)
-}
-
-func literal(s string) string {
-	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s) + "'"
 }
 
 func param(name, value string) string { return escape(name) + "=" + escape(value) }
