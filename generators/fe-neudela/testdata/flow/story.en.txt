@@ -1,0 +1,66 @@
+# pesanan-sampai-tagihan
+
+Whenever pesanan dibuat and status is Diterima:
+1. Pesan stok for every line of Barang di pesanan.
+   If stok tidak cukup or barang ini belum punya stok:
+   - Tahan pesanan karena stok kurang with alasan “Stok tidak cukup”.
+   then it stops: Pesanan ditahan.
+2. Look at nilai pesanan.
+   If nilai pesanan is at least IDR 10,000,000 or nilai pesanan is not filled in:
+   - Ask Manajer penjualan to decide, within 1 day.
+      If the answer is “Tolak” or after 1 day:
+      - Undo everything that was done, beginning with the last step.
+      - Batalkan pesanan with alasan “Tidak disetujui”.
+      then it stops: Pesanan tidak disetujui.
+   then it goes on with “Terima pesanan”.
+3. Terima pesanan.
+4. Terbitkan tagihan for nilai pesanan.
+Then it is finished.
+If pesanan dibatalkan on the way: the process stops and everything it did is undone.
+
+# pembelian-barang
+
+Whenever pembelian dibuat:
+1. Ask Kepala bagian to decide, within 2 days.
+   If the answer is “Minta perbaikan”:
+   - Wait until pembelian berubah, within 7 days.
+      If after 7 days: it goes on with “Batalkan yang sudah dikerjakan”.
+   then it goes back to “Persetujuan kepala bagian”.
+   If the answer is “Tolak”: it goes on with “Batalkan yang sudah dikerjakan”.
+   If after 2 days: it waits for somebody.
+2. Look at nilai pembelian.
+   If nilai pembelian is more than 50,000,000:
+   - Ask Direktur or Wakil direktur to decide, within 2 days.
+      If the answer is “Tolak”:
+      - Undo everything that was done, beginning with the last step.
+      - Batalkan pembelian with alasan “Tidak disetujui”.
+      then it stops: Pembelian tidak jadi.
+      If after 2 days: it waits for somebody.
+   then it goes on with “Setujui pembelian”.
+3. Setujui pembelian.
+4. At the same time:
+   Pengiriman:
+   - Kirim ke pemasok.
+   - Wait until status pembelian berubah and status is Barang diterima, within 14 days.
+      If after 14 days: it waits for somebody.
+   Tempat:
+   - Siapkan tempat di gudang: wait until Bagian gudang has done it, within 7 days.
+      If after 7 days: it waits for somebody.
+5. Baca pesanan terbaru.
+   If nothing found: it waits for somebody.
+6. For every line of Barang yang dibeli:
+   - Run the flow “Pemeriksaan barang” and wait until it is finished.
+      If it was stopped: it waits for somebody.
+7. Wait 3 days.
+8. Tutup pembelian.
+Then it is finished.
+
+# periksa-barang
+
+When somebody starts it:
+1. Jadwalkan pemeriksaan.
+2. Wait until status pemeriksaan berubah and status is Selesai or status is Lewat waktu, within 3 days.
+   If after 3 days: it waits for somebody.
+3. Look at status.
+   If status is Selesai: it is finished.
+Then it stops: Tidak sempat diperiksa.
