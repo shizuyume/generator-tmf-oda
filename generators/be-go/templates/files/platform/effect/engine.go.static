@@ -1,0 +1,659 @@
+package effect
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/database"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/numbers"
+	"example.com/svc/internal/platform/observability"
+	"example.com/svc/internal/platform/when"
+)
+
+// Records is one collection, as the engine uses it (records.go of each resource). Everything
+// happens in tx, with the checks and the events of the collection.
+type Records interface {
+	// Table is what the locks are ordered by: everybody takes them by table and id, so that two
+	// who need the same records never wait for each other.
+	Table() string
+	// Asked is what a request wants to make, as far as it counts; an error says what is wrong
+	// with it. all = every attribute counts, not only those the spec has for new records.
+	Asked(ctx context.Context, body jsonx.Obj, all bool) (Doc, error)
+	// Find gives the records that pass the filters, by id; Read one of them, nil when it is not
+	// there. Hold keeps others from changing these until tx ends.
+	Find(ctx context.Context, tx *gorm.DB, filters []string, limit int) ([]Doc, error)
+	Read(ctx context.Context, tx *gorm.DB, id string) (*Stored, error)
+	Hold(ctx context.Context, tx *gorm.DB, ids []string) error
+	// Taken reports whether a record has this id, or had it.
+	Taken(ctx context.Context, tx *gorm.DB, id string) (bool, error)
+	// Make stores a new record, Save the attributes that change (nil = none any more), Drop
+	// deletes one. They tell others, as a request for the same would.
+	Make(ctx context.Context, tx *gorm.DB, doc Doc) (*Stored, error)
+	Save(ctx context.Context, tx *gorm.DB, id string, set Doc) (*Stored, error)
+	Drop(ctx context.Context, tx *gorm.DB, id string) error
+}
+
+// Stored is a record as the API answers with it.
+type Stored struct {
+	Doc      Doc
+	Body     any // the same, as the answer has it
+	ID, Href string
+	Revision int64
+}
+
+// Engine carries out the actions of a component.
+type Engine struct {
+	Component string
+	DB        *gorm.DB
+	Zone      *time.Location // of the dates in numbers and conditions
+	Resources map[string]*Resource
+	Records   map[string]Records
+}
+
+// Call is a request for an action.
+type Call struct {
+	ID     string // the record; empty for a new one
+	Body   jsonx.Obj
+	Key    string  // makes a repetition harmless
+	Match  []int64 // the revisions the caller has seen; nil = any
+	Strict bool    // a no is an error. Without it, a new record says that it has failed
+}
+
+// Answer is what came of it.
+type Answer struct {
+	Done   string // the number of what was done, to take it back with
+	Record *Stored
+}
+
+// candidates is how many records are looked at for one that will do.
+const candidates = 50
+
+// errAgain: somebody else was faster, so the records to change are others now.
+var errAgain = errors.New("effect: the records have changed in the meantime")
+
+// again runs fn until nobody comes in between.
+func (e *Engine) again(ctx context.Context, fn func(tx *gorm.DB) error) error {
+	for try := 1; ; try++ {
+		err := database.WithTx(ctx, e.DB, fn)
+		if !errors.Is(err, errAgain) {
+			return err
+		}
+		if try == 3 {
+			return apperr.New(http.StatusServiceUnavailable, "The service is busy; try again in a moment")
+		}
+	}
+}
+
+// Do carries out an action: all of it, or nothing. A refusal is a *Refusal.
+func (e *Engine) Do(ctx context.Context, a *Action, c Call) (*Answer, error) {
+	var said Doc
+	if raw, err := json.Marshal(c.Body); err != nil {
+		return nil, apperr.Internal(err)
+	} else if err := decode(raw, &said); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	line, err := e.entry(ctx, a.Full, c.ID, said, c.Key)
+	if err != nil {
+		return nil, err
+	}
+	doc, ask, err := e.asked(ctx, a, c.Body, said)
+	if err != nil {
+		return nil, err
+	}
+	var out *Answer
+	err = e.again(ctx, func(tx *gorm.DB) error {
+		before, err := line.claim(tx)
+		if err != nil {
+			return err
+		}
+		if before != nil {
+			out, err = e.before(ctx, tx, a, before)
+			return err
+		}
+		out, err = e.carryOut(ctx, tx, a, c, doc, ask, line)
+		return err
+	})
+	var no *Refusal
+	if !errors.As(err, &no) {
+		return out, err
+	}
+	if a.Creates && !c.Strict && a.Failed != nil {
+		return e.failed(ctx, a, doc, ask, line)
+	}
+	return e.refused(ctx, a, line, no)
+}
+
+// before is the answer an earlier request with the same key got.
+func (e *Engine) before(ctx context.Context, tx *gorm.DB, a *Action, d *done) (*Answer, error) {
+	if d.Refused != nil {
+		return nil, &Refusal{Code: *d.Refused, What: "as before"}
+	}
+	if d.RecordID == nil {
+		return nil, apperr.Internal(fmt.Errorf("the journal has no record for %s", d.ID))
+	}
+	r, err := e.Records[a.Resource].Read(ctx, tx, *d.RecordID)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s has been deleted since this request was carried out", a.Resource, *d.RecordID))
+	}
+	return &Answer{Done: d.ID, Record: r}, nil
+}
+
+// refused remembers a no with its key, so that the same request never gets a yes later: whoever
+// asked has gone another way since. If the same request has got its answer meanwhile, that counts.
+func (e *Engine) refused(ctx context.Context, a *Action, d *done, no *Refusal) (*Answer, error) {
+	if d.Key == nil {
+		return nil, no
+	}
+	d.ID, d.Refused = uuid.NewString(), &no.Code
+	var out *Answer
+	err := database.WithTx(ctx, e.DB, func(tx *gorm.DB) error {
+		before, err := d.claim(tx)
+		if err != nil || before == nil {
+			return err
+		}
+		out, err = e.before(ctx, tx, a, before)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out != nil {
+		return out, nil
+	}
+	return nil, no
+}
+
+// failed makes the record a client of TM Forum expects in any case: it says that it has failed.
+func (e *Engine) failed(ctx context.Context, a *Action, doc Doc, ask map[string]any, d *done) (*Answer, error) {
+	d.ID = uuid.NewString()
+	var out *Answer
+	err := database.WithTx(ctx, e.DB, func(tx *gorm.DB) error {
+		before, err := d.claim(tx)
+		if err != nil {
+			return err
+		}
+		if before != nil {
+			out, err = e.before(ctx, tx, a, before)
+			return err
+		}
+		w := e.work(ctx, tx, a, doc, ask)
+		if w.ID, err = e.identity(ctx, tx, a.Resource, w.Record); err != nil {
+			return err
+		}
+		r, err := w.Fail()
+		if err != nil {
+			return err
+		}
+		r.Record["id"] = w.ID
+		stored, err := e.Records[a.Resource].Make(ctx, tx, r.Record)
+		if err != nil {
+			return err
+		}
+		out = &Answer{Done: d.ID, Record: stored}
+		return d.finish(tx, w.ID, nil)
+	})
+	return out, err
+}
+
+// work is the action, about to be worked out with what tx sees.
+func (e *Engine) work(ctx context.Context, tx *gorm.DB, a *Action, doc Doc, ask map[string]any) *Work {
+	made := 0
+	return &Work{Action: a, Resources: e.Resources, Record: clone(doc), Ask: ask, Now: time.Now(), Me: me(ctx), Zone: e.Zone,
+		Find: func(resource string, where map[string]any) ([]Doc, error) {
+			filters, err := capability.Filters(where)
+			if err != nil {
+				return nil, err
+			}
+			return e.Records[resource].Find(ctx, tx, filters, candidates)
+		},
+		Get: func(k Key) (Doc, error) {
+			r, err := e.Records[k.Resource].Read(ctx, tx, k.ID)
+			if err != nil || r == nil {
+				return nil, err
+			}
+			return r.Doc, nil
+		},
+		NewID: func(string, Doc) (string, error) { made++; return fmt.Sprintf("new-%d", made), nil },
+	}
+}
+
+// carryOut works the action out twice: first to learn which records it needs, and once more when
+// nobody else can change those any more. Then it writes.
+func (e *Engine) carryOut(ctx context.Context, tx *gorm.DB, a *Action, c Call, doc Doc, ask map[string]any, line *done) (*Answer, error) {
+	own := Key{a.Resource, c.ID}
+	if !a.Creates {
+		r, err := e.Records[a.Resource].Read(ctx, tx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if r == nil {
+			return nil, apperr.NotFound(a.Resource, c.ID)
+		}
+		doc = r.Doc
+	}
+	first := e.work(ctx, tx, a, doc, ask)
+	first.ID = cmp.Or(c.ID, "new")
+	guess, err := first.Do()
+	if err != nil {
+		return nil, err
+	}
+	held := guess.Touches()
+	if !a.Creates {
+		held = append(held, own)
+	}
+	if err := e.hold(ctx, tx, held); err != nil {
+		return nil, err
+	}
+	w := e.work(ctx, tx, a, doc, ask)
+	w.NewID = func(resource string, doc Doc) (string, error) { return e.identity(ctx, tx, resource, doc) }
+	if a.Creates {
+		if w.ID, err = e.identity(ctx, tx, a.Resource, w.Record); err != nil {
+			return nil, err
+		}
+	} else {
+		r, err := e.Records[a.Resource].Read(ctx, tx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if r == nil {
+			return nil, apperr.NotFound(a.Resource, c.ID)
+		}
+		if c.Match != nil && !slices.Contains(c.Match, r.Revision) {
+			return nil, apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", a.Resource, c.ID))
+		}
+		w.ID, w.Record = c.ID, r.Doc
+	}
+	was := clone(w.Record)
+	r, err := w.Do()
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range r.Touches() {
+		if !slices.Contains(held, k) {
+			return nil, errAgain
+		}
+	}
+	own.ID = w.ID
+	return e.write(ctx, tx, a, own, was, r, line)
+}
+
+// hold locks records, by table and then by id.
+func (e *Engine) hold(ctx context.Context, tx *gorm.DB, keys []Key) error {
+	ids := map[string][]string{}
+	for _, k := range keys {
+		ids[k.Resource] = append(ids[k.Resource], k.ID)
+	}
+	resources := make([]string, 0, len(ids))
+	for name := range ids {
+		resources = append(resources, name)
+	}
+	slices.SortFunc(resources, func(a, b string) int { return cmp.Compare(e.Records[a].Table(), e.Records[b].Table()) })
+	for _, name := range resources {
+		slices.Sort(ids[name])
+		if err := e.Records[name].Hold(ctx, tx, slices.Compact(ids[name])); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// write stores what was worked out, in the order the records refer to each other.
+func (e *Engine) write(ctx context.Context, tx *gorm.DB, a *Action, own Key, was Doc, r *Result, line *done) (*Answer, error) {
+	stored := map[Key]*Stored{}
+	made := func(after bool) error {
+		for _, m := range r.Made {
+			if m.After != after {
+				continue
+			}
+			s, err := e.Records[m.Resource].Make(ctx, tx, m.Doc)
+			if err != nil {
+				return err
+			}
+			stored[m.Key] = s
+		}
+		return nil
+	}
+	if err := made(false); err != nil {
+		return nil, err
+	}
+	var err error
+	if a.Creates {
+		r.Record["id"] = own.ID
+		stored[own], err = e.Records[own.Resource].Make(ctx, tx, r.Record)
+	} else {
+		stored[own], err = e.save(ctx, tx, Changed{Key: own, Was: was, Is: r.Record})
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := made(true); err != nil {
+		return nil, err
+	}
+	for _, o := range r.Others {
+		if stored[o.Key], err = e.save(ctx, tx, o); err != nil {
+			return nil, err
+		}
+	}
+	log := Finish(r.Log, e.Resources, func(k Key) Doc {
+		if s := stored[k]; s != nil {
+			return s.Doc
+		}
+		return nil
+	})
+	return &Answer{Done: line.ID, Record: stored[own]}, line.finish(tx, own.ID, log)
+}
+
+// save writes the attributes that are different.
+func (e *Engine) save(ctx context.Context, tx *gorm.DB, c Changed) (*Stored, error) {
+	set := Doc{}
+	for _, attribute := range Differs(c.Was, c.Is) {
+		set[attribute] = c.Is[attribute]
+	}
+	if len(set) == 0 {
+		return e.Records[c.Resource].Read(ctx, tx, c.ID)
+	}
+	return e.Records[c.Resource].Save(ctx, tx, c.ID, set)
+}
+
+// identity is the id of a new record: the one it was sent with, the next number of its series, or
+// any. Its other numbers are given out here too: whoever wants the next number of a series waits
+// until tx has ended, so this comes when all locks are held.
+func (e *Engine) identity(ctx context.Context, tx *gorm.DB, resource string, doc Doc) (string, error) {
+	res := e.Resources[resource]
+	id, _ := doc["id"].(string)
+	for _, n := range res.Numbers {
+		if n.At == "id" && id != "" || n.At != "id" && !when.Empty(when.Read(doc, n.At)) {
+			continue
+		}
+		for {
+			no, err := numbers.Next(ctx, tx, n.Pattern, time.Now().In(e.zone()))
+			if err != nil {
+				return "", apperr.Internal(err)
+			}
+			if n.At == "id" {
+				taken, err := e.Records[resource].Taken(ctx, tx, no)
+				if err != nil {
+					return "", err
+				}
+				if taken { // an example has it, or a client has chosen it
+					continue
+				}
+				id = no
+			}
+			if err := capability.Put(doc, n.At, no); err != nil {
+				return "", apperr.Internal(err)
+			}
+			break
+		}
+	}
+	return cmp.Or(id, uuid.NewString()), nil
+}
+
+func (e *Engine) zone() *time.Location {
+	if e.Zone == nil {
+		return time.UTC
+	}
+	return e.Zone
+}
+
+// Undo takes back what an action has done, as far as nobody has changed it since. Doing it twice
+// is doing it once.
+func (e *Engine) Undo(ctx context.Context, a *Action, id, number, key string) (*Answer, error) {
+	undo := *a
+	undo.Full += ".undo"
+	line, err := e.entry(ctx, undo.Full, id, number, key)
+	if err != nil {
+		return nil, err
+	}
+	var out *Answer
+	err = e.again(ctx, func(tx *gorm.DB) error {
+		before, err := line.claim(tx)
+		if err != nil {
+			return err
+		}
+		if before != nil {
+			out, err = e.before(ctx, tx, a, before)
+			return err
+		}
+		out, err = e.takeBack(ctx, tx, a, id, number, line)
+		return err
+	})
+	var no *Refusal
+	if errors.As(err, &no) {
+		return e.refused(ctx, a, line, no)
+	}
+	return out, err
+}
+
+func (e *Engine) takeBack(ctx context.Context, tx *gorm.DB, a *Action, id, number string, line *done) (*Answer, error) {
+	var was done
+	err := tx.Raw(`SELECT * FROM "action_done" WHERE "id" = ? AND "component" = ? AND "action" = ? AND "record_id" = ? AND "refused" IS NULL FOR UPDATE`,
+		number, e.Component, a.Full, id).Take(&was).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperr.NotFound(a.Name, number)
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	log, err := was.log()
+	if err != nil {
+		return nil, err
+	}
+	if was.UndoneAt == nil {
+		if err := e.putBack(ctx, tx, log); err != nil {
+			return nil, err
+		}
+		if err := tx.Model(&done{}).Where("id = ?", was.ID).Update("undone_at", time.Now().UTC()).Error; err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
+	r, err := e.Records[a.Resource].Read(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, apperr.NotFound(a.Resource, id)
+	}
+	return &Answer{Done: line.ID, Record: r}, line.finish(tx, id, nil)
+}
+
+func (e *Engine) putBack(ctx context.Context, tx *gorm.DB, log []Entry) error {
+	if err := e.hold(ctx, tx, Of(log)); err != nil {
+		return err
+	}
+	back, err := TakeBack(log, e.Resources, func(k Key) (Doc, error) {
+		r, err := e.Records[k.Resource].Read(ctx, tx, k.ID)
+		if err != nil || r == nil {
+			return nil, err
+		}
+		return r.Doc, nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range back.Changed {
+		if _, err := e.save(ctx, tx, c); err != nil {
+			return err
+		}
+	}
+	for _, k := range back.Gone {
+		if err := e.Records[k.Resource].Drop(ctx, tx, k.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// asked is what a request says: the record it wants to make, and the answers that are no
+// attributes of one.
+func (e *Engine) asked(ctx context.Context, a *Action, body jsonx.Obj, said Doc) (Doc, map[string]any, error) {
+	ask := map[string]any{}
+	var errs jsonx.Errs
+	body = maps.Clone(body)
+	for _, q := range a.Ask {
+		place := q.At
+		if place == "" {
+			place = q.Name
+			delete(body, q.Name)
+		}
+		v := when.Read(said, place)
+		if !a.Creates || q.At == "" {
+			if !when.Empty(v) {
+				ask[q.Name] = v
+			}
+		}
+		if !a.Creates || a.Address { // the POST of the spec asks for what the spec asks for
+			q.check(place, v, &errs)
+		}
+	}
+	if !errs.Empty() {
+		return nil, nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	if !a.Creates {
+		return nil, ask, nil
+	}
+	doc, err := e.Records[a.Resource].Asked(ctx, body, a.Address)
+	if err != nil {
+		return nil, nil, err
+	}
+	w := &Work{Action: a, Resources: e.Resources, Record: doc}
+	return doc, ask, w.Clean()
+}
+
+// check says what is wrong with an answer.
+func (q Ask) check(path string, v any, errs *jsonx.Errs) {
+	if when.Empty(v) {
+		if q.Required {
+			errs.AddCode(path, "required", nil, "is required")
+		}
+		return
+	}
+	if rows, ok := v.([]any); ok {
+		for i, row := range rows {
+			for _, of := range q.Of {
+				place := cmp.Or(of.At, of.Name)
+				of.check(jsonx.Path(jsonx.Index(path, i), place), when.Read(row, place), errs)
+			}
+		}
+		return
+	}
+	if q.At == "" && !q.fits(v) {
+		errs.AddCode(path, "type", map[string]string{"type": q.Type}, "must be a %s", q.Type)
+		return
+	}
+	if text, ok := v.(string); ok && q.Length > 0 && len([]rune(text)) > q.Length {
+		errs.AddCode(path, "max-length", map[string]string{"max": fmt.Sprint(q.Length)}, "must be at most %d characters long", q.Length)
+	}
+	n, isNumber := when.NumberOf(v)
+	for _, limit := range []struct {
+		text, code, words string
+		side              int
+	}{{q.Min, "min", "at least", -1}, {q.Max, "max", "at most", 1}} {
+		if limit.text == "" || !isNumber {
+			continue
+		}
+		at, _ := when.NumberOf(json.Number(limit.text))
+		if c, _ := n.Compare(at); c == limit.side {
+			errs.AddCode(path, limit.code, map[string]string{limit.code: limit.text}, "must be %s %s", limit.words, limit.text)
+		}
+	}
+}
+
+// fits reports whether an answer that goes into no record is of the kind that was asked for.
+func (q Ask) fits(v any) bool {
+	switch q.Type {
+	case "number", "integer":
+		n, ok := v.(json.Number)
+		if ok && q.Type == "integer" {
+			_, err := n.Int64()
+			ok = err == nil
+		}
+		return ok
+	case "boolean":
+		_, ok := v.(bool)
+		return ok
+	case "datetime":
+		text, _ := v.(string)
+		_, err := time.Parse(time.RFC3339, text)
+		return err == nil
+	case "date":
+		text, _ := v.(string)
+		_, err := time.Parse(time.DateOnly, text)
+		return err == nil
+	case "money", "quantity":
+		_, isObject := v.(map[string]any)
+		_, ok := when.NumberOf(v)
+		return isObject && ok
+	}
+	_, ok := v.(string)
+	return ok
+}
+
+// Possible are the actions that can be done to a record as it is.
+func Possible(actions []*Action, resources map[string]*Resource, resource string, doc Doc) []string {
+	out := []string{}
+	res := resources[resource]
+	is := ""
+	if res != nil && res.Status != "" {
+		is = text(when.Read(doc, res.Status))
+	}
+	for _, a := range actions {
+		from, on := a.From, a.Resource == resource && !a.Creates
+		if a.On != nil && a.On.Resource == resource {
+			from, on = a.On.From, true
+		}
+		if on && (len(from) == 0 || slices.Contains(from, is)) {
+			out = append(out, a.Name)
+		}
+	}
+	return out
+}
+
+func decode(data []byte, into any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	return dec.Decode(into)
+}
+
+// StoredAs is a record as the API answers with it, for the engine.
+func StoredAs(body any, id, href string, revision int64) (*Stored, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var doc Doc
+	if err := decode(data, &doc); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return &Stored{Doc: doc, Body: body, ID: id, Href: href, Revision: revision}, nil
+}
+
+func me(ctx context.Context) Person {
+	who, ok := entry.Who(ctx)
+	if !ok {
+		return Person{}
+	}
+	return Person{ID: who.ID, Name: who.Name}
+}
+
+func caller(ctx context.Context) string { return me(ctx).ID }
+
+func correlation(ctx context.Context) string { return observability.CorrelationIDFrom(ctx) }

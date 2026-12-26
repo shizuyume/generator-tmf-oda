@@ -98,6 +98,9 @@ var Parts = []Part{
 	{Name: "leftover", Files: []PartFile{{"leftover/leftover.go", "component/leftover.go.tmpl"}}},
 	// Conditions and values (internal/when) come with what decides with them: flows, and actions with an effect.
 	{Name: "when", Platform: []string{"when"}},
+	// Actions with effects (internal/effect): what they have done is kept, to answer the same request the same way
+	// and to take it back.
+	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// What every component can do, how to ask for it and what an answer means (internal/capability).
