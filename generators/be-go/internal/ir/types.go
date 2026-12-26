@@ -25,6 +25,8 @@ type Document struct {
 	CTK []TextFile `json:"ctk"`
 	// App is only there for a domain definition.
 	App *App `json:"-"`
+	// Behavior is what a behavior file adds to a TMF spec (internal/domain); nil = nothing.
+	Behavior *Behavior `json:"-"`
 }
 
 // TextFile is a generated text file.

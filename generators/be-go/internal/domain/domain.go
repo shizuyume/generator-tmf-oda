@@ -137,6 +137,19 @@ func asWritten(n *yaml.Node) {
 
 // Parse validates YAML against the embedded schema.
 func Parse(data []byte) (*Definition, error) {
+	js, err := validated(data, "domain.schema.json", schemaJSON)
+	if err != nil {
+		return nil, fmt.Errorf("invalid domain definition: %w", err)
+	}
+	var def Definition
+	if err := json.Unmarshal(js, &def); err != nil {
+		return nil, err
+	}
+	return &def, nil
+}
+
+// validated is a YAML file as JSON, when it is what the schema says.
+func validated(data []byte, name string, schema []byte) ([]byte, error) {
 	var tree yaml.Node
 	if err := yaml.Unmarshal(data, &tree); err != nil {
 		return nil, fmt.Errorf("parse yaml: %w", err)
@@ -154,26 +167,19 @@ func Parse(data []byte) (*Definition, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaJSON))
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema))
 	if err != nil {
 		return nil, err
 	}
 	c := jsonschema.NewCompiler()
-	if err := c.AddResource("domain.schema.json", doc); err != nil {
+	if err := c.AddResource(name, doc); err != nil {
 		return nil, err
 	}
-	sch, err := c.Compile("domain.schema.json")
+	sch, err := c.Compile(name)
 	if err != nil {
 		return nil, err
 	}
-	if err := sch.Validate(inst); err != nil {
-		return nil, fmt.Errorf("invalid domain definition: %w", err)
-	}
-	var def Definition
-	if err := json.Unmarshal(js, &def); err != nil {
-		return nil, err
-	}
-	return &def, nil
+	return js, sch.Validate(inst)
 }
 
 // Document converts the definition to a bridge-equivalent document.
