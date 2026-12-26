@@ -200,19 +200,11 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl := func(p, t string, sc Scope) {
 		items = append(items, Item{Path: p, Template: t, Kind: KindTemplate, Scope: sc})
 	}
-	// what a solution has instead is in service/solution/
-	other := func(t string) string {
-		if svc.Solution {
-			return "service/solution/" + t
-		}
-		return "service/" + t
-	}
-
 	tpl("go.mod", "service/go.mod.tmpl", ScopeService)
 	items = append(items, Item{Path: "go.sum", Template: "service/go.sum.static", Kind: KindStatic, Scope: ScopeService})
 	tpl("cmd/"+svc.Name+"/main.go", "service/main.go.tmpl", ScopeService)
 	tpl("internal/app/app.go", "service/app.go.tmpl", ScopeService)
-	tpl("internal/app/components.go", other("components.go.tmpl"), ScopeService)
+	tpl("internal/app/components.go", "service/components.go.tmpl", ScopeService)
 	tpl("migrations/migrations.go", "service/migrations.go.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.up.sql", "service/platform.up.sql.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.down.sql", "service/platform.down.sql.tmpl", ScopeService)
@@ -223,7 +215,7 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl("api/api.go", "service/api.go.tmpl", ScopeService)
 	tpl(".env.example", "service/env.example.tmpl", ScopeService)
 	tpl(".gitignore", "service/gitignore.tmpl", ScopeService)
-	tpl("README.md", other("README.md.tmpl"), ScopeService)
+	tpl("README.md", "service/README.md.tmpl", ScopeService)
 	tpl("Makefile", "service/Makefile.tmpl", ScopeService)
 	tpl(".golangci.yml", "service/golangci.yml.tmpl", ScopeService)
 	tpl("sonar-project.properties", "service/sonar-project.properties.tmpl", ScopeService)
@@ -271,6 +263,32 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 		case strings.HasSuffix(p, ".static"):
 			items = append(items, Item{Path: "internal/platform/" + strings.TrimSuffix(rel, ".static"), Template: p, Kind: KindStatic, Scope: ScopeService})
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("template tree: %w", err)
+	}
+	if svc.Solution {
+		return forSolution(items, tmpl)
+	}
+	return items, nil
+}
+
+// solutionTree has what a solution gets besides, or instead of, the files of a service on its
+// own: a template at the path of its output.
+const solutionTree = "service/solution"
+
+func forSolution(items []Item, tmpl fs.FS) ([]Item, error) {
+	err := fs.WalkDir(tmpl, solutionTree, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		it := Item{Path: strings.TrimPrefix(p, solutionTree+"/"), Template: p, Kind: KindTemplate, Scope: ScopeService}
+		if name, ok := strings.CutSuffix(it.Path, ".static"); ok {
+			it.Path, it.Kind = name, KindStatic
+		}
+		it.Path = strings.TrimSuffix(it.Path, ".tmpl")
+		items = append(slices.DeleteFunc(items, func(x Item) bool { return x.Path == it.Path }), it)
 		return nil
 	})
 	if err != nil {

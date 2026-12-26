@@ -1,4 +1,4 @@
-// Package app builds the service from its configuration and runs it. All
+{{$dirs := "migrations.Dirs"}}{{if .Solution}}{{$dirs = "dirs(cfg)"}}{{end}}// Package app builds the service from its configuration and runs it. All
 // dependencies are constructed here and passed down explicitly.
 package app
 
@@ -49,7 +49,7 @@ func Main(args []string) int {
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
 	}
-	cfg, err := config.Load()
+	cfg, err := config.Load({{if .Solution}}cmd{{end}})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -60,6 +60,9 @@ func Main(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop) // a second signal ends the process at once
+{{- if .Solution}}
+	untilParentIsGone(cfg, stop)
+{{- end}}
 
 	switch cmd {
 	case "serve":
@@ -75,7 +78,11 @@ func Main(args []string) int {
 		err = runAccounts(ctx, cfg, log, args)
 {{- end}}
 	default:
+{{- if .Solution}}
+		err = more(ctx, cfg, log, cmd, args)
+{{- else}}
 		err = fmt.Errorf("unknown command %q (serve | migrate up|status|down|force | seed [--force] | events status|requeue{{if .Has "access"}} | accounts reset <login>{{end}})", cmd)
+{{- end}}
 	}
 	if errors.Is(err, errMigrateUsage) {
 		fmt.Fprintln(os.Stderr, err)
@@ -93,7 +100,8 @@ var errMigrateUsage = errors.New(`usage:
   migrate status                show the version of every directory
   migrate down <steps>          roll back that many migrations of every directory
   migrate down --all            roll back everything: this deletes all data
-  migrate force <dir> <version> after repairing a failed migration by hand`)
+  migrate force <dir> <version> after repairing a failed migration by hand{{if .Solution}}
+  migrate tables [component]    name the tables{{end}}`)
 
 func runMigrate(cfg *config.Config, args []string) error {
 	if len(args) == 0 {
@@ -101,9 +109,14 @@ func runMigrate(cfg *config.Config, args []string) error {
 	}
 	switch args[0] {
 	case "up":
-		return migrate.Up(cfg.MigrateURL, migrations.FS, migrations.Dirs)
+		return {{if .Solution}}migrateUp(cfg){{else}}migrate.Up(cfg.MigrateURL, migrations.FS, {{$dirs}}){{end}}
+{{- if .Solution}}
+	case "tables":
+		printTables(cfg, args[1:])
+		return nil
+{{- end}}
 	case "status":
-		states, err := migrate.Status(cfg.MigrateURL, migrations.FS, migrations.Dirs)
+		states, err := migrate.Status(cfg.MigrateURL, migrations.FS, {{$dirs}})
 		for _, s := range states {
 			note := "up to date"
 			if s.Dirty {
@@ -120,15 +133,15 @@ func runMigrate(cfg *config.Config, args []string) error {
 			return errMigrateUsage
 		}
 		if args[1] == "--all" {
-			return migrate.Down(cfg.MigrateURL, migrations.FS, migrations.Dirs, migrate.All)
+			return migrate.Down(cfg.MigrateURL, migrations.FS, {{$dirs}}, migrate.All)
 		}
 		n, err := strconv.Atoi(args[1])
 		if err != nil || n < 1 {
 			return errMigrateUsage
 		}
-		return migrate.Down(cfg.MigrateURL, migrations.FS, migrations.Dirs, n)
+		return migrate.Down(cfg.MigrateURL, migrations.FS, {{$dirs}}, n)
 	case "force":
-		if len(args) != 3 || !slices.Contains(migrations.Dirs, args[1]) {
+		if len(args) != 3 || !slices.Contains({{$dirs}}, args[1]) {
 			return errMigrateUsage
 		}
 		n, err := strconv.Atoi(args[2])
@@ -198,7 +211,7 @@ func accounts(cfg *config.Config, db *gorm.DB, log *slog.Logger) *account.Servic
 }
 
 func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) runtime.Deps {
-	return runtime.Deps{
+	{{if .Solution}}d := {{else}}return {{end}}runtime.Deps{
 {{- if .Has "access"}}
 		Accounts: accounts(cfg, db, log),
 {{- end}}
@@ -211,6 +224,14 @@ func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) ru
 			MaxConditions: cfg.FilterMaxConditions, MaxDepth: cfg.FilterMaxDepth},
 		SSRF: ssrf.Config{AllowHTTP: cfg.WebhookHTTP, AllowPrivate: cfg.WebhookPrivate, AllowedHosts: cfg.WebhookHosts, AllowedNets: cfg.WebhookNets, Timeout: cfg.WebhookTimeout},
 	}
+{{- if .Solution}}
+{{- if .Has "access"}}
+	if !cfg.SignsIn() {
+		d.Accounts = nil // people sign in at another process
+	}
+{{- end}}
+	return d
+{{- end}}
 }
 
 func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bool) error {
@@ -219,13 +240,13 @@ func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bo
 		return err
 	}
 	d := deps(cfg, db, log, nil)
-	for _, c := range components {
+	for _, c := range {{if .Solution}}served(cfg){{else}}components{{end}} {
 		if err := c.seed(ctx, d, force); err != nil {
 			return fmt.Errorf("seed %s: %w", c.name, err)
 		}
 	}
 {{- if .Has "access"}}
-	if cfg.SeedPassword != "" {
+	if cfg.SeedPassword != ""{{if .Solution}} && d.Accounts != nil{{end}} {
 		n, err := d.Accounts.SetInitial(ctx, cfg.SeedPassword)
 		if err != nil {
 			return fmt.Errorf("seed passwords: %w", err)
@@ -236,7 +257,7 @@ func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bo
 	return nil
 }
 
-func verifier(ctx context.Context, cfg *config.Config{{if .Has "access"}}, people *account.Service{{end}}) (auth.Verifier, error) {
+{{if not .Solution}}func verifier(ctx context.Context, cfg *config.Config{{if .Has "access"}}, people *account.Service{{end}}) (auth.Verifier, error) {
 	switch cfg.AuthMode {
 {{- if .Has "access"}}
 	case "password":
@@ -271,14 +292,14 @@ func policy(cfg *config.Config) (*auth.RBAC, error) {
 	return auth.LoadRBAC(cfg.RBACFile)
 }
 
-func publisher(ctx context.Context, cfg *config.Config, log *slog.Logger) (broker.Publisher, error) {
+{{end}}func publisher(ctx context.Context, cfg *config.Config, log *slog.Logger{{if .Solution}}, db *gorm.DB{{end}}) (broker.Publisher, error) {
 	switch cfg.Broker {
 	case "rabbitmq":
 		return rabbitmq.NewPublisher(ctx, rabbitmq.Config{URL: cfg.RabbitMQURL, Logger: log})
 	case "kafka":
 		return kafka.NewPublisher(kafka.Config{Brokers: cfg.KafkaBrokers, ClientID: cfg.ServiceName, Logger: log})
 	default:
-		return broker.Noop{}, nil
+		return {{if .Solution}}direct(db){{else}}broker.Noop{}{{end}}, nil
 	}
 }
 
@@ -294,7 +315,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 	if cfg.AutoMigrate {
-		if err := migrate.Up(cfg.MigrateURL, migrations.FS, migrations.Dirs); err != nil {
+		if err := migrate.Up(cfg.MigrateURL, migrations.FS, {{$dirs}}); err != nil {
 			return err
 		}
 	}
@@ -302,24 +323,29 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-{{- if not (.Has "access")}}
+{{- if not (or .Solution (.Has "access"))}}
 	ver, err := verifier(ctx, cfg)
 	if err != nil {
 		return err
 	}
 {{- end}}
-	pub, err := publisher(ctx, cfg, log)
+	pub, err := publisher(ctx, cfg, log{{if .Solution}}, db{{end}})
 	if err != nil {
 		return err
 	}
 	defer pub.Close()
-
+{{if .Solution}}
+	if cfg.APIKey != "" && cfg.RBACFile == "" {
+		log.Warn("RBAC_FILE is empty: whoever comes with API_KEY gets 403 everywhere")
+	}
+{{- else}}
 	if cfg.AuthMode == "none" {
 		log.Warn("AUTH_MODE=none: anyone who reaches this service can read and change everything")
 	}
+{{- end}}
 	d := deps(cfg, db, log, rbac)
-{{- if .Has "access"}}
-	ver, err := verifier(ctx, cfg, d.Accounts)
+{{- if or .Solution (.Has "access")}}
+	ver, err := verifier(ctx, cfg, d{{if not .Solution}}.Accounts{{end}})
 	if err != nil {
 		return err
 	}
@@ -336,7 +362,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer stopRate()
 
 	srv := &http.Server{
-		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine,
+		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: {{if .Solution}}door(cfg, engine){{else}}engine{{end}},
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second,
 		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20,
 	}
@@ -378,9 +404,21 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		}}).Run(gctx)
 	})
 {{- if .Has "files"}}
+{{- if .Solution}}
+	if keepsFiles(cfg) {
+		g.Go(func() error { return d.Files.Run(gctx, db) })
+	}
+{{- else}}
 	g.Go(func() error { return d.Files.Run(gctx, db) })
 {{- end}}
-{{- if .Has "leftover"}}
+{{- end}}
+{{- if .Solution}}
+	for _, c := range served(cfg) {
+		if c.run != nil {
+			g.Go(func() error { return background(gctx, c, d) })
+		}
+	}
+{{- else if .Has "leftover"}}
 	g.Go(func() error { return tidy(gctx, d) })
 {{- end}}
 	g.Go(func() error {
@@ -403,7 +441,7 @@ func fileTooLarge(c *gin.Context, status int, message string) {
 	apperr.Write(c, apperr.Refuse(status, "file-size", message))
 }
 
-{{end}}{{if .Has "access"}}// noSession answers a request for which nobody has signed in, or whose session is over.
+{{end}}{{if or .Solution (.Has "access")}}// noSession answers a request for which nobody has signed in, or whose session is over.
 func noSession(c *gin.Context, status int, message string) {
 	err := apperr.New(status, message)
 	if status == http.StatusUnauthorized {
@@ -459,7 +497,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		e.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(database.AllowMissing(c.Request.Context())) })
 	}
 	stop := func() {}
-	refused := {{if .Has "access"}}noSession{{else}}apperr.OnError{{end}}
+	refused := {{if or .Solution (.Has "access")}}noSession{{else}}apperr.OnError{{end}}
 {{- if .Has "files"}}
 	guards := []gin.HandlerFunc{files.ByKind(httpsec.Deadline(cfg.RequestTimeout), files.Deadline(cfg.UploadTimeout))}
 {{- else}}
@@ -472,7 +510,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		// Whoever has no valid credentials is counted by address, so keys cannot be tried out.
 		refused = func(c *gin.Context, status int, message string) {
 			if limit.Allow(c) {
-				{{if .Has "access"}}noSession{{else}}apperr.OnError{{end}}(c, status, message)
+				{{if or .Solution (.Has "access")}}noSession{{else}}apperr.OnError{{end}}(c, status, message)
 			}
 		}
 	}
@@ -481,15 +519,23 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 {{- end}}
 	guards = append([]gin.HandlerFunc{auth.Middleware(ver, refused)}, guards...)
 {{- if .Has "access"}}
+{{- if .Solution}}
+	if d.Accounts != nil {
+		guards = append(guards, d.Accounts.Gate())
+	}
+{{- else}}
 	guards = append(guards, d.Accounts.Gate())
+{{- end}}
 {{- end}}
 
 	health.Register(e, d.DB, cfg.ServiceName, stopping)
+{{- if not .Solution}}
 	if cfg.MetricsEnabled && cfg.MetricsPort == 0 {
 		e.GET("/metrics", metrics.Handler())
 	}
+{{- end}}
 	e.GET("/api/docs/:component/openapi.yaml", serveSpec)
-	for _, c := range components {
+	for _, c := range {{if .Solution}}served(cfg){{else}}components{{end}} {
 		c.register(e, d, guards...)
 	}
 	return e, stop, nil
