@@ -12,7 +12,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { GENERATORS, REPO } from '../../shared/paths.mjs';
 import { PART, runtime } from './neudela-flow-runtime.mjs';
-import { CATALOG, FLOWS, TESTDATA, randomFlow, randomly } from './neudela-flow-samples.mjs';
+import { CATALOG, FLOWS, RECORDS, SEEDS, TESTDATA, randomFlow, randomly } from './neudela-flow-samples.mjs';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
 let failures = 0;
@@ -488,6 +488,95 @@ parts.keeping = async () => {
   await k.flush();
   check('whoever may no longer change it is told, and keeps what they wrote', k.state.kind === 'refused' && k.state.right && w.copy !== null);
   k.stop();
+};
+
+// ── the mock API ──
+
+parts.mock = async () => {
+  const http = await import('node:http');
+  const { flowMock } = await runtime('../mock/flow.ts');
+  const C = await runtime('flow/change.ts');
+  const { default: Ajv } = await import('ajv/dist/2020.js');
+  const fits = new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(text(path.join(GENERATORS, 'shared', 'flow', 'flow.schema.json'))));
+  for (const s of SEEDS) check(`${s.document.name}: what the app begins with fits the schema`, [s.document, ...(s.versions ?? []).map((v) => v.document), ...(s.offered ? [s.offered] : [])].every((d) => fits(d)), JSON.stringify(fits.errors?.slice(0, 2)));
+
+  let who = { user: { id: 'usr-budi', name: 'Budi' } };
+  const layers = [];
+  flowMock({ basePath: '/api/flow/v1', access: '/access', catalog: CATALOG, flows: SEEDS, latencyMs: 0 }).configureServer({ middlewares: { use: (f) => layers.push(f) }, config: { logger: { error: (m) => check('no fault in the mock API', false, m) } } });
+  const server = http.createServer((req, res) => {
+    if (req.url === '/access') { res.writeHead(who ? 200 : 401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(who ?? { problem: 'session' })); return; }
+    const go = (i) => (layers[i] ? layers[i](req, res, () => go(i + 1)) : (res.writeHead(418), res.end('{"next":true}')));
+    go(0);
+  });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const base = `http://127.0.0.1:${server.address().port}/api/flow/v1`;
+  const ask = async (method, at, body, headers = {}) => {
+    const r = await fetch(`${base}${at}`, { method, headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const words = await r.text();
+    return { status: r.status, etag: r.headers.get('ETag'), total: r.headers.get('X-Total-Count'), text: words, body: /json/.test(r.headers.get('Content-Type') ?? '') ? JSON.parse(words) : undefined };
+  };
+  const [order, purchase] = FLOWS;
+  const id = `/flow/${order.name}`;
+
+  let r = await ask('GET', '/flow');
+  same('five flows, in every state there is', [r.status, r.total, r.body.map((f) => f.state)], [200, '5', ['active', 'active', 'paused', 'broken', 'draft']]);
+  same('a flow says what the contract says', Object.keys(r.body[0]).sort(), ['description', 'draft', 'id', 'offered', 'origin', 'problems', 'runs', 'start', 'state', 'title', 'version']);
+  same('…the ones of the app, or a page of them', [(await ask('GET', '/flow?origin=canvas')).body.length, (await ask('GET', '/flow?limit=2&offset=4')).body.length, (await ask('GET', '/flow?start=manual')).body[0].id, (await ask('GET', '/flow?q=tagihan')).body.length], [1, 1, 'periksa-barang', 2]);
+  r = await ask('GET', '/catalog');
+  check('the catalog has parts, roles and flows', r.body.components.length === 7 && r.body.roles.length > 3 && r.body.flows.some((f) => f.ask) && !!r.etag);
+  same('…and is not sent twice', (await ask('GET', '/catalog', undefined, { 'If-None-Match': r.etag })).status, 304);
+  check('what is used is known', (await ask('GET', '/catalog/used')).body.actions.includes('stock.productStock.reserve'));
+
+  let draft = await ask('GET', `${id}/draft`);
+  same('without a draft its version comes, as number 0', [draft.etag, draft.body.basedOn, draft.body.newest, draft.body.document.steps.length], ['"0"', 3, 3, order.steps.length]);
+  const edited = C.write(draft.body.document, 'approve', ['due'], '2d');
+  const looks = C.fold(draft.body.document, 'big-order', true);
+  r = await ask('PUT', `${id}/draft`, { document: looks }, { 'If-Match': '"0"' });
+  same('how it is shown makes no draft', [r.status, r.body.differs, (await ask('GET', id)).body.draft, (await ask('GET', `${id}/draft`)).body.document.view.folded], [200, false, null, ['big-order']]);
+  same('a save on old ground is refused', [(await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': '"0"' })).body.problem], ['changed']);
+  r = await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': r.etag });
+  same('a change makes one', [r.status, r.body.differs, r.body.problems, (await ask('GET', id)).body.draft.changedBy.name], [200, true, [], 'Budi']);
+  const kept = r.etag;
+  same('what has no shape is refused', (await ask('PUT', `${id}/draft`, { document: { ...edited, steps: [{ id: 'A B', type: 'x' }] } }, { 'If-Match': kept })).body.problem, 'shape');
+  const half = C.write(edited, 'approve', ['who'], undefined);
+  const wrong = await ask('PUT', `${id}/draft`, { document: half }, { 'If-Match': kept });
+  same('half a flow is kept, with what it lacks', wrong.body.problems.map((p) => [p.step, p.code]), [['approve', 'who-missing']]);
+  same('…and not published', (await ask('POST', `${id}/publish`, { note: 'x' }, { 'If-Match': wrong.etag })).body.problem, 'problems');
+  const right = await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': wrong.etag });
+  same('checked without being kept', [(await ask('POST', `${id}/draft/check`)).body.ok, (await ask('POST', `${id}/draft/check`, { document: half })).body.ok], [true, false]);
+  const tried = await ask('POST', `${id}/draft/try`, { document: edited, start: RECORDS['order.productOrder'][0], answers: { approve: { overdue: true } } });
+  same('tried with what is on screen', [tried.body.end.step, tried.body.steps.at(-1).after], ['refused', 'P2D']);
+  const key = { 'If-Match': right.etag, 'Idempotency-Key': 'k-1' };
+  r = await ask('POST', `${id}/publish`, { note: 'Dua hari' }, key);
+  same('published as the next version, once for the same key', [r.status, r.body.number, (await ask('POST', `${id}/publish`, { note: 'Dua hari' }, key)).body.number, (await ask('GET', id)).body.version.number, (await ask('GET', id)).body.draft], [201, 4, 4, 4, null]);
+  draft = await ask('GET', `${id}/draft`);
+  same('the same again is nothing new', (await ask('POST', `${id}/publish`, { note: '' }, { 'If-Match': draft.etag })).body.problem, 'unchanged');
+  r = await ask('PUT', `${id}/draft`, { document: C.write(draft.body.document, 'approve', ['due'], '3d') }, { 'If-Match': draft.etag });
+  await ask('POST', `${id}/publish`, { version: 2, note: 'Kembali' });
+  const behind = await ask('POST', `${id}/publish`, { note: 'x' }, { 'If-Match': r.etag });
+  same('somebody was faster', [behind.status, behind.body.problem, behind.body.errors[0].params.newest], [409, 'behind', 5]);
+  same('…and mine goes on top when I say so', (await ask('POST', `${id}/publish`, { note: 'x', over: 5 }, { 'If-Match': r.etag })).body.number, 6);
+  same('the versions, the newest first', [(await ask('GET', `${id}/version`)).body.map((v) => v.number), (await ask('GET', `${id}/version/2`)).body.document.steps.length], [[6, 5, 4, 3, 2, 1], order.steps.length]);
+  check('a version as YAML', /^apiVersion: flow\/v1/.test((await ask('GET', `${id}/version/2/export`)).text));
+  same('a newer one from the app can be looked at', (await ask('GET', `/flow/${purchase.name}/version/2`)).body.source, 'yaml');
+  same('paused, and going on', [(await ask('POST', `${id}/pause`)).body.state, (await ask('POST', `${id}/resume`, { held: 'drop' })).body.problem, (await ask('POST', `${id}/resume`)).body.state], ['paused', 'reason', 'active']);
+  r = await ask('POST', '/flow', { title: 'Pesanan khusus', from: { flow: order.name } });
+  same('a flow made from another', [r.status, r.body.id, r.body.state, (await ask('GET', '/flow/pesanan-khusus/draft')).body.document.title], [201, 'pesanan-khusus', 'draft', 'Pesanan khusus']);
+  same('…not twice', (await ask('POST', '/flow', { title: 'Pesanan khusus', from: 'empty' })).body.problem, 'exists');
+  same('a draft that is thrown away', [(await ask('DELETE', '/flow/pesanan-khusus/draft')).status, (await ask('GET', '/flow/pesanan-khusus')).status], [204, 404]);
+
+  who = { user: { id: 'usr-rina', name: 'Rina' }, components: { flow: { flow: ['read', 'update', 'publish'] }, stock: { reserveProductStock: [] }, bill: { customerBill: ['create'] } } };
+  draft = await ask('GET', `${id}/draft`);
+  r = await ask('PUT', `${id}/draft`, { document: C.write(draft.body.document, 'approve', ['due'], '5d') }, { 'If-Match': draft.etag });
+  const rights = await ask('POST', `${id}/publish`, { note: '' }, { 'If-Match': r.etag });
+  same('nobody publishes what they may not do themselves', [rights.status, rights.body.problem, rights.body.errors.map((e) => e.path)], [403, 'rights', ['reserve']]);
+  who = { user: { id: 'usr-rina', name: 'Rina' }, components: { flow: { flow: ['read'] } } };
+  same('whoever may only look', [(await ask('GET', id)).status, (await ask('PUT', `${id}/draft`, { document: order }, { 'If-Match': r.etag })).status, (await ask('POST', `${id}/pause`)).status], [200, 403, 403]);
+  who = null;
+  same('nobody is signed in', [(await ask('GET', id)).status, (await ask('GET', id)).body.problem], [401, 'session']);
+  same('everything else is for somebody else', [(await ask('GET', '/run')).status, (await ask('GET', '/task?mine=true')).status, (await ask('GET', '/flowers')).status], [418, 418, 418]);
+  server.close();
+  void isDeepStrictEqual;
 };
 
 for (const [name, run] of Object.entries(parts)) {

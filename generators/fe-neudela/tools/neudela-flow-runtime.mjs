@@ -17,7 +17,8 @@ const rootOf = (href) => ROOTS[HREFS.findIndex((h) => href?.startsWith(h))];
 /** Modules an app has of its own: here only what the part reads of them. */
 const OWN = {
   'src/app/env': (lang) => `export const LANG = '${lang}', TMF_BASE = '', ACCESS = undefined, SESSION = undefined;`,
-  'src/portal/components': () => "export const CURRENCY = 'IDR', TIME_ZONE = 'Asia/Jakarta';",
+  'src/portal/components': () => "export const FLOW = 'flow', CURRENCY = 'IDR', TIME_ZONE = 'Asia/Jakarta';",
+  'src/portal/service': () => 'export const apiAt = (component) => `/api/${component}/v1`;',
 };
 const OWN_URL = 'flow-own:';
 

@@ -1,5 +1,6 @@
 import { apiGet, apiGetList, apiSend } from '../service/api';
 import type { ListResponse } from '../service/api';
+import { FLOW } from '../portal/components';
 import { apiAt } from '../portal/service';
 import type { Answer, Service } from './keeping';
 import type { Answer as Told, Catalog, Draft, FlowDocument, FlowInfo, Problem, Resource, Tried, Version } from './types';
@@ -7,8 +8,10 @@ import type { Answer as Told, Catalog, Draft, FlowDocument, FlowInfo, Problem, R
 // The part of the orchestrator's API in which flows are kept (docs: flow-api.md, 3). Whatever it refuses comes as
 // an ApiError with the reason in one word (`problem`); the words for those are in text.ts.
 
-const at = (path: string) => `${apiAt('flow')}${path}`;
+const at = (path: string) => `${apiAt(FLOW!)}${path}`; // these pages are only in an app that has an orchestrator
 const flow = (id: string, more = '') => at(`/flow/${encodeURIComponent(id)}${more}`);
+/** What the rights on flows are about: useAccess().may(FLOWS, 'update'). */
+export const FLOWS = { get path() { return at('/flow'); } };
 
 export const flows = {
   list: (params: { offset?: number; limit?: number; q?: string; origin?: string } = {}, signal?: AbortSignal): Promise<ListResponse<FlowInfo>> => apiGetList<FlowInfo>(at('/flow'), params, signal),

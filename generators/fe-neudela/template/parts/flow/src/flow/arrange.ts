@@ -172,7 +172,7 @@ function once(g: Graph, { heightOf, folded }: Look, lower: Map<string, number>):
       inside.push({ join, of: id });
     }
     for (const e of shown) {
-      const meet = inside.findLast((x) => x.join === e.to);
+      const meet = [...inside].reverse().find((x) => x.join === e.to);
       if (!e.to) add(`${id}:${e.name}`, undefined, e);
       else if (meet) add(joins.get(meet.of)!, e.to, e);
       else if (isEnd(e.to)) add(`${e.to}@${id}`, e.to, e);
