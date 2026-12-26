@@ -8,7 +8,7 @@ export GOTOOLCHAIN=local
 go build -o bin/tmfoda ./cmd/tmfoda || exit 1
 out=bin/render-sweep   # never written: every emit below is a dry run
 ok=0; fail=0
-for d in ../../documents/*/*/; do
+for d in "${TMFGEN_DOCUMENTS:-../../documents}"/*/*/; do
   if msg=$(bin/tmfoda emit "$d" -r "$out" --dry-run 2>&1); then
     ok=$((ok+1))
   else
