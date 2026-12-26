@@ -1,0 +1,616 @@
+{
+  "apiVersion": "capabilities/v1",
+  "component": "parts",
+  "title": "Goods",
+  "language": "en",
+  "source": { "spec": "tmf900/5.0.0" },
+  "revision": "50c26bb464c3662a",
+  "basePath": "/tmf-api/parts/v5",
+  "resources": {
+    "shelf": {
+      "title": "Shelf",
+      "plural": "Shelves",
+      "nameField": "name",
+      "path": "/shelf",
+      "fields": {
+        "name": { "type": "text", "title": "Name" },
+        "shelfState": {
+          "type": "choice",
+          "title": "State",
+          "options": [{ "value": "open", "title": "Open" }, { "value": "shut", "title": "Shut" }]
+        },
+        "product": { "type": "reference", "title": "Goods", "at": "goods.product", "to": null },
+        "level": { "type": "quantity", "title": "Level" },
+        "lastUpdate": { "type": "datetime", "title": "Last changed" }
+      },
+      "states": { "field": "shelfState", "moves": [{ "from": "open", "to": "shut", "action": "parts.shelf.close" }] }
+    },
+    "booking": {
+      "title": "Booking",
+      "nameField": ["for", "creationDate"],
+      "path": "/booking",
+      "fields": {
+        "for": { "type": "reference", "title": "For", "at": "relatedThing[role=for]", "to": null },
+        "creationDate": { "type": "datetime", "title": "Made" },
+        "bookingState": {
+          "type": "choice",
+          "title": "State",
+          "options": [
+            { "value": "asked", "title": "Asked" },
+            { "value": "held", "title": "On hold" },
+            { "value": "refused", "title": "Refused" },
+            { "value": "done", "title": "Done" }
+          ]
+        },
+        "bookingItem": {
+          "type": "list",
+          "title": "Goods",
+          "of": {
+            "goods.product": { "type": "reference", "title": "Goods", "to": "catalog.goods" },
+            "wanted": { "type": "quantity", "title": "Wanted" },
+            "held": { "type": "quantity", "title": "On hold" },
+            "taken": { "type": "reference", "title": "From", "to": "parts.shelf" }
+          }
+        },
+        "validFor": { "type": "period", "title": "Valid" }
+      },
+      "states": {
+        "field": "bookingState",
+        "moves": [
+          { "from": null, "to": "held", "action": "parts.shelf.book" },
+          { "from": "held", "to": "done", "action": "parts.shelf.release" }
+        ]
+      }
+    },
+    "partOrder": {
+      "title": "Order",
+      "nameField": "number",
+      "path": "/partOrder",
+      "fields": {
+        "number": { "type": "text", "title": "Order number", "at": "id" },
+        "state": {
+          "type": "choice",
+          "title": "State",
+          "options": [
+            { "value": "draft", "title": "Draft" },
+            { "value": "new", "title": "New" },
+            { "value": "going", "title": "Going" },
+            { "value": "held", "title": "On hold" },
+            { "value": "cancelled", "title": "Cancelled" }
+          ]
+        },
+        "creationDate": { "type": "datetime", "title": "Made" },
+        "customer": {
+          "type": "reference",
+          "title": "Customer",
+          "at": "relatedPerson[role=Customer].who",
+          "to": ["people.person", "people.team"],
+          "personal": true
+        },
+        "category": {
+          "type": "choice",
+          "title": "Category",
+          "open": true,
+          "options": [{ "value": "rush", "title": "Rush" }, { "value": "normal", "title": "Normal" }]
+        },
+        "partOrderItem": {
+          "type": "list",
+          "title": "Items",
+          "of": { "product": { "type": "reference", "title": "Goods", "to": null }, "quantity": { "type": "integer", "title": "Quantity" } }
+        },
+        "note": { "type": "list", "title": "Notes", "of": { "text": { "type": "text", "title": "Text" } } }
+      },
+      "states": {
+        "field": "state",
+        "moves": [
+          { "from": "new", "to": "held", "action": "parts.partOrder.hold" },
+          { "from": "going", "to": "held", "action": "parts.partOrder.hold" },
+          { "from": "new", "to": "going", "action": "parts.partOrder.approve" },
+          { "from": "held", "to": "going", "action": "parts.partOrder.approve" },
+          { "from": "draft", "to": "cancelled", "action": "parts.partOrder.cancel" },
+          { "from": "new", "to": "cancelled", "action": "parts.partOrder.cancel" },
+          { "from": "going", "to": "cancelled", "action": "parts.partOrder.cancel" },
+          { "from": "held", "to": "cancelled", "action": "parts.partOrder.cancel" }
+        ]
+      }
+    },
+    "cancelPartOrder": {
+      "title": "Cancellation",
+      "nameField": ["partOrder", "creationDate"],
+      "path": "/cancelPartOrder",
+      "fields": {
+        "partOrder": { "type": "reference", "title": "Order", "to": "parts.partOrder" },
+        "creationDate": { "type": "datetime", "title": "Made" },
+        "state": {
+          "type": "choice",
+          "title": "State",
+          "options": [
+            { "value": "asked", "title": "Asked" },
+            { "value": "refused", "title": "Refused" },
+            { "value": "done", "title": "Done" }
+          ]
+        }
+      },
+      "states": { "field": "state", "moves": [{ "from": null, "to": "done", "action": "parts.partOrder.cancel" }] }
+    },
+    "partBill": {
+      "title": "Bill",
+      "nameField": "billNo",
+      "path": "/partBill",
+      "fields": {
+        "billNo": { "type": "text", "title": "Number" },
+        "state": {
+          "type": "choice",
+          "title": "State",
+          "options": [{ "value": "new", "title": "New" }, { "value": "settled", "title": "Settled" }]
+        },
+        "customer": {
+          "type": "reference",
+          "title": "Customer",
+          "at": "relatedPerson[role=Customer].who",
+          "to": "people.person",
+          "personal": true
+        },
+        "amount": { "type": "money", "title": "Amount" },
+        "left": { "type": "money", "title": "Left" },
+        "lastUpdate": { "type": "datetime", "title": "Last changed" }
+      },
+      "states": {
+        "field": "state",
+        "moves": [
+          { "from": null, "to": "new", "action": "parts.partBill.issue" },
+          { "from": "new", "to": "settled", "action": "parts.partBill.withdraw" }
+        ]
+      }
+    },
+    "partBillItem": {
+      "title": "Part bill item",
+      "nameField": "name",
+      "path": "/partBillItem",
+      "fields": { "name": { "type": "text", "title": "Name" } }
+    }
+  },
+  "events": {
+    "parts.shelf.created": {
+      "title": "Shelf created",
+      "resource": "shelf",
+      "eventType": "ShelfCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:shelf:read"
+    },
+    "parts.shelf.changed": {
+      "title": "Shelf changed",
+      "resource": "shelf",
+      "eventType": "ShelfAttributeValueChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:shelf:read"
+    },
+    "parts.shelf.stateChanged": {
+      "title": "Shelf status changed",
+      "resource": "shelf",
+      "eventType": "ShelfStateChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:shelf:read"
+    },
+    "parts.shelf.deleted": {
+      "title": "Shelf deleted",
+      "resource": "shelf",
+      "eventType": "ShelfDeleteEvent",
+      "exchange": "parts.events",
+      "permission": "parts:shelf:read"
+    },
+    "parts.booking.created": {
+      "title": "Booking created",
+      "resource": "booking",
+      "eventType": "BookingCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:booking:read"
+    },
+    "parts.booking.changed": {
+      "title": "Booking changed",
+      "resource": "booking",
+      "eventType": "BookingAttributeValueChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:booking:read"
+    },
+    "parts.booking.stateChanged": {
+      "title": "Booking status changed",
+      "resource": "booking",
+      "eventType": "BookingStateChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:booking:read"
+    },
+    "parts.partOrder.created": {
+      "title": "Order created",
+      "resource": "partOrder",
+      "eventType": "PartOrderCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partOrder:read"
+    },
+    "parts.partOrder.changed": {
+      "title": "Order changed",
+      "resource": "partOrder",
+      "eventType": "PartOrderAttributeValueChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partOrder:read"
+    },
+    "parts.partOrder.stateChanged": {
+      "title": "Order status changed",
+      "resource": "partOrder",
+      "eventType": "PartOrderStateChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partOrder:read"
+    },
+    "parts.partOrder.deleted": {
+      "title": "Order deleted",
+      "resource": "partOrder",
+      "eventType": "PartOrderDeleteEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partOrder:read"
+    },
+    "parts.cancelPartOrder.created": {
+      "title": "Cancellation created",
+      "resource": "cancelPartOrder",
+      "eventType": "CancelPartOrderCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:cancelPartOrder:read"
+    },
+    "parts.partBill.created": {
+      "title": "Bill created",
+      "resource": "partBill",
+      "eventType": "PartBillCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partBill:read"
+    },
+    "parts.partBill.changed": {
+      "title": "Bill changed",
+      "resource": "partBill",
+      "eventType": "PartBillAttributeValueChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partBill:read"
+    },
+    "parts.partBill.stateChanged": {
+      "title": "Bill status changed",
+      "resource": "partBill",
+      "eventType": "PartBillStateChangeEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partBill:read"
+    },
+    "parts.partBillItem.created": {
+      "title": "Part bill item created",
+      "resource": "partBillItem",
+      "eventType": "PartBillItemCreateEvent",
+      "exchange": "parts.events",
+      "permission": "parts:partBillItem:read"
+    }
+  },
+  "actions": {
+    "parts.shelf.close": {
+      "title": "Close",
+      "resource": "shelf",
+      "kind": "change",
+      "from": ["open"],
+      "to": "shut",
+      "call": { "method": "POST", "path": "/shelf/{record}/close", "idempotent": true, "keptFor": "forever" },
+      "input": { "record": { "type": "reference", "title": "Shelf", "to": "parts.shelf", "required": true } },
+      "output": {
+        "record": { "type": "record", "title": "Shelf", "to": "parts.shelf" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "emits": ["parts.shelf.changed", "parts.shelf.stateChanged"],
+      "refusals": [{ "code": "status", "title": "Not possible in the state it is in now" }],
+      "undo": {
+        "action": "parts.shelf.undoClose",
+        "input": { "record": "input.record", "done": "output.done" },
+        "title": "Take back: Close"
+      },
+      "permission": "parts:shelf:close"
+    },
+    "parts.shelf.undoClose": {
+      "title": "Take back: Close",
+      "resource": "shelf",
+      "kind": "change",
+      "call": { "method": "POST", "path": "/shelf/{record}/close/undo", "idempotent": true, "keptFor": "forever" },
+      "input": {
+        "record": { "type": "reference", "title": "Shelf", "to": "parts.shelf", "required": true },
+        "done": { "type": "text", "title": "Number of what was done", "required": true, "hidden": true }
+      },
+      "output": { "record": { "type": "record", "title": "Shelf", "to": "parts.shelf" } },
+      "emits": ["parts.shelf.changed", "parts.shelf.stateChanged"],
+      "refusals": [{ "code": "changed-since", "title": "It has been changed since, so it cannot be taken back" }],
+      "undo": { "never": "This takes something back already" },
+      "permission": "parts:shelf:close",
+      "hidden": true
+    },
+    "parts.shelf.book": {
+      "title": "Book goods",
+      "icon": "PackageCheck",
+      "resource": "shelf",
+      "kind": "create",
+      "to": "held",
+      "call": {
+        "method": "POST",
+        "path": "/booking",
+        "headers": { "Prefer": "handling=strict" },
+        "fixed": { "@type": "Booking", "bookingItem[].id": "{n}", "relatedThing[].role": "for" },
+        "idempotent": true,
+        "keptFor": "forever"
+      },
+      "input": {
+        "items": {
+          "type": "list",
+          "title": "Goods",
+          "of": {
+            "product": {
+              "type": "reference",
+              "title": "Goods",
+              "to": "catalog.goods",
+              "with": { "@referredType": "Goods" },
+              "required": true,
+              "at": "goods.product"
+            },
+            "quantity": { "type": "number", "title": "Quantity", "min": 1, "required": true, "at": "wanted.amount" },
+            "shelf": { "type": "reference", "title": "Shelf", "to": "parts.shelf", "with": { "@referredType": "Shelf" } }
+          },
+          "required": true,
+          "at": "bookingItem"
+        },
+        "for": { "type": "reference", "title": "For", "to": null, "at": "relatedThing[0]" }
+      },
+      "output": {
+        "record": { "type": "record", "title": "Booking", "to": "parts.booking" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Takes away from the level of the shelf"],
+      "emits": ["parts.shelf.changed", "parts.booking.created"],
+      "refusals": [{ "code": "nothing-there", "title": "There is none of it" }, { "code": "too-few", "title": "There is not enough" }],
+      "undo": { "action": "parts.shelf.release", "input": { "record": "output.record" }, "title": "Release goods" },
+      "permission": "parts:booking:create",
+      "example": {
+        "items": [{ "product": { "id": "g-1" }, "quantity": 2 }, { "product": { "id": "g-2" }, "quantity": 1 }],
+        "for": { "@referredType": "PartOrder", "id": "PO-1" }
+      }
+    },
+    "parts.shelf.release": {
+      "title": "Release goods",
+      "resource": "shelf",
+      "kind": "change",
+      "from": ["held"],
+      "to": "done",
+      "call": { "method": "POST", "path": "/booking/{record}/release", "idempotent": true, "keptFor": "forever" },
+      "input": { "record": { "type": "reference", "title": "Booking", "to": "parts.booking", "required": true } },
+      "output": {
+        "record": { "type": "record", "title": "Booking", "to": "parts.booking" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Adds to the level of the shelf"],
+      "emits": ["parts.shelf.changed", "parts.booking.changed", "parts.booking.stateChanged"],
+      "refusals": [
+        { "code": "status", "title": "Not possible in the state it is in now" },
+        { "code": "shelf-gone", "title": "The shelf is gone" }
+      ],
+      "undo": { "never": "Book again if you still need it" },
+      "permission": "parts:booking:release"
+    },
+    "parts.partOrder.hold": {
+      "title": "Hold",
+      "resource": "partOrder",
+      "kind": "change",
+      "from": ["new", "going"],
+      "to": "held",
+      "call": { "method": "POST", "path": "/partOrder/{record}/hold", "idempotent": true, "keptFor": "forever" },
+      "input": {
+        "record": { "type": "reference", "title": "Order", "to": "parts.partOrder", "required": true },
+        "reason": { "type": "text", "title": "Reason", "maxLength": 1000 }
+      },
+      "output": {
+        "record": { "type": "record", "title": "Order", "to": "parts.partOrder" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "emits": ["parts.partOrder.changed", "parts.partOrder.stateChanged"],
+      "refusals": [{ "code": "status", "title": "Not possible in the state it is in now" }],
+      "undo": {
+        "action": "parts.partOrder.undoHold",
+        "input": { "record": "input.record", "done": "output.done" },
+        "title": "Take back: Hold"
+      },
+      "permission": "parts:partOrder:hold",
+      "example": { "record": { "id": "PO-1" }, "reason": "Not enough" }
+    },
+    "parts.partOrder.undoHold": {
+      "title": "Take back: Hold",
+      "resource": "partOrder",
+      "kind": "change",
+      "call": { "method": "POST", "path": "/partOrder/{record}/hold/undo", "idempotent": true, "keptFor": "forever" },
+      "input": {
+        "record": { "type": "reference", "title": "Order", "to": "parts.partOrder", "required": true },
+        "done": { "type": "text", "title": "Number of what was done", "required": true, "hidden": true }
+      },
+      "output": { "record": { "type": "record", "title": "Order", "to": "parts.partOrder" } },
+      "emits": ["parts.partOrder.changed", "parts.partOrder.stateChanged"],
+      "refusals": [{ "code": "changed-since", "title": "It has been changed since, so it cannot be taken back" }],
+      "undo": { "never": "This takes something back already" },
+      "permission": "parts:partOrder:hold",
+      "hidden": true
+    },
+    "parts.partOrder.approve": {
+      "title": "Approve",
+      "resource": "partOrder",
+      "kind": "change",
+      "from": ["new", "held"],
+      "to": "going",
+      "call": { "method": "POST", "path": "/partOrder/{record}/approve", "idempotent": true, "keptFor": "forever" },
+      "input": { "record": { "type": "reference", "title": "Order", "to": "parts.partOrder", "required": true } },
+      "output": {
+        "record": { "type": "record", "title": "Order", "to": "parts.partOrder" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "emits": ["parts.partOrder.changed", "parts.partOrder.stateChanged"],
+      "refusals": [{ "code": "status", "title": "Not possible in the state it is in now" }],
+      "undo": {
+        "action": "parts.partOrder.undoApprove",
+        "input": { "record": "input.record", "done": "output.done" },
+        "title": "Take back: Approve"
+      },
+      "permission": "parts:partOrder:approve",
+      "example": { "record": { "id": "PO-1" } }
+    },
+    "parts.partOrder.undoApprove": {
+      "title": "Take back: Approve",
+      "resource": "partOrder",
+      "kind": "change",
+      "call": { "method": "POST", "path": "/partOrder/{record}/approve/undo", "idempotent": true, "keptFor": "forever" },
+      "input": {
+        "record": { "type": "reference", "title": "Order", "to": "parts.partOrder", "required": true },
+        "done": { "type": "text", "title": "Number of what was done", "required": true, "hidden": true }
+      },
+      "output": { "record": { "type": "record", "title": "Order", "to": "parts.partOrder" } },
+      "emits": ["parts.partOrder.changed", "parts.partOrder.stateChanged"],
+      "refusals": [{ "code": "changed-since", "title": "It has been changed since, so it cannot be taken back" }],
+      "undo": { "never": "This takes something back already" },
+      "permission": "parts:partOrder:approve",
+      "hidden": true
+    },
+    "parts.partOrder.cancel": {
+      "title": "Cancel",
+      "tone": "danger",
+      "resource": "partOrder",
+      "kind": "create",
+      "to": "done",
+      "call": {
+        "method": "POST",
+        "path": "/cancelPartOrder",
+        "headers": { "Prefer": "handling=strict" },
+        "fixed": { "@type": "CancelPartOrder" },
+        "idempotent": true,
+        "keptFor": "forever"
+      },
+      "input": {
+        "order": {
+          "type": "reference",
+          "title": "Order",
+          "to": "parts.partOrder",
+          "with": { "@referredType": "PartOrder" },
+          "required": true,
+          "at": "partOrder"
+        },
+        "reason": { "type": "text", "title": "Reason", "maxLength": 200, "required": true }
+      },
+      "output": {
+        "record": { "type": "record", "title": "Cancellation", "to": "parts.cancelPartOrder" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Moves the order on to Cancelled"],
+      "emits": ["parts.partOrder.changed", "parts.partOrder.stateChanged", "parts.cancelPartOrder.created"],
+      "refusals": [
+        { "code": "missing", "title": "A record this needs is not there any more" },
+        { "code": "too-late", "title": "Cancelled already" }
+      ],
+      "undo": { "never": "Make a new one" },
+      "permission": "parts:cancelPartOrder:create",
+      "example": { "order": { "id": "PO-1" }, "reason": "Changed my mind" }
+    },
+    "parts.partBill.issue": {
+      "title": "Issue",
+      "resource": "partBill",
+      "kind": "create",
+      "to": "new",
+      "call": {
+        "method": "POST",
+        "path": "/partBill/issue",
+        "fixed": { "@type": "PartBill", "relatedPerson[].role": "Customer" },
+        "idempotent": true,
+        "keptFor": "forever"
+      },
+      "input": {
+        "customer": {
+          "type": "reference",
+          "title": "Customer",
+          "to": "people.person",
+          "with": { "@type": "PersonRef", "@referredType": "Person" },
+          "required": true,
+          "personal": true,
+          "at": "relatedPerson[0].who"
+        },
+        "amount": { "type": "money", "title": "Amount", "required": true },
+        "subject": { "type": "text", "title": "For", "maxLength": 100, "required": true }
+      },
+      "output": {
+        "record": { "type": "record", "title": "Bill", "to": "parts.partBill" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Makes a part bill item"],
+      "emits": ["parts.partBillItem.created", "parts.partBill.created"],
+      "refusals": [],
+      "undo": { "action": "parts.partBill.withdraw", "input": { "record": "output.record" }, "title": "Withdraw" },
+      "permission": "parts:partBill:issue",
+      "example": {
+        "customer": { "@referredType": "Person", "id": "p-1", "name": "Ani" },
+        "amount": { "unit": "IDR", "value": 500 },
+        "subject": "Order 1"
+      }
+    },
+    "parts.partBill.withdraw": {
+      "title": "Withdraw",
+      "resource": "partBill",
+      "kind": "change",
+      "from": ["new"],
+      "to": "settled",
+      "call": { "method": "POST", "path": "/partBill/{record}/withdraw", "idempotent": true, "keptFor": "forever" },
+      "input": { "record": { "type": "reference", "title": "Bill", "to": "parts.partBill", "required": true } },
+      "output": {
+        "record": { "type": "record", "title": "Bill", "to": "parts.partBill" },
+        "done": { "type": "text", "title": "Number of what was done", "at": "header:X-Action-Id", "hidden": true }
+      },
+      "does": ["Makes a bill"],
+      "emits": ["parts.partBill.created", "parts.partBill.changed", "parts.partBill.stateChanged"],
+      "refusals": [{ "code": "status", "title": "Paid or closed already" }],
+      "undo": { "never": "Issue a new one" },
+      "permission": "parts:partBill:withdraw"
+    }
+  },
+  "queries": {
+    "parts.shelf.find": {
+      "title": "Find shelf",
+      "resource": "shelf",
+      "call": { "method": "GET", "path": "/shelf" },
+      "filters": ["name", "shelfState", "product", "lastUpdate"],
+      "permission": "parts:shelf:list"
+    },
+    "parts.booking.find": {
+      "title": "Find booking",
+      "resource": "booking",
+      "call": { "method": "GET", "path": "/booking" },
+      "filters": ["for", "creationDate", "bookingState"],
+      "permission": "parts:booking:list"
+    },
+    "parts.partOrder.find": {
+      "title": "Find order",
+      "resource": "partOrder",
+      "call": { "method": "GET", "path": "/partOrder" },
+      "filters": ["number", "state", "creationDate", "customer", "category"],
+      "permission": "parts:partOrder:list"
+    },
+    "parts.cancelPartOrder.find": {
+      "title": "Find cancellation",
+      "resource": "cancelPartOrder",
+      "call": { "method": "GET", "path": "/cancelPartOrder" },
+      "filters": ["partOrder", "creationDate", "state"],
+      "permission": "parts:cancelPartOrder:list"
+    },
+    "parts.partBill.find": {
+      "title": "Find bill",
+      "resource": "partBill",
+      "call": { "method": "GET", "path": "/partBill" },
+      "filters": ["billNo", "state", "customer", "lastUpdate"],
+      "permission": "parts:partBill:list"
+    },
+    "parts.partBillItem.find": {
+      "title": "Find part bill item",
+      "resource": "partBillItem",
+      "call": { "method": "GET", "path": "/partBillItem" },
+      "filters": ["name"],
+      "permission": "parts:partBillItem:list"
+    }
+  }
+}
