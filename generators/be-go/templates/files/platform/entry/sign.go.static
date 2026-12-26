@@ -1,0 +1,57 @@
+package entry
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+// Sign proves to another process of the application who a request is for: the person or the outside
+// system whose own request is being answered, or the orchestrator (Inside). What the request
+// carried as a proof before is taken away. Never sign what goes to a system outside: the token
+// would open the whole application to it.
+func Sign(r *http.Request, cfg Config) error {
+	for _, name := range []string{"Authorization", "Cookie", "X-API-Key"} {
+		r.Header.Del(name)
+	}
+	p, system := asking(r.Context())
+	if system {
+		return sign(r, cfg, claims{RegisteredClaims: jwt.RegisteredClaims{Subject: System}, System: true})
+	}
+	if p == nil {
+		return errors.New("entry: a request for nobody")
+	}
+	if key, _ := p.Claims[keyClaim].(string); key != "" {
+		r.Header.Set("X-API-Key", key)
+		return nil
+	}
+	if p.Unrestricted {
+		return errors.New("entry: " + p.Subject + " is no system of this application")
+	}
+	name, _ := p.Claims[NameClaim].(string)
+	roles, _ := p.Claims[RolesClaim].([]string)
+	return sign(r, cfg, claims{RegisteredClaims: jwt.RegisteredClaims{Subject: p.Subject}, Name: name, Roles: roles, Permissions: p.Permissions})
+}
+
+func sign(r *http.Request, cfg Config, said claims) error {
+	token, err := cfg.token(said, time.Now())
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
+	return nil
+}
+
+// asking is who sends a request with this context.
+func asking(ctx context.Context) (p *auth.Principal, system bool) {
+	if m, ok := ctx.Value(markKey{}).(mark); ok {
+		return m.as, m.system
+	}
+	p, _ = auth.FromContext(ctx)
+	return p, p != nil && p.Unrestricted && p.Subject == System
+}
