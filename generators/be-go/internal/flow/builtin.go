@@ -51,7 +51,7 @@ func files(in emit.BuiltinInput) ([]write.File, error) {
 	}
 	// there is always one, so that the folder can be embedded
 	about := "The flows of the application and the lists of what its components can do, as they were generated.\n"
-	out := []write.File{{Path: "internal/" + in.ID + "/given/README.txt", Content: []byte(about)}}
+	out := []write.File{{Path: "given/README.txt", Content: []byte(about)}}
 	for _, f := range flows {
 		text, err := json.MarshalIndent(struct {
 			Path     string          `json:"path"`
@@ -61,11 +61,11 @@ func files(in emit.BuiltinInput) ([]write.File, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, write.File{Path: "internal/" + in.ID + "/given/flows/" + f.Name + ".json", Content: append(text, '\n')})
+		out = append(out, write.File{Path: "given/flows/" + f.Name + ".json", Content: append(text, '\n')})
 	}
 	lists := others(in)
 	for _, id := range sorted(lists) {
-		out = append(out, write.File{Path: "internal/" + in.ID + "/given/capabilities/" + id + ".json", Content: lists[id]})
+		out = append(out, write.File{Path: "given/capabilities/" + id + ".json", Content: lists[id]})
 	}
 	return out, nil
 }

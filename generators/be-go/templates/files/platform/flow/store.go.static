@@ -287,6 +287,11 @@ func (e *Engine) saveLog(tx *gorm.DB, p *process) error {
 			p.run.ID, p.now, l.Code, null(l.Step), null(cut(l.Title, 200)), tojson(l.Who), tojson(l.Params)).Error; err != nil {
 			return err
 		}
+		if l.Code == "stuck" { // whoever looks after the flow has to know
+			if err := e.askPeople(tx, p, p.run.ID, l.Title, "attention", rules.DecidersOf(p.doc.Owner)); err != nil {
+				return err
+			}
+		}
 	}
 	p.run.Log = nil
 	return nil

@@ -59,14 +59,14 @@ func refusal(why string) error {
 func (t *taskRow) stillOpen() error {
 	switch t.State {
 	case "decided":
-		return refuse(http.StatusConflict, "decided", "Somebody has decided already", detail{Code: "decided", Message: "decided", Params: object(t.Decided.String)})
+		return refuse(http.StatusConflict, "decided", "Somebody has decided already", detail{Code: "decided", Message: "decided", Params: objectIn(t.Decided.String)})
 	case "closed":
-		return refuse(http.StatusConflict, "closed", "The task is closed", detail{Code: "closed", Message: "closed", Params: object(t.Closed.String)})
+		return refuse(http.StatusConflict, "closed", "The task is closed", detail{Code: "closed", Message: "closed", Params: objectIn(t.Closed.String)})
 	}
 	return nil
 }
 
-func object(text string) map[string]any {
+func objectIn(text string) map[string]any {
 	var out map[string]any
 	if text != "" {
 		_ = unjson(text, &out)

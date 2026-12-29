@@ -63,7 +63,7 @@ func (e *Engine) askSomebody(tx *gorm.DB, m *rules.Machine, p *process, v *rules
 	if err := e.tell(tx, "task", "created", id, p.run.ID, taskNews(id, title, "open", p)); err != nil {
 		return err
 	}
-	return e.ask(tx, p, id, title, "asked", d)
+	return e.askPeople(tx, p, id, title, "asked", d)
 }
 
 // changeTask follows a step that still waits: somebody was reminded, it is late, or it was handed over.
@@ -75,7 +75,7 @@ func (e *Engine) changeTask(tx *gorm.DB, m *rules.Machine, p *process, v *rules.
 	}
 	title := p.doc.Step(v.Step).Called()
 	if slices.ContainsFunc(p.run.Log, func(l rules.Entry) bool { return l.Code == "reminded" && l.Step == v.Step }) {
-		return e.ask(tx, p, id, title, "reminder", d)
+		return e.askPeople(tx, p, id, title, "reminder", d)
 	}
 	return e.tell(tx, "task", "changed", id, p.run.ID, taskNews(id, title, "open", p))
 }
@@ -143,9 +143,9 @@ func taskNews(id, title, state string, p *process) map[string]any {
 		"flow": map[string]any{"id": p.flow, "title": p.doc.Called()}, "about": p.aboutJSON()}
 }
 
-// ask tells whoever sends messages to people that somebody has to do something: reason is asked,
+// askPeople tells whoever sends messages to people that somebody has to do something: reason is asked,
 // reminder or attention.
-func (e *Engine) ask(tx *gorm.DB, p *process, id, title, reason string, d rules.Deciders) error {
+func (e *Engine) askPeople(tx *gorm.DB, p *process, id, title, reason string, d rules.Deciders) error {
 	news := taskNews(id, title, "open", p)
 	news["reason"], news["who"] = reason, map[string]any{"roles": d.Roles, "persons": d.Persons, "except": d.Without}
 	return e.tell(tx, "task", "informationRequired", id, p.run.ID, news)
@@ -155,17 +155,17 @@ func (e *Engine) ask(tx *gorm.DB, p *process, id, title, reason string, d rules.
 
 // taskRow is a task as it is read for somebody.
 type taskRow struct {
-	ID, Run, Kind, State, Title         string
-	Seq, Rev                            int
-	Number                              int64
-	Flow, FlowTitle                     string
-	Facts, Who, Submitted               sql.NullString
-	Decided, Closed                     sql.NullString
-	Roles, Persons, Except              string
-	AboutResource, AboutID, AboutName   string
-	AboutChangedAt, DueAt               *time.Time
-	AskedAt                             time.Time
-	Late                                bool
+	ID, Run, Kind, State, Title       string
+	Seq, Rev                          int
+	Number                            int64
+	Flow, FlowTitle                   string
+	Facts, Who, Submitted             sql.NullString
+	Decided, Closed                   sql.NullString
+	Roles, Persons, Except            string
+	AboutResource, AboutID, AboutName string
+	AboutChangedAt, DueAt             *time.Time
+	AskedAt                           time.Time
+	Late                              bool
 }
 
 const taskColumns = `t."id", t."run", t."kind", t."state", t."title", t."seq", t."rev", r."number", r."flow", f."title", t."facts", t."who", t."submitted", t."decided", t."closed",

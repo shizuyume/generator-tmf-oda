@@ -22,13 +22,6 @@ import (
 
 // ── who may see a record ──
 
-// Reader says which records of a component a caller may read: it asks their owner, for the caller.
-type Reader interface {
-	// Readable gives those of ids that are there and that whoever asks may see. ctx is that of the
-	// request that is being answered.
-	Readable(ctx context.Context, resource string, ids []string) ([]string, error)
-}
-
 // down is the owner of a record that does not answer.
 type down struct{ component string }
 
