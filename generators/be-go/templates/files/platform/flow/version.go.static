@@ -131,7 +131,7 @@ const bringLock = 7240701
 // is never overwritten: the new version is kept and offered. The number of a file goes up with every
 // change, so an older copy of the application that starts late does not bring back what was before.
 func (e *Engine) Bring(ctx context.Context) error {
-	flows, err := readFlows(e.Given)
+	flows, err := givenFlows(e.Given)
 	if err != nil {
 		return err
 	}

@@ -252,6 +252,16 @@ func (m *Machine) Deciders(v *Visit) Deciders {
 	return out
 }
 
+// DecidersOf are who somebody named, when it is written down and not found in a process: the owner of a flow.
+func DecidersOf(who *Who) Deciders {
+	d := Deciders{}
+	if who != nil {
+		d.Who = *who
+		d.add(who, when.Scope{})
+	}
+	return d
+}
+
 func (d *Deciders) add(who *Who, s when.Scope) {
 	if who.Role != "" {
 		d.Roles = append(d.Roles, who.Role)

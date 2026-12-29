@@ -245,12 +245,16 @@ func resourceOf(list *capability.List, about string) string {
 // keep is what a process has to know of a result: what its flow reads, and what identifies a record. The
 // way to take the step back has been worked out before from all of it.
 func (e *Engine) keep(p *process, v *rules.Visit, output map[string]any) map[string]any {
+	a := e.cat.Action(v.Call.Action)
+	if a == nil {
+		return output
+	}
 	for key, x := range output {
 		record, ok := x.(map[string]any)
-		if a := e.cat.Action(v.Call.Action); !ok || a == nil || a.Output.Get(key) == nil || a.Output.Get(key).Type != "record" {
+		f := a.Output.Get(key)
+		if !ok || f == nil || f.Type != "record" {
 			continue
 		}
-		f := a.Output.Get(key)
 		if len(f.To) == 1 {
 			output[key] = e.named(f.To[0], record)
 		}

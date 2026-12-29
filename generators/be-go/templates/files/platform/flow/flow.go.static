@@ -137,7 +137,7 @@ type givenFlow struct {
 	name     string
 }
 
-func readFlows(given fs.FS) ([]givenFlow, error) {
+func givenFlows(given fs.FS) ([]givenFlow, error) {
 	files, err := fs.Glob(given, "flows/*.json")
 	if err != nil {
 		return nil, err
