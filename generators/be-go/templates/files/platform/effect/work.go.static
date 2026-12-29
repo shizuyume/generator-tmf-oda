@@ -3,6 +3,7 @@ package effect
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -46,6 +47,34 @@ type run struct {
 
 // Do works out what the action does. An error that is no *Refusal is a fault.
 func (w *Work) Do() (*Result, error) {
+	r, err := w.do()
+	if err != nil {
+		return nil, err
+	}
+	return r.result(), nil
+}
+
+// Guess is what the action uses of the records there are, worked out with what it reads before anything is
+// held. It refuses nothing: what it read may have been half changed by somebody else at that moment, and only
+// Do, once these are held, can say no. When it runs into a no, it gives every record it has read, because any of
+// them may be what decides. An error is a fault.
+func (w *Work) Guess() ([]Key, error) {
+	r, err := w.do()
+	var no *Refusal
+	switch {
+	case err == nil:
+		return r.result().Touches(), nil
+	case r == nil || !errors.As(err, &no):
+		return nil, err
+	}
+	own := r.own()
+	read := slices.DeleteFunc(slices.Collect(maps.Keys(r.was)), func(k Key) bool { return k == own })
+	slices.SortFunc(read, func(a, b Key) int { return cmp.Or(cmp.Compare(a.Resource, b.Resource), cmp.Compare(a.ID, b.ID)) })
+	return read, nil
+}
+
+// do works the action out; with a refusal, also what it got to.
+func (w *Work) do() (*run, error) {
 	r, err := w.start()
 	if err != nil {
 		return nil, err
@@ -53,15 +82,15 @@ func (w *Work) Do() (*Result, error) {
 	own := r.own()
 	if !w.Action.Creates {
 		if err := r.may(own, w.Action.From, ""); err != nil {
-			return nil, err
+			return r, err
 		}
 	}
 	for _, step := range []func() error{r.answers, func() error { return r.settle(own, w.Action.To, w.Action.Set, nil) }, r.effects} {
 		if err := step(); err != nil {
-			return nil, err
+			return r, err
 		}
 	}
-	return r.result(), nil
+	return r, nil
 }
 
 // Fail works out what a new record becomes when the action was refused.

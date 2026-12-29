@@ -252,11 +252,10 @@ func (e *Engine) carryOut(ctx context.Context, tx *gorm.DB, a *Action, c Call, d
 	}
 	first := e.work(ctx, tx, a, doc, ask)
 	first.ID = cmp.Or(c.ID, "new")
-	guess, err := first.Do()
+	held, err := first.Guess() // a no now would count what another request had half written
 	if err != nil {
 		return nil, err
 	}
-	held := guess.Touches()
 	if !a.Creates {
 		held = append(held, own)
 	}

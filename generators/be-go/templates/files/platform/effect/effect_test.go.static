@@ -255,6 +255,27 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// What is read before anything is held may be half changed by somebody else: a guess refuses nothing. It says
+// what the action uses, and when it runs into a no, everything it has read, so that all of that is held before
+// the action is worked out for real.
+func TestGuessRefusesNothing(t *testing.T) {
+	w := newWorld(t)
+	keys, err := w.work(book, "k", doc(t, `{"item":[{"product":{"id":"p2"},"wanted":{"amount":1}}]}`), nil).Guess()
+	if err != nil || !slices.Equal(keys, []Key{{"Shelf", "s2"}}) {
+		t.Errorf("enough: %v %v", keys, err)
+	}
+	too := doc(t, `{"item":[{"product":{"id":"p1"},"wanted":{"amount":1}},{"product":{"id":"p2"},"wanted":{"amount":2}}]}`) // s2 has one
+	_, err = w.work(book, "k", too, nil).Do()
+	w.refused(err, "too-few")
+	keys, err = w.work(book, "k", too, nil).Guess()
+	if err != nil || !slices.Contains(keys, Key{"Shelf", "s1"}) || !slices.Contains(keys, Key{"Shelf", "s2"}) {
+		t.Errorf("too few: %v %v", keys, err)
+	}
+	if keys, err = w.work(release, "k", nil, nil).Guess(); err != nil || len(keys) != 0 {
+		t.Errorf("a record that is not there: %v %v", keys, err)
+	}
+}
+
 // The first record that has enough is taken, and two rows for the same goods count one after the other.
 func TestTheFirstThatHasEnough(t *testing.T) {
 	w := newWorld(t)

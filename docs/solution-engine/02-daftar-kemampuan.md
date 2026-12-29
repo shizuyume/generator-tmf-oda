@@ -458,3 +458,8 @@ Generate, dan aksinya muncul di daftar, di kanvas, dan di uji otomatis.
 **Tahap 6.** `order.productOrder.create` untuk BFF ada di `behavior.example.yaml`, dengan isian `customer`, `items` (`product`, `quantity`), dan `total`.
 
 **Tahap 5** tidak punya permintaan yang tersisa. **Sesi induk:** `S/ir/domain.mjs` (kunci `external`, T1) belum ada di tabel pemilik file, begitu juga `specs/solutions/penjualan/behaviors/` dan `specs/solutions/pengadaan/*.domain.yaml` (T11).
+
+## 12. Perubahan saat eksekusi
+
+- **Uji PostgreSQL T4 (29 Desember): `scripts/parts.sh`.** Uji deadlock, penyaring, dan nomor dari bagian 5 ditulis sebagai skenario `scenarios/parts/records_test.go` di atas golden `parts`: 20 pesanan dan 20 pelepasan serentak atas dua stok dengan urutan barang terbalik (`pg_stat_database.deadlocks` tetap, stok berakhir 980), pelanggan pesanan dan barang di rak yang dua rujukan jauhnya (termasuk `PATCH` yang mengganti pelanggan, `filter=` yang tidak dikenal dijawab `400`, dan `EXPLAIN` memakai indeks rujukannya), serta 20 nomor serentak dengan sebagian `id` pilihan klien.
+- **Putaran pertama mesin efek tidak lagi menolak.** Uji itu menemukan pesanan yang ditolak `too-few` padahal stoknya 1000. Putaran pertama `carryOut` membaca tanpa kunci, dan di bentuk normal ketiga satu record dibaca dengan beberapa query, sehingga ia bisa melihat stok yang sedang diganti orang lain sebagai 0. Sekarang putaran itu hanya menebak (`Work.Guess`): bila menemui penolakan, semua record yang sudah dibacanya ikut dikunci, dan hanya putaran kedua, saat semuanya sudah dikunci, yang boleh menolak.
