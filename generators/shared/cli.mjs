@@ -25,6 +25,7 @@ import { checkLayoutText, customComponents, layoutPathFor, starterLayout } from 
 import { emitNeudelaSpec } from '../fe-neudela/src/emitSpec.mjs';
 import { loadSpecText as loadNeudelaSpecText } from '../fe-neudela/src/loadSpec.mjs';
 import yamlLib from 'js-yaml';
+import { solutionCommands } from './solution/cli.mjs';
 import { FEIR_CACHE, IR_CACHE, loadConfig } from './paths.mjs';
 
 const toPosix = p => String(p).split(path.sep).join('/');
@@ -738,7 +739,7 @@ specOptions(feGen
 
     const feTargetRoot = feTargetRootFor(craKind(feir), config, opts.out);
     // apps are split over one results folder per generator, so a free port must be free in all of them
-    const siblings = Object.entries(config.targets).filter(([kind]) => kind !== 'be-nest').map(([, dir]) => dir);
+    const siblings = Object.entries(config.targets).filter(([kind]) => !['be-nest', 'solution'].includes(kind)).map(([, dir]) => dir);
     const portScanRoots = siblings.includes(feTargetRoot) ? [...new Set(siblings)] : [feTargetRoot];
 
     let result;
@@ -901,5 +902,7 @@ specOptions(program
     console.log(`\n  wrote ${result.files.length} files`);
     console.log(`  next: cd ${toPosix(path.join(ctkDir, 'ctk'))} && npm install && npm start`);
   });
+
+solutionCommands(program);
 
 program.parseAsync(process.argv);

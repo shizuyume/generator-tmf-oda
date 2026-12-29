@@ -82,7 +82,9 @@ func solutionCmd(g *globals) *cobra.Command {
 			if module == "" {
 				module = strings.TrimSuffix(cfg.ModulePrefix, "/") + "/" + m.Name
 			}
-			o := emit.SolutionOptions{Dir: out, Module: module, Port: m.Port, Broker: m.Broker, Templates: templates.FS(),
+			// The program is the same in every topology (D5): the broker of this one is given to each
+			// process by run and the deploy files, so the program itself goes without one.
+			o := emit.SolutionOptions{Dir: out, Module: module, Port: m.Port, Broker: "none", Templates: templates.FS(),
 				DryRun: dryRun, Force: force, Version: version(),
 				Solution: ir.Solution{Name: m.Name, Language: m.Language, TimeZone: m.TimeZone, Currency: m.Currency, References: m.References}}
 			for _, f := range m.Flows {
