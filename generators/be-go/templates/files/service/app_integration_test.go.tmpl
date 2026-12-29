@@ -113,10 +113,10 @@ func collections(e *gin.Engine) []string {
 	return out
 }
 
-{{if .Solution}}// builtIn reports whether an address belongs to a component whose code comes with the generator:
-// it has tests of its own.
+{{if .Solution}}// builtIn reports whether an address belongs to the front door or to a component whose code comes
+// with the generator: they have tests of their own.
 func builtIn(path string) bool {
-	for _, base := range []string{ {{- range .Components}}{{if .Builtin}}{{quote (print "/" .BasePath "/")}}, {{end}}{{end -}} } {
+	for _, base := range []string{"/bff/", {{- range .Components}}{{if .Builtin}}{{quote (print "/" .BasePath "/")}}, {{end}}{{end -}} } {
 		if strings.HasPrefix(path, base) {
 			return true
 		}
@@ -159,10 +159,11 @@ func TestOddInputIsRefused(t *testing.T) {
 	}
 }
 
-// Only the probes, the metrics and the API document answer without credentials.
+// Only the probes, the metrics and the API document answer without credentials{{if and .Solution (.Has "access")}}, and how people sign in{{end}}.
 func TestEveryRouteWantsCredentials(t *testing.T) {
 	e := stack(t, map[string]string{"RATE_LIMIT_RPS": "0"})
-	open := map[string]bool{"/health": true, "/live": true, "/ready": true, "/metrics": true, "/api/docs/:component/openapi.yaml": true}
+	open := map[string]bool{"/health": true, "/live": true, "/ready": true, "/metrics": true, "/api/docs/:component/openapi.yaml": true{{if and .Solution (.Has "access")}},
+		"/bff/sign-in": true{{end}}}
 	for _, r := range e.Routes() {
 {{- if .Has "access"}}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.Path, "/session") {
@@ -189,6 +190,11 @@ func TestRolesAndAccess(t *testing.T) {
 {{- if .Has "access"}}
 		if r.Method == http.MethodPost && strings.HasSuffix(r.Path, "/session") {
 			continue
+		}
+{{- end}}
+{{- if .Solution}}
+		if strings.HasPrefix(r.Path, "/bff/") {
+			continue // an action may do what the components it asks allow: platform/bff/do_test.go
 		}
 {{- end}}
 		if w := send(e, r.Method, strings.ReplaceAll(r.Path, ":", "x"), testKey, `{}`); w.Code != 403 {
