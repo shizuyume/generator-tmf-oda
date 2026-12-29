@@ -6,6 +6,7 @@
 //   node generators/fe-neudela/tools/neudela-flow-e2e.mjs                 makes the app of neudela-flow-app.mjs first
 //   node generators/fe-neudela/tools/neudela-flow-e2e.mjs <address>       a portal that is running
 //     --only compose,trial   some parts           --shots <dir>   keeps pictures
+//     --at-once <n>          parts side by side (3); 1 takes them one by one
 //     --api <path>           of the orchestrator, below the address (/api/flow/v1)
 //     FLOW_LOGIN, FLOW_PASSWORD = who signs in at an address that is no mock
 import fs from 'node:fs';
@@ -15,12 +16,12 @@ import { FLOWS, RUNS, randomFlow, randomly } from './neudela-flow-samples.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-const values = new Set(['--only', '--shots', '--api'].flatMap((o) => (argv.includes(o) ? [argv[argv.indexOf(o) + 1]] : [])));
+const values = new Set(['--only', '--shots', '--api', '--at-once'].flatMap((o) => (argv.includes(o) ? [argv[argv.indexOf(o) + 1]] : [])));
 const given = argv.find((a) => !a.startsWith('--') && !values.has(a));
 const SHOTS = option('--shots');
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 /** How many parts at once: they mostly wait for the service. */
-const AT_ONCE = 3;
+const AT_ONCE = Number(option('--at-once') ?? 3);
 
 let app;
 if (!given) {
