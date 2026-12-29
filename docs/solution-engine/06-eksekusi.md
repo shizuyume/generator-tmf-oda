@@ -131,6 +131,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | Tugas | Hasil |
 |---|---|
 | N.1 sampai N.4 | [07-normalisasi.md](07-normalisasi.md): tabel TMF dalam bentuk normal ketiga, sebagai pilihan `--normal full`. Kelima API Penjualan: 341 tabel, dan ke-20 resource-nya kembali sama persis dari PostgreSQL. 25 pesanan seperti contoh resmi: 28 query, 34 ms |
+| Uji database, 29 Desember (laptop baru, satu per satu) | PostgreSQL 17 lokal, database `se_<jalur>_test`. `scripts/solution.sh`: 16 skenario lulus (pintu depan, dua proses, restart bergilir, migrasi sekaligus). `scripts/flow-scenario.sh`: 41 lulus; 28 kali dimatikan acak dengan setiap akibat tepat satu, 5000 proses pada 960 langkah per detik. Contoh lima component (5 TMF + domain): 794 lulus, 14 dilewati sesuai rancangan. `scripts/parts.sh` (baru): deadlock, penyaring lewat rujukan, dan nomor serentak lulus. `scripts/scenario.sh` (inspection) lulus. Yang ditemukan dan diperbaiki: aplikasi dari `tmfgen solution generate` gagal menyala karena `bff` dikirim sebagai daftar file; alur anak tidak pernah dibatalkan; putaran pertama mesin efek bisa menolak karena membaca stok yang sedang diganti; uji pohon tidak menghormati `unique`; angka grafik lambat karena collation Windows |
 
 ## 7. Selesai bila pemilik bisa
 
