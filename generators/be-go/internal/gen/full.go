@@ -147,7 +147,7 @@ func (f *filler) value(field *Field, m *Model) any {
 	switch field.Role {
 	case RoleType:
 		text = m.Class
-	case RoleWireID:
+	case RoleWireID, RolePK: // an id that is sent, as some create payloads have it, is checked like any
 		text = fmt.Sprintf("id-%d", f.n)
 	case RoleSchemaLoc:
 		text = fmt.Sprintf("https://example.com/%d.schema.json", f.n)
