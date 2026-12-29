@@ -5,10 +5,20 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // zones have to be known on every computer
 
 	"example.com/svc/internal/platform/capability"
 	"example.com/svc/internal/platform/filter"
 )
+
+// Zone is the time zone of an application; one nobody knows is UTC.
+func Zone(name string) *time.Location {
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return zone
+}
 
 // Make finds out where the fields of a resource are. Its names and kinds are those of the list of what the
 // component can do, so a chart knows nothing that people may not know either; the tables come from the tree

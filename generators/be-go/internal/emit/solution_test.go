@@ -48,7 +48,8 @@ func demo(t *testing.T, dir string) (SolutionOptions, []Input) {
 	o := SolutionOptions{Dir: dir, Module: "example.com/golden/demo", Port: 4800, Broker: "none", Version: "golden",
 		Templates: withEcho{templates.FS(), os.DirFS("testdata")},
 		Solution:  ir.Solution{Name: "demo", Language: "id", TimeZone: "Asia/Jakarta", Currency: "IDR"},
-		Flows:     []Flow{{Path: "flows/first.yaml", Text: []byte("one")}, {Path: "flows/second.yaml", Text: []byte("two")}}}
+		Flows:     []Flow{{Path: "flows/first.yaml", Text: []byte("one")}, {Path: "flows/second.yaml", Text: []byte("two")}},
+		Title:     "Contoh", Identity: Identity{Login: "check", SSO: &SSO{Kind: "oidc", Roles: map[string]string{"head": "role-check"}}}}
 	return o, []Input{
 		{Place: place("share", ""), Title: "Bagi hasil", Profile: tmf, Doc: doc(t)},
 		{Place: place("split", "/api/split/v1"), Title: "Pembagian lain", Profile: tmf, Doc: doc(t)},

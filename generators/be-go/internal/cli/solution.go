@@ -37,6 +37,15 @@ type solutionModel struct {
 	Components []modelComponent `json:"components"`
 	References []ir.Reference   `json:"references"`
 	Flows      []modelFile      `json:"flows"`
+	Title      string           `json:"title"`
+	Identity   modelIdentity    `json:"identity"`
+	Bff        json.RawMessage  `json:"bff"` // checked and put in order by generators/shared/bff
+}
+
+type modelIdentity struct {
+	Login  string                `json:"login"` // the component where people sign in; empty = none
+	Grants map[string]emit.Grant `json:"grants"`
+	SSO    *emit.SSO             `json:"sso"`
 }
 
 type modelComponent struct {
@@ -84,7 +93,8 @@ func solutionCmd(g *globals) *cobra.Command {
 			}
 			o := emit.SolutionOptions{Dir: out, Module: module, Port: m.Port, Broker: m.Broker, Templates: templates.FS(),
 				DryRun: dryRun, Force: force, Version: version(),
-				Solution: ir.Solution{Name: m.Name, Language: m.Language, TimeZone: m.TimeZone, Currency: m.Currency, References: m.References}}
+				Solution: ir.Solution{Name: m.Name, Language: m.Language, TimeZone: m.TimeZone, Currency: m.Currency, References: m.References},
+				Title:    m.Title, Identity: emit.Identity{Login: m.Identity.Login, Grants: m.Identity.Grants, SSO: m.Identity.SSO}, Bff: m.Bff}
 			for _, f := range m.Flows {
 				text, err := os.ReadFile(f.File)
 				if err != nil {

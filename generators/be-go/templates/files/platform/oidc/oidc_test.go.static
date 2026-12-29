@@ -22,6 +22,7 @@ import (
 	"example.com/svc/internal/platform/account"
 	"example.com/svc/internal/platform/apperr"
 	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/oidc/oidctest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -59,7 +60,7 @@ type app struct {
 	*Service
 	*httptest.Server
 	t     *testing.T
-	f     *fake
+	f     *oidctest.Provider
 	store *memory
 	town  *town
 	mu    sync.Mutex
@@ -74,11 +75,11 @@ func (a *app) Write(b []byte) (int, error) {
 }
 
 func start(t *testing.T, change func(*Config)) *app {
-	a := &app{t: t, f: newFake(t), store: newMemory(), town: &town{}}
+	a := &app{t: t, f: oidctest.New(t), store: newMemory(), town: &town{}}
 	e := gin.New()
 	a.Server = httptest.NewServer(e)
 	t.Cleanup(a.Server.Close)
-	cfg := Config{Issuer: a.f.issuer(), ClientID: a.f.id, ClientSecret: a.f.secret, PublicURL: a.URL, LoginClaim: "preferred_username", RolesClaim: "roles",
+	cfg := Config{Issuer: a.f.Issuer(), ClientID: a.f.ID, ClientSecret: a.f.Secret, PublicURL: a.URL, LoginClaim: "preferred_username", RolesClaim: "roles",
 		Roles: map[string]string{"sales": "sales-manager"}, Idle: 30 * time.Minute, Max: 12 * time.Hour, Secrets: []string{strings.Repeat("s", 32)}, Title: "Toko", Language: "id"}
 	if change != nil {
 		change(&cfg)
@@ -180,7 +181,7 @@ func TestSignIn(t *testing.T) {
 		t.Errorf("got %s", body)
 	}
 	// The browser has seen no token, and neither has the log or the table.
-	for _, token := range a.f.issued {
+	for _, token := range a.f.Issued {
 		for what, text := range map[string]string{"browser": b.seen.String(), "log": a.said.String()} {
 			if strings.Contains(text, token) || strings.Contains(text, url.QueryEscape(token)) {
 				t.Errorf("a token of the provider is in the %s", what)
@@ -192,7 +193,7 @@ func TestSignIn(t *testing.T) {
 			}
 		}
 	}
-	if strings.Contains(b.seen.String(), a.f.secret) {
+	if strings.Contains(b.seen.String(), a.f.Secret) {
 		t.Error("the browser has seen the secret of the application")
 	}
 	for _, c := range b.set {
@@ -222,7 +223,7 @@ func TestCookiesOnlyOverHTTPS(t *testing.T) {
 // A new realm of Keycloak only has the roles in the access token, and calls them realm_access.roles.
 func TestRolesOfANewRealm(t *testing.T) {
 	a := start(t, nil)
-	a.f.set(func() { a.f.onlyInAcc, a.f.roles = true, []string{"offline_access", "sales", "warehouse"} })
+	a.f.Set(func() { a.f.OnlyInAccess, a.f.Roles = true, []string{"offline_access", "sales", "warehouse"} })
 	a.browser().signIn()
 	if got := a.store.of("usr-1"); !slices.Equal(got, []string{"offline_access", "sales-manager", "warehouse"}) {
 		t.Errorf("roles %v", got)
@@ -231,39 +232,41 @@ func TestRolesOfANewRealm(t *testing.T) {
 
 func TestPublicClient(t *testing.T) {
 	a := start(t, func(c *Config) { c.ClientSecret = "" })
-	a.f.set(func() { a.f.secret = "" })
+	a.f.Set(func() { a.f.Secret = "" })
 	a.browser().signIn().me(http.StatusOK)
 }
 
 // Whoever is not let in stays here and reads why, in words that say nothing about the inside.
 func TestWhoIsNotLetIn(t *testing.T) {
-	_, stranger := keys(t)
+	_, stranger := oidctest.Keys(t)
 	for name, x := range map[string]struct {
-		change func(*fake)
+		change func(*oidctest.Provider)
 		status int
 		title  string
 	}{
-		"nobody here has this login": {func(f *fake) { f.login = "tono" }, 403, "Anda belum terdaftar"},
-		"no login at all":            {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "preferred_username") } }, 403, "Anda belum terdaftar"},
-		"a blank login":              {func(f *fake) { f.login = "  " }, 403, "Anda belum terdaftar"},
-		"not active":                 {func(f *fake) { f.login = "siti" }, 403, "Akun Anda tidak aktif"},
-		"signed by somebody else":    {func(f *fake) { f.signs = stranger }, 502, "Tidak bisa masuk"},
-		"out of date":                {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() } }, 502, "Tidak bisa masuk"},
-		"it never ends":              {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "exp") } }, 502, "Tidak bisa masuk"},
-		"for another application":    {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["aud"] = "another" } }, 502, "Tidak bisa masuk"},
-		"made for another one":       {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["azp"] = "another" } }, 502, "Tidak bisa masuk"},
-		"of another sign-in":         {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["nonce"] = "another" } }, 502, "Tidak bisa masuk"},
-		"without a nonce":            {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "nonce") } }, 502, "Tidak bisa masuk"},
-		"of another provider":        {func(f *fake) { f.alter = func(c jwt.MapClaims) { c["iss"] = "https://elsewhere.example" } }, 502, "Tidak bisa masuk"},
-		"about nobody":               {func(f *fake) { f.alter = func(c jwt.MapClaims) { delete(c, "sub") } }, 502, "Tidak bisa masuk"},
-		"the secret is wrong":        {func(f *fake) { f.secret = "another" }, 503, "Belum bisa masuk"},
-		"a page instead of an answer": {func(f *fake) {
-			f.answer = func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "<html>maintenance"); return true }
+		"nobody here has this login": {func(f *oidctest.Provider) { f.Login = "tono" }, 403, "Anda belum terdaftar"},
+		"no login at all":            {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { delete(c, "preferred_username") } }, 403, "Anda belum terdaftar"},
+		"a blank login":              {func(f *oidctest.Provider) { f.Login = "  " }, 403, "Anda belum terdaftar"},
+		"not active":                 {func(f *oidctest.Provider) { f.Login = "siti" }, 403, "Akun Anda tidak aktif"},
+		"signed by somebody else":    {func(f *oidctest.Provider) { f.Signs = stranger }, 502, "Tidak bisa masuk"},
+		"out of date": {func(f *oidctest.Provider) {
+			f.Alter = func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() }
+		}, 502, "Tidak bisa masuk"},
+		"it never ends":           {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { delete(c, "exp") } }, 502, "Tidak bisa masuk"},
+		"for another application": {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { c["aud"] = "another" } }, 502, "Tidak bisa masuk"},
+		"made for another one":    {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { c["azp"] = "another" } }, 502, "Tidak bisa masuk"},
+		"of another sign-in":      {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { c["nonce"] = "another" } }, 502, "Tidak bisa masuk"},
+		"without a nonce":         {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { delete(c, "nonce") } }, 502, "Tidak bisa masuk"},
+		"of another provider":     {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { c["iss"] = "https://elsewhere.example" } }, 502, "Tidak bisa masuk"},
+		"about nobody":            {func(f *oidctest.Provider) { f.Alter = func(c jwt.MapClaims) { delete(c, "sub") } }, 502, "Tidak bisa masuk"},
+		"the secret is wrong":     {func(f *oidctest.Provider) { f.Secret = "another" }, 503, "Belum bisa masuk"},
+		"a page instead of an answer": {func(f *oidctest.Provider) {
+			f.Answer = func(w http.ResponseWriter) bool { _, _ = io.WriteString(w, "<html>maintenance"); return true }
 		}, 503, "Belum bisa masuk"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := start(t, nil)
-			a.f.set(func() { x.change(a.f) })
+			a.f.Set(func() { x.change(a.f) })
 			b := a.browser()
 			status, body := b.get("/bff/login")
 			if status != x.status || !strings.Contains(body, "<h1>"+x.title+"</h1>") {
@@ -284,7 +287,7 @@ func TestWhoIsNotLetIn(t *testing.T) {
 
 func TestNotRegisteredSaysWho(t *testing.T) {
 	a := start(t, func(c *Config) { c.Language = "en" })
-	a.f.set(func() { a.f.login = `<b>tono</b>` })
+	a.f.Set(func() { a.f.Login = `<b>tono</b>` })
 	status, body := a.browser().get("/bff/login?to=/order")
 	if status != 403 || !strings.Contains(body, "<strong>&lt;b&gt;tono&lt;/b&gt;</strong>") || !strings.Contains(body, "You are not registered yet") {
 		t.Errorf("got %d %s", status, body)
@@ -373,7 +376,7 @@ func TestAnswerOfAnotherProvider(t *testing.T) {
 	if !errors.As(err, &no) || no.why != whyFailed {
 		t.Errorf("got %v", err)
 	}
-	if a.f.times("/token") != 0 {
+	if a.f.Times("/token") != 0 {
 		t.Error("the code was sent on all the same")
 	}
 }
@@ -383,14 +386,14 @@ func TestRenew(t *testing.T) {
 	a := start(t, nil)
 	b := a.browser().signIn()
 	b.me(http.StatusOK)
-	if n := a.f.times("/token"); n != 1 {
+	if n := a.f.Times("/token"); n != 1 {
 		t.Errorf("asked %d times", n)
 	}
-	a.f.set(func() { a.f.roles = []string{"warehouse"} })
+	a.f.Set(func() { a.f.Roles = []string{"warehouse"} })
 	a.later(6 * time.Minute)
 	b.me(http.StatusOK)
 	b.me(http.StatusOK)
-	if n := a.f.times("/token"); n != 2 {
+	if n := a.f.Times("/token"); n != 2 {
 		t.Errorf("asked %d times", n)
 	}
 	if got := a.store.of("usr-1"); !slices.Equal(got, []string{"warehouse"}) {
@@ -401,7 +404,7 @@ func TestRenew(t *testing.T) {
 // Many requests at the same moment ask once: a token that is good for one time would be lost otherwise.
 func TestRenewAtOnce(t *testing.T) {
 	a := start(t, nil)
-	a.f.set(func() { a.f.rotates, a.f.slow = true, func() { time.Sleep(100 * time.Millisecond) } })
+	a.f.Set(func() { a.f.Rotates, a.f.Slow = true, func() { time.Sleep(100 * time.Millisecond) } })
 	b := a.browser().signIn()
 	for round := range 3 {
 		a.later(6 * time.Minute)
@@ -411,7 +414,7 @@ func TestRenewAtOnce(t *testing.T) {
 			go func() { defer wg.Done(); b.me(http.StatusOK) }()
 		}
 		wg.Wait()
-		if n := a.f.times("/token"); n != 2+round {
+		if n := a.f.Times("/token"); n != 2+round {
 			t.Fatalf("round %d: asked %d times", round, n)
 		}
 	}
@@ -420,7 +423,7 @@ func TestRenewAtOnce(t *testing.T) {
 func TestSessionEndsAtTheProvider(t *testing.T) {
 	a := start(t, nil)
 	b := a.browser().signIn()
-	a.f.set(func() { clear(a.f.sessions) })
+	a.f.Set(func() { clear(a.f.Sessions) })
 	b.me(http.StatusOK) // until it is asked again
 	a.later(6 * time.Minute)
 	b.me(http.StatusUnauthorized)
@@ -432,7 +435,7 @@ func TestSessionEndsAtTheProvider(t *testing.T) {
 func TestSomebodyElseAtTheProvider(t *testing.T) {
 	a := start(t, nil)
 	b := a.browser().signIn()
-	a.f.set(func() { a.f.subject = "sub-somebody" })
+	a.f.Set(func() { a.f.Subject = "sub-somebody" })
 	a.later(6 * time.Minute)
 	b.me(http.StatusUnauthorized)
 }
@@ -442,22 +445,22 @@ func TestSomebodyElseAtTheProvider(t *testing.T) {
 func TestProviderIsAway(t *testing.T) {
 	a := start(t, nil)
 	b := a.browser().signIn()
-	a.f.set(func() { a.f.down = true })
+	a.f.Set(func() { a.f.Down = true })
 	a.provider.metaAt = time.Now().Add(-10 * time.Second) // it was there a moment ago
 	if status, body := a.browser().get("/bff/login"); status != 503 || !strings.Contains(body, "Belum bisa masuk") {
 		t.Errorf("got %d %s", status, body)
 	}
 	a.later(6 * time.Minute)
 	b.me(http.StatusOK)
-	asked := a.f.times("/token")
+	asked := a.f.Times("/token")
 	b.me(http.StatusOK)
-	if a.f.times("/token") != asked {
+	if a.f.Times("/token") != asked {
 		t.Error("it is asked for every request, although it is away")
 	}
-	a.f.set(func() { a.f.down = false })
+	a.f.Set(func() { a.f.Down = false })
 	a.later(time.Minute)
 	b.me(http.StatusOK)
-	a.f.set(func() { a.f.down = true })
+	a.f.Set(func() { a.f.Down = true })
 	for range 3 { // it has vouched for 30 minutes
 		a.later(9 * time.Minute)
 		b.me(http.StatusOK)
@@ -469,19 +472,19 @@ func TestProviderIsAway(t *testing.T) {
 // It was away when the application started: that starts all the same, and people can sign in when it is back.
 func TestProviderComesLater(t *testing.T) {
 	a := start(t, nil)
-	a.f.set(func() { a.f.down = true })
+	a.f.Set(func() { a.f.Down = true })
 	if status, _ := a.browser().get("/bff/login"); status != 503 {
 		t.Errorf("got %d", status)
 	}
-	a.f.set(func() { a.f.down = false })
+	a.f.Set(func() { a.f.Down = false })
 	a.browser().signIn().me(http.StatusOK)
 }
 
 func TestProviderHasANewKey(t *testing.T) {
 	a := start(t, nil)
 	a.browser().signIn()
-	_, next := keys(t)
-	a.f.set(func() { a.f.key, a.f.kid = next, "two" })
+	_, next := oidctest.Keys(t)
+	a.f.Set(func() { a.f.Key, a.f.KeyID = next, "two" })
 	a.provider.keysAt = time.Now().Add(-time.Minute) // it does not look for a new one more often than every 10 seconds
 	a.browser().signIn().me(http.StatusOK)
 }
@@ -510,7 +513,7 @@ func TestSignOut(t *testing.T) {
 	if status := post(b, ""); status != http.StatusNoContent {
 		t.Errorf("got %d", status)
 	}
-	if a.f.goingOn() != 0 {
+	if a.f.GoingOn() != 0 {
 		t.Error("the session at the provider goes on")
 	}
 	b.me(http.StatusUnauthorized)
@@ -519,7 +522,7 @@ func TestSignOut(t *testing.T) {
 	}
 	// with the provider away it is over here all the same
 	b.signIn()
-	a.f.set(func() { a.f.down = true })
+	a.f.Set(func() { a.f.Down = true })
 	if status := post(b, ""); status != http.StatusNoContent || len(a.store.sessions) != 0 {
 		t.Errorf("got %d, %d sessions", status, len(a.store.sessions))
 	}
@@ -527,7 +530,7 @@ func TestSignOut(t *testing.T) {
 
 func TestSessionsEnd(t *testing.T) {
 	a := start(t, nil)
-	a.f.set(func() { a.f.expires = 86400 })
+	a.f.Set(func() { a.f.Expires = 86400 })
 	b := a.browser().signIn()
 	a.later(29 * time.Minute)
 	b.me(http.StatusOK)

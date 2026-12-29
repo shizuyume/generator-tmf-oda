@@ -207,6 +207,12 @@ const gates = [
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
   {
+    name: 'infra (RabbitMQ and Keycloak in Docker: what is in the files, without starting them)',
+    cmd: ['shared/tools/infra-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
     name: 'bff (bff/v1 schema and example, and what cannot work is refused: shared/bff)',
     cmd: ['shared/tools/bff-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),

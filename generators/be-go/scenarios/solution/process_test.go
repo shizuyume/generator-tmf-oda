@@ -69,26 +69,39 @@ type proc struct {
 	stop func()
 }
 
-// settings are those of a process called name that serves components; the others are at PEERS.
-func processOf(t *testing.T, name, components string, port int, more map[string]string) *config.Config {
+// settingsOf a process called name that serves components.
+func settingsOf(t *testing.T, name, components string, port int) map[string]string {
 	t.Helper()
 	may := filepath.Join(t.TempDir(), "rbac.yaml")
 	if err := os.WriteFile(may, []byte(`roles: {api-key: ["*"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range map[string]string{"DATABASE_URL": where(t), "SERVICE_NAME": name, "HOST": "127.0.0.1", "PORT": strconv.Itoa(port), "COMPONENTS": components, "PEERS": "",
+	return map[string]string{"DATABASE_URL": where(t), "SERVICE_NAME": name, "HOST": "127.0.0.1", "PORT": strconv.Itoa(port), "COMPONENTS": components, "PEERS": "",
 		"AUTH_MODE": "entry", "ENTRY_SECRET": secret, "API_KEY": testKey, "RBAC_FILE": may, "BROKER": "none", "LOG_LEVEL": "error",
-		"OUTBOX_POLL_INTERVAL": "50ms", "SHUTDOWN_DELAY": "0s", "RATE_LIMIT_RPS": "0"} {
+		"OUTBOX_POLL_INTERVAL": "50ms", "SHUTDOWN_DELAY": "0s", "RATE_LIMIT_RPS": "0"}
+}
+
+// loaded is what a command of the application reads from settings.
+func loaded(t *testing.T, command string, settings map[string]string) *config.Config {
+	t.Helper()
+	for k, v := range settings {
 		t.Setenv(k, v)
 	}
-	for k, v := range more {
-		t.Setenv(k, v)
-	}
-	cfg, err := config.Load("serve")
+	cfg, err := config.Load(command)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return cfg
+}
+
+// processOf serves components; the others are at PEERS.
+func processOf(t *testing.T, name, components string, port int, more map[string]string) *config.Config {
+	t.Helper()
+	settings := settingsOf(t, name, components, port)
+	for k, v := range more {
+		settings[k] = v
+	}
+	return loaded(t, "serve", settings)
 }
 
 func start(t *testing.T, cfg *config.Config) *proc {

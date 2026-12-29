@@ -53,6 +53,12 @@ type Peers interface {
 	To(component string) (*http.Client, string, error)
 }
 
+// SignInPath tells how people sign in, before they have (kontrak/bff-api.md, 2). The process that keeps them
+// answers, as it does at the other addresses for that.
+const SignInPath = "/bff/sign-in"
+
+var signInPaths = map[string]string{SignInPath: http.MethodGet, "/bff/login": http.MethodGet, "/bff/callback": http.MethodGet, "/bff/logout": http.MethodPost}
+
 // Door is the front door.
 type Door struct {
 	cfg   Config
@@ -65,7 +71,7 @@ type Door struct {
 
 // New returns the door. Nothing is asked of a component yet.
 func New(cfg Config, peers Peers) (*Door, error) {
-	d := &Door{cfg: cfg, peers: peers, sites: http.NewCrossOriginProtection(), out: transport()}
+	d := &Door{cfg: cfg, peers: peers, sites: http.NewCrossOriginProtection(), out: Transport}
 	if cfg.Logger == nil {
 		d.cfg.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -128,6 +134,11 @@ func (d *Door) Register(e *gin.Engine, guards ...gin.HandlerFunc) {
 		h := d.forward(r)
 		e.Any(r.BasePath, h)
 		e.Any(r.BasePath+"/*rest", h)
+		if r.Component == d.cfg.People {
+			for path, method := range signInPaths {
+				e.Handle(method, path, h)
+			}
+		}
 	}
 	e.NoRoute(d.page)
 }

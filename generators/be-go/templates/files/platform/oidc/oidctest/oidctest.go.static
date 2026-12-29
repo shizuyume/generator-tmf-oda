@@ -1,0 +1,274 @@
+// Package oidctest is an OpenID Connect provider for tests, like Keycloak: it signs real tokens, keeps
+// sessions, and can be told to misbehave. It listens on this computer only.
+package oidctest
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+// Provider is one with a single application and a single person, who is signed in at once.
+type Provider struct {
+	*httptest.Server
+	t testing.TB
+
+	// Change these with Set once requests are coming in.
+	ID, Secret string // the application it knows
+	Subject    string // of the person
+	Login      string
+	Roles      []string
+	Key        *rsa.PrivateKey
+	KeyID      string
+
+	mu      sync.Mutex
+	codes   map[string]granted
+	refresh map[string]string // refresh token → session
+	asked   map[string]int    // requests by path
+
+	// Issued is every token it has given out, and Sessions those that are still going on.
+	Issued   []string
+	Sessions map[string]bool
+
+	// How it misbehaves.
+	Down         bool
+	Signs        *rsa.PrivateKey                  // instead of the key it shows
+	Alter        func(jwt.MapClaims)              // of the ID token
+	Expires      int                              // seconds an access token lasts
+	Rotates      bool                             // a refresh token is good for one time
+	OnlyInAccess bool                             // roles are only in the access token, as in a new realm
+	Slow         func()                           // runs before it renews
+	Answer       func(w http.ResponseWriter) bool // instead of what the token endpoint says
+}
+
+// granted is what a code stands for.
+type granted struct{ challenge, nonce, redirect, session string }
+
+var once sync.Once
+var keyA, keyB *rsa.PrivateKey
+
+// Keys are two that tests can sign with; the first one is the provider's own at first.
+func Keys(t testing.TB) (a, b *rsa.PrivateKey) {
+	once.Do(func() {
+		var err error
+		if keyA, err = rsa.GenerateKey(rand.Reader, 2048); err == nil {
+			keyB, err = rsa.GenerateKey(rand.Reader, 2048)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	return keyA, keyB
+}
+
+// New starts a provider that ends with the test.
+func New(t testing.TB) *Provider {
+	a, _ := Keys(t)
+	f := &Provider{t: t, ID: "shop", Secret: "a-secret/with+signs", Key: a, KeyID: "one", Subject: "sub-budi", Login: "budi", Roles: []string{"sales"},
+		codes: map[string]granted{}, Sessions: map[string]bool{}, refresh: map[string]string{}, asked: map[string]int{}, Expires: 300}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /realms/shop/.well-known/openid-configuration", f.about)
+	mux.HandleFunc("GET /realms/shop/auth", f.auth)
+	mux.HandleFunc("POST /realms/shop/token", f.token)
+	mux.HandleFunc("GET /realms/shop/certs", f.certs)
+	mux.HandleFunc("POST /realms/shop/logout", f.logout)
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.asked[strings.TrimPrefix(r.URL.Path, "/realms/shop")]++
+		down := f.Down
+		f.mu.Unlock()
+		if down {
+			panic(http.ErrAbortHandler) // the connection breaks
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+// Issuer is what to put into OIDC_ISSUER.
+func (f *Provider) Issuer() string { return f.URL + "/realms/shop" }
+
+// Set changes something while requests are coming in.
+func (f *Provider) Set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
+// Times is how often an address was asked for: /token, /auth, …
+func (f *Provider) Times(path string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.asked[path]
+}
+
+func answer(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (f *Provider) about(w http.ResponseWriter, _ *http.Request) {
+	answer(w, http.StatusOK, map[string]any{"issuer": f.Issuer(), "authorization_endpoint": f.Issuer() + "/auth", "token_endpoint": f.Issuer() + "/token",
+		"jwks_uri": f.Issuer() + "/certs", "end_session_endpoint": f.Issuer() + "/logout", "code_challenge_methods_supported": []string{"S256"}})
+}
+
+func (f *Provider) certs(w http.ResponseWriter, _ *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b64 := base64.RawURLEncoding.EncodeToString
+	one := func(kid, use, alg string, key *rsa.PrivateKey) map[string]any {
+		return map[string]any{"kty": "RSA", "use": use, "alg": alg, "kid": kid, "n": b64(key.N.Bytes()), "e": b64(big.NewInt(int64(key.E)).Bytes())}
+	}
+	// Keycloak shows a key for encryption as well
+	answer(w, http.StatusOK, map[string]any{"keys": []any{one("other", "enc", "RSA-OAEP", f.Key), one(f.KeyID, "sig", "RS256", f.Key)}})
+}
+
+// auth lets whoever comes sign in as f.Login at once.
+func (f *Provider) auth(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	q := r.URL.Query()
+	if q.Get("client_id") != f.ID || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || !strings.Contains(q.Get("scope"), "openid") {
+		f.t.Errorf("a request the provider does not take: %v", q)
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	code, session := random(), random()
+	f.Sessions[session] = true
+	f.codes[code] = granted{challenge: q.Get("code_challenge"), nonce: q.Get("nonce"), redirect: q.Get("redirect_uri"), session: session}
+	back, _ := url.Parse(q.Get("redirect_uri"))
+	back.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}, "session_state": {session}, "iss": {f.Issuer()}}.Encode()
+	http.Redirect(w, r, back.String(), http.StatusFound)
+}
+
+func (f *Provider) client(r *http.Request) bool {
+	id, secret, basic := r.BasicAuth()
+	if !basic {
+		return f.Secret == "" && r.FormValue("client_id") == f.ID
+	}
+	id, _ = url.QueryUnescape(id)
+	secret, _ = url.QueryUnescape(secret)
+	return id == f.ID && secret == f.Secret
+}
+
+func (f *Provider) token(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	slow, instead := f.Slow, f.Answer
+	f.mu.Unlock()
+	if slow != nil && r.FormValue("grant_type") == "refresh_token" {
+		slow()
+	}
+	if instead != nil && instead(w) {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	no := func(status int, code string) {
+		answer(w, status, map[string]string{"error": code, "error_description": "Not " + code})
+	}
+	if !f.client(r) {
+		no(http.StatusUnauthorized, "invalid_client")
+		return
+	}
+	session, nonce := "", ""
+	switch r.FormValue("grant_type") {
+	case "authorization_code":
+		g, ok := f.codes[r.FormValue("code")]
+		delete(f.codes, r.FormValue("code"))
+		if !ok || g.redirect != r.FormValue("redirect_uri") || g.challenge != challenge(r.FormValue("code_verifier")) {
+			no(http.StatusBadRequest, "invalid_grant")
+			return
+		}
+		session, nonce = g.session, g.nonce
+	case "refresh_token":
+		session = f.refresh[r.FormValue("refresh_token")]
+		if session == "" || !f.Sessions[session] {
+			no(http.StatusBadRequest, "invalid_grant")
+			return
+		}
+		if f.Rotates {
+			delete(f.refresh, r.FormValue("refresh_token"))
+		}
+	default:
+		no(http.StatusBadRequest, "unsupported_grant_type")
+		return
+	}
+	refresh := random()
+	f.refresh[refresh] = session
+	now := time.Now()
+	said := jwt.MapClaims{"iss": f.Issuer(), "sub": f.Subject, "aud": f.ID, "azp": f.ID, "iat": now.Unix(), "exp": now.Add(time.Duration(f.Expires) * time.Second).Unix(),
+		"sid": session, "preferred_username": f.Login, "name": "Somebody", "roles": f.Roles}
+	access := maps.Clone(said)
+	access["aud"], access["realm_access"] = "account", map[string]any{"roles": f.Roles}
+	delete(access, "roles")
+	if f.OnlyInAccess {
+		delete(said, "roles")
+	}
+	if nonce != "" {
+		said["nonce"] = nonce
+	}
+	if f.Alter != nil {
+		f.Alter(said)
+	}
+	out := map[string]any{"access_token": f.sign(access), "refresh_token": refresh, "id_token": f.sign(said), "expires_in": f.Expires, "refresh_expires_in": 1800, "token_type": "Bearer"}
+	f.Issued = append(f.Issued, out["access_token"].(string), refresh, out["id_token"].(string))
+	answer(w, http.StatusOK, out)
+}
+
+func (f *Provider) sign(said jwt.MapClaims) string {
+	key := f.Key
+	if f.Signs != nil {
+		key = f.Signs
+	}
+	t := jwt.NewWithClaims(jwt.SigningMethodRS256, said)
+	t.Header["kid"] = f.KeyID
+	text, err := t.SignedString(key)
+	if err != nil {
+		f.t.Error(err)
+	}
+	return text
+}
+
+func (f *Provider) logout(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.client(r) {
+		answer(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	delete(f.Sessions, f.refresh[r.FormValue("refresh_token")])
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// GoingOn is how many sessions there are.
+func (f *Provider) GoingOn() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.Sessions)
+}
+
+func random() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b) // it never fails
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}

@@ -115,7 +115,7 @@ func Load() (*Config, error) {
 	r := reader{errs: &errs}
 	c := &Config{
 		ServiceName:     r.str("SERVICE_NAME", {{quote .Service}}),
-		Host:            r.str("HOST", ""),
+		Host:            r.str("HOST", {{if .Solution}}"127.0.0.1"), // only this computer, unless something else is said{{else}}""),{{end}}
 		Port:            r.int("PORT", {{.Port}}),
 		ShutdownDelay:   r.dur("SHUTDOWN_DELAY", 5*time.Second),
 		ShutdownTimeout: r.dur("SHUTDOWN_TIMEOUT", 20*time.Second),

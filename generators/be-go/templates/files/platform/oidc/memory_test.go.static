@@ -1,0 +1,114 @@
+package oidc
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+)
+
+// memory is a Store without a database.
+type memory struct {
+	mu       sync.Mutex
+	attempts map[string][3]any
+	sessions map[string]Kept
+	leases   map[string]time.Time
+	roles    map[string][]string
+}
+
+func newMemory() *memory {
+	return &memory{attempts: map[string][3]any{}, sessions: map[string]Kept{}, leases: map[string]time.Time{}, roles: map[string][]string{}}
+}
+
+func (m *memory) Start(_ context.Context, state, browser, sealed string, until time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.attempts[state] = [3]any{browser, sealed, until}
+	return nil
+}
+
+func (m *memory) Take(_ context.Context, state string, now time.Time) (string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a, ok := m.attempts[state]
+	if !ok || !now.Before(a[2].(time.Time)) {
+		return "", "", nil
+	}
+	delete(m.attempts, state)
+	return a[0].(string), a[1].(string), nil
+}
+
+func (m *memory) Add(_ context.Context, s Kept) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions[s.Token] = s
+	return nil
+}
+
+func (m *memory) Find(_ context.Context, token string, now, idle time.Time) (*Kept, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[token]
+	if !ok || !now.Before(s.EndsAt) || !s.SeenAt.After(idle) {
+		return nil, nil
+	}
+	return &s, nil
+}
+
+func (m *memory) Seen(_ context.Context, token string, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.sessions[token]; ok {
+		s.SeenAt = now
+		m.sessions[token] = s
+	}
+	return nil
+}
+
+func (m *memory) Lease(_ context.Context, token string, now, until time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[token]
+	if !ok || s.FreshUntil.After(now) || m.leases[token].After(now) {
+		return false, nil
+	}
+	m.leases[token] = until
+	return true, nil
+}
+
+func (m *memory) Renew(_ context.Context, s Kept) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if old, ok := m.sessions[s.Token]; ok {
+		old.Refresh, old.FreshUntil, old.VouchedUntil = s.Refresh, s.FreshUntil, s.VouchedUntil
+		m.sessions[s.Token] = old
+	}
+	delete(m.leases, s.Token)
+	return nil
+}
+
+func (m *memory) Remove(_ context.Context, token string) (*Kept, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[token]
+	if !ok {
+		return nil, nil
+	}
+	delete(m.sessions, token)
+	return &s, nil
+}
+
+func (m *memory) Roles(_ context.Context, person, _ string, roles []string, _ time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.roles[person] = slices.Clone(roles)
+	return nil
+}
+
+func (m *memory) Tidy(context.Context, time.Time, time.Time) error { return nil }
+
+func (m *memory) of(person string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.roles[person]
+}

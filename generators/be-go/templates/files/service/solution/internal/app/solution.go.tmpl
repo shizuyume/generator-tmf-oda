@@ -104,6 +104,8 @@ func more(ctx context.Context, cfg *config.Config, log *slog.Logger, cmd string,
 		return createDatabase(ctx, cfg)
 	case cmd == "ready":
 		return ready(ctx, cfg)
+	case cmd == "bff":
+		return runDoor(ctx, cfg, log)
 	}
 	var own []string
 	for _, c := range served(cfg) {
@@ -119,7 +121,7 @@ func more(ctx context.Context, cfg *config.Config, log *slog.Logger, cmd string,
 			return c.command(ctx, deps(cfg, db, log, auth.OwnPermissions()), args)
 		}
 	}
-	return fmt.Errorf("unknown command %q (serve | migrate up|status|down|force|tables | seed [--force] | events status|requeue{{if .Has "access"}} | accounts reset <login>{{end}} | database create | ready%s)",
+	return fmt.Errorf("unknown command %q (serve | bff | migrate up|status|down|force|tables | seed [--force] | events status|requeue{{if .Has "access"}} | accounts reset <login>{{end}} | database create | ready%s)",
 		cmd, strings.Join(own, ""))
 }
 
@@ -202,6 +204,15 @@ func verifier(ctx context.Context, cfg *config.Config, d runtime.Deps) (auth.Ver
 	switch cfg.AuthMode {
 {{- if .Has "access"}}
 	case "password":
+{{- if .Has "oidc"}}
+		if at := sso(cfg); at != nil {
+			if err := at.Check(); err != nil {
+				return nil, err
+			}
+			in = append(in, d.SSO) // whoever has signed in here before, with a password, has to do so there
+			break
+		}
+{{- end}}
 		in = append(in, d.Accounts)
 {{- end}}
 	case "jwt":
@@ -318,6 +329,3 @@ func direct(db *gorm.DB) broker.Publisher {
 	}
 	return broker.Noop{}
 }
-
-// door is what answers at PORT.
-func door(_ *config.Config, engine http.Handler) http.Handler { return engine }
