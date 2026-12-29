@@ -10,6 +10,10 @@ import { NEUDELA_LAB } from '../../shared/paths.mjs';
 const SRC = path.join(NEUDELA_LAB, 'src');
 const ROOT = url.pathToFileURL(SRC).href;
 
+// The app writes days and numbers the way the browser's language variant does (format.ts), and Node takes
+// that from the computer: en-ID here, en-US there. The checks expect what a browser set to en-US shows.
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US', languages: ['en-US'] }, configurable: true, writable: true });
+
 registerHooks({
   resolve(specifier, context, next) {
     if (!specifier.startsWith('.') || !context.parentURL?.startsWith(ROOT)) return next(specifier, context);
