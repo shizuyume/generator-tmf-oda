@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { combined } from './bff.mjs';
 import { readYaml } from './lines.mjs';
 import { lockOf, readLock, writeLock } from './lock.mjs';
 import { meant } from './names.mjs';
@@ -59,7 +60,15 @@ export async function planned(model, { results, force = false, moved: confirmed 
   for (const step of ordered(steps)) {
     given.known = lock?.steps?.[step.name] ?? {};
     given.results[step.name] = await step.dryRun(model, given);
-    if (step.name === 'backend') problems.push(...grantsOfNothing(model, given.capabilities));
+    if (step.name !== 'backend') continue;
+    problems.push(...grantsOfNothing(model, given.capabilities));
+    // what the front door carries out can only be checked with what the components can do
+    const bff = combined(model, given.capabilities);
+    problems.push(...bff.problems);
+    if (bff.definitions) {
+      model.definitions = bff.definitions;
+      given.results[step.name] = await step.dryRun(model, given);
+    }
   }
   const conflicts = Object.entries(given.results).flatMap(([name, r]) => r.conflicts.map((f) => `${name}/${f}`));
   return { model, given, problems, conflicts, decisions: moved(model, lock, confirmed), steps: ordered(steps) };

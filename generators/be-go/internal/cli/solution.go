@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -141,6 +142,9 @@ func readModel(file string) (*solutionModel, error) {
 	}
 	if m.Name == "" || len(m.Components) == 0 {
 		return nil, fmt.Errorf("%s: a solution has a name and components", file)
+	}
+	if b := bytes.TrimSpace(m.Bff); len(b) > 0 && b[0] != '{' && string(b) != "null" {
+		return nil, fmt.Errorf("%s: bff is what the front door carries out, combined by generators/shared/bff, and not a list of files", file)
 	}
 	return &m, nil
 }

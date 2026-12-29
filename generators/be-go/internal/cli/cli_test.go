@@ -180,6 +180,8 @@ func TestSolution(t *testing.T) {
 		"a file that is not there": {strings.Replace(two, "procurement.domain.yaml", "missing.domain.yaml", 1), ExitBadArgs},
 		"the same address for two": {strings.Replace(two, `"kind":"domain"`, `"basePath":"tmf-api/siteInspection/v1","kind":"domain"`, 1), ExitPlanError},
 		"an id the service needs":  {strings.Replace(two, `"id":"buy"`, `"id":"platform"`, 1), ExitPlanError},
+		"bff files, not combined":  {strings.Replace(two, `"port":4800,`, `"port":4800,"bff":[{"path":"bff/a.yaml","file":"a.yaml"}],`, 1), ExitBadArgs},
+		"no bff at all":            {strings.Replace(two, `"port":4800,`, `"port":4800,"bff":[],`, 1), ExitBadArgs},
 	} {
 		write(c.model)
 		if code, _, stderr := run(t, "solution", "--model", model, "--out", filepath.Join(dir, "other")); code != c.code {

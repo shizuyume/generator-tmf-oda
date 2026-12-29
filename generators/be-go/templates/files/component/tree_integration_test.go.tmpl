@@ -41,6 +41,9 @@ func Test{{exported .C.Package}}Tree(t *testing.T) {
 {{- range $r := .C.Resources}}
 		{{quote .Root.Class}}: {name: {{quote .Name}}, path: {{quote (printf "/%s/%s" $.C.BasePath .Segment)}}, files: {{quote (printf "../../internal/%s/%s/testdata" $.C.Package .Package)}}, small: {{quote .SamplePayload}},
 			create: {{and .Ops.Create (not ($.C.MakesBy .))}}, update: {{.Ops.Update}}, remove: {{.Ops.Delete}}, list: {{.Ops.List}}, takesID: {{.TakesID}}, text: {{with .SampleText}}{{quote .Wire}}{{else}}""{{end}},
+{{- with .UniqueSent}}
+			unique: []string{ {{- range .}}{{quote .Wire}}, {{end -}} },
+{{- end}}
 			examples: []string{ {{- range .Seeds}}
 				{{quote .}},{{end}}
 			},

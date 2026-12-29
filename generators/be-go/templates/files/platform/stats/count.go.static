@@ -229,8 +229,9 @@ func (c *query) per(q *gorm.DB, key string) *gorm.DB {
 	if c.s.Fields[c.ask.Sum].List == "" && c.s.Fields[c.ask.By].List == "" {
 		return q.Select(key+` AS "key", count(*) AS "n", `+sum+` AS "s", `+others+` AS "others"`, unit...).Clauses(groupBy(1))
 	}
-	// a record counts once, however many of its rows there are: first the rows of each, then the records
-	one := q.Select(key+` AS "key", `+quote(c.s.Table, "id")+` AS "id", `+sum+` AS "s", `+others+` AS "others"`, unit...).Clauses(groupBy(2))
+	// a record counts once, however many of its rows there are: first the rows of each, then the records. The
+	// rows are sorted by their id bytes: the order of a language is slow (seconds on Windows) and means nothing here
+	one := q.Select(key+` AS "key", `+quote(c.s.Table, "id")+`::text COLLATE "C" AS "id", `+sum+` AS "s", `+others+` AS "others"`, unit...).Clauses(groupBy(2))
 	return c.fresh().Table(`(?) AS "one"`, one).Select(`"key", count(*) AS "n", sum("s") AS "s", sum("others")::bigint AS "others"`).Clauses(groupBy(1))
 }
 
@@ -285,7 +286,7 @@ func (c *query) groups(out *Answer) error {
 	f := c.s.Fields[c.ask.By]
 	q, column := c.join(c.rows(c.base), c.ask.By, "_by")
 	q = q.Session(&gorm.Session{}) // two statements begin with it
-	key := "nullif(" + column(f.Column) + "::text, '')"
+	key := "nullif(" + column(f.Column) + "::text, '') COLLATE \"C\"" // groups, compared byte by byte: see per
 	order := `"n" DESC, "key"`
 	if c.ask.Sum != "" {
 		order = `"s" DESC, ` + order

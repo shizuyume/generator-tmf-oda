@@ -51,11 +51,16 @@ const differences = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((k
  * The fixture in one topology, generated into a folder of its own. Its copy is as deep below generators/ as the
  * fixture itself, because it refers to a file of the Go generator.
  */
-async function plan(mode, { force = false } = {}) {
-  const dir = path.join(ROOT, mode, 'small');
-  const results = path.join(ROOT, mode, 'results');
+async function plan(mode, { force = false, bff = null, folder = mode } = {}) {
+  const dir = path.join(ROOT, folder, 'small');
+  const results = path.join(ROOT, folder, 'results');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'solution.yaml'), right.replace('mode: single', `mode: ${mode}`));
+  let text = right.replace('mode: single', `mode: ${mode}`);
+  if (bff) {
+    fs.writeFileSync(path.join(dir, 'door.bff.yaml'), bff);
+    text += '\nbff: [door.bff.yaml]\n';
+  }
+  fs.writeFileSync(path.join(dir, 'solution.yaml'), text);
   const found = await checkSolution(path.join(dir, 'solution.yaml'), { results });
   if (!found.model) throw new Error(`the fixture in ${mode} is wrong:\n${written(found)}`);
   const out = await planned(found.model, { results, force });
@@ -95,6 +100,22 @@ const forced = await plan('single', { force: true });
 check('--force writes over it', !forced.conflicts.length && forced.given.results.backend.written.includes(owned), forced.given.results.backend.written.slice(0, 5).join('\n'));
 await generated(forced);
 check('and then the backend is as it was', !differences(first, tree(path.join(single.out, 'backend'))).length);
+
+// ── what the front door carries out (bff) ──
+const door = (out) => JSON.parse(fs.readFileSync(path.join(out, 'backend', 'internal', 'app', 'bff.json'), 'utf8'));
+const none = door(single.out);
+check('without bff the door has nothing of its own to do, and can read that', Array.isArray(none.views) && Array.isArray(none.actions) && !none.views.length,
+  JSON.stringify(none).slice(0, 200));
+const view = (resource) => `apiVersion: bff/v1\nkind: Bff\nviews:\n  - name: person\n    title: Orang\n    ask:\n      person: { type: reference, to: ${resource}, required: true }\n    read:\n      person: { get: ${resource}, id: { from: ask.person }, required: true }\n`;
+const withView = await plan('single', { bff: view('party.individual'), folder: 'bff' });
+check('a bff file is checked with what the components can do', !withView.problems.length, JSON.stringify(withView.problems));
+if (!withView.problems.length) await generated(withView);
+const carried = !withView.problems.length && door(withView.out);
+check('and the door carries out what it says', carried && carried.views.length === 1 && carried.views[0].name === 'person' && carried.views[0].title === 'Orang',
+  JSON.stringify(carried).slice(0, 300));
+const wrongView = await plan('single', { bff: view('party.individu'), folder: 'bff-wrong' });
+check('a bff file that names what is not there stops generate, with its line',
+  wrongView.problems.some((p) => p.file === 'door.bff.yaml' && p.line > 1 && /party\.individu tidak ada/.test(p.what)), JSON.stringify(wrongView.problems));
 
 for (const f of failures) console.log(`FAIL  ${f}`);
 console.log(failures.length ? `${failures.length} of ${passed + failures.length} checks failed` : `PASS  ${passed} checks of what generate writes (${first.size} files)`);

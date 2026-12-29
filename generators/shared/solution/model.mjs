@@ -91,5 +91,9 @@ export function modelOf(solution) {
   };
 }
 
-/** The model for the Go generator: without what only Node reads. */
-export const asJSON = (model) => JSON.stringify({ ...model, components: model.components.map(({ ir, ...c }) => c) }, null, 2);
+/**
+ * The model for the Go generator: without what only Node reads. bff is what the front door carries out, combined
+ * and checked (bff.mjs); without it the door has nothing of its own to do.
+ */
+export const asJSON = ({ definitions, ...model }) =>
+  JSON.stringify({ ...model, bff: definitions, components: model.components.map(({ ir, ...c }) => c) }, null, 2);
