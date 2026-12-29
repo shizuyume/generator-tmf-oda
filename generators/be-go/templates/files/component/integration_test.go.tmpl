@@ -20,7 +20,7 @@ func Test{{exported .C.Package}}Lifecycle(t *testing.T) {
 	base := "/{{.C.BasePath}}"
 	_, _ = e, base
 {{- range $r := .C.Resources}}
-{{- if and .Ops.Create .Ops.Retrieve}}
+{{- if and .Ops.Create .Ops.Retrieve (not ($.C.MakesBy .))}}
 	t.Run({{quote .Name}}, func(t *testing.T) {
 {{- if .RequiresResourceRefs}}
 		t.Skip("the sample payload references other resources that must exist first")
@@ -86,7 +86,7 @@ func Test{{exported .C.Package}}AtOnce(t *testing.T) {
 	base := "/{{.C.BasePath}}"
 	_, _ = e, base
 {{- range .C.Resources}}
-{{- if and .Ops.Create .Ops.Retrieve .Ops.Delete (not .RequiresResourceRefs)}}
+{{- if and .Ops.Create .Ops.Retrieve .Ops.Delete (not .RequiresResourceRefs) (not ($.C.MakesBy .))}}
 	t.Run({{quote .Name}}, func(t *testing.T) {
 		list := base + "/{{.Segment}}"
 		payload := func(mark string) string {

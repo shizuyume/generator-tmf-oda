@@ -1,0 +1,123 @@
+package filter
+
+import (
+	"errors"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// An order with items; an item is about a product, which has characteristics, and can have items in it.
+func orderTree() *Tree {
+	return &Tree{Table: "order",
+		Attrs: map[string]Attr{"id": {Column: "id"}, "name": {Column: "name"}, "priority": {Column: "priority", Type: Integer}},
+		Ones:  map[string]Branch{"account": {Column: "account_id", To: accountTree}},
+		Lists: map[string]Branch{"item": {Column: "owner_id", To: itemTree}, "label": {Column: "owner_id", To: labelTree}},
+	}
+}
+func accountTree() *Tree {
+	return &Tree{Table: "account", Attrs: map[string]Attr{"id": {Column: "ref_id"}, "name": {Column: "name"}}}
+}
+func labelTree() *Tree { return &Tree{Table: "label", Attrs: map[string]Attr{"": {Column: "value"}}} }
+func itemTree() *Tree {
+	return &Tree{Table: "item", Attrs: map[string]Attr{"action": {Column: "action"}}, Ones: map[string]Branch{"product": {Column: "product_id", To: productTree}},
+		Lists: map[string]Branch{"item": {Column: "parent_id", To: itemTree}}}
+}
+func productTree() *Tree {
+	return &Tree{Table: "product", Attrs: map[string]Attr{"id": {Column: "ref_id"}}, Lists: map[string]Branch{"characteristic": {Column: "owner_id", To: characteristicTree}}}
+}
+func characteristicTree() *Tree {
+	return &Tree{Table: "characteristic", Attrs: map[string]Attr{"name": {Column: "name"}}, Mixed: map[string]Mixed{"value": {Text: "value", Number: "value_number", Boolean: "value_boolean", List: &Branch{Column: "owner_id", To: valueTree}}}}
+}
+func valueTree() *Tree {
+	return &Tree{Table: "value", Mixed: map[string]Mixed{"": {Text: "value", Number: "value_number"}}}
+}
+
+func treeQuery(t *testing.T, query string) (string, []any) {
+	t.Helper()
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := BuildTree(orderTree(), q, Limits{})
+	if err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	var sql []string
+	var args []any
+	for _, w := range out.Where {
+		if strings.Count(w.SQL, "?") != len(w.Args) {
+			t.Fatalf("%s: %d values for %s", query, len(w.Args), w.SQL)
+		}
+		sql, args = append(sql, w.SQL), append(args, w.Args...)
+	}
+	return strings.Join(sql, "; "), args
+}
+
+func TestTreeQueries(t *testing.T) {
+	for query, want := range map[string]string{
+		"id=1":                            `"order"."id" IN (SELECT "a0"."id" FROM "order" AS "a0" WHERE "a0"."id" IS NOT NULL AND ("a0"."id" = ?))`,
+		"account.name=x":                  `"order"."id" IN (SELECT "a0"."id" FROM "order" AS "a0" LEFT JOIN "account" AS "a0_0" ON "a0_0"."id" = "a0"."account_id" WHERE "a0"."id" IS NOT NULL AND ("a0_0"."name" = ?))`,
+		"label=x":                         `"order"."id" IN (SELECT "a0"."id" FROM "order" AS "a0" WHERE "a0"."id" IS NOT NULL AND ("a0"."id" IN (SELECT "a1"."owner_id" FROM "label" AS "a1" WHERE "a1"."owner_id" IS NOT NULL AND ("a1"."value" = ?))))`,
+		"item.item.action=add":            `"order"."id" IN (SELECT "a0"."id" FROM "order" AS "a0" WHERE "a0"."id" IS NOT NULL AND ("a0"."id" IN (SELECT "a1"."owner_id" FROM "item" AS "a1" WHERE "a1"."owner_id" IS NOT NULL AND ("a1"."id" IN (SELECT "a2"."parent_id" FROM "item" AS "a2" WHERE "a2"."parent_id" IS NOT NULL AND ("a2"."action" = ?))))))`,
+		"nothing=1&item.nothing=2&item=3": "",
+	} {
+		if got, _ := treeQuery(t, query); got != want {
+			t.Errorf("%s:\n%s\n%s", query, got, want)
+		}
+	}
+}
+
+// Keys that go through the same list are about the same element of it.
+func TestTreeKeysAboutOneElement(t *testing.T) {
+	sql, args := treeQuery(t, "item.product.characteristic.name=colour&item.product.characteristic.value=red&item.action=add")
+	if n := strings.Count(sql, `FROM "item"`); n != 1 {
+		t.Errorf("%d items: %s", n, sql)
+	}
+	if n := strings.Count(sql, `FROM "characteristic"`); n != 1 {
+		t.Errorf("%d characteristics: %s", n, sql)
+	}
+	if len(args) != 4 { // the value is looked for among those of a list as well
+		t.Errorf("%v", args)
+	}
+	sql, _ = treeQuery(t, "filter="+url.QueryEscape(`item.product.characteristic[?(@.name=='colour' && @.value=='red')]`))
+	if n := strings.Count(sql, `FROM "characteristic"`); n != 1 || !strings.Contains(sql, " AND ") {
+		t.Errorf("%d characteristics: %s", n, sql)
+	}
+}
+
+func TestTreeMixedValues(t *testing.T) {
+	for query, want := range map[string]struct {
+		has, not string
+		args     int
+	}{
+		"item.product.characteristic.value=16":                 {`"value_number" = ?`, "value_boolean", 4},
+		"item.product.characteristic.value=true":               {`"value_boolean" = ?`, "value_number", 3},
+		"item.product.characteristic.value.gt=16":              {`"value_number" > ?`, `"value" > ?`, 2},
+		"item.product.characteristic.value.gt=m":               {`"value" > ?`, "value_number", 2},
+		"item.product.characteristic.value.ne=16":              {"NOT COALESCE(", "<>", 4},
+		"filter=$[?(@.item.product.characteristic.value==16)]": {`"value_number" = ?`, "value_boolean", 4},
+	} {
+		sql, args := treeQuery(t, query)
+		if !strings.Contains(sql, want.has) || strings.Contains(sql, want.not) || len(args) != want.args {
+			t.Errorf("%s: %v %s", query, args, sql)
+		}
+	}
+}
+
+func TestTreeRefusesWhatItDoesNotKnow(t *testing.T) {
+	for _, query := range []string{
+		`filter=$[?(@.item.nothing=='x')]`, `filter=nothing[?(@.id=='x')]`, `filter=account[?(@.id=='x')]`, `filter=item[?(@.action=='x')`, "priority=high", "sort=nothing",
+	} {
+		q, _ := url.ParseQuery(strings.ReplaceAll(query, "&&", "%26%26"))
+		var fe *Error
+		if _, err := BuildTree(orderTree(), q, Limits{}); !errors.As(err, &fe) {
+			t.Errorf("%s: %v", query, err)
+		}
+	}
+	q := url.Values{"name": {"x"}, "sort": {"-priority"}, "item.action": {"a,b"}}
+	out, err := BuildTree(orderTree(), q, Limits{})
+	if err != nil || len(out.Where) != 2 || len(out.OrderBy) != 1 || !strings.Contains(out.Where[1].SQL, " OR ") {
+		t.Errorf("%+v %v", out, err)
+	}
+}

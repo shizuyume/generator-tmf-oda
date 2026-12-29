@@ -1,0 +1,151 @@
+package {{.R.Package}}
+
+import (
+	"encoding/json"
+	"time"
+
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/tmf"
+	"{{.Module}}/internal/platform/tree"
+)
+
+var (
+	_ = time.Time{}
+	_ json.RawMessage
+	_ tmf.Decimal
+	_ tree.Any
+)
+{{range .R.Models}}{{$m := .}}{{if not .List}}
+// {{.InputName}} is a decoded {{.Class}} payload; each property keeps its
+// absent / null / set state.
+type {{.InputName}} struct {
+{{- range .WireFields}}
+	{{.Name}} jsonx.Field[{{.WireType}}]
+{{- end}}
+{{- range .Mixed}}
+	{{.Name}} jsonx.Field[tree.Any]
+{{- end}}
+{{- range .Refs}}
+	{{.Name}} jsonx.Field[*{{.Model.InputName}}]
+{{- end}}
+{{- range .WireChildren}}
+	{{.Name}} jsonx.Field[[]{{.ItemType}}]
+{{- end}}
+{{- with .Nest}}
+	{{.Name}} jsonx.Field[[]*{{$m.InputName}}]
+{{- end}}
+}
+
+func decode{{.Class}}(o jsonx.Obj, p string, errs *jsonx.Errs) *{{.InputName}} {
+	in := &{{.InputName}}{}
+{{- if eq .Kind "root"}}
+	tree.Shallow(o, errs)
+{{- end}}
+{{- range .WireFields}}
+	in.{{.Name}} = jsonx.Get[{{.WireType}}](o, {{quote .Wire}}, p, errs)
+{{- end}}
+{{- range .Mixed}}
+	in.{{.Name}} = tree.GetAny(o, {{quote .Wire}}, p, errs{{range .Kinds}}, tree.{{.}}{{end}})
+{{- end}}
+{{- range .Refs}}
+	in.{{.Name}} = jsonx.GetObject(o, {{quote .Wire}}, p, errs, decode{{.Model.Class}})
+{{- if .Refused}}
+	tree.Refuse(o, {{quote .Wire}}, p, {{quote .Of}}, errs{{range .Refused}}, {{quote .}}{{end}})
+{{- end}}
+{{- end}}
+{{- range .WireChildren}}
+{{- if .Model.List}}
+	in.{{.Name}} = tree.GetList[{{.ItemType}}](o, {{quote .Wire}}, p, errs)
+{{- else}}
+	in.{{.Name}} = jsonx.GetArray(o, {{quote .Wire}}, p, errs, decode{{.Model.Class}})
+{{- end}}
+{{- if .Refused}}
+	tree.Refuse(o, {{quote .Wire}}, p, {{quote .Of}}, errs{{range .Refused}}, {{quote .}}{{end}})
+{{- end}}
+{{- end}}
+{{- with .Nest}}
+	in.{{.Name}} = jsonx.GetArray(o, {{quote .Wire}}, p, errs, decode{{$m.Class}})
+{{- end}}
+	return in
+}
+
+// validate checks a {{.Class}} payload. create=false is PATCH: required
+// properties may be absent but not null.
+func (in *{{.InputName}}) validate(p string, create bool, errs *jsonx.Errs) {
+{{- range .WireFields}}
+{{- if .Required}}
+	tree.Needed(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), create, errs)
+{{- end}}
+{{- if and (eq .Base "string") (eq .Role "pk")}}
+	jsonx.ID(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
+{{- else if and (eq .Base "string") .MaxLength}}
+	jsonx.MaxLength(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MaxLength}}, errs)
+{{- end}}
+{{- if eq .Base "decimal"}}
+	tree.Fits(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.Precision}}, {{.Scale}}, errs)
+{{- end}}
+{{- if and .Enum (eq .Base "string")}}
+	jsonx.OneOf(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), []string{ {{- range $i, $e := .Enum}}{{if $i}}, {{end}}{{quote $e}}{{end -}} }, errs)
+{{- end}}
+{{- if eq .Base "json"}}
+	jsonx.JSONKind(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.JSONArray}}, errs)
+{{- end}}
+{{- end}}
+{{- range .Refs}}
+{{- if .Required}}
+	tree.Needed(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), create, errs)
+{{- end}}
+	tree.Check(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), errs, (*{{.Model.InputName}}).validate)
+{{- if .Checks}}
+	if in.{{.Name}}.Has() {
+		jsonx.Required(in.{{.Name}}.V.{{.Model.WireID.Name}}, jsonx.Path(p, {{quote (printf "%s.id" .Wire)}}), errs)
+	}
+{{- end}}
+{{- end}}
+{{- range .WireChildren}}
+{{- if not .Model.List}}
+	tree.CheckEach(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MinItems}}, errs, (*{{.Model.InputName}}).validate)
+{{- else}}
+{{- if .MinItems}}
+	jsonx.MinItems(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MinItems}}, errs)
+{{- end}}
+{{- $list := .}}
+{{- with .Model.Value}}
+{{- if and (eq .Base "string") (or .MaxLength .Enum)}}
+	tree.CheckTexts(in.{{$list.Name}}, jsonx.Path(p, {{quote $list.Wire}}), {{.MaxLength}}, []string{ {{- range $i, $e := .Enum}}{{if $i}}, {{end}}{{quote $e}}{{end -}} }, errs)
+{{- end}}
+{{- end}}
+{{- end}}
+{{- end}}
+{{- with .Nest}}
+	tree.CheckEach(in.{{.Name}}, jsonx.Path(p, {{quote .Wire}}), {{.MinItems}}, errs, (*{{$m.InputName}}).validate)
+{{- end}}
+}
+
+// {{.Class}}Response is the JSON representation of {{.Class}}. What is not there is
+// left out{{if eq .Kind "root"}}; the lists of the record itself are always there (possibly empty){{end}}.
+type {{.Class}}Response struct {
+{{- range .WireFields}}
+	{{.Name}} {{.RespType}} `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- if eq .Kind "root"}}
+	Href string `json:"href,omitempty"`
+{{- end}}
+{{- range .Mixed}}
+	{{.Name}} *tree.Any `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- range .Refs}}
+	{{.Name}} *{{.Model.Class}}Response `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- range .WireChildren}}
+	{{.Name}} []{{.ShownType}} `json:"{{.Wire}}{{if ne $m.Kind "root"}},omitempty{{end}}"`
+{{- end}}
+{{- with .Nest}}
+	{{.Name}} []{{$m.Class}}Response `json:"{{.Wire}},omitempty"`
+{{- end}}
+{{- if eq .Kind "root"}}
+	// RowVersion counts the changes of the record; it travels as the ETag.
+	RowVersion int64 `json:"-"`
+{{- end}}
+}
+{{end}}{{end}}

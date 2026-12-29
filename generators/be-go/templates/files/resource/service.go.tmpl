@@ -37,6 +37,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/entry"
+{{- end}}
 {{- if .R.Files}}
 	"{{.Module}}/internal/platform/files"
 {{- end}}
@@ -116,7 +119,7 @@ func NewService(d runtime.Deps) Service {
 }
 
 func (s *service) List(ctx context.Context, q url.Values, fields []string, offset, limit int) ([]{{.R.Root.Class}}Response, int64, error) {
-	fq, err := filter.Build(&filterSchema, q, s.limits)
+	fq, err := filter.{{if .C.Full}}BuildTree(filterTree{{else}}Build(&filterSchema{{end}}, q, s.limits)
 	if err != nil {
 		var fe *filter.Error
 		if errors.As(err, &fe) {
@@ -619,6 +622,7 @@ func (s *service) revised(ctx context.Context, cur *model.{{$class}}, body jsonx
 	return in, nil
 }
 
+{{if not .C.Full -}}
 // changes are what a PATCH does to a record.
 type changes struct {
 	set     map[string]any             // column → value
@@ -746,7 +750,8 @@ func store(tx *gorm.DB, cur *model.{{$class}}, in *{{.R.Root.InputName}}) error 
 	}
 	return nil
 }
-{{- if $accepts}}
+
+{{- end}}{{- if $accepts}}
 
 // accept refuses a change that leaves the record, or what depends on it, in a state it may
 // not be in, and does what follows from it elsewhere.
@@ -1169,7 +1174,7 @@ func (s *service) emit(ctx context.Context, tx *gorm.DB, kind, id string, resour
 		return apperr.Internal(err)
 	}
 	if err := outbox.Add(tx, outbox.Event{ID: env.EventID, Type: eventType, Component: component, Topic: exchange,
-		ResourceID: id, CorrelationID: env.CorrelationID, Payload: env}); err != nil {
+		ResourceID: id, CorrelationID: env.CorrelationID, Payload: {{if .Solution}}entry.Caused(ctx, env){{else}}env{{end}}}); err != nil {
 		return apperr.Internal(err)
 	}
 	return nil

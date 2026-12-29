@@ -1,0 +1,466 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "order",
+ "title": "Pesanan",
+ "language": "id",
+ "source": {
+  "spec": "tmf622/5.0.0"
+ },
+ "revision": "0000000000000000",
+ "basePath": "/api/order/v1",
+ "resources": {
+  "productOrder": {
+   "title": "Pesanan",
+   "nameField": [
+    "number"
+   ],
+   "path": "/productOrder",
+   "fields": {
+    "number": {
+     "type": "text",
+     "title": "Nomor pesanan",
+     "at": "id"
+    },
+    "state": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "acknowledged",
+       "title": "Diterima"
+      },
+      {
+       "value": "pending",
+       "title": "Menunggu"
+      },
+      {
+       "value": "held",
+       "title": "Ditahan"
+      },
+      {
+       "value": "inProgress",
+       "title": "Diproses"
+      },
+      {
+       "value": "cancelled",
+       "title": "Dibatalkan"
+      },
+      {
+       "value": "completed",
+       "title": "Selesai"
+      }
+     ]
+    },
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
+    "total": {
+     "type": "money",
+     "title": "Nilai pesanan",
+     "at": "orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount"
+    },
+    "customer": {
+     "type": "reference",
+     "title": "Pelanggan",
+     "at": "relatedParty[role=Customer].partyOrPartyRole",
+     "to": [
+      "party.individual",
+      "party.organization"
+     ],
+     "personal": true
+    },
+    "productOrderItem": {
+     "type": "list",
+     "title": "Barang",
+     "of": {
+      "productOffering": {
+       "type": "reference",
+       "title": "Barang",
+       "to": "catalog.productOffering"
+      },
+      "quantity": {
+       "type": "integer",
+       "title": "Jumlah"
+      },
+      "state": {
+       "type": "text",
+       "title": "Status"
+      }
+     }
+    }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
+   }
+  },
+  "cancelProductOrder": {
+   "title": "Pembatalan pesanan",
+   "nameField": [
+    "creationDate"
+   ],
+   "path": "/cancelProductOrder",
+   "fields": {
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
+    "state": {
+     "type": "text",
+     "title": "Status"
+    }
+   }
+  }
+ },
+ "events": {
+  "order.productOrder.created": {
+   "title": "Pesanan dibuat",
+   "resource": "productOrder",
+   "eventType": "ProductOrderCreateEvent",
+   "exchange": "order.events",
+   "permission": "order:productOrder:read"
+  },
+  "order.productOrder.changed": {
+   "title": "Pesanan berubah",
+   "resource": "productOrder",
+   "eventType": "ProductOrderAttributeValueChangeEvent",
+   "exchange": "order.events",
+   "permission": "order:productOrder:read"
+  },
+  "order.productOrder.stateChanged": {
+   "title": "Pesanan berubah status",
+   "resource": "productOrder",
+   "eventType": "ProductOrderStateChangeEvent",
+   "exchange": "order.events",
+   "permission": "order:productOrder:read"
+  },
+  "order.productOrder.deleted": {
+   "title": "Pesanan dihapus",
+   "resource": "productOrder",
+   "eventType": "ProductOrderDeleteEvent",
+   "exchange": "order.events",
+   "permission": "order:productOrder:read"
+  },
+  "order.cancelProductOrder.created": {
+   "title": "Pembatalan pesanan dibuat",
+   "resource": "cancelProductOrder",
+   "eventType": "CancelProductOrderCreateEvent",
+   "exchange": "order.events",
+   "permission": "order:cancelProductOrder:read"
+  },
+  "order.cancelProductOrder.changed": {
+   "title": "Pembatalan pesanan berubah",
+   "resource": "cancelProductOrder",
+   "eventType": "CancelProductOrderAttributeValueChangeEvent",
+   "exchange": "order.events",
+   "permission": "order:cancelProductOrder:read"
+  },
+  "order.cancelProductOrder.stateChanged": {
+   "title": "Pembatalan pesanan berubah status",
+   "resource": "cancelProductOrder",
+   "eventType": "CancelProductOrderStateChangeEvent",
+   "exchange": "order.events",
+   "permission": "order:cancelProductOrder:read"
+  },
+  "order.cancelProductOrder.deleted": {
+   "title": "Pembatalan pesanan dihapus",
+   "resource": "cancelProductOrder",
+   "eventType": "CancelProductOrderDeleteEvent",
+   "exchange": "order.events",
+   "permission": "order:cancelProductOrder:read"
+  }
+ },
+ "actions": {
+  "order.productOrder.hold": {
+   "title": "Tahan pesanan",
+   "resource": "productOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/productOrder/{record}/hold",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pesanan",
+     "to": "order.productOrder",
+     "required": true
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan"
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pesanan",
+     "to": "order.productOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pesanan sekarang"
+    }
+   ],
+   "undo": {
+    "action": "order.productOrder.undoHold",
+    "input": {
+     "record": "output.record",
+     "done": "output.done"
+    },
+    "title": "Kembalikan status pesanan"
+   },
+   "permission": "order:productOrder:hold",
+   "emits": [
+    "order.productOrder.changed",
+    "order.productOrder.stateChanged"
+   ]
+  },
+  "order.productOrder.approve": {
+   "title": "Setujui pesanan",
+   "resource": "productOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/productOrder/{record}/approve",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pesanan",
+     "to": "order.productOrder",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pesanan",
+     "to": "order.productOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pesanan sekarang"
+    }
+   ],
+   "undo": {
+    "action": "order.productOrder.undoApprove",
+    "input": {
+     "record": "output.record",
+     "done": "output.done"
+    },
+    "title": "Kembalikan status pesanan"
+   },
+   "permission": "order:productOrder:approve",
+   "emits": [
+    "order.productOrder.changed",
+    "order.productOrder.stateChanged"
+   ]
+  },
+  "order.productOrder.cancel": {
+   "title": "Batalkan pesanan",
+   "resource": "productOrder",
+   "kind": "create",
+   "call": {
+    "method": "POST",
+    "path": "/cancelProductOrder/{record}/cancel",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "order": {
+     "type": "reference",
+     "title": "Pesanan",
+     "to": "order.productOrder",
+     "required": true
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembatalan pesanan",
+     "to": "order.cancelProductOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "too-late",
+     "title": "Pesanan sudah selesai atau sudah dibatalkan"
+    }
+   ],
+   "undo": {
+    "never": "Pesanan yang sudah dibatalkan tidak dihidupkan lagi."
+   },
+   "permission": "order:cancelProductOrder:cancel",
+   "emits": [
+    "order.cancelProductOrder.created",
+    "order.productOrder.changed",
+    "order.productOrder.stateChanged"
+   ]
+  },
+  "order.productOrder.undoHold": {
+   "title": "Kembalikan status pesanan",
+   "resource": "productOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/productOrder/{record}/undoHold",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Data",
+     "to": "order.productOrder",
+     "required": true
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pesanan",
+     "to": "order.productOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "changed-since",
+     "title": "Datanya sudah diubah lagi"
+    }
+   ],
+   "undo": {
+    "never": "Pembatalan tidak dibatalkan lagi."
+   },
+   "permission": "order:productOrder:undoHold",
+   "emits": [
+    "order.productOrder.changed",
+    "order.productOrder.stateChanged"
+   ],
+   "hidden": true
+  },
+  "order.productOrder.undoApprove": {
+   "title": "Kembalikan status pesanan",
+   "resource": "productOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/productOrder/{record}/undoApprove",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Data",
+     "to": "order.productOrder",
+     "required": true
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pesanan",
+     "to": "order.productOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "changed-since",
+     "title": "Datanya sudah diubah lagi"
+    }
+   ],
+   "undo": {
+    "never": "Pembatalan tidak dibatalkan lagi."
+   },
+   "permission": "order:productOrder:undoApprove",
+   "emits": [
+    "order.productOrder.changed",
+    "order.productOrder.stateChanged"
+   ],
+   "hidden": true
+  }
+ },
+ "queries": {
+  "order.productOrder.find": {
+   "title": "Cari pesanan",
+   "resource": "productOrder",
+   "call": {
+    "method": "GET",
+    "path": "/productOrder"
+   },
+   "filters": [
+    "state",
+    "creationDate",
+    "customer"
+   ],
+   "permission": "order:productOrder:list"
+  },
+  "order.cancelProductOrder.find": {
+   "title": "Cari pembatalan pesanan",
+   "resource": "cancelProductOrder",
+   "call": {
+    "method": "GET",
+    "path": "/cancelProductOrder"
+   },
+   "filters": [
+    "state"
+   ],
+   "permission": "order:cancelProductOrder:list"
+  }
+ }
+}

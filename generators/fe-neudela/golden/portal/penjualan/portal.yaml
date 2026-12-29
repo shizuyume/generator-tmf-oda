@@ -117,7 +117,7 @@ app:
                   value:
                     oneOf: status
                     labels: { initialized: Baru, validated: Sudah diperiksa, deceased: Meninggal }
-                - { key: birthDate, label: Tanggal lahir, sortable: true, width: 170, render: datetime-stack }
+                - { key: birthDate, label: Tanggal lahir, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: gender
                   label: Jenis kelamin
@@ -633,7 +633,7 @@ app:
               card:
                 title: Kategori
                 noun: [kategori, kategori]
-                minTableWidth: 906
+                minTableWidth: 894
                 buttonActionVariant: menu
                 rowLabel: name
                 searchParam: name
@@ -667,7 +667,7 @@ app:
                       Retired: Tidak dijual lagi
                       Obsolete: Dihapus dari katalog
                 - { key: parent, label: Bagian dari, width: 180, render: two-lines, empty: em-dash }
-                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 170, render: datetime-stack }
+                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: description
                   label: Deskripsi
@@ -685,7 +685,7 @@ app:
                   from: { yesNo: isRoot }
                 - key: validFor
                   label: Masa berlaku
-                  width: 140
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   from: { span: [validForStart, validForEnd] }
@@ -840,7 +840,7 @@ app:
               card:
                 title: Barang
                 noun: [barang, barang]
-                minTableWidth: 1056
+                minTableWidth: 1030
                 buttonActionVariant: menu
                 rowLabel: name
                 searchParam: name
@@ -877,12 +877,12 @@ app:
                       Obsolete: Dihapus dari katalog
                 - key: price
                   label: Harga
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   value: { money: price, unit: priceUnit }
                 - { key: category, label: Kategori, width: 180, render: two-lines, empty: em-dash }
-                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 170, render: datetime-stack }
+                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: description
                   label: Deskripsi
@@ -900,7 +900,7 @@ app:
                   from: { yesNo: isSellable }
                 - key: validFor
                   label: Masa berlaku
-                  width: 140
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   from: { span: [validForStart, validForEnd] }
@@ -1061,7 +1061,7 @@ app:
               card:
                 title: Daftar harga
                 noun: [daftar harga, daftar harga]
-                minTableWidth: 1064
+                minTableWidth: 1038
                 buttonActionVariant: menu
                 rowLabel: name
                 searchParam: name
@@ -1108,15 +1108,15 @@ app:
                 - key: price
                   label: Harga
                   sortable: true
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   value: { money: price, unit: priceUnit }
-                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 170, render: datetime-stack }
+                - { key: lastUpdate, label: Terakhir diubah, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: validFor
                   label: Masa berlaku
-                  width: 140
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   from: { span: [validForStart, validForEnd] }
@@ -1508,17 +1508,20 @@ app:
               "productOrderItem[].action": add
               "orderTotalPrice[].priceType": nonRecurring
               "orderTotalPrice[].price.@type": Price
+            right: "order:productOrder:create"
           steps:
             approve:
               path: "/productOrder/{record}/approve"
               record: record
               shape: { record: { at: record, kind: reference, to: { order.productOrder: ProductOrder } } }
+              right: "order:productOrder:approve"
             hold:
               path: "/productOrder/{record}/hold"
               record: record
               shape:
                 record: { at: record, kind: reference, to: { order.productOrder: ProductOrder } }
                 reason: { at: reason }
+              right: "order:productOrder:hold"
             cancel:
               path: /cancelProductOrder
               record: order
@@ -1529,6 +1532,7 @@ app:
                   to: { order.productOrder: ProductOrder }
                   with: { "@type": ProductOrderRef }
                 reason: { at: cancellationReason }
+              right: "order:cancelProductOrder:create"
               answers: order.cancelProductOrder
         cancelProductOrder:
           shape:
@@ -1553,7 +1557,7 @@ app:
               card:
                 title: Pesanan
                 noun: [pesanan, pesanan]
-                minTableWidth: 1076
+                minTableWidth: 1050
                 buttonActionVariant: menu
                 rowLabel: number
                 searchParam: [number, customer.name]
@@ -1599,11 +1603,11 @@ app:
                 - { key: customer, label: Pelanggan, render: two-lines, empty: em-dash }
                 - key: total
                   label: Nilai pesanan
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   value: { money: total, unit: totalUnit }
-                - { key: creationDate, label: Dibuat, sortable: true, width: 170, render: datetime-stack }
+                - { key: creationDate, label: Dibuat, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: productOrderItem
                   label: Barang
@@ -1634,19 +1638,19 @@ app:
                 - key: requestedCompletionDate
                   label: Diminta selesai
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: requestedCompletionDate }
                 - key: completionDate
                   label: Selesai
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: completionDate }
                 - key: cancellationDate
                   label: Dibatalkan pada
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: cancellationDate }
                 - key: cancellationReason
@@ -1752,7 +1756,7 @@ app:
               idPrefix: product-order
               tabsAriaLabel: Bagian data
               breadcrumbRoot: Pesanan
-              header: { title: number, description: description }
+              header: { title: number, description: customer.name }
               loadingText: Memuat pesanan…
               notFound:
                 title: Pesanan tidak ditemukan
@@ -1921,6 +1925,7 @@ app:
                   parts: [{ expr: { pick: [productOrder.name] } }, { expr: { dateTime: creationDate } }]
                   sep: ", "
                 state: { path: state }
+                creationDate: { path: creationDate }
               columns:
                 - { key: productOrder, label: Pesanan, render: primary }
                 - key: state
@@ -1938,6 +1943,7 @@ app:
                       cancelled: Dibatalkan
                       done: Selesai
                       terminatedWithError: Gagal
+                - { key: creationDate, label: Dibuat, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: cancellationReason
                   label: Alasan
@@ -1949,10 +1955,10 @@ app:
                 - key: effectiveCancellationDate
                   label: Berlaku pada
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: effectiveCancellationDate }
-              sortOptions: [{ key: state, label: Status }]
+              sortOptions: [{ key: state, label: Status }, { key: creationDate, label: Dibuat }]
               filterFields:
                 - { key: productOrder, label: Pesanan, type: text, param: productOrder.name, placeholder: Nama pesanan }
                 - key: state
@@ -1973,7 +1979,7 @@ app:
                   icon: { icon: Eye, size: 16 }
                   tone: brand
                   action: open-detail
-              mobileCard: { title: productOrder, badge: state }
+              mobileCard: { title: productOrder, badge: state, meta: { dateTime: creationDate } }
             detail:
               idPrefix: cancel-product-order
               tabsAriaLabel: Bagian data
@@ -2254,11 +2260,13 @@ app:
                 with: { "@referredType": ProductOrder }
             fixed: { "reserveProductStockItem[].id": "{n}", "relatedEntity[].role": reservedFor }
             headers: { Prefer: handling=strict }
+            right: "stock:reserveProductStock:create"
           steps:
             release:
               path: "/reserveProductStock/{record}/release"
               record: record
               shape: { record: { at: record, kind: reference, to: { stock.reserveProductStock: ReserveProductStock } } }
+              right: "stock:reserveProductStock:release"
       pages:
         productStock:
           kind: resource
@@ -2273,11 +2281,11 @@ app:
               card:
                 title: Stok barang
                 noun: [stok barang, stok barang]
-                minTableWidth: 1016
+                minTableWidth: 984
                 buttonActionVariant: menu
                 rowLabel: name
-                searchParam: name
-                searchPlaceholder: Cari nama
+                searchParam: [name, product.name]
+                searchPlaceholder: Cari nama atau barang
                 emptyTitle: Belum ada stok barang
                 emptyBody: Mulai dengan “Buat stok barang”.
                 primaryAction: { label: Buat stok barang, icon: { icon: Plus, size: 16 } }
@@ -2310,21 +2318,21 @@ app:
                 - key: productStockLevel
                   label: Jumlah tersedia
                   sortable: true
-                  width: 150
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   value: { amount: productStockLevel, unit: productStockLevelUnit }
                 - key: replenishmentDate
                   label: Rencana pengisian
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                 - { key: product, label: Barang, width: 180, render: two-lines, empty: em-dash }
               optionalColumns:
                 - key: minStockLevel
                   label: Batas minimum
                   sortable: true
-                  width: 150
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   from: { path: minStockLevel }
@@ -2332,7 +2340,7 @@ app:
                 - key: reorderQuantity
                   label: Jumlah pesan ulang
                   sortable: true
-                  width: 150
+                  width: 130
                   render: primary-plain
                   empty: em-dash
                   from: { path: reorderQuantity }
@@ -2346,7 +2354,7 @@ app:
                 - key: lastUpdate
                   label: Terakhir diubah
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: lastUpdate }
               sortOptions:
@@ -2540,6 +2548,7 @@ app:
                 id: { path: id }
                 for: { parts: [{ expr: { pick: [for.name] } }, { expr: { dateTime: creationDate } }], sep: ", " }
                 reserveProductStockState: { path: reserveProductStockState }
+                creationDate: { path: creationDate }
               columns:
                 - { key: for, label: Untuk, render: primary }
                 - key: reserveProductStockState
@@ -2551,11 +2560,12 @@ app:
                   value:
                     oneOf: reserveProductStockState
                     labels: { accepted: Ditahan, terminatedWithError: Gagal, inProgress: Diproses, done: Selesai }
+                - { key: creationDate, label: Dibuat, sortable: true, width: 158, render: datetime-stack }
               optionalColumns:
                 - key: requiredAvailabilityDate
                   label: Dibutuhkan pada
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: requiredAvailabilityDate }
                 - key: reserveProductStockItem
@@ -2564,7 +2574,7 @@ app:
                   render: count-badge
                   from: { count: reserveProductStockItem }
                   badge: { icon: ListTree, one: barang, many: barang }
-              sortOptions: [{ key: reserveProductStockState, label: Status }]
+              sortOptions: [{ key: reserveProductStockState, label: Status }, { key: creationDate, label: Dibuat }]
               filterFields:
                 - key: reserveProductStockState
                   label: Status
@@ -2584,7 +2594,7 @@ app:
                   icon: { icon: Eye, size: 16 }
                   tone: brand
                   action: open-detail
-              mobileCard: { title: for, badge: reserveProductStockState }
+              mobileCard: { title: for, badge: reserveProductStockState, meta: { dateTime: creationDate } }
             form:
               formId: create-reserve-product-stock-form
               width: wide
@@ -2876,11 +2886,13 @@ app:
               due: { at: paymentDueDate }
               subject: { at: subject }
             fixed: { "relatedParty[].role": Customer }
+            right: "bill:customerBill:issue"
           steps:
             withdraw:
               path: "/customerBill/{record}/withdraw"
               record: record
               shape: { record: { at: record, kind: reference, to: { bill.customerBill: CustomerBill } } }
+              right: "bill:customerBill:withdraw"
         appliedCustomerBillingRate:
           shape:
             name: { at: name }
@@ -2904,7 +2916,7 @@ app:
               card:
                 title: Tagihan
                 noun: [tagihan, tagihan]
-                minTableWidth: 1200
+                minTableWidth: 1174
                 buttonActionVariant: menu
                 rowLabel: billNo
                 searchParam: [billNo, customer.name]
@@ -2945,11 +2957,11 @@ app:
                 - key: taxIncludedAmount
                   label: Jumlah
                   sortable: true
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   value: { money: taxIncludedAmount, unit: taxIncludedAmountUnit }
-                - { key: billDate, label: Tanggal terbit, sortable: true, width: 170, render: datetime-stack }
+                - { key: billDate, label: Tanggal terbit, sortable: true, width: 158, render: datetime-stack }
                 - key: category
                   label: Jenis
                   sortable: true
@@ -2961,7 +2973,7 @@ app:
                 - key: remainingAmount
                   label: Sisa
                   sortable: true
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   from: { path: remainingAmount }
@@ -2969,13 +2981,13 @@ app:
                 - key: paymentDueDate
                   label: Jatuh tempo
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: paymentDueDate }
                 - key: lastUpdate
                   label: Terakhir diubah
                   sortable: true
-                  width: 170
+                  width: 158
                   render: datetime-stack
                   from: { path: lastUpdate }
               sortOptions:
@@ -3062,7 +3074,7 @@ app:
               idPrefix: customer-bill
               tabsAriaLabel: Bagian data
               breadcrumbRoot: Tagihan
-              header: { title: billNo }
+              header: { title: billNo, description: customer.name }
               loadingText: Memuat tagihan…
               notFound:
                 title: Tagihan tidak ditemukan
@@ -3128,8 +3140,8 @@ app:
                 minTableWidth: 860
                 buttonActionVariant: menu
                 rowLabel: name
-                searchParam: name
-                searchPlaceholder: Cari untuk
+                searchParam: [name, bill.name]
+                searchPlaceholder: Cari untuk atau tagihan
                 emptyTitle: Belum ada rincian tagihan
                 emptyBody: Rincian tagihan tampil di sini begitu ada.
                 refresh: true
@@ -3147,11 +3159,11 @@ app:
                 - key: taxIncludedAmount
                   label: Jumlah
                   sortable: true
-                  width: 150
+                  width: 136
                   render: primary-plain
                   empty: em-dash
                   value: { money: taxIncludedAmount, unit: taxIncludedAmountUnit }
-                - { key: date, label: Tanggal, sortable: true, width: 170, render: datetime-stack }
+                - { key: date, label: Tanggal, sortable: true, width: 158, render: datetime-stack }
                 - { key: bill, label: Tagihan, width: 180, render: two-lines, empty: em-dash }
               optionalColumns:
                 - key: isBilled
@@ -4876,22 +4888,19 @@ app:
     - { path: /, label: Beranda, icon: LayoutDashboard, page: home }
     - { path: /task, label: Tugas saya, icon: Inbox, page: task }
     - { path: /search, label: Cari, icon: Search, page: search }
-    - { path: /party-individual, label: Pelanggan perorangan, icon: Users, page: party.individual }
-    - { path: /party-organization, label: Pelanggan perusahaan, icon: Users, page: party.organization }
+    - { path: /party-individual, label: Pelanggan perorangan, icon: UserRound, page: party.individual }
+    - { path: /party-organization, label: Pelanggan perusahaan, icon: Building2, page: party.organization }
     - { path: /catalog-category, label: Kategori, icon: FolderTree, page: catalog.category }
     - { path: /catalog-product-offering, label: Barang, icon: Package, page: catalog.productOffering }
     - { path: /catalog-product-offering-price, label: Daftar harga, icon: Tag, page: catalog.productOfferingPrice }
     - { path: /order-product-order, label: Pesanan, icon: ShoppingCart, page: order.productOrder }
-    - path: /order-cancel-product-order
-      label: Pembatalan pesanan
-      icon: ShoppingCart
-      page: order.cancelProductOrder
-    - { path: /stock-product-stock, label: Stok barang, icon: Package, page: stock.productStock }
-    - { path: /stock-reserve-product-stock, label: Pemesanan stok, icon: Package, page: stock.reserveProductStock }
-    - { path: /bill-customer-bill, label: Tagihan, icon: Users, page: bill.customerBill }
+    - { path: /order-cancel-product-order, label: Pembatalan pesanan, icon: Ban, page: order.cancelProductOrder }
+    - { path: /stock-product-stock, label: Stok barang, icon: Warehouse, page: stock.productStock }
+    - { path: /stock-reserve-product-stock, label: Pemesanan stok, icon: PackageCheck, page: stock.reserveProductStock }
+    - { path: /bill-customer-bill, label: Tagihan, icon: ReceiptText, page: bill.customerBill }
     - path: /bill-applied-customer-billing-rate
       label: Rincian tagihan
-      icon: Users
+      icon: ListChecks
       page: bill.appliedCustomerBillingRate
     - { path: /people-person, label: Pengguna, icon: Users, page: people.person }
     - { path: /people-role, label: Peran, icon: ShieldCheck, page: people.role }

@@ -51,10 +51,12 @@ type Service struct {
 	Components []string
 	// Parts any of them has beyond data and API (internal/gen, Part…).
 	Parts []string
-	// Own are the parts of the component being emitted, and Steps its resources
-	// that take steps: actions, or a form that is filled in.
-	Own   []string
-	Steps []string
+	// Own are the parts of the component being emitted, Steps its resources that take
+	// steps: actions, or a form that is filled in, and Records those whose records actions
+	// with effects read and write.
+	Own     []string
+	Steps   []string
+	Records []string
 	// Solution: the service is a solution, which has the parts that are for solutions too.
 	Solution bool
 }
@@ -68,14 +70,16 @@ func (s Service) has(p Part) bool {
 // (internal/gen, Part…), and the manifest records them.
 type Part struct {
 	Name string
-	// Platform are the packages below platform/ that come with it: without a part that names it, a
-	// package that is named here is left out.
+	// Platform are the packages below platform/ that come with it, or single files of a package:
+	// without a part that names it, what is named here is left out.
 	Platform []string
 	// Migrations are its directories below migrations/, each from service/<name>.up.sql.tmpl and
 	// service/<name>.down.sql.tmpl.
 	Migrations []string
 	// Files are the files of the API that has it.
 	Files []PartFile
+	// Service are files the service has once, below its root.
+	Service []PartFile
 	// Solution: every solution has it, whatever its components need.
 	Solution bool
 }
@@ -96,22 +100,27 @@ var Parts = []Part{
 		{"fill.go", "component/fill.go.tmpl"}, {"filldoc.go", "component/filldoc.go.tmpl"}, {"publish.go", "component/publish.go.tmpl"}}},
 	{Name: "choice", Files: []PartFile{{"choice/choice.go", "component/choice.go.tmpl"}}},
 	{Name: "leftover", Files: []PartFile{{"leftover/leftover.go", "component/leftover.go.tmpl"}}},
+	{Name: "tree", Platform: []string{"tree", "filter/tree.go", "filter/tree_test.go"}, Service: []PartFile{{"test/integration/tree_test.go", "service/tree_test.go.tmpl"}}},
 	// Conditions and values (internal/when) come with what decides with them: flows, and actions with an effect.
 	{Name: "when", Platform: []string{"when"}},
+	// The orchestrator carries out processes (internal/flow; builtin: orchestrator).
+	{Name: "flow", Platform: []string{"flow", "when"}},
 	// Actions with effects (internal/effect): what they have done is kept, to answer the same request the same way
 	// and to take it back.
-	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}},
+	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}, Files: []PartFile{{"actions.go", "component/actions.go.tmpl"}}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.
 	{Name: "bff", Platform: []string{"bff"}, Solution: true},
+	// Numbers for charts: GET /<collection>/stats.
+	{Name: "stats", Platform: []string{"stats"}, Solution: true},
 	// People who sign in at an OpenID Connect provider such as Keycloak (identity.sso).
 	{Name: "oidc", Platform: []string{"oidc"}, Migrations: []string{"oidc"}},
 	// What every component can do, how to ask for it and what an answer means (internal/capability).
 	{Name: "capability", Platform: []string{"capability", "when"}, Solution: true},
 }
 
-// leftOut reports whether a directory below platform/ belongs to parts the service does not have.
+// leftOut reports whether a directory or file below platform/ belongs to parts the service does not have.
 func (s Service) leftOut(dir string) bool {
 	named := false
 	for _, p := range Parts {
@@ -171,6 +180,12 @@ func Build(svc Service, doc *ir.Document, tmpl fs.FS) ([]Item, error) {
 	return Sorted(append(items, own...)), nil
 }
 
+// normal are the files of a resource that have a template of their own when its tables are in third
+// normal form (internal/gen/normal.go).
+var normal = map[string]string{
+	"dto.go": "resource/tree_dto.go.tmpl", "mapper.go": "resource/tree_mapper.go.tmpl", "filter_schema.go": "resource/tree_filter.go.tmpl",
+}
+
 // Sorted sorts items by path.
 func Sorted(items []Item) []Item {
 	slices.SortFunc(items, func(a, b Item) int { return strings.Compare(a.Path, b.Path) })
@@ -189,19 +204,11 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl := func(p, t string, sc Scope) {
 		items = append(items, Item{Path: p, Template: t, Kind: KindTemplate, Scope: sc})
 	}
-	// what a solution has instead is in service/solution/
-	other := func(t string) string {
-		if svc.Solution {
-			return "service/solution/" + t
-		}
-		return "service/" + t
-	}
-
 	tpl("go.mod", "service/go.mod.tmpl", ScopeService)
 	items = append(items, Item{Path: "go.sum", Template: "service/go.sum.static", Kind: KindStatic, Scope: ScopeService})
 	tpl("cmd/"+svc.Name+"/main.go", "service/main.go.tmpl", ScopeService)
 	tpl("internal/app/app.go", "service/app.go.tmpl", ScopeService)
-	tpl("internal/app/components.go", other("components.go.tmpl"), ScopeService)
+	tpl("internal/app/components.go", "service/components.go.tmpl", ScopeService)
 	tpl("migrations/migrations.go", "service/migrations.go.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.up.sql", "service/platform.up.sql.tmpl", ScopeService)
 	tpl("migrations/platform/0001_platform.down.sql", "service/platform.down.sql.tmpl", ScopeService)
@@ -212,7 +219,7 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	tpl("api/api.go", "service/api.go.tmpl", ScopeService)
 	tpl(".env.example", "service/env.example.tmpl", ScopeService)
 	tpl(".gitignore", "service/gitignore.tmpl", ScopeService)
-	tpl("README.md", other("README.md.tmpl"), ScopeService)
+	tpl("README.md", "service/README.md.tmpl", ScopeService)
 	tpl("Makefile", "service/Makefile.tmpl", ScopeService)
 	tpl(".golangci.yml", "service/golangci.yml.tmpl", ScopeService)
 	tpl("sonar-project.properties", "service/sonar-project.properties.tmpl", ScopeService)
@@ -228,6 +235,9 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 	for _, p := range Parts {
 		if !svc.has(p) {
 			continue
+		}
+		for _, f := range p.Service {
+			tpl(f.Path, f.Template, ScopeService)
 		}
 		for _, dir := range p.Migrations {
 			tpl("migrations/"+dir+"/0001_"+dir+".up.sql", "service/"+dir+".up.sql.tmpl", ScopeService)
@@ -248,12 +258,41 @@ func ServiceItems(svc Service, tmpl fs.FS) ([]Item, error) {
 			}
 			return nil
 		}
+		if svc.leftOut(strings.TrimSuffix(strings.TrimSuffix(rel, ".tmpl"), ".static")) {
+			return nil
+		}
 		switch {
 		case strings.HasSuffix(p, ".tmpl"):
 			items = append(items, Item{Path: "internal/platform/" + strings.TrimSuffix(rel, ".tmpl"), Template: p, Kind: KindTemplate, Scope: ScopeService})
 		case strings.HasSuffix(p, ".static"):
 			items = append(items, Item{Path: "internal/platform/" + strings.TrimSuffix(rel, ".static"), Template: p, Kind: KindStatic, Scope: ScopeService})
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("template tree: %w", err)
+	}
+	if svc.Solution {
+		return forSolution(items, tmpl)
+	}
+	return items, nil
+}
+
+// solutionTree has what a solution gets besides, or instead of, the files of a service on its
+// own: a template at the path of its output.
+const solutionTree = "service/solution"
+
+func forSolution(items []Item, tmpl fs.FS) ([]Item, error) {
+	err := fs.WalkDir(tmpl, solutionTree, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		it := Item{Path: strings.TrimPrefix(p, solutionTree+"/"), Template: p, Kind: KindTemplate, Scope: ScopeService}
+		if name, ok := strings.CutSuffix(it.Path, ".static"); ok {
+			it.Path, it.Kind = name, KindStatic
+		}
+		it.Path = strings.TrimSuffix(it.Path, ".tmpl")
+		items = append(slices.DeleteFunc(items, func(x Item) bool { return x.Path == it.Path }), it)
 		return nil
 	})
 	if err != nil {
@@ -280,6 +319,9 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 			Kind: KindTemplate, Owner: write.User, Scope: ScopeComponent})
 	}
 	tpl("test/integration/"+comp+"_test.go", "component/integration_test.go.tmpl", ScopeComponent)
+	if doc.Full() {
+		tpl("test/integration/"+comp+"_tree_test.go", "component/tree_integration_test.go.tmpl", ScopeComponent)
+	}
 	if doc.IR.Meta.Dialect != ir.DialectDomain { // that one says who may do what, and has examples of people; it conforms to nothing but itself
 		items = append(items, Item{Path: "api/" + comp + "/openapi.yaml", Template: doc.IR.Meta.SourceSpec, Kind: KindSpec, Scope: ScopeComponent})
 		tpl("ctk/"+comp+"/config.json", "component/ctk-config.json.tmpl", ScopeComponent)
@@ -320,7 +362,19 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 		rdir := path.Join(cdir, pkg)
 		for _, f := range []string{"dto.go", "mapper.go", "filter_schema.go", "repository.go", "service.go",
 			"handler.go", "routes.go", "hooks_base.go", "seed.go", "mapper_test.go", "handler_test.go"} {
-			add(rdir+"/"+f, "resource/"+f+".tmpl", write.Generated)
+			template := "resource/" + f + ".tmpl"
+			if t := normal[f]; t != "" && doc.Full() {
+				template = t
+			}
+			add(rdir+"/"+f, template, write.Generated)
+		}
+		if doc.Full() {
+			add(rdir+"/changes.go", "resource/tree_changes.go.tmpl", write.Generated)
+			add(rdir+"/testdata/full.json", "resource/tree_full.json.tmpl", write.Generated)
+			add(rdir+"/testdata/other.json", "resource/tree_other.json.tmpl", write.Generated)
+		}
+		if slices.Contains(svc.Records, r.Name) {
+			add(rdir+"/records.go", "resource/records.go.tmpl", write.Generated)
 		}
 		if slices.Contains(svc.Steps, r.Name) {
 			add(rdir+"/steps.go", "resource/steps.go.tmpl", write.Generated)
@@ -338,5 +392,5 @@ func PrunePrefixes(doc *ir.Document) []string { return PruneOf(ComponentPackage(
 
 // PruneOf is the same for the package of a component.
 func PruneOf(comp string) []string {
-	return []string{"internal/" + comp, "api/" + comp, "ctk/" + comp, "internal/platform", "test/integration/" + comp + "_test.go"}
+	return []string{"internal/" + comp, "api/" + comp, "ctk/" + comp, "internal/platform", "test/integration/" + comp + "_test.go", "test/integration/" + comp + "_tree_test.go"}
 }

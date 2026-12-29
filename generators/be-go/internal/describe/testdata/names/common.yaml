@@ -1,0 +1,4 @@
+apiVersion: names/v1
+fields:
+  name: { id: Nama, en: Name }
+  lastUpdate: { id: Terakhir diubah, en: Last changed }

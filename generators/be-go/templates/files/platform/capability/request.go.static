@@ -191,7 +191,9 @@ func (f *Field) rows(path string, v any) (any, *Problem) {
 			if p != nil {
 				return nil, p
 			}
-			if err := Put(sent, of.place(key), x); err != nil {
+			if row, ok := x.(map[string]any); ok && of.place(key) == This {
+				maps.Copy(sent, row)
+			} else if err := Put(sent, of.place(key), x); err != nil {
 				return nil, &Problem{Input: at + "." + key, Code: "type"}
 			}
 		}

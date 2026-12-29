@@ -1,0 +1,107 @@
+package stats
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"example.com/svc/internal/platform/filter"
+	"example.com/svc/internal/platform/jsonx"
+)
+
+var jakarta = time.FixedZone("Asia/Jakarta", 7*3600)
+
+var shop = &Schema{Table: "stats_order", Newest: "created_date", Zone: jakarta, Currency: "IDR",
+	Lists: map[string]Hop{"item": {Table: "stats_item", Key: "order_id", Back: true, Only: [][2]string{{"parent_id", ""}}}},
+	Fields: map[string]Field{
+		"state":  {Column: "state"},
+		"urgent": {Kind: Bool, Column: "urgent"},
+		"weight": {Kind: Number, Column: "weight"},
+		"placed": {Kind: Moment, Column: "placed_at"},
+		"due":    {Kind: Day, Column: "due_on"},
+		"total": {Kind: Measure, Money: true, Column: "value", Unit: "unit", Way: []Hop{{Table: "stats_price", Key: "order_id", Back: true, Many: true, Only: [][2]string{{"kind", "once"}}, Order: "sort_order"},
+			{Table: "stats_money", Key: "money_id"}}},
+		"customer":      {Kind: Reference, Column: "ref_id", Name: "name", Type: "kind", Way: []Hop{{Table: "stats_party", Key: "party_id"}}},
+		"item.product":  {Kind: Reference, List: "item", Column: "product_id", Name: "product_name"},
+		"item.quantity": {Kind: Measure, List: "item", Column: "amount", Unit: "units"},
+	}}
+
+var conditions = &filter.Schema{Table: "stats_order", NameColumn: "", Attrs: map[string]filter.Attr{"state": {Column: "state"}, "weight": {Column: "weight", Type: filter.Number}},
+	Refs:   map[string]filter.Ref{"customer": {Table: "stats_party", FKColumn: "party_id", Attrs: map[string]filter.Attr{"id": {Column: "ref_id"}}}},
+	Arrays: map[string]filter.Array{"item": {Table: "stats_item", OwnerColumn: "order_id", Attrs: map[string]filter.Attr{"product.id": {Column: "product_id"}}}}}
+
+func TestParse(t *testing.T) {
+	for _, x := range []struct {
+		q    string
+		want []string // <parameter> <code>
+	}{
+		{"", nil},
+		{"by=state&sum=total&limit=100&unit=USD&state=held&customer.id=par-1&item.product.id=a&weight.gte=5&filter=x", nil},
+		{"date=placed&per=month&last=60&until=2026-12-31&sum=weight", nil},
+		{"by=item.product&sum=item.quantity", nil},
+		{"by=customer&sum=item.quantity", nil},
+		{"by=total", []string{"by option"}},
+		{"by=placed", []string{"by option"}},
+		{"sum=state", []string{"sum option"}},
+		{"sum=secret&by=password", []string{"by option", "sum option"}},
+		{`by=state"%3BDROP+TABLE+stats_order%3B--`, []string{"by option"}},
+		{"stat=held", []string{"stat unknown"}},
+		{"q=x&name=y&sort=state&fields=id&offset=5", []string{"fields unknown", "name unknown", "offset unknown", "q unknown", "sort unknown"}},
+		{"limit=0", []string{"limit max"}},
+		{"limit=101", []string{"limit max"}},
+		{"limit=many", []string{"limit max"}},
+		{"by=item.product&sum=total", []string{"sum level"}},
+		{"unit=IDR", []string{"unit unknown"}},
+		{"unit=IDR&sum=weight", []string{"unit unknown"}},
+		{"date=placed", []string{"date unknown"}},
+		{"last=3&until=today", []string{"last unknown", "until unknown"}},
+		{"per=year&date=placed", []string{"per option"}},
+		{"per=day", []string{"date required"}},
+		{"per=day&date=state", []string{"date option"}},
+		{"per=day&date=placed&by=state", []string{"by unknown"}},
+		{"per=day&date=placed&last=367", []string{"last max"}},
+		{"per=month&date=placed&last=61", []string{"last max"}},
+		{"per=month&date=placed&until=yesterday", []string{"until type"}},
+	} {
+		q, err := url.ParseQuery(x.q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var errs jsonx.Errs
+		Parse(shop, conditions, q, &errs)
+		var got []string
+		for _, p := range errs.Problems() {
+			got = append(got, p.Path+" "+p.Code)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, x.want) {
+			t.Errorf("%s: got %v, want %v", x.q, got, x.want)
+		}
+	}
+	if got := Conditions(url.Values{"sum": {"total"}, "state": {"held"}, "date": {"placed"}}); fmt.Sprint(got) != "map[state:[held]]" {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestBegin(t *testing.T) {
+	at := time.Date(2026, 12, 27, 0, 30, 0, 0, jakarta) // a Sunday, and still the 26th in UTC
+	for _, x := range []struct {
+		per   string
+		steps int
+		want  string
+	}{{"day", 0, "2026-12-27"}, {"day", -27, "2026-11-30"}, {"week", 0, "2026-12-21"}, {"week", 1, "2026-12-28"}, {"month", 0, "2026-12-01"}, {"month", 1, "2027-01-01"}, {"month", -12, "2025-12-01"}} {
+		if got := begin(at, x.per, x.steps); got.Format(time.DateOnly) != x.want || got.Hour() != 0 {
+			t.Errorf("%s %d: got %v, want %s", x.per, x.steps, got, x.want)
+		}
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{"0": "0", "100": "100", "1.50": "1.5", "3.000": "3", "0.30000": "0.3", "-2.10": "-2.1"} {
+		if got := plain(in); got != want {
+			t.Errorf("%s: got %s, want %s", in, got, want)
+		}
+	}
+}

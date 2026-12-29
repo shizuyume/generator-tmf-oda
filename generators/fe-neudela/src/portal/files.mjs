@@ -6,6 +6,7 @@ import {
   configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs,
 } from '../emitApp.mjs';
 import { fixedFiles, readFixed } from '../scaffold.mjs';
+import { ICONS } from '../validate.mjs';
 import { code, quote, tsLiteral } from '../tsLiteral.mjs';
 import { JOINTS, joined } from './joints.mjs';
 import { PORTAL_LAYOUT_VERSION, portalLayoutSchema, portalNames } from './layout.mjs';
@@ -32,6 +33,15 @@ function componentsTs(spec) {
     ...(id === app.flow?.component ? { engine: true } : {}),
   }]));
   const resources = Object.fromEntries(Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.pages ?? {}).map(([name, { config }]) => [keyOf(id, name), { noun: config.list.card.noun[0], page: keyOf(id, name) }])));
+  // a step can need another right than one named after it, on another collection even: cancelling makes a cancellation
+  const rights = Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).flatMap(([name, r]) => {
+    const collection = `${c.api.basePath}${c.services.find((s) => s.name === c.pages[name].service).path}`;
+    return [...Object.entries(r.steps ?? {}), ...(r.create ? [['create', r.create]] : [])].flatMap(([action, { right }]) => {
+      const [, other, wanted] = (right ?? '').split(':');
+      const needs = `${c.api.basePath}/${other}`;
+      return !right || (needs === collection && wanted === action) ? [] : [{ path: collection, action, needs, right: wanted }];
+    });
+  }));
   const refusals = Object.assign({}, ...Object.values(app.components).map((c) => c.refusals ?? {}).reverse());
   return `// The components of this application, and what its amounts are in: from its solution.yaml.
 export interface Component {
@@ -58,14 +68,21 @@ export const TIME_ZONE = ${quote(app.meta.timeZone)};
 /** What a record is called, and its page: for whatever names it as \`order.productOrder\`. */
 export const RESOURCES: Record<string, { noun: string; page: string }> = ${tsLiteral(resources, 0, 'export const RESOURCES: Record<string, { noun: string; page: string }> = '.length)};
 
+/** Actions of a page that need another right than the one of their name: of the collection at \`needs\`. */
+export const RIGHTS: { path: string; action: string; needs: string; right: string }[] = ${tsLiteral(rights, 0, 'export const RIGHTS: { path: string; action: string; needs: string; right: string }[] = '.length)};
+
 /** Why a component refuses something, by the word it gives for it. */
 export const REFUSALS: Record<string, string> = ${tsLiteral(refusals, 0, 'export const REFUSALS: Record<string, string> = '.length)};
 `;
 }
 
+/** What a step needs is with the rights (src/portal/components.ts), not with how it is sent. */
+const withoutRight = ({ right: _right, ...request }) => request;
+const withoutRights = ({ create, steps, ...records }) => ({ ...records, ...(create ? { create: withoutRight(create) } : {}), ...(steps ? { steps: Object.fromEntries(Object.entries(steps).map(([name, s]) => [name, withoutRight(s)])) } : {}) });
+
 /** How the records of each page are kept, for the services of the app and for its mock API. */
 function recordsTs(spec) {
-  const all = Object.fromEntries(Object.entries(spec.app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).map(([name, { filters: _filters, ...records }]) => [`${id}.${name}`, records])));
+  const all = Object.fromEntries(Object.entries(spec.app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).map(([name, { filters: _filters, ...records }]) => [`${id}.${name}`, withoutRights(records)])));
   return `// How the attributes the pages show are kept in the records of each API: from the capabilities of the components.
 import type { Collection } from '../portal/shape';
 
@@ -111,11 +128,16 @@ function sourceOf(spec, merged, key) {
   const { list, detail } = config;
   const shape = component.records?.[name]?.shape;
   const title = detail.header.titleFrom ?? { path: detail.header.title };
-  // what tells two of the same name apart: what it costs, or what kind it is
+  // what tells two of the same name apart: what it costs and what it belongs to; of a number, what it is about
   const amount = shape && Object.entries(shape).find(([, a]) => a.kind === 'money');
   const relation = shape && Object.entries(shape).find(([, a]) => a.kind === 'reference' && a.to);
   const own = Object.values(component.lookups).find((l) => l.to.length === 1 && keyOf(id, l.to[0]) === key && l.detail);
-  const detailExpr = own ? { path: own.detail } : amount && !detail.header.titleFrom && !relation ? { money: amount[0], unit: `${amount[0]}Unit` } : relation && !readBy(title).includes(relation[0]) ? { pick: [`${relation[0]}.name`] } : undefined;
+  const numbered = shape && (shape[detail.header.title]?.at === 'id' || /(No|Number|number)$/.test(detail.header.title));
+  const says = [
+    ...(amount && !numbered && !detail.header.titleFrom ? [{ money: amount[0], unit: `${amount[0]}Unit` }] : []),
+    ...(relation && !readBy(title).includes(relation[0]) ? [{ pick: [`${relation[0]}.name`] }] : []),
+  ];
+  const detailExpr = own ? { path: own.detail } : says.length > 1 ? { parts: says.map((expr) => ({ expr })), sep: ' · ' } : says[0];
   return {
     page: key,
     title: list.card.noun[0].charAt(0).toUpperCase() + list.card.noun[0].slice(1),
@@ -124,13 +146,14 @@ function sourceOf(spec, merged, key) {
     ...(detailExpr ? { detail: detailExpr } : {}),
     fields: [...new Set(['id', ...readBy(title), ...readBy(detailExpr)])],
     searched: [list.card.searchParam].flat(),
+    ...((date) => (date ? { date } : {}))(list.columns.find((c) => c.render === 'datetime-stack' && c.sortable)?.key),
   };
 }
 
 function lookupsTs(spec, merged) {
   const { app } = spec;
   const lookups = Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.lookups ?? {}).map(([name, l]) => [`${id}.${name}`, { ...l, to: l.to.map((t) => keyOf(id, t)) }]));
-  const pages = sorted([...lookups.flatMap(([, l]) => l.to), ...(app.search ?? [])]);
+  const pages = sorted(Object.entries(app.components).flatMap(([id, c]) => Object.keys(c.pages ?? {}).map((name) => keyOf(id, name))));
   const sources = Object.fromEntries(pages.map((key) => [key, sourceOf(spec, merged, key)]));
   const services = sorted(pages.map((key) => merged.app.pages[key].service));
   const value = Object.fromEntries(lookups.map(([key, { to, noun, labelFields = ['name'], detail, where }]) => [key, {
@@ -215,6 +238,23 @@ function portalPagesTs(spec, merged, files) {
   return `${own.replace("import type { PageInfo } from '../pages/overview/records';\n", "import type { PageInfo } from '../pages/overview/records';\nimport { apiGetList } from '../service/api';\n")}
 // what the processes are looked at in is not made from records, but has a right of its own
 Object.assign(PAGES, ${tsLiteral(entries, 0, 'Object.assign(PAGES, '.length)} satisfies Record<string, PageInfo>);
+`;
+}
+
+/** Icons a figure of the Overview can have without the app being generated again; a layout adds its own. */
+const FIGURE_ICONS = ['Activity', 'Banknote', 'Boxes', 'CalendarClock', 'ChartLine', 'CircleAlert', 'CircleCheck', 'ClipboardList', 'Clock3', 'Coins', 'FileText', 'HandCoins', 'Inbox', 'Package', 'Percent', 'ReceiptText', 'ShoppingBag', 'ShoppingCart', 'Star', 'Target', 'TrendingUp', 'Truck', 'Users', 'Wallet', 'Warehouse'];
+function figureIcons(layout) {
+  const named = [...layout.matchAll(/\bicon:\s*"?([A-Z][A-Za-z0-9]*)/g)].map(([, icon]) => icon).filter((icon) => ICONS.has(icon));
+  const all = sorted([...FIGURE_ICONS, ...named]);
+  return `import type { LucideIcon } from 'lucide-react';
+import {
+${all.map((n) => `  ${n} as ${n}Figure,`).join('\n')}
+} from 'lucide-react';
+
+/** For the figures of the Overview (\`icon\` of a metric). */
+export const FIGURE_ICONS: Record<string, LucideIcon> = {
+${all.map((n) => `  ${n}: ${n}Figure,`).join('\n')}
+};
 `;
 }
 
@@ -310,7 +350,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   put('src/app/records.ts', recordsTs(spec));
   put('src/app/services.ts', servicesTs(spec, merged));
   put('src/app/lookups.ts', lookupsTs(spec, merged));
-  put('src/app/icons.ts', iconsTs(merged));
+  put('src/app/icons.ts', `${iconsTs(merged)}\n${figureIcons(layout)}`);
   put('src/app/shell.tsx', shellTsx(spec, merged, files));
   put('src/app/summary.ts', summaryTs(merged));
   put('src/app/pages.ts', portalPagesTs(spec, merged, files));

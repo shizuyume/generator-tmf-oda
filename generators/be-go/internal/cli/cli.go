@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"tmfoda/internal/config"
 	"tmfoda/internal/domain"
 	"tmfoda/internal/emit"
+	"tmfoda/internal/flow" // and with it the built-in component orchestrator
 	"tmfoda/internal/ir"
 	"tmfoda/internal/plan"
 	"tmfoda/internal/profile"
@@ -113,6 +115,7 @@ func newRoot(stdout, stderr io.Writer) *cobra.Command {
 		planCmd(g),
 		emitCmd(g),
 		solutionCmd(g),
+		flow.Command(),
 	)
 	return root
 }
@@ -189,12 +192,16 @@ type specFlags struct {
 	md       string
 	tmf      string
 	basePath string
+	normal   string
+	// resources are the ones a solution has chosen; empty = all
+	resources []string
 }
 
 func (s *specFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&s.md, "md", "m", "", "enrichment markdown (default: <component>/userguide/*.md)")
 	cmd.Flags().StringVar(&s.tmf, "tmf", "", "override the TMF number")
 	cmd.Flags().StringVarP(&s.basePath, "base-path", "b", "", "override the API base path")
+	cmd.Flags().StringVar(&s.normal, "normal", "", "full: tables in third normal form (overrides config)")
 }
 
 // runBridge resolves the target (spec file or component folder) and runs the bridge.
@@ -213,7 +220,7 @@ func runBridge(ctx context.Context, cfg config.Config, target string, sf specFla
 	raw, doc, err := bridge.Run(ctx, bridge.Options{
 		Node: cfg.Node, TmfgenRoot: cfg.TmfgenRoot, Spec: spec, Markdown: md, Overrides: overrides,
 		RefStrategy: cfg.RefStrategy, SoftDelete: cfg.SoftDelete, NestedRoutes: cfg.NestedRoutes,
-		TMF: sf.tmf, BasePath: sf.basePath,
+		Normal: cmp.Or(sf.normal, cfg.Normal), TMF: sf.tmf, BasePath: sf.basePath, Resources: sf.resources,
 	})
 	var be *bridge.Error
 	switch {
@@ -284,8 +291,19 @@ func summarize(w io.Writer, doc *ir.Document) {
 		}
 	}
 	fmt.Fprintf(w, "\n  %d resources, %d entities, %d tables\n", len(doc.Plans), len(doc.Names), len(doc.Tables()))
+	notNormal(w, "  ", doc)
 	for _, warn := range doc.Warnings {
 		fmt.Fprintf(w, "  warning: %s\n", warn)
+	}
+}
+
+// notNormal lists what is not in tables of its own although the others are in third normal form, and why.
+func notNormal(w io.Writer, indent string, doc *ir.Document) {
+	for _, x := range doc.Exceptions {
+		fmt.Fprintf(w, "%sJSON: %s.%s (%s): %s\n", indent, x.Table, x.Column, x.Path, x.Reason)
+	}
+	for _, x := range doc.References {
+		fmt.Fprintf(w, "%sreference only: %s, a %s inside of itself; refused there: %s\n", indent, x.Path, x.To, strings.Join(x.Refused, ", "))
 	}
 }
 
@@ -343,6 +361,10 @@ func emitCmd(g *globals) *cobra.Command {
 			}, doc)
 			if err != nil {
 				return fail(ExitPlanError, "%v", err)
+			}
+			if doc.Full() {
+				fmt.Fprintf(cmd.OutOrStdout(), "%d tables in third normal form\n", len(doc.Tables()))
+				notNormal(cmd.OutOrStdout(), "", doc)
 			}
 			return report(cmd.OutOrStdout(), filepath.Join(targetRoot, name), res, dryRun)
 		},

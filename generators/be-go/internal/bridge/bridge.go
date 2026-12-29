@@ -31,8 +31,10 @@ type Options struct {
 	RefStrategy  string
 	SoftDelete   string
 	NestedRoutes bool
-	TMF          string // optional --tmf override
-	BasePath     string // optional --base-path override
+	Normal       string   // "full": tables in third normal form; "" = as before
+	Resources    []string // only these, as in their paths; empty = all. Needs Normal
+	TMF          string   // optional --tmf override
+	BasePath     string   // optional --base-path override
 }
 
 // Exit codes the bridge script uses (same meaning as tmfgen's CLI).
@@ -83,6 +85,12 @@ func Run(ctx context.Context, o Options) ([]byte, *ir.Document, error) {
 	}
 	if o.NestedRoutes {
 		args = append(args, "--nested-routes")
+	}
+	if o.Normal != "" {
+		args = append(args, "--normal", o.Normal)
+	}
+	if len(o.Resources) > 0 {
+		args = append(args, "--resources", strings.Join(o.Resources, ","))
 	}
 	if o.TMF != "" {
 		args = append(args, "--tmf", o.TMF)

@@ -1,0 +1,386 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+const (
+	mostTries = 10              // for an event that something is wrong with
+	aside     = 5 * time.Second // that the clocks of two computers may differ
+)
+
+// happening is an event that was kept, with its record by the names of the list of capabilities.
+type happening struct {
+	id          int64
+	eventID     string
+	name        string
+	recordID    string
+	at          time.Time
+	correlation string
+	attempts    int
+	facts       map[string]any
+}
+
+const eventColumns = `"id", "event_id", "name", COALESCE("record_id", ''), "at", COALESCE("correlation", ''), "attempts", "by", "record"`
+
+func (e *Engine) scanEvent(row interface{ Scan(...any) error }) (*happening, error) {
+	h := &happening{}
+	var by, record sql.NullString
+	if err := row.Scan(&h.id, &h.eventID, &h.name, &h.recordID, &h.at, &h.correlation, &h.attempts, &by, &record); err != nil {
+		return nil, err
+	}
+	var doc map[string]any
+	if record.Valid {
+		if err := unjson(record.String, &doc); err != nil {
+			return nil, err
+		}
+	}
+	h.facts = e.facts(h.name, doc)
+	var who map[string]any
+	if by.Valid && unjson(by.String, &who) == nil && who["id"] != nil {
+		h.facts["by"] = map[string]any{"id": who["id"], "name": who["name"]}
+	}
+	return h, nil
+}
+
+// facts is a record by the names of the list, with what people call it.
+func (e *Engine) facts(event string, doc map[string]any) map[string]any {
+	out := map[string]any{}
+	list := e.lists[rules.ComponentOf(event)]
+	if list == nil || doc == nil {
+		return out
+	}
+	if r := list.Resource(event); r != nil {
+		out = r.Named(doc)
+	}
+	if kind := doc["@type"]; kind != nil {
+		out["@type"] = kind
+	}
+	e.named(event, out)
+	return out
+}
+
+// hear does what the next event means for the flows. false: there is none.
+func (e *Engine) hear(ctx context.Context) (bool, error) {
+	h, err := e.scanEvent(e.DB.WithContext(ctx).Raw(`UPDATE "flow_event" SET "attempts" = "attempts" + 1, "due_at" = clock_timestamp() + interval '60 seconds'
+		WHERE "id" = (SELECT "id" FROM "flow_event" WHERE "state" = 'waiting' AND "due_at" <= clock_timestamp() ORDER BY "due_at", "id" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING ` + eventColumns).Row())
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	hit("event")
+	return true, e.over(ctx, h, e.happened(ctx, h))
+}
+
+// over ends the work on an event. What went wrong is tried again a few times, and then waits for
+// somebody; the events after it go on.
+func (e *Engine) over(ctx context.Context, h *happening, err error) error {
+	db := e.DB.WithContext(ctx)
+	if err == nil {
+		return db.Exec(`UPDATE "flow_event" SET "state" = 'done', "problem" = NULL WHERE "id" = ?`, h.id).Error
+	}
+	if ctx.Err() != nil {
+		return err
+	}
+	code, params := "internal", map[string]any{}
+	var u unclear
+	if errors.As(err, &u) {
+		code, params = "unclear", map[string]any{"title": u.title}
+	}
+	state := "waiting"
+	if h.attempts >= mostTries {
+		state = "failed"
+		e.Logger.ErrorContext(ctx, "flow: an event was given up", "event", h.name, "id", h.eventID, "error", err)
+	}
+	pause := time.Second << min(h.attempts, 6)
+	return db.Exec(`UPDATE "flow_event" SET "state" = ?, "due_at" = clock_timestamp() + ? * interval '1 second', "problem" = ? WHERE "id" = ?`,
+		state, pause.Seconds(), tojson(map[string]any{"code": code, "params": params}), h.id).Error
+}
+
+// unclear is an event about which a condition cannot say yes or no.
+type unclear struct{ title string }
+
+func (u unclear) Error() string { return "flow: nobody can tell what an event means for " + u.title }
+
+// happened tells everybody who listens. Each process has a transaction of its own, and all of it can be
+// repeated: a process keeps which event it had, and an event begins only one of a flow.
+func (e *Engine) happened(ctx context.Context, h *happening) error {
+	db := e.DB.WithContext(ctx)
+	if err := e.starts(ctx, h); err != nil {
+		return err
+	}
+	var steps []struct {
+		Run string
+		Seq int
+	}
+	if err := db.Raw(`SELECT "run", "seq" FROM "flow_step" WHERE "hears" = ? AND "ended_at" IS NULL AND ("hears_id" IS NULL OR "hears_id" = ?) ORDER BY "run", "seq"`, h.name, h.recordID).Scan(&steps).Error; err != nil {
+		return err
+	}
+	for _, s := range steps {
+		err := e.change(ctx, s.Run, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+			if v := p.run.Visit(s.Seq); v != nil {
+				_, err := e.wakes(p, m, v, h)
+				return err
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errGone) {
+			return err
+		}
+	}
+	if err := e.stops(ctx, h); err != nil {
+		return err
+	}
+	for _, what := range []string{".changed", ".stateChanged"} {
+		if resource, ok := strings.CutSuffix(h.name, what); ok {
+			return e.aboutChanged(db, resource, h.recordID, h.correlation, h.at)
+		}
+	}
+	return nil
+}
+
+// wakes has a step go on when the event is the one it waits for.
+func (e *Engine) wakes(p *process, m *rules.Machine, v *rules.Visit, h *happening) (bool, error) {
+	if h.at.UnixMilli() < m.Since(v)-aside.Milliseconds() || p.had(h.id, v.Step) {
+		return false, nil
+	}
+	switch m.Expects(v, h.name, h.facts) {
+	case when.Unclear:
+		return false, unclear{p.doc.Step(v.Step).Called()}
+	case when.Yes:
+		p.heard[v.Seq] = h.id
+		m.Happened(v, h.facts)
+		return true, nil
+	}
+	return false, nil
+}
+
+// had says whether a step got this event before, the last time that the process was there.
+func (p *process) had(id int64, step string) bool {
+	return slices.ContainsFunc(p.run.Visits, func(v *rules.Visit) bool { return v.Step == step && p.heard[v.Seq] == id })
+}
+
+// lookBack looks once, right after a step began to wait, whether it has happened already: an event that
+// came while the step was being made found nobody.
+func (e *Engine) lookBack(_ context.Context, tx *gorm.DB, p *process, m *rules.Machine, v *rules.Visit) (bool, error) {
+	s := p.doc.Step(v.Step)
+	past, err := e.past(tx, s.Event, m.HearsOf(v), time.UnixMilli(m.Since(v)))
+	if err != nil {
+		return false, err
+	}
+	for _, h := range past {
+		found, err := e.wakes(p, m, v, h)
+		var u unclear
+		if errors.As(err, &u) {
+			m.Unable(v, "unclear")
+			return true, nil
+		}
+		if found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
+// past are the events that came since a moment, the first one first.
+func (e *Engine) past(tx *gorm.DB, name, recordID string, since time.Time) ([]*happening, error) {
+	rows, err := tx.Raw(`SELECT `+eventColumns+` FROM "flow_event" WHERE "name" = ? AND "at" >= ? AND (? = '' OR "record_id" = ?) AND "state" IN ('waiting', 'done') ORDER BY "at", "id" LIMIT 1000`,
+		name, since.Add(-aside), recordID, recordID).Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*happening
+	for rows.Next() {
+		h, err := e.scanEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// ── beginning ──
+
+// starts begins a process of every flow that this event starts.
+func (e *Engine) starts(ctx context.Context, h *happening) error {
+	var flows []struct {
+		ID      string
+		Current int
+		Paused  bool
+	}
+	err := e.DB.WithContext(ctx).Raw(`SELECT f."id", f."current", f."paused" FROM "flow_flow" f JOIN "flow_interest" i ON i."flow" = f."id" AND i."version" = f."current" WHERE i."event" = ? ORDER BY f."id"`, h.name).Scan(&flows).Error
+	if err != nil {
+		return err
+	}
+	for _, f := range flows {
+		if err := e.startsOne(ctx, h, f.ID, f.Current, f.Paused); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) startsOne(ctx context.Context, h *happening, flow string, version int, paused bool) error {
+	db := e.DB.WithContext(ctx)
+	doc, err := e.document(db, flow, version)
+	if err != nil || doc.Start.Event != h.name {
+		return err
+	}
+	scope := when.Scope{Data: map[string]any{"start": h.facts, "now": time.Now().UTC().Format(when.Instant)}, Zone: e.Zone}
+	switch doc.Begins(scope) {
+	case when.No:
+		return nil
+	case when.Unclear:
+		return unclear{doc.Called()}
+	}
+	line, own, err := e.lineOf(db, h.correlation, flow, cut(doc.Key(scope), 500))
+	if err != nil || own {
+		return err
+	}
+	if len(line) >= mostLines {
+		return errors.New("flow: processes begin each other without an end")
+	}
+	event := e.cat.Event(h.name)
+	b := birth{flow: flow, version: version, event: h.eventID, line: line, held: paused,
+		start: e.usedBy(doc).Keep(h.facts, "start"), by: started{Kind: "event", Title: event.Title, Who: ref(h.facts["by"])}}
+	if by := ref(h.facts["by"]); by != nil {
+		b.start["by"] = by
+	}
+	var id string
+	err = e.inTx(ctx, func(tx *gorm.DB) error {
+		p, err := e.begin(ctx, tx, b)
+		if p != nil {
+			id = p.run.ID
+		}
+		return err
+	})
+	var running errRunning
+	if errors.As(err, &running) {
+		return nil // it is under way, or this event has begun one before
+	}
+	if err != nil {
+		return err
+	}
+	e.nudge()
+	return e.lookForStops(ctx, id)
+}
+
+// lineOf is where a process comes from that an event of another process begins. own: it would only be
+// the echo of what a process of the same flow did for the same thing.
+func (e *Engine) lineOf(db *gorm.DB, correlation, flow, key string) (line []string, own bool, err error) {
+	var id, before string
+	err = db.Raw(`SELECT "id", array_to_string("line", ',') FROM "flow_run" WHERE "id"::text = ?`, correlation).Row().Scan(&id, &before)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if before != "" {
+		line = strings.Split(before, ",")
+	}
+	line = append(line, id)
+	err = db.Raw(`SELECT EXISTS (SELECT 1 FROM "flow_run" WHERE "id" = ANY(?::uuid[]) AND "flow" = ? AND "key" = ?)`, array(line), flow, key).Row().Scan(&own)
+	return line, own, err
+}
+
+// ── stopping ──
+
+// stops ends the processes that this event ends.
+func (e *Engine) stops(ctx context.Context, h *happening) error {
+	db := e.DB.WithContext(ctx)
+	var versions []struct {
+		Flow    string
+		Version int
+	}
+	if err := db.Raw(`SELECT "flow", "version" FROM "flow_interest" WHERE "event" = ? ORDER BY "flow", "version"`, h.name).Scan(&versions).Error; err != nil {
+		return err
+	}
+	for _, x := range versions {
+		doc, err := e.document(db, x.Flow, x.Version)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(doc.Stop, func(s rules.Stop) bool { return s.Event == h.name }) {
+			continue
+		}
+		about := "" // when every rule means the record the process is about, the others need not be looked at
+		if !slices.ContainsFunc(doc.Stop, func(s rules.Stop) bool { return s.Event == h.name && s.Match["event.id"] != "start.id" }) && doc.Start.Event != "" {
+			about = h.recordID
+		}
+		var runs []string
+		if err := db.Raw(`SELECT "id" FROM "flow_run" WHERE "flow" = ? AND "version" = ? AND "ended_at" IS NULL AND (? = '' OR "about_id" = ?) ORDER BY "id"`, x.Flow, x.Version, about, about).Scan(&runs).Error; err != nil {
+			return err
+		}
+		for _, id := range runs {
+			err := e.change(ctx, id, func(tx *gorm.DB, p *process, m *rules.Machine) error { return e.stopsOne(tx, p, m, h) })
+			if err != nil && !errors.Is(err, errGone) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (e *Engine) stopsOne(tx *gorm.DB, p *process, m *rules.Machine, h *happening) error {
+	if p.run.Ended != nil || h.at.Before(p.run.StartedAt.Add(-aside)) && p.event == "" {
+		return nil
+	}
+	rule, clear := m.Stops(h.name, h.facts)
+	if !clear {
+		return unclear{p.doc.Called()}
+	}
+	if rule == nil {
+		return nil
+	}
+	if line, _, err := e.lineOf(tx, h.correlation, "", ""); err != nil || has(line, p.run.ID) {
+		return err // the process did it itself
+	}
+	m.Stop(rule)
+	return nil
+}
+
+// lookForStops looks once, right after a process began, whether what ends it has happened already.
+func (e *Engine) lookForStops(ctx context.Context, id string) error {
+	err := e.change(ctx, id, func(tx *gorm.DB, p *process, m *rules.Machine) error {
+		since := p.run.StartedAt
+		if p.event != "" {
+			if err := tx.Raw(`SELECT COALESCE((SELECT "at" FROM "flow_event" WHERE "event_id" = ?), ?)`, p.event, since).Row().Scan(&since); err != nil {
+				return err
+			}
+		}
+		for i := range p.doc.Stop {
+			past, err := e.past(tx, p.doc.Stop[i].Event, m.StopsOf(&p.doc.Stop[i]), since)
+			if err != nil {
+				return err
+			}
+			for _, h := range past {
+				if h.eventID == p.event {
+					continue
+				}
+				if err := e.stopsOne(tx, p, m, h); err != nil {
+					return err
+				}
+			}
+		}
+		return tx.Exec(`UPDATE "flow_run" SET "look" = false WHERE "id" = ?`, id).Error
+	})
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	return err
+}

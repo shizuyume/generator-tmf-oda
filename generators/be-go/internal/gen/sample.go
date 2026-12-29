@@ -10,7 +10,7 @@ import (
 // element. Generated tests use it (and so does the CTK payload, Stage 7).
 func (r *Resource) SamplePayload() string {
 	v := sample(r.Root, r.CreateProps, 0)
-	if f := r.Root.FieldByRole(RoleType); f != nil && f.OnWire() {
+	if f := r.Root.FieldByRole(RoleType); f != nil && f.OnWire() && (!r.Root.Full || r.CreateProps == nil || slices.Contains(r.CreateProps, f.Wire)) {
 		v[f.Wire] = r.Name
 	}
 	data, _ := json.Marshal(v)
@@ -33,7 +33,7 @@ func sample(m *Model, allowed []string, depth int) map[string]any {
 		if !rf.Required || !ok(rf.Wire) {
 			continue
 		}
-		if rf.Resource {
+		if rf.Resource || rf.Checks != nil {
 			out[rf.Wire] = map[string]any{"id": "00000000-0000-4000-8000-000000000001"}
 		} else {
 			out[rf.Wire] = sample(rf.Model, nil, depth+1)
@@ -43,12 +43,23 @@ func sample(m *Model, allowed []string, depth int) map[string]any {
 		if ch.MinItems > 0 && ok(ch.Wire) {
 			items := make([]any, ch.MinItems)
 			for i := range items {
-				items[i] = sample(ch.Model, nil, depth+1)
+				items[i] = sampleItem(ch.Model, depth+1)
 			}
 			out[ch.Wire] = items
 		}
 	}
 	return out
+}
+
+// sampleItem is an element of a list: an object, or in third normal form also a plain value.
+func sampleItem(m *Model, depth int) any {
+	if f := m.Value(); f != nil {
+		return sampleValue(f, m)
+	}
+	if m.List {
+		return "sample"
+	}
+	return sample(m, nil, depth)
 }
 
 func sampleValue(f *Field, m *Model) any {
@@ -113,9 +124,9 @@ type SampleList struct{ Wire, Item string }
 
 // SampleList returns the first one; nil when there is none.
 func (r *Resource) SampleList() *SampleList {
-	for _, ch := range r.Root.Children {
+	for _, ch := range r.Root.WireChildren() {
 		if r.UpdateProps == nil || slices.Contains(r.UpdateProps, ch.Wire) {
-			data, _ := json.Marshal(sample(ch.Model, nil, 1))
+			data, _ := json.Marshal(sampleItem(ch.Model, 1))
 			return &SampleList{Wire: ch.Wire, Item: string(data)}
 		}
 	}

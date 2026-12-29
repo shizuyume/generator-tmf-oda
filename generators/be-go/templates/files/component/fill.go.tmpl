@@ -29,6 +29,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/entry"
+{{- end}}
 	"{{.Module}}/internal/platform/files"
 	"{{.Module}}/internal/platform/forms"
 	"{{.Module}}/internal/platform/httpx"
@@ -866,7 +869,7 @@ func (f {{$form}}) decided(ctx context.Context, tx *gorm.DB, w *{{$work}}, id st
 {{- with .Res.EventType "Create"}}
 	e, err := tmf.NewEnvelope(uuid.NewString(), {{quote .}}, observability.CorrelationIDFrom(ctx), time.Now(), {{quote $f.Decision.Res.Camel}}, m, {{ge $.C.VersionMajor 5}})
 	if err == nil {
-		err = outbox.Add(tx, outbox.Event{ID: e.EventID, Type: e.EventType, Component: Name, Topic: Exchange, ResourceID: id, CorrelationID: e.CorrelationID, Payload: e})
+		err = outbox.Add(tx, outbox.Event{ID: e.EventID, Type: e.EventType, Component: Name, Topic: Exchange, ResourceID: id, CorrelationID: e.CorrelationID, Payload: {{if $.Solution}}entry.Caused(ctx, e){{else}}e{{end}}})
 	}
 	if err != nil {
 		return apperr.Internal(err)

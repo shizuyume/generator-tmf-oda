@@ -12,8 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"tmfoda/internal/describe"
 	"tmfoda/internal/domain"
+	"tmfoda/internal/gen"
 	"tmfoda/internal/ir"
+	"tmfoda/internal/names"
 	"tmfoda/internal/profile"
 	"tmfoda/templates"
 )
@@ -30,6 +33,7 @@ func TestGolden(t *testing.T) {
 		load          func(t *testing.T) *ir.Document
 	}{
 		{"tmf736", "tmf-openapi", doc},
+		{"parcel", "tmf-openapi", parcel}, // tables in third normal form
 		{"procurement", "enterprise", definition("procurement")},
 		{"inspection", "enterprise", definition("inspection")}, // sign-in, access, actions, forms, files
 	}
@@ -54,11 +58,54 @@ func TestGolden(t *testing.T) {
 		runDemo(t, dir, nil)
 		sameAsGolden(t, "solution", dir)
 	})
+	t.Run("parts", func(t *testing.T) { // actions with effects
+		dir := t.TempDir()
+		if keep := os.Getenv("TMFODA_KEEP"); keep != "" {
+			dir = filepath.Join(keep, "parts")
+		}
+		runParts(t, dir)
+		sameAsGolden(t, "parts", dir)
+	})
+}
+
+// runParts makes a solution of the small API of internal/ir/testdata, with what
+// parts.behavior.yaml says can be done with it.
+func runParts(t *testing.T, dir string) *SolutionResult {
+	t.Helper()
+	d, err := ir.Load("../ir/testdata/parts.bridge.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.IR.Meta.SourceSpec = "../ir/testdata/parts.oas.yaml"
+	if err := domain.LoadBehavior("../domain/testdata/parts.behavior.yaml", d); err != nil {
+		t.Fatal(err)
+	}
+	words, err := names.Load("../describe/testdata/names", "tmf900")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(before func(*ir.Document, *gen.Component) ([]byte, error)) { Describe = before }(Describe)
+	Describe = func(doc *ir.Document, c *gen.Component) ([]byte, error) {
+		list, _, err := describe.List(describe.Component{Doc: doc, Model: c, Names: words, Title: "Goods"})
+		return list, err
+	}
+	reg, err := profile.Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := RunSolution(SolutionOptions{Dir: dir, Module: "example.com/golden/parts", Port: 4810, Broker: "none", Version: "golden", Templates: templates.FS(),
+		Solution: ir.Solution{Name: "goods", Language: "en", TimeZone: "UTC", Currency: "IDR", References: []ir.Reference{
+			{Component: "parts", Resource: "partOrder", Path: "relatedPerson[role=Customer].who", To: []ir.ReferenceTarget{{Component: "people", Resource: "person", Type: "Person"}, {Component: "people", Resource: "team", Type: "Team"}}},
+		}}}, []Input{{Place: place("parts", ""), Title: "Goods", Profile: reg["tmf-openapi"], Doc: d}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
 }
 
 func sameAsGolden(t *testing.T, name, dir string) {
 	t.Helper()
-	got := hashTree(t, dir, name == "solution")
+	got := hashTree(t, dir, name == "solution" || name == "parts")
 	path := filepath.Join("..", "..", "golden", name+".sha256")
 	if *update {
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {

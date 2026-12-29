@@ -33,17 +33,28 @@ func stack(t *testing.T, env map[string]string) *gin.Engine {
 	if db == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
+{{- if .Solution}}
+	all := filepath.Join(t.TempDir(), "all.yaml") // what an outside system may do has to be said
+	if err := os.WriteFile(all, []byte(`roles: {api-key: ["*"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"DATABASE_URL": db, "AUTH_MODE": {{if .Has "access"}}"password"{{else}}"entry"{{end}}, "ENTRY_SECRET": strings.Repeat("test", 8),
+		"API_KEY": testKey, "RBAC_FILE": all, "BROKER": "none", "LOG_LEVEL": "error", "COMPONENTS": "", "PEERS": ""} {
+		t.Setenv(k, v)
+	}
+{{- else}}
 	for k, v := range map[string]string{"DATABASE_URL": db, "AUTH_MODE": "apikey", "API_KEY": testKey, "BROKER": "none", "LOG_LEVEL": "error"} {
 		t.Setenv(k, v)
 	}
+{{- end}}
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
-	cfg, err := config.Load()
+	cfg, err := config.Load({{if .Solution}}"serve"{{end}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate.Up(db, migrations.FS, migrations.Dirs); err != nil {
+	if err := migrate.Up(db, migrations.FS, {{if .Solution}}dirs(cfg){{else}}migrations.Dirs{{end}}); err != nil {
 		t.Fatal(err)
 	}
 	log := observability.NewLogger(cfg.LogLevel, cfg.LogFormat)
@@ -56,7 +67,7 @@ func stack(t *testing.T, env map[string]string) *gin.Engine {
 		t.Fatal(err)
 	}
 	d := deps(cfg, conn, log, rbac)
-	ver, err := verifier(context.Background(), cfg{{if .Has "access"}}, d.Accounts{{end}})
+	ver, err := verifier(context.Background(), cfg{{if .Solution}}, d{{else if .Has "access"}}, d.Accounts{{end}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,14 +106,25 @@ func collections(e *gin.Engine) []string {
 	var out []string
 	for _, r := range e.Routes() {
 		if r.Method == http.MethodGet && r.Handler != "" && !strings.Contains(r.Path, ":") && strings.Count(r.Path, "/") > 1 &&
-			!strings.HasSuffix(r.Path, "/access") && !strings.HasSuffix(r.Path, "/hub") {
+			!strings.HasSuffix(r.Path, "/access") && !strings.HasSuffix(r.Path, "/hub"){{if .Solution}} && !builtIn(r.Path){{end}} {
 			out = append(out, r.Path)
 		}
 	}
 	return out
 }
 
-// Input that is wrong is the caller's fault: never a 500.
+{{if .Solution}}// builtIn reports whether an address belongs to a component whose code comes with the generator:
+// it has tests of its own.
+func builtIn(path string) bool {
+	for _, base := range []string{ {{- range .Components}}{{if .Builtin}}{{quote (print "/" .BasePath "/")}}, {{end}}{{end -}} } {
+		if strings.HasPrefix(path, base) {
+			return true
+		}
+	}
+	return false
+}
+
+{{end}}// Input that is wrong is the caller's fault: never a 500.
 func TestOddInputIsRefused(t *testing.T) {
 	e := stack(t, map[string]string{"RATE_LIMIT_RPS": "0"}) // many collections are many requests
 	for _, base := range collections(e) {
@@ -114,7 +136,7 @@ func TestOddInputIsRefused(t *testing.T) {
 		}
 	}
 	for _, r := range e.Routes() {
-		if r.Method != http.MethodPost || strings.Contains(r.Path, "/listener/") || strings.Contains(r.Path, ":") {
+		if r.Method != http.MethodPost || strings.Contains(r.Path, "/listener/") || strings.Contains(r.Path, ":"){{if .Solution}} || builtIn(r.Path){{end}} {
 			continue
 		}
 		for _, body := range []string{`{"id":"a/b"}`, `{"id":"a\u0000b"}`, `{"id":"` + strings.Repeat("x", 101) + `"}`, "{\"id\":\"\xff\"}", `[]`} {

@@ -1,0 +1,69 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"testing"
+
+{{- range .C.Resources}}{{if or (not .Ops.Create) ($.C.MakesBy .)}}
+	{{$.C.Package}}{{.Package}} "{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
+{{- end}}{{end}}
+	"{{.Module}}/internal/platform/jsonx"
+)
+
+var (
+	_ context.Context
+	_ jsonx.Obj
+)
+
+// Test{{exported .C.Package}}Tree: a record of TMF{{.C.TMF}} with every attribute there is comes back as it
+// was sent; a change of one part changes nothing else; nothing is left of what is gone; and every
+// attribute can be searched for.
+func Test{{exported .C.Package}}Tree(t *testing.T) {
+	e := setup(t)
+	tables := treeTables{
+		all: []string{ {{- range .C.Models}}{{quote .Table}}, {{end -}} },
+		refs: map[string][]string{
+{{- range $t := .C.RefTables}}
+			{{quote $t.Table}}: { {{- range $t.From}}{{quote .}}, {{end -}} },
+{{- end}}
+		},
+		nested: map[string]string{
+{{- range .C.Models}}{{if and .Nest .Owner}}
+			{{quote .Table}}: {{quote (printf "x.%q IS NULL AND x.%q IS NULL" .Owner.Column .Nest.Parent.Column)}},
+{{- end}}{{end}}
+		},
+		json: []string{ {{- range .C.Exceptions}}{{quote (printf "%s.%s" .Table .Column)}}, {{end -}} },
+	}
+	tables.columns(t)
+	cases := map[string]treeCase{
+{{- range $r := .C.Resources}}
+		{{quote .Root.Class}}: {name: {{quote .Name}}, path: {{quote (printf "/%s/%s" $.C.BasePath .Segment)}}, files: {{quote (printf "../../internal/%s/%s/testdata" $.C.Package .Package)}}, small: {{quote .SamplePayload}},
+			create: {{and .Ops.Create (not ($.C.MakesBy .))}}, update: {{.Ops.Update}}, remove: {{.Ops.Delete}}, list: {{.Ops.List}}, takesID: {{.TakesID}}, text: {{with .SampleText}}{{quote .Wire}}{{else}}""{{end}},
+			examples: []string{ {{- range .Seeds}}
+				{{quote .}},{{end}}
+			},
+			needs: []string{ {{- range .CheckedRecords}}{{quote .Class}}, {{end -}} },
+			parts: map[string]treePart{ {{- range .TreeParts}}{{quote .Wire}}: { {{- .Empty -}} }, {{end -}} },
+			paths: []string{ {{- range .FilterPaths}}{{quote .}}, {{end -}} },
+{{- if or (not .Ops.Create) ($.C.MakesBy .)}}
+			id: func(ctx context.Context, body jsonx.Obj) (string, error) {
+				made, err := {{$.C.Package}}{{.Package}}.NewService(treeDeps).Create(ctx, body, "")
+				if err != nil {
+					return "", err
+				}
+				return *made.ID, nil
+			},
+{{- end}}
+		},
+{{- end}}
+	}
+	for _, name := range []string{ {{- range .C.Resources}}{{quote .Root.Class}}, {{end -}} } {
+		t.Run(name, func(t *testing.T) {
+			r := &treeRun{t: t, e: e, c: cases[name], tables: tables, others: cases, ids: map[string]string{}}
+			r.run()
+			r.pages(r.payload("full.json"))
+		})
+	}
+}

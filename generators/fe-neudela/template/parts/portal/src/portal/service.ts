@@ -1,4 +1,4 @@
-import { ApiError, apiPost, apiSend } from '../service/api';
+import { ApiError, apiGet, apiPost, apiSend } from '../service/api';
 import type { ListParams, ListResponse } from '../service/api';
 import { resourceService } from '../service/resource';
 import { REFUSED } from '../service/text';
@@ -11,23 +11,39 @@ import type { Collection, Request, Shape } from './shape';
 // where the API keeps an attribute (shape.ts), that a step such as "cancel" is a request of its own, or that a
 // component can be out of reach while the others are not.
 
-/** How many, or what a number comes to, per value and per period; counted by the service. */
+/** How many, or what a number comes to, over all records; per value or per period (kontrak/bff-api.md, 4). */
 export interface StatsQuery {
+  sum?: string;
   by?: string;
+  limit?: number;
   per?: 'day' | 'week' | 'month';
   date?: string;
-  sum?: string;
-  limit?: number;
+  last?: number;
+  /** `today`, `latest`, or a day. */
+  until?: string;
   filter?: string | string[];
 }
-export interface StatsRow {
-  /** The value, or the reference. */
-  value?: string | null;
+export interface StatsGroup {
+  value: string | null;
+  /** Of a reference: what it is called, and the class the API knows it by. */
   name?: string;
-  /** The first day of the period. */
-  from?: string;
+  type?: string;
   count: number;
   sum?: number;
+}
+export interface Stats {
+  count: number;
+  sum?: number;
+  unit?: string;
+  /** Records in another unit, which are not in the sum. */
+  otherUnits?: number;
+  groups?: StatsGroup[];
+  rest?: { count: number; sum?: number };
+  empty?: { count: number; sum?: number };
+  /** From the oldest, those without anything as well. */
+  periods?: { from: string; until: string; count: number; sum?: number }[];
+  /** The same length just before, up to the same moment. */
+  before?: { from: string; until: string; count: number; sum?: number };
 }
 
 type Rec = Record<string, any>;
@@ -141,10 +157,10 @@ export function portalService<T = any, TCreate = any, TUpdate = any>({ component
     putFile: (id: string, attribute: string, file: Blob) => heard(plain.putFile(id, attribute, file)),
     removeFile: (id: string, attribute: string) => heard(plain.removeFile(id, attribute)),
     /** Numbers for the overview, over all records there are. */
-    async stats({ filter, ...query }: StatsQuery, signal?: AbortSignal): Promise<StatsRow[]> {
+    stats({ filter, ...query }: StatsQuery, signal?: AbortSignal): Promise<Stats> {
       const filters = shape ? filtersFor(shape, filter) : [filter ?? []].flat();
-      const { data } = await heard(resourceService<StatsRow>(`${path}/stats`).list({ ...query, ...(filters.length ? { filter: filters } : {}) } as ListParams, signal));
-      return data;
+      const asked = Object.fromEntries(Object.entries({ ...query, filter: filters }).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)).map(([k, v]) => [k, typeof v === 'number' ? String(v) : v]));
+      return heard(apiGet<Stats>(`${path}/stats`, asked as Record<string, string>, signal));
     },
   };
 }

@@ -24,7 +24,9 @@ func routes(rg *gin.RouterGroup, h handler, guard func(action string) gin.Handle
 {{- if .R.Ops.Retrieve}}
 	rg.GET("/"+Segment+"/:id", guard("read"), h.retrieve)
 {{- end}}
-{{- if .R.Ops.Create}}
+{{- if .C.MakesBy .R}}
+	// POST is an action: ../actions.go
+{{- else if .R.Ops.Create}}
 	rg.POST("/"+Segment, guard("create"), h.create)
 {{- end}}
 {{- if .R.Ops.Update}}

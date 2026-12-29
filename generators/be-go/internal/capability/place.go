@@ -19,6 +19,38 @@ type step struct {
 	every    bool
 }
 
+// Step is one part of a place, for whoever looks up what is there.
+type Step struct {
+	Key  string
+	Rows string // what the brackets say about a list: "" = there are none; else every, or one
+}
+
+// What Step.Rows says.
+const (
+	EveryRow = "every" // list[]
+	OneRow   = "one"   // list[0], list[key=value]
+)
+
+// Steps are the parts of a place; By is the attribute of the rows that chooses one.
+func Steps(place string) (out []Step, by map[int]string, err error) {
+	steps, err := parsePlace(place)
+	by = map[int]string{}
+	for i, s := range steps {
+		x := Step{Key: s.key}
+		switch {
+		case s.every:
+			x.Rows = EveryRow
+		case s.index >= 0 || s.name != "":
+			x.Rows = OneRow
+			if s.name != "" {
+				by[i] = s.name
+			}
+		}
+		out = append(out, x)
+	}
+	return out, by, err
+}
+
 var segment = regexp.MustCompile(`^([@A-Za-z_][@A-Za-z0-9_-]*)(?:\[(?:([0-9]*)|([^\]=]+)=([^\]]+))\])?(?:\.|$)`)
 
 func parsePlace(text string) ([]step, error) {

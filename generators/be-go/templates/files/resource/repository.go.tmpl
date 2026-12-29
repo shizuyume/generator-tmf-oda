@@ -9,6 +9,9 @@ import (
 
 	"{{.Module}}/internal/{{.C.Package}}/model"
 	"{{.Module}}/internal/platform/filter"
+{{- if .C.Full}}
+	"{{.Module}}/internal/platform/tree"
+{{- end}}
 )
 
 // repository holds the queries of {{.R.Name}}. Associations are preloaded
@@ -20,6 +23,7 @@ const rootTable = {{quote .R.Root.Table}}
 // wanted are the top-level attributes a request asks for; empty means all.
 type wanted []string
 
+{{if not .C.Full -}}
 func (w wanted) has(attribute string) bool { return len(w) == 0 || slices.Contains(w, attribute) }
 
 func preload(q *gorm.DB, want wanted) *gorm.DB {
@@ -38,6 +42,7 @@ func preload(q *gorm.DB, want wanted) *gorm.DB {
 	return q
 }
 
+{{end -}}
 // live restricts a query to rows that are not soft-deleted.
 func live(q *gorm.DB) *gorm.DB {
 {{- if .R.Root.HasRole "deletedAt"}}
@@ -66,10 +71,17 @@ func (r repository) list(tx *gorm.DB, fq *filter.Query, want wanted, offset, lim
 		q = q.Order(o)
 	}
 	var rows []model.{{.R.Root.Class}}
+{{- if .C.Full}}
+	if err := q.Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	return rows, total, model.Load{{.R.Root.Class}}(tx, rows, want)
+{{- else}}
 	if err := preload(q, want).Offset(offset).Limit(limit).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
+{{- end}}
 }
 
 // get loads a live row with its tree; nil when absent. lock takes a row lock for
@@ -79,6 +91,9 @@ func (r repository) get(tx *gorm.DB, id string, lock bool) (*model.{{.R.Root.Cla
 	if lock {
 		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 	}
+{{- if .C.Full}}
+	return whole(tx, q)
+{{- else}}
 	var m model.{{.R.Root.Class}}
 	err := preload(q, nil).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -88,7 +103,19 @@ func (r repository) get(tx *gorm.DB, id string, lock bool) (*model.{{.R.Root.Cla
 		return nil, err
 	}
 	return &m, nil
+{{- end}}
 }
+{{- if .C.Full}}
+
+// whole is the first row of q with all that hang on it; nil when there is none.
+func whole(tx, q *gorm.DB) (*model.{{.R.Root.Class}}, error) {
+	var rows []model.{{.R.Root.Class}}
+	if err := q.Limit(1).Find(&rows).Error; err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0], model.Load{{.R.Root.Class}}(tx, rows, nil)
+}
+{{- end}}
 
 // state reports whether id exists live, exists soft-deleted, or not at all.
 func (r repository) state(tx *gorm.DB, id string) (exists, deleted bool, err error) {
@@ -117,6 +144,19 @@ func (r repository) has{{.Name}}(tx *gorm.DB, text string) (bool, error) {
 // purge hard-deletes a row and the reference rows it owns (children go by
 // ON DELETE CASCADE).
 func (r repository) purge(tx *gorm.DB, id string) error {
+{{- if .C.Full}}
+	m, err := whole(tx, tx.Model(&model.{{.R.Root.Class}}{}).Where("id = ?", id).Clauses(clause.Locking{Strength: "UPDATE"}))
+	if err != nil || m == nil { // nil: somebody else has just replaced it, and the insert that follows says so
+		return err
+	}
+	orphans := map[string][]string{}
+	gather{{.R.Root.Class}}(m, orphans)
+	if err := tx.Where("id = ?", id).Delete(&model.{{.R.Root.Class}}{}).Error; err != nil {
+		return err
+	}
+	return tree.Delete(tx, orphans)
+}
+{{- else}}
 	var m model.{{.R.Root.Class}}
 	err := preload(tx.Model(&model.{{.R.Root.Class}}{}), nil).Where("id = ?", id).Clauses(clause.Locking{Strength: "UPDATE"}).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -150,3 +190,4 @@ func deleteRows(tx *gorm.DB, acc map[string][]string) error {
 	}
 	return nil
 }
+{{- end}}
