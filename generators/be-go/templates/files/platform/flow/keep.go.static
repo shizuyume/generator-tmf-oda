@@ -1,0 +1,103 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// How long things are kept.
+const (
+	keepContent = 90 * 24 * time.Hour  // what an ended process knew
+	keepProcess = 365 * 24 * time.Hour // that it was there, and its history
+	keepEvents  = 30 * 24 * time.Hour  // the content of events
+	keepReplies = 24 * time.Hour       // what a request with a key was answered with
+)
+
+// upkeep does what has no step of its own: it lets held processes begin when there is room, looks for
+// tasks nobody can answer, and removes what is old.
+func (e *Engine) upkeep(ctx context.Context) {
+	often, seldom := time.NewTicker(2*time.Second), time.NewTicker(time.Minute)
+	defer often.Stop()
+	defer seldom.Stop()
+	say := func(what string, err error) {
+		if err != nil && ctx.Err() == nil {
+			e.Logger.WarnContext(ctx, "flow: "+what+" has to wait", "error", err)
+		}
+	}
+	tidy := func() {
+		say("removing what is old", e.tidy(ctx))
+		say("counting", e.measure(ctx))
+	}
+	tidy()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-often.C:
+			say("looking for what ends a process", e.lookAgain(ctx))
+			say("beginning what was held", e.fill(ctx))
+			say("looking for people who can decide", e.nobody(ctx))
+		case <-seldom.C:
+			tidy()
+		}
+	}
+}
+
+// lookAgain looks for events that end a process for those that nobody looked for yet: the process of the
+// application that began them died before it could.
+func (e *Engine) lookAgain(ctx context.Context) error {
+	var ids []string
+	err := e.DB.WithContext(ctx).Raw(`SELECT "id" FROM "flow_run" WHERE "look" AND "started_at" < clock_timestamp() - interval '2 seconds' LIMIT 100`).Scan(&ids).Error
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := e.lookForStops(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fill lets processes begin that were held only because too many were under way.
+func (e *Engine) fill(ctx context.Context) error {
+	var ids []string
+	err := e.DB.WithContext(ctx).Raw(`SELECT r."id" FROM "flow_run" r JOIN "flow_flow" f ON f."id" = r."flow"
+		WHERE r."status" = 'held' AND NOT f."paused" ORDER BY r."number"
+		LIMIT GREATEST(0, LEAST(200, ? - (SELECT count(*) FROM "flow_run" WHERE "ended_at" IS NULL AND "status" <> 'held')))`, mostLive).Scan(&ids).Error
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := e.release(ctx, id, false, nil, ""); err != nil && !errors.Is(err, errGone) {
+			return err
+		}
+	}
+	return nil
+}
+
+// tidy removes the content of what ended a while ago, and later the process itself. A process that is
+// under way is never touched.
+func (e *Engine) tidy(ctx context.Context) error {
+	db := e.DB.WithContext(ctx)
+	for _, s := range []struct {
+		statement string
+		after     time.Duration
+	}{
+		{`UPDATE "flow_event" SET "record" = NULL, "by" = NULL WHERE "id" IN (SELECT "id" FROM "flow_event" WHERE "record" IS NOT NULL AND "state" <> 'waiting' AND "received_at" < clock_timestamp() - ? * interval '1 second' LIMIT 1000)`, keepEvents},
+		{`DELETE FROM "flow_event" WHERE "id" IN (SELECT "id" FROM "flow_event" WHERE "state" <> 'waiting' AND "received_at" < clock_timestamp() - ? * interval '1 second' LIMIT 1000)`, keepContent},
+		{`UPDATE "flow_step" SET "input" = NULL, "output" = NULL, "back" = NULL, "request" = NULL, "rows" = NULL WHERE "run" IN (SELECT "id" FROM "flow_run" WHERE "emptied_at" IS NULL AND "ended_at" < clock_timestamp() - ? * interval '1 second' ORDER BY "ended_at" LIMIT 200)`, keepContent},
+		{`UPDATE "flow_task" SET "facts" = NULL WHERE "facts" IS NOT NULL AND "run" IN (SELECT "id" FROM "flow_run" WHERE "emptied_at" IS NULL AND "ended_at" < clock_timestamp() - ? * interval '1 second' ORDER BY "ended_at" LIMIT 200)`, keepContent},
+		{`UPDATE "flow_run" SET "start" = NULL, "emptied_at" = clock_timestamp() WHERE "id" IN (SELECT "id" FROM "flow_run" WHERE "emptied_at" IS NULL AND "ended_at" < clock_timestamp() - ? * interval '1 second' ORDER BY "ended_at" LIMIT 200)`, keepContent},
+		{`DELETE FROM "flow_reply" WHERE "at" < clock_timestamp() - ? * interval '1 second'`, keepReplies},
+		{`DELETE FROM "flow_run" WHERE "id" IN (SELECT "id" FROM "flow_run" WHERE "ended_at" < clock_timestamp() - ? * interval '1 second' LIMIT 200)`, keepProcess},
+	} {
+		if err := db.Exec(s.statement, s.after.Seconds()).Error; err != nil {
+			return err
+		}
+	}
+	// a version that no new process follows, and none that is under way, does not listen any more
+	return db.Exec(`DELETE FROM "flow_interest" i WHERE NOT EXISTS (SELECT 1 FROM "flow_flow" f WHERE f."id" = i."flow" AND f."current" = i."version")
+		AND NOT EXISTS (SELECT 1 FROM "flow_run" r WHERE r."flow" = i."flow" AND r."version" = i."version" AND r."ended_at" IS NULL)`).Error
+}

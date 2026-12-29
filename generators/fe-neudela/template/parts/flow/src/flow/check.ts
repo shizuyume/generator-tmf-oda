@@ -40,8 +40,7 @@ const openWho = (who: Who | undefined): boolean => !who || ('any' in who ? who.a
 
 type Found = Omit<Problem, 'step' | 'level'> & { level?: Problem['level'] };
 
-function inputsOf(step: Step, at: string, given: Inputs | undefined, wanted: Record<string, Field>): Found[] {
-  void step;
+function inputsOf(at: string, given: Inputs | undefined, wanted: Record<string, Field>): Found[] {
   return Object.entries(wanted).flatMap(([name, field]): Found[] => {
     if (field.hidden) return [];
     const value = given?.[name];
@@ -61,7 +60,7 @@ function inStep(ctx: Ctx, step: Step): Found[] {
       if (!step.action) return [{ field: 'action', code: 'action-missing' }];
       const action = actionOf(catalog, step.action);
       if (!action) return catalog ? [{ field: 'action', code: 'action-gone', params: { title: step.title, instead: likeAction(catalog, step)?.[0] } }] : [];
-      return inputsOf(step, 'input', step.input, action.input);
+      return inputsOf('input', step.input, action.input);
     }
     case 'find': {
       if (!step.find) return [{ field: 'find', code: 'find-missing' }];
@@ -87,7 +86,7 @@ function inStep(ctx: Ctx, step: Step): Found[] {
       if (!step.flow) return [{ field: 'flow', code: 'flow-missing' }];
       const flow = catalog?.flows.find((f) => f.id === step.flow);
       if (!flow) return catalog ? [{ field: 'flow', code: 'flow-gone' }] : [];
-      return inputsOf(step, 'input', step.input, Object.fromEntries((flow.ask ?? []).map((a) => [a.name, { ...a, title: a.title ?? a.name } as Field])));
+      return inputsOf('input', step.input, Object.fromEntries((flow.ask ?? []).map((a) => [a.name, { ...a, title: a.title ?? a.name } as Field])));
     }
     default: {
       const parts = known(step.type) ? [] : ctx.kinds.get(step.type)?.parts ?? [];
@@ -205,5 +204,6 @@ export function withAction(catalog: Catalog | null, step: Step, name: string): S
 
 /** A flow without problems of its own is one the service may still refuse; this only says that nothing is empty. */
 export const complete = (ctx: Ctx) => missing(ctx).every((p) => p.level !== 'error');
-export const contextOf = (catalog: Catalog | null, document: FlowDocument, more: Pick<Ctx, 'kinds' | 'currency'>): Ctx => ({ catalog, graph: graphOf(document, more.kinds), step: START, ...more });
+/** A flow with all that is needed to read it. `more` may be that of another version: only what is the same for both is taken from it. */
+export const contextOf = (catalog: Catalog | null, document: FlowDocument, { kinds, currency }: Pick<Ctx, 'kinds' | 'currency'>): Ctx => ({ catalog, graph: graphOf(document, kinds), step: START, kinds, currency });
 export { spanWords };

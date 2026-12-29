@@ -37,6 +37,7 @@ type Schema struct {
 	Currency string         // of money that does not say
 	Lists    map[string]Hop // lists whose rows can be counted: productOrderItem
 	Fields   map[string]Field
+	tree     *filter.Tree // what a list of them can be filtered by
 }
 
 // Field is a value of a record, or of the rows of one of its lists.
@@ -93,10 +94,10 @@ func Conditions(q url.Values) url.Values {
 
 // Parse reads the question. A name nobody knows is an error, also among the conditions: a chart that
 // leaves one out would look right and be wrong.
-func Parse(s *Schema, conditions *filter.Schema, q url.Values, errs *jsonx.Errs) Question {
+func Parse(s *Schema, q url.Values, errs *jsonx.Errs) Question {
 	ask := Question{Sum: q.Get("sum"), By: q.Get("by"), Date: q.Get("date"), Unit: q.Get("unit"), Per: q.Get("per"), Until: q.Get("until")}
 	for _, name := range slices.Sorted(maps.Keys(q)) {
-		if !slices.Contains(own, name) && !known(conditions, name) {
+		if !slices.Contains(own, name) && !known(s.tree, name) {
 			errs.AddCode(name, "unknown", nil, "is not known here")
 		}
 	}
@@ -169,33 +170,41 @@ func whole(q url.Values, name string, usual, most int, errs *jsonx.Errs) int {
 }
 
 // known reports whether the list understands a condition; it would leave out one that it does not.
-func known(s *filter.Schema, name string) bool {
-	if name == "filter" || name == "q" && s.NameColumn+s.DescriptionColumn != "" || name == "name" && s.NameColumn != "" {
+func known(t *filter.Tree, name string) bool {
+	switch name {
+	case "filter":
 		return true
+	case "q":
+		return t.Attrs["name"].Column+t.Attrs["description"].Column != ""
+	case "name":
+		return t.Attrs["name"].Column != ""
 	}
 	for _, operator := range []string{".eq", ".ne", ".gt", ".gte", ".lt", ".lte", ".regex"} {
-		name = strings.TrimSuffix(name, operator)
-	}
-	in := func(attrs map[string]filter.Attr, refs map[string]filter.Ref, at string) bool {
-		rest, ok := strings.CutPrefix(name, at)
-		if _, there := attrs[rest]; ok && there {
-			return true
+		if bare, ok := strings.CutSuffix(name, operator); ok {
+			name = bare
+			break
 		}
-		for ref, r := range refs {
-			if inner, ok := strings.CutPrefix(name, at+ref+"."); ok {
-				if _, there := r.Attrs[inner]; there {
-					return true
-				}
-			}
-		}
-		return false
 	}
-	if in(s.Attrs, s.Refs, "") {
+	return leads(t, name)
+}
+
+// leads reports whether there is a value at a path.
+func leads(t *filter.Tree, path string) bool {
+	if _, ok := t.Attrs[path]; ok {
 		return true
 	}
-	for list, a := range s.Arrays {
-		if in(a.Attrs, a.Refs, list+".") {
-			return true
+	if _, ok := t.Mixed[path]; ok {
+		return true
+	}
+	// a name may have dots itself
+	for i, r := range path {
+		if r != '.' {
+			continue
+		}
+		for _, below := range []map[string]filter.Branch{t.Ones, t.Lists} {
+			if b, ok := below[path[:i]]; ok && leads(b.To(), path[i+1:]) {
+				return true
+			}
 		}
 	}
 	return false

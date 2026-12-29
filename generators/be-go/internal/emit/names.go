@@ -78,7 +78,39 @@ type Solution struct {
 	// Offers are what the orchestrator may ask of each component, as permissions: the actions and
 	// queries of its capability list.
 	Offers map[string][]string
+	// Lists are the components that have such a list, by id.
+	Lists []string
+	Title string // what people call the application
+	// SSO is how people sign in at a provider; nil when they only do so with a password.
+	SSO *SSO
 }
+
+// Identity is who signs in and what they may do at first (identity in solution.yaml).
+type Identity struct {
+	Login  string           // the component that keeps the people; empty = a gateway does
+	Grants map[string]Grant // by the id of a role
+	SSO    *SSO
+}
+
+// Grant is what a role may do at first in other components: <component> or <component>.<resource>, and actions
+// one by one.
+type Grant struct {
+	Read   []string `json:"read"`
+	Create []string `json:"create"`
+	Update []string `json:"update"`
+	Delete []string `json:"delete"`
+	All    []string `json:"all"`
+	Do     []string `json:"do"`
+}
+
+// SSO is an OpenID Connect provider where people sign in.
+type SSO struct {
+	Kind  string            `json:"kind"`
+	Roles map[string]string `json:"roles"` // a role there → the id of one here
+}
+
+// partOIDC comes with SSO (plan.Parts).
+const partOIDC = "oidc"
 
 // Shape is the error body of the paths below one base path.
 type Shape struct {

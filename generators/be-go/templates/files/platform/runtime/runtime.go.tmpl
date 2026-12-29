@@ -15,7 +15,8 @@ import (
 {{if .Has "files"}}	"{{.Module}}/internal/platform/files"
 {{end}}	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/httpx"
-	"{{.Module}}/internal/platform/ssrf"
+{{if and (.Has "access") (.Has "oidc")}}	"{{.Module}}/internal/platform/oidc"
+{{end}}	"{{.Module}}/internal/platform/ssrf"
 )
 
 // Deps are shared by every component.
@@ -31,6 +32,10 @@ type Deps struct {
 	// Accounts signs people in; Open runs before the few routes that need nobody.
 	Accounts *account.Service
 	Open     []gin.HandlerFunc
+{{- if .Has "oidc"}}
+	// SSO signs people in at the provider; nil when they do so here, with a password.
+	SSO *oidc.Service
+{{- end}}
 {{- end}}
 {{- if .Has "files"}}
 	Files *files.Store

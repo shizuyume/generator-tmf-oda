@@ -20,6 +20,8 @@ export interface Source {
   /** The attributes these are read from, and the ones that are searched. */
   fields: string[];
   searched: string[];
+  /** When it was made, or what comes closest to that. */
+  date?: string;
 }
 export interface PortalLookup extends OwnLookup { sources: Source[] }
 

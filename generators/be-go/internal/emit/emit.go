@@ -64,7 +64,7 @@ type Data struct {
 
 // Has reports whether any API of the service has a part (gen.Part…), or every solution has it.
 func (d Data) Has(part string) bool {
-	if d.Solution != nil && slices.ContainsFunc(plan.Parts, func(p plan.Part) bool { return p.Name == part && p.Solution }) {
+	if d.Solution != nil && (part == partOIDC && d.Solution.SSO != nil || slices.ContainsFunc(plan.Parts, func(p plan.Part) bool { return p.Name == part && p.Solution })) {
 		return true
 	}
 	return slices.ContainsFunc(d.Components, func(c write.Component) bool { return c.Has(part) })

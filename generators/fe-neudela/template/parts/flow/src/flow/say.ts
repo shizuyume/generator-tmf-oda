@@ -219,7 +219,7 @@ export function startWords(ctx: Here): { title: string; sub: string } {
   const here = { ...ctx, step: START };
   const said = rule(here, when);
   const only = said && WORDS.sub.only(said);
-  if (event) return { title: eventOf(ctx.catalog, event)?.title ?? event, sub: only ?? WORDS.sub.event };
+  if (event) return { title: eventOf(ctx.catalog, event)?.title ?? WORDS.data.start, sub: only ?? WORDS.sub.event };
   if (schedule) return { title: WORDS.kinds.wait.title, sub: scheduleWords(schedule) };
   if (manual) return { title: WORDS.sub.manual, sub: only ?? ((manual.ask ?? []).map((a) => a.title ?? a.name).join(', ') || WORDS.sub.event) };
   return { title: WORDS.data.start, sub: WORDS.sub.nothing };
@@ -239,7 +239,7 @@ export function subWords(ctx: Ctx, step: Step): string {
       const action = actionOf(ctx.catalog, step.action);
       const d = detail(here, step);
       if (!step.action) return T.choose;
-      if (!d) return action?.title ?? step.action;
+      if (!d) return action?.title ?? WORDS.kinds.action.title; // never the name a program has for it
       return d.kind === 'each' ? T.each(d.value) : d.kind === 'with' ? `${d.name}: ${d.value}` : d.kind === 'worth' ? `${d.name}: ${d.value}` : d.value;
     }
     case 'find': {
@@ -253,7 +253,7 @@ export function subWords(ctx: Ctx, step: Step): string {
     }
     case 'approval': return step.who ? T.who(whoWords(here, step.who), step.due && spanWords(step.due)) : T.nobody;
     case 'wait': return step.for ? T.span(spanWords(step.for)) : step.until ? T.until(fromWords(here, step.until)) : T.noSpan;
-    case 'waitEvent': return step.event ? T.event2(eventOf(ctx.catalog, step.event)?.title ?? step.event, step.due && spanWords(step.due)) : T.noEvent;
+    case 'waitEvent': return step.event ? T.event2(eventOf(ctx.catalog, step.event)?.title ?? WORDS.kinds.waitEvent.title, step.due && spanWords(step.due)) : T.noEvent;
     case 'parallel': return T.ways(step.branches?.length ?? 0);
     case 'each': {
       const rows = step.rows && fieldAt(here, step.rows)?.field.title;
@@ -346,7 +346,7 @@ export function story(ctx: Ctx, p: Arrangement): Story {
   const { steps, document: d } = ctx.graph;
   const T = WORDS.story;
 
-  const ending = (from: string, way: Way): Pick<ToldWay, 'then' | 'to'> => {
+  const ending = (way: Way): Pick<ToldWay, 'then' | 'to'> => {
     const place = p.places.get(way.to)!;
     if (place.kind === 'open') return { then: T.then.open };
     if (place.kind === 'again') return { then: T.then.back(titleOf(steps.get(way.target!))), to: way.target };
@@ -356,7 +356,6 @@ export function story(ctx: Ctx, p: Arrangement): Story {
       const end = steps.get(way.target!);
       return end ? { then: end.as === 'stopped' ? T.then.stopped(titleOf(end)) : T.then.done, to: end.id } : { then: WORDS.out.gone };
     }
-    void from;
     return { then: T.then.goOn(titleOf(steps.get(way.target!))), to: way.target };
   };
 
@@ -367,7 +366,7 @@ export function story(ctx: Ctx, p: Arrangement): Story {
     for (;;) {
       if (now.to === meet) return { steps: told };
       const step = steps.get(now.to);
-      if (p.places.get(now.to)!.kind !== 'step' || !step || p.owner.get(now.to) !== last) return { steps: told, ...ending(last, now) };
+      if (p.places.get(now.to)!.kind !== 'step' || !step || p.owner.get(now.to) !== last) return { steps: told, ...ending(now) };
       const ways = p.ways.get(step.id)!;
       const join = joinOf(step);
       const own = join === undefined ? undefined : p.trunks.find((t) => t.joins.includes(step.id))?.to;
@@ -421,5 +420,11 @@ export function problemWords(ctx: Ctx, { code, params = {}, step }: Problem): st
     ...(params.most && typeof params.most === 'string' ? { most: spanWords(params.most) } : {}),
   };
   return (WORDS.wrong.code[code] ?? (() => WORDS.wrong.other))(spoken);
+}
+/** The problems of one step in a few words. */
+export function shortWords(ctx: Ctx, all: Problem[]): string {
+  const [first] = all;
+  const words = WORDS.wrong.short[first.code] ?? problemWords(ctx, first).replace(/\.$/, '');
+  return all.length > 1 ? WORDS.wrong.more(words, all.length - 1) : words;
 }
 export const queryTitle = (ctx: Here, name: string | undefined) => queryOf(ctx.catalog, name)?.title;

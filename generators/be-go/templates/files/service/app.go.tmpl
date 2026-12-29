@@ -24,7 +24,8 @@ import (
 {{if .Has "access"}}	"{{.Module}}/internal/platform/account"
 {{end}}	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
-	"{{.Module}}/internal/platform/broker"
+{{if .Solution}}	"{{.Module}}/internal/platform/bff"
+{{end}}	"{{.Module}}/internal/platform/broker"
 	"{{.Module}}/internal/platform/broker/kafka"
 	"{{.Module}}/internal/platform/broker/rabbitmq"
 	"{{.Module}}/internal/platform/config"
@@ -36,7 +37,8 @@ import (
 	"{{.Module}}/internal/platform/httpx"
 	"{{.Module}}/internal/platform/migrate"
 	"{{.Module}}/internal/platform/observability"
-	"{{.Module}}/internal/platform/outbox"
+{{if and .Solution (.Has "access") (.Has "oidc")}}	"{{.Module}}/internal/platform/oidc"
+{{end}}	"{{.Module}}/internal/platform/outbox"
 	"{{.Module}}/internal/platform/runtime"
 	"{{.Module}}/internal/platform/ssrf"
 	"{{.Module}}/internal/platform/webhook"
@@ -229,6 +231,14 @@ func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) ru
 	if !cfg.SignsIn() {
 		d.Accounts = nil // people sign in at another process
 	}
+{{- if .Has "oidc"}}
+	if at := sso(cfg); at != nil && d.Accounts != nil {
+		var err error
+		if d.SSO, err = oidc.New(*at, oidc.NewStore(db), directory(db), log); err != nil {
+			log.Error("people cannot sign in", "error", err) // the verifier says it too, and that ends the program
+		}
+	}
+{{- end}}
 {{- end}}
 	return d
 {{- end}}
@@ -362,7 +372,7 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	defer stopRate()
 
 	srv := &http.Server{
-		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: {{if .Solution}}door(cfg, engine){{else}}engine{{end}},
+		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second,
 		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20,
 	}
@@ -488,6 +498,15 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	if err != nil {
 		return nil, nil, err
 	}
+{{- if .Solution}}
+	var front *bff.Door
+	if isDoor(cfg) {
+		if front, err = newDoor(cfg, d.Logger, components, peers{cfg: cfg, engine: e}); err != nil {
+			return nil, nil, err
+		}
+		e.Use(front.Clean())
+	}
+{{- end}}
 {{- if .Has "files"}}
 	e.Use(cors, files.ByKind(httpsec.BodyLimit(cfg.BodyLimitBytes, apperr.OnError), httpsec.BodyLimit(cfg.FileMaxBytes, fileTooLarge)), httpx.CleanInput())
 {{- else}}
@@ -538,5 +557,13 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 	for _, c := range {{if .Solution}}served(cfg){{else}}components{{end}} {
 		c.register(e, d, guards...)
 	}
+{{- if .Solution}}
+{{- if .Has "access"}}
+	signInRoutes(e, cfg, d)
+{{- end}}
+	if front != nil {
+		front.Register(e, guards...)
+	}
+{{- end}}
 	return e, stop, nil
 }

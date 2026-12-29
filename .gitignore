@@ -4,6 +4,7 @@
 node_modules/
 generators/.cache/
 generators/.work/
+results/solutions/
 .feir
 documents
 documents.rar

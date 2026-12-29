@@ -1,0 +1,32 @@
+{
+ "id": "0197f1c2-0000-7000-8000-000000001050",
+ "number": 1050,
+ "flow": {
+  "id": "pesanan-sampai-tagihan",
+  "title": "Pesanan sampai tagihan",
+  "version": 3
+ },
+ "about": {
+  "resource": "order.productOrder",
+  "id": "ORD-202612-00050",
+  "name": "ORD-202612-00050"
+ },
+ "status": "held",
+ "now": [],
+ "attention": null,
+ "startedAt": "2026-12-26T05:00:00Z",
+ "changedAt": "2026-12-26T06:00:00Z",
+ "endedAt": null,
+ "startedBy": {
+  "kind": "event",
+  "title": "Pesanan dibuat",
+  "who": null
+ },
+ "ended": null,
+ "steps": [],
+ "parent": null,
+ "children": [],
+ "may": [
+  "cancel"
+ ]
+}

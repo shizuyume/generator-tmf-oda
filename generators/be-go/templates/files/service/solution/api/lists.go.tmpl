@@ -1,0 +1,15 @@
+package api
+
+import (
+	"embed"
+	"sync"
+
+	"{{.Module}}/internal/platform/capability"
+)
+
+{{with .Solution.Lists}}//go:embed {{range $i, $id := .}}{{if $i}} {{end}}{{$id}}/capabilities.json{{end}}
+{{end}}var lists embed.FS
+
+// Lists are what the components can do, by their id (capabilities/v1): of all of them, also of those that other
+// processes serve.
+var Lists = sync.OnceValues(func() (map[string]*capability.List, error) { return capability.Load(lists) })

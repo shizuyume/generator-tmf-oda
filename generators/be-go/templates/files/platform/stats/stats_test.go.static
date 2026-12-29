@@ -2,35 +2,80 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"testing"
 	"time"
 
+	"example.com/svc/internal/platform/capability"
 	"example.com/svc/internal/platform/filter"
 	"example.com/svc/internal/platform/jsonx"
 )
 
 var jakarta = time.FixedZone("Asia/Jakarta", 7*3600)
 
-var shop = &Schema{Table: "stats_order", Newest: "created_date", Zone: jakarta, Currency: "IDR",
-	Lists: map[string]Hop{"item": {Table: "stats_item", Key: "order_id", Back: true, Only: [][2]string{{"parent_id", ""}}}},
-	Fields: map[string]Field{
-		"state":  {Column: "state"},
-		"urgent": {Kind: Bool, Column: "urgent"},
-		"weight": {Kind: Number, Column: "weight"},
-		"placed": {Kind: Moment, Column: "placed_at"},
-		"due":    {Kind: Day, Column: "due_on"},
-		"total": {Kind: Measure, Money: true, Column: "value", Unit: "unit", Way: []Hop{{Table: "stats_price", Key: "order_id", Back: true, Many: true, Only: [][2]string{{"kind", "once"}}, Order: "sort_order"},
-			{Table: "stats_money", Key: "money_id"}}},
-		"customer":      {Kind: Reference, Column: "ref_id", Name: "name", Type: "kind", Way: []Hop{{Table: "stats_party", Key: "party_id"}}},
-		"item.product":  {Kind: Reference, List: "item", Column: "product_id", Name: "product_name"},
-		"item.quantity": {Kind: Measure, List: "item", Column: "amount", Unit: "units"},
-	}}
+// tree is where the values of an order are, as the generated models say it.
+var tree = &filter.Tree{Table: "stats_order", Attrs: map[string]filter.Attr{"id": {Column: "id"}, "state": {Column: "state"}, "urgent": {Column: "urgent", Type: filter.Boolean},
+	"weight": {Column: "weight", Type: filter.Number}, "placed": {Column: "placed_at", Type: filter.Date}, "due": {Column: "due_on"}, "createdDate": {Column: "created_date", Type: filter.Date}},
+	Ones:  map[string]filter.Branch{"party": {Column: "party_id", To: partyTree}},
+	Lists: map[string]filter.Branch{"price": {Column: "order_id", To: priceTree}, "item": {Column: "order_id", To: itemTree}}}
 
-var conditions = &filter.Schema{Table: "stats_order", NameColumn: "", Attrs: map[string]filter.Attr{"state": {Column: "state"}, "weight": {Column: "weight", Type: filter.Number}},
-	Refs:   map[string]filter.Ref{"customer": {Table: "stats_party", FKColumn: "party_id", Attrs: map[string]filter.Attr{"id": {Column: "ref_id"}}}},
-	Arrays: map[string]filter.Array{"item": {Table: "stats_item", OwnerColumn: "order_id", Attrs: map[string]filter.Attr{"product.id": {Column: "product_id"}}}}}
+func partyTree() *filter.Tree {
+	return &filter.Tree{Table: "stats_party", Attrs: map[string]filter.Attr{"id": {Column: "ref_id"}, "name": {Column: "name"}, "@referredType": {Column: "kind"}}}
+}
+
+func priceTree() *filter.Tree {
+	return &filter.Tree{Table: "stats_price", Attrs: map[string]filter.Attr{"kind": {Column: "kind"}},
+		Ones: map[string]filter.Branch{"amount": {Column: "money_id", To: func() *filter.Tree {
+			return &filter.Tree{Table: "stats_money", Attrs: map[string]filter.Attr{"value": {Column: "value", Type: filter.Number}, "unit": {Column: "unit"}}}
+		}}}}
+}
+
+func itemTree() *filter.Tree {
+	return &filter.Tree{Table: "stats_item", Attrs: map[string]filter.Attr{"note": {Column: "note"}},
+		Ones: map[string]filter.Branch{"product": {Column: "product_ref", To: func() *filter.Tree {
+			return &filter.Tree{Table: "stats_product", Attrs: map[string]filter.Attr{"id": {Column: "ref_id"}, "name": {Column: "name"}}}
+		}}, "quantity": {Column: "quantity_ref", To: func() *filter.Tree {
+			return &filter.Tree{Table: "stats_quantity", Attrs: map[string]filter.Attr{"amount": {Column: "amount", Type: filter.Number}, "units": {Column: "units"}}}
+		}}}}
+}
+
+// fields are what the list of capabilities says an order has.
+var fields = &capability.Resource{Fields: map[string]*capability.Field{
+	"state": {Type: "choice"}, "urgent": {Type: "boolean"}, "weight": {Type: "number"}, "placed": {Type: "datetime"}, "due": {Type: "date"},
+	"total":    {Type: "money", At: "price[kind=once].amount"},
+	"first":    {Type: "money", At: "price[0].amount"},
+	"customer": {Type: "reference", At: "party"},
+	"item":     {Type: "list", Of: map[string]*capability.Field{"product": {Type: "reference"}, "amount": {Type: "quantity", At: "quantity"}, "note": {Type: "text"}}},
+	// what cannot be counted by is left out
+	"gone": {Type: "text"}, "any": {Type: "money", At: "price[].amount"}, "second": {Type: "money", At: "price[1].amount"}, "span": {Type: "period"}, "all": {Type: "text", At: "price[kind=once]"}, "odd": {Type: "money", At: "price[colour=red].amount"},
+}}
+
+var shop = Make(tree, fields, jakarta, "IDR")
+
+func TestMake(t *testing.T) {
+	if got := slices.Sorted(maps.Keys(shop.Fields)); !slices.Equal(got, []string{"customer", "due", "first", "item.amount", "item.note", "item.product", "placed", "state", "total", "urgent", "weight"}) {
+		t.Errorf("got %v", got)
+	}
+	if got, want := fmt.Sprintf("%+v", shop.Fields["total"]), "{Kind:3 List: Way:[{Table:stats_price Key:order_id Back:true Many:true Only:[[kind once]] Order:sort_order} {Table:stats_money Key:money_id Back:false Many:false Only:[] Order:}] Column:value Unit:unit Money:true Name: Type:}"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if got, want := fmt.Sprintf("%+v", shop.Fields["item.product"]), "{Kind:4 List:item Way:[{Table:stats_product Key:product_ref Back:false Many:false Only:[] Order:}] Column:ref_id Unit: Money:false Name:name Type:}"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if shop.Newest != "created_date" || shop.Fields["due"].Kind != Day || shop.Fields["placed"].Kind != Moment {
+		t.Errorf("got %+v", shop)
+	}
+	// a domain definition says the same in another way
+	own := Tree(&filter.Schema{Table: "visit", Attrs: map[string]filter.Attr{"status": {Column: "status"}},
+		Refs:   map[string]filter.Ref{"site": {Table: "site", FKColumn: "site_id", Attrs: map[string]filter.Attr{"id": {Column: "id"}, "name": {Column: "name"}}}},
+		Arrays: map[string]filter.Array{"note": {Table: "visit_note", OwnerColumn: "visit_id", Attrs: map[string]filter.Attr{"text": {Column: "text"}}}}})
+	s := Make(own, &capability.Resource{Fields: map[string]*capability.Field{"status": {Type: "choice"}, "site": {Type: "reference"}, "note": {Type: "list", Of: map[string]*capability.Field{"text": {Type: "text"}}}}}, time.UTC, "")
+	if got, want := fmt.Sprintf("%+v", s.Fields["site"]), "{Kind:4 List: Way:[{Table:site Key:site_id Back:false Many:false Only:[] Order:}] Column:id Unit: Money:false Name:name Type:}"; got != want || len(s.Fields) != 3 {
+		t.Errorf("got  %s\nwant %s, %v", got, want, s.Fields)
+	}
+}
 
 func TestParse(t *testing.T) {
 	for _, x := range []struct {
@@ -38,16 +83,17 @@ func TestParse(t *testing.T) {
 		want []string // <parameter> <code>
 	}{
 		{"", nil},
-		{"by=state&sum=total&limit=100&unit=USD&state=held&customer.id=par-1&item.product.id=a&weight.gte=5&filter=x", nil},
+		{"by=state&sum=total&limit=100&unit=USD&state=held&party.id=par-1&item.product.id=a&weight.gte=5&price.amount.value.lt=9&filter=x", nil},
 		{"date=placed&per=month&last=60&until=2026-12-31&sum=weight", nil},
-		{"by=item.product&sum=item.quantity", nil},
-		{"by=customer&sum=item.quantity", nil},
+		{"by=item.product&sum=item.amount", nil},
+		{"by=customer&sum=item.amount", nil},
 		{"by=total", []string{"by option"}},
 		{"by=placed", []string{"by option"}},
 		{"sum=state", []string{"sum option"}},
 		{"sum=secret&by=password", []string{"by option", "sum option"}},
 		{`by=state"%3BDROP+TABLE+stats_order%3B--`, []string{"by option"}},
 		{"stat=held", []string{"stat unknown"}},
+		{"party.colour=red&item.product=a", []string{"item.product unknown", "party.colour unknown"}},
 		{"q=x&name=y&sort=state&fields=id&offset=5", []string{"fields unknown", "name unknown", "offset unknown", "q unknown", "sort unknown"}},
 		{"limit=0", []string{"limit max"}},
 		{"limit=101", []string{"limit max"}},
@@ -70,7 +116,7 @@ func TestParse(t *testing.T) {
 			t.Fatal(err)
 		}
 		var errs jsonx.Errs
-		Parse(shop, conditions, q, &errs)
+		Parse(shop, q, &errs)
 		var got []string
 		for _, p := range errs.Problems() {
 			got = append(got, p.Path+" "+p.Code)

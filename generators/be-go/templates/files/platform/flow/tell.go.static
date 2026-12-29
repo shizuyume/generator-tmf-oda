@@ -1,0 +1,53 @@
+package flow
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/outbox"
+	"example.com/svc/internal/platform/tmf"
+)
+
+// eventTypes are the names of the events the orchestrator itself sends.
+var eventTypes = map[string]string{
+	"run.created": "RunCreateEvent", "run.stateChanged": "RunStateChangeEvent",
+	"task.created": "TaskCreateEvent", "task.changed": "TaskAttributeValueChangeEvent", "task.informationRequired": "TaskInformationRequiredEvent",
+}
+
+// tell sends an event about a process or a task: number, title, status, and the record it is about.
+// Nothing of what a process knows is in it.
+func (e *Engine) tell(tx *gorm.DB, resource, what, id, run string, news map[string]any) error {
+	eventID, eventType := uuid.NewString(), eventTypes[resource+"."+what]
+	envelope, err := tmf.NewEnvelope(eventID, eventType, run, time.Now(), resource, news, false)
+	if err != nil {
+		return err
+	}
+	return outbox.Add(tx, outbox.Event{ID: eventID, Type: eventType, Component: "flow", Topic: e.Exchange, ResourceID: id, CorrelationID: run, Payload: envelope})
+}
+
+func runNews(p *process) map[string]any {
+	out := map[string]any{"id": p.run.ID, "number": p.run.Number, "flow": map[string]any{"id": p.flow, "title": p.doc.Called(), "version": p.version}, "status": p.run.Status, "about": p.aboutJSON()}
+	if p.run.Ended != nil {
+		out["ended"] = map[string]any{"as": p.run.Ended.As, "title": p.run.Ended.Title}
+	}
+	return out
+}
+
+// aboutJSON is the record a process is about, or nil.
+func (p *process) aboutJSON() any { return p.about.json() }
+
+func (r record) json() any {
+	if r.ID == "" {
+		return nil
+	}
+	out := map[string]any{"resource": nil, "id": r.ID, "name": nil}
+	if r.Resource != "" {
+		out["resource"] = r.Resource
+	}
+	if r.Name != "" {
+		out["name"] = r.Name
+	}
+	return out
+}

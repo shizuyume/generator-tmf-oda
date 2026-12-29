@@ -1,0 +1,311 @@
+{
+ "id": "0197f1c2-0000-7000-8000-000000001021",
+ "number": 1021,
+ "flow": {
+  "id": "pembelian-barang",
+  "title": "Pembelian barang",
+  "version": 1
+ },
+ "about": {
+  "resource": "procurement.purchaseOrder",
+  "id": "po-7",
+  "name": "PO-7"
+ },
+ "status": "attention",
+ "now": [
+  {
+   "step": "check-lines",
+   "title": "Periksa setiap barang",
+   "state": "working"
+  },
+  {
+   "step": "check-line",
+   "title": "Pemeriksaan barang",
+   "state": "stuck"
+  },
+  {
+   "step": "check-line",
+   "title": "Pemeriksaan barang",
+   "state": "waiting"
+  }
+ ],
+ "attention": {
+  "step": "check-line",
+  "code": "chosen",
+  "since": "2026-12-26T05:00:00Z",
+  "params": {}
+ },
+ "startedAt": "2026-12-26T02:12:00Z",
+ "changedAt": "2026-12-26T06:00:00Z",
+ "endedAt": null,
+ "startedBy": {
+  "kind": "event",
+  "title": "Pembelian dibuat",
+  "who": null
+ },
+ "ended": null,
+ "steps": [
+  {
+   "step": "approve-head",
+   "visit": 1,
+   "row": null,
+   "title": "Persetujuan kepala bagian",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T02:30:00Z",
+   "decided": {
+    "outcome": "revise",
+    "title": "Minta perbaikan",
+    "by": {
+     "id": "usr-budi",
+     "name": "Budi Santoso"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T02:30:00Z"
+   }
+  },
+  {
+   "step": "revised",
+   "visit": 1,
+   "row": null,
+   "title": "Tunggu perbaikan",
+   "type": "waitEvent",
+   "state": "done",
+   "endedAt": "2026-12-26T03:00:00Z"
+  },
+  {
+   "step": "approve-head",
+   "visit": 2,
+   "row": null,
+   "title": "Persetujuan kepala bagian",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:00Z",
+   "decided": {
+    "outcome": "approved",
+    "title": "Setujui",
+    "by": {
+     "id": "usr-budi",
+     "name": "Budi Santoso"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T03:30:00Z"
+   }
+  },
+  {
+   "step": "large",
+   "visit": 1,
+   "row": null,
+   "title": "Di atas 50 juta?",
+   "type": "decision",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:01Z",
+   "chose": {
+    "branch": null,
+    "title": "Lainnya",
+    "because": []
+   }
+  },
+  {
+   "step": "accept",
+   "visit": 1,
+   "row": null,
+   "title": "Setujui pembelian",
+   "type": "action",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:02Z"
+  },
+  {
+   "step": "prepare",
+   "visit": 1,
+   "row": null,
+   "title": "Siapkan penerimaan",
+   "type": "parallel",
+   "state": "done",
+   "endedAt": "2026-12-26T04:10:00Z"
+  },
+  {
+   "step": "send",
+   "visit": 1,
+   "row": null,
+   "title": "Kirim ke pemasok",
+   "type": "action",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:05Z"
+  },
+  {
+   "step": "arrive",
+   "visit": 1,
+   "row": null,
+   "title": "Tunggu barang datang",
+   "type": "waitEvent",
+   "state": "done",
+   "endedAt": "2026-12-26T04:05:00Z"
+  },
+  {
+   "step": "make-room",
+   "visit": 1,
+   "row": null,
+   "title": "Siapkan tempat di gudang",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T04:10:00Z",
+   "decided": {
+    "outcome": "ready",
+    "title": "Tempat siap",
+    "by": {
+     "id": "usr-dewi",
+     "name": "Dewi Lestari"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T04:10:00Z"
+   }
+  },
+  {
+   "step": "latest",
+   "visit": 1,
+   "row": null,
+   "title": "Baca pesanan terbaru",
+   "type": "find",
+   "state": "done",
+   "endedAt": "2026-12-26T04:10:01Z"
+  },
+  {
+   "step": "check-lines",
+   "visit": 1,
+   "row": null,
+   "title": "Periksa setiap barang",
+   "type": "each",
+   "state": "working",
+   "rows": {
+    "total": 20,
+    "done": 12,
+    "stuck": 1
+   }
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 1,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 2,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 3,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 4,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 5,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 6,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 7,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 8,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 9,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 10,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 11,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 12,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "done"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 13,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "stuck"
+  },
+  {
+   "step": "check-line",
+   "visit": 1,
+   "row": 14,
+   "title": "Pemeriksaan barang",
+   "type": "flow",
+   "state": "waiting",
+   "waits": {
+    "kind": "flow",
+    "who": [],
+    "title": "Pemeriksaan barang",
+    "due": null
+   }
+  }
+ ],
+ "parent": null,
+ "children": [],
+ "may": []
+}

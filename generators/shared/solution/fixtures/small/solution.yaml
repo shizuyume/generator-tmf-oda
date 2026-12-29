@@ -1,0 +1,22 @@
+# A solution that generate can write today, for shared/solution/tools/solution-golden.mjs: the test changes its
+# topology and nothing else, and the backend it gets has to be the same every time.
+apiVersion: oda-solution/v1
+kind: Solution
+name: small
+title: Kecil
+port: 4760
+
+components:
+  - { id: party, spec: tmf632/5.0.0, resources: [individual] }
+  - { id: catalog, spec: tmf620/5.0.0, resources: [category, productOffering] }
+  - { id: stock, spec: tmf687/4.0.0 }
+  - { id: check, domain: ../../../../be-go/internal/domain/testdata/inspection.domain.yaml }
+
+references:
+  - { from: stock.productStock.stockedProduct.productOffering, to: catalog.productOffering }
+
+topology:
+  mode: single
+  services:
+    - { name: small-front, components: [party, catalog, check] }
+    - { name: small-back, components: [stock] }

@@ -207,6 +207,18 @@ const gates = [
     summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
   },
   {
+    name: 'infra (RabbitMQ and Keycloak in Docker: what is in the files, without starting them)',
+    cmd: ['shared/tools/infra-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
+    name: 'bff (bff/v1 schema and example, and what cannot work is refused: shared/bff)',
+    cmd: ['shared/tools/bff-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.split('\n').find((l) => /^PASS/.test(l))?.slice(6) ?? '',
+  },
+  {
     name: 'capabilities (capabilities/v1 schema and example, and the rules that services and browser share: shared/capabilities/vectors.json)',
     cmd: ['shared/capabilities/check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
@@ -218,6 +230,18 @@ const gates = [
     cmd: ['shared/solution/tools/solution-check-test.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.match(/^PASS.*$/m)?.[0].slice(6) + (/^SKIP/m.test(out) ? ' (without documents/)' : ''),
+  },
+  {
+    name: 'solution resources (some resources of an API: tables keep their names, the contract and its kit have only those)',
+    cmd: ['shared/solution/tools/subset-check.mjs'],
+    ok: out => /^(PASS|SKIP)/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
+  },
+  {
+    name: 'solution generate (the same twice, the same backend/ in every topology, files changed by hand kept)',
+    cmd: ['shared/solution/tools/solution-golden.mjs'],
+    ok: out => /^(PASS|SKIP)/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
   },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
@@ -286,6 +310,12 @@ const gates = [
     ok: out => /all portal checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
   },
+  {
+    name: 'FE portal mock API (rights over all components, a component that is down, steps, numbers for charts)',
+    cmd: ['fe-neudela/tools/portal-mock-check.mjs'],
+    ok: out => /all portal mock checks passed|^SKIP/m.test(out),
+    summary: out => out.match(/^SKIP.*$/m)?.[0] ?? (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks',
+  },
 ];
 
 // opt-in: generated neudela apps build (tsc + vite) for TMF736 + a sweep, and the TMF736 one
@@ -302,6 +332,12 @@ if (process.argv.includes('--neudela-build')) {
     cmd: ['fe-neudela/tools/neudela-typecheck.mjs', '--portal'],
     ok: out => /all \d+ apps compile/.test(out),
     summary: out => (out.match(/all \d+ apps compile/) ?? ['—'])[0],
+  });
+  gates.push({
+    name: 'FE portal in a browser (every part of tools/portal-e2e, on its mock API)',
+    cmd: ['fe-neudela/tools/portal-e2e.mjs'],
+    ok: out => /all portal browser checks passed|^SKIP/m.test(out),
+    summary: out => out.match(/^SKIP.*$/m)?.[0] ?? (out.match(/^\d+\/\d+ passed$/m) ?? ['—'])[0],
   });
   gates.push({
     name: 'FE neudela on nginx (security policy, own fonts, sub-path, a new version while the app is open)',

@@ -5,6 +5,9 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+{{- if .Has "oidc"}}
+	"strconv"
+{{- end}}
 	"strings"
 	"time"
 )
@@ -19,6 +22,15 @@ type Solution struct {
 	EntrySecretPrevious string            // still accepted while they move to EntrySecret
 	AccessCache         time.Duration     // how long the front door remembers what somebody may do
 	PortalDir           string            // the built portal it shows; empty = none
+{{- if .Has "oidc"}}
+
+	OIDCIssuer       string // where people sign in; empty = here, with a password
+	OIDCClientID     string
+	OIDCClientSecret string
+	OIDCLoginClaim   string // what the provider calls the login they have here
+	OIDCRolesClaim   string
+	PublicURL        string // where browsers reach the application
+{{- end}}
 }
 
 // known are all components of the application.
@@ -47,6 +59,15 @@ func (r reader) solution() Solution {
 		EntrySecretPrevious: r.str("ENTRY_SECRET_PREVIOUS", ""),
 		AccessCache:         r.dur("ACCESS_CACHE", 5*time.Second),
 		PortalDir:           r.str("PORTAL_DIR", ""),
+{{- if .Has "oidc"}}
+
+		OIDCIssuer:       r.str("OIDC_ISSUER", ""),
+		OIDCClientID:     r.str("OIDC_CLIENT_ID", {{quote .Service}}),
+		OIDCClientSecret: r.str("OIDC_CLIENT_SECRET", ""),
+		OIDCLoginClaim:   r.str("OIDC_LOGIN_CLAIM", "preferred_username"),
+		OIDCRolesClaim:   r.str("OIDC_ROLES_CLAIM", "roles"),
+		PublicURL:        r.str("PUBLIC_URL", "http://127.0.0.1:"+strconv.Itoa(r.int("PORT", {{.Port}}))),
+{{- end}}
 	}
 	for _, pair := range r.list("PEERS") {
 		name, address, _ := strings.Cut(pair, "=")
@@ -66,17 +87,23 @@ func (c *Config) unfit(command string) []string {
 	if c.APIKey != "" && (len(c.APIKey) < minKey || c.APIKeyPrevious != "" && len(c.APIKeyPrevious) < minKey) {
 		out = append(out, fmt.Sprintf("API_KEY and API_KEY_PREVIOUS must have at least %d characters", minKey))
 	}
-	if command != "serve" {
+	if command != "serve" && command != "bff" {
 		return out
 	}
 	var away []string
 	for _, name := range known {
-		if !c.Serves(name) && c.Peers[name] == "" {
+		if (command == "bff" || !c.Serves(name)) && c.Peers[name] == "" {
 			away = append(away, name)
 		}
 	}
 	if len(away) > 0 {
 		out = append(out, "PEERS has to say where "+strings.Join(away, ", ")+" can be reached, because this process does not serve them (COMPONENTS)")
+	}
+	if command == "bff" {
+		if len(c.EntrySecret) < minSecret {
+			out = append(out, fmt.Sprintf("ENTRY_SECRET must have at least %d characters: with it the front door says in whose name it asks", minSecret))
+		}
+		return out
 	}
 	if wrong := c.wayIn(); wrong != "" {
 		out = append(out, wrong)

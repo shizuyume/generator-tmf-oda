@@ -1,0 +1,30 @@
+package entry
+
+import (
+	"context"
+
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/tmf"
+)
+
+// Event is a notification of a component that says which person has caused it, where one has. What
+// a system did, a flow for example, is known by its correlation id.
+type Event struct {
+	tmf.Envelope
+	By *Person `json:"by,omitempty"`
+}
+
+// Person is somebody who has signed in.
+type Person struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// Caused adds who is asking to a notification of what comes of it.
+func Caused(ctx context.Context, e tmf.Envelope) Event {
+	who, ok := Who(ctx)
+	if !ok || who.System || who.ID == "" || who.ID == auth.AnonymousSubject {
+		return Event{Envelope: e}
+	}
+	return Event{Envelope: e, By: &Person{ID: who.ID, Name: who.Name}}
+}

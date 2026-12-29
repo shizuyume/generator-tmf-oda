@@ -20,12 +20,16 @@ import (
 // of its components. Which of them a process serves is said when it starts, so the code is the
 // same for one service and for many.
 type SolutionOptions struct {
-	Dir       string // of the module
-	Module    string
-	Port      int
-	Broker    string
-	Solution  ir.Solution // its References are those of all components
-	Flows     []Flow
+	Dir      string // of the module
+	Module   string
+	Port     int
+	Broker   string
+	Solution ir.Solution // its References are those of all components
+	Title    string      // what people call it
+	Flows    []Flow
+	Identity Identity
+	// Bff are the combined views and simple actions as generators/shared/bff has checked them; empty = none.
+	Bff       []byte
 	Templates fs.FS
 	DryRun    bool
 	Force     bool
@@ -39,8 +43,6 @@ type Input struct {
 	Profile profile.Profile
 	// Unique: resource (camel case) → attributes no two live records may share.
 	Unique map[string][]string
-	// External are relations that stay references: productOffering.productSpecification.
-	External []string
 	// Doc is what the component is generated from; nil for a built-in one.
 	Doc     *ir.Document
 	Builtin string
@@ -170,7 +172,7 @@ func (s *solution) build() error {
 		entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
 			Package: comp.Package, Exchange: comp.Exchange, Definition: in.Doc.IR.Meta.Dialect == ir.DialectDomain,
 			Schema: Schema(comp), Unique: Uniques(comp), LookUps: LookUps(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts,
-			Title: in.Title, Profile: in.Profile.Name, External: in.External, Relations: Relations(comp)}
+			Title: in.Title, Profile: in.Profile.Name, Relations: Relations(comp)}
 		for _, r := range comp.Resources {
 			entry.Resources = append(entry.Resources, r.Name)
 		}
@@ -387,7 +389,10 @@ func (s *solution) collisions() error {
 
 // data is what the templates get, but for what they are about.
 func (s *solution) data(p profile.Profile) Data {
-	sol := &Solution{Solution: s.o.Solution, Offers: map[string][]string{}}
+	sol := &Solution{Solution: s.o.Solution, Title: s.o.Title, SSO: s.o.Identity.SSO, Offers: map[string][]string{}, Lists: keys(s.capabilities)}
+	if sol.Title == "" {
+		sol.Title = s.o.Solution.Name
+	}
 	for id, list := range s.capabilities {
 		sol.Offers[id] = offers(list)
 	}
@@ -432,6 +437,14 @@ func (s *solution) shared() error {
 		svc.Components = append(svc.Components, c.Package)
 		svc.Parts = append(svc.Parts, c.Parts...)
 	}
+	if s.o.Identity.SSO != nil {
+		svc.Parts = append(svc.Parts, partOIDC)
+	}
+	bff := s.o.Bff
+	if len(bff) == 0 {
+		bff = []byte("{\"views\":[],\"actions\":[]}\n")
+	}
+	s.files = append(s.files, write.File{Path: "internal/app/bff.json", Content: bff})
 	items, err := plan.ServiceItems(svc, s.o.Templates)
 	if err != nil {
 		return err
@@ -448,7 +461,7 @@ func (s *solution) shared() error {
 		if comp == nil {
 			continue
 		}
-		svc.Own, svc.Steps = comp.Parts, comp.Steps()
+		svc.Own, svc.Steps, svc.Records = comp.Parts, comp.Steps(), comp.InActions()
 		items, err := plan.ComponentItems(svc, in.Doc)
 		if err != nil {
 			return fmt.Errorf("%s: %w", id, err)

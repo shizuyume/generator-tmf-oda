@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"tmfoda/internal/capability"
+	"tmfoda/internal/ir"
 )
 
 // findable checks that records can be looked for by what is at a place, and gives the table an
@@ -31,14 +32,42 @@ func (s *Spot) index() {
 	}
 }
 
-// indexReferences lets people find records by what they refer to in other components: all orders
-// of a customer, all stock of a product.
-func (c *Component) indexReferences(places map[string][]string) {
+// joins is what a component of a solution has beside what its spec says: people find records by
+// what these refer to in other components (all orders of a customer, all stock of a product), and an
+// example can be at any point of its life, so it may have every attribute there is.
+func (c *Component) joins(refs []ir.Reference) {
 	for _, r := range c.Resources {
-		for _, place := range places[r.Camel()] {
-			if s, err := r.Root.Spot(place + ".id"); err == nil {
+		for _, ref := range refs {
+			if ref.Resource != r.Camel() {
+				continue
+			}
+			if s, err := r.Root.Spot(ref.Path + ".id"); err == nil {
 				s.index()
 			}
 		}
+		if r.CreateProps != nil && r.SeedProps == nil {
+			r.SeedProps = r.Root.wires()
+		}
 	}
+}
+
+// wires are the attributes of a model that a request can have.
+func (m *Model) wires() []string {
+	var out []string
+	for _, f := range m.WireFields() {
+		out = append(out, f.Wire)
+	}
+	for _, x := range m.Mixed {
+		out = append(out, x.Wire)
+	}
+	for _, rf := range m.Refs {
+		out = append(out, rf.Wire)
+	}
+	for _, ch := range m.WireChildren() {
+		out = append(out, ch.Wire)
+	}
+	if m.Nest != nil {
+		out = append(out, m.Nest.Wire)
+	}
+	return out
 }

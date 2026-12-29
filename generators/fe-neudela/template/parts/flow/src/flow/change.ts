@@ -6,7 +6,7 @@ import { filled, listsFor } from './sources';
 import { WORDS } from './text';
 import type { Arrangement, Line, Trunk } from './arrange';
 import { ATTENTION, START, UNDO } from './types';
-import type { Action, Branch, Catalog, FlowDocument, Outcome, Step } from './types';
+import type { Action, Branch, Catalog, FlowDocument, Outcome, Start, Step } from './types';
 
 // What can be done with a flow. Every change gives a new document and leaves the old one as it was; a step is
 // always connected, so nobody ever draws a line. What cannot be reached any more goes along, and is named.
@@ -404,6 +404,20 @@ export const straighten = (d: FlowDocument, id: string, name: string): FlowDocum
 export function fold(d: FlowDocument, id: string, closed: boolean): FlowDocument {
   const others = (d.view?.folded ?? []).filter((x) => x !== id);
   return { ...d, view: { ...d.view, folded: closed ? [...others, id] : others } };
+}
+
+// ── what starts it ──
+
+/** Something else starts the flow: it stays the same first step; a rule was about the data of what started it before. */
+export function withStart(d: FlowDocument, by: Pick<Start, 'event' | 'manual' | 'schedule'>): FlowDocument {
+  const { event, manual: _manual, schedule: _schedule, when, about: _about, key: _key, ...rest } = d.start ?? {};
+  return { ...d, start: { ...by, ...(when && by.event !== undefined && by.event === event ? { when } : {}), ...rest } };
+}
+
+/** The steps of another flow in place of these; its name and its view stay. */
+export function like(d: FlowDocument, model: FlowDocument): FlowDocument {
+  const { name: _name, title: _title, view, ...rest } = structuredClone(model);
+  return { ...d, ...rest, name: d.name, ...(d.title ? { title: d.title } : {}), ...(view ? { view } : {}) };
 }
 
 // ── a flow to begin with ──

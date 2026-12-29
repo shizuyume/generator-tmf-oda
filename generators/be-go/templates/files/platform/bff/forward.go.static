@@ -21,6 +21,9 @@ import (
 // listens on, is found out within a second.
 const connectIn = 800 * time.Millisecond
 
+// Transport takes requests to other processes of the application.
+var Transport http.RoundTripper = transport()
+
 func transport() http.RoundTripper {
 	return &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: connectIn, KeepAlive: 30 * time.Second}).DialContext,

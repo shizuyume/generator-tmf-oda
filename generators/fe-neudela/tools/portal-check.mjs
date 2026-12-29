@@ -173,8 +173,8 @@ console.log('\nwhere things are kept');
   };
   const record = readRecord(order, raw);
   same('a record in the names of the pages', { ...record, productOrderItem: record.productOrderItem.map(({ __raw, ...x }) => x) }, {
-    id: 'ORD-1', number: 'ORD-1', customer: { id: 'party.organization/org-1', name: 'PT Maju Jaya', page: 'party.organization' }, state: 'acknowledged', total: 12500000, totalUnit: 'IDR',
-    productOrderItem: [{ id: '1', productOffering: { id: 'off-1', name: 'Modem', page: 'catalog.productOffering' }, quantity: 3 }],
+    id: 'ORD-1', number: 'ORD-1', customer: { id: 'party.organization/org-1', name: 'PT Maju Jaya' }, state: 'acknowledged', total: 12500000, totalUnit: 'IDR',
+    productOrderItem: [{ id: '1', productOffering: { id: 'off-1', name: 'Modem' }, quantity: 3 }],
   });
   same('another customer leaves the seller alone', writeRecord(order, { customer: { id: 'party.individual/ind-2', name: 'Hendra' } }, units, raw), {
     relatedParty: [raw.relatedParty[0], { role: 'Customer', '@type': 'RelatedPartyRefOrPartyRoleRef', partyOrPartyRole: { id: 'ind-2', name: 'Hendra', '@type': 'IndividualRef', '@referredType': 'Individual' } }],

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { loadDomain } from '../../shared/ir/domain.mjs';
-import { FE_NEUDELA, NEUDELA_LAB, SPECS, WORK } from '../../shared/paths.mjs';
+import { FE_NEUDELA, GENERATORS, NEUDELA_LAB, SPECS, WORK } from '../../shared/paths.mjs';
 import { completed, portalFiles, portalSpec, starterPortalLayout } from '../src/portal/index.mjs';
 import { readFile, writeFile } from '../src/scaffold.mjs';
 
@@ -27,15 +27,22 @@ export function inputOf(name) {
   }
   const own = (file) => path.join(SPECS, 'solutions', name, file);
   const examples = text(own('examples.yaml'));
-  return { model, capabilities, layout: text(own('portal.layout.yaml')), examples: examples && yaml.load(examples, { schema: yaml.CORE_SCHEMA }) };
+  return { model, capabilities, layout: text(own('portal.layout.yaml')), examples: examples && yaml.load(examples, { schema: yaml.CORE_SCHEMA }), documents: flowsOf(model, own('flows')) };
+}
+
+/** The flow files of an application; those of the contract where it has none of its own yet. */
+function flowsOf(model, dir) {
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.flow.yaml')).sort().map((f) => path.join(dir, f)) : [path.join(GENERATORS, 'shared', 'flow', 'testdata', 'examples.flow.yaml')];
+  const all = files.flatMap((f) => yaml.loadAll(text(f)));
+  return (model.flows ?? []).map((name) => all.find((d) => d.name === name)).filter(Boolean);
 }
 
 /** `starter` = arranged by the generator, although the application has a layout of its own. */
 export function portalOf(name, { starter = false } = {}) {
-  const { model, capabilities, layout, examples } = inputOf(name);
+  const { model, capabilities, layout, examples, documents } = inputOf(name);
   const made = portalSpec(model, capabilities);
   const spec = completed(made.spec);
-  return { ...made, spec, layout: starter || !layout ? starterPortalLayout(spec) : layout, files: portalFiles(spec, { ...(starter || !layout ? {} : { layout }), examples }) };
+  return { ...made, spec, layout: starter || !layout ? starterPortalLayout(spec) : layout, files: portalFiles(spec, { ...(starter || !layout ? {} : { layout }), examples, flows: { capabilities, documents } }) };
 }
 
 /** Writes what is different, takes away what is no longer there, and lends the app the packages of the lab. */

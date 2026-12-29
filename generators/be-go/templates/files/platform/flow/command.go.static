@@ -1,0 +1,64 @@
+package flow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// Command is <program> flows …
+func (e *Engine) Command(ctx context.Context, args []string) error {
+	switch {
+	case len(args) == 2 && args[0] == "export":
+		return e.export(ctx, args[1])
+	case len(args) == 1 && args[0] == "used":
+		out, err := e.usedAnywhere(e.DB.WithContext(ctx))
+		if err != nil {
+			return err
+		}
+		text, err := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(text))
+		return err
+	case len(args) == 1 && args[0] == "queues":
+		return e.Queues(ctx)
+	}
+	return errors.New(`usage:
+  flows export <folder>  write the flows that are in force as YAML, for specs/
+  flows used             print what they use of the components, for tmfoda capabilities diff --used
+  flows queues           make the queues for the events of the components, before any of them sends`)
+}
+
+func (e *Engine) export(ctx context.Context, folder string) error {
+	var flows []struct {
+		ID      string
+		Current int
+	}
+	db := e.DB.WithContext(ctx)
+	if err := db.Raw(`SELECT "id", "current" FROM "flow_flow" WHERE "current" IS NOT NULL ORDER BY "id"`).Scan(&flows).Error; err != nil {
+		return err
+	}
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	for _, f := range flows {
+		text, err := versionText(db, f.ID, fmt.Sprint(f.Current))
+		if err != nil {
+			return err
+		}
+		yaml, err := rules.ToYAML([]byte(text))
+		if err != nil {
+			return err
+		}
+		file := filepath.Join(folder, f.ID+".flow.yaml")
+		if err := os.WriteFile(file, yaml, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("%s  version %d\n", file, f.Current)
+	}
+	return nil
+}

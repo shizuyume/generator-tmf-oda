@@ -1,0 +1,247 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
+
+	"{{.Module}}/api"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/bff"
+	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/platform/entry"
+	"{{.Module}}/internal/platform/httpx"
+{{- if .Has "oidc"}}
+	"{{.Module}}/internal/platform/oidc"
+{{- end}}
+	"{{.Module}}/internal/platform/observability"
+	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/stats"
+)
+
+// The front door is the one address people know: the portal, every component behind it, combined views and
+// simple actions. When one process serves everything it is part of that process; else it is one of its own,
+// `{{.Service}} bff`, without a database.
+
+//go:embed bff.json
+var defined []byte
+
+// routes say where every component answers, whichever process that is.
+var routes = []bff.Route{
+{{- range $i, $c := .Components}}
+	{Component: {{quote $c.Package}}, BasePath: {{quote (print "/" $c.BasePath)}}{{with index $.Solution.Shapes $i}}{{if .TMF}}, TMF: true{{end}}{{end}}},
+{{- end}}
+}
+
+// peopleAt is the component that keeps the people; empty when they sign in at a gateway.
+const peopleAt = {{range .With "access"}}{{quote .Package}}{{else}}""{{end}}
+
+// isDoor reports whether browsers come to this process: it serves every component, so there is no other door.
+func isDoor(cfg *config.Config) bool { return len(served(cfg)) == len(components) }
+
+// newDoor makes the front door of a process that serves the components here.
+func newDoor(cfg *config.Config, log *slog.Logger, here []component, peers bff.Peers) (*bff.Door, error) {
+	definitions, err := bff.Parse(defined)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := api.Lists()
+	if err != nil {
+		return nil, err
+	}
+	c := bff.Config{Portal: cfg.PortalDir, Routes: routes, People: peopleAt, Token: identity(cfg, nil), Access: cfg.AccessCache,
+		Origins: cfg.CORSOrigins, Zone: stats.Zone({{quote .Solution.TimeZone}}), Logger: log, Defined: definitions, Lists: lists}
+	if cfg.AuthMode == "jwt" {
+		c.People = ""
+	}
+	for _, x := range here {
+		c.Here = append(c.Here, x.name)
+	}
+	return bff.New(c, peers)
+}
+{{range .With "access"}}
+// signInRoutes say how people sign in here, and take them to the provider when they do that there.
+func signInRoutes(e *gin.Engine, cfg *config.Config, d runtime.Deps) {
+	if !cfg.SignsIn() {
+		return
+	}
+{{- if $.Has "oidc"}}
+	if d.SSO != nil {
+		d.SSO.Register(e, d.Open...)
+		return
+	}
+{{- end}}
+	how := "password"
+	if cfg.AuthMode == "jwt" {
+		how = "gateway"
+	}
+	e.GET(bff.SignInPath, func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"signIn": how}) })
+}
+{{end}}
+{{- if .Has "oidc"}}
+// sso is how people sign in at the provider; nil when OIDC_ISSUER is empty, and they do so here with a
+// password.
+func sso(cfg *config.Config) *oidc.Config {
+	if cfg.OIDCIssuer == "" {
+		return nil
+	}
+	return &oidc.Config{Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret, PublicURL: cfg.PublicURL,
+		LoginClaim: cfg.OIDCLoginClaim, RolesClaim: cfg.OIDCRolesClaim, Idle: cfg.SessionIdle, Max: cfg.SessionMax, Secure: cfg.SessionSecure,
+		Secrets: []string{cfg.EntrySecret, cfg.EntrySecretPrevious}, Title: {{quote .Solution.Title}}, Language: {{quote .Solution.Language}},
+		Roles: map[string]string{
+{{- range $theirs, $ours := .Solution.SSO.Roles}}
+			{{quote $theirs}}: {{quote $ours}},
+{{- end}}
+		}}
+}
+{{end}}
+// doorRouter is the HTTP stack of a door that is a process of its own.
+func doorRouter(cfg *config.Config, log *slog.Logger, metrics *observability.Metrics, stopping func() bool) (*gin.Engine, error) {
+	gin.SetMode(gin.ReleaseMode)
+	e := gin.New()
+	e.HandleMethodNotAllowed = true
+	e.RedirectTrailingSlash = false
+	e.RedirectFixedPath = false
+	if err := e.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		return nil, err
+	}
+	e.NoMethod(apperr.NoMethod)
+	front, err := newDoor(cfg, log, nil, peers{cfg: cfg})
+	if err != nil {
+		return nil, err
+	}
+	e.Use(func(c *gin.Context) {
+		if stopping() {
+			c.Header("Connection", "close") // the next request goes elsewhere
+		}
+	}, observability.RequestID(), metrics.Middleware(), observability.AccessLog(log, userOf),
+		observability.Recover(log, func(c *gin.Context) { apperr.Write(c, apperr.Internal(errors.New("panic"))) }), httpx.CleanInput(), front.Clean())
+	alive := func(c *gin.Context) {
+		if stopping() {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "stopping"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": cfg.ServiceName})
+	}
+	e.GET("/live", alive)
+	e.GET("/ready", alive)
+	e.GET("/health", alive)
+	e.GET("/api/docs/:component/openapi.yaml", serveSpec)
+	front.Register(e)
+	return e, nil
+}
+
+// runDoor serves the front door until ctx ends.
+func runDoor(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
+	metrics := observability.NewMetrics(cfg.ServiceName)
+	var stopping atomic.Bool
+	engine, err := doorRouter(cfg, log, metrics, stopping.Load)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: 90 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20}
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		log.Info("listening", "addr", srv.Addr, "service", cfg.ServiceName)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
+	g.Go(func() error {
+		<-gctx.Done()
+		stopping.Store(true)
+		sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		return srv.Shutdown(sctx)
+	})
+	return g.Wait()
+}
+
+// peers finds the components: those of this process by its router, the others at the addresses of PEERS.
+type peers struct {
+	cfg    *config.Config
+	engine http.Handler // nil in the process of the door
+}
+
+// To gives a client for a component and its address. The client says in whose name it asks.
+func (p peers) To(name string) (*http.Client, string, error) {
+	base := ""
+	for _, c := range components {
+		if c.name == name {
+			base = "/" + c.basePath
+		}
+	}
+	if base == "" {
+		return nil, "", errors.New("there is no component " + name)
+	}
+	if p.engine != nil && p.cfg.Serves(name) {
+		return &http.Client{Transport: inProcess{p.engine}}, "http://" + name + base, nil
+	}
+	if address := p.cfg.Peers[name]; address != "" {
+		return &http.Client{Transport: signing{identity(p.cfg, nil)}}, address + base, nil
+	}
+	return nil, "", errors.New("PEERS does not say where " + name + " is")
+}
+
+type signing struct{ as entry.Config }
+
+func (s signing) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if err := entry.Sign(r, s.as); err != nil {
+		return nil, err
+	}
+	return bff.Transport.RoundTrip(r)
+}
+
+// inProcess asks a component of this process, by the way requests from outside come in: its checks, its limits
+// and its errors are the same.
+type inProcess struct{ engine http.Handler }
+
+func (t inProcess) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := &kept{header: http.Header{}, status: http.StatusOK}
+	r = r.Clone(r.Context())
+	r.RequestURI, r.RemoteAddr = r.URL.RequestURI(), "127.0.0.1:0"
+	if r.Body == nil {
+		r.Body = http.NoBody
+	}
+	t.engine.ServeHTTP(w, r)
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	return &http.Response{Status: http.StatusText(w.status), StatusCode: w.status, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1, Header: w.header,
+		Body: io.NopCloser(&w.body), ContentLength: int64(w.body.Len()), Request: r}, nil
+}
+
+// kept is an answer in memory.
+type kept struct {
+	header http.Header
+	status int
+	wrote  bool
+	body   bytes.Buffer
+}
+
+func (w *kept) Header() http.Header { return w.header }
+
+func (w *kept) WriteHeader(status int) {
+	if !w.wrote {
+		w.status, w.wrote = status, true
+	}
+}
+
+func (w *kept) Write(b []byte) (int, error) {
+	w.wrote = true
+	return w.body.Write(b)
+}

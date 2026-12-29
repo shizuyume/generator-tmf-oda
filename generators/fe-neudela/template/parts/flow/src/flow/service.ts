@@ -23,7 +23,7 @@ export const flows = {
   check: (id: string, document?: FlowDocument) => apiSend<{ ok: boolean; problems: Problem[] }>('POST', flow(id, '/draft/check'), document ? { document } : undefined),
   /** Nothing is changed by it. */
   try: (id: string, body: { document: FlowDocument; start: Record<string, unknown>; answers: Record<string, Told> }, signal?: AbortSignal) => apiSend<Tried>('POST', flow(id, '/draft/try'), body, { signal }),
-  publish: (id: string, body: { note: string; version?: number; over?: number }, key: string, seen?: object) => apiSend<Version>('POST', flow(id, '/publish'), body, { key, seen }),
+  publish: (id: string, body: { note: string; version?: number; over?: number; offered?: boolean }, key: string, seen?: object) => apiSend<Version>('POST', flow(id, '/publish'), body, { key, seen }),
   versions: (id: string, params: { offset?: number; limit?: number } = {}, signal?: AbortSignal) => apiGetList<Version>(flow(id, '/version'), params, signal),
   version: (id: string, number: number, signal?: AbortSignal) => apiGet<Version & { document: FlowDocument }>(flow(id, `/version/${number}`), undefined, signal),
   exportAt: (id: string, number: number) => flow(id, `/version/${number}/export`),

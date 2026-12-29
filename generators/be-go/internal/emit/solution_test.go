@@ -48,7 +48,8 @@ func demo(t *testing.T, dir string) (SolutionOptions, []Input) {
 	o := SolutionOptions{Dir: dir, Module: "example.com/golden/demo", Port: 4800, Broker: "none", Version: "golden",
 		Templates: withEcho{templates.FS(), os.DirFS("testdata")},
 		Solution:  ir.Solution{Name: "demo", Language: "id", TimeZone: "Asia/Jakarta", Currency: "IDR"},
-		Flows:     []Flow{{Path: "flows/first.yaml", Text: []byte("one")}, {Path: "flows/second.yaml", Text: []byte("two")}}}
+		Flows:     []Flow{{Path: "flows/first.yaml", Text: []byte("one")}, {Path: "flows/second.yaml", Text: []byte("two")}},
+		Title:     "Contoh", Identity: Identity{Login: "check", SSO: &SSO{Kind: "oidc", Roles: map[string]string{"head": "role-check"}}}}
 	return o, []Input{
 		{Place: place("share", ""), Title: "Bagi hasil", Profile: tmf, Doc: doc(t)},
 		{Place: place("split", "/api/split/v1"), Title: "Pembagian lain", Profile: tmf, Doc: doc(t)},
@@ -141,7 +142,7 @@ func TestSolutionIsGeneratedAsAWhole(t *testing.T) {
 		"internal/app/components.go":       `checkapi "example.com/golden/demo/internal/check"`,
 		"internal/note/component.go":       `Neighbours = []string{"share", "split", "buy", "check", "note"}`,
 		"migrations/note/0001_init.up.sql": `CREATE TABLE "note_note"`,
-		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "share", "split", "buy", "check", "note"}`,
+		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "oidc", "share", "split", "buy", "check", "note"}`, // people may sign in at an OIDC provider
 		"README.md":                        "| `check` | Pemeriksaan | domain definition",
 	} {
 		if !strings.Contains(first[file], want) {

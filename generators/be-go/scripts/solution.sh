@@ -3,16 +3,21 @@
 # <dir>, puts scenarios/solution/*.go into its internal/app, and runs them.
 #
 #   SOLUTION_TEST_DATABASE_URL=postgres://… scripts/solution.sh <dir> [regular expression of test names]
+#   scripts/solution.sh --vet <dir>      only generate, format and vet them, and run the unit tests: no database needed
 #
 # The database must be disposable, and its name has to end with _test: every scenario starts from
 # an empty one. Everything that listens does so on 127.0.0.1.
 set -eu
 cd "$(dirname "$0")/.."
 export GOTOOLCHAIN=local GOFLAGS=${GOFLAGS:--p=2} HOST=127.0.0.1
-export TEST_DATABASE_URL=${SOLUTION_TEST_DATABASE_URL:-${TEST_DATABASE_URL:?set SOLUTION_TEST_DATABASE_URL}}
-name=${TEST_DATABASE_URL%%\?*}
-[[ "$name" == *_test ]] || { echo "the name of the database has to end with _test: these scenarios empty it"; exit 2; }
-out=${1:?usage: scripts/solution.sh <dir> [names]}
+vet_only=
+if [ "${1:-}" = --vet ]; then vet_only=1; shift; fi
+if [ -z "$vet_only" ]; then
+  export TEST_DATABASE_URL=${SOLUTION_TEST_DATABASE_URL:-${TEST_DATABASE_URL:?set SOLUTION_TEST_DATABASE_URL}}
+  name=${TEST_DATABASE_URL%%\?*}
+  [[ "$name" == *_test ]] || { echo "the name of the database has to end with _test: these scenarios empty it"; exit 2; }
+fi
+out=${1:?usage: scripts/solution.sh [--vet] <dir> [names]}
 mkdir -p "$out" && out=$(cd "$out" && { pwd -W 2>/dev/null || pwd; })
 rm -f "$out"/demo/internal/app/*_scenario_test.go
 TMFODA_KEEP=$out go test -count=1 ./internal/emit -run 'TestGolden/solution'
@@ -21,4 +26,5 @@ cd "$out/demo"
 [ -z "$(gofmt -l .)" ] || { echo "gofmt: $(gofmt -l .)"; exit 1; }
 go vet ./... && go vet -tags integration ./test/... ./internal/app
 go test -count=1 ./internal/... 2>&1 | grep -v "no test files" | grep -v "^ok" || true
+if [ -n "$vet_only" ]; then echo "OK    the solution and its scenarios compile and pass vet"; exit 0; fi
 go test -tags integration -count=1 -run "${2:-.}" ./internal/app

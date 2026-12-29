@@ -170,6 +170,7 @@ export function componentBlock(caps, world) {
       shape: shapeOf(a.input, classOf),
       ...(a.call.fixed ? { fixed: a.call.fixed } : {}),
       ...(a.call.headers ? { headers: a.call.headers } : {}),
+      right: a.permission,
     };
   }
 
@@ -249,12 +250,12 @@ export function componentBlock(caps, world) {
     const head = { key: a.name, label: a.title, ...(!isPlace(a.at) && a.type !== 'reference' && a.type !== 'list' && a.type !== 'period' ? { sortable: true } : {}) };
     const from = a.type === 'reference' || a.type === 'period' ? shown(a) : { path: a.name };
     const value = ['choice', 'money', 'quantity', 'date'].includes(a.type) ? { value: shown(a) } : {};
-    if (a.type === 'datetime') return { ...head, width: 170, render: 'datetime-stack', from };
+    if (a.type === 'datetime') return { ...head, width: 158, render: 'datetime-stack', from };
     if (a.type === 'boolean') return { ...head, width: 110, render: 'primary-plain', empty: 'em-dash', from: shown(a) };
     if (a.type === 'choice') return { ...head, width: Math.max(120, 52 + 8 * Math.max(...a.options.map((o) => o.title.length))), render: 'primary-plain', empty: 'em-dash', from, ...value };
     if (a.type === 'list') return { key: a.name, label: a.title, width: 120, render: 'count-badge', from: { count: a.name }, badge: { icon: 'ListTree', one: inside(a.title), many: inside(a.title) } };
     if (a.type === 'reference' || a.type === 'text') return { ...head, width: 180, render: 'two-lines', empty: 'em-dash', from };
-    return { ...head, width: numeric(a) ? 150 : 140, render: 'primary-plain', empty: 'em-dash', from, ...value };
+    return { ...head, width: a.type === 'money' ? 136 : 130, render: 'primary-plain', empty: 'em-dash', from, ...value };
   }
 
   /** How much a column says about a record next to its name. */
@@ -271,7 +272,8 @@ export function componentBlock(caps, world) {
   function listOf(m, editable) {
     const title = titleOf(m);
     const key = title.attributes[0]?.name ?? 'id';
-    const others = m.attributes.filter((a) => !title.attributes.includes(a));
+    // a date in the name of a record is a column as well: the newest first
+    const others = m.attributes.filter((a) => a !== title.attributes[0] && !(title.attributes.includes(a) && !dated(a)));
     const shownOnes = others.map((a) => [a, weightOf(m, a)]).filter(([, w]) => w > 3).sort(([, x], [, y]) => y - x).slice(0, COLUMNS).map(([a]) => a);
     const order = [...shownOnes.filter((a) => a === m.status), ...m.attributes.filter((a) => shownOnes.includes(a) && a !== m.status)];
     // the first relation says most about a record that only has a number
@@ -293,7 +295,9 @@ export function componentBlock(caps, world) {
       return a.type === 'text' ? { ...field, type: 'text' } : null;
     };
     const texts = title.attributes.filter((a) => ['text', 'reference'].includes(a.type));
-    const looked = [...texts, ...order.filter((a) => a.type === 'reference' && !texts.some((x) => x.type === 'text' && !isNumber(x)))].filter((a, i, all) => (filterable(a) || a.at === 'id') && all.indexOf(a) === i).slice(0, 3);
+    // by what it is about too, unless that is another one of its kind, or in a list of its own, which cannot be
+    // asked together with a name
+    const looked = [...texts, ...order.filter((a) => a.type === 'reference' && !a.targets.includes(`${id}.${m.name}`) && (!/\[/.test(a.at) || !texts.some((x) => x.type === 'text' && !isNumber(x))))].filter((a, i, all) => (filterable(a) || a.at === 'id') && all.indexOf(a) === i).slice(0, 3);
     const params = looked.map((a) => (a.type === 'reference' ? `${a.name}.name` : a.name));
     const lines = order.filter((a) => a !== m.status && a !== about && !dated(a)).slice(0, 2).map(shown);
     const when = order.find(dated);
@@ -505,7 +509,9 @@ export function componentBlock(caps, world) {
       header: {
         title: title.path,
         ...(title.attributes.length === 1 && title.attributes[0].type === 'text' ? {} : { titleFrom: title.from }),
-        ...(m.attributes.some((a) => a.name === 'description') ? { description: 'description' } : {}),
+        // a number says nothing about a record; what it is for does
+        ...(m.attributes.some((a) => a.name === 'description') && !isNumber(title.attributes[0] ?? { at: '', name: '' }) ? { description: 'description' }
+          : isNumber(title.attributes[0] ?? { at: '', name: '' }) && plain.find((a) => a.type === 'reference' && a.targets.some(world.pages)) ? { description: `${plain.find((a) => a.type === 'reference' && a.targets.some(world.pages)).name}.name` } : {}),
       },
       loadingText: T.loading(m.label),
       notFound: { title: T.notFound(cap(m.label)), alertTitle: T.noSuch(m.label), alertDescription: T.noSuchWhy },
