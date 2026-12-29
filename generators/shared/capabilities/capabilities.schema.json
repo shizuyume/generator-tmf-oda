@@ -80,7 +80,7 @@
         },
         "open": { "type": "boolean", "description": "choice: nilai lain di luar options masih mungkin ada." },
         "to": { "$ref": "#/$defs/target" },
-        "of": { "type": "object", "minProperties": 1, "description": "list: isi satu baris." },
+        "of": { "type": "object", "minProperties": 1, "description": "list: isi satu baris. Kunci `this` = baris itu sendiri, untuk daftar rujukan (kategori sebuah barang)." },
         "hidden": { "type": "boolean", "description": "Dipakai mesin, tidak ditampilkan." },
         "personal": { "type": "boolean", "description": "Data pribadi: disamarkan di riwayat proses." }
       },

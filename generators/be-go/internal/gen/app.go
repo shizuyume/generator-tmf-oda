@@ -947,6 +947,13 @@ func (c *Component) ActionsOf(r *Resource) []string {
 	if c.Security != nil && c.Security.User.Res == r {
 		out = append(out, "resetPassword")
 	}
+	if c.Behavior != nil {
+		for _, d := range c.Behavior.Actions { // what happens at the POST of the spec is "create"
+			if d.Res == r && (!d.Creates || d.Address) {
+				out = append(out, d.Name)
+			}
+		}
+	}
 	return out
 }
 

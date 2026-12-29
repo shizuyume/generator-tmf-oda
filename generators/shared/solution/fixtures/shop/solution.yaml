@@ -1,0 +1,55 @@
+# A solution with every kind of component, for shared/solution/tools/solution-check-test.mjs: it is right, and
+# the test makes it wrong in one place at a time.
+apiVersion: oda-solution/v1
+kind: Solution
+name: shop
+title: { id: Toko, en: Shop }
+language: id
+port: 4700
+
+components:
+  - id: party
+    title: Pelanggan
+    spec: tmf632/5.0.0
+    resources: [individual, organization]
+  - id: catalog
+    spec: tmf620/5.0.0
+    resources: [category, productOffering]
+    unique: { productOffering: [name] }
+  - id: order
+    spec: tmf622/5.0.0
+    behavior: behaviors/order.yaml
+  - id: stock
+    spec: tmf687/4.0.0
+  - id: check
+    domain: ../../../../be-go/internal/domain/testdata/inspection.domain.yaml
+  - id: flow
+    builtin: orchestrator
+
+references:
+  - from: order.productOrder.relatedParty[role=Customer].partyOrPartyRole
+    to: [party.individual, party.organization]
+  - { from: order.productOrder.productOrderItem.productOffering, to: catalog.productOffering }
+  - { from: stock.reserveProductStock.relatedEntity, to: order.productOrder }
+
+topology:
+  mode: single
+  services:
+    - { name: shop-front, components: [party, catalog, order, check] }
+    - { name: shop-back, components: [stock, flow] }
+
+messaging:
+  broker: auto
+
+orchestration:
+  flows: [flows/order.flow.yaml]
+
+identity:
+  provider: check
+  grants:
+    role-work: { read: [order, stock.productStock, flow.run], do: [order.productOrder.cancel, flow.run.start] }
+
+bff: [bff/shop.bff.yaml]
+
+portal:
+  layout: portal.layout.yaml

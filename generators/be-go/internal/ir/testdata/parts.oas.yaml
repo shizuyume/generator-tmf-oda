@@ -1,0 +1,213 @@
+# A small API made up for the tests of actions: goods on shelves, bookings, orders, bills. It has every
+# shape that behavior/v1 can be about, and needs nothing from documents/.
+# parts.bridge.json comes from it: node internal/ir/testdata/parts.mjs
+openapi: 3.0.1
+info: { title: Parts, version: 5.0.0, description: Goods that are kept, ordered and billed }
+servers: [{ url: 'https://serverRoot/parts/v5/' }]
+paths:
+  /shelf:
+    get: { operationId: listShelf, responses: { '200': { $ref: '#/components/responses/Shelves' } } }
+    post: { operationId: createShelf, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Shelf_FVO' } } } }, responses: { '201': { $ref: '#/components/responses/Shelf' } } }
+  /shelf/{id}:
+    get: { operationId: retrieveShelf, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/Shelf' } } }
+    patch: { operationId: patchShelf, parameters: [{ $ref: '#/components/parameters/Id' }], requestBody: { content: { application/merge-patch+json: { schema: { $ref: '#/components/schemas/Shelf_MVO' } } } }, responses: { '200': { $ref: '#/components/responses/Shelf' } } }
+    delete: { operationId: deleteShelf, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Deleted } } }
+  /booking:
+    get: { operationId: listBooking, responses: { '200': { $ref: '#/components/responses/Bookings' } } }
+    post: { operationId: createBooking, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Booking_FVO' } } } }, responses: { '201': { $ref: '#/components/responses/Booking' } } }
+  /booking/{id}:
+    get: { operationId: retrieveBooking, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/Booking' } } }
+  /partOrder:
+    get: { operationId: listPartOrder, responses: { '200': { $ref: '#/components/responses/PartOrders' } } }
+    post: { operationId: createPartOrder, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/PartOrder_FVO' } } } }, responses: { '201': { $ref: '#/components/responses/PartOrder' } } }
+  /partOrder/{id}:
+    get: { operationId: retrievePartOrder, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/PartOrder' } } }
+    patch: { operationId: patchPartOrder, parameters: [{ $ref: '#/components/parameters/Id' }], requestBody: { content: { application/merge-patch+json: { schema: { $ref: '#/components/schemas/PartOrder_MVO' } } } }, responses: { '200': { $ref: '#/components/responses/PartOrder' } } }
+    delete: { operationId: deletePartOrder, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '204': { description: Deleted } } }
+  /cancelPartOrder:
+    get: { operationId: listCancelPartOrder, responses: { '200': { $ref: '#/components/responses/CancelPartOrders' } } }
+    post: { operationId: createCancelPartOrder, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/CancelPartOrder_FVO' } } } }, responses: { '201': { $ref: '#/components/responses/CancelPartOrder' } } }
+  /cancelPartOrder/{id}:
+    get: { operationId: retrieveCancelPartOrder, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/CancelPartOrder' } } }
+  /partBill:
+    get: { operationId: listPartBill, responses: { '200': { $ref: '#/components/responses/PartBills' } } }
+  /partBill/{id}:
+    get: { operationId: retrievePartBill, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/PartBill' } } }
+    patch: { operationId: patchPartBill, parameters: [{ $ref: '#/components/parameters/Id' }], requestBody: { content: { application/merge-patch+json: { schema: { $ref: '#/components/schemas/PartBill_MVO' } } } }, responses: { '200': { $ref: '#/components/responses/PartBill' } } }
+  /partBillItem:
+    get: { operationId: listPartBillItem, responses: { '200': { $ref: '#/components/responses/PartBillItems' } } }
+  /partBillItem/{id}:
+    get: { operationId: retrievePartBillItem, parameters: [{ $ref: '#/components/parameters/Id' }], responses: { '200': { $ref: '#/components/responses/PartBillItem' } } }
+  /listener/shelfCreateEvent: &event
+    post: { operationId: event, responses: { '204': { description: Notified } } }
+  /listener/shelfAttributeValueChangeEvent: *event
+  /listener/shelfStateChangeEvent: *event
+  /listener/shelfDeleteEvent: *event
+  /listener/bookingCreateEvent: *event
+  /listener/bookingAttributeValueChangeEvent: *event
+  /listener/bookingStateChangeEvent: *event
+  /listener/partOrderCreateEvent: *event
+  /listener/partOrderAttributeValueChangeEvent: *event
+  /listener/partOrderStateChangeEvent: *event
+  /listener/partOrderDeleteEvent: *event
+  /listener/cancelPartOrderCreateEvent: *event
+  /listener/partBillCreateEvent: *event
+  /listener/partBillAttributeValueChangeEvent: *event
+  /listener/partBillStateChangeEvent: *event
+  /listener/partBillItemCreateEvent: *event
+components:
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    Shelf: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/Shelf' } } } }
+    Shelves: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Shelf' } } } } }
+    Booking: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/Booking' } } } }
+    Bookings: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Booking' } } } } }
+    PartOrder: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/PartOrder' } } } }
+    PartOrders: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PartOrder' } } } } }
+    CancelPartOrder: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/CancelPartOrder' } } } }
+    CancelPartOrders: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CancelPartOrder' } } } } }
+    PartBill: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/PartBill' } } } }
+    PartBills: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PartBill' } } } } }
+    PartBillItem: { description: One, content: { application/json: { schema: { $ref: '#/components/schemas/PartBillItem' } } } }
+    PartBillItems: { description: All, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PartBillItem' } } } } }
+  schemas:
+    Quantity: { type: object, properties: { amount: { type: number, format: float }, units: { type: string } } }
+    Money: { type: object, properties: { unit: { type: string }, value: { type: number, format: float } } }
+    TimePeriod: { type: object, properties: { startDateTime: { type: string, format: date-time }, endDateTime: { type: string, format: date-time } } }
+    Note: { type: object, properties: { id: { type: string }, author: { type: string }, date: { type: string, format: date-time }, text: { type: string } } }
+    GoodsRef: &ref
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        href: { type: string }
+        name: { type: string }
+        '@referredType': { type: string }
+        '@type': { type: string }
+    ShelfRef: *ref
+    PartOrderRef: *ref
+    PartBillRef: *ref
+    PersonRef: *ref
+    PersonRoleRef:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        href: { type: string }
+        name: { type: string }
+        personId: { type: string }
+        personName: { type: string }
+        '@referredType': { type: string }
+        '@type': { type: string }
+    PersonRefOrPersonRoleRef:
+      oneOf: [{ $ref: '#/components/schemas/PersonRef' }, { $ref: '#/components/schemas/PersonRoleRef' }]
+      discriminator: { propertyName: '@type', mapping: { PersonRef: '#/components/schemas/PersonRef', PersonRoleRef: '#/components/schemas/PersonRoleRef' } }
+    RelatedPerson: { type: object, required: [role], properties: { role: { type: string }, who: { $ref: '#/components/schemas/PersonRefOrPersonRoleRef' }, '@type': { type: string } } }
+    RelatedThing: { type: object, required: [id, role], properties: { id: { type: string }, href: { type: string }, name: { type: string }, role: { type: string }, '@referredType': { type: string } } }
+    Goods: { type: object, properties: { name: { type: string }, product: { $ref: '#/components/schemas/GoodsRef' } } }
+    Shelf_MVO: &shelf
+      type: object
+      properties: &shelfProperties
+        name: { type: string }
+        shelfState: { type: string, enum: [open, shut] }
+        level: { $ref: '#/components/schemas/Quantity' }
+        goods: { $ref: '#/components/schemas/Goods' }
+        lastUpdate: { type: string, format: date-time }
+        '@type': { type: string }
+    Shelf_FVO: { type: object, required: [level], properties: *shelfProperties }
+    Shelf: { allOf: [{ $ref: '#/components/schemas/Shelf_MVO' }, { type: object, properties: { id: { type: string }, href: { type: string } } }] }
+    BookingItem:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        goods: { $ref: '#/components/schemas/Goods' }
+        wanted: { $ref: '#/components/schemas/Quantity' }
+        held: { $ref: '#/components/schemas/Quantity' }
+        shelf: { $ref: '#/components/schemas/ShelfRef' }
+        taken: { $ref: '#/components/schemas/ShelfRef' }
+        state: { type: string, enum: [asked, held, refused, done] }
+    Booking_FVO:
+      type: object
+      required: [bookingItem]
+      properties:
+        bookingItem: { type: array, items: { $ref: '#/components/schemas/BookingItem' } }
+        bookingState: { type: string, enum: [asked, held, refused, done] }
+        creationDate: { type: string, format: date-time }
+        validFor: { $ref: '#/components/schemas/TimePeriod' }
+        relatedThing: { type: array, items: { $ref: '#/components/schemas/RelatedThing' } }
+        '@type': { type: string }
+    Booking: { allOf: [{ $ref: '#/components/schemas/Booking_FVO' }, { type: object, properties: { id: { type: string }, href: { type: string } } }] }
+    PartOrderItem:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        quantity: { type: integer }
+        product: { $ref: '#/components/schemas/GoodsRef' }
+        state: { type: string, enum: [new, going, held, cancelled] }
+    PartOrder_FVO:
+      type: object
+      required: [partOrderItem]
+      properties:
+        id: { type: string }
+        category: { type: string }
+        creationDate: { type: string, format: date-time }
+        wantedState: { type: string, enum: [new, draft] }
+        note: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        relatedPerson: { type: array, items: { $ref: '#/components/schemas/RelatedPerson' } }
+        partOrderItem: { type: array, items: { $ref: '#/components/schemas/PartOrderItem' } }
+        '@type': { type: string }
+    PartOrder_MVO:
+      type: object
+      properties:
+        category: { type: string }
+        state: { type: string, enum: [draft, new, going, held, cancelled] }
+        cancelledAt: { type: string, format: date-time }
+        cancelReason: { type: string }
+        note: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        relatedPerson: { type: array, items: { $ref: '#/components/schemas/RelatedPerson' } }
+        partOrderItem: { type: array, items: { $ref: '#/components/schemas/PartOrderItem' } }
+    PartOrder: { allOf: [{ $ref: '#/components/schemas/PartOrder_FVO' }, { $ref: '#/components/schemas/PartOrder_MVO' }, { type: object, properties: { href: { type: string } } }] }
+    CancelPartOrder_FVO:
+      type: object
+      required: [partOrder]
+      properties:
+        partOrder: { $ref: '#/components/schemas/PartOrderRef' }
+        reason: { type: string }
+        '@type': { type: string }
+    CancelPartOrder:
+      allOf:
+        - { $ref: '#/components/schemas/CancelPartOrder_FVO' }
+        - type: object
+          properties:
+            id: { type: string }
+            href: { type: string }
+            state: { type: string, enum: [asked, refused, done] }
+            creationDate: { type: string, format: date-time }
+    AppliedPayment: { type: object, properties: { amount: { $ref: '#/components/schemas/Money' }, by: { $ref: '#/components/schemas/PartBillRef' } } }
+    PartBill_MVO:
+      type: object
+      properties:
+        billNo: { type: string }
+        category: { type: string }
+        state: { type: string, enum: [new, settled] }
+        billDate: { type: string, format: date-time }
+        amount: { $ref: '#/components/schemas/Money' }
+        left: { $ref: '#/components/schemas/Money' }
+        relatedPerson: { type: array, items: { $ref: '#/components/schemas/RelatedPerson' } }
+        appliedPayment: { type: array, items: { $ref: '#/components/schemas/AppliedPayment' } }
+        lastUpdate: { type: string, format: date-time }
+        '@type': { type: string }
+    PartBill: { allOf: [{ $ref: '#/components/schemas/PartBill_MVO' }, { type: object, properties: { id: { type: string }, href: { type: string } } }] }
+    PartBillItem:
+      type: object
+      properties:
+        id: { type: string }
+        href: { type: string }
+        name: { type: string }
+        date: { type: string, format: date-time }
+        amount: { $ref: '#/components/schemas/Money' }
+        bill: { $ref: '#/components/schemas/PartBillRef' }
+        '@type': { type: string }

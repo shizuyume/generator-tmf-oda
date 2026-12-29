@@ -1,0 +1,176 @@
+# What the small API of the tests does (internal/ir/testdata/parts.oas.yaml): every kind of effect, every way to
+# take an action back, and first values.
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf900/5.0.0
+title: { id: Barang, en: Goods }
+
+resources:
+  - name: Shelf
+    status: shelfState                                   # the spec has a name of its own for it
+    fields:
+      - { name: shelfState, label: { id: Status, en: State }, labels: { open: { id: Buka, en: Open }, shut: { id: Tutup, en: Shut } } }
+      - { name: product, label: { id: Barang, en: Goods }, at: goods.product }
+      - { name: level, label: { id: Jumlah, en: Level } }
+    examples:
+      - { id: s-1, name: East, shelfState: open, level: { amount: 3, units: pcs }, goods: { product: { id: g-1, name: Lamp } } }
+      - { id: s-2, name: West, shelfState: open, level: { amount: 1, units: pcs }, goods: { product: { id: g-2, name: Chair } } }
+      - { id: s-3, name: Far, shelfState: open, level: { amount: 9, units: pcs }, goods: { product: { id: g-1, name: Lamp } } }
+      - { id: s-4, name: Shut, shelfState: shut, level: { amount: 99, units: pcs }, goods: { product: { id: g-3, name: Desk } } }
+    actions:
+      - name: close
+        label: { id: Tutup, en: Close }
+        from: [open]
+        to: shut
+        undo: auto
+
+  - name: Booking
+    called: [for, creationDate]
+    status: bookingState
+    fields:
+      - { name: for, label: { id: Untuk, en: For }, at: "relatedThing[role=for]" }
+      - { name: creationDate, label: { id: Dibuat, en: Made }, initial: now, managed: true }
+      - { name: bookingState, label: { id: Status, en: State }, initial: asked, managed: true, labels: { asked: { id: Diminta, en: Asked }, held: { id: Ditahan, en: On hold }, refused: { id: Ditolak, en: Refused }, done: { id: Selesai, en: Done } } }
+      - { name: bookingItem, label: { id: Barang, en: Goods } }
+      - { name: "bookingItem[].held", label: { id: Ditahan, en: On hold } }
+      - { name: "bookingItem[].taken", label: { id: Dari, en: From } }
+    actions:
+      - name: book
+        kind: create
+        about: Shelf
+        label: { id: Pesan barang, en: Book goods }
+        icon: PackageCheck
+        ask:
+          - name: items
+            label: { id: Barang, en: Goods }
+            at: bookingItem
+            of:
+              - { name: product, label: { id: Barang, en: Goods }, at: goods.product }
+              - { name: quantity, label: { id: Jumlah, en: Quantity }, at: wanted.amount, min: 1 }
+              - { name: shelf, label: { id: Rak, en: Shelf }, optional: true }
+          - { name: for, label: { id: Untuk, en: For }, at: "relatedThing[0]", optional: true }
+        send: { "bookingItem[].id": "{n}", "relatedThing[].role": for }
+        to: held
+        failed: { to: refused, set: { "bookingItem[].state": refused } }
+        effects:
+          - do: subtract
+            each: bookingItem
+            record:
+              find: Shelf
+              where: { goods.product.id: { from: item.goods.product.id }, id: { same: item.shelf.id }, shelfState: open }
+              none: nothing-there
+            field: level
+            amount: { from: item.wanted }
+            min: 0
+            refuse: too-few
+            fill: { taken: { from: record }, held: { from: item.wanted }, state: held }
+        refusals:
+          nothing-there: { id: Barang ini tidak ada, en: There is none of it }
+          too-few: { id: Jumlahnya kurang, en: There is not enough }
+        undo: release
+        example: { input: { items: [{ product: { id: g-1 }, quantity: 2 }, { product: { id: g-2 }, quantity: 1 }], for: { id: PO-1, "@referredType": PartOrder } } }
+
+      - name: release
+        about: Shelf
+        label: { id: Lepas barang, en: Release goods }
+        from: [held]
+        to: done
+        set: { validFor.endDateTime: now, "bookingItem[].state": done }
+        effects:
+          - { do: add, each: bookingItem, record: item.taken, none: shelf-gone, field: level, amount: { from: item.held }, fill: { held.amount: 0 } }
+        refusals: { shelf-gone: { id: Raknya sudah tidak ada, en: The shelf is gone } }
+        undo: { never: { id: Pesan lagi bila masih perlu, en: Book again if you still need it } }
+
+  - name: PartOrder
+    called: [number]
+    fields:
+      - { name: number, label: { id: Nomor pesanan, en: Order number }, at: id, autoNumber: "PO-{yyyy}-{0000}" }
+      - { name: state, label: { id: Status, en: State }, initial: { from: wantedState, or: new }, labels: { draft: { id: Draf, en: Draft }, new: { id: Baru, en: New }, going: { id: Jalan, en: Going }, held: { id: Ditahan, en: On hold }, cancelled: { id: Batal, en: Cancelled } } }
+      - { name: "partOrderItem[].state", initial: new }
+      - { name: creationDate, label: { id: Dibuat, en: Made }, initial: now, managed: true }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedPerson[role=Customer].who", personal: true }
+    examples:
+      - { id: PO-1, state: new, relatedPerson: [{ role: Customer, who: { id: p-1, name: Ani, "@type": PersonRef, "@referredType": Person } }, { role: Seller, who: { id: p-2, name: Budi, "@type": PersonRef, "@referredType": Person } }], partOrderItem: [{ id: "1", quantity: 2, state: new, product: { id: g-1, name: Lamp } }, { id: "2", quantity: 1, state: new, product: { id: g-2, name: Chair } }] }
+    actions:
+      - name: hold
+        label: { id: Tahan, en: Hold }
+        from: [new, going]
+        to: held
+        reason: { label: { id: Alasan, en: Reason }, optional: true }
+        set: { "partOrderItem[].state": held }
+        effects:
+          - { do: append, list: note, when: { field: ask.reason, filled: true }, set: { text: { from: ask.reason }, author: me, date: now } }
+        undo: auto
+        example: { record: PO-1, input: { reason: Not enough } }
+      - name: approve
+        label: { id: Setujui, en: Approve }
+        from: [new, held]
+        to: going
+        set: { "partOrderItem[].state": going }
+        undo: auto
+        example: { record: PO-1 }
+
+  - name: CancelPartOrder
+    called: [partOrder, creationDate]
+    fields:
+      - { name: creationDate, label: { id: Dibuat, en: Made }, initial: now, managed: true }
+      - { name: state, initial: asked, managed: true, label: { id: Status, en: State }, labels: { asked: { id: Diminta, en: Asked }, refused: { id: Ditolak, en: Refused }, done: { id: Selesai, en: Done } } }
+      - { name: partOrder, label: { id: Pesanan, en: Order } }
+    actions:
+      - name: cancel
+        kind: create
+        about: PartOrder
+        label: { id: Batalkan, en: Cancel }
+        tone: danger
+        ask:
+          - { name: order, label: { id: Pesanan, en: Order }, at: partOrder }
+          - { name: reason, label: { id: Alasan, en: Reason }, maxLength: 200 }
+        to: done
+        failed: refused
+        effects:
+          - do: change
+            record: partOrder
+            from: [draft, new, going, held]
+            refuse: too-late
+            to: cancelled
+            set: { cancelledAt: now, cancelReason: { from: reason }, "partOrderItem[].state": cancelled }
+        refusals: { too-late: { id: Sudah batal, en: Cancelled already } }
+        undo: { never: { id: Buat yang baru, en: Make a new one } }
+        example: { input: { order: { id: PO-1 }, reason: Changed my mind } }
+
+  - name: PartBill
+    called: [billNo]
+    fields:
+      - { name: billNo, label: { id: Nomor, en: Number }, autoNumber: "B-{yyyy}{MM}-{000}" }
+      - { name: state, label: { id: Status, en: State }, initial: new, labels: { new: { id: Baru, en: New }, settled: { id: Selesai, en: Settled } } }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedPerson[role=Customer].who", personal: true }
+      - { name: amount, label: { id: Jumlah, en: Amount } }
+      - { name: left, label: { id: Sisa, en: Left } }
+    actions:
+      - name: issue
+        kind: create
+        label: { id: Terbitkan, en: Issue }
+        ask:
+          - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedPerson[0].who", with: { "@type": PersonRef }, personal: true }
+          - { name: amount, label: { id: Jumlah, en: Amount } }
+          - { name: subject, label: { id: Untuk, en: For }, type: text, maxLength: 100 }
+        send: { "relatedPerson[].role": Customer }
+        to: new
+        set: { left: { from: amount }, billDate: now, category: bill, lastUpdate: now }
+        effects:
+          - { do: create, resource: PartBillItem, set: { name: { from: ask.subject }, date: now, amount: { from: amount }, bill: { from: this } } }
+        undo: withdraw
+        example: { input: { customer: { id: p-1, name: Ani, "@referredType": Person }, amount: { unit: IDR, value: 500 }, subject: Order 1 } }
+      - name: withdraw
+        label: { id: Batalkan tagihan, en: Withdraw }
+        from: [new]
+        to: settled
+        set: { left.value: 0, lastUpdate: now }
+        effects:
+          - do: create
+            resource: PartBill
+            as: credit
+            set: { category: credit, state: settled, billDate: now, relatedPerson: { from: relatedPerson }, amount: { from: left } }
+          - { do: append, list: appliedPayment, set: { amount: { from: left }, by: { from: credit } } }
+        refusals: { status: { id: Sudah dibayar atau ditutup, en: Paid or closed already } }
+        undo: { never: { id: Terbitkan yang baru, en: Issue a new one } }
