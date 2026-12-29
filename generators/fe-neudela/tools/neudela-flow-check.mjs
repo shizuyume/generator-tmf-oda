@@ -12,7 +12,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { GENERATORS, REPO } from '../../shared/paths.mjs';
 import { PART, runtime } from './neudela-flow-runtime.mjs';
-import { CATALOG, FLOWS, RECORDS, SEEDS, TESTDATA, randomFlow, randomly } from './neudela-flow-samples.mjs';
+import { CATALOG, FLOWS, RECORDS, RUNS, SEEDS, TESTDATA, randomFlow, randomly } from './neudela-flow-samples.mjs';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
 let failures = 0;
@@ -354,6 +354,8 @@ parts.versions = async () => {
   let now = C.write(order, 'big-order', ['branches', 0, 'when'], { all: [{ field: 'start.total', atLeast: { value: { value: 25000000, unit: 'IDR' } } }] });
   now = C.write(now, 'approve', ['due'], '2d');
   same('a limit and a time', said(order, now), ['Syarat di atas 10 juta: nilai pesanan paling sedikit Rp\u00a025.000.000, dulu nilai pesanan paling sedikit Rp\u00a010.000.000.', 'Batas waktu: 2 hari, dulu 1 hari.']);
+  const whole = contextOf(CATALOG, now, more);
+  same('another version keeps its own steps', [contextOf(CATALOG, order, whole).graph.document === order, whole.graph.document === now], [true, true]);
   same('…as a note', noteOf(contextOf(CATALOG, now, more), contextOf(CATALOG, order, more), differences(order, now)), 'Pesanan besar?, syarat di atas 10 juta: nilai pesanan paling sedikit Rp\u00a025.000.000, dulu nilai pesanan paling sedikit Rp\u00a010.000.000. Persetujuan manajer, batas waktu: 2 hari, dulu 1 hari.');
   const moved = C.move(order, 'make-bill', spotOf(order, 'reserve')).document;
   same('a step that was moved is not gone and new', said(order, moved), ['“Terbitkan tagihan” dipindah ke sesudah “Pesan stok”.']);
@@ -580,7 +582,65 @@ parts.mock = async () => {
   same('nobody is signed in', [(await ask('GET', id)).status, (await ask('GET', id)).body.problem], [401, 'session']);
   same('everything else is for somebody else', [(await ask('GET', '/run')).status, (await ask('GET', '/task?mine=true')).status, (await ask('GET', '/flowers')).status], [418, 418, 418]);
   server.close();
-  void isDeepStrictEqual;
+};
+
+// ── a process, on the picture of its flow ──
+
+parts.runs = async () => {
+  /** Every status a process has (flow-api.md, 4), and every state of a step. */
+  const STATUS = ['held', 'running', 'waiting', 'attention', 'undoing', 'completed', 'undone', 'cancelled'];
+  const STATE = ['ready', 'working', 'waiting', 'done', 'refused', 'stuck', 'skipped', 'stopped', 'undone'];
+  const all = Object.entries(RUNS);
+  same('there is an example of every status', STATUS.filter((x) => !all.some(([, r]) => r.status === x)), []);
+  for (const [name, run] of all) {
+    const known = new Map(run.document.steps.map((x) => [x.id, x]));
+    const wrong = [
+      ...(STATUS.includes(run.status) ? [] : [run.status]),
+      ...run.steps.flatMap((x) => [...(known.get(x.step)?.type === x.type ? [] : [`${x.step} is no ${x.type}`]), ...(STATE.includes(x.state) ? [] : [`${x.step}: ${x.state}`]), ...(x.decided && !known.get(x.step).outcomes.some((o) => o.id === x.decided.outcome) ? [`${x.step}: ${x.decided.outcome}`] : [])]),
+      ...(['now', 'attention', 'startedAt', 'endedAt', 'startedBy', 'ended', 'about', 'may'].filter((k) => !(k in run))),
+    ];
+    same(`a process as the contract has it: ${name}`, wrong, []);
+  }
+  for (const lang of ['id', 'en']) {
+    const { exitsTaken, stateOf, visitsOf } = await runtime('flow/progress.ts', lang);
+    const { graphOf } = await runtime('flow/graph.ts', lang);
+    const silent = all.flatMap(([name, run]) => [...visitsOf(run)].map(([id, own]) => [`${name} ${id}`, stateOf(own)]).filter(([, { is, words }]) => !is || !words?.trim() || /undefined|null|NaN|\bP\d|PT\d/.test(words)).map(([at, w]) => `${at}: ${JSON.stringify(w)}`));
+    same(`how every step is, in words (${lang})`, silent, []);
+    // the ways it took are ways of the flow, and lead to where it was next
+    const lost = all.flatMap(([name, run]) => {
+      const g = graphOf(run.document);
+      return [...visitsOf(run)].flatMap(([id, own]) => [...exitsTaken(run, id, own)].filter((n) => !g.exits.get(id).some((e) => e.name === n)).map((n) => `${name} ${id}: ${n}`));
+    });
+    same(`the ways a process took are ways of its flow (${lang})`, lost, []);
+  }
+  const { exitsTaken, stateOf, visitsOf } = await runtime('flow/progress.ts');
+  const way = (name, step) => [...exitsTaken(RUNS[name], step, visitsOf(RUNS[name]).get(step))];
+  same('which way it took', [way('refused', 'reserve'), way('waiting', 'big-order'), way('completed', 'big-order'), way('undone', 'approve'), way('overdue', 'approve'), way('waiting', 'approve')], [['refused.not-enough'], ['branches.0'], ['otherwise'], ['outcomes.1'], ['overdue'], []]);
+  same('the same step more than once', stateOf(visitsOf(RUNS.parallel).get('approve-head')).words.replace(/^.*?\(/, '('), '(2 kali)');
+  same('a step for every line', stateOf(visitsOf(RUNS.each).get('check-lines')), { is: 'stuck', words: '12 dari 20 baris, 1 bermasalah' });
+};
+
+// ── in a portal ──
+
+parts.portal = async () => {
+  const { inputOf, portalOf } = await import('./portalKit.mjs');
+  const { catalogOf } = await import('../src/portal/flows.mjs');
+  const { checkFlow } = await runtime('../mock/flowCheck.ts');
+  const { capabilities, documents } = inputOf('penjualan');
+  const { files, spec } = portalOf('penjualan');
+  const catalog = catalogOf(spec, capabilities);
+  same('a portal can put flows together from its own components', [catalog.components.map((c) => c.component), catalog.roles.length > 2], [['party', 'catalog', 'order', 'stock', 'bill', 'people'], true]);
+  same('its flows are right for them', documents.map((d) => [d.name, checkFlow(d, catalog).map((p) => `${p.step} ${p.code}`)]), [['pesanan-sampai-tagihan', []]]);
+  check('they are in its mock API, and behind its menu', /flowMock\(/.test(files.get('vite.config.ts')) && files.has('mock/flows.ts') && /page: FlowPage/.test(files.get('src/app/shell.tsx')));
+
+  // the part is the same in every portal: nothing of one application is in it
+  const own = ['order', 'stock', 'bill', 'party', 'procurement', 'inspection', 'productOrder', 'customerBill', 'productStock', 'penjualan'];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const said = walk(PART).flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').flatMap((line, i) => {
+    const code = line.replace(/\/\/.*$|^\s*\*.*$|\/\*.*?\*\//g, '');
+    return new RegExp(`['"\`](?:${own.join('|')})[.'"\`]`).test(code) ? [`${path.relative(PART, file)}:${i + 1} ${code.trim().slice(0, 100)}`] : [];
+  }));
+  same('nothing of an application is written into the part', said, []);
 };
 
 for (const [name, run] of Object.entries(parts)) {

@@ -1,0 +1,129 @@
+{
+ "id": "0197f1c2-0000-7000-8000-000000001029",
+ "number": 1029,
+ "flow": {
+  "id": "pesanan-sampai-tagihan",
+  "title": "Pesanan sampai tagihan",
+  "version": 3
+ },
+ "about": {
+  "resource": "order.productOrder",
+  "id": "ORD-202612-00029",
+  "name": "ORD-202612-00029"
+ },
+ "status": "cancelled",
+ "now": [],
+ "attention": null,
+ "startedAt": "2026-12-26T02:12:00Z",
+ "changedAt": "2026-12-26T06:00:00Z",
+ "endedAt": "2026-12-26T07:00:00Z",
+ "startedBy": {
+  "kind": "event",
+  "title": "Pesanan dibuat",
+  "who": null
+ },
+ "ended": {
+  "as": "stopped",
+  "title": null,
+  "by": {
+   "id": "usr-dewi",
+   "name": "Dewi Lestari"
+  },
+  "reason": "Pesanan ganda",
+  "left": [
+   "Lepas stok"
+  ]
+ },
+ "steps": [
+  {
+   "step": "reserve",
+   "visit": 1,
+   "row": null,
+   "title": "Pesan stok",
+   "type": "action",
+   "state": "done",
+   "startedAt": "2026-12-26T02:12:00Z",
+   "endedAt": "2026-12-26T02:12:04Z",
+   "attempts": 1,
+   "input": [
+    {
+     "title": "Barang",
+     "type": "list",
+     "value": [
+      [
+       {
+        "title": "Barang",
+        "type": "reference",
+        "value": {
+         "resource": "catalog.productOffering",
+         "id": "off-4",
+         "name": "Lemari arsip"
+        }
+       },
+       {
+        "title": "Jumlah",
+        "type": "number",
+        "value": 3
+       }
+      ]
+     ]
+    }
+   ],
+   "output": [
+    {
+     "title": "Pemesanan stok",
+     "type": "record",
+     "value": {
+      "resource": "stock.reserveProductStock",
+      "id": "res-1",
+      "name": "26 Des 2026"
+     }
+    }
+   ],
+   "undo": {
+    "state": "possible",
+    "title": "Lepas stok"
+   }
+  },
+  {
+   "step": "big-order",
+   "visit": 1,
+   "row": null,
+   "title": "Pesanan besar?",
+   "type": "decision",
+   "state": "done",
+   "endedAt": "2026-12-26T02:12:04Z",
+   "chose": {
+    "branch": 0,
+    "title": "Di atas 10 juta",
+    "because": [
+     {
+      "title": "Nilai pesanan",
+      "type": "money",
+      "value": {
+       "value": 18400000,
+       "unit": "IDR"
+      },
+      "is": "atLeast",
+      "than": {
+       "value": 10000000,
+       "unit": "IDR"
+      },
+      "holds": true
+     }
+    ]
+   }
+  },
+  {
+   "step": "approve",
+   "visit": 1,
+   "row": null,
+   "title": "Persetujuan manajer",
+   "type": "approval",
+   "state": "stopped"
+  }
+ ],
+ "parent": null,
+ "children": [],
+ "may": []
+}

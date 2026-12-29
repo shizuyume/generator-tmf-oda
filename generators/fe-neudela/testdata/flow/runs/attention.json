@@ -1,0 +1,182 @@
+{
+ "id": "0197f1c2-0000-7000-8000-000000001037",
+ "number": 1037,
+ "flow": {
+  "id": "pesanan-sampai-tagihan",
+  "title": "Pesanan sampai tagihan",
+  "version": 3
+ },
+ "about": {
+  "resource": "order.productOrder",
+  "id": "ORD-202612-00037",
+  "name": "ORD-202612-00037"
+ },
+ "status": "attention",
+ "now": [
+  {
+   "step": "make-bill",
+   "title": "Terbitkan tagihan",
+   "state": "stuck"
+  }
+ ],
+ "attention": {
+  "step": "make-bill",
+  "code": "no-answer",
+  "since": "2026-12-26T04:41:00Z",
+  "params": {
+   "component": "Tagihan",
+   "for": "1h",
+   "unsure": true
+  }
+ },
+ "startedAt": "2026-12-26T02:12:00Z",
+ "changedAt": "2026-12-26T06:00:00Z",
+ "endedAt": null,
+ "startedBy": {
+  "kind": "event",
+  "title": "Pesanan dibuat",
+  "who": null
+ },
+ "ended": null,
+ "steps": [
+  {
+   "step": "reserve",
+   "visit": 1,
+   "row": null,
+   "title": "Pesan stok",
+   "type": "action",
+   "state": "done",
+   "startedAt": "2026-12-26T02:12:00Z",
+   "endedAt": "2026-12-26T02:12:04Z",
+   "attempts": 1,
+   "input": [
+    {
+     "title": "Barang",
+     "type": "list",
+     "value": [
+      [
+       {
+        "title": "Barang",
+        "type": "reference",
+        "value": {
+         "resource": "catalog.productOffering",
+         "id": "off-4",
+         "name": "Lemari arsip"
+        }
+       },
+       {
+        "title": "Jumlah",
+        "type": "number",
+        "value": 3
+       }
+      ]
+     ]
+    }
+   ],
+   "output": [
+    {
+     "title": "Pemesanan stok",
+     "type": "record",
+     "value": {
+      "resource": "stock.reserveProductStock",
+      "id": "res-1",
+      "name": "26 Des 2026"
+     }
+    }
+   ],
+   "undo": {
+    "state": "possible",
+    "title": "Lepas stok"
+   }
+  },
+  {
+   "step": "big-order",
+   "visit": 1,
+   "row": null,
+   "title": "Pesanan besar?",
+   "type": "decision",
+   "state": "done",
+   "endedAt": "2026-12-26T02:12:04Z",
+   "chose": {
+    "branch": 0,
+    "title": "Di atas 10 juta",
+    "because": [
+     {
+      "title": "Nilai pesanan",
+      "type": "money",
+      "value": {
+       "value": 18400000,
+       "unit": "IDR"
+      },
+      "is": "atLeast",
+      "than": {
+       "value": 10000000,
+       "unit": "IDR"
+      },
+      "holds": true
+     }
+    ]
+   }
+  },
+  {
+   "step": "approve",
+   "visit": 1,
+   "row": null,
+   "title": "Persetujuan manajer",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T03:40:00Z",
+   "decided": {
+    "outcome": "approved",
+    "title": "Setujui",
+    "by": {
+     "id": "usr-budi",
+     "name": "Budi Santoso"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T03:40:00Z"
+   }
+  },
+  {
+   "step": "accept-order",
+   "visit": 1,
+   "row": null,
+   "title": "Terima pesanan",
+   "type": "action",
+   "state": "done",
+   "endedAt": "2026-12-26T03:40:05Z",
+   "attempts": 1,
+   "undo": {
+    "state": "never",
+    "why": "Dibiarkan"
+   }
+  },
+  {
+   "step": "make-bill",
+   "visit": 1,
+   "row": null,
+   "title": "Terbitkan tagihan",
+   "type": "action",
+   "state": "stuck",
+   "startedAt": "2026-12-26T03:40:05Z",
+   "attempts": 5,
+   "lastAt": "2026-12-26T04:41:00Z",
+   "problem": {
+    "code": "no-answer",
+    "params": {
+     "component": "Tagihan",
+     "for": "1h",
+     "unsure": true
+    }
+   }
+  }
+ ],
+ "parent": null,
+ "children": [],
+ "may": [
+  "retry",
+  "skip",
+  "cancel"
+ ]
+}

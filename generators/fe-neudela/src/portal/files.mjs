@@ -9,6 +9,7 @@ import { fixedFiles, readFixed } from '../scaffold.mjs';
 import { code, quote, tsLiteral } from '../tsLiteral.mjs';
 import { JOINTS, joined } from './joints.mjs';
 import { PORTAL_LAYOUT_VERSION, portalLayoutSchema, portalNames } from './layout.mjs';
+import { flowsTs } from './flows.mjs';
 import { mergedApp } from './merge.mjs';
 import { mockFiles } from './mock.mjs';
 import { keyOf } from './names.mjs';
@@ -260,7 +261,7 @@ export default defineConfig(({ mode }) => {
       react(),
       layoutYaml(),
       // in this order: who asks and whether they may, the components, the processes, and last what nobody knows
-      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? ', flowMock({ ...FLOWS, runs: runs?.count })' : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
+      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? `, flowMock(${runs ? '{ ...FLOWS, runs: runs?.count }' : 'FLOWS'})` : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
     ],
     build: { target: 'es2022' },
     server: {
@@ -285,7 +286,8 @@ const LAYOUT_LINE = '# yaml-language-server: $schema=./layout.schema.json\n';
 
 /**
  * Every file of the portal. `layout` = the text of its layout file; `examples` = records for its mock API, by page,
- * in the names of the pages (specs/solutions/<name>/examples.yaml).
+ * in the names of the pages (specs/solutions/<name>/examples.yaml); `flows` = { capabilities, documents }: what the
+ * components can do, and the flow files of the application.
  */
 export function portalFiles(spec, { layout = starterPortalLayout(spec), examples = {}, flows } = {}) {
   const merged = mergedApp(spec);
@@ -294,6 +296,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   for (const rel of fixedFiles()) if (!NOT_HERE.test(rel)) put(rel, joined(rel, readFixed(rel)));
   for (const file of Object.keys(JOINTS)) if (!files.has(file)) throw new Error(`portal joints: there is no template/files/${file} any more`);
   for (const [rel, content] of partsOf(spec)) put(rel, content);
+  if (flows && files.has('mock/flow.ts')) put('mock/flows.ts', flowsTs(spec, flows));
 
   put('package.json', packageJson(merged));
   put('package-lock.json', packageLock(merged));
@@ -320,7 +323,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   }
   put('src/types/portal.ts', typesTs(merged));
   put('src/types/index.ts', typesIndex(merged));
-  for (const [rel, content] of mockFiles(spec, { examples, flows })) put(rel, content);
+  for (const [rel, content] of mockFiles(spec, { examples })) put(rel, content);
   // the menu and the rights of a layout: only what this portal has
   const names = portalNames(spec, merged);
   const screens = new Set(screensOf(spec, files).map((n) => n.page));

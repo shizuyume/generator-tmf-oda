@@ -50,6 +50,8 @@ export class Keeping {
   dirty = false;
   /** What the service found in what it has now. */
   answer: Answer | null = null;
+  /** There is a copy of an earlier visit that somebody still has to decide about: it is not written over. */
+  waiting = false;
   about: FlowDocument;
   brought: Brought = () => {};
   /** The version the draft goes on from, and the newest there is. */
@@ -92,7 +94,17 @@ export class Keeping {
 
   private look() {
     this.dirty = !equal(this.now, this.there);
-    this.store.set(this.dirty ? { base: this.there, mine: this.now, at: new Date().toISOString() } : null);
+    if (!this.waiting) this.store.set(this.dirty ? { base: this.there, mine: this.now, at: new Date().toISOString() } : null);
+  }
+
+  /** What a request about the draft is based on. */
+  get basis(): object { return this.seen; }
+
+  /** What the service found when it was asked for something else than a save. */
+  found(problems: Problem[]) {
+    this.answer = { differs: true, ...this.answer, problems };
+    this.about = this.there;
+    this.set({ ...this.state });
   }
 
   /** The flow on screen. */
