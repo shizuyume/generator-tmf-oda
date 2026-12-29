@@ -37,6 +37,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/entry"
+{{- end}}
 {{- if .R.Files}}
 	"{{.Module}}/internal/platform/files"
 {{- end}}
@@ -1171,7 +1174,7 @@ func (s *service) emit(ctx context.Context, tx *gorm.DB, kind, id string, resour
 		return apperr.Internal(err)
 	}
 	if err := outbox.Add(tx, outbox.Event{ID: env.EventID, Type: eventType, Component: component, Topic: exchange,
-		ResourceID: id, CorrelationID: env.CorrelationID, Payload: env}); err != nil {
+		ResourceID: id, CorrelationID: env.CorrelationID, Payload: {{if .Solution}}entry.Caused(ctx, env){{else}}env{{end}}}); err != nil {
 		return apperr.Internal(err)
 	}
 	return nil

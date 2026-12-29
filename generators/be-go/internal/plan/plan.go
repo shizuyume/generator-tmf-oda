@@ -51,10 +51,12 @@ type Service struct {
 	Components []string
 	// Parts any of them has beyond data and API (internal/gen, Part…).
 	Parts []string
-	// Own are the parts of the component being emitted, and Steps its resources
-	// that take steps: actions, or a form that is filled in.
-	Own   []string
-	Steps []string
+	// Own are the parts of the component being emitted, Steps its resources that take
+	// steps: actions, or a form that is filled in, and Records those whose records actions
+	// with effects read and write.
+	Own     []string
+	Steps   []string
+	Records []string
 	// Solution: the service is a solution, which has the parts that are for solutions too.
 	Solution bool
 }
@@ -103,7 +105,7 @@ var Parts = []Part{
 	{Name: "when", Platform: []string{"when"}},
 	// Actions with effects (internal/effect): what they have done is kept, to answer the same request the same way
 	// and to take it back.
-	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}},
+	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}, Files: []PartFile{{"actions.go", "component/actions.go.tmpl"}}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.
@@ -368,6 +370,9 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 			add(rdir+"/changes.go", "resource/tree_changes.go.tmpl", write.Generated)
 			add(rdir+"/testdata/full.json", "resource/tree_full.json.tmpl", write.Generated)
 			add(rdir+"/testdata/other.json", "resource/tree_other.json.tmpl", write.Generated)
+		}
+		if slices.Contains(svc.Records, r.Name) {
+			add(rdir+"/records.go", "resource/records.go.tmpl", write.Generated)
 		}
 		if slices.Contains(svc.Steps, r.Name) {
 			add(rdir+"/steps.go", "resource/steps.go.tmpl", write.Generated)

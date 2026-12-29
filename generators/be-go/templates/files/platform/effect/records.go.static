@@ -1,0 +1,53 @@
+package effect
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/jsonx"
+)
+
+// What records.go of each resource needs to be Records.
+
+// DocOf is a payload as the engine reads it.
+func DocOf(body jsonx.Obj) (Doc, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	out := Doc{}
+	if err := decode(data, &out); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// Body is a record of the engine as a payload.
+func Body(doc Doc) (jsonx.Obj, error) {
+	out := make(jsonx.Obj, len(doc))
+	for attribute, v := range doc {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+		out[attribute] = data
+	}
+	return out, nil
+}
+
+// Wrong is what is wrong with the payload of a new record; nil = nothing. That something the
+// service fills in by itself (given) is not there yet does not count.
+func Wrong(errs *jsonx.Errs, given ...string) error {
+	left := &jsonx.Errs{}
+	for _, p := range errs.Problems() {
+		if p.Code != "required" || !slices.Contains(given, p.Path) {
+			left.AddCode(p.Path, p.Code, p.Params, "%s", p.Message)
+		}
+	}
+	if left.Empty() {
+		return nil
+	}
+	return apperr.Problems(http.StatusBadRequest, left)
+}

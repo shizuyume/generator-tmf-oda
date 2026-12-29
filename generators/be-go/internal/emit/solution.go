@@ -448,7 +448,7 @@ func (s *solution) shared() error {
 		if comp == nil {
 			continue
 		}
-		svc.Own, svc.Steps = comp.Parts, comp.Steps()
+		svc.Own, svc.Steps, svc.Records = comp.Parts, comp.Steps(), comp.InActions()
 		items, err := plan.ComponentItems(svc, in.Doc)
 		if err != nil {
 			return fmt.Errorf("%s: %w", id, err)

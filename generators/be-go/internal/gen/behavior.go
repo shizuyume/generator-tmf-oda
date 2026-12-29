@@ -1,6 +1,7 @@
 package gen
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,8 @@ type Behavior struct {
 	Resources []*effect.Resource // those the actions need, by name
 	// Words are what the refusals of the engine itself mean, in the language of the application.
 	Words map[string]string
+	// Nobody is what whoever acts is called when that is no person.
+	Nobody string
 }
 
 // Doing is an action of a behavior.
@@ -75,9 +78,9 @@ func (c *Component) applyBehavior(doc *ir.Document) error {
 	for _, r := range c.Resources {
 		w.byName[r.Name] = r
 	}
-	out := &Behavior{Title: b.Title, Words: refusals[w.lang]}
+	out := &Behavior{Title: b.Title, Words: refusals[w.lang], Nobody: nobody[w.lang]}
 	if out.Words == nil {
-		out.Words = refusals["en"]
+		out.Words, out.Nobody = refusals["en"], nobody["en"]
 	}
 	c.Behavior = out
 	for i := range b.Resources { // the statuses first: actions of one resource move records of others
@@ -107,7 +110,30 @@ func (c *Component) applyBehavior(doc *ir.Document) error {
 		c.addPart(PartActions)
 		c.addPart(PartNumbers)
 	}
-	return errors.Join(w.errs...)
+	if err := errors.Join(w.errs...); err != nil {
+		return err
+	}
+	return c.examples(b)
+}
+
+// examples takes over the records a behavior has as examples: they are of use to people, those of
+// the spec refer to records nobody has.
+func (c *Component) examples(b *ir.Behavior) error {
+	for _, r := range c.Resources {
+		said := b.Resource(r.Name)
+		if said == nil || len(said.Examples) == 0 {
+			continue
+		}
+		r.Seeds = nil
+		for i, example := range said.Examples {
+			var text bytes.Buffer
+			if err := json.Compact(&text, example); err != nil {
+				return fmt.Errorf("%s.examples.%d: %w", r.Name, i+1, err)
+			}
+			r.Seeds = append(r.Seeds, text.String())
+		}
+	}
+	return nil
 }
 
 func (w *behaving) wrong(where, format string, a ...any) {
@@ -235,6 +261,8 @@ var refusals = map[string]map[string]string{
 		effect.RefuseUnclear: "Syaratnya tidak bisa dinilai",
 	},
 }
+
+var nobody = map[string]string{"en": "Automatic", "id": "Otomatis"}
 
 // scoped is where the paths of a value lead: to the record, a row of it, or another record.
 type scoped struct {
@@ -767,6 +795,65 @@ func (c *Component) MakesBy(r *Resource) *Doing {
 	return nil
 }
 
+// Given are the attributes of a new record that the service fills in by itself: whoever makes one
+// need not send them.
+func (c *Component) Given(r *Resource) []string {
+	var out []string
+	add := func(place string) {
+		top, _, _ := strings.Cut(place, ".")
+		if top, _, _ = strings.Cut(top, "["); top != "" && !slices.Contains(out, top) {
+			out = append(out, top)
+		}
+	}
+	for _, x := range c.Behavior.Resources {
+		if x.Name != r.Name {
+			continue
+		}
+		for _, p := range x.Initial {
+			add(p.At)
+		}
+		for _, n := range x.Numbers {
+			add(n.At)
+		}
+	}
+	for _, d := range c.Behavior.Actions {
+		if d.Res != r || !d.Creates {
+			continue
+		}
+		if d.To != "" {
+			add(r.StateField.Wire)
+		}
+		for _, p := range d.Set {
+			add(p.At)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Effects are the actions as the engine knows them, Kinds the records it works with, both as Go.
+func (b *Behavior) Effects() string {
+	actions := make([]*effect.Action, len(b.Actions))
+	for i, d := range b.Actions {
+		actions[i] = d.Action
+	}
+	return Literal(actions, "effect")
+}
+
+func (b *Behavior) Kinds() string {
+	kinds := map[string]*effect.Resource{}
+	for _, r := range b.Resources {
+		kinds[r.Name] = r
+	}
+	return Literal(kinds, "effect")
+}
+
+// UsesJSON reports whether those need package encoding/json: a number is a json.Number there, so
+// that it keeps its digits.
+func (b *Behavior) UsesJSON() bool {
+	return strings.Contains(b.Effects()+b.Kinds(), "json.Number(")
+}
+
 // InEngine reports whether the engine reads or writes records of a resource.
 func (c *Component) InEngine(r *Resource) bool {
 	return c.Behavior != nil && slices.ContainsFunc(c.Behavior.Resources, func(x *effect.Resource) bool { return x.Name == r.Name })
@@ -775,4 +862,13 @@ func (c *Component) InEngine(r *Resource) bool {
 // EngineResources are the resources the engine needs, in the order of the spec.
 func (c *Component) EngineResources() []*Resource {
 	return slices.DeleteFunc(slices.Clone(c.Resources), func(r *Resource) bool { return !c.InEngine(r) })
+}
+
+// InActions are their names.
+func (c *Component) InActions() []string {
+	var out []string
+	for _, r := range c.EngineResources() {
+		out = append(out, r.Name)
+	}
+	return out
 }
