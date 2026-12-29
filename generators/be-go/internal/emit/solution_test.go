@@ -142,7 +142,7 @@ func TestSolutionIsGeneratedAsAWhole(t *testing.T) {
 		"internal/app/components.go":       `checkapi "example.com/golden/demo/internal/check"`,
 		"internal/note/component.go":       `Neighbours = []string{"share", "split", "buy", "check", "note"}`,
 		"migrations/note/0001_init.up.sql": `CREATE TABLE "note_note"`,
-		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "share", "split", "buy", "check", "note"}`,
+		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "oidc", "share", "split", "buy", "check", "note"}`, // people may sign in at an OIDC provider
 		"README.md":                        "| `check` | Pemeriksaan | domain definition",
 	} {
 		if !strings.Contains(first[file], want) {
