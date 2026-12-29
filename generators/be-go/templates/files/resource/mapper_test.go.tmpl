@@ -108,31 +108,30 @@ func TestFullPayloadRoundTrip(t *testing.T) {
 			t.Fatalf("%s rejected: %v", file, errs.Messages())
 		}
 		m := in.toModel(&builder{attach: func(_, id, _ string, _ bool) *string { return &id }})
-		data, err := json.Marshal(to{{.R.Root.Class}}Response(m, ""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got, want map[string]any
-		_ = json.Unmarshal(data, &got)
-		data, _ = json.Marshal(sent)
-		_ = json.Unmarshal(data, &want)
-		delete(got, "id")
-		delete(want, "id")
-		delete(got, "href")
-		for k, v := range got { // a list that cannot be sent is empty
-			if list, ok := v.([]any); ok && len(list) == 0 {
-				delete(got, k)
+		got, want := plainJSON(t, to{{.R.Root.Class}}Response(m, "")), plainJSON(t, sent)
+		for k := range want {
+			if k != "id" && !reflect.DeepEqual(got[k], want[k]) {
+				t.Errorf("%s: %s is\n%v\nand not\n%v", file, k, got[k], want[k])
 			}
 		}
-{{- range .R.Root.Fields}}{{if and .OnWire .Initial}}
-		if _, sent := want[{{quote .Wire}}]; !sent {
-			delete(got, {{quote .Wire}}) // the service gives it one
-		}
-{{- end}}{{end}}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("%s came back as %s", file, data)
+		for k, v := range got {
+			_, was := want[k]
+			if list, ok := v.([]any); was || ok && len(list) == 0 || slices.Contains([]string{"id", "href"{{range .R.Root.Fields}}{{if and .OnWire .Initial}}, {{quote .Wire}}{{end}}{{end}}}, k) {
+				continue // what cannot be sent: an empty list, and what the service gives a record
+			}
+			t.Errorf("%s: %s is %v, and nobody sent it", file, k, v)
 		}
 	}
+}
+
+func plainJSON(t *testing.T, v any) (o map[string]any) {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal(data, &o)
+	return o
 }
 {{- with .R.CutOffs}}
 

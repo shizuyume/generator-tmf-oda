@@ -123,7 +123,7 @@ func TestNormalFormModels(t *testing.T) {
 			t.Errorf("no filter for %s", want)
 		}
 	}
-	if parcel.NeedsOthers() || parcel.FullPayload(0) != parcel.FullPayload(0) || parcel.FullPayload(0) == parcel.FullPayload(1) {
+	if parcel.RequiresResourceRefs() || parcel.FullPayload(0) != parcel.FullPayload(0) || parcel.FullPayload(0) == parcel.FullPayload(1) {
 		t.Error("the full payloads")
 	}
 }

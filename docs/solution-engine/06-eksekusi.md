@@ -130,6 +130,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 
 | Tugas | Hasil |
 |---|---|
+| N.1 sampai N.4 | [07-normalisasi.md](07-normalisasi.md): tabel TMF dalam bentuk normal ketiga, sebagai pilihan `--normal full`. Kelima API Penjualan: 341 tabel, dan ke-20 resource-nya kembali sama persis dari PostgreSQL. 25 pesanan seperti contoh resmi: 28 query, 34 ms |
 
 ## 7. Selesai bila pemilik bisa
 

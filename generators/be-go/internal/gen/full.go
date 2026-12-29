@@ -24,7 +24,7 @@ func (r *Resource) FullPayload(variant int) string {
 			delete(v, k)
 		}
 	}
-	if t := r.Root.FieldByRole(RoleType); t != nil {
+	if t := r.Root.FieldByRole(RoleType); v[t.Wire] != nil {
 		v[t.Wire] = r.Name
 	}
 	var out bytes.Buffer
@@ -62,9 +62,17 @@ func (f *filler) list(ch *Child, nested int) []any {
 	m := ch.Model
 	switch {
 	case m.Several() != nil:
-		return f.each(m.Several())
+		out := f.each(m.Several())
+		for len(out) < ch.MinItems {
+			out = append(out, f.each(m.Several())...)
+		}
+		return out
 	case m.List:
-		return []any{f.value(m.Value(), m), f.value(m.Value(), m)}
+		var out []any
+		for len(out) < max(2, ch.MinItems) {
+			out = append(out, f.value(m.Value(), m))
+		}
+		return out
 	}
 	out := []any{f.object(m, nested)}
 	for len(out) < max(2, ch.MinItems, kinds(m)) {
@@ -147,7 +155,7 @@ func (f *filler) value(field *Field, m *Model) any {
 	switch field.Role {
 	case RoleType:
 		text = m.Class
-	case RoleWireID, RolePK: // an id that is sent, as some create payloads have it, is checked like any
+	case RoleWireID, RolePK:
 		text = fmt.Sprintf("id-%d", f.n)
 	case RoleSchemaLoc:
 		text = fmt.Sprintf("https://example.com/%d.schema.json", f.n)
