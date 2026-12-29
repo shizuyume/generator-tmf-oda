@@ -61,6 +61,7 @@ type Engine struct {
 	Component string
 	DB        *gorm.DB
 	Zone      *time.Location // of the dates in numbers and conditions
+	Nobody    string         // what whoever acts is called when that is no person
 	Resources map[string]*Resource
 	Records   map[string]Records
 }
@@ -216,7 +217,7 @@ func (e *Engine) failed(ctx context.Context, a *Action, doc Doc, ask map[string]
 // work is the action, about to be worked out with what tx sees.
 func (e *Engine) work(ctx context.Context, tx *gorm.DB, a *Action, doc Doc, ask map[string]any) *Work {
 	made := 0
-	return &Work{Action: a, Resources: e.Resources, Record: clone(doc), Ask: ask, Now: time.Now(), Me: me(ctx), Zone: e.Zone,
+	return &Work{Action: a, Resources: e.Resources, Record: clone(doc), Ask: ask, Now: time.Now(), Me: e.me(ctx), Zone: e.Zone,
 		Find: func(resource string, where map[string]any) ([]Doc, error) {
 			filters, err := capability.Filters(where)
 			if err != nil {
@@ -646,14 +647,21 @@ func StoredAs(body any, id, href string, revision int64) (*Stored, error) {
 	return &Stored{Doc: doc, Body: body, ID: id, Href: href, Revision: revision}, nil
 }
 
-func me(ctx context.Context) Person {
+// me is who acts, as it is written into records.
+func (e *Engine) me(ctx context.Context) Person {
 	who, ok := entry.Who(ctx)
 	if !ok {
 		return Person{}
 	}
+	if who.System {
+		who.Name = cmp.Or(who.Name, e.Nobody)
+	}
 	return Person{ID: who.ID, Name: who.Name}
 }
 
-func caller(ctx context.Context) string { return me(ctx).ID }
+func caller(ctx context.Context) string {
+	who, _ := entry.Who(ctx)
+	return who.ID
+}
 
 func correlation(ctx context.Context) string { return observability.CorrelationIDFrom(ctx) }

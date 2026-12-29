@@ -1,0 +1,683 @@
+{
+ "apiVersion": "flow/v1",
+ "defaults": {
+  "failed": "attention",
+  "refused": "put-back",
+  "retry": {
+   "for": "1h"
+  }
+ },
+ "description": "Menahan stok, meminta persetujuan untuk pesanan besar, lalu menerbitkan tagihan.",
+ "kind": "Flow",
+ "name": "pesanan-sampai-tagihan",
+ "owner": {
+  "role": "admin-penjualan"
+ },
+ "start": {
+  "event": "order.productOrder.created",
+  "key": "start.id",
+  "next": "reserve",
+  "when": {
+   "all": [
+    {
+     "field": "start.state",
+     "is": "acknowledged"
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "action": "stock.productStock.reserve",
+   "id": "reserve",
+   "input": {
+    "for": {
+     "from": "start"
+    },
+    "items": {
+     "as": {
+      "product": {
+       "from": "item.productOffering"
+      },
+      "quantity": {
+       "from": "item.quantity"
+      }
+     },
+     "each": "start.productOrderItem"
+    }
+   },
+   "next": "big-order",
+   "refused": {
+    "no-stock": "hold-order",
+    "not-enough": "hold-order"
+   },
+   "title": "Pesan stok",
+   "type": "action"
+  },
+  {
+   "branches": [
+    {
+     "next": "approve",
+     "title": "Di atas 10 juta",
+     "when": {
+      "all": [
+       {
+        "atLeast": {
+         "value": {
+          "unit": "IDR",
+          "value": 10000000
+         }
+        },
+        "field": "start.total"
+       }
+      ]
+     }
+    },
+    {
+     "next": "approve",
+     "title": "Nilainya belum diisi",
+     "when": {
+      "all": [
+       {
+        "field": "start.total",
+        "filled": false
+       }
+      ]
+     }
+    }
+   ],
+   "id": "big-order",
+   "otherwise": {
+    "next": "accept-order",
+    "title": "Lainnya"
+   },
+   "title": "Pesanan besar?",
+   "type": "decision"
+  },
+  {
+   "due": "1d",
+   "id": "approve",
+   "outcomes": [
+    {
+     "id": "approved",
+     "next": "accept-order",
+     "title": "Setujui"
+    },
+    {
+     "id": "rejected",
+     "next": "put-back",
+     "note": "required",
+     "title": "Tolak"
+    }
+   ],
+   "overdue": {
+    "next": "put-back"
+   },
+   "remind": [
+    "4h"
+   ],
+   "show": [
+    "start.customer",
+    "start.total",
+    {
+     "field": "start.productOrderItem",
+     "of": [
+      "productOffering",
+      "quantity"
+     ]
+    }
+   ],
+   "title": "Persetujuan manajer",
+   "type": "approval",
+   "who": {
+    "role": "manajer-penjualan"
+   }
+  },
+  {
+   "action": "order.productOrder.approve",
+   "id": "accept-order",
+   "input": {
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "make-bill",
+   "title": "Terima pesanan",
+   "type": "action",
+   "undo": "none"
+  },
+  {
+   "action": "bill.customerBill.issue",
+   "id": "make-bill",
+   "input": {
+    "amount": {
+     "from": "start.total"
+    },
+    "customer": {
+     "from": "start.customer"
+    },
+    "subject": {
+     "text": "Pesanan {start.customer}"
+    }
+   },
+   "next": "done",
+   "title": "Terbitkan tagihan",
+   "type": "action"
+  },
+  {
+   "action": "order.productOrder.hold",
+   "id": "hold-order",
+   "input": {
+    "reason": "Stok tidak cukup",
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "held",
+   "title": "Tahan pesanan karena stok kurang",
+   "type": "action"
+  },
+  {
+   "id": "put-back",
+   "next": "cancel-order",
+   "title": "Batalkan yang sudah dikerjakan",
+   "type": "undo"
+  },
+  {
+   "action": "order.productOrder.cancel",
+   "id": "cancel-order",
+   "input": {
+    "order": {
+     "from": "start"
+    },
+    "reason": "Tidak disetujui"
+   },
+   "next": "refused",
+   "title": "Batalkan pesanan",
+   "type": "action"
+  },
+  {
+   "id": "done",
+   "title": "Selesai",
+   "type": "end"
+  },
+  {
+   "as": "stopped",
+   "id": "held",
+   "title": "Pesanan ditahan",
+   "type": "end"
+  },
+  {
+   "as": "stopped",
+   "id": "refused",
+   "title": "Pesanan tidak disetujui",
+   "type": "end"
+  }
+ ],
+ "stop": [
+  {
+   "event": "order.productOrder.stateChanged",
+   "match": {
+    "event.id": "start.id"
+   },
+   "next": "undo",
+   "title": "Pesanan dibatalkan",
+   "when": {
+    "all": [
+     {
+      "field": "event.state",
+      "is": "cancelled"
+     }
+    ]
+   }
+  }
+ ],
+ "title": "Pesanan sampai tagihan",
+ "view": {
+  "folded": [],
+  "straight": {
+   "big-order": "otherwise"
+  }
+ }
+}
+{
+ "apiVersion": "flow/v1",
+ "description": "Persetujuan bertingkat, lalu barang dikirim dan diperiksa.",
+ "kind": "Flow",
+ "name": "pembelian-barang",
+ "start": {
+  "event": "procurement.purchaseOrder.created",
+  "key": "start.id"
+ },
+ "steps": [
+  {
+   "due": "2d",
+   "id": "approve-head",
+   "outcomes": [
+    {
+     "id": "approved",
+     "next": "large",
+     "title": "Setujui"
+    },
+    {
+     "id": "revise",
+     "next": "revised",
+     "note": "required",
+     "title": "Minta perbaikan"
+    },
+    {
+     "id": "rejected",
+     "next": "put-back",
+     "note": "required",
+     "title": "Tolak"
+    }
+   ],
+   "overdue": {
+    "next": "attention"
+   },
+   "show": [
+    "start.supplier",
+    "start.totalAmount",
+    {
+     "field": "start.line",
+     "of": [
+      "sku",
+      "quantity",
+      "unitPrice"
+     ]
+    }
+   ],
+   "title": "Persetujuan kepala bagian",
+   "type": "approval",
+   "who": {
+    "role": "kepala-bagian"
+   }
+  },
+  {
+   "due": "7d",
+   "event": "procurement.purchaseOrder.changed",
+   "id": "revised",
+   "match": {
+    "event.id": "start.id"
+   },
+   "next": "approve-head",
+   "overdue": {
+    "next": "put-back"
+   },
+   "since": "approve-head",
+   "title": "Tunggu perbaikan",
+   "type": "waitEvent"
+  },
+  {
+   "branches": [
+    {
+     "next": "approve-director",
+     "title": "Di atas 50 juta",
+     "when": {
+      "all": [
+       {
+        "field": "start.totalAmount",
+        "moreThan": 50000000
+       }
+      ]
+     }
+    }
+   ],
+   "id": "large",
+   "otherwise": {
+    "next": "accept",
+    "title": "Lainnya"
+   },
+   "title": "Di atas 50 juta?",
+   "type": "decision"
+  },
+  {
+   "due": "2d",
+   "except": [
+    {
+     "from": "start.by"
+    },
+    {
+     "from": "steps.approve-head.by"
+    }
+   ],
+   "id": "approve-director",
+   "outcomes": [
+    {
+     "id": "approved",
+     "next": "accept",
+     "title": "Setujui"
+    },
+    {
+     "id": "rejected",
+     "next": "put-back",
+     "note": "required",
+     "title": "Tolak"
+    }
+   ],
+   "overdue": {
+    "next": "attention"
+   },
+   "show": [
+    "start.supplier",
+    "start.totalAmount",
+    "steps.approve-head.note"
+   ],
+   "title": "Persetujuan direktur",
+   "type": "approval",
+   "who": {
+    "any": [
+     {
+      "role": "direktur"
+     },
+     {
+      "role": "wakil-direktur"
+     }
+    ]
+   }
+  },
+  {
+   "action": "procurement.purchaseOrder.approve",
+   "id": "accept",
+   "input": {
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "prepare",
+   "title": "Setujui pembelian",
+   "type": "action",
+   "undo": "none"
+  },
+  {
+   "branches": [
+    {
+     "next": "send",
+     "title": "Pengiriman"
+    },
+    {
+     "next": "make-room",
+     "title": "Tempat"
+    }
+   ],
+   "id": "prepare",
+   "join": "latest",
+   "title": "Siapkan penerimaan",
+   "type": "parallel"
+  },
+  {
+   "action": "procurement.purchaseOrder.send",
+   "id": "send",
+   "input": {
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "arrive",
+   "title": "Kirim ke pemasok",
+   "type": "action",
+   "undo": {
+    "by": {
+     "role": "pembelian"
+    },
+    "text": "Hubungi pemasok dan batalkan pengirimannya."
+   }
+  },
+  {
+   "due": "14d",
+   "event": "procurement.purchaseOrder.stateChanged",
+   "id": "arrive",
+   "match": {
+    "event.id": "start.id"
+   },
+   "next": "latest",
+   "overdue": {
+    "next": "attention"
+   },
+   "title": "Tunggu barang datang",
+   "type": "waitEvent",
+   "when": {
+    "all": [
+     {
+      "field": "event.status",
+      "is": "received"
+     }
+    ]
+   }
+  },
+  {
+   "due": "7d",
+   "except": [],
+   "id": "make-room",
+   "outcomes": [
+    {
+     "id": "ready",
+     "next": "latest",
+     "title": "Tempat siap"
+    }
+   ],
+   "overdue": {
+    "next": "attention"
+   },
+   "show": [
+    {
+     "field": "start.line",
+     "of": [
+      "sku",
+      "quantity"
+     ]
+    }
+   ],
+   "title": "Siapkan tempat di gudang",
+   "type": "approval",
+   "who": {
+    "role": "gudang"
+   }
+  },
+  {
+   "find": "procurement.purchaseOrder.find",
+   "id": "latest",
+   "next": "check-lines",
+   "none": "attention",
+   "take": "one",
+   "title": "Baca pesanan terbaru",
+   "type": "find",
+   "where": {
+    "id": {
+     "from": "start.id"
+    }
+   }
+  },
+  {
+   "atOnce": 2,
+   "do": "check-line",
+   "id": "check-lines",
+   "join": "complaints",
+   "rows": "steps.latest.line",
+   "title": "Periksa setiap barang",
+   "type": "each"
+  },
+  {
+   "flow": "periksa-barang",
+   "id": "check-line",
+   "input": {
+    "order": {
+     "from": "start"
+    },
+    "sku": {
+     "from": "item.sku"
+    }
+   },
+   "next": "complaints",
+   "stopped": "attention",
+   "title": "Pemeriksaan barang",
+   "type": "flow"
+  },
+  {
+   "for": "3d",
+   "id": "complaints",
+   "next": "close",
+   "title": "Masa keluhan",
+   "type": "wait"
+  },
+  {
+   "action": "procurement.purchaseOrder.close",
+   "id": "close",
+   "input": {
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "done",
+   "title": "Tutup pembelian",
+   "type": "action"
+  },
+  {
+   "id": "put-back",
+   "next": "cancel-purchase",
+   "title": "Batalkan yang sudah dikerjakan",
+   "type": "undo"
+  },
+  {
+   "action": "procurement.purchaseOrder.cancel",
+   "id": "cancel-purchase",
+   "input": {
+    "reason": "Tidak disetujui",
+    "record": {
+     "from": "start"
+    }
+   },
+   "next": "refused",
+   "title": "Batalkan pembelian",
+   "type": "action"
+  },
+  {
+   "id": "done",
+   "title": "Selesai",
+   "type": "end"
+  },
+  {
+   "as": "stopped",
+   "id": "refused",
+   "title": "Pembelian tidak jadi",
+   "type": "end"
+  }
+ ],
+ "title": "Pembelian barang"
+}
+{
+ "apiVersion": "flow/v1",
+ "kind": "Flow",
+ "name": "periksa-barang",
+ "start": {
+  "about": "start.order",
+  "key": {
+   "text": "{start.order.id}/{start.sku}"
+  },
+  "manual": {
+   "ask": [
+    {
+     "name": "order",
+     "required": true,
+     "title": "Pesanan",
+     "to": "procurement.purchaseOrder",
+     "type": "reference"
+    },
+    {
+     "name": "sku",
+     "required": true,
+     "title": "Kode barang",
+     "type": "text"
+    }
+   ]
+  }
+ },
+ "steps": [
+  {
+   "action": "inspection.inspection.create",
+   "id": "plan",
+   "input": {
+    "dueAt": {
+     "from": "now",
+     "plus": "2d"
+    },
+    "sheetVersion": {
+     "value": {
+      "id": "ver-door-1",
+      "name": "Lembar periksa"
+     }
+    },
+    "site": {
+     "value": {
+      "id": "site-a",
+      "name": "Gedung A"
+     }
+    }
+   },
+   "next": "result",
+   "title": "Jadwalkan pemeriksaan",
+   "type": "action"
+  },
+  {
+   "due": "3d",
+   "event": "inspection.inspection.stateChanged",
+   "id": "result",
+   "match": {
+    "event.id": "steps.plan.record.id"
+   },
+   "next": "passed",
+   "overdue": {
+    "next": "attention"
+   },
+   "title": "Tunggu hasil pemeriksaan",
+   "type": "waitEvent",
+   "when": {
+    "any": [
+     {
+      "field": "event.status",
+      "is": "Completed"
+     },
+     {
+      "field": "event.status",
+      "is": "Expired"
+     }
+    ]
+   }
+  },
+  {
+   "branches": [
+    {
+     "next": "done",
+     "title": "Selesai diperiksa",
+     "when": {
+      "all": [
+       {
+        "field": "steps.result.status",
+        "is": "Completed"
+       }
+      ]
+     }
+    }
+   ],
+   "id": "passed",
+   "otherwise": {
+    "next": "missed",
+    "title": "Tidak diperiksa"
+   },
+   "title": "Lulus?",
+   "type": "decision"
+  },
+  {
+   "id": "done",
+   "title": "Barang sesuai",
+   "type": "end"
+  },
+  {
+   "as": "stopped",
+   "id": "missed",
+   "title": "Tidak sempat diperiksa",
+   "type": "end"
+  }
+ ],
+ "title": "Pemeriksaan barang"
+}

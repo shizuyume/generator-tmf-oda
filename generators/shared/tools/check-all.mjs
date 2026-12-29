@@ -219,6 +219,18 @@ const gates = [
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.match(/^PASS.*$/m)?.[0].slice(6) + (/^SKIP/m.test(out) ? ' (without documents/)' : ''),
   },
+  {
+    name: 'solution resources (some resources of an API: tables keep their names, the contract and its kit have only those)',
+    cmd: ['shared/solution/tools/subset-check.mjs'],
+    ok: out => /^(PASS|SKIP)/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
+  },
+  {
+    name: 'solution generate (the same twice, the same backend/ in every topology, files changed by hand kept)',
+    cmd: ['shared/solution/tools/solution-golden.mjs'],
+    ok: out => /^(PASS|SKIP)/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',

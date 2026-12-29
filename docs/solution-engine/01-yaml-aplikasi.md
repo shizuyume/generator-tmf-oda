@@ -352,7 +352,7 @@ Semua uji Go memakai `GOTOOLCHAIN=local GOFLAGS=-p=2`. Tiap tugas berakhir denga
 
 **Menyiapkan worktree.** `git -c core.autocrlf=false worktree add …`, supaya filenya ber-LF (sudah dicoba). Tanpa itu gate byte demi byte gagal. Lalu `npm ci` di `generators/` (24 MB), dan `TMFGEN_DOCUMENTS` ke folder `documents` di checkout utama. Jangan memakai junction, karena menghapus worktree bisa ikut menghapus isinya. Uji database membaca `SOLUTION_TEST_DATABASE_URL`, yang nama databasenya harus berakhiran `_test`.
 
-Gelombangnya mengikuti bagian 8 rencana induk. Di gelombang 1 tahap 1 hanya punya satu jalur, karena jalur lain dipakai tahap 2. Kolom terakhir tabel kedua berguna bila ada jalur kosong.
+Gelombangnya mengikuti bagian 8 rencana induk; bila [06-eksekusi.md](06-eksekusi.md) menulis urutan lain, urutan itu yang berlaku. Di gelombang 1 tahap 1 hanya punya satu jalur, karena jalur lain dipakai tahap 2. Kolom terakhir tabel kedua berguna bila ada jalur kosong.
 
 | Gelombang | Tugas, menurut urutan | Sesudahnya |
 |---|---|---|
@@ -462,7 +462,7 @@ Sesudah itu `{ id: mail, builtin: notifier }` berlaku di solution mana pun, dan 
 
 **Penyesuaian C1 sampai C4.** Menurut kode, tiga hal tidak bisa diterapkan apa adanya. Penggantinya sudah diterima tahap 4 dan tertulis di plannya:
 
-1. **R1.3: tahap 1 memasang `entry.Verifier`.** Paketnya baru ada di gelombang 2 (4.T5), dan kode yang mengimpornya tidak bisa dikompilasi di gelombang 1. Gantinya: T3 menyiapkan tempatnya. 4.T5 memasang pemeriksa identitas dan mengisi `Proof`; 4.T7 memasang perintah `entry` dan mendaftarkan prosesnya lewat `processes` (4.1).
+1. **R1.3: tahap 1 memasang `entry.Verifier`.** Paketnya baru ada di gelombang 2 (4.T5), dan kode yang mengimpornya tidak bisa dikompilasi di gelombang 1. Gantinya: T3 menyiapkan tempatnya. 4.T5 memasang pemeriksa identitas dan mengisi `Proof`; 4.T7 memasang perintah `entry` dan mendaftarkan prosesnya lewat `processes` (4.1). Bila paketnya lebih dulu ada, seperti 6.1 di [06-eksekusi.md](06-eksekusi.md), T3 dan T4 sendiri yang memasangnya. Jadi yang selesai belakangan yang menyambungkan.
 2. **C1 dan C2 di pintu masuk.** Pada satu service semua permintaan lewat pintu masuk. Karena itu ia meneruskan `X-API-Key`, serta `/live`, `/ready`, `/health`, dan `/api/docs/…`.
 3. **C2 untuk orang.** Proses yang memuat component login mengenali orang dari cookie, yang tidak dikenal proses lain. Karena itu `entry.Sign` menandatangani siapa pun yang ada di context, bukan hanya orchestrator.
 

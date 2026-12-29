@@ -1,0 +1,113 @@
+package flow
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"example.com/svc/internal/platform/broker"
+)
+
+// Broker makes consumers of the events of components, when the application has a broker.
+type Broker interface {
+	// Consumer listens to an exchange with a queue of its own. It ends when the connection does.
+	Consumer(ctx context.Context, exchange, queue string) (broker.Consumer, error)
+}
+
+// queueOf is the queue for the events of a component. It has the name of the application and not of a
+// process, so it stays the same when the orchestrator moves to another one.
+func (e *Engine) queueOf(exchange string) string { return e.Application + ".flow." + exchange }
+
+// exchanges are where the components send their events.
+func (e *Engine) exchanges() []string {
+	var out []string
+	for _, list := range e.lists {
+		for _, event := range list.Events {
+			if !slices.Contains(out, event.Exchange) {
+				out = append(out, event.Exchange)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// listen takes the events of one component until ctx is over. The connection of a consumer ends with the
+// broker, so there is a new one each time; events wait in the queue meanwhile.
+func (e *Engine) listen(ctx context.Context, exchange string) {
+	pause := time.Second
+	for ctx.Err() == nil {
+		began := time.Now()
+		err := e.once(ctx, exchange)
+		if ctx.Err() != nil {
+			return
+		}
+		e.connected(exchange, false)
+		if time.Since(began) > time.Minute {
+			pause = time.Second
+		}
+		e.Logger.WarnContext(ctx, "flow: the events of a component do not come in at the moment; they wait", "exchange", exchange, "error", err, "again in", pause.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+		pause = min(pause*2, 30*time.Second)
+	}
+}
+
+func (e *Engine) once(ctx context.Context, exchange string) (err error) {
+	c, err := e.Broker.Consumer(ctx, exchange, e.queueOf(exchange))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, c.Close()) }()
+	e.connected(exchange, true)
+	return c.Run(ctx, func(ctx context.Context, m broker.Message) error {
+		// An event is only taken from the queue when it is stored. While the database is away the event is
+		// held here: giving it back would move it to the dead letters after a few times.
+		if !e.untilDone(ctx, "storing an event", func(ctx context.Context) error { return take(ctx, e.DB, e.cat, exchange, m) }) {
+			return ctx.Err()
+		}
+		return nil
+	})
+}
+
+func (e *Engine) connected(exchange string, is bool) {
+	e.listening.Lock()
+	defer e.listening.Unlock()
+	if e.queues == nil {
+		e.queues = map[string]bool{}
+	}
+	for id, list := range e.lists {
+		for _, event := range list.Events {
+			if event.Exchange == exchange {
+				e.queues[id] = is
+			}
+		}
+	}
+	v := 0.0
+	if is {
+		v = 1
+	}
+	e.source.WithLabelValues(exchange).Set(v)
+}
+
+// Queues makes the queues without taking anything from them. An event that is sent before there is a queue
+// for it is gone, so this runs before the components start.
+func (e *Engine) Queues(ctx context.Context) error {
+	if e.Broker == nil {
+		return nil // events come straight from the outbox
+	}
+	for _, exchange := range e.exchanges() {
+		c, err := e.Broker.Consumer(ctx, exchange, e.queueOf(exchange))
+		if err != nil {
+			return err
+		}
+		if err := c.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

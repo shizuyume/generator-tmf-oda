@@ -4,7 +4,8 @@
     "fe-neudela": "../results/fe-neudela",
     "fe-default": "../results/fe-default",
     "mui": "../results/fe-lainnya",
-    "mcs-common": "../results/fe-lainnya"
+    "mcs-common": "../results/fe-lainnya",
+    "solution": "../results/solutions"
   },
   "fePortRange": [
     5012,

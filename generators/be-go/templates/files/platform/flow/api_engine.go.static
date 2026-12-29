@@ -1,0 +1,186 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// readEngine is how the engine is doing: what is late, who does not answer, and where events come from.
+func (a *api) readEngine(c *gin.Context) {
+	out, err := a.condition(c.Request.Context())
+	reads(c, out, -1, err)
+}
+
+func (a *api) condition(ctx context.Context) (map[string]any, error) {
+	db := a.DB.WithContext(ctx)
+	var lag float64
+	var due int64
+	if err := db.Raw(`SELECT COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min("due_at")), 0), count(*) FROM "flow_step" WHERE "due_at" <= clock_timestamp()`).Row().Scan(&lag, &due); err != nil {
+		return nil, err
+	}
+	var waiting, failed int64
+	if err := db.Raw(`SELECT count(*) FILTER (WHERE "state" = 'waiting'), count(*) FILTER (WHERE "state" = 'failed') FROM "flow_event" WHERE "state" IN ('waiting', 'failed')`).Row().Scan(&waiting, &failed); err != nil {
+		return nil, err
+	}
+	sources, err := a.sources(db)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := a.targets(db)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"lagSeconds": int(lag), "due": due, "sources": sources, "targets": targets, "events": map[string]any{"waiting": waiting, "failed": failed}}, nil
+}
+
+// sources are the components whose events are listened to.
+func (a *api) sources(db *gorm.DB) ([]any, error) {
+	var rows []struct {
+		Component string
+		Last      *time.Time
+	}
+	err := db.Raw(`SELECT split_part(i."event", '.', 1) AS "component", max(e."received_at") AS "last" FROM (SELECT DISTINCT "event" FROM "flow_interest") i
+		LEFT JOIN "flow_event" e ON e."name" = i."event" GROUP BY 1 ORDER BY 1`).Scan(&rows).Error
+	out := []any{}
+	for _, r := range rows {
+		by, connected := a.hears(r.Component)
+		out = append(out, map[string]any{"component": r.Component, "title": a.componentTitle(r.Component), "by": by, "connected": connected, "lastEventAt": stampOf(r.Last)})
+	}
+	return out, err
+}
+
+func (a *api) componentTitle(id string) string {
+	if one := a.cat.Component(id); one != nil {
+		return one.Title
+	}
+	return id
+}
+
+// targets are the components that steps wait for, and whether they answer.
+func (a *api) targets(db *gorm.DB) ([]any, error) {
+	var rows []struct {
+		Component string
+		Waiting   int64
+		Since     *time.Time
+	}
+	err := db.Raw(`SELECT "component", count(*) AS "waiting", min(("call"->>'FirstAt')::timestamptz) AS "since" FROM "flow_step"
+		WHERE "component" IS NOT NULL AND "ended_at" IS NULL AND ("call"->>'Attempts')::integer > 1 GROUP BY 1`).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, one := range a.cat.Components {
+		state, since, waiting := "up", any(nil), int64(0)
+		for _, r := range rows {
+			if r.Component == one.ID {
+				state, since, waiting = "down", stampOf(r.Since), r.Waiting
+			}
+		}
+		out = append(out, map[string]any{"component": one.ID, "title": one.Title, "state": state, "since": since, "waiting": waiting})
+	}
+	return out, nil
+}
+
+// listEvents gives the events that nobody could work with.
+func (a *api) listEvents(c *gin.Context) {
+	offset, limit, err := a.page(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	db, state := a.DB.WithContext(c.Request.Context()), c.DefaultQuery("status", "failed")
+	var total int64
+	if err := db.Raw(`SELECT count(*) FROM "flow_event" WHERE "state" = ?`, state).Row().Scan(&total); err != nil {
+		write(c, err)
+		return
+	}
+	rows, err := db.Raw(`SELECT "id", "name", COALESCE("record_id", ''), "at", "attempts", "problem" FROM "flow_event" WHERE "state" = ? ORDER BY "id" DESC LIMIT ? OFFSET ?`, state, limit, offset).Rows()
+	if err != nil {
+		write(c, err)
+		return
+	}
+	defer rows.Close()
+	items := []any{}
+	for rows.Next() {
+		var id int64
+		var name, recordID string
+		var at time.Time
+		var attempts int
+		var problem sql.NullString
+		if err := rows.Scan(&id, &name, &recordID, &at, &attempts, &problem); err != nil {
+			write(c, err)
+			return
+		}
+		title, about := name, record{ID: recordID}
+		if event := a.cat.Event(name); event != nil {
+			title, about.Resource = event.Title, event.Resource
+		}
+		items = append(items, map[string]any{"id": strconv.FormatInt(id, 10), "name": name, "title": title, "about": about.json(), "at": stamp(at), "attempts": attempts, "problem": asIs(problem.String)})
+	}
+	if rows.Err() != nil {
+		write(c, rows.Err())
+		return
+	}
+	a.list(c, items, total, offset)
+}
+
+func (a *api) retryEvent(r *request) (*response, error) {
+	return a.setEvent(r, `UPDATE "flow_event" SET "state" = 'waiting', "attempts" = 0, "due_at" = clock_timestamp() WHERE "id" = ? AND "state" = 'failed'`)
+}
+
+func (a *api) dropEvent(r *request) (*response, error) {
+	reason, err := r.text("reason", true, "reason")
+	if err != nil {
+		return nil, err
+	}
+	return a.setEvent(r, `UPDATE "flow_event" SET "state" = 'dropped', "problem" = jsonb_build_object('code', 'dropped', 'reason', ?::text, 'by', ?::jsonb) WHERE "id" = ? AND "state" = 'failed'`, reason, tojson(whom(r.c)))
+}
+
+func (a *api) setEvent(r *request, statement string, args ...any) (*response, error) {
+	id, err := strconv.ParseInt(r.id, 10, 64)
+	if err != nil {
+		return nil, errGone
+	}
+	res := a.DB.WithContext(r.ctx).Exec(statement, append(args, id)...)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, refuse(http.StatusConflict, "status", "This cannot be done now")
+	}
+	return said(http.StatusNoContent, nil)
+}
+
+// titles are the roles by id, asked for now and then.
+func (e *Engine) titles() map[string]string {
+	if e.People == nil {
+		return nil
+	}
+	e.roles.mu.Lock()
+	defer e.roles.mu.Unlock()
+	if e.roles.list == nil || time.Since(e.roles.at) > 30*time.Second {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if list := e.People.Roles(ctx); list != nil {
+			e.roles.list = list
+		}
+		e.roles.at = time.Now()
+	}
+	return e.roles.list
+}
+
+// hears says how the events of a component come here, and whether that works at the moment.
+func (e *Engine) hears(component string) (by string, connected bool) {
+	e.listening.Lock()
+	defer e.listening.Unlock()
+	if state, ok := e.queues[component]; ok {
+		return "rabbitmq", state
+	}
+	return "direct", true
+}

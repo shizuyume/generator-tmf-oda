@@ -127,9 +127,6 @@ type Component struct {
 	Profile string `json:"profile,omitempty"`
 	// Builtin is what builtin: named: its code comes with the generator.
 	Builtin string `json:"builtin,omitempty"`
-	// External are relations to resources that were not chosen, resource.attribute: they stay
-	// references, even when the resource is chosen later.
-	External []string `json:"external,omitempty"`
 	// Relations is table.column → the table its foreign key points to.
 	Relations map[string]string `json:"relations,omitempty"`
 	// Kept are tables of resources that are no longer generated. They are still in the database.

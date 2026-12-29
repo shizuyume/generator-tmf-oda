@@ -1,0 +1,391 @@
+package flow
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// listTasks gives the tasks of the caller, the one that is due first at the top; or all of them, to
+// whoever may look at processes.
+func (a *api) listTasks(c *gin.Context) {
+	mine := c.Query("mine") == "true"
+	if !mine && !a.may(c, readRuns) {
+		apperr.OnError(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	who, err := a.person(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	offset, limit, err := a.page(c)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	status := c.DefaultQuery("status", "open")
+	where, args := `t."state" = ?`, []any{status}
+	order := `t."due_at" NULLS LAST, t."asked_at"`
+	switch {
+	case status != "open" && status != "decided" && status != "closed":
+		write(c, inputError("status", "unknown"))
+		return
+	case mine && status == "decided":
+		where, args = where+` AND t."decided_by" = ?`, append(args, who.ID)
+	case mine:
+		roles, persons := who.Roles, []string{who.ID}
+		for _, x := range who.For {
+			roles, persons = append(roles, x.Roles...), append(persons, x.ID)
+		}
+		where, args = where+` AND (t."roles" && ?::text[] OR t."persons" && ?::text[]) AND NOT (? = ANY(t."except"))`, append(args, array(roles), array(persons), who.ID)
+	}
+	if status != "open" {
+		order = `t."over_at" DESC`
+	}
+	db := a.DB.WithContext(c.Request.Context())
+	var total int64
+	if err := db.Raw(`SELECT count(*)`+taskFrom+`WHERE `+where, args...).Row().Scan(&total); err != nil {
+		write(c, err)
+		return
+	}
+	rows, err := db.Raw(`SELECT `+taskColumns+taskFrom+`WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)...).Rows()
+	if err != nil {
+		write(c, err)
+		return
+	}
+	defer rows.Close()
+	items := []any{}
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			write(c, err)
+			return
+		}
+		items = append(items, a.taskJSON(t, who))
+	}
+	if rows.Err() != nil {
+		write(c, rows.Err())
+		return
+	}
+	a.list(c, items, total, offset)
+}
+
+// taskJSON is a task for somebody. What it shows is what the flow says, so it can be read without the
+// right to see the record.
+func (a *api) taskJSON(t *taskRow, who rules.Person) map[string]any {
+	instead, why := t.may(who)
+	out := map[string]any{"id": t.ID, "title": t.Title, "kind": t.Kind, "state": t.State, "flow": map[string]any{"id": t.Flow, "title": t.FlowTitle},
+		"run": map[string]any{"id": t.Run, "number": t.Number}, "about": record{t.AboutResource, t.AboutID, t.AboutName}.json(), "aboutChangedAt": stampOf(t.AboutChangedAt),
+		"submitted": asIs(t.Submitted.String), "show": asIs(t.Facts.String), "due": stampOf(t.DueAt), "late": t.Late, "askedAt": stamp(t.AskedAt),
+		"decided": asIs(t.Decided.String), "closed": asIs(t.Closed.String), "may": why == "", "why": null(why), "insteadOf": nil, "outcomes": []any{}, "who": a.whoList(t.Who.String)}
+	if t.Facts.String == "" {
+		out["show"] = []any{}
+	}
+	if instead != nil {
+		out["insteadOf"] = map[string]any{"id": instead.ID, "name": instead.Name}
+	}
+	return out
+}
+
+func (a *api) whoList(text string) []any {
+	var w rules.Who
+	if text == "" || unjson(text, &w) != nil {
+		return []any{}
+	}
+	if len(w.Any) == 0 {
+		return []any{a.whoJSON(&w)}
+	}
+	out := make([]any, len(w.Any))
+	for i := range w.Any {
+		out[i] = a.whoJSON(&w.Any[i])
+	}
+	return out
+}
+
+func (a *api) taskByID(db *gorm.DB, c *gin.Context) (*taskRow, error) {
+	id, err := uuidOf(c)
+	if err != nil {
+		return nil, err
+	}
+	t, err := scanTask(db.Raw(`SELECT `+taskColumns+taskFrom+`WHERE t."id" = ?`, id).Row())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errGone
+	}
+	return t, err
+}
+
+// visible hides a task from those it is not for, unless they may look at processes. It does not say that
+// it is there.
+func (a *api) visible(c *gin.Context, t *taskRow, who rules.Person) bool {
+	if a.may(c, readRuns) || t.meant(who) || strings.Contains(t.Decided.String, `"id":"`+who.ID+`"`) {
+		return true
+	}
+	for i := range who.For {
+		if t.meant(who.For[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *api) oneTask(c *gin.Context) {
+	out, rev, err := a.task(c)
+	reads(c, out, rev, err)
+}
+
+func (a *api) task(c *gin.Context) (map[string]any, int, error) {
+	who, err := a.person(c)
+	if err != nil {
+		return nil, 0, err
+	}
+	db := a.DB.WithContext(c.Request.Context())
+	t, err := a.taskByID(db, c)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !a.visible(c, t, who) {
+		return nil, 0, errGone
+	}
+	p, err := a.load(db, t.Run, false)
+	if err != nil {
+		return nil, 0, err
+	}
+	out, v, m := a.taskJSON(t, who), p.run.Visit(t.Seq), a.machine(p)
+	out["outcomes"], out["overdue"] = a.outcomes(m, t, v), nil
+	if s := p.doc.Step(v.Step); t.Kind == "approval" && t.State == "open" && s.Overdue != nil && v.Wait != nil && v.Wait.Until != nil {
+		out["overdue"] = map[string]any{"then": m.Foresee(v, "")}
+	}
+	return out, t.Rev, nil
+}
+
+// outcomes are the answers there are, with what follows from each.
+func (a *api) outcomes(m *rules.Machine, t *taskRow, v *rules.Visit) []any {
+	if t.Kind == "undo" {
+		one := map[string]any{"id": "done", "title": rules.WordsFor("done").In(a.Language), "note": "optional"}
+		if t.State == "open" {
+			one["then"] = m.Foresee(v, "done")
+		}
+		return []any{one}
+	}
+	out := []any{}
+	for _, o := range m.Doc.Step(v.Step).Outcomes {
+		title, note := o.Title, o.Note
+		if title == "" {
+			title = o.ID
+		}
+		if note == "" {
+			note = "optional"
+		}
+		one := map[string]any{"id": o.ID, "title": title, "note": note}
+		if t.State == "open" && v.Active() && v.State == rules.WaitsFor {
+			one["then"] = m.Foresee(v, o.ID)
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+func (a *api) decideTask(r *request) (*response, error) {
+	outcome, err := r.text("outcome", true, "input")
+	if err != nil {
+		return nil, err
+	}
+	note, err := r.text("note", false, "note")
+	if err != nil {
+		return nil, err
+	}
+	who, err := a.person(r.c)
+	if err != nil {
+		return nil, err
+	}
+	t, err := a.taskByID(a.DB.WithContext(r.ctx), r.c)
+	if err != nil {
+		return nil, err
+	}
+	if !a.visible(r.c, t, who) {
+		return nil, errGone
+	}
+	if _, why := t.may(who); why == "own-work" || why == "not-yours" {
+		return nil, refusal(why)
+	}
+	if err := a.decide(r.ctx, t, r.rev(), outcome, note, who); err != nil {
+		return nil, err
+	}
+	return a.taskSaid(r)
+}
+
+// rev is the version somebody read before; 0: they do not say.
+func (r *request) rev() int {
+	if len(r.revs) == 0 {
+		return 0
+	}
+	return int(r.revs[0])
+}
+
+func (a *api) taskSaid(r *request) (*response, error) {
+	out, rev, err := a.task(r.c)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := said(http.StatusOK, out)
+	if err == nil {
+		answer.at(rev)
+	}
+	return answer, err
+}
+
+// handOver gives a task to somebody else.
+func (a *api) handOver(r *request) (*response, error) {
+	to, err := r.object("to")
+	if err != nil {
+		return nil, err
+	}
+	id, _ := to["person"].(string)
+	if id == "" {
+		return nil, inputError("to.person", "required")
+	}
+	if _, err := r.text("reason", true, "reason"); err != nil {
+		return nil, err
+	}
+	name, _ := to["name"].(string)
+	t, err := a.taskByID(a.DB.WithContext(r.ctx), r.c)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.change(r.ctx, t.Run, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+		v := p.run.Visit(t.Seq)
+		if v == nil || !v.Active() || v.State == rules.Stuck && (v.Problem.Code != "nobody" && v.Problem.Code != "chosen") {
+			return refusal("closed")
+		}
+		m.HandOver(v, rules.Who{Person: map[string]any{"id": id, "name": null(name)}}, whom(r.c))
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return a.taskSaid(r)
+}
+
+// ── absences ──
+
+const absenceColumns = `"id", "person", COALESCE("person_name", ''), "substitute", COALESCE("substitute_name", ''), "from_at", "until_at", COALESCE("reason", '')`
+
+func scanAbsence(row interface{ Scan(...any) error }) (*absence, error) {
+	x := &absence{}
+	err := row.Scan(&x.ID, &x.Person, &x.PersonName, &x.Substitute, &x.SubstituteName, &x.From, &x.Until, &x.Reason)
+	return x, err
+}
+
+func (x *absence) json() map[string]any {
+	return map[string]any{"id": x.ID, "person": map[string]any{"id": x.Person, "name": null(x.PersonName)}, "substitute": map[string]any{"id": x.Substitute, "name": null(x.SubstituteName)},
+		"from": stamp(x.From), "until": stamp(x.Until), "reason": null(x.Reason)}
+}
+
+func (a *api) listAbsences(c *gin.Context) {
+	who, _ := entry.Who(c)
+	mine := c.Query("mine") == "true"
+	if !mine && !a.may(c, handleRuns) {
+		apperr.OnError(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	rows, err := a.DB.WithContext(c.Request.Context()).Raw(`SELECT `+absenceColumns+` FROM "flow_absence" WHERE "until_at" > now() AND (NOT ? OR "person" = ? OR "substitute" = ?) ORDER BY "from_at"`, mine, who.ID, who.ID).Rows()
+	if err != nil {
+		write(c, err)
+		return
+	}
+	defer rows.Close()
+	out := []any{}
+	for rows.Next() {
+		x, err := scanAbsence(rows)
+		if err != nil {
+			write(c, err)
+			return
+		}
+		out = append(out, x.json())
+	}
+	reads(c, out, -1, rows.Err())
+}
+
+// newAbsence names who decides for the caller while they are away. Nobody can do that for somebody else.
+func (a *api) newAbsence(r *request) (*response, error) {
+	who, ok := entry.Who(r.c)
+	if !ok || who.System || who.ID == "" {
+		return nil, apperr.New(http.StatusForbidden, "Forbidden")
+	}
+	substitute, err := r.text("substitute", true, "input")
+	if err != nil {
+		return nil, err
+	}
+	name, err := r.text("substituteName", false, "input")
+	if err != nil {
+		return nil, err
+	}
+	reason, err := r.text("reason", false, "input")
+	if err != nil {
+		return nil, err
+	}
+	from, until, err := r.between()
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case substitute == who.ID:
+		return nil, inputError("substitute", "own")
+	case !until.After(from) || until.Before(time.Now()):
+		return nil, inputError("until", "too-early")
+	case until.Sub(from) > longestAbsence:
+		return nil, inputError("until", "too-long")
+	}
+	x := absence{ID: uuid.NewString(), Person: who.ID, PersonName: who.Name, Substitute: substitute, SubstituteName: name, From: from, Until: until, Reason: reason}
+	err = a.DB.WithContext(r.ctx).Exec(`INSERT INTO "flow_absence" ("id", "person", "person_name", "roles", "substitute", "substitute_name", "from_at", "until_at", "reason") VALUES (?, ?, ?, ?::text[], ?, ?, ?, ?, ?)`,
+		x.ID, x.Person, null(x.PersonName), array(who.Roles), x.Substitute, null(x.SubstituteName), x.From, x.Until, null(x.Reason)).Error
+	if err != nil {
+		return nil, err
+	}
+	return said(http.StatusCreated, x.json())
+}
+
+func (r *request) between() (from, until time.Time, err error) {
+	for name, into := range map[string]*time.Time{"from": &from, "until": &until} {
+		text, err := r.text(name, name == "until", "input")
+		if err != nil {
+			return from, until, err
+		}
+		if text == "" {
+			*into = time.Now()
+			continue
+		}
+		t, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			return from, until, inputError(name, "type")
+		}
+		*into = t
+	}
+	return from, until, nil
+}
+
+func (a *api) dropAbsence(r *request) (*response, error) {
+	id, err := uuidOf(r.c)
+	if err != nil {
+		return nil, err
+	}
+	who, _ := entry.Who(r.c)
+	res := a.DB.WithContext(r.ctx).Exec(`DELETE FROM "flow_absence" WHERE "id" = ? AND ("person" = ? OR ?)`, id, who.ID, a.may(r.c, handleRuns))
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return nil, errGone
+	}
+	return said(http.StatusNoContent, nil)
+}

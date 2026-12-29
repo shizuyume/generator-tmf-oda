@@ -1,0 +1,21 @@
+package flow
+
+// summary is a process for somebody who may see the record it is about, but not processes: what the
+// author of the flow wrote, the status, and times. Nobody's name is in it, and no value of any record.
+//
+// It is put together here on purpose, and not made by taking things out of the full form: what is added
+// there does not come in here by itself. The contract lists what is in it (flow-api.md, 4).
+func (a *api) summary(p *process, changed, ended any) map[string]any {
+	now := []any{}
+	for _, one := range a.nowJSON(p, false) {
+		short := map[string]any{"title": one["title"], "state": one["state"]}
+		if waits, ok := one["waits"].(map[string]any); ok {
+			short["waits"] = map[string]any{"kind": waits["kind"], "title": waits["title"], "due": waits["due"]}
+		}
+		now = append(now, short)
+	}
+	return map[string]any{
+		"number": p.run.Number, "flow": map[string]any{"id": p.flow, "title": p.doc.Called()}, "status": p.run.Status, "now": now,
+		"startedAt": stamp(p.run.StartedAt), "changedAt": changed, "endedAt": ended, "ended": a.endedJSON(p, false),
+	}
+}

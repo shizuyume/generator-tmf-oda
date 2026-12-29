@@ -13,7 +13,7 @@ import (
 var update = flag.Bool("update", false, "write the copy the generated services get")
 
 // only are the files the services have beside these: they need a database and requests.
-var only = []string{"engine.go", "journal.go", "http.go"}
+var only = []string{"engine.go", "journal.go", "http.go", "records.go"}
 
 // The services have this package too: templates/files/platform/effect. Only where the packages it
 // uses are differs. After a change here: go test ./internal/effect -update

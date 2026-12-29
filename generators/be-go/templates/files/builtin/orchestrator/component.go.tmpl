@@ -1,0 +1,80 @@
+// Package {{.B.ID}} is the orchestrator: it carries out the processes of {{.B.Solution.Name}}. What it does is
+// in platform/flow; here is what it was generated with.
+package {{.B.ID}}
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+	"sync"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/platform/broker"
+	"{{.Module}}/internal/platform/flow"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// Identity of the API.
+const (
+	Name     = {{quote .B.ID}}
+	BasePath = {{quote .B.BasePath}}
+	Exchange = {{quote .B.Exchange}}
+)
+
+//go:embed all:given
+var embedded embed.FS
+
+// given are the flows and the lists of what the components can do, as they were generated.
+func given() fs.FS {
+	sub, err := fs.Sub(embedded, "given")
+	if err != nil {
+		panic(err) // embedded at build time
+	}
+	return sub
+}
+
+// The routes and the workers of a process use the same engine.
+var engine = sync.OnceValues(func() (*flow.Engine, error) { return flow.New(config) })
+
+var config flow.Config
+
+func configured(d runtime.Deps) (*flow.Engine, error) {
+	config = flow.Config{DB: d.DB, Logger: d.Logger, Zone: flow.Zone({{quote .B.Solution.TimeZone}}), Language: {{quote .B.Solution.Language}},
+		Application: {{quote .B.Solution.Name}}, Exchange: Exchange, BasePath: BasePath, Given: given()}
+	return engine()
+}
+
+// Register adds the API routes.
+func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
+	x, err := configured(d)
+	if err != nil {
+		panic(err) // what was generated cannot be read
+	}
+	x.Register(e.Group("/"+BasePath, guarded...), d)
+}
+
+// Seed has nothing to create: the flows of the application are read when it starts.
+func Seed(context.Context, runtime.Deps, bool) error { return nil }
+
+// Run carries out processes until ctx is over.
+func Run(ctx context.Context, d runtime.Deps) error {
+	x, err := configured(d)
+	if err != nil {
+		return err
+	}
+	return x.Run(ctx)
+}
+
+// Command is <program> flows …: export <folder>, used, queues.
+func Command(ctx context.Context, d runtime.Deps, args []string) error {
+	x, err := configured(d)
+	if err != nil {
+		return err
+	}
+	return x.Command(ctx, args)
+}
+
+// Direct takes events straight from the outbox when there is no broker.
+func Direct(db *gorm.DB) broker.Publisher { return flow.Direct(db, given()) }

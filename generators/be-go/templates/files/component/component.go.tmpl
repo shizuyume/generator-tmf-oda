@@ -59,6 +59,9 @@ func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 {{- if .C.Has "forms"}}
 	fillRoutes(rg, d)
 {{- end}}
+{{- if .C.Has "actions"}}
+	actionRoutes(rg, d)
+{{- end}}
 {{- if and .Caps.listener .C.Listeners}}
 	// Notifications from other APIs. Answer 204, as the spec declares.
 	webhook.RegisterListener(rg.Group("", d.Guard(Name+":listener:create")), []string{

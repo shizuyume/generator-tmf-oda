@@ -88,7 +88,7 @@ func TestRetrieveNotFound(t *testing.T) {
 	}
 }
 {{end}}
-{{- if .R.Ops.Create}}
+{{- if and .R.Ops.Create (not (.C.MakesBy .R))}}
 func TestCreateLocation(t *testing.T) {
 	svc := &fakeService{}
 	w := do(engine(svc), http.MethodPost, "/"+Segment, samplePayload, "application/json")

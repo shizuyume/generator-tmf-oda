@@ -372,6 +372,9 @@ func Build(doc *ir.Document) (*Component, error) {
 	if err := c.applyBehavior(doc); err != nil {
 		return nil, err
 	}
+	if doc.Solution != nil {
+		c.joins(doc.Solution.References)
+	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
 	// platform endpoints step aside (gin would panic on a duplicate route).
