@@ -16,7 +16,7 @@ tmfoda plan ../../documents/tmf622/5.0.0 --normal full                      # ta
 
 # yang dijaga
 node generators/be-nest/tools/normal-check.mjs                              # aturan, semua spec, tabel kelima component; --update menulis ulang daftarnya
-bash generators/be-go/scripts/render-sweep.sh --normal full                 # semua spec menjadi kode Go
+bash generators/be-go/scripts/compile-sweep.sh <folder kosong> -- --normal full   # semua spec dikompilasi, dan isi lengkapnya pergi-pulang di memori
 ```
 
 ## 2. Aturan dan wujudnya

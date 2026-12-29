@@ -93,6 +93,7 @@ make verify                 # gofmt + vet + semua unit test, termasuk golden has
 make golden-update          # setelah perubahan template yang disengaja; review diff golden/
 make render-sweep           # render semua komponen di ../../documents (dry run)
 make build-sweep OUT=<dir>  # generate + build + vet + test 13 service contoh
+make compile-sweep OUT=<dir> FLAGS="-- --normal full"   # setiap spec dikompilasi dan diuji, beberapa detik per spec
 TEST_DATABASE_URL=… scripts/scenario.sh <dir>   # skenario login, hak akses, aksi, dan form di PostgreSQL (scenarios/)
 API_KEY=… node scripts/load-test.mjs <url API> <resource>   # 50 pengguna, 60 detik; pakai database uji
 ```
