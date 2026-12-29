@@ -317,7 +317,8 @@ func TestDraftsAndPublishing(t *testing.T) {
 	steps := document["steps"].([]any)
 	steps[2].(object)["next"] = "gone"
 	saved := s.asks(admin, "PUT", "/flow/tiga/draft", object{"document": document}, "If-Match", `"0"`)
-	if saved.json(t)["differs"] != true || saved.json(t)["problems"].([]any)[0].(object)["code"] != "step-missing" {
+	problems, _ := saved.json(t)["problems"].([]any) // warnings come too: refusals that lead nowhere
+	if saved.json(t)["differs"] != true || !slices.ContainsFunc(problems, func(p any) bool { return p.(object)["code"] == "step-missing" }) {
 		t.Errorf("%s", saved.body)
 	}
 	s.refuses(http.StatusPreconditionFailed, "changed", admin, "PUT", "/flow/tiga/draft", object{"document": document}, "If-Match", `"0"`)

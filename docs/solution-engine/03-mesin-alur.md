@@ -447,3 +447,8 @@ Yang sudah diputuskan di rencana induk bagian 9, atau sudah masuk ke plan masing
 - **Tahap 1 dan 4.** `Proof` tidak dipanggil untuk component `openapi`. Tanpa itu, token aplikasi ikut terkirim ke sistem luar.
 - **Tahap 5.** Yang berubah di format sejak plan Anda ditulis: `ask` berupa daftar, `start.about`, `show` dengan `of`, dan peringatan `about-open`.
 - **Sesi induk.** 4.T5 perlu digabung ke jalur tahap 3 di tengah gelombang 2, sebelum T6.
+
+## 12. Perubahan saat eksekusi
+
+- **`GET /engine` tanpa `instances`.** Mesin tidak mencatat berapa salinannya yang sedang hidup, dan tidak ada yang membaca angka itu. Contoh di `kontrak/flow-api.md` bagian 9 disesuaikan; `TestAnswersAreAsPromised` menjaganya.
+- **Skenario di PostgreSQL (29 Desember).** Saat pertama kali dijalankan, `scripts/flow-scenario.sh` menemukan satu kesalahan mesin: langkah yang membatalkan alur lain tidak pernah diambil pekerja karena tidak punya waktu jatuh tempo, sehingga alur anak tidak pernah diberi tahu (`rules/leave.go`, `takeBack`). `GET /catalog/used` menjawab `null` untuk kejadian yang dipakai tanpa isian; sekarang `[]`. Dua skenario disesuaikan dengan aturan: alur dengan langkah yang tidak bisa dicapai memang tidak terbit, dan pemeriksaan draf juga memberi peringatan.

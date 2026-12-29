@@ -442,7 +442,7 @@ Izin `flow:run:handle`. Untuk halaman pemantauan; angka yang sama ada di `/metri
 | `POST /event/{id}/retry` · `/drop` | Memproses lagi; membuang dengan `{ "reason" }` |
 
 ```json
-{ "lagSeconds": 0, "due": 3, "instances": 2,
+{ "lagSeconds": 0, "due": 3,
   "sources": [{ "component": "stock", "title": "Stok", "by": "rabbitmq", "connected": true, "lastEventAt": "2026-12-26T04:00:00Z" }, { "component": "order", "title": "Pesanan", "by": "direct", "connected": true, "lastEventAt": "…" }],
   "targets": [{ "component": "bill", "title": "Tagihan", "state": "down", "since": "2026-12-26T03:05:00Z", "waiting": 14 }],
   "events": { "waiting": 0, "failed": 1 } }

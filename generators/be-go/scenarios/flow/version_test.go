@@ -97,7 +97,9 @@ func TestTwoStartTogether(t *testing.T) {
 
 // 9: a new version is published while a process of the old one is under way.
 func TestNewVersion(t *testing.T) {
-	w := play(t, waits("versi", object{"overdue": object{"next": "done"}}))
+	first := waits("versi", object{"overdue": object{"next": "done"}})
+	first["steps"] = first["steps"].([]any)[:3] // without the end nothing leads to now: a flow with it cannot be published
+	w := play(t, first)
 	w.box.has("t-1", 5).has("t-2", 5)
 	w.begins("t-1", nil).work()
 	next := flow("versi", onCreated, act("a", "take", "done"), clone(done))

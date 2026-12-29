@@ -849,7 +849,7 @@ func (e *Engine) usedAnywhere(db *gorm.DB) (map[string]any, error) {
 		UNION SELECT DISTINCT "flow", "version" FROM "flow_run" WHERE "ended_at" IS NULL ORDER BY 1, 2`).Scan(&versions).Error; err != nil {
 		return nil, err
 	}
-	names := map[string]map[string][]string{} // kind → name → fields
+	names := map[string]map[string][]string{"actions": {}, "events": {}, "queries": {}, "resources": {}} // kind → name → fields
 	for _, x := range versions {
 		d, err := e.document(db, x.Flow, x.Version)
 		if err != nil {
@@ -860,7 +860,7 @@ func (e *Engine) usedAnywhere(db *gorm.DB) (map[string]any, error) {
 				names[kind] = map[string][]string{}
 			}
 			for name, fields := range list {
-				all := append(names[kind][name], fields...)
+				all := append(append([]string{}, names[kind][name]...), fields...) // used without any field is [], not null
 				slices.Sort(all)
 				names[kind][name] = slices.Compact(all)
 			}

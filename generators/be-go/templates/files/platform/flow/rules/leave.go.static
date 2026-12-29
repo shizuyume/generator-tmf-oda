@@ -88,8 +88,9 @@ func (m *Machine) takeBack(v *Visit) {
 	r := m.Run
 	u := &Visit{Seq: r.next(), Step: v.Step, Place: v.Place, Nth: v.Nth, Kind: kindUndo, Of: v.Seq, State: Ready, StartedAt: m.Now}
 	switch {
-	case v.Back.Run != "": // the engine tells that process
-		u.State, u.Wait, u.RunBelow = WaitsFor, &Wait{Kind: "flow"}, v.Back.Run
+	case v.Back.Run != "": // the engine tells that process at once, and looks at it now and then until it is back
+		now := m.Now
+		u.State, u.Wait, u.RunBelow, u.Due = WaitsFor, &Wait{Kind: "flow"}, v.Back.Run, &now
 	case v.Back.State == "manual":
 		u.State, u.Wait = WaitsFor, &Wait{Kind: "person"}
 		m.log("asked", u, nil, map[string]any{"text": v.Back.Text})
