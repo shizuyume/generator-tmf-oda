@@ -18,6 +18,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/tmf"
 )
 
 const (
@@ -348,5 +349,26 @@ func TestAs(t *testing.T) {
 	}
 	if said, err := cfg.read(carried(t, As(context.Background(), p), cfg), time.Now()); err != nil || said.Subject != "usr-1" || said.System {
 		t.Errorf("got %+v, %v", said, err)
+	}
+}
+
+// A notification says which person has caused it, and nothing of a system.
+func TestEventsSayWhoCausedThem(t *testing.T) {
+	env, err := tmf.NewEnvelope("e-1", "ThingCreateEvent", "c-1", time.Unix(0, 0), "thing", map[string]string{"id": "1"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		who  *auth.Principal
+		want string
+	}{
+		{&auth.Principal{Subject: "usr-1", Claims: map[string]any{NameClaim: "Rina"}}, `,"by":{"id":"usr-1","name":"Rina"}}`},
+		{&auth.Principal{Subject: System, Unrestricted: true}, `"event":{"thing":{"id":"1"}}}`},
+		{&auth.Principal{Subject: auth.AnonymousSubject}, `"event":{"thing":{"id":"1"}}}`},
+	} {
+		got, err := json.Marshal(Caused(auth.NewContext(context.Background(), c.who), env))
+		if err != nil || !strings.HasSuffix(string(got), c.want) || !strings.HasPrefix(string(got), `{"eventId":"e-1"`) {
+			t.Errorf("%s: %s %v", c.who.Subject, got, err)
+		}
 	}
 }

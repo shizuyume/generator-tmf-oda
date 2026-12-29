@@ -145,43 +145,81 @@ export function recordOf(collection: MockCollection, base: string, example: Rec,
 // ── numbers for charts ──
 
 const dayOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+/** The first day of the period a moment is in; weeks begin on Monday. */
 function periodOf(text: string, per: string): string {
   const date = new Date(text);
   if (per === 'month') return dayOf(new Date(date.getFullYear(), date.getMonth(), 1));
   return dayOf(per === 'week' ? new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7)) : date);
 }
 
-/** `by`, `per` with `date`, and `sum`, as the services count them (GET /<collection>/stats). */
-export function statsOf(records: Rec[], params: URLSearchParams): Rec[] {
-  const [by, per, date, sum] = ['by', 'per', 'date', 'sum'].map((k) => params.get(k) ?? undefined);
-  const limit = Number(params.get('limit') ?? 0) || Infinity;
-  /** `items.product` is about the rows of a list; a record counts once for each of them. */
-  const list = [by, sum].map((p) => p?.split('.')[0]).find((name) => name && records.some((r) => Array.isArray(r[name])));
-  const inRow = (path: string | undefined) => !!list && !!path?.startsWith(`${list}.`);
-  const groups = new Map<string, Rec>();
-  for (const record of records) {
-    const at = date && record[date];
-    if (per && date && !at) continue;
-    const from = per && at ? periodOf(at, per) : undefined;
-    const rows: Rec[] = inRow(by) || inRow(sum) ? record[list!] ?? [] : [record];
-    for (const row of rows) {
-      const own = (path?: string) => (path === undefined ? undefined : inRow(path) ? row[path.slice(list!.length + 1)] : record[path]);
-      const value = own(by);
-      const key = value && typeof value === 'object' ? String(value.id) : value === undefined ? '' : String(value);
-      const id = `${from ?? ''} ${key}`;
-      const group = groups.get(id) ?? groups.set(id, {
-        ...(by ? { value: key === '' ? null : key, ...(value?.name ? { name: value.name } : {}) } : {}), ...(from ? { from } : {}), count: 0, ...(sum ? { sum: 0 } : {}),
-      }).get(id)!;
-      group.count += 1;
-      if (sum) group.sum += Number(own(sum)) || 0;
-    }
-  }
-  const out = [...groups.values()];
-  if (per) out.sort((a, b) => a.from.localeCompare(b.from));
-  else out.sort((a, b) => (sum ? b.sum - a.sum : b.count - a.count));
-  return out.slice(0, limit);
+/** `2026-12-27` and so many periods from there. */
+function stepped(from: string, per: string, steps: number): string {
+  const [y, m, d] = from.split('-').map(Number);
+  return dayOf(per === 'month' ? new Date(y, m - 1 + steps, 1) : new Date(y, m - 1, d + steps * (per === 'week' ? 7 : 1)));
 }
 
+const LAST: Record<string, number> = { day: 14, week: 12, month: 12 };
+
+/** GET /<collection>/stats as the services answer it (kontrak/bff-api.md, 4). */
+export function statsOf(records: Rec[], params: URLSearchParams, { currency, unit }: Units): Rec {
+  const [by, per, date, sum, until] = ['by', 'per', 'date', 'sum', 'until'].map((k) => params.get(k) ?? undefined);
+  const limit = Math.min(100, Number(params.get('limit') ?? 10) || 10);
+  /** `items.product` is about the rows of a list. */
+  const inside = (path?: string) => (path?.includes('.') ? path.split('.') : undefined);
+  const numbersOf = (r: Rec): { value: number; unit?: string }[] => {
+    if (!sum) return [];
+    const inner = inside(sum);
+    if (inner) return (r[inner[0]] ?? []).map((row: Rec) => ({ value: Number(row[inner[1]]) || 0, unit: row[`${inner[1]}Unit`] }));
+    return r[sum] === undefined ? [] : [{ value: Number(r[sum]) || 0, unit: r[`${sum}Unit`] }];
+  };
+  const units = records.flatMap(numbersOf).map((n) => n.unit).filter(Boolean) as string[];
+  const wanted = params.get('unit') ?? (units.includes(currency) ? currency : units[0]);
+  const add = (list: { value: number; unit?: string }[]) => Math.round(list.filter((n) => !n.unit || n.unit === wanted).reduce((s, n) => s + n.value, 0) * 100) / 100;
+  const told = (list: Rec[]) => ({ count: list.length, ...(sum ? { sum: add(list.flatMap(numbersOf)) } : {}) });
+  const head = (list: Rec[]) => ({ ...told(list), ...(sum ? { ...(wanted ?? units.length ? { unit: wanted ?? unit } : {}), otherUnits: list.filter((r) => numbersOf(r).some((n) => n.unit && n.unit !== wanted)).length } : {}) });
+
+  if (per && date) {
+    const last = Number(params.get('last') ?? LAST[per]);
+    const dated = records.filter((r) => r[date]);
+    const now = new Date();
+    const end = until === 'latest' && dated.length ? dated.map((r) => String(r[date])).sort().at(-1)! : until && /^\d/.test(until) ? `${until}T12:00` : now.toISOString();
+    const first = stepped(periodOf(end, per), per, 1 - last);
+    const periods = Array.from({ length: last }, (_, i) => stepped(first, per, i)).map((from) => {
+      const own = dated.filter((r) => periodOf(r[date], per) === from);
+      return { from, until: stepped(stepped(from, per, 1), 'day', -1), ...told(own) };
+    });
+    const start = new Date(`${first}T00:00`).getTime();
+    const stop = until && until !== 'today' ? new Date(`${stepped(stepped(first, per, last), 'day', 0)}T00:00`).getTime() : now.getTime();
+    const between = (a: number, b: number) => dated.filter((r) => { const t = Date.parse(r[date]); return t >= a && t < b; });
+    // as long before, up to the same moment: a month that is not over does not look like a bad one
+    const back = new Date(`${stepped(first, per, -last)}T00:00`).getTime();
+    return { ...head(between(start, stop)), periods, before: { from: dayOf(new Date(back)), until: dayOf(new Date(back + stop - start - 1)), ...told(between(back, back + stop - start)) } };
+  }
+  if (!by) return head(records);
+  const inner = inside(by);
+  const groups = new Map<string, Rec & { rows: { value: number; unit?: string }[] }>();
+  const empty: Rec[] = [];
+  for (const record of records) {
+    const rows: Rec[] = inner ? record[inner[0]] ?? [] : [record];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const own = row[inner ? inner[1] : by];
+      if (own === undefined || own === null || own === '') { empty.push(record); continue; }
+      const reference = typeof own === 'object';
+      const { page, id } = reference ? splitId(String(own.id)) : { page: undefined, id: String(own) };
+      const group = groups.get(id) ?? groups.set(id, { value: id, ...(reference ? { name: own.name, ...(page ? { type: page.split('.')[1].replace(/^./, (c: string) => c.toUpperCase()) } : {}) } : {}), count: 0, rows: [] }).get(id)!;
+      if (!seen.has(id)) group.count += 1;
+      seen.add(id);
+      const [, own_] = inside(sum) ?? [];
+      if (sum) group.rows.push(...(inner && own_ && inside(sum)![0] === inner[0] ? [{ value: Number(row[own_]) || 0, unit: row[`${own_}Unit`] }] : numbersOf(record)));
+    }
+  }
+  const all = [...groups.values()].map(({ rows, ...g }) => ({ ...g, ...(sum ? { sum: add(rows) } : {}) }) as Rec).sort((a, b) => (sum ? b.sum - a.sum : b.count - a.count) || String(a.value).localeCompare(String(b.value)));
+  const kept = all.slice(0, limit);
+  const over = all.slice(limit);
+  const total = (list: Rec[]) => ({ count: list.reduce((n, g) => n + g.count, 0), ...(sum ? { sum: list.reduce((n, g) => n + g.sum, 0) } : {}) });
+  return { ...head(records), groups: kept, rest: total(over), empty: told(empty) };
+}
 // ── the entry ──
 
 const ACTIONS: Record<string, string> = { POST: 'create', PATCH: 'update', DELETE: 'delete' };
@@ -283,16 +321,17 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     const [, name, id, more] = rel.split('/').map(decodeURIComponent);
     const collection = component.collections.find((c) => c.path === `/${name}`);
     if (!collection) return false;
-    const may = who.components[component.id]?.[name] ?? [];
+    const may = people ? who.components[component.id]?.[name] ?? [] : ['update', 'delete'];
     const isStep = req.method === 'POST' && component.steps.some((s) => new RegExp(`^${s.path.replace(/\{\w+\}/, '[^/]+')}/?$`).test(rel));
     const right = isStep ? component.steps.find((s) => new RegExp(`^${s.path.replace(/\{\w+\}/, '[^/]+')}/?$`).test(rel))!.permission.split(':').slice(1) : [name, req.method === 'GET' ? (id && id !== 'stats' ? 'read' : 'list') : ACTIONS[req.method ?? '']];
-    if (!(who.components[component.id]?.[right[0]] ?? []).includes(right[1])) {
+    // nobody signs in to an application without people: whoever is there may do everything
+    if (people && !(who.components[component.id]?.[right[0]] ?? []).includes(right[1])) {
       refuse(res, 403, `Missing permission ${component.id}:${right.join(':')}`);
       return true;
     }
     if (req.method === 'GET' && id === 'stats') {
       const tests = url.searchParams.getAll('filter').filter(Boolean).map(parseJsonPath);
-      send(res, 200, statsOf(collection.items.filter((item) => tests.every((t) => t(item))).map((item) => seen(collection, item)), url.searchParams));
+      send(res, 200, statsOf(collection.items.filter((item) => tests.every((t) => t(item))).map((item) => seen(collection, item)), url.searchParams, mock.units));
       return true;
     }
     if (req.method === 'GET' && more === 'actions') {

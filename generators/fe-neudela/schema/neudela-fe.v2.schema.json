@@ -150,6 +150,7 @@
         "shape": { "$ref": "#/$defs/shape" },
         "fixed": { "$ref": "#/$defs/fixed" },
         "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "right": { "description": "The permission it needs: <component>:<collection>:<action>.", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}:[A-Za-z][A-Za-z0-9-]*:[A-Za-z][A-Za-z0-9-]*$" },
         "answers": { "description": "The page its answer is a record of, when that is another one.", "$ref": "#/$defs/page" }
       }
     },

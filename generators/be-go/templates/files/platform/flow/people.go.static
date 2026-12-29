@@ -1,0 +1,159 @@
+package flow
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// Directory is the component where people sign in, asked over its API: GET /access/role and
+// GET /access/person?role=. Its answers are kept for a few seconds.
+type Directory struct {
+	Peers     Peers
+	Component string // where people sign in
+	BasePath  string
+
+	mu    sync.Mutex
+	kept  map[string]keptPeople
+	roles struct {
+		list map[string]string
+		at   time.Time
+	}
+}
+
+type keptPeople struct {
+	list []rules.Person
+	at   time.Time
+}
+
+const peopleFor = 5 * time.Second
+
+// Holders implements People.
+func (d *Directory) Holders(ctx context.Context, role string) ([]rules.Person, bool) {
+	d.mu.Lock()
+	kept, ok := d.kept[role]
+	d.mu.Unlock()
+	if ok && time.Since(kept.at) < peopleFor {
+		return kept.list, true
+	}
+	var answer []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if !d.get(ctx, "/access/person?role="+url.QueryEscape(role), &answer) {
+		return nil, false
+	}
+	list := make([]rules.Person, len(answer))
+	for i, p := range answer {
+		list[i] = rules.Person{ID: p.ID, Name: p.Name, Roles: []string{role}}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.kept == nil {
+		d.kept = map[string]keptPeople{}
+	}
+	d.kept[role] = keptPeople{list, time.Now()}
+	return list, true
+}
+
+// Roles implements People.
+func (d *Directory) Roles(ctx context.Context) map[string]string {
+	d.mu.Lock()
+	list, at := d.roles.list, d.roles.at
+	d.mu.Unlock()
+	if list != nil && time.Since(at) < peopleFor {
+		return list
+	}
+	var answer []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}
+	if !d.get(ctx, "/access/role", &answer) {
+		return nil
+	}
+	list = map[string]string{}
+	for _, r := range answer {
+		list[r.ID] = r.Title
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.roles.list, d.roles.at = list, time.Now()
+	return list
+}
+
+func (d *Directory) get(ctx context.Context, path string, into any) bool {
+	client, base, err := d.Peers.To(d.Component)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(entry.Inside(ctx), 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+"/"+strings.Trim(d.BasePath, "/")+path, nil)
+	if err != nil {
+		return false
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode == http.StatusOK && json.NewDecoder(res.Body).Decode(into) == nil
+}
+
+// seen remembers for a few seconds what the owners of records said about who may see them.
+type seen struct {
+	mu   sync.Mutex
+	list map[seenKey]seenAnswer
+}
+
+type seenKey struct{ who, resource, id string }
+
+type seenAnswer struct {
+	yes bool
+	at  time.Time
+}
+
+func (s *seen) get(k seenKey) (yes, known bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x, ok := s.list[k]
+	return x.yes, ok && k.who != "" && time.Since(x.at) < peopleFor
+}
+
+func (s *seen) put(k seenKey, yes bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.list == nil || len(s.list) > 5000 {
+		s.list = map[seenKey]seenAnswer{}
+	}
+	s.list[k] = seenAnswer{yes, time.Now()}
+}
+
+func pathEscape(id string) string { return url.PathEscape(id) }
+
+func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
+
+func fingerprint(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+// Zone is a time zone by name; UTC when there is none like that.
+func Zone(name string) *time.Location {
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return zone
+}

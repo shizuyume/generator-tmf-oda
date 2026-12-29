@@ -49,18 +49,18 @@ type modelIdentity struct {
 }
 
 type modelComponent struct {
-	ID       string              `json:"id"`
-	Title    string              `json:"title"`
-	Kind     string              `json:"kind"`    // spec, domain, builtin
-	File     string              `json:"file"`    // the spec or its folder, or the domain definition
-	Builtin  string              `json:"builtin"` // which one
-	Profile  string              `json:"profile"`
-	Behavior string              `json:"behavior"` // file with what a TMF API does beyond keeping data
-	Unique   map[string][]string `json:"unique"`
-	External []string            `json:"external"` // relations that stay references
-	BasePath string              `json:"basePath"`
-	Exchange string              `json:"exchange"`
-	Tables   *string             `json:"tables"` // what its tables start with; missing: <id>_
+	ID        string              `json:"id"`
+	Title     string              `json:"title"`
+	Kind      string              `json:"kind"`    // spec, domain, builtin
+	File      string              `json:"file"`    // the spec or its folder, or the domain definition
+	Builtin   string              `json:"builtin"` // which one
+	Profile   string              `json:"profile"`
+	Behavior  string              `json:"behavior"`  // file with what a TMF API does beyond keeping data
+	Resources []string            `json:"resources"` // of a spec: those that are used
+	Unique    map[string][]string `json:"unique"`
+	BasePath  string              `json:"basePath"`
+	Exchange  string              `json:"exchange"`
+	Tables    *string             `json:"tables"` // what its tables start with; missing: <id>_
 }
 
 // modelFile is a file with the name it has in solution.yaml.
@@ -91,7 +91,9 @@ func solutionCmd(g *globals) *cobra.Command {
 			if module == "" {
 				module = strings.TrimSuffix(cfg.ModulePrefix, "/") + "/" + m.Name
 			}
-			o := emit.SolutionOptions{Dir: out, Module: module, Port: m.Port, Broker: m.Broker, Templates: templates.FS(),
+			// The program is the same in every topology (D5): the broker of this one is given to each
+			// process by run and the deploy files, so the program itself goes without one.
+			o := emit.SolutionOptions{Dir: out, Module: module, Port: m.Port, Broker: "none", Templates: templates.FS(),
 				DryRun: dryRun, Force: force, Version: version(),
 				Solution: ir.Solution{Name: m.Name, Language: m.Language, TimeZone: m.TimeZone, Currency: m.Currency, References: m.References},
 				Title:    m.Title, Identity: emit.Identity{Login: m.Identity.Login, Grants: m.Identity.Grants, SSO: m.Identity.SSO}, Bff: m.Bff}
@@ -106,10 +108,13 @@ func solutionCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			list, unnamed := m.described(cfg)
+			emit.Describe = list
 			res, err := emit.RunSolution(o, in)
 			if err != nil {
 				return fail(ExitPlanError, "%v", err)
 			}
+			res.Warnings = append(res.Warnings, unnamed()...)
 			return reportSolution(cmd.OutOrStdout(), out, res, dryRun, asJSON)
 		},
 	}
@@ -168,7 +173,7 @@ func (m *solutionModel) inputs(ctx context.Context, cfg config.Config) ([]emit.I
 }
 
 func (c modelComponent) input(ctx context.Context, cfg config.Config, reg profile.Registry) (emit.Input, error) {
-	in := emit.Input{Title: c.Title, Unique: c.Unique, External: c.External, Builtin: c.Builtin,
+	in := emit.Input{Title: c.Title, Unique: c.Unique, Builtin: c.Builtin,
 		Place: emit.Place{Component: c.ID, Tables: c.ID + "_", Exchange: c.Exchange, BasePath: c.BasePath}}
 	if c.Tables != nil {
 		in.Place.Tables = *c.Tables
@@ -186,7 +191,7 @@ func (c modelComponent) input(ctx context.Context, cfg config.Config, reg profil
 	}
 	switch c.Kind {
 	case "spec":
-		_, in.Doc, err = runBridge(ctx, cfg, c.File, specFlags{})
+		_, in.Doc, err = runBridge(ctx, cfg, c.File, specFlags{normal: "full", resources: c.Resources}) // every table of a solution is in third normal form
 	case "domain":
 		if in.Doc, err = domain.Load(c.File); err != nil {
 			err = fail(ExitBadArgs, "%v", err)

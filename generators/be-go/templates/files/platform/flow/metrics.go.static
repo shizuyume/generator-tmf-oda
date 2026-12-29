@@ -1,0 +1,78 @@
+package flow
+
+import (
+	"context"
+	"sync/atomic"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+// numbers are what the engine counts, for /metrics and GET /engine.
+type numbers struct {
+	calls  *prometheus.CounterVec
+	steps  *prometheus.CounterVec
+	took   *prometheus.HistogramVec
+	runs   *prometheus.GaugeVec
+	behind prometheus.Gauge
+	failed prometheus.Gauge
+	source *prometheus.GaugeVec
+	worst  atomic.Int64 // milliseconds that a step waited longer than it should, since the last look
+}
+
+// Collectors are the numbers to register with the metrics of the service.
+func (e *Engine) Collectors() []prometheus.Collector {
+	return []prometheus.Collector{e.calls, e.steps, e.took, e.runs, e.behind, e.failed, e.source}
+}
+
+func newNumbers() numbers {
+	return numbers{
+		calls:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_calls_total", Help: "Calls to components by what came back."}, []string{"component", "result"}),
+		steps:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_steps_total", Help: "Answers that came too late to count, by component."}, []string{"type", "result"}),
+		took:   prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "flow_call_seconds", Help: "How long a call took.", Buckets: []float64{.01, .05, .1, .5, 1, 5, 20}}, []string{"component"}),
+		runs:   prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "flow_runs", Help: "Processes that are under way, by flow and status."}, []string{"flow", "status"}),
+		behind: prometheus.NewGauge(prometheus.GaugeOpts{Name: "flow_due_lag_seconds", Help: "How long the oldest step waits that is due. More than a minute: more workers are needed, or something hangs."}),
+		source: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "flow_source_connected", Help: "Whether the events of a component come in from the broker."}, []string{"exchange"}),
+		failed: prometheus.NewGauge(prometheus.GaugeOpts{Name: "flow_events_failed", Help: "Events that were given up and wait for somebody."}),
+	}
+}
+
+func (n *numbers) called(component, result string, took time.Duration) {
+	n.calls.WithLabelValues(component, result).Inc()
+	n.took.WithLabelValues(component).Observe(took.Seconds())
+}
+
+func (n *numbers) count(what, of string) { n.steps.WithLabelValues(of, what).Inc() }
+
+func (n *numbers) lag(d time.Duration) {
+	if ms := d.Milliseconds(); ms > n.worst.Load() {
+		n.worst.Store(ms)
+	}
+}
+
+// measure looks at the database for the numbers that are about all processes of the application.
+func (e *Engine) measure(ctx context.Context) error {
+	db := e.DB.WithContext(ctx)
+	var lag float64
+	if err := db.Raw(`SELECT COALESCE(EXTRACT(EPOCH FROM clock_timestamp() - min("due_at")), 0) FROM "flow_step" WHERE "due_at" <= clock_timestamp()`).Row().Scan(&lag); err != nil {
+		return err
+	}
+	e.behind.Set(max(lag, float64(e.worst.Swap(0))/1000))
+	var failed int64
+	if err := db.Raw(`SELECT count(*) FROM "flow_event" WHERE "state" = 'failed'`).Row().Scan(&failed); err != nil {
+		return err
+	}
+	e.failed.Set(float64(failed))
+	var live []struct {
+		Flow, Status string
+		N            int64
+	}
+	if err := db.Raw(`SELECT "flow", "status", count(*) AS "n" FROM "flow_run" WHERE "ended_at" IS NULL GROUP BY 1, 2`).Scan(&live).Error; err != nil {
+		return err
+	}
+	e.runs.Reset()
+	for _, x := range live {
+		e.runs.WithLabelValues(x.Flow, x.Status).Set(float64(x.N))
+	}
+	return nil
+}

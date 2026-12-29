@@ -1,0 +1,35 @@
+//go:build flowfail
+
+package flow
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+)
+
+// FLOW_FAIL=<point>:<n> has the process die the nth time it comes to a point; FLOW_FAIL=any:<n> at any
+// of them, once in n times by chance.
+var (
+	failAt, failAfter, _ = strings.Cut(os.Getenv("FLOW_FAIL"), ":")
+	hits                 atomic.Int64
+)
+
+func hit(point string) {
+	n, _ := strconv.Atoi(failAfter)
+	switch {
+	case failAt == "" || n <= 0:
+		return
+	case failAt == "any":
+		if rand.IntN(n) > 0 {
+			return
+		}
+	case failAt != point || hits.Add(1) < int64(n):
+		return
+	}
+	fmt.Fprintln(os.Stderr, "flow: dies at", point)
+	os.Exit(137)
+}

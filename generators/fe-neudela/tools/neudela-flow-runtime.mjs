@@ -22,6 +22,9 @@ const OWN = {
 };
 const OWN_URL = 'flow-own:';
 
+// Days and numbers as a browser set to en-US writes them, whatever the computer is set to (see runtime.mjs).
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US', languages: ['en-US'] }, configurable: true, writable: true });
+
 registerHooks({
   resolve(specifier, context, next) {
     const root = rootOf(context.parentURL);

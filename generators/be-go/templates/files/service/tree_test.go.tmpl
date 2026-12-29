@@ -121,16 +121,26 @@ func (r *treeRun) payload(file string) map[string]any {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	text := string(data)
+	return r.about(string(data))
+}
+
+// small is a payload with what a record has to have.
+func (r *treeRun) small() map[string]any {
+	r.t.Helper()
+	return r.about(r.c.small)
+}
+
+// about makes a payload refer to records that are there.
+func (r *treeRun) about(text string) map[string]any {
+	r.t.Helper()
 	for _, need := range r.c.needs {
 		if r.ids[need] == "" {
 			other := *r
 			other.c = r.others[need]
-			var small map[string]any
-			_ = json.Unmarshal([]byte(other.c.small), &small)
-			r.ids[need] = other.make(small)
+			r.ids[need] = other.make(other.small())
 		}
 		text = strings.ReplaceAll(text, "@@"+need+"@@", r.ids[need])
+		text = strings.ReplaceAll(text, "00000000-0000-4000-8000-000000000001", r.ids[need])
 	}
 	var out map[string]any
 	if err := json.Unmarshal([]byte(text), &out); err != nil {
@@ -334,13 +344,7 @@ func (r *treeRun) createAtOnce(full map[string]any) {
 
 // replace: a deleted record that is made again leaves nothing behind.
 func (r *treeRun) replace(full map[string]any) {
-	var small map[string]any
-	_ = json.Unmarshal([]byte(r.c.small), &small)
-	for _, need := range r.c.needs {
-		if ref, ok := small[strings.ToLower(need[:1])+need[1:]].(map[string]any); ok {
-			ref["id"] = r.ids[need]
-		}
-	}
+	small := r.small()
 	before := r.tables.rows(r.t)
 	r.make(small)
 	one := r.tables.rows(r.t) - before

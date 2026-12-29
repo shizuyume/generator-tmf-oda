@@ -1,0 +1,165 @@
+{
+ "id": "0197f1c2-0000-7000-8000-000000001022",
+ "number": 1022,
+ "flow": {
+  "id": "pembelian-barang",
+  "title": "Pembelian barang",
+  "version": 1
+ },
+ "about": {
+  "resource": "procurement.purchaseOrder",
+  "id": "po-7",
+  "name": "PO-7"
+ },
+ "status": "waiting",
+ "now": [
+  {
+   "step": "prepare",
+   "title": "Siapkan penerimaan",
+   "state": "working"
+  },
+  {
+   "step": "arrive",
+   "title": "Tunggu barang datang",
+   "state": "waiting"
+  }
+ ],
+ "attention": null,
+ "startedAt": "2026-12-26T02:12:00Z",
+ "changedAt": "2026-12-26T06:00:00Z",
+ "endedAt": null,
+ "startedBy": {
+  "kind": "event",
+  "title": "Pembelian dibuat",
+  "who": null
+ },
+ "ended": null,
+ "steps": [
+  {
+   "step": "approve-head",
+   "visit": 1,
+   "row": null,
+   "title": "Persetujuan kepala bagian",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T02:30:00Z",
+   "decided": {
+    "outcome": "revise",
+    "title": "Minta perbaikan",
+    "by": {
+     "id": "usr-budi",
+     "name": "Budi Santoso"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T02:30:00Z"
+   }
+  },
+  {
+   "step": "revised",
+   "visit": 1,
+   "row": null,
+   "title": "Tunggu perbaikan",
+   "type": "waitEvent",
+   "state": "done",
+   "endedAt": "2026-12-26T03:00:00Z"
+  },
+  {
+   "step": "approve-head",
+   "visit": 2,
+   "row": null,
+   "title": "Persetujuan kepala bagian",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:00Z",
+   "decided": {
+    "outcome": "approved",
+    "title": "Setujui",
+    "by": {
+     "id": "usr-budi",
+     "name": "Budi Santoso"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T03:30:00Z"
+   }
+  },
+  {
+   "step": "large",
+   "visit": 1,
+   "row": null,
+   "title": "Di atas 50 juta?",
+   "type": "decision",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:01Z",
+   "chose": {
+    "branch": null,
+    "title": "Lainnya",
+    "because": []
+   }
+  },
+  {
+   "step": "accept",
+   "visit": 1,
+   "row": null,
+   "title": "Setujui pembelian",
+   "type": "action",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:02Z"
+  },
+  {
+   "step": "prepare",
+   "visit": 1,
+   "row": null,
+   "title": "Siapkan penerimaan",
+   "type": "parallel",
+   "state": "working"
+  },
+  {
+   "step": "send",
+   "visit": 1,
+   "row": null,
+   "title": "Kirim ke pemasok",
+   "type": "action",
+   "state": "done",
+   "endedAt": "2026-12-26T03:30:05Z"
+  },
+  {
+   "step": "arrive",
+   "visit": 1,
+   "row": null,
+   "title": "Tunggu barang datang",
+   "type": "waitEvent",
+   "state": "waiting",
+   "waits": {
+    "kind": "event",
+    "who": [],
+    "title": "Status pembelian berubah",
+    "due": "2027-01-09T03:30:05Z"
+   }
+  },
+  {
+   "step": "make-room",
+   "visit": 1,
+   "row": null,
+   "title": "Siapkan tempat di gudang",
+   "type": "approval",
+   "state": "done",
+   "endedAt": "2026-12-26T04:00:00Z",
+   "decided": {
+    "outcome": "ready",
+    "title": "Tempat siap",
+    "by": {
+     "id": "usr-dewi",
+     "name": "Dewi Lestari"
+    },
+    "insteadOf": null,
+    "note": null,
+    "at": "2026-12-26T04:00:00Z"
+   }
+  }
+ ],
+ "parent": null,
+ "children": [],
+ "may": []
+}

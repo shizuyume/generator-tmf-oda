@@ -1,0 +1,145 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// lookAtChild is how often a step looks after the other flow it began, in case nobody told it of its end.
+const lookAtChild = time.Minute
+
+// recordFor is how long the answer to a call may take to be stored, also while the service is stopping.
+const recordFor = 15 * time.Second
+
+// step does whatever is due next: one step of one process. false: nothing is due.
+//
+// A step is taken with a lease. Its turn goes up, and only the last turn may store what came of it, so
+// when a worker dies, or is so slow that its lease is over, somebody else takes the step and nothing of
+// the first one counts any more.
+func (e *Engine) step(ctx context.Context) (bool, error) {
+	var run string
+	var seq, turn int
+	hit("claim")
+	err := e.DB.WithContext(ctx).Raw(`UPDATE "flow_step" s SET "turn" = s."turn" + 1, "due_at" = clock_timestamp() + ? * interval '1 second'
+		FROM (SELECT "run", "seq" FROM "flow_step" WHERE "due_at" <= clock_timestamp() ORDER BY "due_at" LIMIT 1 FOR UPDATE SKIP LOCKED) d
+		WHERE s."run" = d."run" AND s."seq" = d."seq" RETURNING s."run", s."seq", s."turn"`, rules.Lease.Seconds()).Row().Scan(&run, &seq, &turn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	hit("claimed")
+	return true, e.do(ctx, run, seq, turn)
+}
+
+// do takes a step on, and calls a component when it needs one.
+func (e *Engine) do(ctx context.Context, run string, seq, turn int) error {
+	var c *call
+	err := e.change(ctx, run, func(tx *gorm.DB, p *process, m *rules.Machine) error {
+		v := p.run.Visit(seq)
+		if v == nil || !v.Active() || p.turns[seq] != turn {
+			return nil
+		}
+		e.late(p, v)
+		if m.Calls(v) {
+			c = e.prepare(p, m, v, turn)
+			return nil
+		}
+		if v.Wait != nil && v.Wait.Kind == "flow" {
+			return e.below(ctx, tx, p, m, v)
+		}
+		if v.Wait != nil && v.Wait.Look {
+			if found, err := e.lookBack(ctx, tx, p, m, v); found || err != nil {
+				return err
+			}
+		}
+		v.Due = nil
+		m.Wake(v)
+		return nil
+	})
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	if err != nil || c == nil {
+		return err
+	}
+	hit("saved")
+	a := e.send(ctx, c)
+	hit("answered")
+	return e.record(ctx, run, c, a)
+}
+
+// record stores an answer and what follows from it, unless somebody else has the step by now.
+func (e *Engine) record(ctx context.Context, run string, c *call, a rules.Answer) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFor)
+	defer cancel()
+	err := e.change(ctx, run, func(_ *gorm.DB, p *process, m *rules.Machine) error {
+		v := p.run.Visit(c.seq)
+		if v == nil || !v.Active() || p.turns[c.seq] != c.turn {
+			e.count("late", c.component)
+			return nil
+		}
+		a.Output = e.keep(p, v, a.Output)
+		m.Answered(v, a)
+		hit("recording")
+		return nil
+	})
+	hit("recorded")
+	if err == nil && (a.Kind == rules.AnswerDone || a.Kind == rules.AnswerRefused) {
+		e.isBack(ctx, c.component)
+	}
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	return err
+}
+
+// below looks after the process of another flow that a step began: whether it has ended, and whether it
+// has to be told to take back what it did.
+func (e *Engine) below(ctx context.Context, tx *gorm.DB, p *process, m *rules.Machine, v *rules.Visit) error {
+	soon := p.now.Add(lookAtChild)
+	v.Due = &soon
+	var status string
+	var ended sql.NullString
+	err := tx.Raw(`SELECT "status", "ended"->>'as' FROM "flow_run" WHERE "id" = ?`, null(v.RunBelow)).Row().Scan(&status, &ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		m.Unable(v, "gone")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	back := has(p.run.ToldToUndo(), v.RunBelow)
+	switch {
+	case back && ended.String != "undone":
+		if !v.Wait.Told || ended.Valid { // not in this transaction: nobody holds two processes at once
+			v.Wait.Told = true
+			at := p.now.Add(time.Second)
+			v.Due = &at
+			child := v.RunBelow
+			go func() {
+				err := e.change(context.WithoutCancel(ctx), child, func(_ *gorm.DB, _ *process, m *rules.Machine) error { m.Reopen(); return nil })
+				if err != nil {
+					e.Logger.WarnContext(ctx, "flow: another flow was not told to take back what it did; it will be", "process", child, "error", err)
+				}
+			}()
+		}
+	case ended.Valid:
+		m.ChildEnded(v, ended.String)
+	}
+	return nil
+}
+
+// late notes how long a step had to wait for somebody to do it.
+func (e *Engine) late(p *process, v *rules.Visit) {
+	if v.Due != nil {
+		e.lag(p.now.Sub(v.Due.Add(-rules.Lease)))
+	}
+}

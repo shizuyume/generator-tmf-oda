@@ -1,0 +1,870 @@
+package flow
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+// ── flows ──
+
+func (a *api) listFlows(c *gin.Context) {
+	full := a.may(c, readFlows)
+	if !full && !a.may(c, startRuns) {
+		apperr.OnError(c, http.StatusForbidden, "Forbidden")
+		return
+	}
+	out, err := a.flows(c, full)
+	reads(c, out, -1, err)
+}
+
+func (a *api) flows(c *gin.Context, full bool) ([]any, error) {
+	db := a.DB.WithContext(c.Request.Context())
+	where, args := []string{"true"}, []any{}
+	if v := c.Query("origin"); v != "" {
+		where, args = append(where, `f."origin" = ?`), append(args, v)
+	}
+	if !full {
+		where = append(where, `f."current" IS NOT NULL AND NOT f."paused"`)
+	}
+	rows, err := db.Raw(`SELECT `+flowColumns+` FROM "flow_flow" f WHERE `+strings.Join(where, " AND ")+` ORDER BY f."title", f."id"`, args...).Rows()
+	if err != nil {
+		return nil, err
+	}
+	var all []*flowRow
+	for rows.Next() {
+		f, err := scanFlow(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		all = append(all, f)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	live, err := a.liveRuns(db)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, f := range all {
+		one, d, err := a.flowJSON(db, f, live[f.ID], full)
+		if err != nil {
+			return nil, err
+		}
+		if one == nil || c.Query("start") != "" && (d == nil || d.Start.Kind() != c.Query("start")) || c.Query("event") != "" && (d == nil || d.Start.Event != c.Query("event")) {
+			continue
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
+func (a *api) liveRuns(db *gorm.DB) (map[string]map[string]int64, error) {
+	var rows []struct {
+		Flow, Status string
+		N            int64
+	}
+	if err := db.Raw(`SELECT "flow", "status", count(*) AS "n" FROM "flow_run" WHERE "ended_at" IS NULL GROUP BY 1, 2`).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]int64{}
+	for _, r := range rows {
+		if out[r.Flow] == nil {
+			out[r.Flow] = map[string]int64{}
+		}
+		out[r.Flow][r.Status] = r.N
+	}
+	return out, nil
+}
+
+// flowJSON is a flow as the API gives it; nil when a caller who may only start flows cannot start it.
+func (a *api) flowJSON(db *gorm.DB, f *flowRow, live map[string]int64, full bool) (map[string]any, *rules.Document, error) {
+	var d *rules.Document
+	var err error
+	if f.Current.Valid {
+		if d, err = a.document(db, f.ID, int(f.Current.Int64)); err != nil {
+			return nil, nil, err
+		}
+	} else if f.Draft.Valid {
+		d, _ = rules.Parse([]byte(f.Draft.String))
+	}
+	problems := []rules.Problem{}
+	state := "draft"
+	if f.Current.Valid {
+		state = "active"
+		if gone := a.missing(d); len(gone) > 0 {
+			state, problems = "broken", gone
+		} else if f.Paused {
+			state = "paused"
+		}
+	}
+	out := map[string]any{"id": f.ID, "title": f.Title, "description": text(f.Description), "state": state, "start": a.startJSON(d)}
+	if !full {
+		if state != "active" {
+			return nil, d, nil
+		}
+		return out, d, nil
+	}
+	out["origin"], out["problems"] = f.Origin, problems
+	runs := map[string]int64{}
+	for _, status := range []string{rules.Held, rules.Running, rules.Waiting, rules.Attention, rules.Undoing} {
+		runs[status] = live[status]
+	}
+	out["runs"], out["version"], out["offered"] = runs, nil, nil
+	if f.Current.Valid {
+		if out["version"], err = versionJSON(db, f.ID, f.Current.Int64); err != nil {
+			return nil, nil, err
+		}
+	}
+	if f.Offered.Valid {
+		out["offered"] = map[string]any{"number": f.Offered.Int64}
+	}
+	out["draft"] = nil
+	if f.Draft.Valid {
+		var at any
+		if f.DraftAt.Valid {
+			at = stamp(f.DraftAt.Time)
+		}
+		out["draft"] = map[string]any{"basedOn": number(f.DraftOn), "changedAt": at, "changedBy": asIs(f.DraftBy.String)}
+	}
+	return out, d, nil
+}
+
+// missing are the actions, events and searches of a flow that the application does not have any more.
+func (a *api) missing(d *rules.Document) []rules.Problem {
+	out := []rules.Problem{}
+	if d == nil {
+		return out
+	}
+	gone := func(step, field, code, name string) {
+		out = append(out, rules.Problem{Step: step, Field: field, Code: code, Level: rules.LevelError, Params: map[string]any{"title": name}})
+	}
+	if d.Start.Event != "" && a.cat.Event(d.Start.Event) == nil {
+		gone("", "start.event", "event-gone", d.Start.Event)
+	}
+	for i := range d.Steps {
+		s := &d.Steps[i]
+		if s.Action != "" && a.cat.Action(s.Action) == nil {
+			gone(s.ID, "action", "action-gone", s.Action)
+		}
+		if s.Find != "" && a.cat.Query(s.Find) == nil {
+			gone(s.ID, "find", "find-gone", s.Find)
+		}
+		if s.Event != "" && a.cat.Event(s.Event) == nil {
+			gone(s.ID, "event", "event-gone", s.Event)
+		}
+	}
+	return out
+}
+
+func (a *api) startJSON(d *rules.Document) any {
+	if d == nil {
+		return nil
+	}
+	out := map[string]any{"kind": null(d.Start.Kind()), "title": nil, "event": null(d.Start.Event), "about": null(d.AboutKind()), "conditional": d.Start.When != nil, "ask": nil}
+	if event := a.cat.Event(d.Start.Event); event != nil {
+		out["title"] = event.Title
+	}
+	if d.Start.Manual != nil {
+		out["ask"] = d.Start.Manual.Ask
+	}
+	return out
+}
+
+func number(n sql.NullInt64) any {
+	if !n.Valid {
+		return nil
+	}
+	return n.Int64
+}
+
+func text(s sql.NullString) any {
+	if !s.Valid {
+		return nil
+	}
+	return s.String
+}
+
+func (a *api) oneFlow(c *gin.Context) {
+	db := a.DB.WithContext(c.Request.Context())
+	f, err := flowByID(db, c.Param("id"), false)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	live, err := a.liveRuns(db)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	out, _, err := a.flowJSON(db, f, live[f.ID], true)
+	reads(c, out, -1, err)
+}
+
+var notInName = regexp.MustCompile(`[^a-z0-9]+`)
+
+// newFlow makes a flow nobody has published yet: empty, or a copy of another one.
+func (a *api) newFlow(r *request) (*response, error) {
+	title, err := r.text("title", true, "input")
+	if err != nil {
+		return nil, err
+	}
+	name := strings.Trim(notInName.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if name == "" || name[0] < 'a' {
+		name = "alur-" + name
+	}
+	name = strings.Trim(name[:min(len(name), 80)], "-")
+	document := map[string]any{"apiVersion": rules.APIVersion, "kind": "Flow", "steps": []any{}}
+	if from, _ := r.object("from"); from != nil {
+		flow, _ := from["flow"].(string)
+		n, _ := from["version"].(json.Number)
+		text, err := versionText(a.DB.WithContext(r.ctx), flow, n.String())
+		if err != nil {
+			return nil, err
+		}
+		if err := unjson(text, &document); err != nil {
+			return nil, err
+		}
+	}
+	var out *response
+	err = a.inTx(r.ctx, func(tx *gorm.DB) error {
+		id := name
+		for n := 2; ; n++ {
+			document["name"], document["title"] = id, title
+			draft, err := json.Marshal(document)
+			if err != nil {
+				return err
+			}
+			res := tx.Exec(`INSERT INTO "flow_flow" ("id", "title", "origin", "draft", "draft_at", "draft_by", "draft_rev") VALUES (?, ?, 'canvas', ?::json, clock_timestamp(), ?::jsonb, 1) ON CONFLICT DO NOTHING`,
+				id, cut(title, 200), string(draft), tojson(whom(r.c)))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 1 {
+				break
+			}
+			if n > 50 {
+				return refuse(http.StatusConflict, "exists", "A flow with this name exists")
+			}
+			id = name + "-" + strconv.Itoa(n)
+		}
+		f, err := flowByID(tx, document["name"].(string), false)
+		if err != nil {
+			return err
+		}
+		one, _, err := a.flowJSON(tx, f, nil, true)
+		if err != nil {
+			return err
+		}
+		out, err = said(http.StatusCreated, one)
+		return err
+	})
+	return out, err
+}
+
+// ── drafts ──
+
+func (a *api) readDraft(c *gin.Context) {
+	db := a.DB.WithContext(c.Request.Context())
+	f, err := flowByID(db, c.Param("id"), false)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	out, rev, err := a.draftJSON(db, f)
+	reads(c, out, rev, err)
+}
+
+// draftJSON is the draft, or what new processes follow when there is none.
+func (a *api) draftJSON(db *gorm.DB, f *flowRow) (map[string]any, int, error) {
+	newest, err := newestOf(db, f.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := map[string]any{"basedOn": number(f.DraftOn), "newest": newest, "changedAt": nil, "changedBy": nil}
+	if f.Draft.Valid {
+		out["document"], out["changedBy"] = json.RawMessage(f.Draft.String), asIs(f.DraftBy.String)
+		if f.DraftAt.Valid {
+			out["changedAt"] = stamp(f.DraftAt.Time)
+		}
+		return out, f.DraftRev, nil
+	}
+	text, err := a.currentText(db, f)
+	out["document"], out["basedOn"] = json.RawMessage(text), number(f.Current)
+	return out, 0, err
+}
+
+// currentText is the version new processes follow, drawn as it was drawn last.
+func (a *api) currentText(db *gorm.DB, f *flowRow) (string, error) {
+	text, err := versionText(db, f.ID, strconv.FormatInt(f.Current.Int64, 10))
+	if err != nil || !f.View.Valid {
+		return text, err
+	}
+	return withView(text, f.View.String)
+}
+
+func withView(text, view string) (string, error) {
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &document); err != nil {
+		return "", err
+	}
+	document["view"] = json.RawMessage(view)
+	out, err := json.Marshal(document)
+	return string(out), err
+}
+
+func newestOf(db *gorm.DB, flow string) (any, error) {
+	var n sql.NullInt64
+	err := db.Raw(`SELECT max("number") FROM "flow_version" WHERE "flow" = ?`, flow).Row().Scan(&n)
+	return number(n), err
+}
+
+func versionText(db *gorm.DB, flow, number string) (string, error) {
+	var text string
+	n, err := strconv.Atoi(number)
+	if err != nil {
+		return "", errNoFlow
+	}
+	err = db.Raw(`SELECT "document" FROM "flow_version" WHERE "flow" = ? AND "number" = ?`, flow, n).Row().Scan(&text)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errNoFlow
+	}
+	return text, err
+}
+
+// document reads the flow in a request: it has to have the shape of one, but may lack anything else.
+func documentIn(r *request) (json.RawMessage, *rules.Document, error) {
+	raw := r.body["document"]
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil, nil
+	}
+	d, problems := rules.Parse(raw)
+	if d == nil {
+		details := make([]detail, 0, len(problems))
+		for _, p := range problems {
+			at := p.Field
+			if p.Step != "" {
+				at = p.Step + "." + p.Field
+			}
+			details = append(details, detail{Path: at, Code: "shape", Message: "does not have the right form"})
+		}
+		return nil, nil, refuse(http.StatusBadRequest, "shape", "This is not a flow", details...)
+	}
+	return raw, d, nil
+}
+
+// saveDraft keeps what somebody is working on. When only the drawing changed there is no draft: the
+// flow is the same.
+func (a *api) saveDraft(r *request) (*response, error) {
+	raw, d, err := documentIn(r)
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		return nil, inputError("document", "required")
+	}
+	if d.Name != r.id {
+		return nil, inputError("document.name", "changed")
+	}
+	var out *response
+	err = a.inTx(r.ctx, func(tx *gorm.DB) error {
+		f, err := flowByID(tx, r.id, true)
+		if err != nil {
+			return err
+		}
+		if !r.fits(draftRev(f)) {
+			return errChanged
+		}
+		differs := true
+		if f.Current.Valid {
+			print, err := rules.Fingerprint(raw)
+			if err != nil {
+				return err
+			}
+			same, _, err := a.printOf(tx, f.ID, f.Current.Int64)
+			if err != nil {
+				return err
+			}
+			differs = print != same
+		}
+		rev := f.DraftRev + 1
+		if differs {
+			on := f.DraftOn
+			if !f.Draft.Valid {
+				on = f.Current
+			}
+			err = tx.Exec(`UPDATE "flow_flow" SET "draft" = ?::json, "draft_on" = ?, "draft_at" = clock_timestamp(), "draft_by" = ?::jsonb, "draft_rev" = ? WHERE "id" = ?`,
+				string(raw), number(on), tojson(whom(r.c)), rev, f.ID).Error
+		} else {
+			rev = 0
+			err = a.noDraft(tx, f, viewOf(raw))
+		}
+		if err != nil {
+			return err
+		}
+		problems, err := a.check(r, tx, d)
+		if err != nil {
+			return err
+		}
+		if out, err = said(http.StatusOK, map[string]any{"differs": differs, "problems": problems}); err != nil {
+			return err
+		}
+		out.at(rev)
+		return nil
+	})
+	return out, err
+}
+
+// draftRev is what If-Match has to say: 0 while there is no draft.
+func draftRev(f *flowRow) int {
+	if !f.Draft.Valid {
+		return 0
+	}
+	return f.DraftRev
+}
+
+func viewOf(raw json.RawMessage) any {
+	var d struct {
+		View json.RawMessage `json:"view"`
+	}
+	if json.Unmarshal(raw, &d) != nil || len(d.View) == 0 {
+		return nil
+	}
+	return string(d.View)
+}
+
+func (a *api) noDraft(tx *gorm.DB, f *flowRow, view any) error {
+	return tx.Exec(`UPDATE "flow_flow" SET "draft" = NULL, "draft_on" = NULL, "draft_at" = NULL, "draft_by" = NULL, "view" = COALESCE(?::json, "view") WHERE "id" = ?`, view, f.ID).Error
+}
+
+func (a *api) dropDraft(r *request) (*response, error) {
+	err := a.inTx(r.ctx, func(tx *gorm.DB) error {
+		f, err := flowByID(tx, r.id, true)
+		if err != nil {
+			return err
+		}
+		if !r.fits(draftRev(f)) {
+			return errChanged
+		}
+		if !f.Current.Valid { // it never was more than a draft
+			return tx.Exec(`DELETE FROM "flow_flow" WHERE "id" = ?`, f.ID).Error
+		}
+		return a.noDraft(tx, f, nil)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return said(http.StatusNoContent, nil)
+}
+
+func (a *api) check(r *request, tx *gorm.DB, d *rules.Document) ([]rules.Problem, error) {
+	cat, err := a.catalog(r.ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := rules.Check(d, cat, a.Language)
+	if out == nil {
+		out = []rules.Problem{}
+	}
+	return out, nil
+}
+
+// given is the flow in a request, or else its draft.
+func (a *api) given(r *request) (*rules.Document, error) {
+	_, d, err := documentIn(r)
+	if err != nil || d != nil {
+		return d, err
+	}
+	db := a.DB.WithContext(r.ctx)
+	f, err := flowByID(db, r.id, false)
+	if err != nil {
+		return nil, err
+	}
+	out, _, err := a.draftJSON(db, f)
+	if err != nil {
+		return nil, err
+	}
+	d, _ = rules.Parse(out["document"].(json.RawMessage))
+	return d, nil
+}
+
+func (a *api) checkDraft(r *request) (*response, error) {
+	d, err := a.given(r)
+	if err != nil {
+		return nil, err
+	}
+	problems, err := a.check(r, a.DB.WithContext(r.ctx), d)
+	if err != nil {
+		return nil, err
+	}
+	return said(http.StatusOK, map[string]any{"ok": !rules.Broken(problems), "problems": problems})
+}
+
+// tryDraft runs a flow in memory, with what the caller says would happen.
+func (a *api) tryDraft(r *request) (*response, error) {
+	d, err := a.given(r)
+	if err != nil {
+		return nil, err
+	}
+	problems, err := a.check(r, a.DB.WithContext(r.ctx), d)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range problems { // what a trial needs: every way has to lead somewhere
+		if p.Level == rules.LevelError && (p.Code == "next-missing" || p.Code == "step-missing" || p.Code == "start-missing" || p.Code == "loop") {
+			return said(http.StatusOK, rules.Trial{Problems: problems, Steps: []map[string]any{}})
+		}
+	}
+	start, err := r.object("start")
+	if err != nil {
+		return nil, err
+	}
+	answers := map[string]rules.TryAnswer{}
+	if raw, ok := r.body["answers"]; ok && string(raw) != "null" {
+		if unjson(string(raw), &answers) != nil {
+			return nil, inputError("answers", "type")
+		}
+	}
+	cat, err := a.catalog(r.ctx, a.DB.WithContext(r.ctx))
+	if err != nil {
+		return nil, err
+	}
+	if start == nil {
+		start = map[string]any{}
+	}
+	return said(http.StatusOK, rules.Try(d, cat, start, answers, time.Now().UTC().Truncate(time.Millisecond), a.Zone, a.Language))
+}
+
+// ── publishing ──
+
+// publish has new processes follow the draft, or an older version once more.
+func (a *api) publish(r *request) (*response, error) {
+	note, err := r.text("note", false, "note")
+	if err != nil {
+		return nil, err
+	}
+	var out *response
+	err = a.inTx(r.ctx, func(tx *gorm.DB) error {
+		f, err := flowByID(tx, r.id, true)
+		if err != nil {
+			return err
+		}
+		text, d, err := a.toPublish(r, tx, f)
+		if err != nil {
+			return err
+		}
+		problems, err := a.check(r, tx, d)
+		if err != nil {
+			return err
+		}
+		if rules.Broken(problems) {
+			return problemsError(problems)
+		}
+		if err := a.mayAll(r, d); err != nil {
+			return err
+		}
+		n, err := a.addVersion(tx, version{flow: f.ID, doc: d, text: []byte(text), source: "canvas", note: note, by: whom(r.c)})
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(a.follow(tx, f.ID, n, d), tx.Exec(`UPDATE "flow_flow" SET "offered" = NULL WHERE "id" = ?`, f.ID).Error, a.noDraft(tx, f, nil)); err != nil {
+			return err
+		}
+		one, err := versionJSON(tx, f.ID, int64(n))
+		if err != nil {
+			return err
+		}
+		one["runs"], one["warnings"] = 0, problems
+		out, err = said(http.StatusCreated, one)
+		return err
+	})
+	return out, err
+}
+
+func problemsError(problems []rules.Problem) error {
+	details := []detail{}
+	for _, p := range problems {
+		if p.Level != rules.LevelError {
+			continue
+		}
+		params := map[string]any{"step": null(p.Step), "field": null(p.Field)}
+		for k, v := range p.Params {
+			params[k] = v
+		}
+		details = append(details, detail{Path: strings.Trim(p.Step+"."+p.Field, "."), Code: p.Code, Message: p.Code, Params: params})
+	}
+	return refuse(http.StatusConflict, "problems", "The flow cannot run yet", details...)
+}
+
+// toPublish is the flow to be published. Whoever worked on an older version is told that there is a newer
+// one, unless they say that they know.
+func (a *api) toPublish(r *request, tx *gorm.DB, f *flowRow) (string, *rules.Document, error) {
+	if raw, ok := r.body["version"]; ok && string(raw) != "null" {
+		text, err := versionText(tx, f.ID, string(raw))
+		if err != nil {
+			return "", nil, err
+		}
+		if string(raw) == strconv.FormatInt(f.Current.Int64, 10) && f.Current.Valid {
+			return "", nil, refuse(http.StatusConflict, "unchanged", "This version is in force already")
+		}
+		d, _ := rules.Parse([]byte(text))
+		return text, d, nil
+	}
+	if !f.Draft.Valid {
+		return "", nil, refuse(http.StatusConflict, "unchanged", "There is no draft")
+	}
+	if !r.fits(f.DraftRev) {
+		return "", nil, errChanged
+	}
+	newest, err := newestOf(tx, f.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	if n, ok := newest.(int64); ok && n > f.DraftOn.Int64 && string(r.body["over"]) != strconv.FormatInt(n, 10) {
+		there, err := versionJSON(tx, f.ID, n)
+		if err != nil {
+			return "", nil, err
+		}
+		return "", nil, refuse(http.StatusConflict, "behind", "There is a newer version", detail{Code: "behind", Message: "behind",
+			Params: map[string]any{"newest": n, "by": there["publishedBy"], "at": there["publishedAt"]}})
+	}
+	d, _ := rules.Parse([]byte(f.Draft.String))
+	return f.Draft.String, d, nil
+}
+
+// mayAll: to publish a flow is to have the application do what it says, so nobody publishes what they may
+// not do themselves.
+func (a *api) mayAll(r *request, d *rules.Document) error {
+	details := []detail{}
+	for i := range d.Steps {
+		s := &d.Steps[i]
+		permission, title := "", ""
+		if x := a.cat.Action(s.Action); x != nil {
+			permission, title = x.Permission, x.Title
+		} else if q := a.cat.Query(s.Find); q != nil {
+			permission, title = q.Permission, q.Title
+		}
+		if permission != "" && !a.may(r.c, permission) {
+			details = append(details, detail{Path: s.ID, Code: "rights", Message: "rights", Params: map[string]any{"title": title, "permission": permission}})
+		}
+	}
+	if len(details) > 0 {
+		return refuse(http.StatusForbidden, "rights", "The flow does what you may not do", details...)
+	}
+	return nil
+}
+
+func (a *api) pause(r *request) (*response, error) { return a.setPaused(r, true) }
+
+func (a *api) setPaused(r *request, paused bool) (*response, error) {
+	res := a.DB.WithContext(r.ctx).Exec(`UPDATE "flow_flow" SET "paused" = ? WHERE "id" = ? AND "current" IS NOT NULL`, paused, r.id)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		if _, err := flowByID(a.DB.WithContext(r.ctx), r.id, false); err != nil {
+			return nil, err
+		}
+		return nil, errNotPublished
+	}
+	return a.flowSaid(r)
+}
+
+func (a *api) flowSaid(r *request) (*response, error) {
+	db := a.DB.WithContext(r.ctx)
+	f, err := flowByID(db, r.id, false)
+	if err != nil {
+		return nil, err
+	}
+	live, err := a.liveRuns(db)
+	if err != nil {
+		return nil, err
+	}
+	one, _, err := a.flowJSON(db, f, live[f.ID], true)
+	if err != nil {
+		return nil, err
+	}
+	return said(http.StatusOK, one)
+}
+
+// resume takes new processes again, and begins those that were held meanwhile, or drops them.
+func (a *api) resume(r *request) (*response, error) {
+	held, err := r.text("held", false, "input")
+	if err != nil {
+		return nil, err
+	}
+	reason, err := r.text("reason", held == "drop", "reason")
+	if err != nil {
+		return nil, err
+	}
+	if held != "" && held != "start" && held != "drop" {
+		return nil, inputError("held", "unknown")
+	}
+	if held == "drop" {
+		var ids []string
+		if err := a.DB.WithContext(r.ctx).Raw(`SELECT "id" FROM "flow_run" WHERE "flow" = ? AND "status" = 'held' ORDER BY "number"`, r.id).Scan(&ids).Error; err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if err := a.release(r.ctx, id, true, whom(r.c), reason); err != nil && !errors.Is(err, errGone) {
+				return nil, err
+			}
+		}
+	}
+	return a.setPaused(r, false) // the engine begins what is left as soon as there is room
+}
+
+// ── versions and what there is to choose from ──
+
+func versionJSON(db *gorm.DB, flow string, n int64) (map[string]any, error) {
+	var source string
+	var note, by sql.NullString
+	var at time.Time
+	err := db.Raw(`SELECT "source", "note", "published_at", "published_by" FROM "flow_version" WHERE "flow" = ? AND "number" = ?`, flow, n).Row().Scan(&source, &note, &at, &by)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errNoFlow
+	}
+	return map[string]any{"number": n, "source": source, "note": text(note), "publishedAt": stamp(at), "publishedBy": asIs(by.String)}, err
+}
+
+func (a *api) listVersions(c *gin.Context) {
+	db := a.DB.WithContext(c.Request.Context())
+	if _, err := flowByID(db, c.Param("id"), false); err != nil {
+		write(c, err)
+		return
+	}
+	var numbers []struct{ Number, Runs int64 }
+	err := db.Raw(`SELECT v."number", (SELECT count(*) FROM "flow_run" r WHERE r."flow" = v."flow" AND r."version" = v."number" AND r."ended_at" IS NULL) AS "runs"
+		FROM "flow_version" v WHERE v."flow" = ? ORDER BY v."number" DESC`, c.Param("id")).Scan(&numbers).Error
+	out := []any{}
+	for _, n := range numbers {
+		one, failed := versionJSON(db, c.Param("id"), n.Number)
+		if err = errors.Join(err, failed); one != nil {
+			one["runs"] = n.Runs
+			out = append(out, one)
+		}
+	}
+	reads(c, out, -1, err)
+}
+
+func (a *api) oneVersion(c *gin.Context) {
+	db := a.DB.WithContext(c.Request.Context())
+	text, err := versionText(db, c.Param("id"), c.Param("number"))
+	if err != nil {
+		write(c, err)
+		return
+	}
+	n, _ := strconv.ParseInt(c.Param("number"), 10, 64)
+	out, err := versionJSON(db, c.Param("id"), n)
+	if err == nil {
+		out["document"] = json.RawMessage(text)
+	}
+	reads(c, out, -1, err)
+}
+
+func (a *api) exportVersion(c *gin.Context) {
+	text, err := versionText(a.DB.WithContext(c.Request.Context()), c.Param("id"), c.Param("number"))
+	if err != nil {
+		write(c, err)
+		return
+	}
+	yaml, err := rules.ToYAML([]byte(text))
+	if err != nil {
+		write(c, err)
+		return
+	}
+	c.Header("Content-Disposition", `attachment; filename="`+c.Param("id")+`.flow.yaml"`)
+	c.Data(http.StatusOK, "application/yaml; charset=utf-8", yaml)
+}
+
+// readCatalog gives what a flow can be made of: the lists of the components without what the caller may
+// not see, the flows a step can run, the roles, and the types of step.
+func (a *api) readCatalog(c *gin.Context) {
+	cat, err := a.catalog(c.Request.Context(), a.DB.WithContext(c.Request.Context()))
+	if err != nil {
+		write(c, err)
+		return
+	}
+	p, _ := auth.FromContext(c)
+	components := []json.RawMessage{}
+	for _, one := range cat.Components {
+		list, err := a.lists[one.ID].For(func(right string) bool { return a.d.RBAC.Allowed(p, right) })
+		if err != nil {
+			write(c, err)
+			return
+		}
+		components = append(components, list)
+	}
+	flows, roles := []any{}, []any{}
+	for _, id := range sortedKeys(cat.Flows) {
+		flows = append(flows, map[string]any{"id": id, "title": cat.Flows[id].Title, "ask": cat.Flows[id].Ask})
+	}
+	for _, id := range sortedKeys(cat.Roles) {
+		roles = append(roles, map[string]any{"id": id, "title": cat.Roles[id]})
+	}
+	out := map[string]any{"components": components, "flows": flows, "roles": roles, "steps": rules.Describe(a.Language),
+		"limits": map[string]any{"steps": 100, "rows": 200, "retry": "30d", "wait": "365d"}}
+	data, err := json.Marshal(out)
+	if err != nil {
+		write(c, err)
+		return
+	}
+	tag := `"` + fingerprint(data) + `"`
+	c.Header("ETag", tag)
+	if c.GetHeader("If-None-Match") == tag {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", data)
+}
+
+// usedNames are the names of what flows use that are in force or still followed by a process, for
+// tmfoda capabilities diff --used.
+func (a *api) usedNames(c *gin.Context) {
+	out, err := a.usedAnywhere(a.DB.WithContext(c.Request.Context()))
+	reads(c, out, -1, err)
+}
+
+func (e *Engine) usedAnywhere(db *gorm.DB) (map[string]any, error) {
+	var versions []struct {
+		Flow    string
+		Version int
+	}
+	if err := db.Raw(`SELECT "id" AS "flow", "current" AS "version" FROM "flow_flow" WHERE "current" IS NOT NULL
+		UNION SELECT DISTINCT "flow", "version" FROM "flow_run" WHERE "ended_at" IS NULL ORDER BY 1, 2`).Scan(&versions).Error; err != nil {
+		return nil, err
+	}
+	names := map[string]map[string][]string{} // kind → name → fields
+	for _, x := range versions {
+		d, err := e.document(db, x.Flow, x.Version)
+		if err != nil {
+			return nil, err
+		}
+		for kind, list := range d.Names(e.cat) {
+			if names[kind] == nil {
+				names[kind] = map[string][]string{}
+			}
+			for name, fields := range list {
+				all := append(names[kind][name], fields...)
+				slices.Sort(all)
+				names[kind][name] = slices.Compact(all)
+			}
+		}
+	}
+	return map[string]any{"actions": names["actions"], "events": names["events"], "queries": names["queries"], "resources": names["resources"]}, nil
+}

@@ -221,9 +221,16 @@ function takesFor(wanted: Field, given: Field): Take[] {
 
 const DEEP = 3;
 
+/** Data that is not for an input: put into a sentence, judged by a rule, or shown to somebody who decides. */
+export type Use = 'words' | 'rule' | 'shown';
+const SAID: FieldType[] = ['text', 'choice', 'number', 'integer', 'money', 'quantity', 'date', 'time', 'datetime', 'reference', 'period'];
+
 /** Everything that can be read at a place, grouped by where it comes from. What does not fit is at the end, with the reason. */
-export function sourcesFor(here: Here, wanted: Field): SourceGroup[] {
+export function sourcesFor(here: Here, use: Field | Use): SourceGroup[] {
   const { catalog, graph, step } = here;
+  /** An input; for the others anything of the right kind will do. */
+  const wanted: Field = typeof use === 'string' ? { type: 'text', title: '' } : use;
+  const suits = (field: Field) => (use === 'words' ? SAID.includes(field.type) : use === 'rule' ? SAID.includes(field.type) || field.type === 'boolean' || field.type === 'list' : use === 'shown' ? field.type !== 'record' : fits(wanted, field));
   const { sure, maybe } = step === START ? { sure: new Set<string>(), maybe: new Set<string>() } : knownAt(graph, step);
   const T = WORDS.data;
   const groups: SourceGroup[] = [];
@@ -235,13 +242,16 @@ export function sourcesFor(here: Here, wanted: Field): SourceGroup[] {
       const called = calledAt(here, path);
       if (!called) return;
       const one = { path, field, ...called, ...(skipped ? { skipped } : {}) };
-      const good = fits(wanted, field);
-      if (good && many) for (const take of takesFor(wanted, field)) all.push({ ...one, ...calledAt(here, path, take)!, take });
-      else if (good) all.push(one);
-      else if (!many && field.type === 'list' && NUMBERS.includes(wanted.type)) all.push({ ...one, ...calledAt(here, path, 'count')!, take: 'count' });
-      else if (closeTo(wanted, field)) near.push({ ...one, not: T.not(called.name, T.types[field.type], T.types[wanted.type]) });
+      const good = suits(field);
+      const counted = { ...one, ...calledAt(here, path, 'count')!, take: 'count' as const };
+      if (many && use === 'shown') return; // its list is shown, with columns
+      if (good && many && use === 'words') all.push(one); // one after the other
+      else if (good && many) for (const take of takesFor(wanted, field)) all.push({ ...one, ...calledAt(here, path, take)!, take });
+      else if (good) all.push(...(use === 'rule' && field.type === 'list' ? [counted, one] : [one]));
+      else if (!many && field.type === 'list' && NUMBERS.includes(wanted.type)) all.push(counted);
+      else if (typeof use !== 'string' && closeTo(wanted, field)) near.push({ ...one, not: T.not(called.name, T.types[field.type], T.types[wanted.type]) });
     };
-    if (node.type === 'record' && !node.whole) seen(root, node, false);
+    if (node.type === 'record' && !node.whole && typeof use !== 'string') seen(root, node, false);
     const inside = (path: string, of: Node, many: boolean, depth: number) => {
       for (const [key, field] of Object.entries(partsOf(catalog, of))) {
         if (field.hidden) continue;
@@ -272,9 +282,11 @@ export function sourcesFor(here: Here, wanted: Field): SourceGroup[] {
     if (!sure.has(id) && !maybe.has(id)) continue;
     const s = graph.steps.get(id)!;
     const node = resultOf(catalog, s);
+    // an action that changes a record leaves the same record behind: its data is offered where it came from
+    if (s.type === 'action' && actionOf(catalog, s.action)?.kind === 'change') continue;
     if (node) collect(s.title ?? T.step, `steps.${id}`, node, maybe.has(id) ? id : undefined);
   }
-  if (fits(wanted, { type: 'datetime', title: '' }) || fits(wanted, { type: 'number', title: '' })) {
+  if (use !== 'shown' && use !== 'rule' && (fits(wanted, { type: 'datetime', title: '' }) || fits(wanted, { type: 'number', title: '' }))) {
     const all: Source[] = (['now', 'run.startedAt', 'run.number'] as const).map((path) => ({ path, field: fieldAt(here, path)!.field, ...calledAt(here, path)! })).filter((s) => fits(wanted, s.field) && (wanted.type !== 'text' || s.path !== 'run.number'));
     if (all.length) groups.push({ title: T.process, all });
   }

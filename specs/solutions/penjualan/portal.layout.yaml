@@ -1,0 +1,166 @@
+# Susunan tampilan portal Penjualan (neudela-layout/v2). Nama halaman: <component>.<resource>. Nama yang boleh dipakai ada
+# di spec/layout.names.json portal; nama yang salah menggagalkan dev dan build.
+#
+# Empat tampilan bisa dipilih di kanan atas. Masing-masing punya gaya dan susunannya sendiri; yang tidak disebutnya
+# mengikuti bagian bersama di bawah. Yang pertama dipakai lebih dulu.
+#   Hutan      menu di kiri, dashboard lengkap                    untuk sehari-hari
+#   Pantauan   jalur ikon, rapat, banyak grafik dalam satu layar   untuk layar besar
+#   Laporan    menu di atas, isi di tengah, dibaca dari atas       untuk rapat
+#   Papan      pesanan sebagai papan menurut statusnya             untuk yang mengerjakannya
+apiVersion: neudela-layout/v2
+kind: FrontendLayout
+
+themes:
+  - name: Hutan
+    preset: forest
+    radius: lg
+    components: { card: { shadow: sm }, badge: { radius: full }, chart: { palette: brand } }
+
+  - name: Pantauan
+    primary: "#3b4cca"
+    neutral: gray
+    radius: sm
+    density: compact
+    components: { topbar: { tone: dark }, sidebar: { tone: dark }, table: { striped: true, lines: rows }, card: { shadow: none }, chart: { palette: brand } }
+    shell: { navigation: rail }
+    pages:
+      home:
+        rows:
+          - - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order.productOrder, title: Nilai penjualan, sum: total, date: creationDate }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order.productOrder, title: Pesanan, date: creationDate }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: bill.customerBill, title: Ditagihkan, sum: taxIncludedAmount, date: billDate }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: bill.customerBill, title: Belum dibayar, sum: remainingAmount, where: { state: [new, sent, partiallyPaid] }, note: "{count} tagihan masih terbuka" }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order.productOrder, title: Ditahan, where: { state: held }, note: Menunggu stok }] }
+            - { span: { base: 6, lg: 2 }, blocks: [{ block: metric, look: accent, page: order.productOrder, title: Dibatalkan, where: { state: cancelled }, date: creationDate, better: down }] }
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: trend, page: order.productOrder, by: creationDate, sum: total, chart: line, compare: true, title: Nilai penjualan }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: trend, page: order.productOrder, by: creationDate, title: Pesanan masuk }] }
+          - - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: breakdown, page: order.productOrder, by: state, title: Pesanan menurut status }] }
+            - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: ranking, page: order.productOrder, by: productOrderItem.productOffering, sum: productOrderItem.quantity, date: creationDate, title: Barang terlaris }] }
+            - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: ranking, page: order.productOrder, by: customer, sum: total, date: creationDate, title: Pelanggan terbesar }] }
+            - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: low, page: stock.productStock, of: productStockLevel, least: minStockLevel, title: Stok menipis }] }
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: order.productOrder, where: { state: held }, title: Pesanan ditahan, show: total, limit: 5 }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: bill.customerBill, where: { state: [new, sent, partiallyPaid] }, due: paymentDueDate, show: remainingAmount, title: Tagihan menunggu pembayaran, limit: 5 }] }
+
+  - name: Laporan
+    primary: "#0f5c63"
+    neutral: warm
+    radius: none
+    density: roomy
+    components: { card: { shadow: none }, table: { lines: rows }, badge: { radius: none }, chart: { palette: brand } }
+    shell: { navigation: top, width: centered }
+    defaults: { detail: { template: stacked } }
+    pages:
+      home:
+        rows:
+          - - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: filled, page: order.productOrder, title: Nilai penjualan, sum: total, date: creationDate }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, page: order.productOrder, title: Pesanan, date: creationDate }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, page: bill.customerBill, title: Belum dibayar, sum: remainingAmount, where: { state: [new, sent, partiallyPaid] }, note: "{count} tagihan masih terbuka" }] }
+          - - { span: 12, blocks: [{ block: trend, page: order.productOrder, by: creationDate, sum: total, chart: area, compare: true, total: true, title: Perjalanan nilai penjualan }] }
+          - - { span: { base: 12, md: 6 }, blocks: [{ block: ranking, page: order.productOrder, by: customer, sum: total, date: creationDate, title: Pelanggan terbesar, limit: 8 }] }
+            - { span: { base: 12, md: 6 }, blocks: [{ block: ranking, page: order.productOrder, by: productOrderItem.productOffering, sum: productOrderItem.quantity, date: creationDate, title: Barang terlaris, limit: 8 }] }
+          - - { span: 12, blocks: [{ block: breakdown, page: order.productOrder, by: state, chart: stacked, title: Pesanan menurut status }] }
+
+  - name: Papan
+    primary: "#b4451f"
+    neutral: warm
+    radius: xl
+    components: { topbar: { tone: brand }, card: { shadow: md, border: false }, button: { radius: full }, badge: { radius: full }, sidebar: { tone: surface }, chart: { palette: brand } }
+    shell: { navigation: left }
+    pages:
+      home:
+        look: banner
+        rows:
+          - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: order.productOrder, where: { state: held }, title: Pesanan ditahan, show: total, limit: 5 }] }
+            - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: bill.customerBill, where: { state: [new, sent, partiallyPaid] }, due: paymentDueDate, show: remainingAmount, title: Tagihan menunggu pembayaran, limit: 5 }] }
+          - - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: order.productOrder, title: Pesanan selesai, where: { state: completed } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: order.productOrder, title: Sedang ditahan, where: { state: held } }] }
+            - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: bill.customerBill, title: Tagihan lunas, where: { state: settled } }] }
+          - - { span: { base: 12, lg: 5 }, blocks: [{ block: recent, look: timeline, page: order.productOrder, by: creationDate, show: total, limit: 8, title: Yang baru masuk }] }
+            - span: { base: 12, lg: 7 }
+              blocks:
+                - { block: links, look: tiles, items: [{ page: order.productOrder, create: true, label: Buat pesanan }, { page: order.productOrder, label: Buka papan pesanan }, { page: party.organization, create: true, label: Pelanggan baru }] }
+                - { block: low, page: stock.productStock, of: productStockLevel, least: minStockLevel, title: Stok menipis }
+      order.productOrder:
+        statusField: state
+        list: { view: board, columns: [number, state, customer, total, creationDate], sort: -creationDate, pageSize: 25 }
+        detail: { related: [{ page: stock.reserveProductStock, label: Stok yang ditahan }, { page: order.cancelProductOrder, label: Pembatalan }] }
+
+# ── bersama ──
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - { pages: [home, search] }
+    - { group: Penjualan, pages: [order.productOrder, bill.customerBill, party.organization, party.individual] }
+    - { group: Barang, pages: [catalog.productOffering, stock.productStock, catalog.productOfferingPrice, catalog.category] }
+    - { group: Pengguna dan hak, pages: [people.person, people.role, people.grant, people.auditLog] }
+    - { pages: [menu] }
+  # isinya sudah menjadi tab di halaman yang memilikinya, atau diatur di layar hak
+  hidden: [order.cancelProductOrder, stock.reserveProductStock, bill.appliedCustomerBillingRate, people.feature, people.rolePermission]
+
+defaults: { form: { mode: auto, afterCreate: record } }
+
+pages:
+  home:
+    rows:
+      - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: order.productOrder, where: { state: held }, title: Pesanan ditahan, show: total }] }
+        - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: bill.customerBill, where: { state: [new, sent, partiallyPaid] }, due: paymentDueDate, show: remainingAmount, title: Tagihan menunggu pembayaran }] }
+      - - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, look: filled, page: order.productOrder, title: Nilai penjualan, sum: total, date: creationDate, icon: TrendingUp }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: order.productOrder, title: Pesanan masuk, date: creationDate, icon: ShoppingCart }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: bill.customerBill, title: Ditagihkan, sum: taxIncludedAmount, date: billDate, icon: ReceiptText }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: bill.customerBill, title: Belum dibayar, sum: remainingAmount, where: { state: [new, sent, partiallyPaid] }, note: "{count} tagihan masih terbuka", icon: Wallet }] }
+      - - { span: { base: 12, lg: 8 }, blocks: [{ block: trend, page: order.productOrder, by: creationDate, sum: total, chart: area, compare: true, total: true, title: Nilai penjualan }] }
+        - { span: { base: 12, lg: 4 }, blocks: [{ block: breakdown, page: order.productOrder, by: state, title: Pesanan menurut status }] }
+      - - { span: { base: 12, md: 6, lg: 4 }, blocks: [{ block: trend, page: order.productOrder, by: creationDate, title: Pesanan per hari }] }
+        - { span: { base: 12, md: 6, lg: 4 }, blocks: [{ block: ranking, page: order.productOrder, by: productOrderItem.productOffering, sum: productOrderItem.quantity, date: creationDate, title: Barang terlaris }] }
+        - { span: { base: 12, md: 12, lg: 4 }, blocks: [{ block: ranking, page: order.productOrder, by: customer, sum: total, date: creationDate, title: Pelanggan terbesar }] }
+      - - { span: { base: 12, lg: 6 }, blocks: [{ block: low, page: stock.productStock, of: productStockLevel, least: minStockLevel, title: Stok menipis }] }
+        - { span: { base: 12, lg: 6 }, blocks: [{ block: recent, page: order.productOrder, by: creationDate, show: total, limit: 5, title: Pesanan terbaru }] }
+
+  order.productOrder:
+    statusField: state
+    list: { columns: [number, state, customer, total, creationDate], sort: -creationDate }
+    detail:
+      rows:
+        - - { span: { base: 12, lg: 8 }, blocks: [{ block: key-value, title: Pesanan, items: [customer, total, priority, cancellationReason], display: grid }, { block: collection, source: productOrderItem }] }
+          - { span: { base: 12, lg: 4 }, blocks: [{ block: timeline }, { block: collection, source: note }] }
+      related: [{ page: stock.reserveProductStock, label: Stok yang ditahan }, { page: order.cancelProductOrder, label: Pembatalan }]
+  order.cancelProductOrder:
+    statusField: state
+    list: { sort: -creationDate }
+
+  bill.customerBill:
+    statusField: state
+    list: { columns: [billNo, state, customer, taxIncludedAmount, remainingAmount, paymentDueDate], sort: -billDate }
+    detail: { related: [{ page: bill.appliedCustomerBillingRate, label: Rincian }] }
+
+  party.organization:
+    statusField: status
+    detail: { related: [{ page: order.productOrder, label: Pesanan, columns: [number, state, total, creationDate] }, { page: bill.customerBill, label: Tagihan, columns: [billNo, state, taxIncludedAmount, remainingAmount, paymentDueDate] }] }
+  party.individual:
+    statusField: status
+    detail: { related: [{ page: order.productOrder, label: Pesanan, columns: [number, state, total, creationDate] }, { page: bill.customerBill, label: Tagihan, columns: [billNo, state, taxIncludedAmount, remainingAmount, paymentDueDate] }] }
+
+  catalog.productOffering:
+    statusField: lifecycleStatus
+    list: { columns: [name, lifecycleStatus, category, price, lastUpdate] }
+    detail: { related: [{ page: stock.productStock, label: Stok }] }
+  catalog.productOfferingPrice: { statusField: lifecycleStatus }
+  catalog.category: { statusField: lifecycleStatus }
+
+  stock.productStock:
+    statusField: productStockStatusType
+    list: { columns: [name, product, productStockLevel, minStockLevel, productStockStatusType, lastUpdate] }
+  stock.reserveProductStock:
+    statusField: reserveProductStockState
+    list: { sort: -creationDate }
+
+  people.person:
+    statusField: status
+    detail: { related: [{ page: people.grant, label: Peran }] }
+  people.role:
+    statusField: status
+    detail: { related: [{ page: people.grant, label: Pemegangnya }] }
+  people.grant: { list: { sort: -startDate } }
+  people.auditLog: { list: { sort: -occurredAt } }

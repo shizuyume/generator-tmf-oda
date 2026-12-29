@@ -1,0 +1,56 @@
+package {{.C.Package}}
+
+import (
+{{- if .C.Behavior.UsesJSON}}
+	"encoding/json"
+{{end}}
+	"github.com/gin-gonic/gin"
+
+{{- range .C.EngineResources}}
+	"{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
+{{- end}}
+	"{{.Module}}/internal/platform/effect"
+	"{{.Module}}/internal/platform/numbers"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// doings are what can be done with the records of the API beside what its spec says, with all that
+// follows from it: from the behavior of the component.
+var doings = {{.C.Behavior.Effects}}
+
+// kinds are the records it is done with.
+var kinds = {{.C.Behavior.Kinds}}
+
+// zone is where the dates in numbers and conditions are meant.
+var zone = numbers.Zone({{quote .C.Zone}})
+
+// engine carries the actions out.
+func engine(d runtime.Deps) *effect.Engine {
+	return &effect.Engine{Component: Name, DB: d.DB, Zone: zone, Nobody: {{quote .C.Behavior.Nobody}}, Resources: kinds, Records: map[string]effect.Records{
+{{- range .C.EngineResources}}
+		{{quote .Name}}: {{.Package}}.NewRecords(d),
+{{- end}}
+	}}
+}
+
+// actionRoutes adds the actions, what takes them back, and what can be done to a record now.
+func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
+	(&effect.API{
+		Engine:  engine(d),
+		Actions: doings,
+		Segments: map[string]string{
+{{- range .C.EngineResources}}
+			{{quote .Name}}: {{quote .Segment}},
+{{- end}}
+		},
+		Guard: d.Guard,
+		RBAC:  d.RBAC,
+		Words: map[string]string{
+{{- range $code, $words := .C.Behavior.Words}}
+			{{quote $code}}: {{quote $words}},
+{{- end}}
+		},
+		Editable:  []string{ {{- range .C.EngineResources}}{{if .Ops.Update}}{{quote .Name}}, {{end}}{{end -}} },
+		Deletable: []string{ {{- range .C.EngineResources}}{{if .Ops.Delete}}{{quote .Name}}, {{end}}{{end -}} },
+	}).Register(rg)
+}

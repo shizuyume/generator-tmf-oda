@@ -1,0 +1,380 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "procurement",
+ "title": "Pengadaan",
+ "language": "id",
+ "source": {
+  "domain": "procurement"
+ },
+ "revision": "0000000000000000",
+ "basePath": "/api/procurement/v1",
+ "resources": {
+  "purchaseOrder": {
+   "title": "Pembelian",
+   "nameField": [
+    "number"
+   ],
+   "path": "/purchaseOrder",
+   "fields": {
+    "number": {
+     "type": "text",
+     "title": "Nomor"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "draft",
+       "title": "Draf"
+      },
+      {
+       "value": "approved",
+       "title": "Disetujui"
+      },
+      {
+       "value": "sent",
+       "title": "Dikirim"
+      },
+      {
+       "value": "received",
+       "title": "Diterima"
+      },
+      {
+       "value": "closed",
+       "title": "Ditutup"
+      },
+      {
+       "value": "cancelled",
+       "title": "Dibatalkan"
+      }
+     ]
+    },
+    "supplier": {
+     "type": "reference",
+     "title": "Pemasok",
+     "to": "supplier.organization"
+    },
+    "totalAmount": {
+     "type": "number",
+     "title": "Nilai pembelian"
+    },
+    "line": {
+     "type": "list",
+     "title": "Barang",
+     "of": {
+      "sku": {
+       "type": "text",
+       "title": "Kode barang"
+      },
+      "quantity": {
+       "type": "integer",
+       "title": "Jumlah"
+      },
+      "unitPrice": {
+       "type": "number",
+       "title": "Harga satuan"
+      }
+     }
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  }
+ },
+ "events": {
+  "procurement.purchaseOrder.created": {
+   "title": "Pembelian dibuat",
+   "resource": "purchaseOrder",
+   "eventType": "PurchaseOrderCreateEvent",
+   "exchange": "procurement.events",
+   "permission": "procurement:purchaseOrder:read"
+  },
+  "procurement.purchaseOrder.changed": {
+   "title": "Pembelian berubah",
+   "resource": "purchaseOrder",
+   "eventType": "PurchaseOrderAttributeValueChangeEvent",
+   "exchange": "procurement.events",
+   "permission": "procurement:purchaseOrder:read"
+  },
+  "procurement.purchaseOrder.stateChanged": {
+   "title": "Pembelian berubah status",
+   "resource": "purchaseOrder",
+   "eventType": "PurchaseOrderStateChangeEvent",
+   "exchange": "procurement.events",
+   "permission": "procurement:purchaseOrder:read"
+  },
+  "procurement.purchaseOrder.deleted": {
+   "title": "Pembelian dihapus",
+   "resource": "purchaseOrder",
+   "eventType": "PurchaseOrderDeleteEvent",
+   "exchange": "procurement.events",
+   "permission": "procurement:purchaseOrder:read"
+  }
+ },
+ "actions": {
+  "procurement.purchaseOrder.approve": {
+   "title": "Setujui pembelian",
+   "resource": "purchaseOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/purchaseOrder/{record}/approve",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pembelian sekarang"
+    }
+   ],
+   "undo": {
+    "action": "procurement.purchaseOrder.undoApprove",
+    "input": {
+     "record": "output.record",
+     "done": "output.done"
+    },
+    "title": "Kembalikan status"
+   },
+   "permission": "procurement:purchaseOrder:approve",
+   "emits": [
+    "procurement.purchaseOrder.changed",
+    "procurement.purchaseOrder.stateChanged"
+   ]
+  },
+  "procurement.purchaseOrder.send": {
+   "title": "Kirim ke pemasok",
+   "resource": "purchaseOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/purchaseOrder/{record}/send",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pembelian sekarang"
+    }
+   ],
+   "undo": {
+    "never": "Pemasok sudah menerima pesanannya."
+   },
+   "permission": "procurement:purchaseOrder:send",
+   "emits": [
+    "procurement.purchaseOrder.changed",
+    "procurement.purchaseOrder.stateChanged"
+   ]
+  },
+  "procurement.purchaseOrder.close": {
+   "title": "Tutup pembelian",
+   "resource": "purchaseOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/purchaseOrder/{record}/close",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pembelian sekarang"
+    }
+   ],
+   "undo": {
+    "never": "Pembelian yang ditutup tidak dibuka lagi."
+   },
+   "permission": "procurement:purchaseOrder:close",
+   "emits": [
+    "procurement.purchaseOrder.changed",
+    "procurement.purchaseOrder.stateChanged"
+   ]
+  },
+  "procurement.purchaseOrder.cancel": {
+   "title": "Batalkan pembelian",
+   "resource": "purchaseOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/purchaseOrder/{record}/cancel",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder",
+     "required": true
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada status pembelian sekarang"
+    }
+   ],
+   "undo": {
+    "never": "Pembelian yang dibatalkan tidak dihidupkan lagi."
+   },
+   "permission": "procurement:purchaseOrder:cancel",
+   "emits": [
+    "procurement.purchaseOrder.changed",
+    "procurement.purchaseOrder.stateChanged"
+   ]
+  },
+  "procurement.purchaseOrder.undoApprove": {
+   "title": "Kembalikan status",
+   "resource": "purchaseOrder",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/purchaseOrder/{record}/undoApprove",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Data",
+     "to": "procurement.purchaseOrder",
+     "required": true
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pembelian",
+     "to": "procurement.purchaseOrder"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "refusals": [
+    {
+     "code": "changed-since",
+     "title": "Datanya sudah diubah lagi"
+    }
+   ],
+   "undo": {
+    "never": "Pembatalan tidak dibatalkan lagi."
+   },
+   "permission": "procurement:purchaseOrder:undoApprove",
+   "emits": [
+    "procurement.purchaseOrder.changed",
+    "procurement.purchaseOrder.stateChanged"
+   ],
+   "hidden": true
+  }
+ },
+ "queries": {
+  "procurement.purchaseOrder.find": {
+   "title": "Cari pembelian",
+   "resource": "purchaseOrder",
+   "call": {
+    "method": "GET",
+    "path": "/purchaseOrder"
+   },
+   "filters": [
+    "status",
+    "number"
+   ],
+   "permission": "procurement:purchaseOrder:list"
+  }
+ }
+}

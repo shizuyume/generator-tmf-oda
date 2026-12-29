@@ -1,0 +1,53 @@
+package flow
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"example.com/svc/internal/platform/flow/rules"
+)
+
+const longestAbsence = 60 * 24 * time.Hour
+
+// absence is a time in which somebody else decides for a person.
+type absence struct {
+	ID             string
+	Person         string
+	PersonName     string
+	Substitute     string
+	SubstituteName string
+	From, Until    time.Time
+	Reason         string
+	roles          []string
+}
+
+// standsIn adds to a person whom they stand in for at the moment. The roles are those the absent person
+// has now, when they can be asked for; else those they had when they went.
+func (e *Engine) standsIn(ctx context.Context, p rules.Person) (rules.Person, error) {
+	rows, err := e.DB.WithContext(ctx).Raw(`SELECT "person", COALESCE("person_name", ''), array_to_string("roles", E'\n') FROM "flow_absence"
+		WHERE "substitute" = ? AND "from_at" <= now() AND "until_at" > now() ORDER BY "from_at"`, p.ID).Rows()
+	if err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	p.For = nil
+	for rows.Next() {
+		var x rules.Person
+		var roles string
+		if err := rows.Scan(&x.ID, &x.Name, &roles); err != nil {
+			return p, err
+		}
+		x.Roles = slices.DeleteFunc(lines(roles), func(role string) bool { return !e.stillHas(ctx, x.ID, role) })
+		p.For = append(p.For, x)
+	}
+	return p, rows.Err()
+}
+
+func (e *Engine) stillHas(ctx context.Context, person, role string) bool {
+	if e.People == nil {
+		return true
+	}
+	people, ok := e.People.Holders(ctx, role)
+	return !ok || slices.ContainsFunc(people, func(p rules.Person) bool { return p.ID == person })
+}

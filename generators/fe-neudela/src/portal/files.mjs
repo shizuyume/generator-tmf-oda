@@ -6,9 +6,11 @@ import {
   configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs,
 } from '../emitApp.mjs';
 import { fixedFiles, readFixed } from '../scaffold.mjs';
+import { ICONS } from '../validate.mjs';
 import { code, quote, tsLiteral } from '../tsLiteral.mjs';
 import { JOINTS, joined } from './joints.mjs';
 import { PORTAL_LAYOUT_VERSION, portalLayoutSchema, portalNames } from './layout.mjs';
+import { flowsTs } from './flows.mjs';
 import { mergedApp } from './merge.mjs';
 import { mockFiles } from './mock.mjs';
 import { keyOf } from './names.mjs';
@@ -31,6 +33,15 @@ function componentsTs(spec) {
     ...(id === app.flow?.component ? { engine: true } : {}),
   }]));
   const resources = Object.fromEntries(Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.pages ?? {}).map(([name, { config }]) => [keyOf(id, name), { noun: config.list.card.noun[0], page: keyOf(id, name) }])));
+  // a step can need another right than one named after it, on another collection even: cancelling makes a cancellation
+  const rights = Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).flatMap(([name, r]) => {
+    const collection = `${c.api.basePath}${c.services.find((s) => s.name === c.pages[name].service).path}`;
+    return [...Object.entries(r.steps ?? {}), ...(r.create ? [['create', r.create]] : [])].flatMap(([action, { right }]) => {
+      const [, other, wanted] = (right ?? '').split(':');
+      const needs = `${c.api.basePath}/${other}`;
+      return !right || (needs === collection && wanted === action) ? [] : [{ path: collection, action, needs, right: wanted }];
+    });
+  }));
   const refusals = Object.assign({}, ...Object.values(app.components).map((c) => c.refusals ?? {}).reverse());
   return `// The components of this application, and what its amounts are in: from its solution.yaml.
 export interface Component {
@@ -57,14 +68,21 @@ export const TIME_ZONE = ${quote(app.meta.timeZone)};
 /** What a record is called, and its page: for whatever names it as \`order.productOrder\`. */
 export const RESOURCES: Record<string, { noun: string; page: string }> = ${tsLiteral(resources, 0, 'export const RESOURCES: Record<string, { noun: string; page: string }> = '.length)};
 
+/** Actions of a page that need another right than the one of their name: of the collection at \`needs\`. */
+export const RIGHTS: { path: string; action: string; needs: string; right: string }[] = ${tsLiteral(rights, 0, 'export const RIGHTS: { path: string; action: string; needs: string; right: string }[] = '.length)};
+
 /** Why a component refuses something, by the word it gives for it. */
 export const REFUSALS: Record<string, string> = ${tsLiteral(refusals, 0, 'export const REFUSALS: Record<string, string> = '.length)};
 `;
 }
 
+/** What a step needs is with the rights (src/portal/components.ts), not with how it is sent. */
+const withoutRight = ({ right: _right, ...request }) => request;
+const withoutRights = ({ create, steps, ...records }) => ({ ...records, ...(create ? { create: withoutRight(create) } : {}), ...(steps ? { steps: Object.fromEntries(Object.entries(steps).map(([name, s]) => [name, withoutRight(s)])) } : {}) });
+
 /** How the records of each page are kept, for the services of the app and for its mock API. */
 function recordsTs(spec) {
-  const all = Object.fromEntries(Object.entries(spec.app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).map(([name, { filters: _filters, ...records }]) => [`${id}.${name}`, records])));
+  const all = Object.fromEntries(Object.entries(spec.app.components).flatMap(([id, c]) => Object.entries(c.records ?? {}).map(([name, { filters: _filters, ...records }]) => [`${id}.${name}`, withoutRights(records)])));
   return `// How the attributes the pages show are kept in the records of each API: from the capabilities of the components.
 import type { Collection } from '../portal/shape';
 
@@ -110,11 +128,16 @@ function sourceOf(spec, merged, key) {
   const { list, detail } = config;
   const shape = component.records?.[name]?.shape;
   const title = detail.header.titleFrom ?? { path: detail.header.title };
-  // what tells two of the same name apart: what it costs, or what kind it is
+  // what tells two of the same name apart: what it costs and what it belongs to; of a number, what it is about
   const amount = shape && Object.entries(shape).find(([, a]) => a.kind === 'money');
   const relation = shape && Object.entries(shape).find(([, a]) => a.kind === 'reference' && a.to);
   const own = Object.values(component.lookups).find((l) => l.to.length === 1 && keyOf(id, l.to[0]) === key && l.detail);
-  const detailExpr = own ? { path: own.detail } : amount && !detail.header.titleFrom && !relation ? { money: amount[0], unit: `${amount[0]}Unit` } : relation && !readBy(title).includes(relation[0]) ? { pick: [`${relation[0]}.name`] } : undefined;
+  const numbered = shape && (shape[detail.header.title]?.at === 'id' || /(No|Number|number)$/.test(detail.header.title));
+  const says = [
+    ...(amount && !numbered && !detail.header.titleFrom ? [{ money: amount[0], unit: `${amount[0]}Unit` }] : []),
+    ...(relation && !readBy(title).includes(relation[0]) ? [{ pick: [`${relation[0]}.name`] }] : []),
+  ];
+  const detailExpr = own ? { path: own.detail } : says.length > 1 ? { parts: says.map((expr) => ({ expr })), sep: ' · ' } : says[0];
   return {
     page: key,
     title: list.card.noun[0].charAt(0).toUpperCase() + list.card.noun[0].slice(1),
@@ -123,13 +146,14 @@ function sourceOf(spec, merged, key) {
     ...(detailExpr ? { detail: detailExpr } : {}),
     fields: [...new Set(['id', ...readBy(title), ...readBy(detailExpr)])],
     searched: [list.card.searchParam].flat(),
+    ...((date) => (date ? { date } : {}))(list.columns.find((c) => c.render === 'datetime-stack' && c.sortable)?.key),
   };
 }
 
 function lookupsTs(spec, merged) {
   const { app } = spec;
   const lookups = Object.entries(app.components).flatMap(([id, c]) => Object.entries(c.lookups ?? {}).map(([name, l]) => [`${id}.${name}`, { ...l, to: l.to.map((t) => keyOf(id, t)) }]));
-  const pages = sorted([...lookups.flatMap(([, l]) => l.to), ...(app.search ?? [])]);
+  const pages = sorted(Object.entries(app.components).flatMap(([id, c]) => Object.keys(c.pages ?? {}).map((name) => keyOf(id, name))));
   const sources = Object.fromEntries(pages.map((key) => [key, sourceOf(spec, merged, key)]));
   const services = sorted(pages.map((key) => merged.app.pages[key].service));
   const value = Object.fromEntries(lookups.map(([key, { to, noun, labelFields = ['name'], detail, where }]) => [key, {
@@ -217,6 +241,23 @@ Object.assign(PAGES, ${tsLiteral(entries, 0, 'Object.assign(PAGES, '.length)} sa
 `;
 }
 
+/** Icons a figure of the Overview can have without the app being generated again; a layout adds its own. */
+const FIGURE_ICONS = ['Activity', 'Banknote', 'Boxes', 'CalendarClock', 'ChartLine', 'CircleAlert', 'CircleCheck', 'ClipboardList', 'Clock3', 'Coins', 'FileText', 'HandCoins', 'Inbox', 'Package', 'Percent', 'ReceiptText', 'ShoppingBag', 'ShoppingCart', 'Star', 'Target', 'TrendingUp', 'Truck', 'Users', 'Wallet', 'Warehouse'];
+function figureIcons(layout) {
+  const named = [...layout.matchAll(/\bicon:\s*"?([A-Z][A-Za-z0-9]*)/g)].map(([, icon]) => icon).filter((icon) => ICONS.has(icon));
+  const all = sorted([...FIGURE_ICONS, ...named]);
+  return `import type { LucideIcon } from 'lucide-react';
+import {
+${all.map((n) => `  ${n} as ${n}Figure,`).join('\n')}
+} from 'lucide-react';
+
+/** For the figures of the Overview (\`icon\` of a metric). */
+export const FIGURE_ICONS: Record<string, LucideIcon> = {
+${all.map((n) => `  ${n}: ${n}Figure,`).join('\n')}
+};
+`;
+}
+
 function envTs(spec, merged) {
   const { api, meta } = merged.app;
   return `// Every service of a portal has its whole address, so there is nothing to put in front of it.
@@ -260,7 +301,7 @@ export default defineConfig(({ mode }) => {
       react(),
       layoutYaml(),
       // in this order: who asks and whether they may, the components, the processes, and last what nobody knows
-      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? ', flowMock({ ...FLOWS, runs: runs?.count })' : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
+      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? `, flowMock(${runs ? '{ ...FLOWS, runs: runs?.count }' : 'FLOWS'})` : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
     ],
     build: { target: 'es2022' },
     server: {
@@ -285,7 +326,8 @@ const LAYOUT_LINE = '# yaml-language-server: $schema=./layout.schema.json\n';
 
 /**
  * Every file of the portal. `layout` = the text of its layout file; `examples` = records for its mock API, by page,
- * in the names of the pages (specs/solutions/<name>/examples.yaml).
+ * in the names of the pages (specs/solutions/<name>/examples.yaml); `flows` = { capabilities, documents }: what the
+ * components can do, and the flow files of the application.
  */
 export function portalFiles(spec, { layout = starterPortalLayout(spec), examples = {}, flows } = {}) {
   const merged = mergedApp(spec);
@@ -294,6 +336,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   for (const rel of fixedFiles()) if (!NOT_HERE.test(rel)) put(rel, joined(rel, readFixed(rel)));
   for (const file of Object.keys(JOINTS)) if (!files.has(file)) throw new Error(`portal joints: there is no template/files/${file} any more`);
   for (const [rel, content] of partsOf(spec)) put(rel, content);
+  if (flows && files.has('mock/flow.ts')) put('mock/flows.ts', flowsTs(spec, flows));
 
   put('package.json', packageJson(merged));
   put('package-lock.json', packageLock(merged));
@@ -307,7 +350,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   put('src/app/records.ts', recordsTs(spec));
   put('src/app/services.ts', servicesTs(spec, merged));
   put('src/app/lookups.ts', lookupsTs(spec, merged));
-  put('src/app/icons.ts', iconsTs(merged));
+  put('src/app/icons.ts', `${iconsTs(merged)}\n${figureIcons(layout)}`);
   put('src/app/shell.tsx', shellTsx(spec, merged, files));
   put('src/app/summary.ts', summaryTs(merged));
   put('src/app/pages.ts', portalPagesTs(spec, merged, files));
@@ -320,7 +363,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   }
   put('src/types/portal.ts', typesTs(merged));
   put('src/types/index.ts', typesIndex(merged));
-  for (const [rel, content] of mockFiles(spec, { examples, flows })) put(rel, content);
+  for (const [rel, content] of mockFiles(spec, { examples })) put(rel, content);
   // the menu and the rights of a layout: only what this portal has
   const names = portalNames(spec, merged);
   const screens = new Set(screensOf(spec, files).map((n) => n.page));

@@ -64,7 +64,7 @@ export default function SearchPage() {
       <search className="po-search">
         <NeuronInput
           autoFocus
-          type="search"
+          enterKeyHint="search"
           aria-label={WORDS.search.label}
           placeholder={WORDS.search.label}
           value={typed}

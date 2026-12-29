@@ -102,7 +102,9 @@ function inputs(fields, given, body, at = '', inPath = () => false) {
   for (const key of Object.keys(fields ?? {}).sort()) {
     const f = fields[key], v = isEmpty(given[key]) ? f.default : given[key];
     if (isEmpty(v)) { if (f.required) throw new Problem(at + key, 'required'); continue; }
-    if (!inPath(key, v)) put(body, f.at ?? key, sent(f, at + key, v));
+    if (inPath(key, v)) continue;
+    if ((f.at ?? key) === 'this') Object.assign(body, sent(f, at + key, v)); // a row that is a reference itself
+    else put(body, f.at ?? key, sent(f, at + key, v));
   }
   return body;
 }
@@ -189,7 +191,7 @@ const value = (f, v) => (f.type === 'reference' ? plain(v)
 function names(doc, fields) {
   const out = {};
   for (const key of Object.keys(fields ?? {}).sort()) {
-    const v = value(fields[key], read(doc, fields[key].at ?? key));
+    const at = fields[key].at ?? key, v = value(fields[key], at === 'this' ? doc : read(doc, at));
     if (v !== undefined) put(out, key, v);
   }
   return out;

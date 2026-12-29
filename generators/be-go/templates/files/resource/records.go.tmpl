@@ -1,0 +1,154 @@
+package {{.R.Package}}
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/effect"
+	"{{.Module}}/internal/platform/filter"
+	"{{.Module}}/internal/platform/idempotency"
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/runtime"
+)
+{{$class := .R.Root.Class}}
+// given are the attributes of a new record that the service fills in by itself.
+var given = []string{ {{- range $i, $a := .C.Given .R}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }
+
+// records are the records of {{.R.Name}} as actions use them (package effect): in their JSON
+// representation, with the checks and the events of the service.
+type records struct{ *service }
+
+// NewRecords gives actions the records of {{.R.Name}}.
+func NewRecords(d runtime.Deps) effect.Records { return records{NewService(d).(*service)} }
+
+func (records) Table() string { return rootTable }
+
+func (r records) Asked(ctx context.Context, body jsonx.Obj, all bool) (effect.Doc, error) {
+	body, err := r.hooks.BeforeCreate(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	if !all {
+		body = jsonx.Keep(body, createProps)
+	}
+	var errs jsonx.Errs
+	decode{{$class}}(body, "", &errs).validate("", true, &errs)
+	if err := effect.Wrong(&errs, given...); err != nil {
+		return nil, err
+	}
+	return effect.DocOf(body)
+}
+
+func (r records) Find(ctx context.Context, tx *gorm.DB, filters []string, limit int) ([]effect.Doc, error) {
+	fq, err := filter.{{if .C.Full}}BuildTree(filterTree{{else}}Build(&filterSchema{{end}}, url.Values{"filter": filters, "sort": {"id"}}, r.limits)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	rows, _, err := r.repo.list(tx.WithContext(ctx), fq, nil, 0, limit)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	out := make([]effect.Doc, len(rows))
+	for i := range rows {
+		s, err := stored(to{{$class}}Response(&rows[i], ""))
+		if err != nil {
+			return nil, err
+		}
+		out[i] = s.Doc
+	}
+	return out, nil
+}
+
+func (r records) Read(ctx context.Context, tx *gorm.DB, id string) (*effect.Stored, error) {
+	m, err := r.repo.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, nil
+	}
+	return stored(to{{$class}}Response(m, ""))
+}
+
+func (r records) Hold(ctx context.Context, tx *gorm.DB, ids []string) error {
+	var held []string
+	err := tx.WithContext(ctx).Model(&model.{{$class}}{}).Where("id IN ?", ids).Order("id").
+		Clauses(clause.Locking{Strength: "UPDATE"}).Pluck("id", &held).Error
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+func (r records) Taken(ctx context.Context, tx *gorm.DB, id string) (bool, error) {
+	exists, _, err := r.repo.state(tx.WithContext(ctx), id)
+	if err != nil {
+		return false, apperr.Internal(err)
+	}
+	return exists, nil
+}
+
+func (r records) Make(ctx context.Context, tx *gorm.DB, doc effect.Doc) (*effect.Stored, error) {
+	in, err := payload(doc, true)
+	if err != nil {
+		return nil, err
+	}
+	out, err := r.insert(ctx, tx, in, idempotency.Request{}{{if not (.C.SeedsAsPosted .R)}}, false{{end}})
+	if err != nil {
+		return nil, err
+	}
+	return stored(*out)
+}
+
+func (r records) Save(ctx context.Context, tx *gorm.DB, id string, set effect.Doc) (*effect.Stored, error) {
+	in, err := payload(set, false)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := r.hold(ctx, tx, "update", id, nil)
+	if err != nil {
+		return nil, err
+	}
+	before := to{{$class}}Response(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := to{{$class}}Response(after, "")
+	if err := r.changed(ctx, tx, cur, after, before, &out); err != nil {
+		return nil, err
+	}
+	return stored(out)
+}
+
+func (r records) Drop(ctx context.Context, tx *gorm.DB, id string) error {
+	return r.remove(ctx, tx, id, nil)
+}
+
+// payload is what an action writes, checked like a request for the same. create: a whole record.
+func payload(doc effect.Doc, create bool) (*{{.R.Root.InputName}}, error) {
+	body, err := effect.Body(doc)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decode{{$class}}(body, "", &errs)
+	in.validate("", create, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+func stored(r {{$class}}Response) (*effect.Stored, error) {
+	return effect.StoredAs(r, *r.ID, r.Href, r.RowVersion)
+}

@@ -239,6 +239,17 @@ const EN = {
       'about-open': () => 'It is not chosen which record this process is about, so it is not shown on the page of any.',
     } as Record<string, (p: Record<string, any>) => string>,
     other: 'Something here is not right yet.',
+    /** The same where there is only room for a few words: on a card. */
+    short: {
+      shape: 'Not written correctly', 'start-missing': 'Nothing starts it yet', 'id-taken': 'Mixed up with another step', 'next-missing': 'What comes next is missing', 'step-missing': 'It leads to nothing', 'branch-missing': 'It needs two ways', 'outcome-missing': 'No answer to choose yet',
+      unreachable: 'Nobody comes here', 'no-end': 'It never ends', loop: 'It goes round for ever', 'outside-branch': 'It leaves its ways', 'end-in-branch': 'It ends too early', 'no-join': 'Where do they meet?', 'action-missing': 'What it does is missing', 'event-missing': 'What it waits for is missing',
+      'find-missing': 'What it looks up is missing', 'flow-missing': 'Which flow is missing', 'action-gone': 'Its action is gone', 'event-gone': 'This does not happen any more', 'find-gone': 'What it looks up is gone', 'flow-gone': 'Its flow is gone', 'input-unknown': 'An input is not asked for', 'input-type': 'The wrong kind of data',
+      'operator-type': 'Cannot be compared like this', 'field-unknown': 'Its data is gone', 'field-later': 'Data may not be there', 'many-values': 'Which one of the list?', 'match-missing': 'Which one is it?', 'undo-open': 'It cannot be undone', 'who-missing': 'Nobody decides yet', 'who-unknown': 'The role does not exist',
+      'too-many': 'Too many', 'too-long': 'Too long',
+    } as Record<string, string>,
+    /** …and there is more. */
+    more: (words: string, n: number) => `${words}, and ${n} more`,
+    notes: (n: number) => s(n, 'note', 'notes'),
     act: { connect: 'Connect it', remove: 'Remove it', replace: (title: string) => `Use “${title}”`, byHand: 'Let somebody undo it', leave: 'Leave it as it is', own: 'Choose what happens', circle: 'Show where', pick: 'Choose one', other: 'Choose another one', instead: 'Say what to use instead', limit: 'Set a time limit', name: 'Give it a name', time: 'Choose what happens' },
   },
 
@@ -525,6 +536,15 @@ const ID: typeof EN = {
       'about-open': () => 'Data yang dimaksud proses ini belum dipilih, jadi prosesnya tidak tampil di halaman data mana pun.',
     },
     other: 'Ada yang belum benar di sini.',
+    short: {
+      shape: 'Bentuknya tidak benar', 'start-missing': 'Belum ada yang memulainya', 'id-taken': 'Tertukar dengan langkah lain', 'next-missing': 'Langkah berikutnya belum ada', 'step-missing': 'Tujuannya sudah tidak ada', 'branch-missing': 'Jalurnya kurang dari dua', 'outcome-missing': 'Belum ada jawabannya',
+      unreachable: 'Tidak pernah tercapai', 'no-end': 'Tidak pernah selesai', loop: 'Berputar terus', 'outside-branch': 'Keluar dari jalurnya', 'end-in-branch': 'Berakhir sebelum bertemu', 'no-join': 'Titik temunya belum dipilih', 'action-missing': 'Aksinya belum dipilih', 'event-missing': 'Yang ditunggu belum dipilih',
+      'find-missing': 'Yang dicari belum dipilih', 'flow-missing': 'Alurnya belum dipilih', 'action-gone': 'Aksinya sudah tidak ada', 'event-gone': 'Kejadiannya sudah tidak ada', 'find-gone': 'Yang dicari sudah tidak ada', 'flow-gone': 'Alurnya sudah tidak ada', 'input-unknown': 'Ada isian yang tidak diminta', 'input-type': 'Jenis datanya tidak cocok',
+      'operator-type': 'Cara membandingnya keliru', 'field-unknown': 'Datanya sudah tidak ada', 'field-later': 'Datanya belum tentu ada', 'many-values': 'Pilih yang mana dari daftar', 'match-missing': 'Kejadian yang mana?', 'undo-open': 'Tidak bisa dibatalkan', 'who-missing': 'Belum ada yang memutuskan', 'who-unknown': 'Perannya tidak ada',
+      'too-many': 'Terlalu banyak', 'too-long': 'Terlalu lama',
+    },
+    more: (words, n) => `${words}, dan ${n} lagi`,
+    notes: (n) => `${n} catatan`,
     act: { connect: 'Sambungkan', remove: 'Hapus', replace: (title) => `Pakai “${title}”`, byHand: 'Serahkan ke orang', leave: 'Biarkan', own: 'Atur sendiri', circle: 'Lihat letaknya', pick: 'Pilih salah satu', other: 'Pilih yang lain', instead: 'Isi penggantinya', limit: 'Beri batas waktu', name: 'Beri nama', time: 'Pilih yang terjadi' },
   },
 

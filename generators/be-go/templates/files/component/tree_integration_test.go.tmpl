@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-{{- range .C.Resources}}{{if not .Ops.Create}}
+{{- range .C.Resources}}{{if or (not .Ops.Create) ($.C.MakesBy .)}}
 	{{$.C.Package}}{{.Package}} "{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
 {{- end}}{{end}}
 	"{{.Module}}/internal/platform/jsonx"
@@ -40,14 +40,14 @@ func Test{{exported .C.Package}}Tree(t *testing.T) {
 	cases := map[string]treeCase{
 {{- range $r := .C.Resources}}
 		{{quote .Root.Class}}: {name: {{quote .Name}}, path: {{quote (printf "/%s/%s" $.C.BasePath .Segment)}}, files: {{quote (printf "../../internal/%s/%s/testdata" $.C.Package .Package)}}, small: {{quote .SamplePayload}},
-			create: {{.Ops.Create}}, update: {{.Ops.Update}}, remove: {{.Ops.Delete}}, list: {{.Ops.List}}, takesID: {{.TakesID}}, text: {{with .SampleText}}{{quote .Wire}}{{else}}""{{end}},
+			create: {{and .Ops.Create (not ($.C.MakesBy .))}}, update: {{.Ops.Update}}, remove: {{.Ops.Delete}}, list: {{.Ops.List}}, takesID: {{.TakesID}}, text: {{with .SampleText}}{{quote .Wire}}{{else}}""{{end}},
 			examples: []string{ {{- range .Seeds}}
 				{{quote .}},{{end}}
 			},
 			needs: []string{ {{- range .CheckedRecords}}{{quote .Class}}, {{end -}} },
 			parts: map[string]treePart{ {{- range .TreeParts}}{{quote .Wire}}: { {{- .Empty -}} }, {{end -}} },
 			paths: []string{ {{- range .FilterPaths}}{{quote .}}, {{end -}} },
-{{- if not .Ops.Create}}
+{{- if or (not .Ops.Create) ($.C.MakesBy .)}}
 			id: func(ctx context.Context, body jsonx.Obj) (string, error) {
 				made, err := {{$.C.Package}}{{.Package}}.NewService(treeDeps).Create(ctx, body, "")
 				if err != nil {

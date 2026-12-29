@@ -1,4 +1,7 @@
 // Package model holds the GORM row types of {{.C.Title}} (TMF{{.C.TMF}}
-// v{{.C.SpecVersion}}), one file per resource. Associations are loaded with
+// v{{.C.SpecVersion}}), one file per resource. {{if .C.Full}}What hangs on a record is read level by
+// level (platform/tree), and only when it is asked for.
+{{- else}}Associations are loaded with
 // explicit Preload calls in the repositories; there is no eager loading.
+{{- end}}
 package model

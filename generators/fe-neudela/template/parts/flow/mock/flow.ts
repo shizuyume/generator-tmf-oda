@@ -71,11 +71,13 @@ function shapeOf(d: any): { path: string; message: string }[] {
   return out;
 }
 
-export function flowMock({ basePath, access, catalog, flows, runs, latencyMs = 60 }: {
+export function flowMock({ basePath, access, component = 'flow', catalog, flows, runs, latencyMs = 60 }: {
   /** Of the orchestrator: `/api/flow/v1`. */
   basePath: string;
-  /** Address of `GET /access` in the same app. */
-  access: string;
+  /** Address of `GET /access` in the same app; without it everybody may do everything. */
+  access?: string;
+  /** The name of the orchestrator among the components: what the rights on flows are found by. */
+  component?: string;
   catalog: Catalog;
   flows: FlowSeed[];
   /** How many processes a flow has, when something else in the app keeps them. */
@@ -125,12 +127,13 @@ export function flowMock({ basePath, access, catalog, flows, runs, latencyMs = 6
 
   /** Who asks. A service without rights on flows in its answer lets everybody do everything: it does not know them. */
   async function callerOf(req: IncomingMessage): Promise<Caller> {
+    if (!access) return { person: { id: 'demo', name: 'Demo' }, may: () => true };
     const answer = await fetch(`http://${req.headers.host}${access}`, { headers: { cookie: req.headers.cookie ?? '' } });
     const body = await answer.json().catch(() => ({})) as any;
     if (!answer.ok) throw new Refusal(answer.status, body.message ?? 'Unauthorized', body.problem);
     // a test may take rights away without another person: `flow-may=read`
     const only = /(?:^|;\s*)flow-may=([\w.-]*)/.exec(req.headers.cookie ?? '')?.[1];
-    const rights: string[] | undefined = only !== undefined ? only.split('.').filter(Boolean) : body.components?.flow?.flow;
+    const rights: string[] | undefined = only !== undefined ? only.split('.').filter(Boolean) : body.components?.[component]?.flow;
     const person = body.user ? { id: body.user.id, name: body.user.name } : { id: body.subject ?? 'demo', name: body.name ?? 'Demo' };
     return { person, may: (action) => !rights || rights.includes(action), components: body.components };
   }

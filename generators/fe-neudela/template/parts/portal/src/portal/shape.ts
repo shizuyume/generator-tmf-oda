@@ -154,14 +154,14 @@ function referenceOf(value: any, { to = {} }: Attribute): Rec | undefined {
   const id = value.id === undefined ? undefined : String(value.id);
   // a number people know something by is a name; the id of a machine is not
   const name = value.name || (id && !isUuid(id) ? id : undefined);
-  return id === undefined && !name ? undefined : { ...(id === undefined ? {} : { id: pages.length > 1 && page ? `${page}/${id}` : id }), ...(name ? { name } : {}), ...(page ? { page } : {}) };
+  return id === undefined && !name ? undefined : { ...(id === undefined ? {} : { id: pages.length > 1 && page ? `${page}/${id}` : id }), ...(name ? { name } : {}) };
 }
 
 function referenceTo(value: any, { to = {}, with: more = {} }: Attribute, before: any): Rec | null {
   const picked = value && splitId(String(value.id ?? ''));
   if (!picked?.id) return null;
   const pages = Object.keys(to);
-  const type = to[picked.page ?? value.page ?? pages[0]];
+  const type = to[picked.page ?? pages[0]];
   const same = before?.id === picked.id ? before : {};
   return { ...same, id: picked.id, ...(value.name ? { name: value.name } : {}), ...(type ? { '@type': `${type}Ref`, '@referredType': type } : {}), ...more };
 }

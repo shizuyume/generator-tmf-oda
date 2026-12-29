@@ -11,7 +11,7 @@
   justify-content: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
-  background: var(--color-warning-bg, var(--color-bg-surface-hover));
+  background: color-mix(in srgb, var(--color-warning) 14%, var(--color-bg-surface));
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-primary);
   font-size: var(--fs-text-sm);
@@ -24,6 +24,12 @@
 /* ─── Nobody reads an id ─────────────────────────────────────────────────── */
 
 .lt-cell-stack__sub.lab-mono { display: none; }
+
+/* ─── The top bar ────────────────────────────────────────────────────────── */
+
+/* the looks to choose from stand with whoever is signed in */
+.lab-topbar .lab-themes { margin-left: auto; }
+.lab-topbar .lab-themes ~ * { margin-left: 0; }
 
 /* ─── Menu ───────────────────────────────────────────────────────────────── */
 
@@ -121,6 +127,28 @@
   body:has(.lab-shell):has(.fl-bar) .lab-toast { bottom: calc(138px + env(safe-area-inset-bottom)); }
 }
 
+/* a card of a list on a phone opens its record, where everything that can be done with it is */
+@media (max-width: 767px) {
+  .lt-cards .lt-card { position: relative; padding-right: 36px; }
+  .lt-cards .lt-card__actions { display: none; }
+  .lt-cards .lt-card::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 18px;
+    width: 8px;
+    height: 8px;
+    border: solid var(--color-text-tertiary);
+    border-width: 2px 2px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+    pointer-events: none;
+  }
+}
+
+/* a board has a column for every status there can be; those without anything on this page of the list only take room */
+.lt-board__column:not(:has(.lt-tile)) { display: none; }
+.lt-board { grid-auto-columns: minmax(280px, 1fr); }
+
 /* how many are waiting, on the icon of the menu */
 .po-count { position: relative; display: inline-flex; }
 
@@ -133,7 +161,7 @@
   padding: 0 4px;
   border: 2px solid var(--color-bg-sidebar);
   border-radius: 999px;
-  background: var(--color-error, #d92d20);
+  background: var(--color-danger);
   color: #fff;
   font-size: 10px;
   font-weight: var(--font-weight-semibold);

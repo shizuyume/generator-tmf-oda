@@ -59,6 +59,28 @@ func TestServicesStaySimple(t *testing.T) {
 			}
 		}
 	}
+	// actions with effects: what they read and write of each resource, and the component's routes to them
+	dir := t.TempDir()
+	runParts(t, dir)
+	for _, pattern := range []string{filepath.Join(dir, "internal", "*", "*", "records.go"), filepath.Join(dir, "internal", "*", "actions.go")} {
+		files, err := filepath.Glob(pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("parts: nothing like %s: %v", pattern, err)
+		}
+		for _, file := range files {
+			f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, decl := range f.Decls {
+				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
+					if n := complexity(fn.Body, 0); n > maxComplexity {
+						t.Errorf("parts %s: %s has a cognitive complexity of %d, more than %d", filepath.Base(file), fn.Name.Name, n, maxComplexity)
+					}
+				}
+			}
+		}
+	}
 }
 
 func TestComplexity(t *testing.T) {

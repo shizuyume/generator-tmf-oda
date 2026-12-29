@@ -259,16 +259,19 @@ func keys[V any](m map[string]V) ids {
 	return out
 }
 
+var inArray = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
 // Value writes it as PostgreSQL reads an array.
 func (l ids) Value() (driver.Value, error) {
 	var b strings.Builder
+	b.Grow(len(l)*40 + 2)
 	b.WriteByte('{')
 	for i, id := range l {
 		if i > 0 {
 			b.WriteByte(',')
 		}
 		b.WriteByte('"')
-		b.WriteString(strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(id))
+		_, _ = inArray.WriteString(&b, id)
 		b.WriteByte('"')
 	}
 	b.WriteByte('}')
