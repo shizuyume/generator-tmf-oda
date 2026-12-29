@@ -191,6 +191,8 @@ type specFlags struct {
 	tmf      string
 	basePath string
 	normal   string
+	// resources are the ones a solution has chosen; empty = all
+	resources []string
 }
 
 func (s *specFlags) register(cmd *cobra.Command) {
@@ -216,7 +218,7 @@ func runBridge(ctx context.Context, cfg config.Config, target string, sf specFla
 	raw, doc, err := bridge.Run(ctx, bridge.Options{
 		Node: cfg.Node, TmfgenRoot: cfg.TmfgenRoot, Spec: spec, Markdown: md, Overrides: overrides,
 		RefStrategy: cfg.RefStrategy, SoftDelete: cfg.SoftDelete, NestedRoutes: cfg.NestedRoutes,
-		Normal: cmp.Or(sf.normal, cfg.Normal), TMF: sf.tmf, BasePath: sf.basePath,
+		Normal: cmp.Or(sf.normal, cfg.Normal), TMF: sf.tmf, BasePath: sf.basePath, Resources: sf.resources,
 	})
 	var be *bridge.Error
 	switch {
