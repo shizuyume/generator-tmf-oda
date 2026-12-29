@@ -41,7 +41,7 @@ type Document struct {
 
 // Solution is what a component has to know of the solution it is part of (solution.yaml).
 type Solution struct {
-	Name     string // penjualan
+	Name     string // as in solution.yaml, the same in every process
 	Language string // of what people read: id, en
 	TimeZone string
 	Currency string // of an amount that does not say; may be empty

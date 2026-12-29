@@ -3,21 +3,23 @@
  * The tables of option `normal: full` (rules N1 to N8 of docs/solution-engine/06-eksekusi.md).
  *
  *   node be-nest/tools/normal-check.mjs            the rules on a small API; with documents/ also what holds
- *                                                  for every spec, and the tables of five of them (golden)
- *   node be-nest/tools/normal-check.mjs --update   writes golden/normal-tables.txt again
+ *                                                  for every spec, the tables of five of them (golden), and
+ *                                                  the list in docs/solution-engine/07-normalisasi-daftar.md
+ *   node be-nest/tools/normal-check.mjs --update   writes the golden file and the list again
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { BE_NEST, DOCUMENTS, GENERATORS } from '../../shared/paths.mjs';
+import { BE_NEST, DOCUMENTS, GENERATORS, REPO } from '../../shared/paths.mjs';
 import { loadSpec } from '../../shared/ingest/loadSpec.mjs';
 import { buildIR } from '../../shared/ir/buildIR.mjs';
 import { snake } from '../../shared/ir/naming.mjs';
 import { resolveComponentInputs } from '../../shared/ir/component.mjs';
 import { joinNames, normalPlans, normalReport } from '../emit/normalPlan.mjs';
+import { FIVE as TITLES, listOfTables } from './normal-doc.mjs';
 
 const GOLDEN = path.join(BE_NEST, 'golden', 'normal-tables.txt');
-const FIVE = ['tmf632/5.0.0', 'tmf620/5.0.0', 'tmf622/5.0.0', 'tmf687/4.0.0', 'tmf678/5.0.0'];
-const documents = process.env.TMFGEN_DOCUMENTS ?? DOCUMENTS;
+const LIST = path.join(REPO, 'docs', 'solution-engine', '07-normalisasi-daftar.md');
+const FIVE = Object.keys(TITLES);
 let failed = 0;
 const check = (name, ok, detail = '') => {
   if (!ok) failed++;
@@ -111,20 +113,22 @@ function problemsOf(planned) {
   return out;
 }
 
-if (fs.existsSync(documents)) {
+if (fs.existsSync(DOCUMENTS)) {
   let specs = 0;
   let most = [0];
   const reasons = new Map();
   const problems = [];
   const golden = [];
-  for (const api of fs.readdirSync(documents)) {
-    for (const version of fs.readdirSync(path.join(documents, api))) {
+  const list = [];
+  for (const api of fs.readdirSync(DOCUMENTS)) {
+    for (const version of fs.readdirSync(path.join(DOCUMENTS, api))) {
       const at = `${api}/${version}`;
       let planned;
       try {
-        planned = await plansOf(resolveComponentInputs(path.join(documents, api, version)).spec);
+        planned = await plansOf(resolveComponentInputs(path.join(DOCUMENTS, api, version)).spec);
       } catch (err) {
         if (!/No spec file|Token "int"/.test(err.message)) problems.push(`${at}: ${err.message}`); // tmf685 is no valid YAML
+        list.push({ at, error: err.message });
         continue;
       }
       specs++;
@@ -133,6 +137,7 @@ if (fs.existsSync(documents)) {
       const found = tablesOf(planned);
       if (found.size > most[0]) most = [found.size, at];
       if (FIVE.includes(at)) golden.push([at, found, planned]);
+      list.push({ at, tables: found.size, ...planned });
     }
   }
   check(`${specs} specs: every table has its place, and what shares one is the same`, specs > 100 && !problems.length, problems.slice(0, 10).join('\n     '));
@@ -144,14 +149,16 @@ if (fs.existsSync(documents)) {
     ...planned.exceptions.map(e => `JSON ${e.table}.${e.column}: ${e.path}`),
     ...planned.references.map(r => `reference ${r.path}: ${r.table}`), '',
   ].join('\n')).join('\n');
-  if (process.argv.includes('--update')) {
-    fs.writeFileSync(GOLDEN, text);
-    console.log(`written: ${path.relative(GENERATORS, GOLDEN)}`);
-  } else {
-    const want = fs.existsSync(GOLDEN) ? fs.readFileSync(GOLDEN, 'utf8').replace(/\r\n/g, '\n').split('\n') : [];
-    const got = text.split('\n');
+  for (const [file, now, what] of [[GOLDEN, text, `the tables of ${FIVE.join(', ')} == golden`], [LIST, listOfTables(list), 'the list of tables in docs/ is current']]) {
+    if (process.argv.includes('--update')) {
+      fs.writeFileSync(file, now);
+      console.log(`written: ${path.relative(REPO, file)}`);
+      continue;
+    }
+    const want = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n') : [];
+    const got = now.split('\n');
     const differ = [...got.filter(l => !want.includes(l)).map(l => `+ ${l}`), ...want.filter(l => !got.includes(l)).map(l => `- ${l}`)];
-    check(`the tables of ${FIVE.join(', ')} == golden (else: --update)`, !differ.length, differ.slice(0, 12).map(l => l.slice(0, 200)).join('\n     '));
+    check(`${what} (else: --update)`, !differ.length, differ.slice(0, 12).map(l => l.slice(0, 200)).join('\n     '));
   }
 } else console.log('SKIP every spec: no documents/');
 

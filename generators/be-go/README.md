@@ -37,7 +37,9 @@ cd ../../results/be-go/revenue-sharing-algorithm-service && make verify   # gofm
 - `--force` (menimpa file generated yang diedit tangan)
 - `--domain` (input enterprise)
 
-Opsi untuk spec TMF: `--md` (markdown enrichment), `--tmf`, `--base-path`.
+Opsi untuk spec TMF: `--md` (markdown enrichment), `--tmf`, `--base-path`, dan `--normal full`.
+
+**`--normal full`** menghasilkan tabel dalam bentuk normal ketiga: setiap objek dan daftar di spec punya tabel sendiri, dan JSON hanya untuk yang bentuknya tidak disebut spec. Tanpa opsi ini hasilnya sama seperti sebelumnya. Aturan, gambar tabel, dan buktinya ada di [`docs/solution-engine/07-normalisasi.md`](../../docs/solution-engine/07-normalisasi.md). Mengganti pilihan ini pada service yang sudah punya data berarti memindahkan datanya, jadi pilih di awal.
 
 **Konfigurasi** `tmfoda.yaml` di folder ini, dibaca bila perintah dijalankan dari sini (skema: `internal/config/config.schema.json`):
 
@@ -49,6 +51,7 @@ tmfgenRoot: ..             # folder generators/
 messaging: { provider: rabbitmq }   # default BROKER di .env.example: rabbitmq | kafka | none
 auth: { mode: apikey }              # default AUTH_MODE: none | apikey | jwt
 overrides: {}               # key sama dengan tmfgen.config.json (nama tabel/kelas)
+# normal: full              # tabel dalam bentuk normal ketiga
 ```
 
 ## Aturan kepemilikan file

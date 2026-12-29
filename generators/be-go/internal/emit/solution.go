@@ -39,8 +39,6 @@ type Input struct {
 	Profile profile.Profile
 	// Unique: resource (camel case) → attributes no two live records may share.
 	Unique map[string][]string
-	// External are relations that stay references: productOffering.productSpecification.
-	External []string
 	// Doc is what the component is generated from; nil for a built-in one.
 	Doc     *ir.Document
 	Builtin string
@@ -170,7 +168,7 @@ func (s *solution) build() error {
 		entry := write.Component{TMFNumber: comp.TMF, SpecTitle: comp.Title, SpecVersion: comp.SpecVersion, BasePath: comp.BasePath,
 			Package: comp.Package, Exchange: comp.Exchange, Definition: in.Doc.IR.Meta.Dialect == ir.DialectDomain,
 			Schema: Schema(comp), Unique: Uniques(comp), LookUps: LookUps(comp), Migrations: max(prev.Migrations, 1), Parts: comp.Parts,
-			Title: in.Title, Profile: in.Profile.Name, External: in.External, Relations: Relations(comp)}
+			Title: in.Title, Profile: in.Profile.Name, Relations: Relations(comp)}
 		for _, r := range comp.Resources {
 			entry.Resources = append(entry.Resources, r.Name)
 		}

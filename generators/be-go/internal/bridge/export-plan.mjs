@@ -8,8 +8,10 @@
 //
 // Usage: node export-plan.mjs --spec <file> [--md <file>] [--overrides <json file>]
 //          [--ref-strategy table|flatten] [--soft-delete roots|all] [--nested-routes] [--normal full]
+//          [--resources productOffering,category]
 // Output (stdout): { bridgeVersion, ir, plans: [{resource, entities, nested}], names, warnings },
-// with --normal full also { exceptions, references }: see be-nest/emit/normalPlan.mjs
+// with --normal full also { exceptions, references }: see be-nest/emit/normalPlan.mjs, and with --resources
+// { openapi }: the contract with only these resources (shared/solution/subset.mjs)
 // Exit: 0 ok, 2 bad args, 3 spec cannot load, 9 planning error (message on stderr).
 
 import { createHash } from 'node:crypto';
@@ -41,12 +43,14 @@ function parseArgs(argv) {
     else if (a === '--tmf') o.tmf = next();
     else if (a === '--base-path') o.basePath = next();
     else if (a === '--normal') o.normal = next();
+    else if (a === '--resources') o.resources = next().split(',').filter(Boolean);
     else fail(2, `unknown argument ${a}`);
   }
   if (!o.spec) fail(2, '--spec is required');
   if (!['table', 'flatten'].includes(o.refStrategy)) fail(2, '--ref-strategy must be table|flatten');
   if (!['roots', 'all'].includes(o.softDelete)) fail(2, '--soft-delete must be roots|all');
   if (o.normal && o.normal !== 'full') fail(2, '--normal must be full');
+  if (o.resources && !o.normal) fail(2, '--resources needs --normal full: only there a table is called the same whatever is chosen');
   if (o.normal && (o.refStrategy !== 'table' || o.softDelete !== 'roots')) fail(2, '--normal full has tables for everything, and soft-deletes records only');
   return o;
 }
@@ -83,17 +87,21 @@ try {
 
 // Postgres is the only target of the Go generator, so column types come out as
 // jsonb / timestamptz.
-const ir = buildIR(loaded, {
+const whole = buildIR(loaded, {
   tmfNumber: opts.tmf,
   basePath: opts.basePath,
   overrides,
   databaseType: 'postgres',
 });
-const merge = mergeMarkdown(ir, opts.md ?? null);
-if (merge.applied.length) ir.meta.markdownEnrichments = merge.applied;
+const merge = mergeMarkdown(whole, opts.md ?? null);
+if (merge.applied.length) whole.meta.markdownEnrichments = merge.applied;
+const { subset, asYaml } = opts.resources ? await imp('shared/solution/subset.mjs') : {};
+const chosen = subset?.(loaded.doc, whole, opts.resources);
+if (chosen?.missing.length) fail(2, `the API has no resource ${chosen.missing.join(', ')} (it has ${whole.resources.map(r => r.pathSegment).join(', ')})`);
+const ir = chosen?.ir ?? whole;
 
 const plans = [];
-const normal = opts.normal ? normalPlans(loaded.doc, ir, { overrides }) : null;
+const normal = opts.normal ? normalPlans(loaded.doc, whole, { overrides, only: chosen?.names }) : null;
 // in third normal form a value of several kinds has a column for each
 const warnings = (ir.warnings ?? []).filter(w => !normal || !/one column cannot hold both/.test(w));
 for (const resource of ir.resources) {
@@ -155,4 +163,5 @@ process.stdout.write(JSON.stringify({
   merged,
   warnings,
   ...(normal ? normalReport(plans, names) : {}),
+  ...(chosen && chosen.doc !== loaded.doc ? { openapi: asYaml(chosen.doc) } : {}),
 }, null, 2));

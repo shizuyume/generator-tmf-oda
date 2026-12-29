@@ -1,0 +1,22 @@
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf622/5.0.0
+title: { id: Pesanan, en: Orders }
+resources:
+  - name: ProductOrder
+    actions:
+      - name: hold
+        label: { id: Tahan, en: Hold }
+        from: [acknowledged]
+        to: held
+        undo: auto
+  - name: CancelProductOrder
+    actions:
+      - name: cancel
+        kind: create
+        about: ProductOrder
+        label: { id: Batalkan, en: Cancel }
+        ask:
+          - { name: order, label: { id: Pesanan, en: Order }, at: productOrder }
+        to: done
+        undo: { never: { id: Yang dibatalkan tidak dihidupkan lagi., en: What is cancelled stays so. } }

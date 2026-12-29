@@ -1,0 +1,16 @@
+import * as backend from './backend.mjs';
+
+/**
+ * What is generated from a solution, in an order that `after` allows. A step is a module with
+ *
+ *   name                     of the step; what it makes is in the folder of that name
+ *   after                    names of the steps it needs something of
+ *   dryRun(model, given)     → { written, unchanged, removed, conflicts, … }   writes nothing
+ *   write(model, given)      writes what dryRun announced; → what to remember in solution.lock.json, as given.known
+ *   start?(model, given)     before the processes of `run` start, e.g. to build something
+ *   processes?(model)        → [{ name, args, port, after, database, env }]    besides the services
+ *
+ * given has out (the folder of the solution), known (what write returned the last time), force, capabilities
+ * (api/<id>/capabilities.json by component, also in a dry run), and results (what dryRun returned, by step).
+ */
+export const STEPS = [backend];

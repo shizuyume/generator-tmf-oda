@@ -173,15 +173,17 @@ const identity = names => names.map(n => n ?? '?').sort().join('|');
  *   nest     { wire, name, minItems }: the rows of this node that are inside of another one
  *   refused  attributes the spec has here, but that are only kept with the record itself
  */
-export function normalTree(doc, name, { dbTarget = 'postgres' } = {}) {
+export function normalTree(doc, name, { dbTarget = 'postgres', resources = [name] } = {}) {
   const at = `#/${doc.components ? 'components/schemas' : 'definitions'}/${name}`;
-  return new Tree(doc, dbTarget).node([{ $ref: at }], [name], name, []);
+  return new Tree(doc, dbTarget, resources).node([{ $ref: at }], [name], name, []);
 }
 
 class Tree {
-  constructor(doc, dbTarget) {
+  constructor(doc, dbTarget, resources) {
     this.doc = doc;
     this.dbTarget = dbTarget;
+    this.schemas = doc.components?.schemas ?? doc.definitions ?? {};
+    this.resources = new Set(resources);
   }
 
   /** above: the identities of the nodes this one is in, the nearest last. */
@@ -225,8 +227,16 @@ class Tree {
     if (again < 0 || (again === 0 && here.length === 1)) return this.node(kind.of, kind.names, path, here);
     const forms = kind.of.flatMap(s => formsOf(this.doc, s, new Set()));
     const { attributes } = together(forms);
-    if (!attributes.has('id')) return this.node(kind.of, kind.names, path, here); // nothing to refer to it by; the next one has
+    // what only says how two things are related is kept once more; what it leads to is the reference
+    const twice = here.indexOf(id, again + 1) > 0;
+    if (!twice && !this.canBeReferredTo(kind, forms, attributes)) return this.node(kind.of, kind.names, path, here);
     return this.reference(kind, forms, attributes, path, here);
+  }
+
+  /** Whether there is something like a reference to it: a resource, or what the spec has one for. */
+  canBeReferredTo(kind, forms, attributes) {
+    return attributes.has('id') && (attributes.has('@referredType') || forms.some(f => /Ref$/.test(f.name ?? ''))
+      || kind.names.some(n => this.resources.has(n) || this.schemas[`${String(n).replace(/(Ref)?(OrValue)?$/, '')}Ref`]));
   }
 
   /** What the spec itself has for a reference to it, else id, href and name. */
