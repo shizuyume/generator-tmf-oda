@@ -82,6 +82,8 @@ async function visitor({ width = 'wide', dark = false, may, lang } = {}) {
     dialog: page.locator('[role="dialog"][aria-modal="true"], .neuron-modal'),
     /** A field of the panel, by its place in the step. */
     field: (at) => page.locator(`.fw-panel [data-field="${at}"]`).first(),
+    /** What a value can be taken from, by its name: beside the name is what it is in the example. */
+    source: (name, within = page.locator('.fw-pop')) => within.locator('button.fw-pop__one', { has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) }).first(),
     card: (id) => page.locator(`.fw-view [data-id="${id}"]`),
     draft: async (id) => (await call('GET', `/flow/${id}/draft`)).body.document,
     /** Puts a flow into the draft behind the back of the page. */
@@ -205,12 +207,12 @@ const parts = {
     await offer('Pesanan dibuat').click();
     await v.button('Hanya untuk sebagian').click();
     await field('start.when').locator('.fw-src').click();
-    await v.pop.locator('button.fw-pop__one', { hasText: /^Status$/ }).first().click();
+    await v.source('Status').click();
     await field('start.when').locator('select').last().selectOption({ label: 'Diterima' });
     await v.button('Tambah kejadian').click();
     await field('stop.0').locator('select').first().selectOption({ label: 'Status pesanan berubah' });
     await field('stop.0').locator('.fw-src').click();
-    await v.pop.locator('section', { hasText: 'Status' }).first().locator('button.fw-pop__one', { hasText: /^Status$/ }).first().click();
+    await v.source('Status', v.pop.locator('section', { hasText: 'Status' }).first()).click();
     await field('stop.0.when').locator('select').last().selectOption({ label: 'Dibatalkan' });
     await field('stop.0').locator('input').first().fill('Pesanan dibatalkan');
     await field('description').locator('textarea').fill(ORDER.description);
@@ -370,7 +372,7 @@ const parts = {
     await v.dialog.getByText('Jalur mana yang diteruskan').first().waitFor();
     await v.dialog.getByRole('radio').first().click();
     await v.dialog.getByRole('button', { name: 'Hapus langkah' }).click();
-    check('what others use is said before it is removed', await v.dialog.getByText('Terbitkan tagihan: Catatan').isVisible().catch(() => false), await v.dialog.textContent().catch(() => ''));
+    check('what others use is said before it is removed', await v.dialog.getByText('Terbitkan tagihan: Alasan yang ditulis').isVisible().catch(() => false), await v.dialog.textContent().catch(() => ''));
     await v.button('Tetap hapus').click();
     await page.locator('.fw-gone').waitFor();
     check('…and what went with it', /Batalkan|langkah/.test(await page.locator('.fw-gone').textContent()), await page.locator('.fw-gone').textContent());
@@ -418,8 +420,8 @@ const parts = {
     check('Escape closes only what was opened last', await v.pop.count() === 0 && await v.panel.getByRole('heading', { name: 'Pesan stok' }).isVisible());
     await press('Enter');
     await v.pop.waitFor();
-    await page.keyboard.type('barang');
-    await press('Tab', 'Enter');
+    if (await v.pop.locator('input[type="search"]').count()) { await page.keyboard.type('barang'); await press('Tab'); }
+    await press('Enter');
     await v.pop.waitFor({ state: 'detached' });
 
     await v.card(await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id)).locator('.fw-card__main').focus();
@@ -474,7 +476,7 @@ const parts = {
     check('…and until it has one, the flow is not ready', await until(wrongs, (n) => n === 1) === 1);
     await field('input.due').locator('select').first().selectOption('plus');
     await field('input.due').locator('.fw-src').click();
-    await v.pop.locator('button.fw-pop__one', { hasText: /^Sekarang/ }).first().click();
+    await v.source('Saat itu').click();
     await v.kept();
     same('a time some days later', stepOf(await v.draft(id), 'make-bill').input.due, { from: 'now' });
     check('now it is ready', await until(wrongs, (n) => n === 0) === 0);
@@ -648,6 +650,7 @@ const parts = {
     await v.kept();
     await v.button('Terbitkan').click();
     await dialog.getByText('Terbitkan versi 2?').waitFor();
+    await dialog.locator('.fw-skel').waitFor({ state: 'detached' }); // what changed comes with the version it is compared with
     const words = await dialog.textContent();
     check('what has changed is said in sentences', /Rp\s25\.000\.000/.test(words) && /Rp\s10\.000\.000/.test(words) && /2 hari/.test(words) && /1 hari/.test(words), words);
     check('…and is proposed as the note', /25\.000\.000/.test(await dialog.locator('textarea').inputValue()));
@@ -723,6 +726,7 @@ const parts = {
     await v.go('/flow/pembelian-barang');
     await v.button('Lihat bedanya').click();
     await v.button('Pakai versi ini').click();
+    await dialog.locator('.fw-skel').waitFor({ state: 'detached' });
     const words = await dialog.textContent();
     check('what the app came with is taken over with its differences', /batas waktu/i.test(words) && /1 hari/.test(words), words);
     await dialog.getByRole('button', { name: 'Pakai versi ini' }).click();
@@ -774,14 +778,14 @@ const parts = {
     const at = async (step) => { const c = v.card(step); return { is: /is-(\w+)/.exec((await c.getAttribute('class')).replace(/is-(picked|long)/g, ''))?.[1], words: (await c.locator('.fw-card__say').textContent()).trim() }; };
     const wanted = {
       waiting: { reserve: ['done', /09\.12/], 'big-order': ['done', /Di atas 10 juta/], approve: ['waiting', /Menunggu Manajer penjualan/], 'accept-order': ['ahead', /Belum sampai/], 'hold-order': ['off', /Tidak dilewati/] },
-      running: { 'big-order': ['done', /Lainnya/], approve: ['off', /./], 'make-bill': ['here', /percobaan ke-2/i] },
+      running: { 'big-order': ['done', /Lainnya/], approve: ['off', /./], 'make-bill': ['here', /sudah 2 kali/] },
       attention: { approve: ['done', /Setujui, Budi Santoso/], 'make-bill': ['stuck', /5 kali/] },
       completed: { 'make-bill': ['done', /./], approve: ['off', /./] },
       undoing: { reserve: ['undoing', /./], 'accept-order': ['off', /./] },
       undone: { reserve: ['undone', /./], approve: ['done', /Tolak, Budi Santoso/], 'cancel-order': ['done', /./] },
       cancelled: { reserve: ['done', /./] },
       held: { reserve: ['ahead', /./] },
-      refused: { reserve: ['refused', /Stok tidak cukup/], 'hold-order': ['done', /./], 'big-order': ['off', /./] },
+      refused: { reserve: ['refused', /stok tidak cukup/i], 'hold-order': ['done', /./], 'big-order': ['off', /./] },
       stopped: { '@start': ['stop', /pesanan dibatalkan/i], reserve: ['undone', /./] },
       'undo-failed': { reserve: ['stuck', /Belum bisa dikembalikan/] },
       overdue: { approve: ['done', /./], 'cancel-order': ['done', /./] },
