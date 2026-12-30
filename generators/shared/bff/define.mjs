@@ -230,7 +230,7 @@ export function define(doc, { language = 'id', capabilities } = {}) {
         }
         if (capabilities) {
           const id = typeOf(inner, own.id, `${here}.id`);
-          if (id && !alike(id, value('reference', { to: r.get }))) say(`${here}.id`, `bukan rujukan ke ${r.get.join(' atau ')}.`);
+          if (id && !alike(id, value('reference', { to: r.get }))) say(`${here}.id`, `bukan rujukan ke ${r.get.join(' atau ')}.`, id.of?.fields?.this ? `Barisnya sendiri yang rujukan: tulis ${own.id.from}.this.` : undefined);
         }
         if (!own.each) all[n] = record(r.get);
         return r;

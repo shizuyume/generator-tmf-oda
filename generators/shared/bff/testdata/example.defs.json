@@ -197,7 +197,7 @@
             "catalog.productOfferingPrice"
           ],
           "id": {
-            "from": "item.offer.productOfferingPrice",
+            "from": "item.offer.productOfferingPrice.this",
             "take": "first"
           },
           "each": "ask.items"
