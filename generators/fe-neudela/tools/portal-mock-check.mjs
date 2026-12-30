@@ -131,9 +131,9 @@ try {
   const FLOW = AT.flow;
   const sari = await signIn('sari');
   const word = async (path, who = agus) => { const r = await ask('GET', `${FLOW}${path}`, who); return { ...r, part: r.headers.get('x-mock-part') }; };
-  const ours = ['run', 'task?mine=true', 'absence?mine=true'];
+  const ours = ['run', 'task?mine=true', 'absence?mine=true', 'event', 'engine'];
   const answered = await Promise.all(ours.map((w) => word(`/${w}`)));
-  check('run, task and absence are answered by the processes of the mock', answered.every((r) => r.status === 200 && r.part === 'runs'), answered.map((r) => [r.status, r.part]));
+  check('run, task, absence, event and engine are answered by the processes of the mock', answered.every((r) => r.status === 200 && r.part === 'runs'), answered.map((r) => [r.status, r.part]));
   const others = await Promise.all(['flow', 'catalog'].map((w) => word(`/${w}`)));
   check('flow and catalog by the flow part, and by nothing else', others.every((r) => r.status === 200 && r.part === null && r.body), others.map((r) => [r.status, r.part]));
   const nobodys = await word('/nothing');
@@ -182,6 +182,23 @@ try {
   check('for 60 days at most', (await absence({ substitute: 'usr-dewi', until: new Date(Date.now() + 61 * 86_400_000).toISOString() })).body.errors?.[0]?.code === 'too-long');
   const away = await absence({ substitute: 'usr-dewi', until: tomorrow, reason: 'Cuti' });
   check('a substitute until a day', away.status === 201 && away.body.substitute.name === 'Dewi Lestari', away.body);
+  // handling (flow-api.md, 4, 8 and 9)
+  const engine = await word('/engine');
+  check('the engine says who does not answer and how many wait', keys(engine.body) === 'lagSeconds,due,sources,targets,events' && engine.body.targets.some((t) => t.component === 'bill' && t.state === 'down' && t.waiting >= 1), engine.body);
+  const events = await word('/event?status=failed');
+  check('events that failed, in the shape of the contract', events.body.length === 1 && keys(events.body[0]) === 'id,name,title,about,at,attempts,problem', events.body);
+  check('only whoever handles processes sees them', (await word('/engine', budi)).status === 403 && (await word('/event', budi)).status === 403);
+  const waiting = runs.body.find((r) => r.status === 'waiting');
+  const running = await ask('POST', `${FLOW}/run`, { ...budi, body: { flow: waiting.flow.id, about: `${waiting.about.resource}/${waiting.about.id}` } });
+  check('a process for a record that has one: 409 running, saying which', running.status === 409 && running.body.problem === 'running' && running.body.errors[0].params.number === waiting.number, running.body);
+  check('starting needs the right to', (await ask('POST', `${FLOW}/run`, { ...rina, body: { flow: waiting.flow.id, about: `${waiting.about.resource}/${waiting.about.id}` } })).status === 403);
+  const handle = (sub, body, headers = {}) => ask('POST', `${FLOW}/run/${stuck.id}/${sub}`, { ...agus, body, headers });
+  check('skipping wants a reason: 400 reason', (await handle('skip', { step: stuck.attention.step })).body.problem === 'reason');
+  check('a step nobody knows the end of is looked up first: 409 unsure', (await handle('retry', { step: stuck.attention.step })).body.problem === 'unsure');
+  check('handling what changed since: 412 changed', (await handle('retry', { step: stuck.attention.step, sure: 'not-done' }, { 'If-Match': '"0"' })).status === 412);
+  const retried = await handle('retry', { step: stuck.attention.step, sure: 'not-done' });
+  check('retried, it answers with the process as it is', retried.status === 200 && retried.body.status !== 'attention' && keys(retried.body).startsWith('id,number,flow'), retried.body.status);
+  check('without the right to handle: 403', (await ask('POST', `${FLOW}/run/${stuck.id}/cancel`, { ...budi, body: { reason: 'x' } })).status === 403);
   const people = await ask('GET', `${AT.people}/access/person?q=de`, budi);
   check('people by name, for choosing one', people.status === 200 && people.body.some((p) => p.id === 'usr-dewi' && p.detail === 'Admin aplikasi'), people.body);
 } catch (err) {

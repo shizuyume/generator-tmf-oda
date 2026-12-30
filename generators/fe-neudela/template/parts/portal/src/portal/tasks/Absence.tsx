@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NeuronButton } from 'neudela';
 import Dialog from '../../components/Dialog';
 import { LOCALE } from '../../components/list-table/format';
-import { ApiError, getErrorMessage, isAborted } from '../../service/api';
-import { absences, newKey, people } from '../runs/service';
+import { ApiError, getErrorMessage } from '../../service/api';
+import { PersonPicker } from '../runs/Pick';
+import { absences, newKey } from '../runs/service';
 import type { Absence, Person } from '../runs/types';
 import { W } from '../runs/words';
 
@@ -14,37 +15,6 @@ const T = W.away;
 const DAY = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 const dayText = (iso: string) => DAY.format(new Date(iso));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
-/** Somebody chosen by name: two letters, and the names that have them. */
-function PersonPicker({ value, onChange, invalid }: Readonly<{ value: Person | null; onChange: (p: Person | null) => void; invalid?: boolean }>) {
-  const [text, setText] = useState(value?.name ?? '');
-  const [found, setFound] = useState<(Person & { detail?: string | null })[] | null>(null);
-  const list = useId();
-  useEffect(() => {
-    if (text.trim().length < 2 || text === value?.name) { setFound(null); return undefined; }
-    const request = new AbortController();
-    const timer = setTimeout(() => { people(text.trim(), request.signal).then(setFound, (err: unknown) => { if (!isAborted(err)) setFound([]); }); }, 200);
-    return () => { clearTimeout(timer); request.abort(); };
-  }, [text, value?.name]);
-  return (
-    <div className="pr-pick">
-      <input type="search" role="combobox" aria-expanded={!!found} aria-controls={list} aria-autocomplete="list" aria-invalid={invalid || undefined} placeholder={T.search} value={text}
-        onChange={(e) => { setText(e.target.value); if (value) onChange(null); }} />
-      {found && (
-        <ul id={list} role="listbox" className="pr-pick__list">
-          {found.length === 0 && <li className="pr-muted" role="presentation">{T.none}</li>}
-          {found.map((p) => (
-            <li key={p.id} role="option" aria-selected={value?.id === p.id}>
-              <button type="button" onClick={() => { onChange({ id: p.id, name: p.name }); setText(p.name ?? ''); setFound(null); }}>
-                <strong>{p.name}</strong>{p.detail && <small>{p.detail}</small>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export default function AbsenceDialog({ me, onClose, onMessage }: Readonly<{ me?: string; onClose: () => void; onMessage: (text: string) => void }>) {
   const [mine, setMine] = useState<Absence[] | null>(null);
@@ -104,7 +74,7 @@ export default function AbsenceDialog({ me, onClose, onMessage }: Readonly<{ me?
         ))}
         <div className="pr-answer__field" role="group" aria-label={T.who}>
           <span>{T.who}<i aria-hidden="true"> *</i></span>
-          <PersonPicker value={substitute} onChange={setSubstitute} invalid={wrong?.field === 'substitute'} />
+          <PersonPicker value={substitute} onChange={setSubstitute} invalid={wrong?.field === 'substitute'} placeholder={T.search} none={T.none} label={T.who} />
           {at('substitute')}
         </div>
         <div className="pr-away__days">

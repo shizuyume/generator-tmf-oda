@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import { NeuronAlert } from 'neudela';
 import type { NeuronTableColumn } from 'neudela';
 import PageTitle from '../../components/PageTitle';
+import { Toast, useToast } from '../../components/Toast';
 import ListTable from '../../components/list-table/ListTable';
 import type { FilterCondition, ListTableFilterField } from '../../components/list-table/types';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { usePlace } from '../../resource/place';
+import { useAccess } from '../../service/access';
 import type { ListQuery } from '../../resource/place';
 import { apiGetList, ApiError, isAborted } from '../../service/api';
 import { problemOf } from '../../service/problem';
@@ -14,7 +16,10 @@ import type { Problem } from '../../service/problem';
 import { useBack } from '../availability';
 import { FLOW } from '../components';
 import { apiAt } from '../service';
+import Act from './Act';
+import Engine from './Engine';
 import RunPage from './RunPage';
+import Start from './Start';
 import { RunStatus } from './marks';
 import { RUNS, runs } from './service';
 import type { RunLine, Status } from './types';
@@ -62,11 +67,20 @@ function nowOf(r: RunLine): { what: ReactNode; when: string } {
 
 export default function RunsPage() {
   const { place } = usePlace();
-  return place.id ? <RunPage key={place.id} id={place.id} /> : <RunList />;
+  const { toast, showToast, closeToast } = useToast();
+  return (
+    <>
+      {place.id
+        ? <RunPage key={place.id} id={place.id} act={(run, reload) => <Act run={run} reload={reload} onMessage={showToast} />} />
+        : <RunList onMessage={showToast} />}
+      <Toast toast={toast} onClose={closeToast} />
+    </>
+  );
 }
 
-function RunList() {
+function RunList({ onMessage }: Readonly<{ onMessage: (text: string, severity?: 'success' | 'error') => void }>) {
   const { place, go, hrefOf } = usePlace();
+  const { may } = useAccess();
   const list = place.list;
   const [search, setSearch] = useState(list.search ?? '');
   const typed = useDebouncedValue(search, 300);
@@ -152,7 +166,9 @@ function RunList() {
     <div className="lab-page pr-runs">
       <header className="lab-page__header pr-runs__head">
         <PageTitle className="lab-page__title">{R.title}</PageTitle>
+        {may(RUNS, 'start') && <Start onOpen={(id) => go({ id })} onStarted={(run) => { onMessage(W.start.started(run.number)); if (run.id) go({ id: run.id }); else setAttempt((n) => n + 1); }} />}
       </header>
+      {may(RUNS, 'handle') && <Engine onChange={() => setAttempt((n) => n + 1)} onMessage={onMessage} />}
       <div className="pr-chips" role="radiogroup" aria-label={R.chipsLabel}>
         {CHIPS.map((c) => (
           <button key={c.key} type="button" role="radio" aria-checked={chip === c.key} className={`pr-chip${chip === c.key ? ' is-on' : ''}${c.key === 'attention' && counts.attention ? ' pr-chip--bad' : ''}`} onClick={() => choose(c.statuses)}>

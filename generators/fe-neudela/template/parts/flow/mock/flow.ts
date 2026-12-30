@@ -189,6 +189,8 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
         known.set(name, k);
         return { status: 201, body: info(k) };
       }
+      // whoever may only start processes gets the flows they can start, with what that needs (flow-api.md, 3)
+      if (!caller.may('read') && caller.components?.[component]?.run?.includes('start')) return page([...known.values()].map(info).filter((f) => f.state === 'active').map(({ id, title, description, state, start }) => ({ id, title, description, state, start })));
       need(caller, 'read');
       const q = (params.get('q') ?? '').toLowerCase();
       return page([...known.values()].map(info).filter((f) => (!params.get('origin') || f.origin === params.get('origin')) && (!params.get('start') || f.start?.kind === params.get('start')) && (!params.get('event') || f.start?.event === params.get('event')) && `${f.title} ${f.description ?? ''}`.toLowerCase().includes(q)));

@@ -1,6 +1,7 @@
 /**
- * The processes and tasks of the orchestrator, in memory for `npm run dev:mock` (docs: flow-api.md, 4 and 5). A Vite
- * plugin of its own: it answers what begins with `run`, `task` or `absence` below the orchestrator's base path, and
+ * The processes and tasks of the orchestrator, in memory for `npm run dev:mock` (docs: flow-api.md, 4, 5 and 9). A Vite
+ * plugin of its own: it answers what begins with `run`, `task`, `absence`, `event` or `engine` below the
+ * orchestrator's base path, and
  * passes everything else on, so that `flow` and `catalog` of the same component can be answered by another one
  * (mock/flow.ts). Who asks, and what they may do, it asks the app itself (`GET /access`, with the same cookie).
  *
@@ -120,6 +121,8 @@ interface Script {
   unclear?: boolean;
   /** It is put aside before it begins: the flow is paused, or too many processes run. */
   held?: boolean;
+  /** What takes its steps back is refused. */
+  undoFails?: boolean;
 }
 interface Run {
   id: string;
@@ -182,6 +185,8 @@ const MAY: Record<string, string[]> = {
   'too-long': ['cancel'], internal: ['retry', 'cancel'],
 };
 const LIVE: StepState[] = ['ready', 'working', 'waiting', 'stuck'];
+/** The first words below the base path of the orchestrator that this plugin answers; the others are passed on. */
+export const WORDS = ['run', 'task', 'absence', 'event', 'engine'];
 /** A component is asked this long after a step begins, again this often while it does not answer, and this many times. */
 const CALL_MS = 700;
 const AGAIN_MS = 1500;
@@ -806,10 +811,10 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
   function callBack(run: Run, u: Visit) {
     u.attempts = (u.attempts ?? 0) + 1;
     u.lastAt = stamp();
-    const failing = run.script.stuck?.code === 'undo-failed';
+    const failing = !!run.script.undoFails;
     if (failing || (!building && state.down.includes(u.component!))) {
       if (failing || u.attempts >= TRIES) {
-        delete run.script.stuck;
+        delete run.script.undoFails;
         const v = visitOf(run, u.of);
         if (v?.back) v.back.state = 'failed';
         return stick(run, u, 'undo-failed', { component: seed.components[u.component!] ?? u.component });
@@ -1252,6 +1257,114 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
     }
   }
 
+  // ── handling (flow-api.md, 4 and 8) ──
+
+  /** What later steps read of a step: what has to be given when it is skipped. */
+  function needed(run: Run, step: string): string[] {
+    const out = new Set<string>();
+    const pattern = new RegExp(`steps\\.${step.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.([A-Za-z0-9_]+)`, 'g');
+    for (const s of run.doc.steps ?? []) if (s.id !== step) for (const [, field] of JSON.stringify(s).matchAll(pattern)) out.add(field);
+    return [...out];
+  }
+  /** Somebody does a step again; `notDone`: they made sure it did not happen. */
+  function retry(run: Run, v: Visit, by: Person | null, notDone: boolean) {
+    log(run, 'retried', v, by, { code: v.problem?.code });
+    const s = stepOf(run, v.step)!;
+    delete v.problem;
+    if (v.kind === 'undo') {
+      const of = visitOf(run, v.of);
+      if (of?.back) of.back.state = 'working';
+      v.state = 'working';
+      v.nextAt = nowMs() + CALL_MS;
+      return;
+    }
+    if (s.type === 'action') {
+      v.state = 'working';
+      if (notDone) v.unsure = false;
+      v.nextAt = nowMs() + CALL_MS;
+      return;
+    }
+    // what is not a call is entered again: a decision judged, an approval asked anew
+    v.state = 'ready';
+    delete v.chose;
+    KINDS[s.type]?.(run, v, s);
+  }
+  /** Somebody skips a step: what it would have given, they give. */
+  function skip(run: Run, v: Visit, by: Person | null, reason: string, output: Rec) {
+    log(run, 'skipped', v, by, {});
+    const s = stepOf(run, v.step)!;
+    v.skipped = { by, reason, at: stamp() };
+    if (v.kind === 'undo') {
+      // done by somebody by hand
+      v.state = 'skipped';
+      v.endedAt = stamp();
+      delete v.problem;
+      const of = visitOf(run, v.of);
+      if (of?.back) { of.back.state = 'done'; of.back.at = stamp(); of.state = 'undone'; }
+      goOn(run);
+      return;
+    }
+    v.out = output;
+    closeTask(run, v, 'overdue');
+    if (s.type === 'decision') {
+      const i = typeof output.branch === 'number' ? output.branch : null;
+      const b = i === null ? null : s.branches?.[i];
+      v.chose = { branch: b ? i : null, title: (b ? b.title : s.otherwise?.title) ?? null, because: [] };
+      finish(run, v, 'skipped', b ? b.next : s.otherwise?.next, b ? `branches.${i}` : 'otherwise');
+      return;
+    }
+    if (s.type === 'approval') {
+      const i = Math.max(0, (s.outcomes ?? []).findIndex((o: Rec) => o.id === output.outcome));
+      finish(run, v, 'skipped', s.outcomes?.[i]?.next, `outcomes.${i}`);
+      return;
+    }
+    finish(run, v, 'skipped', s.type === 'each' || s.type === 'parallel' ? s.join : s.next);
+  }
+  /** A task that nobody may answer, or that waits for somebody on purpose, given to one person. */
+  function handOver(run: Run, task: Task, to: Person, by: Person | null, reason: string) {
+    const v = visitOf(run, task.seq)!;
+    task.who = [{ person: to }];
+    task.persons = [to.id];
+    task.roles = [];
+    task.rev += 1;
+    if (v.waits) v.waits.who = task.who;
+    if (v.state === 'stuck') { delete v.problem; v.state = 'waiting'; }
+    log(run, 'handed-over', v, by, { to: to.name ?? to.id, reason });
+  }
+
+  /** Events that could not be worked with (flow-api.md, 9). */
+  const failed = new Map<string, Rec>();
+  {
+    const doc = seed.flows.find((d) => d.start?.event);
+    const page = doc && aboutOf(doc);
+    const found = page ? collectionOf(page) : undefined;
+    const item = found?.collection.items[found.collection.items.length - 1];
+    if (doc && page && found && item) {
+      const statusField = Object.entries(found.collection.shape).find(([, x]) => x.at === found.collection.status)?.[0];
+      failed.set('9001', { id: '9001', name: doc.start.event, title: seed.events[doc.start.event]?.title ?? doc.start.event, about: { resource: page, id: String(item.id), name: null }, at: iso(Date.now() - 2 * 3_600_000), attempts: 10, problem: { code: 'unclear', params: { title: (statusField && seed.resources[page!]?.fields[statusField]?.title) ?? statusField ?? '' } } });
+    }
+  }
+  let events = 9001;
+
+  /** How the engine is doing: who does not answer, how many wait for them, and events that failed. */
+  function engine(): Rec {
+    const live = [...runs.values()].filter((r) => !r.ended && !r.frozen).flatMap((r) => active(r));
+    const heardOf = [...new Set(seed.flows.flatMap((d) => [d.start?.event, ...(d.stop ?? []).map((x: Rec) => x.event), ...(d.steps ?? []).map((x: Rec) => x.event)]).filter(Boolean).map((e) => String(e).split('.')[0]))].sort();
+    const targets = Object.entries(seed.components).filter(([id]) => id !== seed.component && id !== mock.people?.id).map(([id, title]) => {
+      const waiting = live.filter((v) => v.component === id && ((v.attempts ?? 0) > 1 || v.problem?.code === 'no-answer' || v.problem?.code === 'undo-failed'));
+      const down = waiting.length > 0 || state.down.includes(id);
+      const since = waiting.map((v) => v.problem?.since ?? v.startedAt).sort()[0] ?? null;
+      return { component: id, title, state: down ? 'down' : 'up', since: down ? since : null, waiting: waiting.length };
+    });
+    return {
+      lagSeconds: 0,
+      due: live.filter((v) => v.state === 'working' || (v.waits?.due && Date.parse(v.waits.due) <= Date.now())).length,
+      sources: heardOf.map((id) => ({ component: id, title: seed.components[id] ?? id, by: 'direct', connected: true, lastEventAt: null })),
+      targets,
+      events: { waiting: 0, failed: [...failed.values()].filter((e) => !e.state).length },
+    };
+  }
+
   /** A step that waited until a moment that has come. */
   function due(run: Run, v: Visit): boolean {
     const s = stepOf(run, v.step);
@@ -1342,6 +1455,113 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
         if (sub) throw new Refusal(404, 'Not found');
         return tagged(runFull(run, may('handle')), run.rev, req);
       }
+      if (!id && method === 'POST') {
+        if (!may('start')) throw new Refusal(403, 'Forbidden');
+        const name = String(body.flow ?? '').trim();
+        if (!name) throw inputError('flow', 'required');
+        if (!versions.has(name)) throw new Refusal(404, 'Not found');
+        const { doc, version, held } = await versionFor(name, req.headers.cookie);
+        if (held) throw new Refusal(409, 'The flow is paused', 'paused');
+        let start: Rec;
+        let about: Run['about'] = null;
+        if (doc.start?.event) {
+          const said = String(body.about ?? '');
+          const page = aboutOf(doc);
+          const [resource, own] = [said.slice(0, said.indexOf('/')), said.slice(said.indexOf('/') + 1)];
+          if (!said.includes('/')) throw inputError('about', 'required');
+          if (resource !== page) throw inputError('about', 'type');
+          const found = collectionOf(resource);
+          if (state.down.includes(resource.split('.')[0])) throw Object.assign(new Refusal(503, `${resource.split('.')[0]} does not answer`, 'component-down'), { component: resource.split('.')[0] });
+          const item = found?.collection.items.find((x) => String(x.id) === own);
+          const readable = !mock.people || (who.components[found?.component.id ?? '']?.[resource.split('.')[1]] ?? []).includes('read');
+          if (!found || !item || !readable) throw new Refusal(404, 'Not found');
+          ({ start, about } = startFor(resource, seen(found.collection, item), person(who)));
+        } else if (doc.start?.manual) {
+          const given: Rec = body.start ?? {};
+          const wrong: Rec[] = [];
+          start = { by: person(who) };
+          for (const ask of doc.start.manual.ask ?? []) {
+            const value = given[ask.name];
+            if (isEmpty(value)) { if (ask.required) wrong.push({ path: `start.${ask.name}`, code: 'required', message: 'required' }); continue; }
+            if (ask.type === 'reference' && [ask.to].flat().length) {
+              const ref = splitId(String(value?.id ?? value));
+              const there = [ask.to].flat().some((page: string) => collectionOf(ref.page ?? page)?.collection.items.some((x) => String(x.id) === ref.id));
+              if (!there) throw new Refusal(422, 'A record is not there', 'input', [{ path: `start.${ask.name}`, code: 'reference', message: 'reference' }]);
+              const page = ref.page ?? [ask.to].flat()[0];
+              const found = collectionOf(page)!;
+              start[ask.name] = { ...seen(found.collection, found.collection.items.find((x) => String(x.id) === ref.id)!), id: ref.id };
+            } else start[ask.name] = value;
+          }
+          if (wrong.length) throw new Refusal(400, 'Some answers are not right', 'input', wrong);
+          const at = doc.start.about ? read({ start }, doc.start.about) : null;
+          const page = aboutOf(doc);
+          if (at && page) about = { resource: page, id: String(at.id), name: nameOf(page, at) };
+        } else throw new Refusal(409, 'The flow begins by itself', 'status');
+        if (holds(doc.start.when, { start, now: stamp() }) === false) throw new Refusal(409, 'The conditions of the flow are not met', 'not-met');
+        const key = doc.start.key ? String(valueOf(typeof doc.start.key === 'string' ? { from: doc.start.key } : doc.start.key, { start }) ?? '') : null;
+        const other = liveFor(name, key);
+        if (other) throw new Refusal(409, 'A process for the same thing is under way', 'running', [{ code: 'running', message: 'running', params: { run: other.id, number: other.number } }]);
+        const run = begin(doc, version, start, { kind: 'manual', title: null, who: person(who) }, about, {});
+        return { status: 201, body: may('read') ? runFull(run, may('handle')) : summaryJSON(run), headers: { ETag: `"${run.rev}"` } };
+      }
+      if (id && method === 'POST' && ['retry', 'skip', 'cancel'].includes(sub)) {
+        if (!may('handle')) throw new Refusal(403, 'Forbidden');
+        const run = findRun(id);
+        if (run.ended || run.frozen?.endedAt) throw new Refusal(409, 'The process has ended', 'ended');
+        if (run.frozen) throw new Refusal(409, 'This cannot be done now', 'status');
+        fresh(req, run.rev);
+        const by = person(who);
+        if (sub === 'cancel') {
+          const reason = String(body.reason ?? '').trim();
+          if (!reason) throw inputError('reason', 'required', 'reason');
+          cancel(run, body.undo !== false, by, reason);
+        } else {
+          const step = body.step === undefined ? '' : String(body.step);
+          const v = active(run).find((x) => x.state === 'stuck' && (!step || x.step === step));
+          if (sub === 'skip' && !String(body.reason ?? '').trim()) throw inputError('reason', 'required', 'reason');
+          if (!v || !(MAY[v.problem!.code] ?? []).includes(sub)) throw new Refusal(409, 'This cannot be done now', 'status');
+          if (sub === 'retry') {
+            if (v.unsure && body.sure !== 'not-done') throw new Refusal(409, 'Nobody knows whether it was done; it has to be looked up first', 'unsure');
+            retry(run, v, by, body.sure === 'not-done');
+          } else {
+            const output: Rec = body.output && typeof body.output === 'object' ? body.output : {};
+            const missing = v.kind === 'do' && stepOf(run, v.step)?.type === 'action' ? needed(run, v.step).filter((f) => isEmpty(output[f])) : [];
+            const meta = seed.actions[stepOf(run, v.step)?.action]?.output ?? {};
+            if (missing.length) throw new Refusal(409, 'Later steps need the result of this one', 'needs-output', missing.map((f) => ({ path: `output.${f}`, code: 'required', message: 'required', params: { title: meta[f]?.title ?? f, type: meta[f]?.type ?? 'text', ...(meta[f]?.to ? { to: meta[f].to } : {}) } })));
+            skip(run, v, by, String(body.reason).trim(), output);
+          }
+        }
+        settle(run);
+        return { status: 200, body: runFull(run, true), headers: { ETag: `"${run.rev}"` } };
+      }
+      throw new Refusal(405, 'Method not allowed');
+    }
+
+    if (word === 'engine') {
+      if (!may('handle')) throw new Refusal(403, 'Forbidden');
+      if (method !== 'GET' || id) throw new Refusal(405, 'Method not allowed');
+      return { status: 200, body: engine() };
+    }
+
+    if (word === 'event') {
+      if (!may('handle')) throw new Refusal(403, 'Forbidden');
+      if (!id && method === 'GET') {
+        const status = params.get('status') ?? 'failed';
+        return page([...failed.values()].filter((e) => (e.state ?? 'failed') === status).map(({ state: _state, ...e }) => e).sort((a, b) => Number(b.id) - Number(a.id)), params);
+      }
+      if (id && method === 'POST' && ['retry', 'drop'].includes(sub)) {
+        const event = failed.get(id);
+        if (sub === 'drop' && !String(body.reason ?? '').trim()) throw inputError('reason', 'required', 'reason');
+        if (!event || event.state) throw new Refusal(409, 'This cannot be done now', 'status');
+        if (sub === 'drop') event.state = 'dropped';
+        else {
+          event.state = 'done';
+          const found = collectionOf(event.about.resource);
+          const item = found?.collection.items.find((x) => String(x.id) === event.about.id);
+          if (found && item) await heard(event.name, event.about.resource, seen(found.collection, item), null, req.headers.cookie);
+        }
+        return { status: 204 };
+      }
       throw new Refusal(405, 'Method not allowed');
     }
 
@@ -1377,6 +1597,18 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
         if (task.kind === 'undo' ? outcome !== 'done' : !(s.outcomes ?? []).some((o: Rec) => o.id === outcome)) throw inputError('outcome', 'unknown');
         if (task.kind === 'approval' && s.outcomes.find((o: Rec) => o.id === outcome).note === 'required' && !note) throw inputError('note', 'required', 'note');
         decideTask(task, outcome, note, person(who), mayDecide(task, who).insteadOf ?? null);
+        return tagged(taskJSON(task, who, true), task.rev, req);
+      }
+      if (method === 'POST' && sub === 'handOver') {
+        if (!may('handle')) throw new Refusal(403, 'Forbidden');
+        const to = String(body.to?.person ?? '').trim();
+        if (!to) throw inputError('to.person', 'required');
+        if (!String(body.reason ?? '').trim()) throw inputError('reason', 'required', 'reason');
+        const run = runs.get(task.run)!;
+        const v = visitOf(run, task.seq);
+        if (task.state !== 'open' || !v || !isLive(v) || (v.state === 'stuck' && !['nobody', 'chosen'].includes(v.problem?.code ?? ''))) throw new Refusal(409, 'The task is closed', 'closed');
+        handOver(run, task, { id: to, name: body.to?.name ?? personOf(to).name }, person(who), String(body.reason).trim());
+        settle(run);
         return tagged(taskJSON(task, who, true), task.rev, req);
       }
       throw new Refusal(405, 'Method not allowed');
@@ -1466,6 +1698,15 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
       const run = begin(doc, newest(doc.name), start, { kind: 'event', title: seed.events[doc.start.event]?.title ?? null, who: null }, about, body.start.script ?? {});
       said.run = run.id;
     }
+    if (body.failed) {
+      for (let i = 0; i < Number(body.failed); i += 1) {
+        const model = [...failed.values()][0];
+        if (!model) break;
+        events += 1;
+        failed.set(String(events), { ...structuredClone(model), id: String(events), state: undefined, at: stamp() });
+      }
+      said.failed = [...failed.values()].filter((e) => !e.state).length;
+    }
     if (body.cancel) {
       const run = findRun(body.cancel.run);
       cancel(run, body.cancel.undo !== false, body.cancel.by ? personOf(body.cancel.by) : null, body.cancel.reason ?? '-');
@@ -1508,7 +1749,7 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://mock.local');
         const path = url.pathname.startsWith(`${seed.basePath}/`) ? url.pathname.slice(seed.basePath.length + 1).split('/').map(decodeURIComponent) : [];
-        if (!['run', 'task', 'absence'].includes(path[0])) return next();
+        if (!WORDS.includes(path[0])) return next();
         port ||= req.socket.localPort ?? 0;
         const key = req.method === 'POST' && req.headers['idempotency-key'] ? `${req.url} ${String(req.headers['idempotency-key'])}` : undefined;
         const again = key && replies.get(key);
