@@ -7,12 +7,16 @@
  *   node shared/solution/tools/solution-example.mjs
  *   node shared/solution/tools/solution-example.mjs --update     after a change that was meant; look at the difference
  *
+ * The checks of the portal work without Go on what is known of such an application (fe-neudela/golden/portal/<name>);
+ * that has to be what the application gives, and --update keeps it as well.
+ *
  * That they run is another matter: solution-live.mjs. Needs Go and documents/; without them it says so.
  */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { differing, keep, recorded } from '../../../fe-neudela/tools/portalRecord.mjs';
 import { DOCUMENTS, GENERATORS, REPO, SPECS, WORK } from '../../paths.mjs';
 import { checkSolution } from '../check.mjs';
 import { generated, planned } from '../generate.mjs';
@@ -70,13 +74,17 @@ for (const app of apps) {
   const file = path.join(HOME, app, 'solution.yaml');
   const golden = path.join(GOLDEN, `${app}.sha256`);
   try {
-    const { out } = await generate(file, path.join(ROOT, app));
+    const { out, plan: made } = await generate(file, path.join(ROOT, app));
     const now = fingerprints(out);
     files += now.split('\n').length - 1;
     if (update) {
       fs.mkdirSync(GOLDEN, { recursive: true });
       fs.writeFileSync(golden, now);
     }
+    const known = recorded(made.model, made.given.capabilities);
+    if (update) keep(app, known);
+    const other = differing(app, known);
+    check(`${app}: the portal is checked with what this application gives (--update, then fe-neudela/tools/portal-check.mjs --update)`, !other.length, other.map((f) => `fe-neudela/golden/portal/${app}/${f}`).join('\n'));
     const was = fs.existsSync(golden) ? fs.readFileSync(golden, 'utf8').replaceAll('\r\n', '\n') : '';
     const changed = differences(was, now);
     check(`${app} is as ${path.relative(REPO, golden).split(path.sep).join('/')} says (--update after an intended change)`, !changed.length,

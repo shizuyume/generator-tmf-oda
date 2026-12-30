@@ -7,7 +7,8 @@
  * answer is said, and the services start all the same. One service listens at its port and nowhere else; with
  * --split and with two services the front door has the port of the application and the services the ones after it,
  * as deploy/local/ says; stop works from another terminal; and run killed by force leaves no process. No secret is in
- * what run says.
+ * what run says. The portal is built once, before anything starts, and shown at the front door in every shape; without
+ * its packages run says how to install them, and --no-portal goes without.
  *
  *   SOLUTION_TEST_DATABASE_URL=postgres://…/<name>_test node generators/shared/solution/tools/solution-run-test.mjs
  *
@@ -21,7 +22,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { CLI, GENERATORS, WORK } from '../../paths.mjs';
+import { CLI, GENERATORS, NEUDELA_LAB, WORK } from '../../paths.mjs';
 import { readEnv } from '../env.mjs';
 import { inPlace } from '../run.mjs';
 
@@ -65,6 +66,13 @@ const password = decodeURIComponent(new URL(DB).password);
 const secrets = [password, KEY, SEED, ENTRY, RABBIT].filter((s) => s.length >= 3);
 const leaked = (text) => secrets.some((s) => text.includes(s));
 
+/** The packages of the portal are those of neudela-lab, by a link: it is taken away before anything around it is. */
+const LENT = path.join(NEUDELA_LAB, 'node_modules');
+const PACKAGES = path.join(OUT, 'portal', 'node_modules');
+const withPortal = fs.existsSync(path.join(LENT, 'vite'));
+const unlend = () => { if (fs.lstatSync(PACKAGES, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(PACKAGES); };
+if (!withPortal) console.log('SKIP  the portal: neudela-lab has no node_modules (npm ci in results/fe-neudela/neudela-lab)');
+unlend();
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(APP, { recursive: true });
 const solution = (mode) => fs.writeFileSync(YAML, `apiVersion: oda-solution/v1
@@ -77,7 +85,7 @@ components:
   - { id: check, domain: ${domain('inspection')} }
 topology:
   mode: ${mode}
-`);
+${withPortal ? 'portal: { layout: portal.layout.yaml }\n' : ''}`);
 /** .env as Notepad may write it: a byte order mark, and CRLF. */
 const dotenv = (lines) => fs.writeFileSync(path.join(OUT, '.env'), `\uFEFF${lines.join('\r\n')}\r\n`);
 const missing = (() => {
@@ -246,6 +254,14 @@ check('a port that is taken stops run with a code', r.code !== 0 && new RegExp(`
 check('a port that is taken: nothing is compiled or started', !fs.existsSync(STATE) && !fs.existsSync(PROGRAM));
 await new Promise((resolve) => holder.close(resolve));
 
+if (withPortal) {
+  dotenv([`DATABASE_URL=${DB}`]);
+  r = tmfgen(['run', YAML]);
+  await nothingStarted('without the packages of the portal', r);
+  check('without the packages of the portal: run says which command installs them, before it compiles anything', /paket portal belum terpasang/.test(r.out) && /npm ci --prefix ".*portal"/.test(r.out) && /--no-portal/.test(r.out) && !fs.existsSync(PROGRAM), r.out);
+  fs.symlinkSync(LENT, PACKAGES, 'junction');
+}
+
 dotenv([`DATABASE_URL=${missing}`, `API_KEY=${KEY}`]);
 r = tmfgen(['run', YAML]);
 await nothingStarted('a database that is not there', r);
@@ -278,6 +294,10 @@ if (check('one service starts', now, run.out())) {
   check('one service: the examples are put in, and an existing database is not made again', /contoh dimasukkan ke database/.test(run.out()) && !/ dibuat/.test(run.out()), run.out());
   check('one service: run says that API_KEY without RBAC_FILE gets 403', /API_KEY diisi tanpa RBAC_FILE/.test(run.out()), run.out());
   ownPorts('one service', now, { runtest: PORT });
+  if (withPortal) {
+    const page = await get(`http://127.0.0.1:${PORT}/`);
+    check('one service: the portal is at the port of the application, built when it was needed first', page.status === 200 && /<title>Uji run<\/title>/.test(page.body) && !/membangun portal/.test(run.out()), JSON.stringify(page).slice(0, 300));
+  }
   check('one service: nothing at the next port', !(await opens(PORT + 1)));
   const answer = await get(`http://127.0.0.1:${PORT}/api/procurement/v1/supplier`, { 'X-API-Key': KEY });
   check('one service: and an outside system gets 403 indeed', answer.status === 403, JSON.stringify(answer));
@@ -288,10 +308,18 @@ if (check('one service starts', now, run.out())) {
 }
 
 // ── --split: the same application in three processes, without a change of solution.yaml ──
+const styles = path.join(OUT, 'portal', 'src', 'App.css');
+const plain = withPortal ? fs.readFileSync(styles, 'utf8') : '';
+if (withPortal) fs.writeFileSync(styles, `${plain}/* changed by hand */\n`);
 fs.writeFileSync(path.join(OUT, 'outside.yaml'), 'roles:\n  api-key: ["*"]\n');
 dotenv([`DATABASE_URL=${DB}`, `API_KEY=${KEY}`, 'RBAC_FILE=outside.yaml', `ENTRY_SECRET=${ENTRY}`]);
 ({ run, now } = await ready(['--split', 'buy'], 3));
 if (check('--split buy starts three processes', now, run.out())) {
+  if (withPortal) {
+    const page = await get(`http://127.0.0.1:${PORT}/buy-supplier`);
+    check('--split: the portal is at the front door, built again because its source changed', page.status === 200 && /<title>Uji run<\/title>/.test(page.body) && /membangun portal/.test(run.out()), `${JSON.stringify(page).slice(0, 300)}\n${run.out()}`);
+    check('--split: and at no service behind it', (await get(`http://127.0.0.1:${PORT + 1}/`)).status === 404);
+  }
   check('--split: the program is not compiled again', !/mengompilasi/.test(run.out()), run.out());
   check('--split: where people sign in first, the front door last', JSON.stringify(now.processes.map((p) => p.name)) === JSON.stringify(['runtest', 'runtest-buy', 'runtest-entry']), JSON.stringify(now.processes));
   ownPorts('--split', now, { 'runtest-entry': PORT, runtest: PORT + 1, 'runtest-buy': PORT + 2 });
@@ -311,12 +339,13 @@ if (check('--split buy starts three processes', now, run.out())) {
 }
 
 // ── two services: the front door at the port of the application, the services at the ones after it ──
+if (withPortal) fs.writeFileSync(styles, plain); // else it is a conflict
 solution('per-component');
 const again = tmfgen(['generate', YAML]);
 check('generate the other shape', again.code === 0 && /backend\/\s+ditulis 0,/.test(again.out), again.out);
 r = tmfgen(['run', YAML, '--broker', 'none'], { TMFGEN_FREE_MEMORY_MB: '400' });
 check('two services and a front door need more memory than one service', r.code !== 0 && /3 proses butuh sekitar 520 MB/.test(r.out) && /topology single/.test(r.out), r.out);
-({ run, now } = await ready(['--broker', 'none'], 3));
+({ run, now } = await ready(['--broker', 'none', '--no-portal'], 3));
 if (check('two services start', now, run.out())) {
   check('two services: where people sign in first, the front door last', JSON.stringify(now.processes.map((p) => p.name)) === JSON.stringify(['runtest-check', 'runtest-buy', 'runtest']), JSON.stringify(now.processes));
   ownPorts('two services', now, { runtest: PORT, 'runtest-buy': PORT + 1, 'runtest-check': PORT + 2 });
@@ -326,6 +355,7 @@ if (check('two services start', now, run.out())) {
     check(`two services: deploy/local/${p.name}.env says what run started`, s.PORT === String(p.port) && (s.COMPONENTS ?? '') === p.components.join(','), JSON.stringify({ file: s, started: p }));
   }
   const answer = await get(`http://127.0.0.1:${PORT}/api/procurement/v1/supplier`, { 'X-API-Key': KEY });
+  if (withPortal) check('two services: --no-portal goes without, and builds nothing', (await get(`http://127.0.0.1:${PORT}/`)).status === 404 && !/membangun portal/.test(run.out()), run.out());
   check('two services: the front door finds buy', answer.status === 200 && answer.body.includes('Acme Industrial'), JSON.stringify(answer).slice(0, 400));
   const pids = now.processes.map((p) => p.pid);
   const stop = await stopped('two services', run);
@@ -346,5 +376,6 @@ if (check('without RabbitMQ answering, the services start', now, run.out())) {
 
 for (const f of failures) console.log(`FAIL  ${f}`);
 console.log(failures.length ? `${failures.length} of ${passed + failures.length} checks failed (${ROOT})` : `PASS  ${passed} checks of run and stop on a real database`);
+unlend();
 if (!failures.length) fs.rmSync(ROOT, { recursive: true, force: true });
 process.exit(failures.length ? 1 : 0);

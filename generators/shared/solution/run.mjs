@@ -375,11 +375,11 @@ async function migrated(session, program, env, { app, create }) {
  * Runs an application until Ctrl+C or `stop`.
  *
  * @param {object} model
- * @param {{ results: string, app: string, split?: string[], broker?: string, seed?: boolean, createDatabase?: boolean }} options
- *   app: what the person called it, for the commands run suggests
+ * @param {{ results: string, app: string, split?: string[], broker?: string, seed?: boolean, createDatabase?: boolean, portal?: boolean }} options
+ *   app: what the person called it, for the commands run suggests; portal: false = without it, though there is one
  * @returns {Promise<number>} the exit code: 0 when it was asked to stop, 1 when every process stopped by itself
  */
-export async function runSolution(model, { results, app, split = [], broker: wanted, seed = false, createDatabase = false }) {
+export async function runSolution(model, { results, app, split = [], broker: wanted, seed = false, createDatabase = false, portal = true }) {
   const out = path.join(results, model.name);
   const dir = path.join(out, RUN);
   if (stateOf(dir)?.fresh) throw new Refusal(`${model.name} sudah berjalan`, `hentikan dulu: tmfgen solution stop ${app}`);
@@ -431,9 +431,12 @@ export async function runSolution(model, { results, app, split = [], broker: wan
   const session = new Session(dir, env.mask);
   session.claim({ app: model.name, asked: app, pid: process.pid, since: new Date().toISOString(), processes: [] });
   try {
-    const given = { out, steps: ordered(STEPS), lock: readLock(results, model.name), capabilities: {}, results: {} };
+    const given = {
+      out, steps: ordered(STEPS), lock: readLock(results, model.name), capabilities: {}, results: {},
+      work: dir, app, once: (command, args, options) => session.once(command, args, options), asked: () => session.asked,
+    };
     for (const step of given.steps) {
-      if (step.start && !session.asked) await step.start(model, given);
+      if (step.start && !session.asked && (portal || step.name !== 'portal')) await step.start(model, given);
     }
     const program = session.asked ? null : await compiled(model, out, session);
     // only what is here counts: a DATABASE_URL of the shell is not that of the application
@@ -457,8 +460,6 @@ export async function runSolution(model, { results, app, split = [], broker: wan
         }
       }
     }
-    const portal = path.join(out, 'portal', 'dist');
-    const door = procs.find((p) => p.role !== 'service') ?? procs[0];
     /**
      * What a process starts with: the settings of deploy/local/, then .env, then what only this process can have.
      * The secrets are those of .env; the database is that of the process.
@@ -471,7 +472,7 @@ export async function runSolution(model, { results, app, split = [], broker: wan
       if (values.RBAC_FILE) s.RBAC_FILE = resolved(values.RBAC_FILE);
       if (p.files) s.FILES_DIR = filesOf(p.database);
       if (values.PORTAL_DIR) s.PORTAL_DIR = resolved(values.PORTAL_DIR);
-      else if (p === door && fs.existsSync(path.join(portal, 'index.html'))) s.PORTAL_DIR = portal;
+      else if (!portal) delete s.PORTAL_DIR;
       if (metrics && p.role === 'service') s.METRICS_PORT = String(metrics + services.indexOf(p));
       return s;
     };

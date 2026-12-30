@@ -250,6 +250,12 @@ const gates = [
     summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
   },
   {
+    name: 'solution portal (the step portal: written once, files changed by hand kept, mistakes in the layout at their line)',
+    cmd: ['shared/solution/tools/portal-step-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^PASS.*$/m)?.[0].slice(6) ?? '',
+  },
+  {
     name: 'solution deploy (deploy/: settings the program knows, nothing secret, one public port each, ports and components as in the model)',
     cmd: ['shared/solution/tools/deploy-check.mjs'],
     ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),

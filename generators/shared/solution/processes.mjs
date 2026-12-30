@@ -106,6 +106,9 @@ export const METRICS_PORT = 9090;
 /** Where files are kept in a container: a volume of each database (K10). */
 export const FILES_DIR = '/data/files';
 
+/** The built portal for `run`, from the folder of the solution. */
+export const LOCAL_PORTAL = 'portal/dist';
+
 /** The folder of the files of a database for `run`, from the folder of the solution. */
 export const localFiles = (database) => `data/${database}/files`;
 
@@ -144,6 +147,7 @@ export function settingsOf(model, processes, p, where, { broker = model.broker, 
     if (service) out.METRICS_ENABLED = 'false';
     Object.assign(out, { SHUTDOWN_DELAY: '0s', LOG_FORMAT: 'text' }); // nobody has to be sent elsewhere first
     if (service && door) out.TRUSTED_PROXIES = near; // the front door says who asks
+    if (model.portal.layout && p === (door ?? processes[0])) out.PORTAL_DIR = LOCAL_PORTAL; // in a container it is in the image (Dockerfile)
   } else if (service) {
     out.METRICS_PORT = String(METRICS_PORT);
   }

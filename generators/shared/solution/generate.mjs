@@ -61,6 +61,7 @@ export async function planned(model, { results, force = false, acceptBreaking = 
   for (const step of ordered(steps)) {
     given.known = lock?.steps?.[step.name] ?? {};
     given.results[step.name] = await step.dryRun(model, given);
+    problems.push(...(given.results[step.name].problems ?? []));
     if (step.name !== 'backend') continue;
     problems.push(...grantsOfNothing(model, given.capabilities));
     // what the front door carries out can only be checked with what the components can do

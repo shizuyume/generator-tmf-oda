@@ -19,7 +19,7 @@ yang diubah tangan dilaporkan, dan tidak ada yang ditulis sampai diputuskan.
 | Folder | Isi |
 |---|---|
 | \`backend/\` | program Go: satu program untuk semua service |
-| \`deploy/\` | Docker (\`compose.yaml\`), Kubernetes (\`k8s/\`), pengaturan tiap proses, dan RabbitMQ serta Keycloak (\`infra/\`) |
+${model.portal.layout ? '| \`portal/\` | portal untuk semua component, satu app (Vite); susunannya di \`' + model.portal.layout.path + '\` di samping \`solution.yaml\` |\n' : ''}| \`deploy/\` | Docker (\`compose.yaml\`), Kubernetes (\`k8s/\`), pengaturan tiap proses, dan RabbitMQ serta Keycloak (\`infra/\`) |
 | \`.env\` | alamat database dan rahasia untuk \`run\`; tidak pernah di-commit |
 | \`.run/\` | program dan log selama \`run\` berjalan |
 
@@ -68,7 +68,7 @@ one that was changed by hand is reported, and nothing is written until somebody 
 | Folder | What |
 |---|---|
 | \`backend/\` | the Go program: one program for every service |
-| \`deploy/\` | Docker (\`compose.yaml\`), Kubernetes (\`k8s/\`), the settings of each process, and RabbitMQ and Keycloak (\`infra/\`) |
+${model.portal.layout ? '| \`portal/\` | the portal over every component, one app (Vite); it is arranged by \`' + model.portal.layout.path + '\` beside \`solution.yaml\` |\n' : ''}| \`deploy/\` | Docker (\`compose.yaml\`), Kubernetes (\`k8s/\`), the settings of each process, and RabbitMQ and Keycloak (\`infra/\`) |
 | \`.env\` | the address of the database and the secrets for \`run\`; never committed |
 | \`.run/\` | the program and the logs while \`run\` runs |
 

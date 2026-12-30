@@ -21,6 +21,7 @@ import { readEnv, SECRET } from '../env.mjs';
 import { authOf } from '../model.mjs';
 import { METRICS_PORT } from '../processes.mjs';
 import { written } from '../report.mjs';
+import { portalOf } from '../../../fe-neudela/tools/portalKit.mjs';
 import * as deploy from '../steps/deploy.mjs';
 
 const yaml = createRequire(path.join(GENERATORS, 'package.json'))('js-yaml');
@@ -216,14 +217,34 @@ for (const shape of Object.keys(SHAPES)) {
   equal(label('the same input gives the same files'), [...deploy.deployFiles(model, { procs: deploy.deployed(model, g), portal: false })], [...files]);
 }
 
-// ── with a portal it is built into the image ──
-{
-  const model = await modelOf('single');
-  const g = given(model, 'single');
-  const dockerfile = deploy.deployFiles(model, { procs: deploy.deployed(model, g), portal: true }).get('Dockerfile');
-  say(/^FROM node:22-alpine AS portal$/m.test(dockerfile) && /COPY --from=portal \/src\/dist \/portal/.test(dockerfile) && /PORTAL_DIR=\/portal/.test(dockerfile), 'with a portal the Dockerfile builds it in a stage of Node, and the program shows it');
-  const noted = deploy.dryRun({ ...model, portal: { layout: { path: 'portal.layout.yaml' } } }, g).notes;
-  say(noted.length === 1 && /portal belum dihasilkan/.test(noted[0]), 'a portal that is wanted and not yet there is said', noted);
+// ── with a portal it is built into the image, and run shows it at the front door ──
+for (const shape of ['single', 'per-component']) {
+  const model = { ...(await modelOf(shape)), portal: { layout: { path: 'portal.layout.yaml' } } };
+  const label = (what) => `${shape}, with a portal: ${what}`;
+  const g = given(model, shape);
+  const procs = deploy.deployed(model, g);
+  const files = deploy.deployFiles(model, { procs, portal: true });
+  const dockerfile = files.get('Dockerfile');
+  say(/^FROM node:22-alpine AS portal$/m.test(dockerfile) && /COPY --from=portal \/src\/dist \/portal/.test(dockerfile) && /PORTAL_DIR=\/portal/.test(dockerfile), label('the Dockerfile builds it in a stage of Node, and the program shows it'));
+  const door = procs.find((p) => p.role !== 'service') ?? procs[0];
+  const shows = (where) => procs.filter((p) => 'PORTAL_DIR' in envOf(files.get(`${where}/${p.name}.env`))).map((p) => [p.name, envOf(files.get(`${where}/${p.name}.env`)).PORTAL_DIR]);
+  equal(label('on this computer the front door shows what run builds, and no other process does'), shows('local'), [[door.name, 'portal/dist']]);
+  equal(label('in a container that is said by the image'), shows('docker'), []);
+  say(files.get('../README.md').includes('`portal/`'), label('README.md says where it is'));
+  equal(label('the same step decides it from the model'), deploy.dryRun(model, g).written.length, files.size);
+
+  if (shape !== 'single') continue;
+  // what the stage of Node copies and starts is in the portal that generate writes
+  const app = portalOf('penjualan').files;
+  const [, copied] = /^COPY (portal\/.*) \.\/$/m.exec(dockerfile);
+  say(copied.split(' ').every((p) => app.has(p.replace(/^portal\//, ''))), label('what npm ci needs is there'), copied);
+  const [pkg, lock] = ['package.json', 'package-lock.json'].map((p) => JSON.parse(app.get(p)));
+  equal(label('npm ci accepts the lock file: it is of the same packages'), [lock.packages[''].dependencies, lock.packages[''].devDependencies], [pkg.dependencies, pkg.devDependencies]);
+  say(/RUN npm run build/.test(dockerfile) && /\bvite build$/.test(pkg.scripts.build), label('npm run build makes dist/'), pkg.scripts);
+  /** A line of a .dockerignore: * is anything but a slash, and **\/ any folders or none. */
+  const pattern = (line) => new RegExp(`^${line.replace(/\/$/, '').split('**/').map((p) => p.split('*').map((x) => x.replace(/[.+]/g, '\\$&')).join('[^/]*')).join('(?:.*/)?')}(/|$)`);
+  const ignored = files.get('Dockerfile.dockerignore').split('\n').filter((l) => l && !l.startsWith('#')).map(pattern);
+  equal(label('and the ignore file keeps nothing of it out but its settings'), [...app.keys()].filter((p) => ignored.some((r) => r.test(`portal/${p}`))).sort(), ['.env.example', '.env.mock']);
 }
 
 // ── a file changed by hand is kept; one that is no longer made is removed ──

@@ -10,7 +10,8 @@
  *   … solution-live.mjs penjualan --keep               leaves the logs, the answers and the tables of both shapes
  *
  * The story of an application is tools/live/<name>.mjs. The application is specs/solutions/<name>, generated and run
- * with `tmfgen solution` as a person does, in generators/.work/solution-live. The database has to be disposable and its
+ * with `tmfgen solution` as a person does, in generators/.work/solution-live; without its portal, which has a story of
+ * its own (fe-neudela/tools/portal-live.mjs). The database has to be disposable and its
  * name has to end with _test: everything in it is removed before each shape. Needs Go, documents/, and psql.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -217,7 +218,7 @@ class Told {
   }
 
   async start(...more) {
-    const child = spawn(process.execPath, [CLI, 'solution', 'run', app, '--broker', 'none', ...this.shape.args, ...more], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI, 'solution', 'run', app, '--broker', 'none', '--no-portal', ...this.shape.args, ...more], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
     const run = { pid: child.pid, out: '', code: null };
     for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { run.out += d; });
     run.ended = new Promise((resolve) => child.on('exit', (code) => { run.code = code; runs.delete(run); resolve(code); }));

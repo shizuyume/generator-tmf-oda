@@ -57,14 +57,13 @@ What this container is (compose.yaml); its secrets come from deploy/.env.`, sett
 export const deployed = (model, given) => processesOf(model, { steps: given.steps ?? [], files: keepingFiles(model, given.out, given.results?.backend) });
 
 function filesOf(model, given) {
-  const made = deployFiles(model, { procs: deployed(model, given), portal: Boolean(given.results?.portal) });
+  const made = deployFiles(model, { procs: deployed(model, given), portal: Boolean(model.portal.layout) });
   return new Files(path.join(given.out, 'deploy'), made, given.known, { force: given.force });
 }
 
 export function dryRun(model, given) {
   const { written, unchanged, removed, conflicts } = filesOf(model, given);
-  const notes = model.portal.layout && !given.results.portal ? ['portal belum dihasilkan (tahap 4), jadi image dari deploy/Dockerfile belum berisi portal'] : [];
-  return { written, unchanged, removed, conflicts, notes };
+  return { written, unchanged, removed, conflicts };
 }
 
 export function write(model, given) {

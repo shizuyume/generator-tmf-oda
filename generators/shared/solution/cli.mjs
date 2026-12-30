@@ -56,6 +56,7 @@ function show({ model, given, decisions }, { done = false } = {}) {
   for (const s of model.services) console.log(`  ${s.name.padEnd(wide)}port ${s.port}  database ${s.database}  ${s.components.join(', ')}`);
   console.log('');
   for (const [name, r] of Object.entries({ backend, ...others })) {
+    if (!r.unchanged && ![r.written, r.removed, r.conflicts].some((l) => l.length)) continue; // the application has none of it
     const parked = r.parked?.length ? `, disimpan di _parked ${r.parked.length}` : '';
     const restored = r.restored?.length ? `, dikembalikan ${r.restored.length}` : '';
     console.log(`  ${`${name}/`.padEnd(wide)}${done ? 'ditulis' : 'akan ditulis'} ${count(r.written.length)}, tidak berubah ${count(r.unchanged)}, dihapus ${count(r.removed.length)}${parked}${restored}`);
@@ -143,8 +144,9 @@ export function solutionCommands(program) {
     .option('--broker <none>', 'none: without RabbitMQ; events go through the database, which every service then has to share')
     .option('--seed', 'put the examples into the database before starting')
     .option('--create-database', 'make the database when it is not there')
-    .action(command(async (name, { split, broker, seed, createDatabase }) => {
-      process.exit(await runSolution(await modelFor(name), { results: results(), app: name, split, broker, seed, createDatabase }));
+    .option('--no-portal', 'without the portal: nothing of it is built or shown, and its packages are not needed')
+    .action(command(async (name, { split, broker, seed, createDatabase, portal }) => {
+      process.exit(await runSolution(await modelFor(name), { results: results(), app: name, split, broker, seed, createDatabase, portal }));
     }));
 
   solution.command('stop').description('Stop what `run` started, from another terminal')
