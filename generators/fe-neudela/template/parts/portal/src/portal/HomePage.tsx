@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import { PAGES } from '../app/pages';
 import PageTitle from '../components/PageTitle';
 import { LOCALE } from '../components/list-table/format';
@@ -20,12 +20,18 @@ import { WORDS } from './text';
 
 const WorkBlock = lazy(() => import('../fill/WorkBlock').catch(loadAgain));
 
+/** What waits for a decision, and what waits to be handled: only in an application with processes (runs/RunBlocks.tsx). */
+type RunBlock = ComponentType<{ title?: string; limit?: number }>;
+const RUN_BLOCKS = Object.values(import.meta.glob<{ TasksBlock: RunBlock; AttentionBlock: RunBlock }>('./runs/RunBlocks.tsx', { eager: true }))[0];
+
 /** A block of the layout: its kind, and what that kind needs (tools/layoutRegistry.mjs has checked it). */
 type Block = { block: string; page?: string } & Record<string, unknown>;
 const as = <P,>(block: Block) => block as unknown as P;
 
 function render(block: Block, i: number): ReactNode {
   switch (block.block) {
+    case 'tasks': return RUN_BLOCKS ? <RUN_BLOCKS.TasksBlock key={i} {...as<{ title?: string; limit?: number }>(block)} /> : null;
+    case 'attention': return RUN_BLOCKS ? <RUN_BLOCKS.AttentionBlock key={i} {...as<{ title?: string; limit?: number }>(block)} /> : null;
     case 'todo': return <Todo key={i} {...as<ComponentProps<typeof Todo>>(block)} />;
     case 'low': return <Low key={i} {...as<ComponentProps<typeof Low>>(block)} />;
     case 'metric': return <Metric key={i} {...as<ComponentProps<typeof Metric>>(block)} />;

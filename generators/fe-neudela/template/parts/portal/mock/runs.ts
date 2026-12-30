@@ -648,7 +648,8 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
       return undefined;
     },
     undo(run, v, s) {
-      v.state = 'working';
+      // it waits while what was done is taken back, as the engine has it
+      v.state = 'waiting';
       leave(run, { undo: true, next: s.next, why: 'step', visit: v.seq });
     },
     end(run, v, s) {

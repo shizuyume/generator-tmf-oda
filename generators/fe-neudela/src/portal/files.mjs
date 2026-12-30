@@ -15,7 +15,7 @@ import { mergedApp } from './merge.mjs';
 import { mockFiles } from './mock.mjs';
 import { keyOf } from './names.mjs';
 import { SCREEN_FILES, partsOf, screensOf } from './parts.mjs';
-import { processesTs } from './processes.mjs';
+import { processedBy, processesTs } from './processes.mjs';
 import { starterPortalLayout } from './starter.mjs';
 
 /** The app is served by the entry of the application, so there is no web server of its own to set up. */
@@ -25,7 +25,7 @@ const sorted = (list) => [...new Set(list)].sort((a, b) => a.localeCompare(b));
 
 // ── what the app knows of its components ──
 
-function componentsTs(spec) {
+function componentsTs(spec, flows) {
   const { app } = spec;
   const components = Object.fromEntries(Object.entries(app.components).map(([id, c]) => [id, {
     title: c.title,
@@ -60,7 +60,7 @@ export const COMPONENTS: Record<string, Component> = ${tsLiteral(components, 0, 
 /** The component people sign in to, and the one with the processes; null = there is none. */
 export const PEOPLE: string | null = ${app.identity ? quote(app.identity.component) : 'null'};
 export const FLOW: string | null = ${app.flow ? quote(app.flow.component) : 'null'};
-
+${app.flow ? `\n/** The kinds of records processes are about: their pages have a line and a tab of them. */\nexport const PROCESSED: string[] = ${tsLiteral(processedBy(spec, flows), 0, 'export const PROCESSED: string[] = '.length)};\n` : ''}
 /** Of an amount that names no currency, a quantity that names no unit, and of every hour. */
 export const CURRENCY = ${quote(app.meta.currency)};
 export const UNIT = ${quote(app.meta.unit)};
@@ -358,7 +358,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   put('src/app/summary.ts', summaryTs(merged));
   put('src/app/pages.ts', portalPagesTs(spec, merged, files));
   put('src/app/theme.css', themeCss(merged));
-  put('src/portal/components.ts', componentsTs(spec));
+  put('src/portal/components.ts', componentsTs(spec, flows));
   for (const [key, page] of resourcePages(merged)) {
     put(`src/pages/${page.dir}/config.ts`, configTs(merged, key, page));
     put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(key, page));

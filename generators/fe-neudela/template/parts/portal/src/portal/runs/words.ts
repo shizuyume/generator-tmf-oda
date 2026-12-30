@@ -292,6 +292,25 @@ export const W = pick({
       none: 'You can’t start any flow.',
       started: (n: number) => `Process ${n} began.`,
     },
+    record: {
+      tab: 'Processes',
+      of: (number: number, flow: string) => `Process ${number}, ${flow}`,
+      more: (n: number) => (n === 1 ? '1 other process' : `${n} other processes`),
+      open: 'Open the process',
+      began: (when: string) => `began ${when}`,
+      empty: (noun: string) => `No process for this ${noun} yet.`,
+      failed: (noun: string) => `Processes can’t be shown right now. The ${noun} can be used all the same.`,
+      notBegun: (noun: string) => `Its process has not begun. This ${noun} is saved, so it need not be made again.`,
+      begin: 'Start its process',
+      changing: (noun: string, flow: string) => `This ${noun} is in a process (${flow}). What you change may change its next steps.`,
+    },
+    home: {
+      tasks: 'Waiting for your decision',
+      attention: 'Needs attention',
+      all: (n: string) => `View all (${n})`,
+      look: 'Look',
+      handle: 'Handle',
+    },
     engine: {
       down: (title: string, since: string, n: number) => `${title} has not answered since ${since}. ${n === 1 ? '1 process waits' : `${n} processes wait`}.`,
       failed: (n: number) => (n === 1 ? '1 event could not be worked with.' : `${n} events could not be worked with.`),
@@ -499,6 +518,26 @@ export const W = pick({
       none: 'Belum ada alur yang boleh Anda mulai.',
       started: (n: number) => `Proses ${n} dimulai.`,
     },
+
+    record: {
+      tab: 'Proses',
+      of: (number: number, flow: string) => `Proses ${number}, ${flow}`,
+      more: (n: number) => `${n} proses lain`,
+      open: 'Lihat proses',
+      began: (when: string) => `mulai ${when}`,
+      empty: (noun: string) => `Belum ada proses untuk ${noun} ini.`,
+      failed: (noun: string) => `Proses tidak bisa ditampilkan sekarang. Data ${noun} tetap bisa dipakai.`,
+      notBegun: (noun: string) => `Prosesnya belum dimulai. ${capital(noun)} ini sudah tersimpan, jadi tidak perlu dibuat lagi.`,
+      begin: 'Mulai prosesnya',
+      changing: (noun: string, flow: string) => `${capital(noun)} ini sedang diproses (${flow}). Perubahan Anda bisa memengaruhi langkah berikutnya.`,
+    },
+    home: {
+      tasks: 'Menunggu keputusan Anda',
+      attention: 'Perlu ditangani',
+      all: (n: string) => `Lihat semua (${n})`,
+      look: 'Periksa',
+      handle: 'Tangani',
+    },
     engine: {
       down: (title: string, since: string, n: number) => `Bagian ${title} tidak menjawab sejak ${since}. ${n} proses menunggu.`,
       failed: (n: number) => `${n} kejadian tidak bisa diproses.`,
@@ -567,7 +606,7 @@ export function runSentence(run: RunLine): string {
     case 'held': return R.held;
     case 'attention': return R.stuckAt(stuck?.title ?? run.now[0]?.title ?? '');
     case 'running': return R.working(run.now.find((n) => n.state === 'working' || n.state === 'ready')?.title ?? run.now[0]?.title ?? '');
-    case 'undoing': return run.now[0] ? R.takingBack(run.now[0].title) : C.status.undoing;
+    case 'undoing': { const n = run.now.find((x) => x.state === 'working') ?? run.now[0]; return n ? R.takingBack(n.title) : C.status.undoing; }
     case 'waiting': { const n = run.now.find((x) => x.waits) ?? run.now[0]; return n ? waitsText(n.waits, n.title) : C.status.waiting; }
     case 'completed': return run.ended?.as === 'stopped' && run.ended.title ? R.stoppedAs(run.ended.title) : R.doneAt(at(run.endedAt));
     case 'undone': return R.undoneAt(at(run.endedAt), run.ended?.title ?? null);

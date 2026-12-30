@@ -365,7 +365,9 @@ lain.
 pengganti saat berhalangan) dan `src/portal/runs/` (Semua proses, satu proses dengan garis waktu, gambar alur, dan
 riwayat). Semua kalimat proses ada di `runs/codes.ts` (setiap kode `flow-api.md` bagian 4, 7, 8, dalam dua bahasa; dijaga
 `portal-check`) dan `runs/words.ts`. Gambar alur (`RunPicture` dari `src/flow`) dimuat hanya bila bagian alur ada; tanpanya
-garis waktunya tetap lengkap. Yang berhak menangani mendapat Ulangi, Lewati,
+garis waktunya tetap lengkap. Halaman record yang diproses alur (`PROCESSED` di `src/portal/components.ts`) mendapat baris
+proses di atas tab dan form ubah, serta tab Proses (`runs/RecordTop.tsx`, lewat sambungan di `ResourceDetailPage` dan
+`ResourceFormDialog`); Beranda mendapat blok `tasks` dan `attention` (`runs/RunBlocks.tsx`). Yang berhak menangani mendapat Ulangi, Lewati,
 Batalkan, dan Alihkan beserta akibatnya (`runs/Act.tsx`), Mulai proses (`runs/Start.tsx`), dan keadaan mesin serta kejadian
 yang gagal (`runs/Engine.tsx`). `mock/runs.ts` menjawab `/run`, `/task`, `/absence`, `/event`, dan `/engine` di alamat
 orchestrator; `flow` dan `catalog` tetap milik `mock/flow.ts`. Proses contoh dibuat dari alur aplikasi
@@ -377,7 +379,7 @@ menyiapkan keadaan lewat `/__mock/runs` (`answer`, `late`, `start`, `cancel`, `m
 node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
 node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
-node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga tugas, proses, tangani
+node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga tugas, proses, tangani, record
 ```
 
 ## Kontrak dengan backend

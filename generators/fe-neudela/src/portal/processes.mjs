@@ -89,6 +89,21 @@ export function processSeed(spec, { capabilities, documents = [] }) {
   };
 }
 
+/** The kinds of records the flows of an application are about: their pages have a line and a tab of processes. */
+export function processedBy(spec, { capabilities, documents = [] } = {}) {
+  const event = (name) => Object.values(capabilities ?? {}).map((c) => c.events?.[name]).find(Boolean);
+  const out = new Set();
+  for (const d of documents) {
+    if (d.start?.event) {
+      const e = event(d.start.event);
+      if (e) out.add(e.resource.includes('.') ? e.resource : `${d.start.event.split('.')[0]}.${e.resource}`);
+    }
+    const asked = d.start?.manual?.ask?.find((a) => `start.${a.name}` === d.start.about);
+    for (const to of [asked?.to ?? []].flat()) out.add(to);
+  }
+  return [...out].filter((key) => { const [id, name] = key.split('.'); return !!spec.app.components[id]?.pages?.[name]; }).sort();
+}
+
 /** mock/processes.ts */
 export function processesTs(spec, flows) {
   return `// Of \`npm run dev:mock\`: what the processes of the application are made from (mock/runs.ts): its flows, and what the

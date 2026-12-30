@@ -81,6 +81,22 @@ export const JOINTS = {
     ['items: structuredClone(r.items) }));\n', 'items: r.live ? r.items : structuredClone(r.items) }));\n'],
     ['function parseJsonPath(src: string): Pred {\n', 'export function parseJsonPath(src: string): Pred {\n'],
   ],
+  // the processes of a record: a line above its tabs, a tab, and a word in the form that changes it
+  'src/resource/ResourceDetailPage.tsx': [
+    ["import ResourceFormDialog from './ResourceFormDialog';\n", "import ResourceFormDialog, { FormWarning } from './ResourceFormDialog';\n"],
+    ["import { useAnswer, useSteps } from './useSteps';\n", "import { useAnswer, useSteps } from './useSteps';\n\n/** What processes do with a record, where the portal has them (src/portal/runs/RecordTop.tsx). */\ntype RecordRuns = (config: ResourceConfig, id: string, record: Rec | null, reload: () => Promise<unknown>) => { row: ReactNode; tab: (DetailTab & { content: ReactNode }) | null; warning: string | null };\nconst RECORD_RUNS: RecordRuns = Object.values(import.meta.glob<{ useRecordRuns: RecordRuns }>('../portal/runs/RecordTop.tsx', { eager: true }))[0]?.useRecordRuns ?? (() => ({ row: null, tab: null, warning: null }));\n"],
+    ['  const { record: data, error, reload, retry } = useRecord(config.service, id);\n', '  const { record: data, error, reload, retry } = useRecord(config.service, id);\n  const processes = RECORD_RUNS(config, id, data ?? null, reload);\n'],
+    ["  const activeTab = [...detail.tabs, ...related, ...(matrix ? [{ key: 'permissions' }] : [])].find(", "  const activeTab = [...detail.tabs, ...related, ...(matrix ? [{ key: 'permissions' }] : []), ...(processes.tab ? [processes.tab] : [])].find("],
+    ['    ...related.map((r) => ({\n      key: r.key,', '    ...(processes.tab ? [processes.tab] : []),\n    ...related.map((r) => ({\n      key: r.key,'],
+    ['      {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix) ? overview : ( // one tab is no choice\n', '      {processes.row}\n\n      {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix && !processes.tab) ? overview : ( // one tab is no choice\n'],
+    ["    <ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} />\n", "    <FormWarning.Provider value={processes.warning}><ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} /></FormWarning.Provider>\n"],
+  ],
+  'src/resource/ResourceFormDialog.tsx': [
+    ["import { memo, useState } from 'react';\n", "import { createContext, memo, useContext, useState } from 'react';\n"],
+    ['type TopFieldConfig = ScalarFieldConfig | RefFieldConfig;\n', '/** What the page of a record says to whoever changes it: a process is at it. */\nexport const FormWarning = createContext<string | null>(null);\n\ntype TopFieldConfig = ScalarFieldConfig | RefFieldConfig;\n'],
+    ['  const [activeSection, setActiveSection] = useState<string>();\n', '  const [activeSection, setActiveSection] = useState<string>();\n  const warning = useContext(FormWarning);\n'],
+    ['    description: edit ? edit.description : form.description,\n', "    description: [edit ? edit.description : form.description, edit ? warning : null].filter(Boolean).join(' ') || undefined,\n"],
+  ],
   // the blocks only a portal has
   'tools/layoutRegistry.mjs': [
     ["import { DENSITIES, FONTS, NEUTRALS, PRESETS, RADII, SHADOWS, TONES } from './theme.mjs';\n", "import { PORTAL_BLOCKS } from './portalBlocks.mjs';\nimport { DENSITIES, FONTS, NEUTRALS, PRESETS, RADII, SHADOWS, TONES } from './theme.mjs';\n"],

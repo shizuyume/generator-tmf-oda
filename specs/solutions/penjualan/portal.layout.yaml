@@ -70,6 +70,8 @@ themes:
       home:
         look: banner
         rows:
+          - - { span: { base: 12, lg: 7 }, blocks: [{ block: tasks, limit: 5 }] }
+            - { span: { base: 12, lg: 5 }, blocks: [{ block: attention }] }
           - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: order.productOrder, where: { state: held }, title: Pesanan ditahan, show: total, limit: 5 }] }
             - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: bill.customerBill, where: { state: [new, sent, partiallyPaid] }, due: paymentDueDate, show: remainingAmount, title: Tagihan menunggu pembayaran, limit: 5 }] }
           - - { span: { base: 12, md: 4 }, blocks: [{ block: metric, look: ring, page: order.productOrder, title: Pesanan selesai, where: { state: completed } }] }
@@ -105,6 +107,9 @@ defaults: { form: { mode: auto, afterCreate: record } }
 pages:
   home:
     rows:
+      # yang menunggu keputusan dan proses yang perlu ditangani; hilang bila kosong atau tidak berhak
+      - - { span: { base: 12, lg: 7 }, blocks: [{ block: tasks }] }
+        - { span: { base: 12, lg: 5 }, blocks: [{ block: attention }] }
       - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: order.productOrder, where: { state: held }, title: Pesanan ditahan, show: total }] }
         - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: bill.customerBill, where: { state: [new, sent, partiallyPaid] }, due: paymentDueDate, show: remainingAmount, title: Tagihan menunggu pembayaran }] }
       - - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, look: filled, page: order.productOrder, title: Nilai penjualan, sum: total, date: creationDate, icon: TrendingUp }] }

@@ -1,6 +1,6 @@
-import { apiGet, apiGetList, apiSend } from '../../service/api';
+import { ApiError, apiGet, apiGetList, apiSend } from '../../service/api';
 import type { ListResponse } from '../../service/api';
-import { heardFrom, notHeardFrom, isSilent } from '../availability';
+import { downMessage, heardFrom, notHeardFrom, isSilent } from '../availability';
 import { FLOW, PEOPLE } from '../components';
 import { apiAt } from '../service';
 import type { Absence, LogLine, Person, Run, RunLine, Task } from './types';
@@ -20,8 +20,10 @@ async function heard<T>(asked: Promise<T>): Promise<T> {
     heardFrom(FLOW!);
     return answer;
   } catch (err) {
-    if (isSilent(err)) notHeardFrom(FLOW!);
-    throw err;
+    if (!isSilent(err)) throw err;
+    notHeardFrom(FLOW!);
+    const { kind, status, detail, problem } = err as ApiError;
+    throw new ApiError(kind, downMessage(FLOW!), { status, detail, problem });
   }
 }
 
