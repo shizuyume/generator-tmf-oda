@@ -2175,6 +2175,7 @@
      "names": [
       "DepotRef"
      ],
+     "targetRef": "DepotRef",
      "ownerKey": "Parcel",
      "ownerField": "depot",
      "description": "",
@@ -2591,6 +2592,7 @@
      "names": [
       "DepotRef"
      ],
+     "targetRef": "DepotRef",
      "ownerKey": "Parcel.item",
      "ownerField": "parent",
      "description": "",
@@ -2723,6 +2725,7 @@
      "names": [
       "ProductRefOrValue"
      ],
+     "targetRef": "ProductRefOrValue",
      "ownerKey": "Parcel.item",
      "ownerField": "product",
      "description": "",
@@ -3020,6 +3023,7 @@
      "names": [
       "ProductRef"
      ],
+     "targetRef": "ProductRef",
      "ownerKey": "Parcel.item.product.productRelationship",
      "ownerField": "product",
      "description": "",
@@ -4228,6 +4232,7 @@
      "names": [
       "PartyRefOrValue"
      ],
+     "targetRef": "PartyRefOrValue",
      "ownerKey": "Parcel.relatedParty",
      "ownerField": "party",
      "description": "",
@@ -4734,6 +4739,7 @@
      "names": [
       "PartyRef"
      ],
+     "targetRef": "PartyRef",
      "ownerKey": "Parcel.relatedParty.party.relatedParty",
      "ownerField": "party",
      "description": "",
@@ -6274,6 +6280,7 @@
      "names": [
       "DepotRef"
      ],
+     "targetRef": "DepotRef",
      "ownerKey": "ParcelSearch.criteria",
      "ownerField": "depot",
      "description": "",
@@ -6690,6 +6697,7 @@
      "names": [
       "DepotRef"
      ],
+     "targetRef": "DepotRef",
      "ownerKey": "ParcelSearch.criteria.item",
      "ownerField": "parent",
      "description": "",
@@ -6822,6 +6830,7 @@
      "names": [
       "ProductRefOrValue"
      ],
+     "targetRef": "ProductRefOrValue",
      "ownerKey": "ParcelSearch.criteria.item",
      "ownerField": "product",
      "description": "",
@@ -7119,6 +7128,7 @@
      "names": [
       "ProductRef"
      ],
+     "targetRef": "ProductRef",
      "ownerKey": "ParcelSearch.criteria.item.product.productRelationship",
      "ownerField": "product",
      "description": "",
@@ -8327,6 +8337,7 @@
      "names": [
       "PartyRefOrValue"
      ],
+     "targetRef": "PartyRefOrValue",
      "ownerKey": "ParcelSearch.criteria.relatedParty",
      "ownerField": "party",
      "description": "",
@@ -8833,6 +8844,7 @@
      "names": [
       "PartyRef"
      ],
+     "targetRef": "PartyRef",
      "ownerKey": "ParcelSearch.criteria.relatedParty.party.relatedParty",
      "ownerField": "party",
      "description": "",
@@ -9360,6 +9372,7 @@
      "names": [
       "DepotRef"
      ],
+     "targetRef": "DepotRef",
      "ownerKey": "ParcelSearch",
      "ownerField": "depot",
      "description": "",

@@ -1117,7 +1117,10 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
         const approvers = new Set((doc.steps ?? []).filter((s: Rec) => s.type === 'approval' && s.who?.role).map((s: Rec) => s.who.role));
         const persons = people().persons;
         const eligible = persons.filter((p) => p.roles.some((r) => approvers.has(r)));
-        const first = (roles: string[]) => { const p = persons.find((x) => x.roles.some((r) => roles.includes(r)) && !eligible.some((e) => e.id === x.id)); return p ? { id: p.id, name: p.name } : null; };
+        // somebody whose work it is, before somebody who may do everything
+        const matrix = signIn?.domain?.access?.matrix;
+        const breadth = (x: { roles: string[] }) => (matrix ? rows(matrix.resource).filter((r) => x.roles.includes(String(r[matrix.role]?.id))).length : 0);
+        const first = (roles: string[]) => { const [p] = persons.filter((x) => x.roles.some((r) => roles.includes(r)) && !eligible.some((e) => e.id === x.id)).sort((a, b) => breadth(a) - breadth(b)); return p ? { id: p.id, name: p.name } : null; };
         // who makes such records, and who looks after processes
         const submitter = first(rolesWith(page.replace('.', '-'), { column: 'create' }));
         const handler = first(rolesWith(`${seed.component}-run`, { button: `${seed.component}:run.handle` }));
