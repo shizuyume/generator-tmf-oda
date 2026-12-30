@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
-
 	"tmfoda/internal/capability"
 	"tmfoda/internal/domain"
 	"tmfoda/internal/gen"
@@ -45,38 +43,29 @@ func parts(t *testing.T, language string) Component {
 	return Component{Doc: doc, Model: model, Names: n}
 }
 
-func schema(t *testing.T) *jsonschema.Schema {
-	t.Helper()
+// The schema the generator holds lists to is that of the contract: generators/shared/capabilities/check.mjs
+// keeps that one the same as the one in docs/solution-engine/kontrak.
+func TestSchemaIsTheContract(t *testing.T) {
 	data, err := os.ReadFile("../../../shared/capabilities/capabilities.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
+	if strings.ReplaceAll(string(data), "\r\n", "\n") != strings.ReplaceAll(string(schemaJSON), "\r\n", "\n") {
+		t.Error("capabilities.schema.json is not that of generators/shared/capabilities: copy it here")
 	}
-	c := jsonschema.NewCompiler()
-	if err := c.AddResource("capabilities.schema.json", doc); err != nil {
-		t.Fatal(err)
-	}
-	return c.MustCompile("capabilities.schema.json")
 }
 
 func TestList(t *testing.T) {
 	const golden = "testdata/parts.capabilities.json"
-	got, missing, err := List(parts(t, "en"))
+	got, unnamed, err := List(parts(t, "en"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"PartBillItem"}; !slices.Equal(missing, want) {
-		t.Errorf("names that had to be made up: %q, want %q", missing, want)
+	if want := []Unnamed{{Resource: "PartBillItem", Needed: true}}; !slices.Equal(unnamed, want) {
+		t.Errorf("names that had to be made up: %v, want %v", unnamed, want)
 	}
-	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(got))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := schema(t).Validate(inst); err != nil {
-		t.Errorf("the list does not fit its schema: %v", err)
+	if problems := Check(got); problems != nil {
+		t.Errorf("the list does not fit its schema: %q", problems)
 	}
 	if *update {
 		if err := os.WriteFile(golden, got, 0o644); err != nil {

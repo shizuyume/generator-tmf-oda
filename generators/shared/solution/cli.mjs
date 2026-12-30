@@ -82,6 +82,8 @@ function stopFor({ problems, conflicts, decisions }) {
 
 const list = (value, all = []) => [...all, ...value.split(',').map((s) => s.trim()).filter(Boolean)];
 
+const BREAKING = 'write what the components can do even where it breaks what they could do before (without it: code 8, and the list)';
+
 /** What a command does, with what stops it said in words instead of a stack. */
 const command = (run) => async (...args) => {
   try {
@@ -108,9 +110,10 @@ export function solutionCommands(program) {
   solution.command('plan').description('Say what generate would write, remove, and change in the database')
     .argument(...app)
     .option('--moved <ids>', 'components whose data was copied to their new database', list)
+    .option('--accept-breaking', BREAKING)
     .option('--json', 'the model and the plan as JSON')
-    .action(command(async (name, { json, moved }) => {
-      const plan = await planned(await modelFor(name, { complete: true }), { results: results(), moved });
+    .action(command(async (name, { json, moved, acceptBreaking }) => {
+      const plan = await planned(await modelFor(name, { complete: true }), { results: results(), moved, acceptBreaking });
       if (json) console.log(JSON.stringify({ model: { ...plan.model, components: plan.model.components.map(({ ir, ...c }) => c) }, steps: plan.given.results, decisions: plan.decisions }, null, 2));
       else show(plan);
       stopFor(plan);
@@ -120,8 +123,9 @@ export function solutionCommands(program) {
     .argument(...app)
     .option('--moved <ids>', 'components whose data was copied to their new database', list)
     .option('-f, --force', 'overwrite generated files that were edited by hand')
-    .action(command(async (name, { force, moved }) => {
-      const plan = await planned(await modelFor(name, { complete: true }), { results: results(), force, moved });
+    .option('--accept-breaking', BREAKING)
+    .action(command(async (name, { force, moved, acceptBreaking }) => {
+      const plan = await planned(await modelFor(name, { complete: true }), { results: results(), force, moved, acceptBreaking });
       if (plan.problems.length || plan.conflicts.length || plan.decisions.length) {
         show(plan);
         stopFor(plan);

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -18,6 +20,7 @@ import (
 	"tmfoda/internal/emit"
 	"tmfoda/internal/ir"
 	"tmfoda/internal/profile"
+	"tmfoda/internal/write"
 	"tmfoda/templates"
 )
 
@@ -72,7 +75,7 @@ type modelFile struct {
 
 func solutionCmd(g *globals) *cobra.Command {
 	var model, out, module string
-	var dryRun, force, asJSON bool
+	var dryRun, force, asJSON, acceptBreaking bool
 	cmd := &cobra.Command{
 		Use:   "solution --model <file.json> --out <dir>",
 		Short: "Generate all components of a solution into one Go module (called by tmfgen solution generate)",
@@ -109,13 +112,22 @@ func solutionCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, unnamed := m.described(cfg)
+			list, madeUp, unnamed := m.described(cfg)
 			emit.Describe = list
+			var changed []string
+			defer func(was []func(string, *write.Manifest, *write.Manifest, map[string]json.RawMessage) error) {
+				emit.BeforeWriting = was
+			}(emit.BeforeWriting)
+			emit.BeforeWriting = append(slices.Clip(emit.BeforeWriting), unnamed, compared(acceptBreaking, &changed))
 			res, err := emit.RunSolution(o, in)
+			var coded *exitError
+			if errors.As(err, &coded) {
+				return err
+			}
 			if err != nil {
 				return fail(ExitPlanError, "%v", err)
 			}
-			res.Warnings = append(res.Warnings, unnamed()...)
+			res.Warnings = append(append(res.Warnings, madeUp()...), changed...)
 			return reportSolution(cmd.OutOrStdout(), out, res, dryRun, asJSON)
 		},
 	}
@@ -125,6 +137,7 @@ func solutionCmd(g *globals) *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "render and report, write nothing")
 	cmd.Flags().BoolVar(&force, "force", false, "overwrite generated files that were edited by hand")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "report as JSON, with what the components can do")
+	cmd.Flags().BoolVar(&acceptBreaking, "accept-breaking", false, "write what the components can do even where it breaks what they could do before (exit code 8 without it)")
 	return cmd
 }
 

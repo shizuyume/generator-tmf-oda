@@ -32,14 +32,14 @@ type list struct {
 	Component
 	lang    string
 	say     words
-	warned  map[string]bool
-	missing []string
+	seen    map[string]int // in missing, by what they say
+	missing []Unnamed
 }
 
-// List writes the list. missing are the names that had to be made up from those of the spec,
-// because nobody has written them and they cannot be left out.
-func List(c Component) (data []byte, missing []string, err error) {
-	l := &list{Component: c, lang: "en", warned: map[string]bool{}}
+// List writes the list. unnamed are the names that had to be made up from those of the spec, because
+// nobody has written them and they cannot be left out; generate stops for those that are Needed.
+func List(c Component) (data []byte, unnamed []Unnamed, err error) {
+	l := &list{Component: c, lang: "en", seen: map[string]int{}}
 	if c.Doc.Solution != nil {
 		l.lang = cmp.Or(c.Doc.Solution.Language, l.lang)
 	}
@@ -116,11 +116,13 @@ func (l *list) permission(r *gen.Resource, action string) string {
 	return l.Model.Package + ":" + r.Segment + ":" + action
 }
 
-// madeUp is a name nobody has written.
-func (l *list) madeUp(where, name string) string {
-	if !l.warned[where] {
-		l.warned[where] = true
-		l.missing = append(l.missing, where)
+// madeUp is a name nobody has written. What is needed once stays needed.
+func (l *list) madeUp(u Unnamed, name string) string {
+	if i, seen := l.seen[u.String()]; seen {
+		l.missing[i].Needed = l.missing[i].Needed || u.Needed
+	} else {
+		l.seen[u.String()] = len(l.missing)
+		l.missing = append(l.missing, u)
 	}
 	return spoken(name)
 }
@@ -129,7 +131,7 @@ func (l *list) resourceTitle(r *gen.Resource) string {
 	if n := l.Names.Resource(r.Name); n != nil {
 		return l.in(n.Title)
 	}
-	return l.madeUp(r.Name, r.Name)
+	return l.madeUp(Unnamed{Resource: r.Name, Needed: true}, r.Name)
 }
 
 // ── records ──
@@ -140,10 +142,29 @@ func (l *list) resource(r *gen.Resource, fields *object) *object {
 		out.set("plural", l.in(n.Plural))
 	}
 	out.force("nameField", l.known(r, fields)).set("path", "/"+r.Segment).force("fields", fields)
-	if f := r.StateField; f != nil && fields.has(f.Wire) {
+	switch f := r.StateField; {
+	case f != nil && fields.has(f.Wire):
 		out.set("states", newObject().set("field", f.Wire).force("moves", l.moves(r)))
+	case f != nil:
+		l.unnamedStatus(r)
 	}
 	return out
+}
+
+// unnamedStatus: a record that has a status shows it, with every value it can have, since nobody can be
+// kept from seeing that (3.7); unless the behavior hides it on purpose.
+func (l *list) unnamedStatus(r *gen.Resource) {
+	f := r.StateField
+	if b := l.behavior(r); b != nil && slices.ContainsFunc(b.Fields, func(x ir.BehaviorField) bool { return x.Name == f.Wire && x.Hidden }) {
+		return
+	}
+	l.madeUp(Unnamed{Resource: r.Name, Place: f.Wire, Needed: true}, f.Wire)
+	named := l.Names.Field(r.Name, f.Wire)
+	for _, v := range f.Enum {
+		if named == nil || !slices.ContainsFunc(named.Values, func(x names.Value) bool { return x.Is == v }) {
+			l.madeUp(Unnamed{Resource: r.Name, Place: f.Wire, Value: v, Needed: true}, v)
+		}
+	}
 }
 
 // known are the fields a record is known by; nil = none.
@@ -316,7 +337,7 @@ func (l *list) spot(r *gen.Resource, at string) (*gen.Spot, error) {
 func (l *list) field(r *gen.Resource, p place, s *gen.Spot, full string) *object {
 	out := newObject()
 	kind := s.Kind()
-	options := l.options(r, p, s, full)
+	options := l.options(r, p, s, full, r.StateField != nil && full == r.StateField.Wire)
 	if kind == gen.KindText && options != nil {
 		out.set("type", gen.KindChoice).set("title", p.label).set("open", true)
 	} else {
@@ -366,8 +387,9 @@ func (l *list) rows(r *gen.Resource, s *gen.Spot, full, title string) *object {
 	return of
 }
 
-// options are the values of a choice with their names; nil = there are none to choose from.
-func (l *list) options(r *gen.Resource, p place, s *gen.Spot, full string) any {
+// options are the values of a choice with their names; nil = there are none to choose from. needed: those
+// without one stop generate, as the values of a status and of what has to be given do.
+func (l *list) options(r *gen.Resource, p place, s *gen.Spot, full string, needed bool) any {
 	if s.Field == nil {
 		return nil
 	}
@@ -392,7 +414,7 @@ func (l *list) options(r *gen.Resource, p place, s *gen.Spot, full string) any {
 	for _, v := range l.ordered(values, p) {
 		title := called(v)
 		if title == "" {
-			title = l.madeUp(r.Name+"."+full+" = "+v, v)
+			title = l.madeUp(Unnamed{Resource: r.Name, Place: full, Value: v, Needed: needed}, v)
 		}
 		out = append(out, newObject().force("value", v).set("title", title))
 	}
@@ -658,7 +680,7 @@ func (l *list) question(d *gen.Doing, m *gen.Model, q ir.BehaviorAsk, under stri
 	} else if s, err := m.Spot(at); err == nil {
 		kind := s.Kind()
 		out.set("type", kind).set("title", l.in(q.Label))
-		if options := l.options(d.Res, place{key: q.Name, at: at, named: l.Names.Field(d.Res.Name, bare(full))}, s, full); options != nil {
+		if options := l.options(d.Res, place{key: q.Name, at: at, named: l.Names.Field(d.Res.Name, bare(full))}, s, full, !q.Optional); options != nil {
 			out.set("type", gen.KindChoice).set("open", kind == gen.KindText).set("options", options)
 		}
 		if kind == gen.KindReference {
@@ -781,19 +803,19 @@ func (l *list) fieldTitle(r *gen.Resource, at string) string {
 	if p := l.placeOf(r, at); p != nil {
 		return p.label
 	}
-	return l.madeUp(r.Name+"."+at, at)
+	return l.madeUp(Unnamed{Resource: r.Name, Place: at}, at)
 }
 
 func (l *list) stateTitle(r *gen.Resource, state string) string {
 	p := l.placeOf(r, r.StateField.Wire)
 	if p == nil {
-		return l.madeUp(r.Name+"."+r.StateField.Wire+" = "+state, state)
+		return l.madeUp(Unnamed{Resource: r.Name, Place: r.StateField.Wire, Value: state, Needed: true}, state)
 	}
 	s, err := l.spot(r, p.at)
 	if err != nil {
 		return state
 	}
-	options, _ := l.options(r, *p, s, p.at).([]any)
+	options, _ := l.options(r, *p, s, p.at, true).([]any)
 	for _, o := range options {
 		if x := o.(*object); x.values["value"] == state {
 			return x.values["title"].(string)
