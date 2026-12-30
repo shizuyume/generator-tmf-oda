@@ -90,6 +90,8 @@ type Solution struct {
 	Collections []RefCollection
 	// Rules are the references a component asks the owners about before it stores a record (01-yaml-aplikasi.md, 3.7).
 	Rules []RefRule
+	// People is what the matrix of roles has of every other component; nil: nobody signs in here.
+	People *Rights
 }
 
 // DoingPlan is what the test of every action knows of one action beside its list.
@@ -139,17 +141,6 @@ type Identity struct {
 	Login  string           // the component that keeps the people; empty = a gateway does
 	Grants map[string]Grant // by the id of a role
 	SSO    *SSO
-}
-
-// Grant is what a role may do at first in other components: <component> or <component>.<resource>, and actions
-// one by one.
-type Grant struct {
-	Read   []string `json:"read"`
-	Create []string `json:"create"`
-	Update []string `json:"update"`
-	Delete []string `json:"delete"`
-	All    []string `json:"all"`
-	Do     []string `json:"do"`
 }
 
 // SSO is an OpenID Connect provider where people sign in.

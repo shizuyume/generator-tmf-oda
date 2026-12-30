@@ -23,7 +23,7 @@ func init() {
 			}
 			return broken(findings)
 		},
-		Files: files,
+		Files: files, Rights: rightsOf,
 	})
 }
 

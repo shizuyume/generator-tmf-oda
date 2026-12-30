@@ -33,6 +33,7 @@ type component struct {
 	files    bool     // it keeps files that people send
 	register func(*gin.Engine, runtime.Deps, ...gin.HandlerFunc)
 	seed     func(context.Context, runtime.Deps, bool) error
+	ready    func(context.Context, runtime.Deps) error           // before the first request, and after the examples; nil: nothing
 	run      func(context.Context, runtime.Deps) error           // work in the background; nil: none
 	command  func(context.Context, runtime.Deps, []string) error // <program> <name>s …; nil: none
 	direct   func(*gorm.DB) broker.Publisher                     // where events go without a broker, in every process
@@ -46,6 +47,9 @@ var components = []component{
 		register: {{.Package}}api.Register, seed: {{.Package}}api.Seed,
 {{- if .Has "files"}}
 		files: true,
+{{- end}}
+{{- if .Has "access"}}
+		ready: {{.Package}}api.AddFeatures,
 {{- end}}
 {{- if .Has "leftover"}}
 		run: func(ctx context.Context, d runtime.Deps) error { // work nobody can do any more, now and then

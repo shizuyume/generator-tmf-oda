@@ -92,6 +92,9 @@ type PartFile struct{ Path, Template string }
 var Parts = []Part{
 	{Name: "access", Platform: []string{"account"}, Migrations: []string{"account"}, Files: []PartFile{
 		{"access/access.go", "component/access.go.tmpl"}, {"session.go", "component/session.go.tmpl"}, {"matrix.go", "component/matrix.go.tmpl"}}},
+	// Of a solution: its matrix is about every component, and everybody can be asked who there is.
+	{Name: "rights", Files: []PartFile{
+		{"rights.go", "component/rights.go.tmpl"}, {"access/people.go", "component/people.go.tmpl"}}},
 	{Name: "files", Platform: []string{"files"}, Migrations: []string{"files"}, Files: []PartFile{{"files.go", "component/files.go.tmpl"}}},
 	{Name: "numbers", Platform: []string{"numbers"}, Migrations: []string{"numbers"}},
 	{Name: "review", Files: []PartFile{{"review/review.go", "component/review.go.tmpl"}}},

@@ -250,12 +250,20 @@ func runSeed(ctx context.Context, cfg *config.Config, log *slog.Logger, force bo
 	if err != nil {
 		return err
 	}
+{{- if .Solution}}
+	defer closeDB(db)
+{{- end}}
 	d := deps(cfg, db, log, nil)
 	for _, c := range {{if .Solution}}served(cfg){{else}}components{{end}} {
 		if err := c.seed(ctx, d, force); err != nil {
 			return fmt.Errorf("seed %s: %w", c.name, err)
 		}
 	}
+{{- if .Solution}}
+	if err := prepare(ctx, cfg, d); err != nil {
+		return err
+	}
+{{- end}}
 {{- if .Has "access"}}
 	if cfg.SeedPassword != ""{{if .Solution}} && d.Accounts != nil{{end}} {
 		n, err := d.Accounts.SetInitial(ctx, cfg.SeedPassword)
@@ -325,6 +333,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+{{- if .Solution}}
+	defer closeDB(db)
+{{- end}}
 	if cfg.AutoMigrate {
 		if err := migrate.Up(cfg.MigrateURL, migrations.FS, {{$dirs}}); err != nil {
 			return err
@@ -355,6 +366,11 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 {{- end}}
 	d := deps(cfg, db, log, rbac)
+{{- if .Solution}}
+	if err := prepare(ctx, cfg, d); err != nil {
+		return err
+	}
+{{- end}}
 {{- if or .Solution (.Has "access")}}
 	ver, err := verifier(ctx, cfg, d{{if not .Solution}}.Accounts{{end}})
 	if err != nil {

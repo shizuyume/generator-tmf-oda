@@ -1,0 +1,138 @@
+{{$s := .C.Security}}{{$user := $s.User.Res.Root}}{{$role := $s.Role.Res.Root}}{{$grant := $s.Grant.Res.Root}}{{$matrix := $s.Matrix.Res.Root}}{{$title := `r."id"`}}{{with $role.WireField "name"}}{{$title = print "coalesce(r." (sqlIdent .Column) ", '')"}}{{end -}}
+package access
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"gorm.io/gorm"
+)
+
+// Role is one that people can have at this moment.
+type Role struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	People int64  `json:"people"` // active ones who have it
+}
+
+// Person is somebody who can sign in, as others may see them. Detail tells two of the same name apart.
+type Person struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Detail *string `json:"detail"`
+}
+
+// held are the grants that count at this moment, of everybody who is active: g, with their roles r and people p.
+func held(db *gorm.DB) *gorm.DB {
+	return active(inForce(db.Table(`{{sqlIdent $grant.Table}} AS g`).
+		Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = g.{{sqlIdent $s.Grant.Role.FK.Column}} AND r."deleted_at" IS NULL`).
+		Joins(`JOIN {{sqlIdent $user.Table}} AS p ON p."id" = g.{{sqlIdent $s.Grant.User.FK.Column}}`)))
+}
+
+// Roles are those in use, by title.
+func Roles(ctx context.Context, db *gorm.DB) ([]Role, error) {
+	db = db.WithContext(ctx)
+	out := []Role{}
+	err := db.Table(`{{sqlIdent $role.Table}} AS r`).Where(`r."deleted_at" IS NULL`)
+{{- range $s.Role.Active}}.Where(`r.{{sqlIdent .Column}} = ?`, {{.Go}}){{end}}.
+		Select(`r."id" AS "id", {{$title}} AS "title"`).Order(`lower({{$title}}), r."id"`).Scan(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	var counted []struct {
+		ID     string
+		People int64
+	}
+	if err := held(db).Select(`r."id" AS "id", count(DISTINCT p."id") AS "people"`).Group(`r."id"`).Scan(&counted).Error; err != nil {
+		return nil, err
+	}
+	for i := range out {
+		for _, c := range counted {
+			if c.ID == out[i].ID {
+				out[i].People = c.People
+			}
+		}
+	}
+	return out, nil
+}
+
+// Named are active people whose name has a text in it, by name.
+func Named(ctx context.Context, db *gorm.DB, text string, most int) ([]Person, error) {
+	text = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
+	return persons(db.WithContext(ctx), func(q *gorm.DB) *gorm.DB {
+		return q.Where(`p.{{sqlIdent $s.User.Display.Column}} ILIKE ?`, "%"+text+"%").Limit(most)
+	})
+}
+
+// Known is an active person by id; an empty list when there is none.
+func Known(ctx context.Context, db *gorm.DB, id string) ([]Person, error) {
+	return persons(db.WithContext(ctx), func(q *gorm.DB) *gorm.DB { return q.Where(`p."id" = ?`, id) })
+}
+
+// Having are all active people who have a role at this moment, by name.
+func Having(ctx context.Context, db *gorm.DB, role string) ([]Person, error) {
+	db = db.WithContext(ctx)
+	return persons(db, func(q *gorm.DB) *gorm.DB {
+		return q.Where(`p."id" IN (?)`, held(db).Where(`r."id" = ?`, role).Select(`p."id"`))
+	})
+}
+
+func persons(db *gorm.DB, which func(*gorm.DB) *gorm.DB) ([]Person, error) {
+	out := []Person{}
+	name := `coalesce(p.{{sqlIdent $s.User.Display.Column}}, '')`
+	err := which(active(db.Table(`{{sqlIdent $user.Table}} AS p`))).Select(`p."id" AS "id", ` + name + ` AS "name"`).Order(`lower(` + name + `), p."id"`).Scan(&out).Error
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(out))
+	for i, p := range out {
+		ids[i] = p.ID
+	}
+	var roles []struct{ Person, Title string }
+	if err := held(db).Where(`p."id" IN ?`, ids).Select(`DISTINCT p."id" AS "person", {{$title}} AS "title"`).Order(`"title"`).Scan(&roles).Error; err != nil {
+		return nil, err
+	}
+	for i := range out {
+		var titles []string
+		for _, r := range roles {
+			if r.Person == out[i].ID {
+				titles = append(titles, r.Title)
+			}
+		}
+		if titles != nil {
+			detail := strings.Join(titles, ", ")
+			out[i].Detail = &detail
+		}
+	}
+	return out, nil
+}
+
+// Keepers are the roles in use with which somebody can change every feature that somebody always has to be able to
+// change. settled is false as long as there is a feature no role can change: then nobody has set this up yet.
+func Keepers(ctx context.Context, db *gorm.DB) (roles []string, settled bool, err error) {
+	db = db.WithContext(ctx)
+{{- if $s.Keep}}
+	var can []struct{ Role, Feature string }
+	err = db.Table(`{{sqlIdent $matrix.Table}} AS m`).Joins(`JOIN {{sqlIdent $role.Table}} AS r ON r."id" = m.{{sqlIdent $s.Matrix.Role.FK.Column}} AND r."deleted_at" IS NULL`)
+{{- range $s.Role.Active}}.Where(`r.{{sqlIdent .Column}} = ?`, {{.Go}}){{end}}.
+		Where(`m."deleted_at" IS NULL{{range $s.Matrix.Columns}}{{if eq .Name "update"}} AND m.{{sqlIdent .Field.Column}}{{end}}{{end}} AND m.{{sqlIdent $s.Matrix.Feature.FK.Column}} IN ?`, keep).
+		Select(`DISTINCT r."id" AS "role", m.{{sqlIdent $s.Matrix.Feature.FK.Column}} AS "feature"`).Order(`"role"`).Scan(&can).Error
+	if err != nil {
+		return nil, false, err
+	}
+	of, by := map[string]int{}, map[string]bool{}
+	for _, c := range can {
+		by[c.Feature] = true
+		if of[c.Role]++; of[c.Role] == len(keep) {
+			roles = append(roles, c.Role)
+		}
+	}
+	slices.Sort(roles)
+	return roles, len(by) == len(keep), nil
+{{- else}}
+	var there int64
+	err = db.Table(`{{sqlIdent $role.Table}}`).Where(`"deleted_at" IS NULL`).Count(&there).Error
+	return nil, there > 0, err
+{{- end}}
+}

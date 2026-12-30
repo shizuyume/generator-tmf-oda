@@ -139,6 +139,8 @@ actions:
 
 **Isi `features`.** Kolom `create`, `read`, `update`, `delete` dengan sebuah koleksi memberi operasi itu atas koleksinya (`read` = `list` dan `read`). `all: [x]` sama dengan menulis `x` di keempat kolom itu. Kolom mana pun dengan `koleksi.aksi` memberi aksi itu. `buttons` memberi aksi yang harus diizinkan satu per satu di matriks.
 
+**Di dalam solution** matriks ini juga memuat component lain; fiturnya dihitung generator, jadi tidak ditulis di sini (bagian 4).
+
 **Batas data**, pada resource:
 
 ```yaml
@@ -388,6 +390,7 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 - Akun dinonaktifkan, kata sandi direset, atau role dicabut: berlaku pada permintaan berikutnya.
 - Selama `mustChangePassword`, hanya `/access`, `/session`, dan `/session/password` yang dijawab.
 - `AUTH_MODE=jwt` tetap bisa: pengguna dicari dari klaim `JWT_LOGIN_CLAIM` (bawaan `preferred_username`), dan haknya tetap dari matriks.
+- **Di dalam solution** jawabannya juga memuat `roleIds` dan `components`: hak atas semua component, menurut component lalu koleksi. Koleksi tanpa hak ditulis `[]`. Bentuknya di `docs/solution-engine/kontrak/access.example.json`.
 - Konfigurasi: `SESSION_IDLE=30m`, `SESSION_MAX=12h`, `LOGIN_MAX_FAILURES=5`, `LOGIN_LOCK=15m`, `PASSWORD_MIN_LENGTH=10`, `TEMPORARY_PASSWORD_FOR=24h`, `SEED_PASSWORD`.
 - Perintah: `<service> accounts reset <login>` mencetak kata sandi sementara, untuk admin pertama.
 
@@ -406,6 +409,35 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 ```
 
 `group` dan `label` = kata yang dibaca orang (`labels` di YAML). `offered` = kolom yang punya arti untuk fitur itu. `own: true` = pemanggil memegang role ini, jadi tidak bisa mengubahnya. Izinnya `update` atas koleksi matriks.
+
+### Hak seluruh component (hanya di solution)
+
+Matriks di component orang masuk memuat semua component. Generator menghitungnya (`internal/rights`) dari koleksi tiap component dan daftar kemampuannya; hak orchestrator dari `generators/shared/flow/access.json`.
+
+- **Satu koleksi = satu fitur**, `<component>-<resource>` (`order-productOrder`), dengan kolom `create`, `read`, `update`, `delete` yang ada operasinya. `group` = judul component.
+- **Satu aksi = satu tombol**, dengan nama `<component>:<koleksi>.<aksi>` menurut izinnya: "Batalkan pesanan" di `order-productOrder` adalah `order:cancelProductOrder.create`. Setiap izin ada di satu tempat saja, jadi koleksi `cancelProductOrder` tidak lagi punya kolom `create`.
+- `hub` dan `listener` tidak ada di matriks: menerima atau mengirim event hanya untuk sistem luar, lewat `RBAC_FILE`.
+- `needs` pada sebuah baris: `[{ "for": "create", "any": ["party-individual", "party-organization"] }]`. Hak `for` (kolom atau tombol) janggal bila tidak satu pun fitur di `any` boleh dilihat. Portal mengatakannya; service tidak menolak.
+
+**Fitur baru** ditambahkan saat proses yang memuat component ini menyala, dan sesudah `seed`, dalam satu transaksi yang bergiliran antar-proses:
+
+- diberikan seluruhnya ke role aktif yang punya kolom `update` di semua fitur `keep`; bila tidak ada satu role pun yang memegang semuanya, tidak diberikan ke siapa pun dan log mengatakannya;
+- diberikan ke role lain menurut `identity.grants` di `solution.yaml`, hanya saat fiturnya pertama kali ditambahkan. `all` = keempat kolom, tanpa tombol; aksi disebut satu per satu di `do`. Hak atas component orang masuk sendiri tidak bisa ditulis di sana;
+- dicatat di audit. Fitur yang pernah ada, juga yang dihapus, tidak disentuh lagi. Selama belum ada role yang bisa mengubah fitur `keep`, semuanya menunggu.
+- Tombol atau kolom baru pada fitur yang sudah ada tidak diberikan ke siapa pun; admin yang mencentangnya, dan untuk rolenya sendiri admin lain.
+
+**Berlakunya.** Tiap component memeriksa sendiri hak yang dibawa pemanggil. Hak yang diberikan atau dicabut berlaku di permintaan berikutnya pada proses yang memuat component orang masuk. Bila pintu masuk proses sendiri, di component lain paling lama 5 detik kemudian (`ACCESS_CACHE`; `0` = selalu bertanya). Selama component orang masuk mati, jawaban terakhirnya dipakai paling lama 60 detik. Batas data (`place`, `own`) hanya berlaku di component orang masuk: hak atas component lain berarti seluruh recordnya, sekecil apa pun cakupan pemberian role-nya.
+
+**Siapa yang ada.** Hanya orang aktif dan role yang berlaku.
+
+| Permintaan | Jawaban | Yang boleh |
+|---|---|---|
+| `GET /access/role` | `[{ id, title, people }]`, menurut judul; `people` = jumlah orang aktif yang memegangnya | orchestrator, dan pemegang `flow:flow:read` |
+| `GET /access/person?q=bud` | `[{ id, name, detail }]`, paling banyak 20; `detail` = judul role-nya, atau `null`. `q` paling sedikit dua huruf | siapa pun yang sudah masuk |
+| `GET /access/person?id=usr-budi` | sama, satu atau kosong | sama |
+| `GET /access/person?role=manajer-penjualan` | sama, semua pemegangnya | hanya orchestrator |
+
+Tepat satu dari `q`, `id`, dan `role`; selain itu 400 `input`. Sistem luar (`X-API-Key`) butuh izin `list` atas koleksi pengguna untuk `q` dan `id`.
 
 ## 5. Aksi
 

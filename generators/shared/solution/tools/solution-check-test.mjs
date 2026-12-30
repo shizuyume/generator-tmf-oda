@@ -183,6 +183,7 @@ if (!fs.existsSync(DOCUMENTS)) {
     ['a grant for a resource that is not there', grant('read: [order.produkOrder]'), 'produkOrder', 'order tidak punya resource "produkOrder"', 'mungkin maksudnya productOrder'],
     ['a grant for what was not chosen', grant('read: [catalog.productSpecification]'), 'productSpecification', 'catalog.productSpecification tidak dipilih', ''],
     ['an action that is not there', grant('do: [order.productOrder.batal]'), 'batal', 'order.productOrder tidak punya aksi "batal"', 'yang ada: hold, cancel'],
+    ['a grant over the people themselves', grant('read: [check]'), 'check', 'hak atas check sendiri tidak ditulis di sini', 'tulis di contoh'],
     ['something the spec does not have', grant('delete: [order.cancelProductOrder]'), 'delete:', 'order.cancelProductOrder tidak bisa delete: spec-nya tidak punya operasi itu', 'yang ada: read, create'],
     ['a right the orchestrator does not have', grant('delete: [flow.run]'), 'delete:', 'flow.run tidak bisa delete', 'yang ada: read'],
     // files, ports, the last time

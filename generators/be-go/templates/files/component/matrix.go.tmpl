@@ -42,7 +42,27 @@ type matrixRow struct {
 	Rights  map[string]bool `json:"rights"  gorm:"-"`
 	Offered []string        `json:"offered" gorm:"-"` // the columns that mean something for it
 	Buttons []matrixButton  `json:"buttons" gorm:"-"`
+{{- if .Solution}}
+	Needs   []matrixNeed    `json:"needs,omitempty" gorm:"-"`
+{{- end}}
 }
+{{- if .Solution}}
+
+// matrixNeed says that a right is odd for somebody who cannot look at something else as well.
+type matrixNeed struct {
+	For string   `json:"for"` // a column, or the action of a button
+	Any []string `json:"any"` // features: one of them has to be readable
+}
+
+// matrixNeeds are those of each feature.
+var matrixNeeds = map[string][]matrixNeed{
+{{- range $id, $needs := .Solution.People.Needs}}
+	{{quote $id}}: { {{- range $needs}}
+		{For: {{quote .For}}, Any: []string{ {{- range $i, $f := .Any}}{{if $i}}, {{end}}{{quote $f}}{{end -}} }},{{end}}
+	},
+{{- end}}
+}
+{{- end}}
 
 // matrixButton is an action that is allowed one by one.
 type matrixButton struct {
@@ -129,6 +149,11 @@ func matrixOf(tx *gorm.DB, id string, lock bool) (*matrix, error) {
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
+{{- if .Solution}}
+	// the pages of a component belong together, also those that came later
+	at := func(r matrixRow) int { return slices.IndexFunc(pages, func(p page) bool { return p.id == r.Feature }) }
+	slices.SortStableFunc(out.Rows, func(a, b matrixRow) int { return at(a) - at(b) })
+{{- end}}
 {{- with $m.Group}}{{if .Labels}}
 	for i, r := range out.Rows {
 		if label := matrixGroups[r.Group]; label != "" {
@@ -181,6 +206,9 @@ func readMatrix(ctx context.Context, tx *gorm.DB, id string) (*matrix, error) {
 		r := &out.Rows[i]
 		offer := matrixOffers[r.Feature]
 		r.Offered, r.Rights, r.Buttons = offer.columns, map[string]bool{}, slices.Clone(offer.buttons)
+{{- if .Solution}}
+		r.Needs = matrixNeeds[r.Feature]
+{{- end}}
 		for _, column := range offer.columns {
 			r.Rights[column] = false
 		}

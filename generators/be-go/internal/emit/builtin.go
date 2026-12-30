@@ -9,6 +9,7 @@ import (
 
 	"tmfoda/internal/ir"
 	"tmfoda/internal/plan"
+	"tmfoda/internal/rights"
 	"tmfoda/internal/write"
 )
 
@@ -29,6 +30,9 @@ type Builtin struct {
 	//	func Command(ctx context.Context, d runtime.Deps, args []string) error <program> <id>s …
 	//	func Direct(db *gorm.DB) broker.Publisher                              events without a broker, in every process of the application
 	Run, Command, Direct bool
+	// Rights are what its routes ask a right for, in the language of the solution, with its actions as identity.grants
+	// names them. nil: they ask for none.
+	Rights func(id, language string) ([]rights.Collection, []rights.Action)
 	// Check looks at what it was given before anything is written. nil: nothing to check.
 	Check func(BuiltinInput) error
 	// Files are files of its package that no template can make. nil: none.

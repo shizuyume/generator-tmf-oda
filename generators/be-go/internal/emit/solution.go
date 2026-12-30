@@ -95,6 +95,7 @@ type solution struct {
 	built        map[string]*gen.Component
 	files        []write.File
 	capabilities map[string]json.RawMessage
+	people       *Rights
 	res          *SolutionResult
 }
 
@@ -115,7 +116,7 @@ func RunSolution(o SolutionOptions, in []Input) (*SolutionResult, error) {
 	after.GeneratorVersion, after.Solution, after.Components = o.Version, o.Solution.Name, map[string]write.Component{}
 	s := &solution{o: o, before: before, after: after, in: in, built: map[string]*gen.Component{},
 		capabilities: map[string]json.RawMessage{}, res: &SolutionResult{}}
-	for _, step := range []func() error{s.build, s.buildBuiltins, s.leave, s.collisions, s.shared} {
+	for _, step := range []func() error{s.build, s.buildBuiltins, s.leave, s.collisions, s.rights, s.shared} {
 		if err := step(); err != nil {
 			return nil, err
 		}
@@ -163,6 +164,9 @@ func (s *solution) build() error {
 		}
 		if err := comp.ApplyUnique(in.Unique); err != nil {
 			return fmt.Errorf("%s: %w", id, err)
+		}
+		if comp.Security != nil {
+			comp.Parts = append(comp.Parts, partRights)
 		}
 		s.built[id] = comp
 		prev, there := s.known(id)
@@ -403,7 +407,7 @@ func (s *solution) data(p profile.Profile) Data {
 		}
 	}
 	sol.Collections, sol.Rules = s.refs()
-	sol.Doings = s.doings()
+	sol.Doings, sol.People = s.doings(), s.people
 	return Data{Module: s.o.Module, Service: s.o.Solution.Name, Port: s.o.Port, Broker: s.o.Broker,
 		Caps: p.Capabilities, Components: s.comps, Solution: sol}
 }

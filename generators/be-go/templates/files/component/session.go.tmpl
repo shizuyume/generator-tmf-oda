@@ -38,6 +38,10 @@ func sessionRoutes(open, rg *gin.RouterGroup, d runtime.Deps) {
 	rg.DELETE("/session", signOut(d))
 	rg.PUT("/session/password", changePassword(d))
 	rg.GET("/access", showCaller(d))
+{{- if .Solution}}
+	rg.GET("/access/role", showRoles(d))
+	rg.GET("/access/person", showPeople(d))
+{{- end}}
 	rg.GET("/me", showMe(d))
 {{- with .C.Security.User.Photo}}
 	rg.PUT("/me/photo", myPhoto(d))
@@ -153,6 +157,11 @@ type callerInfo struct {
 	MustChangePassword bool                `json:"mustChangePassword"`
 	ExpiresIn          *int                `json:"expiresIn,omitempty"` // seconds, if nothing else is asked
 	Permissions        map[string][]string `json:"permissions"`
+{{- if .Solution}}
+	// Components are the same of every component, this one among them. A collection without any right is there
+	// too, with an empty list: what is not named is taken for allowed.
+	Components map[string]map[string][]string `json:"components"`
+{{- end}}
 }
 
 type callerUser struct {
@@ -174,6 +183,10 @@ func callerOf(ctx context.Context, d runtime.Deps) (*callerInfo, error) {
 		out.RoleIDs = ids
 	} else {
 		out.RoleIDs = []string{}
+	}
+	out.Components = map[string]map[string][]string{Name: out.Permissions}
+	for component, collections := range elsewhere {
+		out.Components[component] = auth.Permissions(d.RBAC, who, component, collections)
 	}
 {{- end}}
 	if s := account.SessionOf(ctx); s != nil {

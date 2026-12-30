@@ -73,9 +73,12 @@ orchestration:
 
 identity:
   provider: people                           # component dengan access.login, atau `sso`
-  # Hak awal tiap peran atas component lain. Dipakai satu kali; sesudah itu admin mengaturnya di layar hak.
+  # Hak awal tiap peran atas component lain. Dipakai satu kali; sesudah itu admin mengaturnya di layar hak. Peran admin tidak
+  # ditulis: ia memegang semua fitur di `keep`, jadi mendapat semuanya.
   grants:                                    # <id peran>: { read | create | update | delete | all: […], do: [aksi] }
     manajer-penjualan: { read: [order, party, stock, flow.run], do: [order.productOrder.cancel] }
+    admin-penjualan: { all: [party], read: [catalog, order, stock, bill], create: [order.productOrder], update: [order.productOrder], do: [order.productOrder.hold, order.productOrder.cancel] }
+    pengelola-proses: { read: [party, catalog, order, stock, bill, flow], do: [flow.run.start, flow.run.handle] }
 
   # Masuk lewat Keycloak bila OIDC_ISSUER diisi di .env; bila kosong, dengan kata sandi.
   sso: { kind: oidc }                        # roles: { <peran di Keycloak>: <id peran> } bila namanya berbeda
