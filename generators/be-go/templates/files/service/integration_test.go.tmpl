@@ -100,6 +100,16 @@ func setup(t *testing.T) *gin.Engine {
 		t.Fatalf("seed {{.Package}}: %v", err)
 	}
 {{- end}}
+{{- if .Solution}}
+	reseed = func(t *testing.T) { // the test of every action begins each with the examples
+		t.Helper()
+{{- range .Components}}
+		if err := {{.Package}}api.Seed(context.Background(), d, true); err != nil {
+			t.Fatalf("seed {{.Package}}: %v", err)
+		}
+{{- end}}
+	}
+{{- end}}
 	engine = e
 	return e
 }

@@ -100,6 +100,7 @@ func (c *Component) applyBehavior(doc *ir.Document) error {
 		w.plainPost(out, &b.Resources[i])
 	}
 	w.inverses(out)
+	w.tried(out)
 	for _, r := range c.Resources {
 		if w.needed[r.Name] {
 			out.Resources = append(out.Resources, w.resource(r))

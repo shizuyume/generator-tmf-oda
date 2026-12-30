@@ -1,0 +1,747 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/api"
+	"{{.Module}}/internal/platform/capability"
+	"{{.Module}}/internal/platform/database"
+)
+
+// Every action of the list carried out as the list says, without a test written for it (02-daftar-kemampuan.md,
+// T10), each beginning with the examples:
+//   - it changes only what it writes, and tells only what it emits;
+//   - the same request again, at once, twice at once or a month later, has the first answer and changes nothing more;
+//   - taking it back leaves every record that was there as it was, also when it was done twice;
+//   - a status it may not begin from is refused and changes nothing, and so is the same request once it could;
+//   - a record changed by somebody in between is not taken back;
+//   - too much of what it takes away is refused and changes nothing, also when only the last row asks too much;
+//   - of two at once for the last of it, exactly one gets it, 50 times.
+
+// actDoing is what the generator knows of an action beside its list.
+type actDoing struct {
+	component string
+	segment   string              // the resource of the record it is done to, or that it makes
+	writes    map[string][]string // what it may change of the records that are there, by resource
+	makes     []string            // the resources it may add records to
+	from      []string            // the status its record has to have; none = any
+	// table and column keep the status of its record, status is that attribute; empty when it makes its record
+	table, column, status string
+	takes                 []actTake // amounts it takes away that may not go below a floor
+}
+
+// actTake is an amount an action takes away from the records of a resource, and what has to stay.
+type actTake struct {
+	segment, field string
+	min            float64
+}
+
+// actDoings are the actions of every component that has some.
+var actDoings = map[string]actDoing{
+{{- range .Solution.Doings}}
+	{{quote .Name}}: {component: {{quote .Component}}, segment: {{quote .Segment}}, writes: map[string][]string{ {{- range $i, $w := .Writes}}{{if $i}}, {{end}}{{quote $w.Segment}}: { {{- range $j, $a := $w.Attrs}}{{if $j}}, {{end}}{{quote $a}}{{end -}} }{{end -}} },
+		makes: []string{ {{- range $i, $m := .Makes}}{{if $i}}, {{end}}{{quote $m}}{{end -}} }, from: []string{ {{- range $i, $f := .From}}{{if $i}}, {{end}}{{quote $f}}{{end -}} }
+		{{- with .Table}}, table: {{quote .}}{{end}}{{with .Column}}, column: {{quote .}}{{end}}{{with .Status}}, status: {{quote .}}{{end}}{{with .Takes}}, takes: []actTake{ {{- range $i, $k := .}}{{if $i}}, {{end}}{segment: {{quote $k.Segment}}, field: {{quote $k.Field}}, min: {{$k.Min}}}{{end -}} }{{end}}},
+{{- end}}
+}
+
+// actTables are emptied before every action, and the examples put back: the records of every component, what
+// happened, and what was remembered of it.
+var actTables = []string{ {{- range .Components}}{{range $table, $_ := .Schema}}{{quote $table}}, {{end}}{{end -}} "outbox", "action_done", "idempotency_key"}
+
+// reseed puts the examples of every component back; setup knows how.
+var reseed func(*testing.T)
+
+// actAll are all records of a component, by resource and id.
+type actAll = map[string]map[string]map[string]any
+
+func TestEveryAction(t *testing.T) {
+	if len(actDoings) == 0 {
+		t.Skip("no component has actions")
+	}
+	e := setup(t)
+	db, err := database.Open(context.Background(), database.Config{URL: os.Getenv("TEST_DATABASE_URL"), MaxOpen: 2, MaxIdle: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, err := api.Lists()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(actDoings)) {
+		d := actDoings[name]
+		l := lists[d.component]
+		if l == nil || l.Actions[name] == nil || l.Actions[name].Hidden {
+			continue
+		}
+		t.Run(name, func(t *testing.T) { actCheck(t, e, db, l, name, d) })
+	}
+}
+
+// actCase is one action being tried: what it is, and the request of its example.
+type actCase struct {
+	t     *testing.T
+	e     *gin.Engine
+	db    *gorm.DB
+	l     *capability.List
+	a     *capability.Action
+	d     actDoing
+	name  string
+	key   string // what every Idempotency-Key of it begins with
+	input map[string]any
+	r     capability.Request
+	made  map[string]int // how many records it made, by resource
+}
+
+func actCheck(t *testing.T, e *gin.Engine, db *gorm.DB, l *capability.List, name string, d actDoing) {
+	c := &actCase{t: t, e: e, db: db, l: l, a: l.Actions[name], d: d, name: name, key: fmt.Sprintf("t10-%s-%d", name, time.Now().UnixNano())}
+	before := c.fresh()
+	input, ok := actInput(c.a, d, before)
+	if !ok {
+		for other, o := range l.Actions {
+			if o.Undo.Action == name {
+				t.Skipf("no record of the examples it can be done to: it is tried as what takes %s back", other)
+			}
+		}
+		t.Fatalf("no example, and no record of the examples it can be done to")
+	}
+	r, err := l.Request(name, input)
+	if err != nil {
+		t.Fatalf("the request of its example: %v", err)
+	}
+	c.input, c.r = input, r
+	c.carriedOut(before)
+	c.twins()
+	c.twiceBack()
+	c.fromStatus()
+	c.changedSince()
+	c.tooMuch()
+	c.lastOne()
+}
+
+// carriedOut: only what it writes changes, and only what it emits is told; the same request again has the same
+// answer and changes nothing more; taking it back leaves what was there as it was; a month later the same request
+// still has the first answer, and does nothing.
+func (c *actCase) carriedOut(before actAll) {
+	t := c.t
+	told := actEvents(t, c.db)
+	first := c.send(c.r, c.key)
+	if first.Code >= 300 {
+		t.Fatalf("%s %s: %d %.500s", c.r.Method, c.r.Path, first.Code, first.Body)
+	}
+	after := c.records()
+	c.made = actMade(before, after)
+	for _, problem := range actOutside(before, after, c.d) {
+		t.Error(problem)
+	}
+	emits := map[string]bool{}
+	for _, ev := range c.a.Emits {
+		if x := c.l.Events[ev]; x != nil {
+			emits[x.EventType] = true
+		}
+	}
+	for _, kind := range actNew(t, c.db, told) {
+		if !emits[kind] {
+			t.Errorf("it told %s, which is not among %v", kind, c.a.Emits)
+		}
+	}
+	if again := c.send(c.r, c.key); again.Code != first.Code || actIDOf(again) != actIDOf(first) {
+		t.Errorf("again: %d %.300s", again.Code, again.Body)
+	}
+	if changed := actDiffer(after, c.records(), nil); len(changed) > 0 {
+		t.Errorf("the same request again changed %v", changed)
+	}
+	if c.a.Undo.Action != "" {
+		back := c.back(first)
+		w := c.send(back, c.key+"-back")
+		if w.Code >= 300 {
+			t.Fatalf("taking it back, %s %s: %d %.500s", back.Method, back.Path, w.Code, w.Body)
+		}
+		if changed := actDiffer(before, c.records(), c.d.makes); len(changed) > 0 {
+			t.Errorf("taken back, these are not as they were: %v", changed)
+		}
+		if again := c.send(back, c.key+"-back"); again.Code != w.Code {
+			t.Errorf("taken back again: %d, first %d", again.Code, w.Code)
+		}
+	}
+	was := c.records()
+	for _, table := range []string{"action_done", "idempotency_key"} {
+		if err := c.db.Exec(fmt.Sprintf(`UPDATE %q SET "created_at" = "created_at" - interval '30 days'`, table)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if later := c.send(c.r, c.key); later.Code != first.Code || actIDOf(later) != actIDOf(first) {
+		t.Errorf("a month later: %d %.300s", later.Code, later.Body)
+	}
+	if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
+		t.Errorf("the same request a month later changed %v", changed)
+	}
+}
+
+// twins: the same request twice at once has one answer, and is carried out once.
+func (c *actCase) twins() {
+	t := c.t
+	was := c.fresh()
+	ws := make([]*httptest.ResponseRecorder, 2)
+	var wg sync.WaitGroup
+	for i := range ws {
+		wg.Go(func() { ws[i] = c.send(c.r, c.key+"-twins") })
+	}
+	wg.Wait()
+	if ws[0].Code >= 300 || ws[0].Code != ws[1].Code || actIDOf(ws[0]) != actIDOf(ws[1]) {
+		t.Errorf("twins: %d %.200s, and %d %.200s", ws[0].Code, ws[0].Body, ws[1].Code, ws[1].Body)
+	}
+	now := c.records()
+	for _, problem := range actOutside(was, now, c.d) {
+		t.Error("twins: " + problem)
+	}
+	if made := actMade(was, now); !maps.Equal(made, c.made) {
+		t.Errorf("twins made %v, one request %v", made, c.made)
+	}
+}
+
+// twiceBack: what makes a record, done twice and taken back from the last, leaves what was there as it was.
+func (c *actCase) twiceBack() {
+	if c.a.Undo.Action == "" || c.a.Kind != "create" {
+		return
+	}
+	t := c.t
+	was := c.fresh()
+	var done []*httptest.ResponseRecorder
+	for i := range 2 {
+		w := c.send(c.r, fmt.Sprintf("%s-twice-%d", c.key, i))
+		if i > 0 && w.Code == http.StatusConflict {
+			t.Logf("twice: the second is refused, %.200s", w.Body)
+			break
+		}
+		if w.Code >= 300 {
+			t.Fatalf("twice, %d: %d %.300s", i+1, w.Code, w.Body)
+		}
+		done = append(done, w)
+	}
+	for i, w := range slices.Backward(done) {
+		if b := c.send(c.back(w), fmt.Sprintf("%s-twice-back-%d", c.key, i)); b.Code >= 300 {
+			t.Errorf("twice, taking back %d: %d %.300s", i+1, b.Code, b.Body)
+		}
+	}
+	if changed := actDiffer(was, c.records(), c.d.makes); len(changed) > 0 {
+		t.Errorf("twice, and both taken back from the last: these are not as they were: %v", changed)
+	}
+}
+
+// fromStatus: a status it may not begin from is refused and changes nothing; once it could begin, the same
+// request is still refused, as it was the first time.
+func (c *actCase) fromStatus() {
+	id := actIDIn(c.input["record"])
+	other := actStatusOther(c.l, c.d, c.d.from)
+	if c.d.table == "" || id == "" || len(c.d.from) == 0 || other == "" {
+		return
+	}
+	t := c.t
+	fresh := c.fresh()
+	original := fresh[c.d.segment][id][c.d.status]
+	c.status(id, other)
+	was := c.records()
+	key := c.key + "-status"
+	if w := c.send(c.r, key); w.Code != http.StatusConflict {
+		t.Errorf("from %s: %d %.300s", other, w.Code, w.Body)
+	}
+	if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
+		t.Errorf("refused from %s, and still changed %v", other, changed)
+	}
+	c.status(id, original)
+	if w := c.send(c.r, key); w.Code != http.StatusConflict {
+		t.Errorf("refused from %s, then back at %v: the same request is %d %.300s", other, original, w.Code, w.Body)
+	}
+	if changed := actDiffer(fresh, c.records(), nil); len(changed) > 0 {
+		t.Errorf("refused again, and still changed %v", changed)
+	}
+}
+
+// changedSince: a record somebody changed after the action is not taken back, and nothing of it is overwritten.
+func (c *actCase) changedSince() {
+	id := actIDIn(c.input["record"])
+	if c.a.Undo.Action == "" || c.d.table == "" || id == "" || !slices.Contains(c.d.writes[c.d.segment], c.d.status) {
+		return
+	}
+	t := c.t
+	c.fresh()
+	w := c.send(c.r, c.key+"-since")
+	if w.Code >= 300 {
+		t.Fatalf("%s %s: %d %.300s", c.r.Method, c.r.Path, w.Code, w.Body)
+	}
+	other := actStatusOther(c.l, c.d, []string{fmt.Sprint(c.records()[c.d.segment][id][c.d.status])})
+	if other == "" {
+		return
+	}
+	c.status(id, other)
+	was := c.records()
+	if b := c.send(c.back(w), c.key+"-since-back"); b.Code != http.StatusConflict || !strings.Contains(b.Body.String(), "changed-since") {
+		t.Errorf("changed since, and taken back: %d %.300s", b.Code, b.Body)
+	}
+	if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
+		t.Errorf("changed since, and still taken back: %v", changed)
+	}
+}
+
+// tooMuch: too much of what it takes away is refused and changes nothing: in every row, and in the last row only.
+func (c *actCase) tooMuch() {
+	if len(c.d.takes) == 0 {
+		return
+	}
+	for _, much := range []struct {
+		what  string
+		input any
+	}{
+		{"too much", actScaled(c.input, false)},
+		{"too much in the last row", actScaled(c.input, true)},
+	} {
+		if much.input == nil {
+			continue
+		}
+		r, err := c.l.Request(c.name, much.input.(map[string]any))
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		was := c.fresh()
+		if w := c.send(actStrict(r), c.key+"-"+strings.ReplaceAll(much.what, " ", "-")); w.Code != http.StatusConflict {
+			c.t.Errorf("%s: %d %.300s", much.what, w.Code, w.Body)
+		}
+		if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
+			c.t.Errorf("%s, and still changed %v", much.what, changed)
+		}
+	}
+}
+
+// lastOne: of two at once for the last of it, exactly one gets it, 50 times; what has to stay, stays.
+func (c *actCase) lastOne() {
+	if len(c.d.takes) == 0 {
+		return
+	}
+	t := c.t
+	c.fresh()
+	var last *httptest.ResponseRecorder
+	n := 0
+	for ; ; n++ {
+		w := c.send(actStrict(c.r), fmt.Sprintf("%s-all-%d", c.key, n))
+		if w.Code == http.StatusConflict {
+			break
+		}
+		if w.Code >= 300 {
+			t.Fatalf("taking all there is: %d %.300s", w.Code, w.Body)
+		}
+		if n == 1000 {
+			t.Error("1000 times, and there is still some left")
+			return
+		}
+		last = w
+	}
+	if last == nil {
+		t.Fatal("there is not enough of it even once")
+	}
+	takeBack, rounds := c.a.Undo.Action != "", 50
+	if !takeBack { // each round begins from the examples
+		rounds = min(50, max(5, 1000/n))
+	}
+	for round := range rounds {
+		// exactly one is left
+		if takeBack {
+			if w := c.send(c.back(last), fmt.Sprintf("%s-left-%d", c.key, round)); w.Code >= 300 {
+				t.Fatalf("taking back what took the last: %d %.300s", w.Code, w.Body)
+			}
+		} else {
+			c.fresh()
+			for i := range n - 1 {
+				if w := c.send(actStrict(c.r), fmt.Sprintf("%s-all-%d-%d", c.key, round, i)); w.Code >= 300 {
+					t.Fatalf("taking all but the last: %d %.300s", w.Code, w.Body)
+				}
+			}
+		}
+		ws := make([]*httptest.ResponseRecorder, 2)
+		var wg sync.WaitGroup
+		for i := range ws {
+			wg.Go(func() { ws[i] = c.send(actStrict(c.r), fmt.Sprintf("%s-both-%d-%d", c.key, round, i)) })
+		}
+		wg.Wait()
+		got := 0
+		for _, w := range ws {
+			switch {
+			case w.Code < 300:
+				got++
+				last = w
+			case w.Code != http.StatusConflict:
+				t.Fatalf("two at once: %d %.300s", w.Code, w.Body)
+			}
+		}
+		if got != 1 {
+			t.Errorf("two at once for the last of it, round %d: %d got it", round+1, got)
+			break
+		}
+	}
+	now := c.records()
+	for _, k := range c.d.takes {
+		for _, id := range slices.Sorted(maps.Keys(now[k.segment])) {
+			if v, ok := actAmount(now[k.segment][id][k.field]); ok && v < k.min {
+				t.Errorf("two at once: %s of %s %s is %v, below %v", k.field, k.segment, id, v, k.min)
+			}
+		}
+	}
+}
+
+// fresh empties the tables, puts the examples back, and gives all records then.
+func (c *actCase) fresh() actAll {
+	c.t.Helper()
+	quoted := make([]string, len(actTables))
+	for i, table := range actTables {
+		quoted[i] = fmt.Sprintf("%q", table)
+	}
+	if err := c.db.Exec("TRUNCATE " + strings.Join(quoted, ", ") + " RESTART IDENTITY CASCADE").Error; err != nil {
+		c.t.Fatal(err)
+	}
+	reseed(c.t)
+	return c.records()
+}
+
+// records are all records of the component, as its API gives them.
+func (c *actCase) records() actAll {
+	c.t.Helper()
+	out := actAll{}
+	for _, segment := range slices.Sorted(maps.Keys(c.l.Resources)) {
+		path := c.l.Resources[segment].Path
+		if path == "" {
+			continue
+		}
+		out[segment] = map[string]map[string]any{}
+		for offset := 0; ; offset += 100 {
+			w := c.send(capability.Request{Method: http.MethodGet, Path: fmt.Sprintf("%s%s?limit=100&offset=%d", strings.TrimSuffix(c.l.BasePath, "/"), path, offset)}, "")
+			if w.Code != http.StatusOK {
+				delete(out, segment) // it cannot be listed
+				break
+			}
+			var rows []map[string]any
+			dec := json.NewDecoder(w.Body)
+			dec.UseNumber()
+			if err := dec.Decode(&rows); err != nil {
+				c.t.Fatalf("%s: %v", path, err)
+			}
+			for _, row := range rows {
+				out[segment][fmt.Sprint(row["id"])] = row
+			}
+			if len(rows) < 100 {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// status puts a record in a status as if somebody had.
+func (c *actCase) status(id string, value any) {
+	c.t.Helper()
+	if err := c.db.Exec(fmt.Sprintf(`UPDATE %q SET %q = ? WHERE "id" = ?`, c.d.table, c.d.column), value, id).Error; err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// back is the request that takes back what an answer says was done.
+func (c *actCase) back(w *httptest.ResponseRecorder) capability.Request {
+	c.t.Helper()
+	r, err := c.l.Request(c.a.Undo.Action, actUndoInput(c.a.Undo.Input, c.input, w))
+	if err != nil {
+		c.t.Fatalf("the request that takes it back: %v", err)
+	}
+	return r
+}
+
+func (c *actCase) send(r capability.Request, key string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(r.Method, r.Path, strings.NewReader(r.Body))
+	for name, value := range r.Headers {
+		req.Header.Set(name, value)
+	}
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	w := httptest.NewRecorder()
+	c.e.ServeHTTP(w, req)
+	return w
+}
+
+// actOutside are the changes an action may not make.
+func actOutside(before, after actAll, d actDoing) []string {
+	var out []string
+	for segment, rows := range after {
+		for id, now := range rows {
+			was, there := before[segment][id]
+			if !there {
+				if !slices.Contains(d.makes, segment) {
+					out = append(out, fmt.Sprintf("a record of %s was made: %s", segment, id))
+				}
+				continue
+			}
+			for _, attr := range actChanged(was, now) {
+				if !slices.Contains(d.writes[segment], attr) {
+					out = append(out, fmt.Sprintf("%s %s: %s changed, which it does not write", segment, id, attr))
+				}
+			}
+		}
+	}
+	for segment, rows := range before {
+		for id := range rows {
+			if _, there := after[segment][id]; !there {
+				out = append(out, fmt.Sprintf("%s %s is gone", segment, id))
+			}
+		}
+	}
+	return out
+}
+
+// actDiffer are the records that are not as they were, but for when they were changed last; records of the
+// resources in made may be new.
+func actDiffer(was, now actAll, made []string) []string {
+	var out []string
+	for segment, rows := range now {
+		for id, row := range rows {
+			old, there := was[segment][id]
+			if !there {
+				if !slices.Contains(made, segment) {
+					out = append(out, segment+" "+id+" is new")
+				}
+				continue
+			}
+			if changed := slices.DeleteFunc(actChanged(old, row), func(a string) bool { return a == "lastUpdate" }); len(changed) > 0 {
+				out = append(out, fmt.Sprintf("%s %s: %v", segment, id, changed))
+			}
+		}
+	}
+	for segment, rows := range was {
+		for id := range rows {
+			if _, there := now[segment][id]; !there {
+				out = append(out, segment+" "+id+" is gone")
+			}
+		}
+	}
+	return out
+}
+
+// actMade counts the records that are new, by resource.
+func actMade(was, now actAll) map[string]int {
+	out := map[string]int{}
+	for segment, rows := range now {
+		for id := range rows {
+			if _, there := was[segment][id]; !there {
+				out[segment]++
+			}
+		}
+	}
+	return out
+}
+
+// actChanged are the attributes of a record that are not the same.
+func actChanged(was, now map[string]any) []string {
+	keys := map[string]bool{}
+	for k := range was {
+		keys[k] = true
+	}
+	for k := range now {
+		keys[k] = true
+	}
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		if !reflect.DeepEqual(was[key], now[key]) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
+// actEvents are what the outbox holds now, by id.
+func actEvents(t *testing.T, db *gorm.DB) map[string]bool {
+	t.Helper()
+	var ids []string
+	if err := db.Raw(`SELECT "id" FROM "outbox"`).Scan(&ids).Error; err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
+// actNew are the kinds of the events that came since.
+func actNew(t *testing.T, db *gorm.DB, before map[string]bool) []string {
+	t.Helper()
+	var rows []struct{ ID, EventType string }
+	if err := db.Raw(`SELECT "id", "event_type" FROM "outbox"`).Scan(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range rows {
+		if !before[r.ID] {
+			out = append(out, r.EventType)
+		}
+	}
+	return out
+}
+
+// actInput is the example of the action; without one, a record of the examples it can be done to, if that is all
+// it needs.
+func actInput(a *capability.Action, d actDoing, records actAll) (map[string]any, bool) {
+	if a.Example != nil {
+		return a.Example, true
+	}
+	for name, f := range a.Input {
+		if f.Required && name != "record" {
+			return nil, false
+		}
+	}
+	if a.Input["record"] == nil {
+		return map[string]any{}, true
+	}
+	for _, id := range slices.Sorted(maps.Keys(records[d.segment])) {
+		if len(d.from) == 0 || slices.Contains(d.from, fmt.Sprint(records[d.segment][id][d.status])) {
+			return map[string]any{"record": map[string]any{"id": id}}, true
+		}
+	}
+	return nil, false
+}
+
+// actUndoInput fills in what takes an action back: input.<name> from what was sent, output.done from the
+// number of what was done, output.<name> from the answer.
+func actUndoInput(from map[string]string, input map[string]any, w *httptest.ResponseRecorder) map[string]any {
+	var answer map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &answer)
+	out := map[string]any{}
+	for name, where := range from {
+		kind, key, _ := strings.Cut(where, ".")
+		switch {
+		case kind == "input":
+			out[name] = input[key]
+		case key == "done":
+			out[name] = w.Header().Get("X-Action-Id")
+		case key == "record":
+			out[name] = map[string]any{"id": answer["id"]}
+		default:
+			out[name] = answer[key]
+		}
+	}
+	return out
+}
+
+// actStatusOther is a status the record of the action may have that is none of these.
+func actStatusOther(l *capability.List, d actDoing, not []string) string {
+	r := l.Resources[d.segment]
+	if r == nil || r.Fields[d.status] == nil {
+		return ""
+	}
+	for _, o := range r.Fields[d.status].Options {
+		if v := fmt.Sprint(o.Value); !slices.Contains(not, v) {
+			return v
+		}
+	}
+	return ""
+}
+
+// actStrict is the same request, refused when it cannot be done: a client of TM Forum would get a record that
+// says it failed.
+func actStrict(r capability.Request) capability.Request {
+	r.Headers = maps.Clone(r.Headers)
+	r.Headers["Prefer"] = "handling=strict"
+	return r
+}
+
+// actAmount is a number as a record has it: alone, or the amount or value of a quantity or of money.
+func actAmount(v any) (float64, bool) {
+	switch x := v.(type) {
+	case json.Number:
+		f, err := x.Float64()
+		return f, err == nil
+	case map[string]any:
+		for _, key := range []string{"amount", "value"} {
+			if n, ok := x[key].(json.Number); ok {
+				f, err := n.Float64()
+				return f, err == nil
+			}
+		}
+	}
+	return 0, false
+}
+
+// actScaled is the same input with its numbers a million times larger: all of them, or only those of the last
+// row of every list of two rows or more (nil when there is none).
+func actScaled(v any, last bool) any {
+	out, found := actScale(v, !last)
+	if last && !found {
+		return nil
+	}
+	return out
+}
+
+// actScale scales the numbers of a value, all of them or those of last rows; found says whether any were.
+func actScale(v any, all bool) (any, bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		out, found := map[string]any{}, false
+		for k, inner := range x {
+			var f bool
+			out[k], f = actScale(inner, all)
+			found = found || f
+		}
+		return out, found
+	case []any:
+		out, found := make([]any, len(x)), false
+		for i, inner := range x {
+			var f bool
+			if !all && len(x) > 1 && i == len(x)-1 {
+				out[i], _ = actScale(inner, true)
+				f = true
+			} else {
+				out[i], f = actScale(inner, all)
+			}
+			found = found || f
+		}
+		return out, found
+	case float64:
+		if all {
+			return x * 1e6, true
+		}
+	case json.Number:
+		if f, err := x.Float64(); all && err == nil {
+			return f * 1e6, true
+		}
+	case int:
+		if all {
+			return x * 1_000_000, true
+		}
+	}
+	return v, false
+}
+
+func actIDIn(v any) string {
+	m, _ := v.(map[string]any)
+	id, _ := m["id"].(string)
+	return id
+}
+
+func actIDOf(w *httptest.ResponseRecorder) string {
+	var r struct{ ID string }
+	_ = json.Unmarshal(w.Body.Bytes(), &r)
+	return r.ID
+}
