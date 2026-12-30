@@ -28,6 +28,7 @@ cd "$out/demo"
 go vet ./...
 go vet -tags integration ./test/... ./internal/app
 # what is not ok is shown, and stops here
-go test -count=1 ./internal/... > unit.log 2>&1 || { grep -v "no test files" unit.log | grep -v "^ok"; exit 1; }
+# beside the application, not in it: the next run would count it as a file of the generator
+go test -count=1 ./internal/... > "$out/unit-demo.log" 2>&1 || { grep -v "no test files" "$out/unit-demo.log" | grep -v "^ok"; exit 1; }
 if [ -n "$vet_only" ]; then echo "OK    the solution and its scenarios compile and pass vet"; exit 0; fi
 go test -tags integration -count=1 -run "${2:-.}" ./internal/app

@@ -22,5 +22,6 @@ cd "$out/inspection"
 go vet ./...
 go vet -tags integration ./test/... ./internal/...
 # what is not ok is shown, and stops here
-go test -count=1 ./internal/... > unit.log 2>&1 || { grep -v "no test files" unit.log | grep -v "^ok"; exit 1; }
+# beside the application, not in it: the next run would count it as a file of the generator
+go test -count=1 ./internal/... > "$out/unit-inspection.log" 2>&1 || { grep -v "no test files" "$out/unit-inspection.log" | grep -v "^ok"; exit 1; }
 go test -tags integration -count=1 -run "${2:-^Test(Session|Files|Access|Actions|Review|Fill|Audit|Choice|Leftover)}" ./internal/app
