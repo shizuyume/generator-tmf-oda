@@ -374,6 +374,9 @@ func Build(doc *ir.Document) (*Component, error) {
 	}
 	if doc.Solution != nil {
 		c.joins(doc.Solution.References)
+		if err := c.leavesCapabilities(); err != nil {
+			return nil, err
+		}
 	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
@@ -397,6 +400,17 @@ func Build(doc *ir.Document) (*Component, error) {
 		}
 	}
 	return c, nil
+}
+
+// leavesCapabilities refuses a resource at /capabilities: there a component of a solution says what it
+// can do (02-daftar-kemampuan.md, 3.6), and gin takes no second route at one address.
+func (c *Component) leavesCapabilities() error {
+	for _, r := range c.Resources {
+		if r.Segment == "capabilities" {
+			return fmt.Errorf("%s: the address /capabilities is where a component of a solution says what it can do; give the resource another path", r.Name)
+		}
+	}
+	return nil
 }
 
 func buildModel(e ir.Entity, n ir.Name, full bool) (*Model, error) {

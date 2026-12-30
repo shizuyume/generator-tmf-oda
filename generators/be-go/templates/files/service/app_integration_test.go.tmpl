@@ -106,7 +106,7 @@ func collections(e *gin.Engine) []string {
 	var out []string
 	for _, r := range e.Routes() {
 		if r.Method == http.MethodGet && r.Handler != "" && !strings.Contains(r.Path, ":") && strings.Count(r.Path, "/") > 1 &&
-			!strings.HasSuffix(r.Path, "/access") && !strings.HasSuffix(r.Path, "/hub"){{if .Solution}} && !builtIn(r.Path){{end}} {
+			!strings.HasSuffix(r.Path, "/access") && !strings.HasSuffix(r.Path, "/hub"){{if .Solution}} && !strings.HasSuffix(r.Path, "/capabilities") && !builtIn(r.Path){{end}} {
 			out = append(out, r.Path)
 		}
 	}

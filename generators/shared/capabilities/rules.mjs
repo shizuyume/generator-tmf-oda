@@ -240,12 +240,12 @@ export function answer(list, name, status, headers = {}, said = undefined) {
   return known ? { outcome: 'refused', code: known.code } : { outcome: 'wrong', code: problem || codes[0] || '' };
 }
 
-/** The list with only what `may(permission)` agrees to: actions by their own, all else by the right to read the resource. */
+/** The list with only what `may(permission)` agrees to: actions by their own, all else by the right to read the resource, searches by their own too. */
 export function allowed(list, may) {
   const readable = (key) => !!list.resources[key] && may(`${list.component}:${list.resources[key].path.replace(/^\//, '')}:read`);
   const keep = (all, fn) => Object.fromEntries(Object.entries(all).filter(([k, v]) => fn(k, v)));
   return { ...list, resources: keep(list.resources, readable), events: keep(list.events, (_, e) => readable(e.resource)),
-    actions: keep(list.actions, (_, a) => may(a.permission)), queries: keep(list.queries, (_, q) => may(q.permission)) };
+    actions: keep(list.actions, (_, a) => may(a.permission)), queries: keep(list.queries, (_, q) => readable(q.resource) && may(q.permission)) };
 }
 
 const MONTHS = { id: 'Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des'.split(' '), en: 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ') };

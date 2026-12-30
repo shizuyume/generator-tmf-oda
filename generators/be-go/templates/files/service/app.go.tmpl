@@ -562,6 +562,9 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 {{- end}}
 	}
 {{- if .Solution}}
+	if err := capabilityRoutes(e, served(cfg), d.RBAC, guards); err != nil {
+		return nil, nil, err
+	}
 {{- if .Has "access"}}
 	signInRoutes(e, cfg, d)
 {{- end}}
