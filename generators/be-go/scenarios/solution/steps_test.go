@@ -68,7 +68,8 @@ func idOf(v any) any {
 }
 
 func TestStepsAreTakenBack(t *testing.T) {
-	inBothShapes(t, nil, func(t *testing.T, h *house) {
+	// one request at a time needs few connections; the database is shared with the stories before this one
+	inBothShapes(t, map[string]string{"DB_MAX_OPEN": "4", "DB_MAX_IDLE": "1"}, func(t *testing.T, h *house) {
 		db := people(t)
 		// somebody who checks everywhere, so that cika may do the work of ins-1 and still have it checked by another
 		run(t, db, `INSERT INTO check_person (id, name, login, status) VALUES ('per-far', 'Dewi Pengawas', 'dewi', 'active')`)
