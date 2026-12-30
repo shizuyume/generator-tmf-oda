@@ -453,3 +453,19 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Tahap 1:** ketiga penyesuaian di bagian 11 plan Anda diterima dan sudah masuk ke sini: T5 dan T7 mengisi tempat yang disiapkan 1.T3, pintu masuk meneruskan `X-API-Key`, dan `Sign` menandatangani siapa pun yang ada di context.
 - **Tahap 3:** jumlah pemegang peran tidak cukup untuk `nobody` bila satu-satunya pemegangnya adalah yang mengajukan. `GET /access/person?role=<id>` menyebut orangnya, jadi `except` bisa ikut dihitung. Tanpa itu, tugasnya menunggu sampai batas waktu tanpa ada yang bisa menjawab.
 - **Sesi induk:** tabel pemilik file belum memuat semua yang disentuh tahap 4. Usul tambahan: `N/tools/portal-*`, `N/tools/neudela-typecheck.mjs`, `N/golden/portal/`, `N/README.md`, `G/scripts/entry-test.sh`, `G/scenarios/solution/`, `specs/solutions/penjualan/people.domain.yaml`, dan isi `generators/shared/solution/steps/portal.mjs`.
+
+## 12. Perubahan saat eksekusi
+
+**T9 sampai T12 (30 Desember).** Uji browser `portal-e2e.mjs` lulus 145 dari 145 dengan data tiruan; `neudela-flow-e2e.mjs` tetap 131 dari 131. Yang diputuskan selama mengerjakan:
+
+- **Proses tiruan (`mock/runs.ts`)** adalah mesin alur kecil: langkahnya memanggil API tiruan component sehingga status record ikut berubah, tugas dibuat untuk pemutusnya, dan perubahan record di portal menjadi kejadian. Contohnya dibuat dari `examples.yaml` dalam setiap status. `mock/processes.ts` dibuat generator dari alur dan daftar kemampuan, supaya tidak ada yang ditebak. `/__mock/runs` menyiapkan keadaan untuk uji.
+- **Daftar tugas saya** di data tiruan hanya memuat tugas yang bisa diputuskan pemanggil. Mesin juga menyebut tugas yang tidak bisa diputuskan pengganti; diselaraskan di T13.
+- **`needs-output`:** data tiruan menambah `params { title, type, to }` supaya portal bisa menawarkan pemilih record. Usul: mesin menambah yang sama.
+- **Yang hanya boleh memulai** mendapat daftar alur terbatas dari `GET /flow` di API tiruan kanvas, seperti flow-api.md 3.
+- **Alihkan** muncul untuk sebab `nobody` dan `chosen`, lewat `GET /task?status=open` lalu `POST /task/{id}/handOver`.
+- **Proses di record:** jenis record yang disebut alur aplikasi (`PROCESSED`) selalu punya baris dan tab Proses, dibaca ulang setiap 10 detik; jenis lain hanya bila ada proses tentangnya.
+- **Prosesnya belum dimulai** dihitung 30 detik dari tanggal record, hanya untuk alur tanpa syarat mulai.
+- **Pemilik alur Penjualan** adalah `pengelola-proses`, bukan `admin-penjualan` seperti di contoh kontrak: blok "Perlu ditangani" harus sampai ke orang yang boleh menangani proses.
+- **Kata-kata proses** ada di `runs/codes.ts` dalam dua bahasa; `portal-check` memastikan setiap kode di flow-api.md 4, 7, dan 8 punya kalimat, dan tidak ada yang lebih.
+- **Belum:** uji dengan mesin sungguhan (T13), dan memulai alur manual dari halaman record.
+- **Uji lama yang gagal, di luar portal:** `neudela-fill-e2e.mjs` (inspection) gagal bila tenggatnya jatuh di tahun berikutnya, karena polanya tidak mengenal tahun, dan di lebar 390px tanggal hari ini tidak bisa ditekan (sebabnya belum diketahui); `neudela-controls-e2e.mjs` (tmf642) gagal di "record: formatted date" (sebabnya belum diketahui). Keduanya hanya berjalan dengan `--neudela-build`.

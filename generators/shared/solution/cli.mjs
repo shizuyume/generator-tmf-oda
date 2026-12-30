@@ -5,9 +5,11 @@ import { checkSolution } from './check.mjs';
 import { generated, planned } from './generate.mjs';
 import { Refusal } from './refusal.mjs';
 import { written } from './report.mjs';
+import { runSolution, stopSolution } from './run.mjs';
 
 const HOME = path.join(SPECS, 'solutions');
-const results = () => loadConfig().targets.solution ?? path.join(RESULTS, 'solutions');
+/** Where solutions are generated: TMFGEN_SOLUTION_RESULTS, or targets.solution of tmfgen.config.json. */
+const results = () => (process.env.TMFGEN_SOLUTION_RESULTS ? path.resolve(process.env.TMFGEN_SOLUTION_RESULTS) : loadConfig().targets.solution ?? path.join(RESULTS, 'solutions'));
 const posix = (p) => (path.relative(process.cwd(), p) || '.').split(path.sep).join('/');
 
 /** A bare name is a folder in specs/solutions; anything else is the folder or the file itself. */
@@ -133,5 +135,21 @@ export function solutionCommands(program) {
       await generated(plan);
       show(plan, { done: true });
       console.log(`\n  Hasilnya di ${posix(plan.given.out)}. Berikutnya: tmfgen solution run ${name}`);
+    }));
+
+  solution.command('run').description('Run the application on this computer until Ctrl+C: compiled when needed, migrated, and every process started in order')
+    .argument(...app)
+    .option('--split <ids>', 'run these components in processes of their own, without changing solution.yaml', list)
+    .option('--broker <none>', 'none: without RabbitMQ; events go through the database, which every service then has to share')
+    .option('--seed', 'put the examples into the database before starting')
+    .option('--create-database', 'make the database when it is not there')
+    .action(command(async (name, { split, broker, seed, createDatabase }) => {
+      process.exit(await runSolution(await modelFor(name), { results: results(), app: name, split, broker, seed, createDatabase }));
+    }));
+
+  solution.command('stop').description('Stop what `run` started, from another terminal')
+    .argument(...app)
+    .action(command(async (name) => {
+      process.exit(await stopSolution(locate(name), { results: results(), app: name }));
     }));
 }

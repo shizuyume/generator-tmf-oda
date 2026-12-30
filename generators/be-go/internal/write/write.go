@@ -12,6 +12,7 @@
 package write
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -72,13 +73,14 @@ type Numbered struct {
 	SHA256 string `json:"sha256"`
 }
 
-// Number gives the content of a file its number: the one it has, or the next when it changed.
+// Number gives the content of a file its number: the one it has, or the next when it changed. The same lines
+// checked out with CRLF are no change.
 func (m *Manifest) Number(path string, content []byte) int {
 	if m.Numbered == nil {
 		m.Numbered = map[string]Numbered{}
 	}
 	n := m.Numbered[path]
-	if sum := hash(content); n.SHA256 != sum {
+	if sum := hash(bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))); n.SHA256 != sum {
 		n = Numbered{Number: n.Number + 1, SHA256: sum}
 		m.Numbered[path] = n
 	}

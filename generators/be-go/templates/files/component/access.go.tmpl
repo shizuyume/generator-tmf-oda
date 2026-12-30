@@ -19,6 +19,9 @@ import (
 	"{{.Module}}/internal/platform/account"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/entry"
+{{- end}}
 {{- if $s.User.Photo}}
 	"{{.Module}}/internal/platform/files"
 {{- end}}
@@ -165,6 +168,14 @@ func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Pri
 	}
 	slices.Sort(out.Roles)
 	out.Roles = slices.Compact(out.Roles)
+{{- if .Solution}}
+	ids := []string{}
+	for _, g := range mine.grants {
+		ids = append(ids, g.roleID)
+	}
+	slices.Sort(ids)
+	out.Claims = map[string]any{entry.NameClaim: p.Name, entry.RolesClaim: slices.Compact(ids)} // what the other components know them by
+{{- end}}
 	for _, right := range slices.Sorted(maps.Keys(all)) {
 		out.Permissions = append(out.Permissions, {{quote (print .C.Package ":")}}+strings.Replace(right, ".", ":", 1))
 	}
@@ -287,6 +298,9 @@ type rights struct {
 // together: a role never uses the reach of another one.
 type grant struct {
 	role   string
+{{- if .Solution}}
+	roleID string
+{{- end}}
 	may    map[string]bool // collection.action
 	reach  string          // own, scoped, or all: then the place and the kind do not count
 	covers bool            // whether it covers any place, and which; none = everywhere
@@ -333,6 +347,9 @@ func withRights(db *gorm.DB, held []model.{{$grant.Class}}) ([]grant, error) {
 // or with a form nobody knows, it covers nothing.
 func reachOf(g *model.{{$grant.Class}}) grant {
 	out := grant{role: roleName(g.{{$s.Grant.Role.Name}}), reach: {{with $s.Role.Reach}}text(g.{{$s.Grant.Role.Name}}.{{.Name}}){{else}}"scoped"{{end}}, covers: true}
+{{- if .Solution}}
+	out.roleID = g.{{$s.Grant.Role.Name}}.ID
+{{- end}}
 {{- with $s.Place}}
 	var places []*string
 	switch out.form = text(g.{{.When.Name}}); out.form {

@@ -56,7 +56,7 @@ function moved(model, lock, confirmed) {
 export async function planned(model, { results, force = false, acceptBreaking = false, moved: confirmed = [], steps = STEPS }) {
   const out = path.join(results, model.name);
   const lock = readLock(results, model.name);
-  const given = { out, force, acceptBreaking, lock, known: null, capabilities: {}, results: {} };
+  const given = { out, force, acceptBreaking, lock, known: null, capabilities: {}, results: {}, steps: ordered(steps) };
   const problems = [];
   for (const step of ordered(steps)) {
     given.known = lock?.steps?.[step.name] ?? {};
@@ -71,7 +71,8 @@ export async function planned(model, { results, force = false, acceptBreaking = 
       given.results[step.name] = await step.dryRun(model, given);
     }
   }
-  const conflicts = Object.entries(given.results).flatMap(([name, r]) => r.conflicts.map((f) => `${name}/${f}`));
+  // a step may own a file beside its folder: deploy/../README.md is README.md
+  const conflicts = Object.entries(given.results).flatMap(([name, r]) => r.conflicts.map((f) => path.posix.join(name, f)));
   return { model, given, problems, conflicts, decisions: moved(model, lock, confirmed), steps: ordered(steps) };
 }
 

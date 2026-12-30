@@ -42,7 +42,7 @@ actions:                                        # POST /bff/do/<name>
           quantity: { type: integer, min: 1, max: 100000, required: true, title: Jumlah }
     read:
       offer: { each: ask.items, get: catalog.productOffering, id: { from: item.product } }                                    # menjadi item.offer
-      price: { each: ask.items, get: catalog.productOfferingPrice, id: { from: item.offer.productOfferingPrice, take: first } }
+      price: { each: ask.items, get: catalog.productOfferingPrice, id: { from: item.offer.productOfferingPrice.this, take: first } }
     need:
       - { when: { every: ask.items, where: { field: item.price.price, filled: true } }, else: Barang ini belum punya harga., at: ask.items }
     compute:                                    # times, plus, minus, sum. Dihitung server, bukan browser

@@ -1,0 +1,86 @@
+# Aplikasi Penjualan: satu file ini menjadi aplikasi yang berjalan (tmfgen solution generate penjualan, lalu run). Diambil dari
+# docs/solution-engine/kontrak/solution.example.yaml. Alamat file di sini relatif terhadap file ini.
+apiVersion: oda-solution/v1
+kind: Solution
+name: penjualan                              # nama folder hasil, database, dan image
+title: Penjualan                             # nama yang dibaca orang; boleh { id: …, en: … }
+language: id
+timeZone: Asia/Jakarta
+currency: IDR                                # mata uang yang ditampilkan bila sebuah nilai tidak menyebutnya
+port: 4800                                   # satu service hanya memakai port ini; bila beberapa: pintu masuk, lalu 4801 dan seterusnya
+
+# Component yang dipakai. `id` dipakai di alur, relasi, hak akses, kejadian, dan nama tabel (party_individual),
+# jadi tidak diganti setelah ada datanya. Yang dibaca orang adalah `title`.
+components:
+  - id: party
+    title: Pelanggan
+    spec: tmf632/5.0.0                       # documents/tmf632/5.0.0
+    resources: [individual, organization]    # segmen alamat di spec; tanpa kunci ini: semua
+  - id: catalog
+    title: Katalog
+    spec: tmf620/5.0.0
+    resources: [category, productOffering, productOfferingPrice]
+    unique: { productOffering: [name] }      # tidak ada dua yang sama namanya
+  - id: order
+    spec: tmf622/5.0.0
+    behavior: behaviors/order.yaml           # aksi yang berefek; judulnya juga di sana
+  - id: stock
+    spec: tmf687/4.0.0
+    behavior: behaviors/stock.yaml
+  - id: bill
+    spec: tmf678/5.0.0
+    behavior: behaviors/bill.yaml
+  - id: people
+    title: Pengguna
+    domain: people.domain.yaml               # component buatan sendiri; di sini juga orang masuk
+  - id: flow
+    title: Alur
+    builtin: orchestrator
+  # Sistem lain yang hanya dipanggil alur, misalnya jasa kirim. Alamat dan kuncinya diisi di .env:
+  # - { id: courier, title: Jasa kirim, openapi: connectors/courier.openapi.yaml, behavior: behaviors/courier.yaml }
+  # Aplikasi yang sudah ada dipakai dari YAML-nya yang sekarang. `adopt` bila datanya ikut dipakai:
+  # - id: checklist
+  #   domain: ../../be/operational-checklist.domain.yaml
+  #   adopt: ../../../results/be-go/operational-checklist-service
+
+# Relasi antar-component: siapa pemilik record yang dirujuk. Sebelum menyimpan, service bertanya kepada pemiliknya.
+# Di dalam daftar, jalurnya berlaku untuk semua baris, atau hanya untuk yang cocok: relatedParty[role=Customer].
+references:
+  - from: order.productOrder.relatedParty[role=Customer].partyOrPartyRole
+    to: [party.individual, party.organization]
+  - { from: order.productOrder.productOrderItem.productOffering, to: catalog.productOffering }
+  - { from: stock.productStock.stockedProduct.productOffering, to: catalog.productOffering }
+  - { from: stock.reserveProductStock.reserveProductStockItem.requestedProduct.productOffering, to: catalog.productOffering }
+  - { from: stock.reserveProductStock.relatedEntity, to: order.productOrder }
+  - { from: bill.customerBill.relatedParty.partyOrPartyRole, to: [party.individual, party.organization] }
+
+# Component mana berjalan di service mana. Hanya bagian ini yang berubah bila bentuknya berubah.
+topology:
+  mode: single                               # single | per-component | custom
+  database: shared                           # shared = satu database untuk semua service | per-service
+  services:                                  # hanya dibaca pada mode custom, jadi boleh tetap tertulis
+    - { name: penjualan-inti, components: [party, catalog, order, people] }
+    - { name: penjualan-gudang, components: [stock] }
+    - { name: penjualan-keuangan, components: [bill] }
+    - { name: penjualan-alur, components: [flow] }
+
+messaging:
+  broker: auto                               # auto = RabbitMQ bila lebih dari satu service | rabbitmq
+                                             # none = tanpa RabbitMQ; beberapa service perlu database: shared
+
+orchestration:
+  flows: [flows/pesanan-sampai-tagihan.flow.yaml]
+
+identity:
+  provider: people                           # component dengan access.login, atau `sso`
+  # Hak awal tiap peran atas component lain. Dipakai satu kali; sesudah itu admin mengaturnya di layar hak.
+  grants:                                    # <id peran>: { read | create | update | delete | all: […], do: [aksi] }
+    manajer-penjualan: { read: [order, party, stock, flow.run], do: [order.productOrder.cancel] }
+
+  # Masuk lewat Keycloak bila OIDC_ISSUER diisi di .env; bila kosong, dengan kata sandi.
+  sso: { kind: oidc }                        # roles: { <peran di Keycloak>: <id peran> } bila namanya berbeda
+
+bff: [bff/penjualan.bff.yaml]                # tampilan gabungan dan aksi sederhana
+
+portal:
+  layout: portal.layout.yaml

@@ -65,6 +65,11 @@ func newDoor(cfg *config.Config, log *slog.Logger, here []component, peers bff.P
 	if cfg.AuthMode == "jwt" {
 		c.People = ""
 	}
+	if cfg.APIKey != "" {
+		if c.Outside, err = systems(cfg); err != nil {
+			return nil, err
+		}
+	}
 	for _, x := range here {
 		c.Here = append(c.Here, x.name)
 	}

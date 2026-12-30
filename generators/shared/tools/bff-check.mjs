@@ -75,6 +75,7 @@ refused('a field a record does not have', (a) => { a.compute.total.of.times[1].f
 refused('a calculation with a text', (a) => { a.compute.total.of.times[1].from = 'item.offer.name'; }, 'actions[0].compute.total', 'bukan angka');
 refused('several values where one is meant', (a) => { a.compute.total = { times: ['ask.items.quantity', 2] }; }, 'actions[0].compute.total', 'beberapa nilai', 'sum');
 refused('a loop over what is no list', (a) => { a.read.offer.each = 'ask.customer'; }, 'actions[0].read.offer.each', 'bukan daftar');
+refused('a list of references where one of them is meant', (a) => { a.read.price.id.from = 'item.offer.productOfferingPrice'; }, 'actions[0].read.price.id', 'bukan rujukan ke', 'item.offer.productOfferingPrice.this');
 refused('reads that wait for each other', (_, __, d) => { d.views[1].read.order.id = { from: 'customer.id' }; d.views[1].read.customer.id = { from: 'order.customer' }; }, 'views[1].read', 'saling menunggu');
 refused('an action that is not there', (a) => { a.write.action = 'order.productOrder.creat'; }, 'actions[0].write.action', 'tidak ada di aplikasi ini', 'order.productOrder.create');
 refused('an action only the engine uses', (a) => { a.write.action = 'order.productOrder.undoHold'; a.write.input = {}; }, 'actions[0].write.action', 'tidak ada di aplikasi ini');

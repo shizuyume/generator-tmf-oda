@@ -240,6 +240,7 @@ func deps(cfg *config.Config, db *gorm.DB, log *slog.Logger, rbac *auth.RBAC) ru
 	}
 {{- end}}
 {{- end}}
+	d.PeopleAt, d.Consumer = peopleAt, consumer(cfg, log)
 	return d
 {{- end}}
 }
@@ -370,6 +371,9 @@ func serve(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 		return err
 	}
 	defer stopRate()
+{{- if .Solution}}
+	d.Peers = peers{cfg: cfg, engine: engine}
+{{- end}}
 
 	srv := &http.Server{
 		Addr: net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), Handler: engine,
@@ -499,6 +503,7 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 		return nil, nil, err
 	}
 {{- if .Solution}}
+	d.Peers = peers{cfg: cfg, engine: e}
 	var front *bff.Door
 	if isDoor(cfg) {
 		if front, err = newDoor(cfg, d.Logger, components, peers{cfg: cfg, engine: e}); err != nil {

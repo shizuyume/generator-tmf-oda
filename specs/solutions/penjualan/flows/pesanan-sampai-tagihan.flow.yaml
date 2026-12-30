@@ -1,11 +1,11 @@
-# Alur aplikasi Penjualan: contoh kontrak (docs/solution-engine/kontrak/flow.example.yaml), dengan pemilik peran yang
-# memang menangani proses yang berhenti. Pemiliknya melihat proses yang perlu ditangani di Beranda.
+# Alur pertama aplikasi Penjualan (03-mesin-alur.md). Diambil dari docs/solution-engine/kontrak/flow.example.yaml; arti
+# setiap kunci: docs/solution-engine/kontrak/flow-api.md bagian 1.
 apiVersion: flow/v1
 kind: Flow
 name: pesanan-sampai-tagihan                   # tetap; judulnya boleh berubah
 title: Pesanan sampai tagihan
 description: Menahan stok, meminta persetujuan untuk pesanan besar, lalu menerbitkan tagihan.
-owner: { role: pengelola-proses }             # yang diberi tahu bila sebuah proses perlu ditangani
+owner: { role: pengelola-proses }              # yang diberi tahu bila sebuah proses perlu ditangani
 
 start:
   event: order.productOrder.created            # atau: manual, schedule

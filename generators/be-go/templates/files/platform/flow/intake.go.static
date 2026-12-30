@@ -3,7 +3,9 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
@@ -18,23 +20,54 @@ import (
 // event out marks it as sent, so with nobody there to listen the flows would never hear of it.
 func Direct(db *gorm.DB, given fs.FS) broker.Publisher {
 	cat, _, err := readLists(given)
-	return direct{db: db, cat: cat, err: err}
+	flows, flowsErr := givenFlows(given)
+	d := &direct{db: db, cat: cat, err: errors.Join(err, flowsErr)}
+	for _, f := range flows {
+		d.flows = append(d.flows, f.name)
+	}
+	return d
 }
 
 type direct struct {
-	db  *gorm.DB
-	cat *rules.Catalog
-	err error
+	db    *gorm.DB
+	cat   *rules.Catalog
+	err   error
+	flows []string    // that the application was generated with
+	there atomic.Bool // the orchestrator has taken them in
 }
 
-func (d direct) Publish(ctx context.Context, topic string, m broker.Message) error {
+// errNotYet keeps events in the outbox while nobody knows what the flows listen to: the application starts for
+// the first time, or with a new flow, and the orchestrator has not read it yet.
+var errNotYet = errors.New("flow: the flows of the application are not there yet")
+
+func (d *direct) ready(ctx context.Context) error {
+	if d.there.Load() || len(d.flows) == 0 {
+		return nil
+	}
+	var n int
+	if err := d.db.WithContext(ctx).Raw(`SELECT count(*) FROM "flow_flow" WHERE "id" = ANY(?::text[])`, array(d.flows)).Row().Scan(&n); err != nil {
+		return err
+	}
+	if n < len(d.flows) {
+		return errNotYet
+	}
+	d.there.Store(true)
+	return nil
+}
+
+func (d *direct) Publish(ctx context.Context, topic string, m broker.Message) error {
 	if d.err != nil {
 		return d.err
+	}
+	if d.cat.EventOf(topic, m.Type) != nil {
+		if err := d.ready(ctx); err != nil {
+			return err
+		}
 	}
 	return take(ctx, d.db, d.cat, topic, m)
 }
 
-func (direct) Close() error { return nil }
+func (*direct) Close() error { return nil }
 
 // news is an event as the components send it.
 type news struct {
