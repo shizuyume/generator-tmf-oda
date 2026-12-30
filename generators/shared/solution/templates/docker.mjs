@@ -101,8 +101,8 @@ function secretsFor(model, procs, p) {
   if (p.database) out.DATABASE_URL = need(urlVariable(model, p.database));
   const signed = procs.length > 1 || procs.some((x) => x.auth === 'entry');
   out.ENTRY_SECRET = signed ? need('ENTRY_SECRET', 'paling sedikit 32 huruf') : may('ENTRY_SECRET');
+  out.API_KEY = may('API_KEY'); // the front door knows outside systems too: they have its views and actions
   if (p.role !== 'service') return out;
-  out.API_KEY = may('API_KEY');
   out.WEBHOOK_SECRET = may('WEBHOOK_SECRET');
   if (model.broker === 'rabbitmq') out.RABBITMQ_URL = need('RABBITMQ_URL');
   if (p.auth === 'jwt') for (const key of ['JWT_JWKS_URL', 'JWT_ISSUER', 'JWT_AUDIENCE']) out[key] = need(key);

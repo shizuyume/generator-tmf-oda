@@ -311,6 +311,24 @@ class Session {
   }
 }
 
+/**
+ * Puts a new program where the old one was. Windows does not write over a program that still runs, nor for a while
+ * over one that something else holds, such as a virus scanner; but it lets it go aside, so the old one is removed as
+ * soon as nobody has it any more.
+ */
+export function inPlace(fresh, program) {
+  const dir = path.dirname(program);
+  const aside = `${path.basename(program)}.old-`;
+  if (fs.existsSync(program)) fs.renameSync(program, path.join(dir, `${aside}${Date.now()}`));
+  fs.renameSync(fresh, program);
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.startsWith(aside)) continue;
+    try {
+      fs.rmSync(path.join(dir, f), { force: true });
+    } catch { /* the next time */ }
+  }
+}
+
 /** The program, compiled when its source changed since the last time. */
 async function compiled(model, out, session) {
   const backend = path.join(out, 'backend');
@@ -330,7 +348,7 @@ async function compiled(model, out, session) {
   });
   if (session.asked) return null;
   if (built.code !== 0) throw new Refusal(`backend gagal dikompilasi:\n${indent(tail(built.output, 40))}`);
-  fs.renameSync(fresh, program);
+  inPlace(fresh, program);
   fs.writeFileSync(record, `${JSON.stringify({ source: sum, at: new Date().toISOString() }, null, 2)}\n`);
   return program;
 }

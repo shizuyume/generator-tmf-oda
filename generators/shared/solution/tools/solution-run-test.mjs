@@ -23,6 +23,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { CLI, GENERATORS, WORK } from '../../paths.mjs';
 import { readEnv } from '../env.mjs';
+import { inPlace } from '../run.mjs';
 
 const DB = process.env.SOLUTION_TEST_DATABASE_URL || process.env.TEST_DATABASE_URL;
 if (!DB) {
@@ -199,6 +200,25 @@ async function stopped(label, run) {
   const code = await within(run.ended, 30000);
   check(`${label}: and run ends with 0`, code === 0, `${code}\n${run.out().slice(-1500)}`);
   return stop;
+}
+
+// ── a program that is compiled again takes the place of one that still runs ──
+{
+  const dir = path.join(ROOT, 'in place');
+  const [program, fresh] = ['program', 'program.new'].map((n) => path.join(dir, process.platform === 'win32' ? `${n}.exe` : n));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(process.execPath, program);
+  fs.writeFileSync(fresh, 'new');
+  const old = spawn(program, ['-e', 'process.stdin.resume(); console.log("here")'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  await new Promise((resolve) => old.stdout.once('data', resolve));
+  let err = null;
+  try { inPlace(fresh, program); } catch (e) { err = e; }
+  check('a new program takes the place of one that still runs', !err && fs.readFileSync(program, 'utf8') === 'new' && !fs.existsSync(fresh), err?.stack);
+  old.stdin.end();
+  await new Promise((resolve) => { if (old.exitCode === null) old.once('exit', resolve); else resolve(); });
+  fs.writeFileSync(fresh, 'newer');
+  await until(() => { if (!fs.existsSync(fresh)) fs.writeFileSync(fresh, 'newer'); inPlace(fresh, program); return fs.readdirSync(dir).length === 1; }, 10000);
+  check('and the old one is removed once nobody has it any more', fs.readdirSync(dir).length === 1, fs.readdirSync(dir).join(', '));
 }
 
 // ── generated, with what stops run before anything starts ──
