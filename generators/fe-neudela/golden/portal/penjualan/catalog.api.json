@@ -11,24 +11,18 @@
    "fields": [
     {
      "name": "description",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "text"
      }
     },
     {
      "name": "isRoot",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "version",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -36,16 +30,12 @@
     },
     {
      "name": "lastUpdate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "lifecycleStatus",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -53,8 +43,6 @@
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -67,27 +55,35 @@
      "targetRef": "CategoryRef",
      "columns": [
       {
+       "name": "parentType",
        "sourceProp": "@type"
       },
       {
+       "name": "parentBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "parentSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "parentHref",
        "sourceProp": "href"
       },
       {
+       "name": "parentId",
        "sourceProp": "id"
       },
       {
+       "name": "parentName",
        "sourceProp": "name"
       },
       {
+       "name": "parentReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "parentVersion",
        "sourceProp": "version"
       }
      ]
@@ -97,15 +93,16 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "validForStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "validForEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
     }
    ],
-   "resourceRefs": [],
    "subResources": [
     {
      "propertyName": "productOffering",
@@ -120,21 +117,27 @@
        "targetRef": "BundledProductOfferingOption",
        "columns": [
         {
+         "name": "bundledProductOfferingOptionType",
          "sourceProp": "@type"
         },
         {
+         "name": "bundledProductOfferingOptionBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "bundledProductOfferingOptionSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferDefault",
          "sourceProp": "numberRelOfferDefault"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferLowerLimit",
          "sourceProp": "numberRelOfferLowerLimit"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferUpperLimit",
          "sourceProp": "numberRelOfferUpperLimit"
         }
        ]
@@ -152,7 +155,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "Category_FVO",
     "required": [
      "@type",
      "name"
@@ -172,12 +174,9 @@
      "lastUpdate",
      "lifecycleStatus",
      "name"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "Category_MVO",
     "required": [
      "@type"
     ],
@@ -194,9 +193,357 @@
      "version",
      "lifecycleStatus",
      "name"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  },
+  {
+   "name": "ExportJob",
+   "specName": "ExportJob",
+   "pathSegment": "exportJob",
+   "paths": {
+    "collection": "/exportJob",
+    "item": "/exportJob/{id}"
+   },
+   "fields": [
+    {
+     "name": "completionDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "contentType",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "creationDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "errorLog",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "path",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "query",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "status",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "url",
+     "column": {
+      "type": "varchar",
+      "length": 1000
+     }
+    }
+   ],
+   "flattenedRefs": [],
+   "subResources": [],
+   "createShape": {
+    "required": [
+     "@type",
+     "url"
     ],
-    "omitsHref": true,
-    "allowsClientId": false
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "completionDate",
+     "contentType",
+     "creationDate",
+     "errorLog",
+     "path",
+     "query",
+     "status",
+     "url"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "completionDate",
+     "contentType",
+     "creationDate",
+     "errorLog",
+     "path",
+     "query",
+     "status",
+     "url",
+     "id"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": false,
+    "delete": true
+   }
+  },
+  {
+   "name": "ImportJob",
+   "specName": "ImportJob",
+   "pathSegment": "importJob",
+   "paths": {
+    "collection": "/importJob",
+    "item": "/importJob/{id}"
+   },
+   "fields": [
+    {
+     "name": "completionDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "contentType",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "creationDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "errorLog",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "path",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "status",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "url",
+     "column": {
+      "type": "varchar",
+      "length": 1000
+     }
+    }
+   ],
+   "flattenedRefs": [],
+   "subResources": [],
+   "createShape": {
+    "required": [
+     "@type",
+     "url"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "completionDate",
+     "contentType",
+     "creationDate",
+     "errorLog",
+     "path",
+     "status",
+     "url"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "completionDate",
+     "contentType",
+     "creationDate",
+     "errorLog",
+     "path",
+     "status",
+     "url",
+     "id"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": false,
+    "delete": true
+   }
+  },
+  {
+   "name": "ProductCatalog",
+   "specName": "ProductCatalog",
+   "pathSegment": "productCatalog",
+   "paths": {
+    "collection": "/productCatalog",
+    "item": "/productCatalog/{id}"
+   },
+   "fields": [
+    {
+     "name": "description",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "catalogType",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "version",
+     "column": {
+      "type": "varchar",
+      "length": 50
+     }
+    },
+    {
+     "name": "lastUpdate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "lifecycleStatus",
+     "column": {
+      "type": "varchar",
+      "length": 50
+     }
+    },
+    {
+     "name": "name",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "validFor",
+     "targetRef": "TimePeriod",
+     "columns": [
+      {
+       "name": "validForStartDateTime",
+       "sourceProp": "startDateTime"
+      },
+      {
+       "name": "validForEndDateTime",
+       "sourceProp": "endDateTime"
+      }
+     ]
+    }
+   ],
+   "subResources": [
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedPartyRefOrPartyRoleRef",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "category",
+     "itemRef": "CategoryRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    }
+   ],
+   "createShape": {
+    "required": [
+     "@type",
+     "name"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "description",
+     "catalogType",
+     "validFor",
+     "version",
+     "relatedParty",
+     "lastUpdate",
+     "lifecycleStatus",
+     "name",
+     "category"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "description",
+     "catalogType",
+     "validFor",
+     "version",
+     "relatedParty",
+     "lastUpdate",
+     "lifecycleStatus",
+     "name",
+     "category"
+    ]
    },
    "operations": {
     "list": true,
@@ -217,32 +564,24 @@
    "fields": [
     {
      "name": "description",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "text"
      }
     },
     {
      "name": "isBundle",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "isSellable",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "statusReason",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -250,8 +589,6 @@
     },
     {
      "name": "version",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -259,16 +596,12 @@
     },
     {
      "name": "lastUpdate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "lifecycleStatus",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -276,8 +609,6 @@
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -290,9 +621,11 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "validForStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "validForEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
@@ -302,24 +635,31 @@
      "targetRef": "SLARef",
      "columns": [
       {
+       "name": "serviceLevelAgreementType",
        "sourceProp": "@type"
       },
       {
+       "name": "serviceLevelAgreementBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "serviceLevelAgreementSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "serviceLevelAgreementHref",
        "sourceProp": "href"
       },
       {
+       "name": "serviceLevelAgreementId",
        "sourceProp": "id"
       },
       {
+       "name": "serviceLevelAgreementName",
        "sourceProp": "name"
       },
       {
+       "name": "serviceLevelAgreementReferredType",
        "sourceProp": "@referredType"
       }
      ]
@@ -329,27 +669,35 @@
      "targetRef": "ServiceCandidateRef",
      "columns": [
       {
+       "name": "serviceCandidateType",
        "sourceProp": "@type"
       },
       {
+       "name": "serviceCandidateBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "serviceCandidateSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "serviceCandidateHref",
        "sourceProp": "href"
       },
       {
+       "name": "serviceCandidateId",
        "sourceProp": "id"
       },
       {
+       "name": "serviceCandidateName",
        "sourceProp": "name"
       },
       {
+       "name": "serviceCandidateReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "serviceCandidateVersion",
        "sourceProp": "version"
       }
      ]
@@ -359,53 +707,38 @@
      "targetRef": "ResourceCandidateRef",
      "columns": [
       {
+       "name": "resourceCandidateType",
        "sourceProp": "@type"
       },
       {
+       "name": "resourceCandidateBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "resourceCandidateSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "resourceCandidateHref",
        "sourceProp": "href"
       },
       {
+       "name": "resourceCandidateId",
        "sourceProp": "id"
       },
       {
+       "name": "resourceCandidateName",
        "sourceProp": "name"
       },
       {
+       "name": "resourceCandidateReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "resourceCandidateVersion",
        "sourceProp": "version"
       }
      ]
-    }
-   ],
-   "resourceRefs": [
-    {
-     "name": "productSpecification",
-     "targetResource": "ProductSpecification",
-     "targetTable": "product_specification",
-     "relation": "many-to-one",
-     "joinColumn": "product_specification_id",
-     "required": false,
-     "description": "",
-     "projectedProps": [
-      "@type",
-      "@baseType",
-      "@schemaLocation",
-      "href",
-      "id",
-      "name",
-      "@referredType",
-      "version",
-      "targetProductSchema"
-     ],
-     "refSchema": "ProductSpecificationRef"
     }
    ],
    "subResources": [
@@ -448,9 +781,11 @@
        "targetRef": "Duration",
        "columns": [
         {
+         "name": "durationAmount",
          "sourceProp": "amount"
         },
         {
+         "name": "durationUnits",
          "sourceProp": "units"
         }
        ]
@@ -460,9 +795,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -479,9 +816,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -491,9 +830,11 @@
        "targetRef": "Quantity",
        "columns": [
         {
+         "name": "unitOfMeasureAmount",
          "sourceProp": "amount"
         },
         {
+         "name": "unitOfMeasureUnits",
          "sourceProp": "units"
         }
        ]
@@ -503,9 +844,11 @@
        "targetRef": "Money",
        "columns": [
         {
+         "name": "priceUnit",
          "sourceProp": "unit"
         },
         {
+         "name": "priceValue",
          "sourceProp": "value"
         }
        ]
@@ -534,21 +877,27 @@
        "targetRef": "BundledProductOfferingOption",
        "columns": [
         {
+         "name": "bundledProductOfferingOptionType",
          "sourceProp": "@type"
         },
         {
+         "name": "bundledProductOfferingOptionBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "bundledProductOfferingOptionSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferDefault",
          "sourceProp": "numberRelOfferDefault"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferLowerLimit",
          "sourceProp": "numberRelOfferLowerLimit"
         },
         {
+         "name": "bundledProductOfferingOptionNumberRelOfferUpperLimit",
          "sourceProp": "numberRelOfferUpperLimit"
         }
        ]
@@ -567,18 +916,23 @@
        "targetRef": "BundledGroupProductOfferingOption",
        "columns": [
         {
+         "name": "bundledGroupProductOfferingOptionType",
          "sourceProp": "@type"
         },
         {
+         "name": "bundledGroupProductOfferingOptionBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "bundledGroupProductOfferingOptionSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "bundledGroupProductOfferingOptionNumberRelOfferLowerLimit",
          "sourceProp": "numberRelOfferLowerLimit"
         },
         {
+         "name": "bundledGroupProductOfferingOptionNumberRelOfferUpperLimit",
          "sourceProp": "numberRelOfferUpperLimit"
         }
        ]
@@ -595,9 +949,11 @@
        "targetRef": "Quantity",
        "columns": [
         {
+         "name": "sizeAmount",
          "sourceProp": "amount"
         },
         {
+         "name": "sizeUnits",
          "sourceProp": "units"
         }
        ]
@@ -607,9 +963,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -638,9 +996,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -659,9 +1019,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -680,9 +1042,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -692,30 +1056,39 @@
        "targetRef": "ProductSpecificationRef",
        "columns": [
         {
+         "name": "productSpecificationType",
          "sourceProp": "@type"
         },
         {
+         "name": "productSpecificationBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "productSpecificationSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "productSpecificationHref",
          "sourceProp": "href"
         },
         {
+         "name": "productSpecificationId",
          "sourceProp": "id"
         },
         {
+         "name": "productSpecificationName",
          "sourceProp": "name"
         },
         {
+         "name": "productSpecificationReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "productSpecificationVersion",
          "sourceProp": "version"
         },
         {
+         "name": "productSpecificationTargetProductSchema",
          "sourceProp": "targetProductSchema"
         }
        ]
@@ -743,9 +1116,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -762,7 +1137,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "ProductOffering_FVO",
     "required": [
      "@type",
      "lastUpdate",
@@ -803,12 +1177,9 @@
      "name",
      "productSpecification",
      "externalIdentifier"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "ProductOffering_MVO",
     "required": [
      "@type"
     ],
@@ -844,9 +1215,7 @@
      "name",
      "productSpecification",
      "externalIdentifier"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,
@@ -867,16 +1236,12 @@
    "fields": [
     {
      "name": "description",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "text"
      }
     },
     {
      "name": "version",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -884,8 +1249,6 @@
     },
     {
      "name": "recurringChargePeriodType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -893,32 +1256,24 @@
     },
     {
      "name": "recurringChargePeriodLength",
-     "kind": "scalar",
-     "tsType": "number",
      "column": {
       "type": "int"
      }
     },
     {
      "name": "isBundle",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "percentage",
-     "kind": "scalar",
-     "tsType": "number",
      "column": {
       "type": "float"
      }
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -926,8 +1281,6 @@
     },
     {
      "name": "priceType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -935,16 +1288,12 @@
     },
     {
      "name": "lastUpdate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "lifecycleStatus",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -957,9 +1306,11 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "validForStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "validForEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
@@ -969,9 +1320,11 @@
      "targetRef": "Quantity",
      "columns": [
       {
+       "name": "unitOfMeasureAmount",
        "sourceProp": "amount"
       },
       {
+       "name": "unitOfMeasureUnits",
        "sourceProp": "units"
       }
      ]
@@ -981,15 +1334,16 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "priceUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "priceValue",
        "sourceProp": "value"
       }
      ]
     }
    ],
-   "resourceRefs": [],
    "subResources": [
     {
      "propertyName": "bundledPopRelationship",
@@ -1021,9 +1375,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -1033,30 +1389,39 @@
        "targetRef": "ProductSpecificationRef",
        "columns": [
         {
+         "name": "productSpecificationType",
          "sourceProp": "@type"
         },
         {
+         "name": "productSpecificationBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "productSpecificationSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "productSpecificationHref",
          "sourceProp": "href"
         },
         {
+         "name": "productSpecificationId",
          "sourceProp": "id"
         },
         {
+         "name": "productSpecificationName",
          "sourceProp": "name"
         },
         {
+         "name": "productSpecificationReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "productSpecificationVersion",
          "sourceProp": "version"
         },
         {
+         "name": "productSpecificationTargetProductSchema",
          "sourceProp": "targetProductSchema"
         }
        ]
@@ -1075,9 +1440,11 @@
        "targetRef": "Duration",
        "columns": [
         {
+         "name": "durationAmount",
          "sourceProp": "amount"
         },
         {
+         "name": "durationUnits",
          "sourceProp": "units"
         }
        ]
@@ -1087,9 +1454,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -1126,9 +1495,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -1147,9 +1518,11 @@
        "targetRef": "Money",
        "columns": [
         {
+         "name": "taxAmountUnit",
          "sourceProp": "unit"
         },
         {
+         "name": "taxAmountValue",
          "sourceProp": "value"
         }
        ]
@@ -1166,7 +1539,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "ProductOfferingPrice_FVO",
     "required": [
      "@type",
      "name",
@@ -1201,12 +1573,9 @@
      "lastUpdate",
      "lifecycleStatus",
      "externalIdentifier"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "ProductOfferingPrice_MVO",
     "required": [
      "@type"
     ],
@@ -1235,9 +1604,351 @@
      "priceType",
      "lifecycleStatus",
      "externalIdentifier"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": true,
+    "delete": true
+   }
+  },
+  {
+   "name": "ProductSpecification",
+   "specName": "ProductSpecification",
+   "pathSegment": "productSpecification",
+   "paths": {
+    "collection": "/productSpecification",
+    "item": "/productSpecification/{id}"
+   },
+   "fields": [
+    {
+     "name": "brand",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "description",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "isBundle",
+     "column": {
+      "type": "boolean"
+     }
+    },
+    {
+     "name": "productNumber",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "version",
+     "column": {
+      "type": "varchar",
+      "length": 50
+     }
+    },
+    {
+     "name": "lastUpdate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "lifecycleStatus",
+     "column": {
+      "type": "varchar",
+      "length": 50
+     }
+    },
+    {
+     "name": "name",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "validFor",
+     "targetRef": "TimePeriod",
+     "columns": [
+      {
+       "name": "validForStartDateTime",
+       "sourceProp": "startDateTime"
+      },
+      {
+       "name": "validForEndDateTime",
+       "sourceProp": "endDateTime"
+      }
+     ]
+    },
+    {
+     "name": "targetProductSchema",
+     "targetRef": "TargetProductSchema",
+     "columns": [
+      {
+       "name": "targetProductSchemaType",
+       "sourceProp": "@type"
+      },
+      {
+       "name": "targetProductSchemaSchemaLocation",
+       "sourceProp": "@schemaLocation"
+      }
+     ]
+    },
+    {
+     "name": "intentSpecification",
+     "targetRef": "IntentSpecificationRef",
+     "columns": [
+      {
+       "name": "intentSpecificationType",
+       "sourceProp": "@type"
+      },
+      {
+       "name": "intentSpecificationBaseType",
+       "sourceProp": "@baseType"
+      },
+      {
+       "name": "intentSpecificationSchemaLocation",
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "name": "intentSpecificationHref",
+       "sourceProp": "href"
+      },
+      {
+       "name": "intentSpecificationId",
+       "sourceProp": "id"
+      },
+      {
+       "name": "intentSpecificationName",
+       "sourceProp": "name"
+      },
+      {
+       "name": "intentSpecificationReferredType",
+       "sourceProp": "@referredType"
+      }
+     ]
+    }
+   ],
+   "subResources": [
+    {
+     "propertyName": "category",
+     "itemRef": "CategoryRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "relatedParty",
+     "itemRef": "RelatedPartyRefOrPartyRoleRef",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productSpecCharacteristic",
+     "itemRef": "CharacteristicSpecification",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "name": "validForStartDateTime",
+         "sourceProp": "startDateTime"
+        },
+        {
+         "name": "validForEndDateTime",
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "serviceSpecification",
+     "itemRef": "ServiceSpecificationRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "bundledProductSpecification",
+     "itemRef": "BundledProductSpecification",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "productSpecificationRelationship",
+     "itemRef": "ProductSpecificationRelationship",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": [
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "name": "validForStartDateTime",
+         "sourceProp": "startDateTime"
+        },
+        {
+         "name": "validForEndDateTime",
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "resourceSpecification",
+     "itemRef": "ResourceSpecificationRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "attachment",
+     "itemRef": "AttachmentRefOrValue",
+     "requiredFields": [],
+     "flattenedRefs": [
+      {
+       "name": "size",
+       "targetRef": "Quantity",
+       "columns": [
+        {
+         "name": "sizeAmount",
+         "sourceProp": "amount"
+        },
+        {
+         "name": "sizeUnits",
+         "sourceProp": "units"
+        }
+       ]
+      },
+      {
+       "name": "validFor",
+       "targetRef": "TimePeriod",
+       "columns": [
+        {
+         "name": "validForStartDateTime",
+         "sourceProp": "startDateTime"
+        },
+        {
+         "name": "validForEndDateTime",
+         "sourceProp": "endDateTime"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "propertyName": "policy",
+     "itemRef": "PolicyRef",
+     "requiredFields": [
+      "@type",
+      "id"
+     ],
+     "flattenedRefs": []
+    },
+    {
+     "propertyName": "externalIdentifier",
+     "itemRef": "ExternalIdentifier",
+     "requiredFields": [
+      "@type"
+     ],
+     "flattenedRefs": []
+    }
+   ],
+   "createShape": {
+    "required": [
+     "@type",
+     "lastUpdate",
+     "lifecycleStatus",
+     "name"
     ],
-    "omitsHref": true,
-    "allowsClientId": false
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "brand",
+     "description",
+     "isBundle",
+     "productNumber",
+     "category",
+     "validFor",
+     "version",
+     "relatedParty",
+     "productSpecCharacteristic",
+     "serviceSpecification",
+     "bundledProductSpecification",
+     "productSpecificationRelationship",
+     "resourceSpecification",
+     "attachment",
+     "policy",
+     "targetProductSchema",
+     "intentSpecification",
+     "lastUpdate",
+     "lifecycleStatus",
+     "name",
+     "externalIdentifier"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "brand",
+     "description",
+     "isBundle",
+     "productNumber",
+     "category",
+     "validFor",
+     "version",
+     "relatedParty",
+     "productSpecCharacteristic",
+     "serviceSpecification",
+     "bundledProductSpecification",
+     "productSpecificationRelationship",
+     "resourceSpecification",
+     "attachment",
+     "policy",
+     "targetProductSchema",
+     "intentSpecification",
+     "lifecycleStatus",
+     "name",
+     "externalIdentifier"
+    ]
    },
    "operations": {
     "list": true,

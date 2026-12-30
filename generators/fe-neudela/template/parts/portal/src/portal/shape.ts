@@ -3,6 +3,7 @@
 // was filled in is written back to its place, next to everything the pages do not know.
 //
 //   a.b            an attribute of an object
+//   (nothing)      the row itself, in a list of references
 //   list[0]        the first row; list[role=Customer] the first one that has this value; list[] every row
 //
 // An amount is a number next to its unit (`total`, `totalUnit`), a period two points in time (`validForStart`,
@@ -137,7 +138,7 @@ export function fill(record: Rec, fixed: Fixed = {}): void {
 }
 
 /** The attribute of the record a place is in. */
-export const topOf = (at: string) => stepsOf(at)[0].name;
+export const topOf = (at: string) => stepsOf(at)[0]?.name ?? '';
 
 // ── references ──
 
@@ -210,7 +211,7 @@ export function writeRecord(shape: Shape, values: Rec, units: Units, raw: Rec = 
   const touched = new Set<string>();
   const open = (at: string) => {
     const top = topOf(at);
-    if (touched.has(top)) return;
+    if (!top || touched.has(top)) return;
     touched.add(top);
     if (raw[top] !== undefined) body[top] = structuredClone(raw[top]);
   };
@@ -230,7 +231,8 @@ export function writeRecord(shape: Shape, values: Rec, units: Units, raw: Rec = 
       if (Object.keys(next as Rec).length === 0) next = null;
     } else if (kind === 'reference') next = referenceTo(value, attribute, before);
     else if (kind === 'list') next = listOf(value).map((row) => ({ ...row[RAW], ...writeRecord(attribute.of!, row, units, row[RAW]) }));
-    putAt(body, at, next);
+    if (at) putAt(body, at, next);
+    else Object.assign(body, next);
   }
   // gone is said with null, not by leaving it out
   for (const top of touched) if (body[top] === undefined && raw[top] !== undefined) body[top] = null;
@@ -287,6 +289,7 @@ function placeOf(shape: Shape, path: string): { list: string; row: string; rest:
     const inner = placeOf(attribute.of!, more.join('.'));
     return { list: stepsOf(at)[0].name, row: '', rest: inner.rest, attribute: inner.attribute };
   }
+  if (!at) return { list: '', row: '', rest: more.join('.'), attribute };
   const steps = stepsOf(at);
   const [first, ...others] = steps;
   const way = [...(first.row === undefined ? [first.name] : []), ...others.map((s) => s.name), ...(end ? [end] : []), ...more].join('.');
@@ -342,7 +345,7 @@ export const fieldsFor = (shape: Shape, given: string) => [...new Set(['id', ...
 export function nameAt(shape: Shape, path: string): string {
   const bare = (at: string) => at.replace(/\[[^\]]*\]/g, '');
   const said = bare(path);
-  const [best] = Object.entries(shape).filter(([, a]) => said === bare(a.at) || said.startsWith(`${bare(a.at)}.`)).sort(([, a], [, b]) => b.at.length - a.at.length);
+  const [best] = Object.entries(shape).filter(([, a]) => !a.at || said === bare(a.at) || said.startsWith(`${bare(a.at)}.`)).sort(([, a], [, b]) => b.at.length - a.at.length);
   if (!best) return path;
   const [name, attribute] = best;
   if (attribute.kind !== 'list') return attribute.kind === 'reference' ? `${name}.id` : name;

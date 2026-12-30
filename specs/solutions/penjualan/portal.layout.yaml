@@ -99,8 +99,8 @@ shell:
     - { group: Proses, pages: [run, flow] }
     - { group: Pengguna dan hak, pages: [people.person, people.role, people.grant, people.auditLog] }
     - { pages: [menu] }
-  # isinya sudah menjadi tab di halaman yang memilikinya, atau diatur di layar hak
-  hidden: [order.cancelProductOrder, stock.reserveProductStock, bill.appliedCustomerBillingRate, people.feature, people.rolePermission]
+  # isinya sudah menjadi tab di halaman yang memilikinya, diatur di layar hak, atau dipakai program dan bukan orang
+  hidden: [order.cancelProductOrder, stock.reserveProductStock, stock.adjustProductStock, stock.checkProductStock, stock.queryProductStock, bill.appliedCustomerBillingRate, bill.billCycle, bill.customerBillOnDemand, people.feature, people.rolePermission]
 
 defaults: { form: { mode: auto, afterCreate: record } }
 
@@ -150,7 +150,7 @@ pages:
 
   catalog.productOffering:
     statusField: lifecycleStatus
-    list: { columns: [name, lifecycleStatus, category, price, lastUpdate] }
+    list: { columns: [name, lifecycleStatus, isSellable, category, lastUpdate] }
     detail: { related: [{ page: stock.productStock, label: Stok }] }
   catalog.productOfferingPrice: { statusField: lifecycleStatus }
   catalog.category: { statusField: lifecycleStatus }

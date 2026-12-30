@@ -11,8 +11,6 @@
    "fields": [
     {
      "name": "gender",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -20,8 +18,6 @@
     },
     {
      "name": "placeOfBirth",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -29,8 +25,6 @@
     },
     {
      "name": "countryOfBirth",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -38,8 +32,6 @@
     },
     {
      "name": "nationality",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -47,8 +39,6 @@
     },
     {
      "name": "maritalStatus",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -56,24 +46,18 @@
     },
     {
      "name": "birthDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "deathDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "title",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -81,8 +65,6 @@
     },
     {
      "name": "aristocraticTitle",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -90,8 +72,6 @@
     },
     {
      "name": "generation",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -99,8 +79,6 @@
     },
     {
      "name": "preferredGivenName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -108,8 +86,6 @@
     },
     {
      "name": "familyNamePrefix",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -117,8 +93,6 @@
     },
     {
      "name": "legalName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -126,8 +100,6 @@
     },
     {
      "name": "middleName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -135,8 +107,6 @@
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -144,8 +114,6 @@
     },
     {
      "name": "formattedName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -153,8 +121,6 @@
     },
     {
      "name": "location",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -162,8 +128,6 @@
     },
     {
      "name": "status",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -171,8 +135,6 @@
     },
     {
      "name": "familyName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -180,8 +142,6 @@
     },
     {
      "name": "givenName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -189,7 +149,6 @@
     }
    ],
    "flattenedRefs": [],
-   "resourceRefs": [],
    "subResources": [
     {
      "propertyName": "externalReference",
@@ -219,9 +178,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -240,9 +201,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -269,9 +232,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -281,24 +246,31 @@
        "targetRef": "GeographicAddressRef",
        "columns": [
         {
+         "name": "geographicAddressType",
          "sourceProp": "@type"
         },
         {
+         "name": "geographicAddressBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "geographicAddressSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "geographicAddressHref",
          "sourceProp": "href"
         },
         {
+         "name": "geographicAddressId",
          "sourceProp": "id"
         },
         {
+         "name": "geographicAddressName",
          "sourceProp": "name"
         },
         {
+         "name": "geographicAddressReferredType",
          "sourceProp": "@referredType"
         }
        ]
@@ -315,9 +287,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -336,9 +310,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -355,9 +331,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -374,9 +352,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -393,9 +373,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -404,7 +386,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "Individual_FVO",
     "required": [
      "@type",
      "givenName",
@@ -446,12 +427,9 @@
      "skill",
      "familyName",
      "givenName"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "Individual_MVO",
     "required": [
      "@type"
     ],
@@ -490,9 +468,7 @@
      "skill",
      "familyName",
      "givenName"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,
@@ -513,24 +489,18 @@
    "fields": [
     {
      "name": "isLegalEntity",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "isHeadOffice",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "organizationType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -538,8 +508,6 @@
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -547,8 +515,6 @@
     },
     {
      "name": "nameType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -556,8 +522,6 @@
     },
     {
      "name": "status",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -565,8 +529,6 @@
     },
     {
      "name": "tradingName",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -579,9 +541,11 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "existsDuringStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "existsDuringEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
@@ -591,24 +555,28 @@
      "targetRef": "OrganizationParentRelationship",
      "columns": [
       {
+       "name": "organizationParentRelationshipType",
        "sourceProp": "@type"
       },
       {
+       "name": "organizationParentRelationshipBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "organizationParentRelationshipSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "organizationParentRelationshipRelationshipType",
        "sourceProp": "relationshipType"
       },
       {
+       "name": "organizationParentRelationshipOrganization",
        "sourceProp": "organization"
       }
      ]
     }
    ],
-   "resourceRefs": [],
    "subResources": [
     {
      "propertyName": "externalReference",
@@ -638,9 +606,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -659,9 +629,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -688,9 +660,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -700,24 +674,31 @@
        "targetRef": "GeographicAddressRef",
        "columns": [
         {
+         "name": "geographicAddressType",
          "sourceProp": "@type"
         },
         {
+         "name": "geographicAddressBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "geographicAddressSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "geographicAddressHref",
          "sourceProp": "href"
         },
         {
+         "name": "geographicAddressId",
          "sourceProp": "id"
         },
         {
+         "name": "geographicAddressName",
          "sourceProp": "name"
         },
         {
+         "name": "geographicAddressReferredType",
          "sourceProp": "@referredType"
         }
        ]
@@ -736,9 +717,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -757,9 +740,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -778,24 +763,31 @@
        "targetRef": "OrganizationRef",
        "columns": [
         {
+         "name": "organizationType",
          "sourceProp": "@type"
         },
         {
+         "name": "organizationBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "organizationSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "organizationHref",
          "sourceProp": "href"
         },
         {
+         "name": "organizationId",
          "sourceProp": "id"
         },
         {
+         "name": "organizationName",
          "sourceProp": "name"
         },
         {
+         "name": "organizationReferredType",
          "sourceProp": "@referredType"
         }
        ]
@@ -804,7 +796,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "Organization_FVO",
     "required": [
      "@type",
      "name"
@@ -832,12 +823,9 @@
      "organizationChildRelationship",
      "organizationParentRelationship",
      "tradingName"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "Organization_MVO",
     "required": [
      "@type"
     ],
@@ -863,9 +851,7 @@
      "organizationChildRelationship",
      "organizationParentRelationship",
      "tradingName"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,

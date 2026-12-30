@@ -67,7 +67,7 @@ export default async function run({ base, browser, check, section, state, startP
     await page.locator('.pr-record__now').waitFor();
     check('any kind of record has its processes once one is about it', (await page.locator('.pr-record').innerText()).includes('Menunggu periksa data pelanggan'), await page.locator('.pr-record').innerText());
     await go(page, '/party-organization/org-3/edit');
-    await page.getByRole('dialog').getByText('Pelanggan perusahaan ini sedang diproses (Pemeriksaan pelanggan). Perubahan Anda bisa memengaruhi langkah berikutnya.').waitFor();
+    await page.getByRole('dialog').getByText('Perusahaan ini sedang diproses (Pemeriksaan pelanggan). Perubahan Anda bisa memengaruhi langkah berikutnya.').waitFor();
     check('the form says what it may do to the process', !!run);
     await shot(page, 'record-edit', false);
     await page.context().close();

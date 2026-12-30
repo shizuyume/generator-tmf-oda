@@ -6,48 +6,18 @@
  "source": {
   "spec": "tmf620/5.0.0"
  },
- "revision": "97d0d3d2bdbabb92",
+ "revision": "0",
  "basePath": "/tmf-api/productCatalogManagement/v5",
  "resources": {
   "category": {
    "title": "Kategori",
+   "plural": "Kategori",
    "nameField": "name",
    "path": "/category",
    "fields": {
     "name": {
      "type": "text",
      "title": "Nama"
-    },
-    "description": {
-     "type": "text",
-     "title": "Deskripsi"
-    },
-    "lifecycleStatus": {
-     "type": "choice",
-     "title": "Status",
-     "options": [
-      {
-       "value": "In design",
-       "title": "Dirancang"
-      },
-      {
-       "value": "Active",
-       "title": "Aktif"
-      },
-      {
-       "value": "Launched",
-       "title": "Dijual"
-      },
-      {
-       "value": "Retired",
-       "title": "Tidak dijual lagi"
-      },
-      {
-       "value": "Obsolete",
-       "title": "Dihapus dari katalog"
-      }
-     ],
-     "open": true
     },
     "isRoot": {
      "type": "boolean",
@@ -58,13 +28,56 @@
      "title": "Bagian dari",
      "to": "catalog.category"
     },
-    "validFor": {
-     "type": "period",
-     "title": "Masa berlaku"
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
     },
     "lastUpdate": {
      "type": "datetime",
      "title": "Terakhir diubah"
+    },
+    "validFor": {
+     "type": "period",
+     "title": "Berlaku"
+    },
+    "lifecycleStatus": {
+     "type": "choice",
+     "title": "Status",
+     "open": true,
+     "options": [
+      {
+       "value": "In study",
+       "title": "Dikaji"
+      },
+      {
+       "value": "In design",
+       "title": "Dirancang"
+      },
+      {
+       "value": "In test",
+       "title": "Diuji"
+      },
+      {
+       "value": "Active",
+       "title": "Aktif"
+      },
+      {
+       "value": "Launched",
+       "title": "Dijual"
+      },
+      {
+       "value": "Retired",
+       "title": "Tidak dijual lagi"
+      },
+      {
+       "value": "Obsolete",
+       "title": "Usang"
+      },
+      {
+       "value": "Rejected",
+       "title": "Ditolak"
+      }
+     ]
     }
    },
    "states": {
@@ -74,6 +87,7 @@
   },
   "productOffering": {
    "title": "Barang",
+   "plural": "Barang",
    "nameField": "name",
    "path": "/productOffering",
    "fields": {
@@ -81,17 +95,68 @@
      "type": "text",
      "title": "Nama"
     },
+    "isSellable": {
+     "type": "boolean",
+     "title": "Bisa dijual"
+    },
+    "isBundle": {
+     "type": "boolean",
+     "title": "Paket"
+    },
+    "category": {
+     "type": "list",
+     "title": "Kategori",
+     "of": {
+      "this": {
+       "type": "reference",
+       "title": "Kategori",
+       "to": "catalog.category"
+      }
+     }
+    },
+    "productOfferingPrice": {
+     "type": "list",
+     "title": "Harga",
+     "of": {
+      "this": {
+       "type": "reference",
+       "title": "Harga",
+       "to": "catalog.productOfferingPrice"
+      }
+     }
+    },
+    "statusReason": {
+     "type": "text",
+     "title": "Alasan status"
+    },
     "description": {
      "type": "text",
-     "title": "Deskripsi"
+     "title": "Keterangan"
+    },
+    "lastUpdate": {
+     "type": "datetime",
+     "title": "Terakhir diubah"
+    },
+    "validFor": {
+     "type": "period",
+     "title": "Berlaku"
     },
     "lifecycleStatus": {
      "type": "choice",
      "title": "Status",
+     "open": true,
      "options": [
+      {
+       "value": "In study",
+       "title": "Dikaji"
+      },
       {
        "value": "In design",
        "title": "Dirancang"
+      },
+      {
+       "value": "In test",
+       "title": "Diuji"
       },
       {
        "value": "Active",
@@ -107,33 +172,13 @@
       },
       {
        "value": "Obsolete",
-       "title": "Dihapus dari katalog"
+       "title": "Usang"
+      },
+      {
+       "value": "Rejected",
+       "title": "Ditolak"
       }
-     ],
-     "open": true
-    },
-    "price": {
-     "type": "money",
-     "title": "Harga",
-     "at": "productOfferingPrice[0].price"
-    },
-    "category": {
-     "type": "reference",
-     "title": "Kategori",
-     "to": "catalog.category",
-     "at": "category[0]"
-    },
-    "isSellable": {
-     "type": "boolean",
-     "title": "Bisa dijual"
-    },
-    "validFor": {
-     "type": "period",
-     "title": "Masa berlaku"
-    },
-    "lastUpdate": {
-     "type": "datetime",
-     "title": "Terakhir diubah"
+     ]
     }
    },
    "states": {
@@ -142,7 +187,8 @@
    }
   },
   "productOfferingPrice": {
-   "title": "Daftar harga",
+   "title": "Harga barang",
+   "plural": "Harga barang",
    "nameField": "name",
    "path": "/productOfferingPrice",
    "fields": {
@@ -150,9 +196,14 @@
      "type": "text",
      "title": "Nama"
     },
+    "price": {
+     "type": "money",
+     "title": "Harga"
+    },
     "priceType": {
      "type": "choice",
-     "title": "Jenis harga",
+     "title": "Cara bayar",
+     "open": true,
      "options": [
       {
        "value": "oneTime",
@@ -160,26 +211,58 @@
       },
       {
        "value": "recurring",
-       "title": "Berulang"
+       "title": "Berlangganan"
       },
       {
        "value": "usage",
        "title": "Menurut pemakaian"
       }
-     ],
-     "open": true
+     ]
     },
-    "price": {
-     "type": "money",
-     "title": "Harga"
+    "percentage": {
+     "type": "number",
+     "title": "Persen"
+    },
+    "unitOfMeasure": {
+     "type": "quantity",
+     "title": "Per"
+    },
+    "recurringChargePeriodType": {
+     "type": "text",
+     "title": "Ditagih setiap"
+    },
+    "recurringChargePeriodLength": {
+     "type": "integer",
+     "title": "Lamanya"
+    },
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    },
+    "lastUpdate": {
+     "type": "datetime",
+     "title": "Terakhir diubah"
+    },
+    "validFor": {
+     "type": "period",
+     "title": "Berlaku"
     },
     "lifecycleStatus": {
      "type": "choice",
      "title": "Status",
+     "open": true,
      "options": [
+      {
+       "value": "In study",
+       "title": "Dikaji"
+      },
       {
        "value": "In design",
        "title": "Dirancang"
+      },
+      {
+       "value": "In test",
+       "title": "Diuji"
       },
       {
        "value": "Active",
@@ -195,18 +278,13 @@
       },
       {
        "value": "Obsolete",
-       "title": "Dihapus dari katalog"
+       "title": "Usang"
+      },
+      {
+       "value": "Rejected",
+       "title": "Ditolak"
       }
-     ],
-     "open": true
-    },
-    "validFor": {
-     "type": "period",
-     "title": "Masa berlaku"
-    },
-    "lastUpdate": {
-     "type": "datetime",
-     "title": "Terakhir diubah"
+     ]
     }
    },
    "states": {
@@ -273,28 +351,28 @@
    "permission": "catalog:productOffering:read"
   },
   "catalog.productOfferingPrice.created": {
-   "title": "Daftar harga dibuat",
+   "title": "Harga barang dibuat",
    "resource": "productOfferingPrice",
    "eventType": "ProductOfferingPriceCreateEvent",
    "exchange": "catalog.events",
    "permission": "catalog:productOfferingPrice:read"
   },
   "catalog.productOfferingPrice.changed": {
-   "title": "Daftar harga berubah",
+   "title": "Harga barang berubah",
    "resource": "productOfferingPrice",
    "eventType": "ProductOfferingPriceAttributeValueChangeEvent",
    "exchange": "catalog.events",
    "permission": "catalog:productOfferingPrice:read"
   },
   "catalog.productOfferingPrice.stateChanged": {
-   "title": "Status daftar harga berubah",
+   "title": "Status harga barang berubah",
    "resource": "productOfferingPrice",
    "eventType": "ProductOfferingPriceStateChangeEvent",
    "exchange": "catalog.events",
    "permission": "catalog:productOfferingPrice:read"
   },
   "catalog.productOfferingPrice.deleted": {
-   "title": "Daftar harga dihapus",
+   "title": "Harga barang dihapus",
    "resource": "productOfferingPrice",
    "eventType": "ProductOfferingPriceDeleteEvent",
    "exchange": "catalog.events",
@@ -312,9 +390,11 @@
    },
    "filters": [
     "name",
-    "lifecycleStatus",
     "isRoot",
-    "parent"
+    "parent",
+    "description",
+    "lastUpdate",
+    "lifecycleStatus"
    ],
    "permission": "catalog:category:list"
   },
@@ -327,14 +407,17 @@
    },
    "filters": [
     "name",
-    "lifecycleStatus",
     "isSellable",
-    "category"
+    "isBundle",
+    "statusReason",
+    "description",
+    "lastUpdate",
+    "lifecycleStatus"
    ],
    "permission": "catalog:productOffering:list"
   },
   "catalog.productOfferingPrice.find": {
-   "title": "Cari daftar harga",
+   "title": "Cari harga barang",
    "resource": "productOfferingPrice",
    "call": {
     "method": "GET",
@@ -342,8 +425,13 @@
    },
    "filters": [
     "name",
-    "lifecycleStatus",
-    "priceType"
+    "priceType",
+    "percentage",
+    "recurringChargePeriodType",
+    "recurringChargePeriodLength",
+    "description",
+    "lastUpdate",
+    "lifecycleStatus"
    ],
    "permission": "catalog:productOfferingPrice:list"
   }

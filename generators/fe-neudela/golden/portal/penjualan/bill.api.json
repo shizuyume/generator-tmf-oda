@@ -11,32 +11,24 @@
    "fields": [
     {
      "name": "date",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "description",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "text"
      }
     },
     {
      "name": "isBilled",
-     "kind": "scalar",
-     "tsType": "boolean",
      "column": {
       "type": "boolean"
      }
     },
     {
      "name": "name",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -44,8 +36,6 @@
     },
     {
      "name": "appliedBillingRateType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -58,9 +48,11 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "periodCoverageStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "periodCoverageEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
@@ -70,9 +62,11 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "taxExcludedAmountUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "taxExcludedAmountValue",
        "sourceProp": "value"
       }
      ]
@@ -82,9 +76,11 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "taxIncludedAmountUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "taxIncludedAmountValue",
        "sourceProp": "value"
       }
      ]
@@ -94,27 +90,35 @@
      "targetRef": "BillingAccountRef",
      "columns": [
       {
+       "name": "billingAccountType",
        "sourceProp": "@type"
       },
       {
+       "name": "billingAccountBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "billingAccountSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "billingAccountHref",
        "sourceProp": "href"
       },
       {
+       "name": "billingAccountId",
        "sourceProp": "id"
       },
       {
+       "name": "billingAccountName",
        "sourceProp": "name"
       },
       {
+       "name": "billingAccountReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "billingAccountRatingType",
        "sourceProp": "ratingType"
       }
      ]
@@ -124,48 +128,34 @@
      "targetRef": "ProductRef",
      "columns": [
       {
+       "name": "productType",
        "sourceProp": "@type"
       },
       {
+       "name": "productBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "productSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "productHref",
        "sourceProp": "href"
       },
       {
+       "name": "productId",
        "sourceProp": "id"
       },
       {
+       "name": "productName",
        "sourceProp": "name"
       },
       {
+       "name": "productReferredType",
        "sourceProp": "@referredType"
       }
      ]
-    }
-   ],
-   "resourceRefs": [
-    {
-     "name": "bill",
-     "targetResource": "CustomerBill",
-     "targetTable": "customer_bill",
-     "relation": "many-to-one",
-     "joinColumn": "bill_id",
-     "required": false,
-     "description": "",
-     "projectedProps": [
-      "@type",
-      "@baseType",
-      "@schemaLocation",
-      "href",
-      "id",
-      "name",
-      "@referredType"
-     ],
-     "refSchema": "CustomerBillRef"
     }
    ],
    "subResources": [
@@ -181,9 +171,11 @@
        "targetRef": "Money",
        "columns": [
         {
+         "name": "taxAmountUnit",
          "sourceProp": "unit"
         },
         {
+         "name": "taxAmountValue",
          "sourceProp": "value"
         }
        ]
@@ -200,7 +192,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "AppliedCustomerBillingRate_FVO",
     "required": [
      "@type",
      "id"
@@ -224,12 +215,9 @@
      "billingAccount",
      "product",
      "characteristic"
-    ],
-    "omitsHref": false,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "AppliedCustomerBillingRate_MVO",
     "required": [
      "@type",
      "id"
@@ -251,9 +239,172 @@
      "billingAccount",
      "product",
      "characteristic"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": false,
+    "retrieve": true,
+    "update": false,
+    "delete": false
+   }
+  },
+  {
+   "name": "BillCycle",
+   "specName": "BillCycle",
+   "pathSegment": "billCycle",
+   "paths": {
+    "collection": "/billCycle",
+    "item": "/billCycle/{id}"
+   },
+   "fields": [
+    {
+     "name": "billingDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "billingPeriod",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "chargeDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "creditDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "description",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "mailingDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    },
+    {
+     "name": "name",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "paymentDueDate",
+     "column": {
+      "type": "timestamptz"
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "BillCycleSpecification",
+     "targetRef": "BillCycleSpecificationRef",
+     "columns": [
+      {
+       "name": "billCycleSpecificationType",
+       "sourceProp": "@type"
+      },
+      {
+       "name": "billCycleSpecificationBaseType",
+       "sourceProp": "@baseType"
+      },
+      {
+       "name": "billCycleSpecificationSchemaLocation",
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "name": "billCycleSpecificationHref",
+       "sourceProp": "href"
+      },
+      {
+       "name": "billCycleSpecificationId",
+       "sourceProp": "id"
+      },
+      {
+       "name": "billCycleSpecificationName",
+       "sourceProp": "name"
+      },
+      {
+       "name": "billCycleSpecificationReferredType",
+       "sourceProp": "@referredType"
+      },
+      {
+       "name": "billCycleSpecificationDescription",
+       "sourceProp": "description"
+      }
+     ]
+    },
+    {
+     "name": "validFor",
+     "targetRef": "TimePeriod",
+     "columns": [
+      {
+       "name": "validForStartDateTime",
+       "sourceProp": "startDateTime"
+      },
+      {
+       "name": "validForEndDateTime",
+       "sourceProp": "endDateTime"
+      }
+     ]
+    }
+   ],
+   "subResources": [],
+   "createShape": {
+    "required": [
+     "@type"
     ],
-    "omitsHref": true,
-    "allowsClientId": false
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "href",
+     "id",
+     "billingDate",
+     "billingPeriod",
+     "chargeDate",
+     "creditDate",
+     "description",
+     "mailingDate",
+     "name",
+     "paymentDueDate",
+     "BillCycleSpecification",
+     "validFor"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "billingDate",
+     "billingPeriod",
+     "chargeDate",
+     "creditDate",
+     "description",
+     "mailingDate",
+     "name",
+     "paymentDueDate",
+     "BillCycleSpecification",
+     "validFor"
+    ]
    },
    "operations": {
     "list": true,
@@ -274,16 +425,12 @@
    "fields": [
     {
      "name": "billDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "billNo",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -291,8 +438,6 @@
     },
     {
      "name": "category",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -300,32 +445,24 @@
     },
     {
      "name": "lastUpdate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "nextBillDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "paymentDueDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "runType",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -333,8 +470,6 @@
     },
     {
      "name": "state",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -347,9 +482,11 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "amountDueUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "amountDueValue",
        "sourceProp": "value"
       }
      ]
@@ -359,27 +496,35 @@
      "targetRef": "BillingAccountRef",
      "columns": [
       {
+       "name": "billingAccountType",
        "sourceProp": "@type"
       },
       {
+       "name": "billingAccountBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "billingAccountSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "billingAccountHref",
        "sourceProp": "href"
       },
       {
+       "name": "billingAccountId",
        "sourceProp": "id"
       },
       {
+       "name": "billingAccountName",
        "sourceProp": "name"
       },
       {
+       "name": "billingAccountReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "billingAccountRatingType",
        "sourceProp": "ratingType"
       }
      ]
@@ -389,9 +534,11 @@
      "targetRef": "TimePeriod",
      "columns": [
       {
+       "name": "billingPeriodStartDateTime",
        "sourceProp": "startDateTime"
       },
       {
+       "name": "billingPeriodEndDateTime",
        "sourceProp": "endDateTime"
       }
      ]
@@ -401,24 +548,31 @@
      "targetRef": "FinancialAccountRef",
      "columns": [
       {
+       "name": "financialAccountType",
        "sourceProp": "@type"
       },
       {
+       "name": "financialAccountBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "financialAccountSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "financialAccountHref",
        "sourceProp": "href"
       },
       {
+       "name": "financialAccountId",
        "sourceProp": "id"
       },
       {
+       "name": "financialAccountName",
        "sourceProp": "name"
       },
       {
+       "name": "financialAccountReferredType",
        "sourceProp": "@referredType"
       }
      ]
@@ -428,24 +582,31 @@
      "targetRef": "PaymentMethodRef",
      "columns": [
       {
+       "name": "paymentMethodType",
        "sourceProp": "@type"
       },
       {
+       "name": "paymentMethodBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "paymentMethodSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "paymentMethodHref",
        "sourceProp": "href"
       },
       {
+       "name": "paymentMethodId",
        "sourceProp": "id"
       },
       {
+       "name": "paymentMethodName",
        "sourceProp": "name"
       },
       {
+       "name": "paymentMethodReferredType",
        "sourceProp": "@referredType"
       }
      ]
@@ -455,9 +616,11 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "remainingAmountUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "remainingAmountValue",
        "sourceProp": "value"
       }
      ]
@@ -467,9 +630,11 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "taxExcludedAmountUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "taxExcludedAmountValue",
        "sourceProp": "value"
       }
      ]
@@ -479,33 +644,14 @@
      "targetRef": "Money",
      "columns": [
       {
+       "name": "taxIncludedAmountUnit",
        "sourceProp": "unit"
       },
       {
+       "name": "taxIncludedAmountValue",
        "sourceProp": "value"
       }
      ]
-    }
-   ],
-   "resourceRefs": [
-    {
-     "name": "billCycle",
-     "targetResource": "BillCycle",
-     "targetTable": "bill_cycle",
-     "relation": "many-to-one",
-     "joinColumn": "bill_cycle_id",
-     "required": false,
-     "description": "",
-     "projectedProps": [
-      "@type",
-      "@baseType",
-      "@schemaLocation",
-      "href",
-      "id",
-      "name",
-      "@referredType"
-     ],
-     "refSchema": "BillCycleRef"
     }
    ],
    "subResources": [
@@ -519,9 +665,11 @@
        "targetRef": "Money",
        "columns": [
         {
+         "name": "appliedAmountUnit",
          "sourceProp": "unit"
         },
         {
+         "name": "appliedAmountValue",
          "sourceProp": "value"
         }
        ]
@@ -531,24 +679,31 @@
        "targetRef": "PaymentRef",
        "columns": [
         {
+         "name": "paymentType",
          "sourceProp": "@type"
         },
         {
+         "name": "paymentBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "paymentSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "paymentHref",
          "sourceProp": "href"
         },
         {
+         "name": "paymentId",
          "sourceProp": "id"
         },
         {
+         "name": "paymentName",
          "sourceProp": "name"
         },
         {
+         "name": "paymentReferredType",
          "sourceProp": "@referredType"
         }
        ]
@@ -565,9 +720,11 @@
        "targetRef": "Quantity",
        "columns": [
         {
+         "name": "sizeAmount",
          "sourceProp": "amount"
         },
         {
+         "name": "sizeUnits",
          "sourceProp": "units"
         }
        ]
@@ -577,9 +734,11 @@
        "targetRef": "TimePeriod",
        "columns": [
         {
+         "name": "validForStartDateTime",
          "sourceProp": "startDateTime"
         },
         {
+         "name": "validForEndDateTime",
          "sourceProp": "endDateTime"
         }
        ]
@@ -606,9 +765,11 @@
        "targetRef": "Money",
        "columns": [
         {
+         "name": "taxAmountUnit",
          "sourceProp": "unit"
         },
         {
+         "name": "taxAmountValue",
          "sourceProp": "value"
         }
        ]
@@ -617,7 +778,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "CustomerBill_FVO",
     "required": [
      "@type"
     ],
@@ -648,12 +808,9 @@
      "taxIncludedAmount",
      "taxItem",
      "state"
-    ],
-    "omitsHref": false,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "CustomerBill_MVO",
     "required": [
      "@type"
     ],
@@ -663,15 +820,162 @@
      "@schemaLocation",
      "billCycle",
      "state"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,
     "create": false,
     "retrieve": true,
     "update": true,
+    "delete": false
+   }
+  },
+  {
+   "name": "CustomerBillOnDemand",
+   "specName": "CustomerBillOnDemand",
+   "pathSegment": "customerBillOnDemand",
+   "paths": {
+    "collection": "/customerBillOnDemand",
+    "item": "/customerBillOnDemand/{id}"
+   },
+   "fields": [
+    {
+     "name": "name",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    },
+    {
+     "name": "state",
+     "column": {
+      "type": "varchar",
+      "length": 100
+     }
+    },
+    {
+     "name": "description",
+     "column": {
+      "type": "text"
+     }
+    },
+    {
+     "name": "lastUpdate",
+     "column": {
+      "type": "varchar",
+      "length": 255
+     }
+    }
+   ],
+   "flattenedRefs": [
+    {
+     "name": "billingAccount",
+     "targetRef": "BillingAccountRef",
+     "columns": [
+      {
+       "name": "billingAccountType",
+       "sourceProp": "@type"
+      },
+      {
+       "name": "billingAccountBaseType",
+       "sourceProp": "@baseType"
+      },
+      {
+       "name": "billingAccountSchemaLocation",
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "name": "billingAccountHref",
+       "sourceProp": "href"
+      },
+      {
+       "name": "billingAccountId",
+       "sourceProp": "id"
+      },
+      {
+       "name": "billingAccountName",
+       "sourceProp": "name"
+      },
+      {
+       "name": "billingAccountReferredType",
+       "sourceProp": "@referredType"
+      },
+      {
+       "name": "billingAccountRatingType",
+       "sourceProp": "ratingType"
+      }
+     ]
+    },
+    {
+     "name": "relatedParty",
+     "targetRef": "RelatedPartyRefOrPartyRoleRef",
+     "columns": [
+      {
+       "name": "relatedPartyType",
+       "sourceProp": "@type"
+      },
+      {
+       "name": "relatedPartyBaseType",
+       "sourceProp": "@baseType"
+      },
+      {
+       "name": "relatedPartySchemaLocation",
+       "sourceProp": "@schemaLocation"
+      },
+      {
+       "name": "relatedPartyRole",
+       "sourceProp": "role"
+      },
+      {
+       "name": "relatedPartyPartyOrPartyRole",
+       "sourceProp": "partyOrPartyRole"
+      }
+     ]
+    }
+   ],
+   "subResources": [],
+   "createShape": {
+    "required": [
+     "@type",
+     "billingAccount"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "id",
+     "name",
+     "state",
+     "billingAccount",
+     "customerBill",
+     "description",
+     "lastUpdate",
+     "relatedParty"
+    ]
+   },
+   "updateShape": {
+    "required": [
+     "@type",
+     "billingAccount"
+    ],
+    "properties": [
+     "@type",
+     "@baseType",
+     "@schemaLocation",
+     "name",
+     "state",
+     "billingAccount",
+     "customerBill",
+     "description",
+     "lastUpdate",
+     "relatedParty"
+    ]
+   },
+   "operations": {
+    "list": true,
+    "create": true,
+    "retrieve": true,
+    "update": false,
     "delete": false
    }
   }

@@ -1,5 +1,5 @@
 import type { Access, Action } from '../service/access';
-import { COMPONENTS, RIGHTS } from './components';
+import { COMPONENTS, FLOW, PEOPLE, RESOURCES, RIGHTS } from './components';
 
 // The one service people sign in to says what they may do everywhere: `components`, by component and collection
 // (docs/solution-engine/kontrak/access.example.json). The pages ask by the path of a collection, which is one of a
@@ -7,9 +7,19 @@ import { COMPONENTS, RIGHTS } from './components';
 
 type Everywhere = Access & { components?: Record<string, Record<string, Action[]>> };
 
+/** A service that only knows the rights over its own records says nothing about the others, and they refuse everything: none, then. */
+const ofOneAlone = (permissions: Record<string, Action[]>): Everywhere['components'] => {
+  const out: Record<string, Record<string, Action[]>> = { ...(FLOW ? { [FLOW]: { flow: [], run: [] } } : {}) };
+  for (const key of Object.keys(RESOURCES)) {
+    const [component, collection] = key.split('.');
+    (out[component] ??= {})[collection] = [];
+  }
+  return { ...out, [PEOPLE!]: permissions };
+};
+
 /** `permissions` by path instead of by the name of a collection. */
 export function acrossComponents(access: Access): Access {
-  const { components, permissions = {}, ...who } = access as Everywhere;
+  const { components = PEOPLE && access.permissions ? ofOneAlone(access.permissions) : undefined, permissions = {}, ...who } = access as Everywhere;
   if (!components) return access;
   const byPath = Object.entries(components).flatMap(([id, collections]) => (COMPONENTS[id] ? Object.entries(collections).map(([name, actions]): [string, Action[]] => [
     `${COMPONENTS[id].basePath}/${name}`,
@@ -20,5 +30,7 @@ export function acrossComponents(access: Access): Access {
   const own = structuredClone(all);
   // a button is there when its request would be accepted, whatever the right for that is called
   for (const { path, action, needs, right } of RIGHTS) if (all[path]) own[path] = [...own[path].filter((a) => a !== action), ...(all[needs]?.includes(right) ? [action] : [])];
+  // whoever holds a role can be asked to decide something, and sees that without any right: they are not left at the door
+  if (FLOW && who.roles?.length) own[`${COMPONENTS[FLOW].basePath}/task`] = ['list', 'read'];
   return { ...who, permissions: { ...own, ...(byPath.length ? {} : permissions) } };
 }

@@ -11,24 +11,18 @@
    "fields": [
     {
      "name": "creationDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "requestedCancellationDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "cancellationReason",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -36,8 +30,6 @@
     },
     {
      "name": "state",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -45,38 +37,14 @@
     },
     {
      "name": "effectiveCancellationDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     }
    ],
    "flattenedRefs": [],
-   "resourceRefs": [
-    {
-     "name": "productOrder",
-     "targetResource": "ProductOrder",
-     "targetTable": "product_order",
-     "relation": "many-to-one",
-     "joinColumn": "product_order_id",
-     "required": false,
-     "description": "",
-     "projectedProps": [
-      "@type",
-      "@baseType",
-      "@schemaLocation",
-      "href",
-      "id",
-      "name",
-      "@referredType"
-     ],
-     "refSchema": "ProductOrderRef"
-    }
-   ],
    "subResources": [],
    "createShape": {
-    "schemaName": "CancelProductOrder_FVO",
     "required": [
      "@type",
      "productOrder"
@@ -89,12 +57,9 @@
      "productOrder",
      "requestedCancellationDate",
      "cancellationReason"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "CancelProductOrder_MVO",
     "required": [
      "@type",
      "state",
@@ -110,9 +75,7 @@
      "cancellationReason",
      "state",
      "effectiveCancellationDate"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,
@@ -133,8 +96,6 @@
    "fields": [
     {
      "name": "state",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -142,8 +103,6 @@
     },
     {
      "name": "requestedInitialState",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 100
@@ -151,16 +110,12 @@
     },
     {
      "name": "cancellationDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "cancellationReason",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -168,8 +123,6 @@
     },
     {
      "name": "category",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -177,24 +130,18 @@
     },
     {
      "name": "description",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "text"
      }
     },
     {
      "name": "expectedCompletionDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "notificationContact",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 255
@@ -202,8 +149,6 @@
     },
     {
      "name": "priority",
-     "kind": "scalar",
-     "tsType": "string",
      "column": {
       "type": "varchar",
       "length": 50
@@ -211,34 +156,26 @@
     },
     {
      "name": "requestedCompletionDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "requestedStartDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "creationDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     },
     {
      "name": "completionDate",
-     "kind": "scalar",
-     "tsType": "Date",
      "column": {
-      "type": "datetime"
+      "type": "timestamptz"
      }
     }
    ],
@@ -248,33 +185,40 @@
      "targetRef": "BillingAccountRef",
      "columns": [
       {
+       "name": "billingAccountType",
        "sourceProp": "@type"
       },
       {
+       "name": "billingAccountBaseType",
        "sourceProp": "@baseType"
       },
       {
+       "name": "billingAccountSchemaLocation",
        "sourceProp": "@schemaLocation"
       },
       {
+       "name": "billingAccountHref",
        "sourceProp": "href"
       },
       {
+       "name": "billingAccountId",
        "sourceProp": "id"
       },
       {
+       "name": "billingAccountName",
        "sourceProp": "name"
       },
       {
+       "name": "billingAccountReferredType",
        "sourceProp": "@referredType"
       },
       {
+       "name": "billingAccountRatingType",
        "sourceProp": "ratingType"
       }
      ]
     }
    ],
-   "resourceRefs": [],
    "subResources": [
     {
      "propertyName": "agreement",
@@ -297,24 +241,31 @@
        "targetRef": "ChannelRef",
        "columns": [
         {
+         "name": "channelType",
          "sourceProp": "@type"
         },
         {
+         "name": "channelBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "channelSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "channelHref",
          "sourceProp": "href"
         },
         {
+         "name": "channelId",
          "sourceProp": "id"
         },
         {
+         "name": "channelName",
          "sourceProp": "name"
         },
         {
+         "name": "channelReferredType",
          "sourceProp": "@referredType"
         }
        ]
@@ -349,27 +300,35 @@
        "targetRef": "ProductOfferingPriceRef",
        "columns": [
         {
+         "name": "productOfferingPriceType",
          "sourceProp": "@type"
         },
         {
+         "name": "productOfferingPriceBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "productOfferingPriceSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "productOfferingPriceHref",
          "sourceProp": "href"
         },
         {
+         "name": "productOfferingPriceId",
          "sourceProp": "id"
         },
         {
+         "name": "productOfferingPriceName",
          "sourceProp": "name"
         },
         {
+         "name": "productOfferingPriceReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "productOfferingPriceVersion",
          "sourceProp": "version"
         }
        ]
@@ -379,27 +338,35 @@
        "targetRef": "BillingAccountRef",
        "columns": [
         {
+         "name": "billingAccountType",
          "sourceProp": "@type"
         },
         {
+         "name": "billingAccountBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "billingAccountSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "billingAccountHref",
          "sourceProp": "href"
         },
         {
+         "name": "billingAccountId",
          "sourceProp": "id"
         },
         {
+         "name": "billingAccountName",
          "sourceProp": "name"
         },
         {
+         "name": "billingAccountReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "billingAccountRatingType",
          "sourceProp": "ratingType"
         }
        ]
@@ -409,24 +376,31 @@
        "targetRef": "Price",
        "columns": [
         {
+         "name": "priceType",
          "sourceProp": "@type"
         },
         {
+         "name": "priceBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "priceSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "pricePercentage",
          "sourceProp": "percentage"
         },
         {
+         "name": "priceTaxRate",
          "sourceProp": "taxRate"
         },
         {
+         "name": "priceDutyFreeAmount",
          "sourceProp": "dutyFreeAmount"
         },
         {
+         "name": "priceTaxIncludedAmount",
          "sourceProp": "taxIncludedAmount"
         }
        ]
@@ -505,27 +479,35 @@
        "targetRef": "AppointmentRef",
        "columns": [
         {
+         "name": "appointmentType",
          "sourceProp": "@type"
         },
         {
+         "name": "appointmentBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "appointmentSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "appointmentHref",
          "sourceProp": "href"
         },
         {
+         "name": "appointmentId",
          "sourceProp": "id"
         },
         {
+         "name": "appointmentName",
          "sourceProp": "name"
         },
         {
+         "name": "appointmentReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "appointmentDescription",
          "sourceProp": "description"
         }
        ]
@@ -535,27 +517,35 @@
        "targetRef": "BillingAccountRef",
        "columns": [
         {
+         "name": "billingAccountType",
          "sourceProp": "@type"
         },
         {
+         "name": "billingAccountBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "billingAccountSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "billingAccountHref",
          "sourceProp": "href"
         },
         {
+         "name": "billingAccountId",
          "sourceProp": "id"
         },
         {
+         "name": "billingAccountName",
          "sourceProp": "name"
         },
         {
+         "name": "billingAccountReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "billingAccountRatingType",
          "sourceProp": "ratingType"
         }
        ]
@@ -565,27 +555,35 @@
        "targetRef": "ProductOfferingRef",
        "columns": [
         {
+         "name": "productOfferingType",
          "sourceProp": "@type"
         },
         {
+         "name": "productOfferingBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "productOfferingSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "productOfferingHref",
          "sourceProp": "href"
         },
         {
+         "name": "productOfferingId",
          "sourceProp": "id"
         },
         {
+         "name": "productOfferingName",
          "sourceProp": "name"
         },
         {
+         "name": "productOfferingReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "productOfferingVersion",
          "sourceProp": "version"
         }
        ]
@@ -595,27 +593,35 @@
        "targetRef": "ProductOfferingQualificationItemRef",
        "columns": [
         {
+         "name": "productOfferingQualificationItemType",
          "sourceProp": "@type"
         },
         {
+         "name": "productOfferingQualificationItemBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "productOfferingQualificationItemSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "productOfferingQualificationItemProductOfferingQualificationName",
          "sourceProp": "productOfferingQualificationName"
         },
         {
+         "name": "productOfferingQualificationItemProductOfferingQualificationHref",
          "sourceProp": "productOfferingQualificationHref"
         },
         {
+         "name": "productOfferingQualificationItemReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "productOfferingQualificationItemProductOfferingQualificationId",
          "sourceProp": "productOfferingQualificationId"
         },
         {
+         "name": "productOfferingQualificationItemItemId",
          "sourceProp": "itemId"
         }
        ]
@@ -625,24 +631,31 @@
        "targetRef": "QuoteItemRef",
        "columns": [
         {
+         "name": "quoteItemType",
          "sourceProp": "@type"
         },
         {
+         "name": "quoteItemBaseType",
          "sourceProp": "@baseType"
         },
         {
+         "name": "quoteItemSchemaLocation",
          "sourceProp": "@schemaLocation"
         },
         {
+         "name": "quoteItemQuoteHref",
          "sourceProp": "quoteHref"
         },
         {
+         "name": "quoteItemReferredType",
          "sourceProp": "@referredType"
         },
         {
+         "name": "quoteItemQuoteId",
          "sourceProp": "quoteId"
         },
         {
+         "name": "quoteItemQuoteItemId",
          "sourceProp": "quoteItemId"
         }
        ]
@@ -659,7 +672,6 @@
     }
    ],
    "createShape": {
-    "schemaName": "ProductOrder_FVO",
     "required": [
      "@type",
      "productOrderItem"
@@ -691,12 +703,9 @@
      "relatedParty",
      "requestedCompletionDate",
      "requestedStartDate"
-    ],
-    "omitsHref": true,
-    "allowsClientId": true
+    ]
    },
    "updateShape": {
-    "schemaName": "ProductOrder_MVO",
     "required": [
      "@type"
     ],
@@ -730,9 +739,7 @@
      "requestedCompletionDate",
      "requestedStartDate",
      "completionDate"
-    ],
-    "omitsHref": true,
-    "allowsClientId": false
+    ]
    },
    "operations": {
     "list": true,

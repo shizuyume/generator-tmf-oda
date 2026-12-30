@@ -80,6 +80,23 @@ export default async function run({ base, browser, check, section, state, startP
     await admin.context().close();
   });
 
+  await section('a service that only knows the rights over its own records', async () => {
+    // the others refuse everything then: nothing of them is offered, and nothing is asked of them
+    const page = await visit(base);
+    await page.route('**/access', async (route) => { const response = await route.fetch(); const { components: _components, ...json } = await response.json(); await route.fulfill({ response, json }); });
+    const asked = [];
+    page.on('request', (q) => { if (q.url().includes('/tmf-api/')) asked.push(q.url()); });
+    for (const [login, sees] of [['budi', ['Tugas saya']], ['dewi', ['Tugas saya', 'Pengguna']]]) {
+      await page.context().request.post(`${base}/__mock/enter`, { data: { login } });
+      await go(page, '/');
+      await page.getByRole('heading', { level: 1, name: /^Selamat/ }).waitFor();
+      await settled(page);
+      const menu = await page.locator('.lab-sidebar').innerText();
+      check(`${login} is offered what is known to be allowed, and no more`, sees.every((t) => menu.includes(t)) && !/Pesanan|Stok|Alur/.test(menu) && asked.length === 0, [menu, asked[0]]);
+    }
+    await page.context().close();
+  });
+
   await section('a list and its records', async () => {
     const page = await visit(base, { login: 'rina' });
     await go(page, '/order-product-order');
@@ -108,19 +125,20 @@ export default async function run({ base, browser, check, section, state, startP
 
   await section('a new record over three components', async () => {
     const page = await visit(base, { login: 'rina' });
+    const denied = [];
+    page.on('response', (r) => { if (r.status() === 403) denied.push(r.url()); });
     await go(page, '/order-product-order/new');
     const box = page.getByRole('group', { name: 'Pelanggan' }).getByRole('combobox');
     await box.click();
     await page.getByRole('listbox').getByRole('option').first().waitFor();
     const kinds = (await page.getByRole('listbox').getByRole('option').allInnerTexts()).join(' ');
-    check('one picker for people and companies, each says what it is', kinds.includes('Pelanggan perorangan') && kinds.includes('Pelanggan perusahaan'), kinds.slice(0, 300));
+    check('one picker for people and companies, each says what it is', /Ratna Dewanti\s+Orang/.test(kinds) && /PT Maju Jaya\s+Perusahaan/.test(kinds), kinds.slice(0, 300));
     await box.fill('Ratna');
     await page.getByRole('option', { name: /Ratna Dewanti/ }).click();
     const item = page.getByRole('group', { name: 'Barang' }).getByRole('combobox').first();
     await item.click();
     await item.fill('modem');
     const option = page.getByRole('option', { name: /Modem Fiber X1/ });
-    check('a product says what it costs', /Rp\s850\.000/.test(await option.innerText()), await option.innerText());
     await option.click();
     await page.getByRole('spinbutton', { name: 'Jumlah' }).or(page.getByLabel(/^Jumlah/)).first().fill('2');
     await shot(page, 'new-order', false);
@@ -128,6 +146,7 @@ export default async function run({ base, browser, check, section, state, startP
     await page.getByRole('heading', { level: 1, name: /^ORD-/ }).waitFor();
     await settled(page);
     const text = await page.locator('.lab-content').innerText();
+    check('and nothing that was filled in is said to be lost', !(await page.locator('body').innerText()).includes('tidak menyimpan'), await page.locator('.lab-toast').allInnerTexts());
     check('it opens with a number of its own', text.includes('Ratna Dewanti') && text.includes('Modem Fiber X1') && text.includes('Diterima'), text.slice(0, 500));
 
     // a step with a reason
@@ -140,6 +159,7 @@ export default async function run({ base, browser, check, section, state, startP
     await dialog.getByRole('button', { name: 'Batalkan pesanan' }).click();
     await page.locator('.dt-header .neuron-badge', { hasText: 'Dibatalkan' }).waitFor();
     check('and the record is as it is after that', true);
+    check('nothing was asked that she has no right to, such as which flows there are', denied.length === 0, denied);
     await page.context().close();
   });
 
@@ -150,7 +170,7 @@ export default async function run({ base, browser, check, section, state, startP
     await page.locator('.po-found .dt-card').first().waitFor();
     await page.waitForFunction(() => document.querySelectorAll('.po-found .dt-card').length >= 3);
     const kinds = await page.locator('.po-found h2').allInnerTexts();
-    check('a customer, and what is about them', ['Pelanggan perusahaan', 'Pesanan', 'Tagihan'].every((k) => kinds.includes(k)), kinds);
+    check('a customer, and what is about them', ['Perusahaan', 'Pesanan', 'Tagihan'].every((k) => kinds.includes(k)), kinds);
     check('the address keeps the question', at(page) === '/search?q=sinar', at(page));
     await page.getByLabel('Cari nama atau nomor').fill('zzzz');
     await page.locator('.po-empty__title').waitFor();

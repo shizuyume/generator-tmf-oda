@@ -4,9 +4,9 @@
  "title": "Pengguna",
  "language": "id",
  "source": {
-  "domain": "people.domain.yaml"
+  "domain": "people"
  },
- "revision": "75d00d87a0ee71ab",
+ "revision": "0",
  "basePath": "/api/people/v1",
  "resources": {
   "person": {
@@ -27,7 +27,7 @@
      "title": "Email"
     },
     "photo": {
-     "type": "file",
+     "type": "text",
      "title": "Foto"
     },
     "phone": {
@@ -339,6 +339,7 @@
     "name",
     "loginName",
     "email",
+    "photo",
     "phone",
     "status",
     "statusReason"

@@ -25,10 +25,13 @@ const isPlace = (at) => /[.[]/.test(at);
 
 // ── attributes ──
 
-/** The attributes of a record, or of the input of an action, as the pages know them. */
+/** What the row of a list is called when the row itself is the reference (capabilities/v1). */
+const ITSELF = 'this';
+
+/** The attributes of a record, or of the input of an action, as the pages know them; `at` is empty for the row itself. */
 export function attributesOf(fields) {
   return Object.entries(fields).filter(([, f]) => !f.hidden && f.type !== 'file').map(([key, f]) => {
-    const at = f.at ?? key;
+    const at = f.at ?? (key === ITSELF ? '' : key);
     const targets = [f.to ?? []].flat();
     return { ...f, type: f.type === 'record' ? 'reference' : f.type, name: identifierAt(key), at, targets, ...(f.of ? { of: attributesOf(f.of) } : {}) };
   });
@@ -79,6 +82,8 @@ export function componentBlock(caps, world) {
   if (Object.keys(refusals).length) out.refusals = refusals;
   const classOf = (key) => pascal(key.split('.')[1]);
   const warnings = [];
+  /** Pages whose records nobody can look for by what they are called: a date is no text. */
+  const nameless = [];
 
   for (const [name, resource] of Object.entries(caps.resources)) {
     const model = modelOf(name, resource, caps, world);
@@ -89,7 +94,7 @@ export function componentBlock(caps, world) {
     out.records[name] = recordsOf(model);
     Object.assign(out.schemas, schemasOf(model));
   }
-  return { block: out, warnings };
+  return { block: out, warnings, nameless };
 
   // ── what is known of it ──
 
@@ -299,6 +304,11 @@ export function componentBlock(caps, world) {
     // asked together with a name
     const looked = [...texts, ...order.filter((a) => a.type === 'reference' && !a.targets.includes(`${id}.${m.name}`) && (!/\[/.test(a.at) || !texts.some((x) => x.type === 'text' && !isNumber(x))))].filter((a, i, all) => (filterable(a) || a.at === 'id') && all.indexOf(a) === i).slice(0, 3);
     const params = looked.map((a) => (a.type === 'reference' ? `${a.name}.name` : a.name));
+    if (!params.length) {
+      nameless.push(m.name);
+      const said = m.attributes.find((a) => a.type === 'text' && filterable(a));
+      if (said) { looked.push(said); params.push(said.name); }
+    }
     const lines = order.filter((a) => a !== m.status && a !== about && !dated(a)).slice(0, 2).map(shown);
     const when = order.find(dated);
     return {
@@ -311,7 +321,7 @@ export function componentBlock(caps, world) {
         minTableWidth: Math.max(860, columns.reduce((sum, c) => sum + (c.width ?? 200), 144)),
         buttonActionVariant: 'menu',
         rowLabel: key,
-        searchParam: params.length > 1 ? params : params[0] ?? key,
+        searchParam: params.length > 1 ? params : params[0] ?? 'id',
         searchPlaceholder: params.length ? P.look(looked.map((a) => inside(a.title))) : T.search(m.plural),
         emptyTitle: T.noneYet(m.plural),
         emptyBody: m.create ? T.createFirst(createLabel(m)) : T.appearHere(cap(m.plural)),

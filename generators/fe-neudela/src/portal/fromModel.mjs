@@ -88,12 +88,14 @@ export function portalSpec(model, capabilities) {
 
   const blocks = {};
   const icons = {};
+  const nameless = new Set();
   for (const component of withPages) {
     const caps = capabilities[component.id];
     const isDomain = !!component.ir?.app;
     const made = isDomain ? domainBlock(component, caps) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir });
     blocks[component.id] = isDomain ? made.block : { ...made.block, mock: componentMock(caps, component.ir) };
     warnings.push(...made.warnings);
+    for (const name of made.nameless ?? []) nameless.add(keyOf(component.id, name));
     for (const name of Object.keys(made.block.pages)) icons[keyOf(component.id, name)] = made.icons?.[name] ?? iconOf(name);
   }
   relatedTabs(capabilities, blocks, pages);
@@ -117,7 +119,7 @@ export function portalSpec(model, capabilities) {
     screen('menu', P.menu, 'Menu'),
   ];
   // what people look for; a record that only belongs to another one is found there
-  const search = navigation.map((n) => n.page.split('.')).filter(([id, name]) => name && blocks[id].records && !blocks[id].pages[name].part).map((p) => p.join('.'));
+  const search = navigation.map((n) => n.page.split('.')).filter(([id, name]) => name && blocks[id].records && !blocks[id].pages[name].part).map((p) => p.join('.')).filter((key) => !nameless.has(key));
   const port = model.port ?? 4800;
   const spec = {
     apiVersion: 'neudela-fe/v2',

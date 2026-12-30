@@ -12,7 +12,7 @@ import { apiGetList, apiSend, isAborted } from '../../service/api';
 import { FLOW, PROCESSED, RESOURCES } from '../components';
 import { apiAt } from '../service';
 import { RunStatus } from './marks';
-import { RUNS, newKey, runs } from './service';
+import { RUNS, mayKnowFlows, newKey, runs } from './service';
 import type { RunLine } from './types';
 import { W, runSentence, whenText } from './words';
 import './runs.css';
@@ -127,7 +127,7 @@ export function useRecordRuns(config: ResourceConfig, id: string, record: Record
   }, [wanted, denied, known, going, load]);
 
   const noun = (page && RESOURCES[page]?.noun) ?? '';
-  const unconditional = useUnconditional(page, known && !denied && !!lines && lines.length === 0);
+  const unconditional = useUnconditional(page, known && !denied && !!lines && lines.length === 0 && mayKnowFlows(may));
   const made = page && record ? record[SOURCES[page]?.date ?? ''] : undefined;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {

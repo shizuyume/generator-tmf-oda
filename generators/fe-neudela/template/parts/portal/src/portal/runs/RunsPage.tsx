@@ -21,7 +21,7 @@ import Engine from './Engine';
 import RunPage from './RunPage';
 import Start from './Start';
 import { RunStatus } from './marks';
-import { RUNS, runs } from './service';
+import { RUNS, mayKnowFlows, runs } from './service';
 import type { RunLine, Status } from './types';
 import { CODE, W, aboutText, runSentence, statusWord, whenText } from './words';
 import './runs.css';
@@ -126,11 +126,13 @@ function RunList({ onMessage }: Readonly<{ onMessage: (text: string, severity?: 
   }, [key, attempt, back]);
 
   // the flows, to choose from; whoever may not read them chooses from what the list has
+  const listed = mayKnowFlows(may);
   useEffect(() => {
+    if (!listed) return undefined;
     const request = new AbortController();
     apiGetList<Known>(`${apiAt(FLOW!)}/flow`, { limit: 100 }, request.signal).then(({ data }) => setFlows(data), () => setFlows(null));
     return () => request.abort();
-  }, []);
+  }, [listed]);
   const known = flows ?? [...new Map(rows.map((r) => [r.flow.id, { id: r.flow.id, title: r.flow.title }])).values()];
   const example = flows?.find((f) => f.start?.title)?.start?.title ?? null;
 

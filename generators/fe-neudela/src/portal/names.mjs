@@ -17,7 +17,7 @@ export const serviceOf = (key) => `${lowerFirst(fileOf(key))}Service`;
 export const identifierAt = (at) => at.split(/[^A-Za-z0-9]+/).filter(Boolean).map((part, i) => (i ? cap(part) : part)).join('');
 
 /** The first attribute on the way: `relatedParty[role=Customer].partyOrPartyRole` → `relatedParty`. */
-export const topOf = (at) => /^[@\w-]+/.exec(at)[0];
+export const topOf = (at) => /^[@\w-]*/.exec(at)[0];
 
 /** Pages that are not made from records: their addresses, and the names a layout knows them by. */
 export const SCREENS = { task: '/task', run: '/run', flow: '/flow', search: '/search', menu: '/menu' };

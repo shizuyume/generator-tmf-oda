@@ -6,11 +6,12 @@
  "source": {
   "spec": "tmf687/4.0.0"
  },
- "revision": "525fb7b2edb5d35f",
+ "revision": "0",
  "basePath": "/tmf-api/stock/v4",
  "resources": {
   "productStock": {
    "title": "Stok barang",
+   "plural": "Stok barang",
    "nameField": "name",
    "path": "/productStock",
    "fields": {
@@ -18,17 +19,23 @@
      "type": "text",
      "title": "Nama"
     },
+    "product": {
+     "type": "reference",
+     "title": "Barang",
+     "at": "stockedProduct.productOffering",
+     "to": "catalog.productOffering"
+    },
     "productStockStatusType": {
      "type": "choice",
      "title": "Status",
      "options": [
       {
-       "value": "reserved",
-       "title": "Dipesan"
-      },
-      {
        "value": "available",
        "title": "Tersedia"
+      },
+      {
+       "value": "reserved",
+       "title": "Dipesan"
       },
       {
        "value": "unavailable",
@@ -65,11 +72,13 @@
      "type": "datetime",
      "title": "Terakhir diubah"
     },
-    "product": {
-     "type": "reference",
-     "title": "Barang",
-     "at": "stockedProduct.productOffering",
-     "to": "catalog.productOffering"
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    },
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
     }
    },
    "states": {
@@ -77,14 +86,138 @@
     "moves": []
    }
   },
+  "adjustProductStock": {
+   "title": "Penyesuaian stok",
+   "plural": "Penyesuaian stok",
+   "nameField": "creationDate",
+   "path": "/adjustProductStock",
+   "fields": {
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
+    "state": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "accepted",
+       "title": "Diterima"
+      },
+      {
+       "value": "inProgress",
+       "title": "Diproses"
+      },
+      {
+       "value": "done",
+       "title": "Selesai"
+      },
+      {
+       "value": "terminatedWithError",
+       "title": "Gagal"
+      }
+     ]
+    },
+    "adjustReason": {
+     "type": "text",
+     "title": "Alasan"
+    },
+    "adjustProductStockItem": {
+     "type": "list",
+     "title": "Yang disesuaikan",
+     "of": {
+      "productStockTarget": {
+       "type": "reference",
+       "title": "Stok barang",
+       "to": "stock.productStock"
+      },
+      "adjustProductStockQuantity": {
+       "type": "quantity",
+       "title": "Tambahannya"
+      }
+     }
+    },
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
+   }
+  },
+  "checkProductStock": {
+   "title": "Pemeriksaan stok",
+   "plural": "Pemeriksaan stok",
+   "nameField": "creationDate",
+   "path": "/checkProductStock",
+   "fields": {
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
+    "state": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "accepted",
+       "title": "Diterima"
+      },
+      {
+       "value": "inProgress",
+       "title": "Diproses"
+      },
+      {
+       "value": "done",
+       "title": "Selesai"
+      },
+      {
+       "value": "terminatedWithError",
+       "title": "Gagal"
+      }
+     ]
+    },
+    "requestedAvailabilityDate": {
+     "type": "datetime",
+     "title": "Dibutuhkan pada"
+    },
+    "checkProductStockItem": {
+     "type": "list",
+     "title": "Barang",
+     "of": {
+      "requestedQuantity": {
+       "type": "quantity",
+       "title": "Jumlah"
+      }
+     }
+    }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
+   }
+  },
   "reserveProductStock": {
    "title": "Pemesanan stok",
+   "plural": "Pemesanan stok",
    "nameField": [
     "for",
     "creationDate"
    ],
    "path": "/reserveProductStock",
    "fields": {
+    "for": {
+     "type": "reference",
+     "title": "Untuk",
+     "at": "relatedEntity[role=reservedFor]",
+     "to": "order.productOrder"
+    },
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
     "reserveProductStockState": {
      "type": "choice",
      "title": "Status",
@@ -94,22 +227,18 @@
        "title": "Ditahan"
       },
       {
-       "value": "terminatedWithError",
-       "title": "Gagal"
-      },
-      {
        "value": "inProgress",
        "title": "Diproses"
       },
       {
        "value": "done",
        "title": "Selesai"
+      },
+      {
+       "value": "terminatedWithError",
+       "title": "Gagal"
       }
      ]
-    },
-    "creationDate": {
-     "type": "datetime",
-     "title": "Dibuat"
     },
     "requiredAvailabilityDate": {
      "type": "datetime",
@@ -139,11 +268,9 @@
       }
      }
     },
-    "for": {
-     "type": "reference",
-     "title": "Untuk",
-     "at": "relatedEntity[role=reservedFor]",
-     "to": "order.productOrder"
+    "validFor": {
+     "type": "period",
+     "title": "Berlaku"
     }
    },
    "states": {
@@ -160,6 +287,48 @@
       "action": "stock.productStock.release"
      }
     ]
+   }
+  },
+  "queryProductStock": {
+   "title": "Pencarian stok",
+   "plural": "Pencarian stok",
+   "nameField": "creationDate",
+   "path": "/queryProductStock",
+   "fields": {
+    "creationDate": {
+     "type": "datetime",
+     "title": "Dibuat"
+    },
+    "state": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "accepted",
+       "title": "Diterima"
+      },
+      {
+       "value": "inProgress",
+       "title": "Diproses"
+      },
+      {
+       "value": "done",
+       "title": "Selesai"
+      },
+      {
+       "value": "terminatedWithError",
+       "title": "Gagal"
+      }
+     ]
+    },
+    "requestedAvailabilityDate": {
+     "type": "datetime",
+     "title": "Dibutuhkan pada"
+    }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
    }
   }
  },
@@ -192,6 +361,48 @@
    "exchange": "stock.events",
    "permission": "stock:productStock:read"
   },
+  "stock.adjustProductStock.created": {
+   "title": "Penyesuaian stok dibuat",
+   "resource": "adjustProductStock",
+   "eventType": "AdjustProductStockCreateEvent",
+   "exchange": "stock.events",
+   "permission": "stock:adjustProductStock:read"
+  },
+  "stock.adjustProductStock.changed": {
+   "title": "Penyesuaian stok berubah",
+   "resource": "adjustProductStock",
+   "eventType": "AdjustProductStockAttributeValueChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:adjustProductStock:read"
+  },
+  "stock.adjustProductStock.stateChanged": {
+   "title": "Status penyesuaian stok berubah",
+   "resource": "adjustProductStock",
+   "eventType": "AdjustProductStockStateChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:adjustProductStock:read"
+  },
+  "stock.checkProductStock.created": {
+   "title": "Pemeriksaan stok dibuat",
+   "resource": "checkProductStock",
+   "eventType": "CheckProductStockCreateEvent",
+   "exchange": "stock.events",
+   "permission": "stock:checkProductStock:read"
+  },
+  "stock.checkProductStock.changed": {
+   "title": "Pemeriksaan stok berubah",
+   "resource": "checkProductStock",
+   "eventType": "CheckProductStockAttributeValueChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:checkProductStock:read"
+  },
+  "stock.checkProductStock.stateChanged": {
+   "title": "Status pemeriksaan stok berubah",
+   "resource": "checkProductStock",
+   "eventType": "CheckProductStockStateChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:checkProductStock:read"
+  },
   "stock.reserveProductStock.created": {
    "title": "Pemesanan stok dibuat",
    "resource": "reserveProductStock",
@@ -212,6 +423,27 @@
    "eventType": "ReserveProductStockStateChangeEvent",
    "exchange": "stock.events",
    "permission": "stock:reserveProductStock:read"
+  },
+  "stock.queryProductStock.created": {
+   "title": "Pencarian stok dibuat",
+   "resource": "queryProductStock",
+   "eventType": "QueryProductStockCreateEvent",
+   "exchange": "stock.events",
+   "permission": "stock:queryProductStock:read"
+  },
+  "stock.queryProductStock.changed": {
+   "title": "Pencarian stok berubah",
+   "resource": "queryProductStock",
+   "eventType": "QueryProductStockAttributeValueChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:queryProductStock:read"
+  },
+  "stock.queryProductStock.stateChanged": {
+   "title": "Status pencarian stok berubah",
+   "resource": "queryProductStock",
+   "eventType": "QueryProductStockStateChangeEvent",
+   "exchange": "stock.events",
+   "permission": "stock:queryProductStock:read"
   }
  },
  "actions": {
@@ -229,8 +461,8 @@
      "Prefer": "handling=strict"
     },
     "fixed": {
-     "reserveProductStockItem[].id": "{n}",
-     "relatedEntity[].role": "reservedFor"
+     "relatedEntity[].role": "reservedFor",
+     "reserveProductStockItem[].id": "{n}"
     },
     "idempotent": true,
     "keptFor": "forever"
@@ -287,14 +519,18 @@
    "does": [
     "Mengurangi jumlah tersedia pada stok barang"
    ],
+   "emits": [
+    "stock.productStock.changed",
+    "stock.reserveProductStock.created"
+   ],
    "refusals": [
-    {
-     "code": "not-enough",
-     "title": "Stok tidak cukup"
-    },
     {
      "code": "no-stock",
      "title": "Barang ini belum punya stok"
+    },
+    {
+     "code": "not-enough",
+     "title": "Stok tidak cukup"
     }
    ],
    "undo": {
@@ -314,11 +550,7 @@
       "quantity": 2
      }
     ]
-   },
-   "emits": [
-    "stock.productStock.changed",
-    "stock.reserveProductStock.created"
-   ]
+   }
   },
   "stock.productStock.release": {
    "title": "Lepas stok",
@@ -360,10 +592,15 @@
    "does": [
     "Menambah jumlah tersedia pada stok barang"
    ],
+   "emits": [
+    "stock.productStock.changed",
+    "stock.reserveProductStock.changed",
+    "stock.reserveProductStock.stateChanged"
+   ],
    "refusals": [
     {
      "code": "status",
-     "title": "Tidak bisa pada status pemesanan stok sekarang"
+     "title": "Tidak bisa pada statusnya sekarang"
     },
     {
      "code": "stock-gone",
@@ -373,12 +610,7 @@
    "undo": {
     "never": "Barang yang sudah dilepas bisa langsung dipakai pesanan lain. Pesan lagi bila masih perlu."
    },
-   "permission": "stock:reserveProductStock:release",
-   "emits": [
-    "stock.productStock.changed",
-    "stock.reserveProductStock.changed",
-    "stock.reserveProductStock.stateChanged"
-   ]
+   "permission": "stock:reserveProductStock:release"
   }
  },
  "queries": {
@@ -391,13 +623,44 @@
    },
    "filters": [
     "name",
+    "product",
     "productStockStatusType",
     "replenishmentDate",
     "place",
     "lastUpdate",
-    "product"
+    "description",
+    "creationDate"
    ],
    "permission": "stock:productStock:list"
+  },
+  "stock.adjustProductStock.find": {
+   "title": "Cari penyesuaian stok",
+   "resource": "adjustProductStock",
+   "call": {
+    "method": "GET",
+    "path": "/adjustProductStock"
+   },
+   "filters": [
+    "creationDate",
+    "state",
+    "adjustReason",
+    "description"
+   ],
+   "permission": "stock:adjustProductStock:list"
+  },
+  "stock.checkProductStock.find": {
+   "title": "Cari pemeriksaan stok",
+   "resource": "checkProductStock",
+   "call": {
+    "method": "GET",
+    "path": "/checkProductStock"
+   },
+   "filters": [
+    "creationDate",
+    "state",
+    "requestedAvailabilityDate"
+   ],
+   "permission": "stock:checkProductStock:list"
   },
   "stock.reserveProductStock.find": {
    "title": "Cari pemesanan stok",
@@ -407,12 +670,26 @@
     "path": "/reserveProductStock"
    },
    "filters": [
-    "reserveProductStockState",
+    "for",
     "creationDate",
-    "requiredAvailabilityDate",
-    "for"
+    "reserveProductStockState",
+    "requiredAvailabilityDate"
    ],
    "permission": "stock:reserveProductStock:list"
+  },
+  "stock.queryProductStock.find": {
+   "title": "Cari pencarian stok",
+   "resource": "queryProductStock",
+   "call": {
+    "method": "GET",
+    "path": "/queryProductStock"
+   },
+   "filters": [
+    "creationDate",
+    "state",
+    "requestedAvailabilityDate"
+   ],
+   "permission": "stock:queryProductStock:list"
   }
  }
 }

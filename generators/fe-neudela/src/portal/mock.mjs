@@ -21,6 +21,8 @@ export function componentMock(caps, ir) {
     return {
       name,
       path: r.path,
+      // a list of capabilities does not say which status a new record gets: the first one a step starts from
+      ...((from) => (from ? { first: from } : {}))(r.states?.moves.find((m) => m.from !== null)?.from),
       ...(r.states ? { status: fields.find((f) => f.name === identifierAt(r.states.field))?.at ?? r.states.field } : {}),
       made: [...new Set([...fields.map((f) => f.at), ...(own?.fields ?? []).map((f) => f.name)].filter((at) => MADE.test(at)))],
       ...(named && (named.at === 'id' || /(No|Number|number)$/.test(named.name)) ? { number: named.at } : {}),

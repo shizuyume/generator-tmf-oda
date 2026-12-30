@@ -13,6 +13,9 @@ const at = (path: string) => `${apiAt(FLOW!)}${path}`; // these pages are only i
 const one = (word: string, id: string, more = '') => at(`/${word}/${encodeURIComponent(id)}${more}`);
 /** What the rights on processes are about: useAccess().may(RUNS, 'handle'). */
 export const RUNS = { get path() { return at('/run'); } };
+const KEPT = { get path() { return at('/flow'); } };
+/** Whoever reads the flows, or may begin a process, is told which there are; nobody else is, so they need not ask. */
+export const mayKnowFlows = (may: (service: { path?: string }, action: string) => boolean) => may(KEPT, 'read') || may(RUNS, 'start');
 
 async function heard<T>(asked: Promise<T>): Promise<T> {
   try {

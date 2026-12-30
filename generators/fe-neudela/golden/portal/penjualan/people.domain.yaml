@@ -1,5 +1,5 @@
-# Component orang masuk pada data uji portal: orang, peran, dan matriks hak. Yang dipakai aplikasinya sendiri ada di
-# specs/solutions/penjualan/people.domain.yaml. Arti setiap kunci: generators/be-go/docs/app-contract.md.
+# Component orang masuk pada aplikasi Penjualan: orang, peran, dan matriks hak. Orang di sini contoh, untuk mencoba
+# aplikasinya (run --seed). Arti setiap kunci: generators/be-go/docs/app-contract.md.
 domain: people
 number: people
 title: Pengguna

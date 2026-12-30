@@ -42,6 +42,8 @@ export interface MockCollection {
   fixed?: Fixed;
   /** Where its status is. */
   status?: string;
+  /** The status a new record gets when its service says nothing else. */
+  first?: string;
   /** Attributes a new record has the time of. */
   made: string[];
   /** Where its number is, when the service gives it one. */
@@ -241,7 +243,7 @@ export function madeRecord(component: MockComponent, c: MockCollection, body: Re
   const record: Rec = { id, href: `${component.base}${c.path}/${id}`, ...body, ...(c.type ? { '@type': c.type } : {}) };
   if (c.number && c.number !== 'id' && number) putAt(record, c.number, number);
   for (const attribute of c.made) if (valueAt(record, attribute) === undefined) putAt(record, attribute, now);
-  if (to && c.status) putAt(record, c.status, to);
+  if (c.status && (to || (c.first && valueAt(record, c.status) === undefined))) putAt(record, c.status, to || c.first);
   fill(record, c.fixed);
   c.items.unshift(record);
   return record;
@@ -335,6 +337,12 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     // nobody signs in to an application without people: whoever is there may do everything
     if (people && !(who.components[component.id]?.[right[0]] ?? []).includes(right[1])) {
       refuse(res, 403, `Missing permission ${component.id}:${right.join(':')}`);
+      return true;
+    }
+    // as the services: a date is no text one can look for a part in
+    const asText = req.method === 'GET' && url.searchParams.getAll('filter').flatMap((f) => [...f.matchAll(/@\.([\w.]+)\s*=~/g)].map((m) => m[1])).find((at) => collection.made.includes(at));
+    if (asText) {
+      refuse(res, 400, `Invalid filter: ${asText}: =~ only applies to text attributes`);
       return true;
     }
     if (req.method === 'GET' && id === 'stats') {

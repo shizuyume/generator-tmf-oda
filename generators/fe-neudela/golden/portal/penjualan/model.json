@@ -12,7 +12,8 @@
    "id": "party",
    "title": "Pelanggan",
    "kind": "spec",
-   "file": "documents/tmf632/5.0.0",
+   "source": "tmf632/5.0.0",
+   "builtin": null,
    "resources": [
     "individual",
     "organization"
@@ -23,7 +24,8 @@
    "id": "catalog",
    "title": "Katalog",
    "kind": "spec",
-   "file": "documents/tmf620/5.0.0",
+   "source": "tmf620/5.0.0",
+   "builtin": null,
    "resources": [
     "category",
     "productOffering",
@@ -35,10 +37,11 @@
    "id": "order",
    "title": "Pesanan",
    "kind": "spec",
-   "file": "documents/tmf622/5.0.0",
+   "source": "tmf622/5.0.0",
+   "builtin": null,
    "resources": [
-    "productOrder",
-    "cancelProductOrder"
+    "cancelProductOrder",
+    "productOrder"
    ],
    "basePath": "/tmf-api/productOrdering/v5"
   },
@@ -46,10 +49,14 @@
    "id": "stock",
    "title": "Stok",
    "kind": "spec",
-   "file": "documents/tmf687/4.0.0",
+   "source": "tmf687/4.0.0",
+   "builtin": null,
    "resources": [
     "productStock",
-    "reserveProductStock"
+    "adjustProductStock",
+    "checkProductStock",
+    "reserveProductStock",
+    "queryProductStock"
    ],
    "basePath": "/tmf-api/stock/v4"
   },
@@ -57,10 +64,13 @@
    "id": "bill",
    "title": "Tagihan",
    "kind": "spec",
-   "file": "documents/tmf678/5.0.0",
+   "source": "tmf678/5.0.0",
+   "builtin": null,
    "resources": [
+    "appliedCustomerBillingRate",
+    "billCycle",
     "customerBill",
-    "appliedCustomerBillingRate"
+    "customerBillOnDemand"
    ],
    "basePath": "/tmf-api/customerBill/v5"
   },
@@ -68,17 +78,115 @@
    "id": "people",
    "title": "Pengguna",
    "kind": "domain",
-   "file": "people.domain.yaml",
+   "source": "people.domain.yaml",
+   "builtin": null,
+   "resources": [
+    "person",
+    "role",
+    "feature",
+    "rolePermission",
+    "grant",
+    "auditLog"
+   ],
    "basePath": "/api/people/v1"
   },
   {
    "id": "flow",
    "title": "Alur",
    "kind": "builtin",
+   "source": "orchestrator",
+   "builtin": "orchestrator",
+   "resources": [
+    "flow",
+    "run"
+   ],
    "basePath": "/api/flow/v1"
   }
  ],
- "references": [],
+ "references": [
+  {
+   "component": "order",
+   "resource": "productOrder",
+   "path": "relatedParty[role=Customer].partyOrPartyRole",
+   "to": [
+    {
+     "component": "party",
+     "resource": "individual",
+     "type": "Individual"
+    },
+    {
+     "component": "party",
+     "resource": "organization",
+     "type": "Organization"
+    }
+   ]
+  },
+  {
+   "component": "order",
+   "resource": "productOrder",
+   "path": "productOrderItem.productOffering",
+   "to": [
+    {
+     "component": "catalog",
+     "resource": "productOffering",
+     "type": "ProductOffering"
+    }
+   ]
+  },
+  {
+   "component": "stock",
+   "resource": "productStock",
+   "path": "stockedProduct.productOffering",
+   "to": [
+    {
+     "component": "catalog",
+     "resource": "productOffering",
+     "type": "ProductOffering"
+    }
+   ]
+  },
+  {
+   "component": "stock",
+   "resource": "reserveProductStock",
+   "path": "reserveProductStockItem.requestedProduct.productOffering",
+   "to": [
+    {
+     "component": "catalog",
+     "resource": "productOffering",
+     "type": "ProductOffering"
+    }
+   ]
+  },
+  {
+   "component": "stock",
+   "resource": "reserveProductStock",
+   "path": "relatedEntity",
+   "to": [
+    {
+     "component": "order",
+     "resource": "productOrder",
+     "type": "ProductOrder"
+    }
+   ]
+  },
+  {
+   "component": "bill",
+   "resource": "customerBill",
+   "path": "relatedParty.partyOrPartyRole",
+   "to": [
+    {
+     "component": "party",
+     "resource": "individual",
+     "type": "Individual"
+    },
+    {
+     "component": "party",
+     "resource": "organization",
+     "type": "Organization"
+    }
+   ]
+  }
+ ],
  "services": [
   {
    "name": "penjualan",
@@ -103,6 +211,9 @@
  "identity": {
   "provider": "people",
   "login": "people",
+  "sso": {
+   "kind": "oidc"
+  },
   "grants": {
    "admin": {
     "read": [

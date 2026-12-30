@@ -81,7 +81,7 @@
     "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
     "page": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*$" },
     "scalar": { "type": ["string", "number", "boolean"] },
-    "at": { "description": "A place in a record: a.b, list[role=Customer].x, list[0]; in what is sent also list[] = every row.", "type": "string", "pattern": "^[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$" },
+    "at": { "description": "A place in a record: a.b, list[role=Customer].x, list[0]; in what is sent also list[] = every row. Empty: the row of a list itself, when it is a reference.", "type": "string", "pattern": "^$|^[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$" },
     "fixed": { "description": "What is sent besides what was filled in, by place; a row of a list only gets it when it is there. {n} = its number.", "type": "object", "propertyNames": { "$ref": "#/$defs/at" }, "additionalProperties": { "$ref": "#/$defs/scalar" } },
     "component": {
       "type": "object",

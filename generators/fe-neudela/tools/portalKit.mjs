@@ -1,5 +1,6 @@
 // portalKit.mjs — the portals the tools check: made in memory from golden/portal/<name>, which has the model of an
-// application and what its components can do as the other generators gave them. Neither Go nor documents/ is needed.
+// application and what its components can do as the other generators gave them (portalRecord.mjs; kept up to date by
+// shared/solution/tools/solution-example.mjs --update). Neither Go nor documents/ is needed.
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -21,7 +22,7 @@ export function inputOf(name) {
   const model = json(at('model.json'));
   const capabilities = {};
   for (const c of model.components) {
-    capabilities[c.id] = json(at(`${c.id}.capabilities.json`));
+    if (fs.existsSync(at(`${c.id}.capabilities.json`))) capabilities[c.id] = json(at(`${c.id}.capabilities.json`)); // the orchestrator has no list
     if (fs.existsSync(at(`${c.id}.api.json`))) c.ir = json(at(`${c.id}.api.json`));
     if (fs.existsSync(at(`${c.id}.domain.yaml`))) c.ir = loadDomain(at(`${c.id}.domain.yaml`));
   }

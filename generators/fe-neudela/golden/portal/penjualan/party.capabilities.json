@@ -6,11 +6,12 @@
  "source": {
   "spec": "tmf632/5.0.0"
  },
- "revision": "6b935b064d8fba3c",
+ "revision": "0",
  "basePath": "/tmf-api/partyManagement/v5",
  "resources": {
   "individual": {
-   "title": "Pelanggan perorangan",
+   "title": "Orang",
+   "plural": "Orang",
    "nameField": [
     "givenName",
     "familyName"
@@ -25,6 +26,10 @@
      "type": "text",
      "title": "Nama belakang"
     },
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
     "status": {
      "type": "choice",
      "title": "Status",
@@ -35,7 +40,7 @@
       },
       {
        "value": "validated",
-       "title": "Sudah diperiksa"
+       "title": "Diperiksa"
       },
       {
        "value": "deceased",
@@ -51,17 +56,39 @@
      "type": "datetime",
      "title": "Tanggal lahir"
     },
-    "placeOfBirth": {
-     "type": "text",
-     "title": "Tempat lahir"
-    },
     "nationality": {
      "type": "text",
      "title": "Kewarganegaraan"
     },
-    "location": {
-     "type": "text",
-     "title": "Kota"
+    "contactMedium": {
+     "type": "list",
+     "title": "Kontak",
+     "of": {
+      "contactType": {
+       "type": "text",
+       "title": "Jenis"
+      },
+      "emailAddress": {
+       "type": "text",
+       "title": "Email"
+      },
+      "phoneNumber": {
+       "type": "text",
+       "title": "Telepon"
+      },
+      "street1": {
+       "type": "text",
+       "title": "Alamat"
+      },
+      "city": {
+       "type": "text",
+       "title": "Kota"
+      },
+      "preferred": {
+       "type": "boolean",
+       "title": "Utama"
+      }
+     }
     }
    },
    "states": {
@@ -70,7 +97,8 @@
    }
   },
   "organization": {
-   "title": "Pelanggan perusahaan",
+   "title": "Perusahaan",
+   "plural": "Perusahaan",
    "nameField": "name",
    "path": "/organization",
    "fields": {
@@ -86,10 +114,6 @@
      "type": "text",
      "title": "Jenis usaha"
     },
-    "isLegalEntity": {
-     "type": "boolean",
-     "title": "Badan hukum"
-    },
     "status": {
      "type": "choice",
      "title": "Status",
@@ -100,13 +124,47 @@
       },
       {
        "value": "validated",
-       "title": "Sudah diperiksa"
+       "title": "Diperiksa"
       },
       {
        "value": "closed",
        "title": "Tutup"
       }
      ]
+    },
+    "isHeadOffice": {
+     "type": "boolean",
+     "title": "Kantor pusat"
+    },
+    "contactMedium": {
+     "type": "list",
+     "title": "Kontak",
+     "of": {
+      "contactType": {
+       "type": "text",
+       "title": "Jenis"
+      },
+      "emailAddress": {
+       "type": "text",
+       "title": "Email"
+      },
+      "phoneNumber": {
+       "type": "text",
+       "title": "Telepon"
+      },
+      "street1": {
+       "type": "text",
+       "title": "Alamat"
+      },
+      "city": {
+       "type": "text",
+       "title": "Kota"
+      },
+      "preferred": {
+       "type": "boolean",
+       "title": "Utama"
+      }
+     }
     }
    },
    "states": {
@@ -117,56 +175,56 @@
  },
  "events": {
   "party.individual.created": {
-   "title": "Pelanggan perorangan dibuat",
+   "title": "Orang dibuat",
    "resource": "individual",
    "eventType": "IndividualCreateEvent",
    "exchange": "party.events",
    "permission": "party:individual:read"
   },
   "party.individual.changed": {
-   "title": "Pelanggan perorangan berubah",
+   "title": "Orang berubah",
    "resource": "individual",
    "eventType": "IndividualAttributeValueChangeEvent",
    "exchange": "party.events",
    "permission": "party:individual:read"
   },
   "party.individual.stateChanged": {
-   "title": "Status pelanggan perorangan berubah",
+   "title": "Status orang berubah",
    "resource": "individual",
    "eventType": "IndividualStateChangeEvent",
    "exchange": "party.events",
    "permission": "party:individual:read"
   },
   "party.individual.deleted": {
-   "title": "Pelanggan perorangan dihapus",
+   "title": "Orang dihapus",
    "resource": "individual",
    "eventType": "IndividualDeleteEvent",
    "exchange": "party.events",
    "permission": "party:individual:read"
   },
   "party.organization.created": {
-   "title": "Pelanggan perusahaan dibuat",
+   "title": "Perusahaan dibuat",
    "resource": "organization",
    "eventType": "OrganizationCreateEvent",
    "exchange": "party.events",
    "permission": "party:organization:read"
   },
   "party.organization.changed": {
-   "title": "Pelanggan perusahaan berubah",
+   "title": "Perusahaan berubah",
    "resource": "organization",
    "eventType": "OrganizationAttributeValueChangeEvent",
    "exchange": "party.events",
    "permission": "party:organization:read"
   },
   "party.organization.stateChanged": {
-   "title": "Status pelanggan perusahaan berubah",
+   "title": "Status perusahaan berubah",
    "resource": "organization",
    "eventType": "OrganizationStateChangeEvent",
    "exchange": "party.events",
    "permission": "party:organization:read"
   },
   "party.organization.deleted": {
-   "title": "Pelanggan perusahaan dihapus",
+   "title": "Perusahaan dihapus",
    "resource": "organization",
    "eventType": "OrganizationDeleteEvent",
    "exchange": "party.events",
@@ -176,7 +234,7 @@
  "actions": {},
  "queries": {
   "party.individual.find": {
-   "title": "Cari pelanggan perorangan",
+   "title": "Cari orang",
    "resource": "individual",
    "call": {
     "method": "GET",
@@ -185,14 +243,16 @@
    "filters": [
     "givenName",
     "familyName",
+    "name",
     "status",
+    "gender",
     "birthDate",
-    "gender"
+    "nationality"
    ],
    "permission": "party:individual:list"
   },
   "party.organization.find": {
-   "title": "Cari pelanggan perusahaan",
+   "title": "Cari perusahaan",
    "resource": "organization",
    "call": {
     "method": "GET",
@@ -202,7 +262,8 @@
     "name",
     "tradingName",
     "organizationType",
-    "status"
+    "status",
+    "isHeadOffice"
    ],
    "permission": "party:organization:list"
   }

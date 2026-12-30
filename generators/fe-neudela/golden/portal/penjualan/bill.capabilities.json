@@ -6,11 +6,77 @@
  "source": {
   "spec": "tmf678/5.0.0"
  },
- "revision": "651c889360139c36",
+ "revision": "0",
  "basePath": "/tmf-api/customerBill/v5",
  "resources": {
+  "appliedCustomerBillingRate": {
+   "title": "Rincian tagihan",
+   "plural": "Rincian tagihan",
+   "nameField": "name",
+   "path": "/appliedCustomerBillingRate",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Untuk"
+    },
+    "bill": {
+     "type": "reference",
+     "title": "Tagihan",
+     "to": "bill.customerBill"
+    },
+    "date": {
+     "type": "datetime",
+     "title": "Tanggal"
+    },
+    "taxIncludedAmount": {
+     "type": "money",
+     "title": "Jumlah"
+    },
+    "isBilled": {
+     "type": "boolean",
+     "title": "Sudah ditagih"
+    },
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    }
+   }
+  },
+  "billCycle": {
+   "title": "Jadwal tagihan",
+   "plural": "Jadwal tagihan",
+   "nameField": "name",
+   "path": "/billCycle",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "billingPeriod": {
+     "type": "text",
+     "title": "Periode"
+    },
+    "billingDate": {
+     "type": "datetime",
+     "title": "Tanggal tagihan"
+    },
+    "paymentDueDate": {
+     "type": "datetime",
+     "title": "Jatuh tempo"
+    },
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    },
+    "validFor": {
+     "type": "period",
+     "title": "Berlaku"
+    }
+   }
+  },
   "customerBill": {
    "title": "Tagihan",
+   "plural": "Tagihan",
    "nameField": "billNo",
    "path": "/customerBill",
    "fields": {
@@ -21,11 +87,11 @@
     "customer": {
      "type": "reference",
      "title": "Pelanggan",
+     "at": "relatedParty[role=Customer].partyOrPartyRole",
      "to": [
       "party.individual",
       "party.organization"
      ],
-     "at": "relatedParty[role=Customer].partyOrPartyRole",
      "personal": true
     },
     "state": {
@@ -34,60 +100,84 @@
      "options": [
       {
        "value": "new",
-       "title": "Terbit"
+       "title": "Baru"
       },
       {
        "value": "onHold",
-       "title": "Ditahan"
+       "title": "Ditunda"
       },
       {
        "value": "validated",
-       "title": "Sudah diperiksa"
+       "title": "Diperiksa"
       },
       {
        "value": "sent",
-       "title": "Dikirim"
-      },
-      {
-       "value": "settled",
-       "title": "Lunas"
+       "title": "Terkirim"
       },
       {
        "value": "partiallyPaid",
        "title": "Dibayar sebagian"
+      },
+      {
+       "value": "settled",
+       "title": "Selesai"
       }
      ]
     },
-    "taxIncludedAmount": {
-     "type": "money",
-     "title": "Jumlah"
-    },
-    "remainingAmount": {
-     "type": "money",
-     "title": "Sisa"
+    "category": {
+     "type": "choice",
+     "title": "Jenis",
+     "open": true,
+     "options": [
+      {
+       "value": "credit note",
+       "title": "Nota kredit"
+      },
+      {
+       "value": "normal",
+       "title": "Tagihan biasa"
+      }
+     ]
     },
     "billDate": {
      "type": "datetime",
-     "title": "Tanggal terbit"
+     "title": "Tanggal tagihan"
     },
     "paymentDueDate": {
      "type": "datetime",
      "title": "Jatuh tempo"
     },
-    "category": {
-     "type": "choice",
-     "title": "Jenis",
-     "options": [
-      {
-       "value": "normal",
-       "title": "Tagihan biasa"
+    "taxIncludedAmount": {
+     "type": "money",
+     "title": "Jumlah"
+    },
+    "amountDue": {
+     "type": "money",
+     "title": "Yang ditagih"
+    },
+    "remainingAmount": {
+     "type": "money",
+     "title": "Sisa tagihan"
+    },
+    "billingAccount": {
+     "type": "reference",
+     "title": "Akun penagihan",
+     "to": null
+    },
+    "appliedPayment": {
+     "type": "list",
+     "title": "Pembayaran",
+     "of": {
+      "appliedAmount": {
+       "type": "money",
+       "title": "Jumlah"
       },
-      {
-       "value": "credit note",
-       "title": "Nota kredit"
+      "payment": {
+       "type": "reference",
+       "title": "Dari",
+       "to": null
       }
-     ],
-     "open": true
+     }
     },
     "lastUpdate": {
      "type": "datetime",
@@ -125,32 +215,60 @@
     ]
    }
   },
-  "appliedCustomerBillingRate": {
-   "title": "Rincian tagihan",
+  "customerBillOnDemand": {
+   "title": "Permintaan tagihan",
+   "plural": "Permintaan tagihan",
    "nameField": "name",
-   "path": "/appliedCustomerBillingRate",
+   "path": "/customerBillOnDemand",
    "fields": {
     "name": {
      "type": "text",
-     "title": "Untuk"
+     "title": "Nama"
     },
-    "taxIncludedAmount": {
-     "type": "money",
-     "title": "Jumlah"
+    "state": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "inProgress",
+       "title": "Diproses"
+      },
+      {
+       "value": "rejected",
+       "title": "Ditolak"
+      },
+      {
+       "value": "done",
+       "title": "Selesai"
+      },
+      {
+       "value": "terminatedWithError",
+       "title": "Gagal"
+      }
+     ]
     },
-    "date": {
-     "type": "datetime",
-     "title": "Tanggal"
+    "billingAccount": {
+     "type": "reference",
+     "title": "Akun penagihan",
+     "to": null
     },
-    "isBilled": {
-     "type": "boolean",
-     "title": "Sudah ditagihkan"
-    },
-    "bill": {
+    "customerBill": {
      "type": "reference",
      "title": "Tagihan",
      "to": "bill.customerBill"
+    },
+    "description": {
+     "type": "text",
+     "title": "Keterangan"
+    },
+    "lastUpdate": {
+     "type": "text",
+     "title": "Terakhir diubah"
     }
+   },
+   "states": {
+    "field": "state",
+    "moves": []
    }
   }
  },
@@ -162,13 +280,6 @@
    "exchange": "bill.events",
    "permission": "bill:customerBill:read"
   },
-  "bill.customerBill.changed": {
-   "title": "Tagihan berubah",
-   "resource": "customerBill",
-   "eventType": "CustomerBillAttributeValueChangeEvent",
-   "exchange": "bill.events",
-   "permission": "bill:customerBill:read"
-  },
   "bill.customerBill.stateChanged": {
    "title": "Status tagihan berubah",
    "resource": "customerBill",
@@ -176,19 +287,19 @@
    "exchange": "bill.events",
    "permission": "bill:customerBill:read"
   },
-  "bill.customerBill.deleted": {
-   "title": "Tagihan dihapus",
-   "resource": "customerBill",
-   "eventType": "CustomerBillDeleteEvent",
+  "bill.customerBillOnDemand.created": {
+   "title": "Permintaan tagihan dibuat",
+   "resource": "customerBillOnDemand",
+   "eventType": "CustomerBillOnDemandCreateEvent",
    "exchange": "bill.events",
-   "permission": "bill:customerBill:read"
+   "permission": "bill:customerBillOnDemand:read"
   },
-  "bill.appliedCustomerBillingRate.created": {
-   "title": "Rincian tagihan dibuat",
-   "resource": "appliedCustomerBillingRate",
-   "eventType": "AppliedCustomerBillingRateCreateEvent",
+  "bill.customerBillOnDemand.stateChanged": {
+   "title": "Status permintaan tagihan berubah",
+   "resource": "customerBillOnDemand",
+   "eventType": "CustomerBillOnDemandStateChangeEvent",
    "exchange": "bill.events",
-   "permission": "bill:appliedCustomerBillingRate:read"
+   "permission": "bill:customerBillOnDemand:read"
   }
  },
  "actions": {
@@ -202,7 +313,9 @@
     "method": "POST",
     "path": "/customerBill/issue",
     "fixed": {
-     "relatedParty[].role": "Customer"
+     "@type": "CustomerBill",
+     "relatedParty[].role": "Customer",
+     "relatedParty[].@type": "RelatedPartyRefOrPartyRoleRef"
     },
     "idempotent": true,
     "keptFor": "forever"
@@ -215,18 +328,18 @@
       "party.individual",
       "party.organization"
      ],
-     "at": "relatedParty[0].partyOrPartyRole",
      "with": {
       "@type": "PartyRef"
      },
      "required": true,
-     "personal": true
+     "personal": true,
+     "at": "relatedParty[0].partyOrPartyRole"
     },
     "amount": {
      "type": "money",
      "title": "Jumlah",
-     "at": "taxIncludedAmount",
-     "required": true
+     "required": true,
+     "at": "taxIncludedAmount"
     },
     "due": {
      "type": "datetime",
@@ -236,8 +349,8 @@
     "subject": {
      "type": "text",
      "title": "Untuk",
-     "required": true,
-     "maxLength": 255
+     "maxLength": 255,
+     "required": true
     }
    },
    "output": {
@@ -256,6 +369,9 @@
    "does": [
     "Membuat rincian tagihan"
    ],
+   "emits": [
+    "bill.customerBill.created"
+   ],
    "refusals": [],
    "undo": {
     "action": "bill.customerBill.withdraw",
@@ -265,9 +381,18 @@
     "title": "Batalkan tagihan"
    },
    "permission": "bill:customerBill:issue",
-   "emits": [
-    "bill.customerBill.created"
-   ]
+   "example": {
+    "customer": {
+     "@referredType": "Individual",
+     "id": "par-1",
+     "name": "Contoh pelanggan"
+    },
+    "amount": {
+     "unit": "IDR",
+     "value": 12000000
+    },
+    "subject": "Pesanan contoh"
+   }
   },
   "bill.customerBill.withdraw": {
    "title": "Batalkan tagihan",
@@ -311,7 +436,11 @@
     }
    },
    "does": [
-    "Menerbitkan nota kredit"
+    "Membuat tagihan"
+   ],
+   "emits": [
+    "bill.customerBill.created",
+    "bill.customerBill.stateChanged"
    ],
    "refusals": [
     {
@@ -322,30 +451,10 @@
    "undo": {
     "never": "Nota kredit yang sudah terbit tidak ditarik lagi. Terbitkan tagihan baru."
    },
-   "permission": "bill:customerBill:withdraw",
-   "emits": [
-    "bill.customerBill.stateChanged"
-   ]
+   "permission": "bill:customerBill:withdraw"
   }
  },
  "queries": {
-  "bill.customerBill.find": {
-   "title": "Cari tagihan",
-   "resource": "customerBill",
-   "call": {
-    "method": "GET",
-    "path": "/customerBill"
-   },
-   "filters": [
-    "billNo",
-    "state",
-    "category",
-    "customer",
-    "billDate",
-    "paymentDueDate"
-   ],
-   "permission": "bill:customerBill:list"
-  },
   "bill.appliedCustomerBillingRate.find": {
    "title": "Cari rincian tagihan",
    "resource": "appliedCustomerBillingRate",
@@ -355,11 +464,64 @@
    },
    "filters": [
     "name",
+    "bill",
     "date",
     "isBilled",
-    "bill"
+    "description"
    ],
    "permission": "bill:appliedCustomerBillingRate:list"
+  },
+  "bill.billCycle.find": {
+   "title": "Cari jadwal tagihan",
+   "resource": "billCycle",
+   "call": {
+    "method": "GET",
+    "path": "/billCycle"
+   },
+   "filters": [
+    "name",
+    "billingPeriod",
+    "billingDate",
+    "paymentDueDate",
+    "description"
+   ],
+   "permission": "bill:billCycle:list"
+  },
+  "bill.customerBill.find": {
+   "title": "Cari tagihan",
+   "resource": "customerBill",
+   "call": {
+    "method": "GET",
+    "path": "/customerBill"
+   },
+   "filters": [
+    "billNo",
+    "customer",
+    "state",
+    "category",
+    "billDate",
+    "paymentDueDate",
+    "billingAccount",
+    "lastUpdate"
+   ],
+   "permission": "bill:customerBill:list"
+  },
+  "bill.customerBillOnDemand.find": {
+   "title": "Cari permintaan tagihan",
+   "resource": "customerBillOnDemand",
+   "call": {
+    "method": "GET",
+    "path": "/customerBillOnDemand"
+   },
+   "filters": [
+    "name",
+    "state",
+    "billingAccount",
+    "customerBill",
+    "description",
+    "lastUpdate"
+   ],
+   "permission": "bill:customerBillOnDemand:list"
   }
  }
 }

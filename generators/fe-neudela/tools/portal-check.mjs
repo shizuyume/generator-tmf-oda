@@ -197,7 +197,9 @@ console.log('\nwhere things are kept');
   const { records } = portalOf('penjualan').spec.app.components.order;
   const { shape: order, fixed } = records.productOrder;
   const units = { currency: 'IDR', unit: 'pcs' };
-  const same = (label, is, wanted) => check(label, JSON.stringify(is) === JSON.stringify(wanted), `${JSON.stringify(is)}   instead of ${JSON.stringify(wanted)}`);
+  /** The same whatever the order of the keys. */
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  const same = (label, is, wanted) => check(label, JSON.stringify(sorted(is)) === JSON.stringify(sorted(wanted)), `${JSON.stringify(is)}   instead of ${JSON.stringify(wanted)}`);
   const raw = {
     id: 'ORD-1', state: 'acknowledged', '@type': 'ProductOrder', channel: [{ id: 'c-1' }],
     relatedParty: [{ role: 'Seller', partyOrPartyRole: { id: 'u-1', name: 'Rina' } }, { role: 'Customer', '@type': 'RelatedPartyRefOrPartyRoleRef', partyOrPartyRole: { id: 'org-1', name: 'PT Maju Jaya', '@type': 'PartyRef', '@referredType': 'Organization' } }],
@@ -241,6 +243,13 @@ console.log('\nwhere things are kept');
   asked('quotes and signs inside a text', "$[?(@.description=~/a \\&\\& b \\/ c/i && @.priority=='it\\'s (1)')]", ["$[?(@.description=~/a \\&\\& b \\/ c/i && @.priority=='it\\'s (1)')]"]);
   same('an order the API knows', [sortFor(order, '-creationDate'), sortFor(order, 'number'), sortFor(order, '-total')], ['-creationDate', 'id', undefined]);
   same('only what the names are read from', fieldsFor(order, 'number,customer,total,totalUnit,creationDate'), 'id,relatedParty,orderTotalPrice,creationDate');
+  // a list whose rows are the references themselves
+  const { shape: offering } = portalOf('penjualan').spec.app.components.catalog.records.productOffering;
+  const tagged = { id: 'off-1', name: 'Modem', category: [{ id: 'cat-1', name: 'Networks', version: '2.0', '@type': 'CategoryRef' }] };
+  const read = readRecord(offering, tagged);
+  same('a row that is a reference itself', read.category.map(({ __raw, ...x }) => x), [{ id: 'cat-1', this: { id: 'cat-1', name: 'Networks' } }]);
+  same('and it is written back with what no page shows', writeRecord(offering, { category: read.category }, units, tagged).category, [{ ...tagged.category[0], '@referredType': 'Category' }]);
+  same('looked for by its id', filtersFor(offering, "category[?(@.this.id=='cat-1')]"), ["category[?(@.id=='cat-1')]"]);
   same('a problem is told at the field', [nameAt(create.shape, 'relatedParty[0].partyOrPartyRole.id'), nameAt(create.shape, 'productOrderItem[1].quantity'), nameAt(create.shape, 'orderTotalPrice[0].price.taxIncludedAmount.value')], ['customer.id', 'items[1].quantity', 'total']);
 }
 

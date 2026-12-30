@@ -48,9 +48,12 @@ export function readFile(file) {
 /** A fixed file as readFile gives it. */
 export const readFixed = (rel) => readFile(path.join(FILES_DIR, rel));
 
+/** What is written for the content of a file. */
+export const bytesOf = (file, content) => Buffer.from(content, BINARY.test(file) ? 'latin1' : 'utf8');
+
 export function writeFile(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content, BINARY.test(file) ? 'latin1' : 'utf8');
+  fs.writeFileSync(file, bytesOf(file, content));
 }
 
 const hash = (content) => crypto.createHash('sha256').update(content, 'utf8').digest('hex');

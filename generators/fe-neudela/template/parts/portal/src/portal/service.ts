@@ -132,7 +132,9 @@ export function portalService<T = any, TCreate = any, TUpdate = any>({ component
       }
       const { address, body } = made(create, values as Rec);
       fill(body, fixed);
-      return asRecord(await heard(apiPost<any>(`${base}${address}`, body, key), create.shape));
+      const raw = await heard(apiPost<any>(`${base}${address}`, body, key), create.shape);
+      // the form asks in words of its own (`items`), and looks in the answer for what was kept of them
+      return Object.assign(asRecord(raw) as Rec, { ...readRecord(create.shape, raw), ...asRecord(raw) }) as T;
     },
     async patch(id: string, values: TUpdate, seen?: object): Promise<T> {
       if (!shape) return heard(plain.patch(id, values, seen));
