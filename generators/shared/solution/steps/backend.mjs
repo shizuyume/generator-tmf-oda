@@ -43,7 +43,8 @@ function generate(model, given, more) {
   const file = path.join(WORK, 'solution', `${model.name}.model.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, asJSON(model));
-  const run = spawnSync(tmfoda(), ['solution', '--model', file, '--out', path.join(given.out, 'backend'), '--json', ...(given.force ? ['--force'] : []), ...more], {
+  const flags = [...(given.force ? ['--force'] : []), ...(given.acceptBreaking ? ['--accept-breaking'] : [])];
+  const run = spawnSync(tmfoda(), ['solution', '--model', file, '--out', path.join(given.out, 'backend'), '--json', ...flags, ...more], {
     cwd: HOME, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
   });
   if (run.error) throw run.error;

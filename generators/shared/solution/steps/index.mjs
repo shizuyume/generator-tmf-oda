@@ -10,7 +10,8 @@ import * as backend from './backend.mjs';
  *   start?(model, given)     before the processes of `run` start, e.g. to build something
  *   processes?(model)        → [{ name, args, port, after, database, env }]    besides the services
  *
- * given has out (the folder of the solution), known (what write returned the last time), force, capabilities
- * (api/<id>/capabilities.json by component, also in a dry run), and results (what dryRun returned, by step).
+ * given has out (the folder of the solution), known (what write returned the last time), force, acceptBreaking (write
+ * what the components can do even where it breaks what they could do before), capabilities (api/<id>/capabilities.json
+ * by component, also in a dry run), and results (what dryRun returned, by step).
  */
 export const STEPS = [backend];
