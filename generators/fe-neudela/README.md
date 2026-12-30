@@ -362,7 +362,10 @@ kiri bawah membuka "Keadaan contoh": ganti orang, matikan satu bagian, perlambat
 lain.
 
 **Tugas dan proses** (aplikasi dengan orchestrator): `src/portal/tasks/` (Tugas saya, jumlahnya di menu dan judul tab,
-pengganti saat berhalangan) dan `src/portal/runs/` (kalimat, bentuk jawaban). `mock/runs.ts` menjawab `/run`, `/task`, dan
+pengganti saat berhalangan) dan `src/portal/runs/` (Semua proses, satu proses dengan garis waktu, gambar alur, dan
+riwayat). Semua kalimat proses ada di `runs/codes.ts` (setiap kode `flow-api.md` bagian 4, 7, 8, dalam dua bahasa; dijaga
+`portal-check`) dan `runs/words.ts`. Gambar alur (`RunPicture` dari `src/flow`) dimuat hanya bila bagian alur ada; tanpanya
+garis waktunya tetap lengkap. `mock/runs.ts` menjawab `/run`, `/task`, dan
 `/absence` di alamat orchestrator; `flow` dan `catalog` tetap milik `mock/flow.ts`. Proses contoh dibuat dari alur aplikasi
 (`mock/processes.ts`, dari `src/portal/processes.mjs`) dan record contohnya, satu untuk setiap status, lalu berjalan seperti
 mesin kecil: aksi butuh sesaat, persetujuan menunggu orang, jawaban memajukan prosesnya, record baru memulai proses. Uji
@@ -372,7 +375,7 @@ menyiapkan keadaan lewat `/__mock/runs` (`answer`, `late`, `start`, `cancel`, `m
 node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
 node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
-node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga --part tugas
+node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga tugas dan proses
 ```
 
 ## Kontrak dengan backend

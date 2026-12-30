@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { FE_NEUDELA } from '../../shared/paths.mjs';
+import { FE_NEUDELA, REPO } from '../../shared/paths.mjs';
 import { attributesOf } from '../src/portal/component.mjs';
 import { checkPortalLayout, completed, loadPortalText, mergedApp, portalNames, portalSpec, starterPortalLayout, validatePortal } from '../src/portal/index.mjs';
 import { JOINTS, joined } from '../src/portal/joints.mjs';
@@ -153,6 +153,39 @@ console.log('\nthe parts');
   const said = [path.join(FE_NEUDELA, 'src', 'portal'), path.join(FE_NEUDELA, 'template', 'parts', 'portal')].flatMap(walk)
     .flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').flatMap((line, i) => (words.test(line) ? [`${path.relative(FE_NEUDELA, file)}:${i + 1} ${line.trim().slice(0, 120)}`] : [])));
   check('no word of an example application in the generator', said.length === 0, said);
+}
+
+// ── what processes are said in ──
+
+console.log('\nthe words of processes');
+{
+  const { CODES } = await import(url.pathToFileURL(path.join(FE_NEUDELA, 'template', 'parts', 'portal', 'src', 'portal', 'runs', 'codes.ts')).href);
+  const api = fs.readFileSync(path.join(REPO, 'docs', 'solution-engine', 'kontrak', 'flow-api.md'), 'utf8');
+  const section = (n) => api.split(/^## /m).find((s) => s.startsWith(`${n}. `)) ?? '';
+  const ticks = (text = '') => [...text.matchAll(/`([a-z][a-z-]*)`/g)].map((m) => m[1]);
+  // the rows of a table, not its head
+  const rows = (text) => { const lines = text.split('\n'); return lines.filter((l, i) => l.startsWith('| `') && !lines[i + 1]?.startsWith('|---')).flatMap((l) => ticks(l.split('|')[1])); };
+  const plain = (text) => text?.replace(/\([^)]*\)/g, '');
+  const four = section(4);
+  const wanted = {
+    status: rows(four.split('| `status` | Arti |')[1]?.split('\n\n')[0] ?? ''),
+    state: ticks(/^- `state` langkah: (.*)$/m.exec(four)?.[1]),
+    undo: ticks(plain(/^- `undo\.state`: (.*)$/m.exec(four)?.[1])),
+    log: ticks(/^Kode riwayat: (.*)$/m.exec(four)?.[1]),
+    // the six that only the flows of the canvas get are said in src/flow
+    problem: rows(section(7)).filter((code) => !['shape', 'rights', 'exists', 'problems', 'unchanged', 'behind'].includes(code)),
+    cause: rows(section(8)),
+  };
+  wanted.todo = wanted.cause;
+  wanted.short = wanted.cause;
+  check(`the contract names ${Object.values(wanted).flat().length} codes`, Object.values(wanted).every((list) => list.length > 3), Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v.length])));
+  for (const lang of ['id', 'en']) {
+    const missing = Object.entries(wanted).flatMap(([group, codes]) => codes.filter((code) => !CODES[lang][group]?.[code]).map((code) => `${group}.${code}`));
+    check(`each of them has a sentence in ${lang === 'id' ? 'Indonesian' : 'English'}`, missing.length === 0, missing);
+  }
+  // besides: a process that ended as stopped, and a call nobody knows the end of
+  const extra = Object.entries(wanted).flatMap(([group, codes]) => Object.keys(CODES.id[group]).filter((code) => !codes.includes(code) && !(group === 'status' && code === 'stopped') && !(group === 'todo' && code === 'unsure')).map((code) => `${group}.${code}`));
+  check('and no sentence is for a code the contract does not have', extra.length === 0, extra);
 }
 
 // ── the names of the pages and the places of the API ──

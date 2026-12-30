@@ -3,7 +3,8 @@ import { LOCALE, formatRelativeTime, formatTime } from '../../components/list-ta
 import { pick } from '../../text';
 import { RESOURCES } from '../components';
 import { moneyText } from '../format';
-import type { Shows, Task, Then } from './types';
+import { CODES } from './codes';
+import type { LogLine, RunLine, RunStep, Shows, Status, Task, Then, Waits, Who } from './types';
 
 // What the portal says about processes and tasks, in the words of whoever uses it. Names of steps, answers and
 // records come from the flow and the application; the sentences around them are here, in both languages.
@@ -180,6 +181,69 @@ export const W = pick({
       wrong: { own: 'You can’t stand in for yourself.', 'too-early': 'The last day has to be after the first, and not in the past.', 'too-long': 'At most 60 days.', required: 'Fill this in.' },
     },
     count: (n: number) => (n === 1 ? '1 task is waiting' : `${n} tasks are waiting`),
+    spans: { m: ['minute', 'minutes'], h: ['hour', 'hours'], d: ['day', 'days'], w: ['week', 'weeks'] } as Record<string, [string, string]>,
+    run: {
+      title: 'All processes',
+      start: 'Start a process…',
+      chips: { active: 'Active', attention: 'Needs attention', running: 'Running', waiting: 'Waiting', ended: 'Ended', all: 'All' },
+      chipsLabel: 'Which processes',
+      search: 'Look for a number or a name…',
+      columns: { process: 'Process', now: 'Now', status: 'Status', flow: 'Flow', started: 'Began' },
+      noun: ['process', 'processes'] as [string, string],
+      empty: 'No processes yet.',
+      emptyBody: (example: string | null) => (example ? `Processes begin by themselves, for example when ${lower(example)}.` : 'Processes begin by themselves, or when somebody starts one.'),
+      emptyFiltered: 'No process fits.',
+      denied: 'You are not allowed to look at processes.',
+      gone: 'There is no process at this address. The link may not be complete.',
+      back: 'All processes',
+      version: (flow: string, n: number) => `${flow}, version ${n}`,
+      began: (when: string) => `began ${when}`,
+      since: (when: string) => `since ${when}`,
+      until: (when: string) => `until ${when}`,
+      tabs: { steps: 'Steps', picture: 'Picture of the flow', log: 'History' },
+      tabsLabel: 'About this process',
+      nothingYet: 'Just begun: no step is done yet.',
+      stuckAt: (step: string) => `Stopped at “${step}”`,
+      working: (step: string) => `Working on “${step}”`,
+      takingBack: (step: string) => `Taking back “${step}”`,
+      waitsFor: (who: string) => `Waiting for ${who}`,
+      waitsUntil: (when: string) => `Waiting until ${when}`,
+      waitsFlow: (flow: string) => `Waiting for another flow: ${flow}`,
+      by: (when: string) => `, by ${when}`,
+      held: 'Held until the flow goes on.',
+      doneAt: (when: string) => `Completed ${when}`,
+      stoppedAs: (title: string) => `Stopped: ${lower(title)}`,
+      undoneAt: (when: string, why: string | null) => `Called off ${when}${why ? `: ${lower(why)}` : ''}`,
+      cancelledBy: (who: string | null, when: string) => `Stopped ${who ? `by ${who} ` : ''}${when}`,
+      tries: (n: number, last: string | null) => `${n} tries${last ? `, last ${last}` : ''}`,
+      otherwise: 'Otherwise',
+      rows: (title: string, done: number, total: number) => `${title}: ${done} of ${total}`,
+      decided: (outcome: string, who: string | null) => `${outcome}${who ? `, ${who}` : ''}`,
+      instead: (who: string) => `for ${who}`,
+      refused: (why: string) => `Refused: ${lower(why)}`,
+      skipped: (who: string | null, why: string | null) => `Skipped${who ? ` by ${who}` : ''}${why ? `: ${why}` : ''}`,
+      undone: (when: string | null) => `Taken back${when ? ` ${when}` : ''}`,
+      notDone: 'Not done after all',
+      given: 'Given',
+      gave: 'Gave',
+      because: 'Why',
+      holds: 'yes',
+      holdsNot: 'no',
+      note: 'Note',
+      reason: 'Reason',
+      left: 'Not taken back',
+      endedBy: (who: string, why: string | null) => `Stopped by ${who}${why ? `: ${why}` : ''}.`,
+      folded: (n: number) => `Show ${n} more steps`,
+      rowOf: (n: number) => `Line ${n}`,
+      child: (number: number) => `process ${number}`,
+      started: { event: (what: string) => `Begun by “${what}”`, manual: (who: string) => `Begun by ${who}`, flow: (what: string) => `Begun by the flow “${what}”`, schedule: 'Begun on schedule' },
+      failed: 'The processes can’t be loaded.',
+      retry: 'Try again',
+      later: 'It is tried again by itself.',
+      noPicture: 'The picture can’t be drawn here.',
+      pickStep: 'Choose a step in the picture to read about it.',
+      ops: { is: 'is', isNot: 'is not', in: 'is one of', notIn: 'is none of', contains: 'contains', atLeast: 'at least', atMost: 'at most', moreThan: 'more than', lessThan: 'less than', between: 'between', before: 'before', after: 'after', on: 'on', filled: 'filled in' } as Record<string, string>,
+    },
   },
   id: {
     days: { '-1': 'kemarin', '0': 'hari ini', '1': 'besok' },
@@ -262,6 +326,69 @@ export const W = pick({
       wrong: { own: 'Anda tidak bisa menggantikan diri sendiri.', 'too-early': 'Tanggal terakhir harus sesudah tanggal mulai, dan belum lewat.', 'too-long': 'Paling lama 60 hari.', required: 'Wajib diisi.' },
     },
     count: (n: number) => `${n} tugas menunggu`,
+    spans: { m: ['menit', 'menit'], h: ['jam', 'jam'], d: ['hari', 'hari'], w: ['minggu', 'minggu'] } as Record<string, [string, string]>,
+    run: {
+      title: 'Semua proses',
+      start: 'Mulai proses…',
+      chips: { active: 'Aktif', attention: 'Perlu ditangani', running: 'Berjalan', waiting: 'Menunggu', ended: 'Sudah berakhir', all: 'Semua' },
+      chipsLabel: 'Proses mana',
+      search: 'Cari nomor atau nama…',
+      columns: { process: 'Proses', now: 'Sekarang', status: 'Status', flow: 'Alur', started: 'Mulai' },
+      noun: ['proses', 'proses'] as [string, string],
+      empty: 'Belum ada proses.',
+      emptyBody: (example: string | null) => (example ? `Proses dimulai sendiri, misalnya saat ${lower(example)}.` : 'Proses dimulai sendiri, atau saat seseorang memulainya.'),
+      emptyFiltered: 'Tidak ada proses yang cocok.',
+      denied: 'Anda tidak punya izin untuk melihat proses.',
+      gone: 'Tidak ada proses di alamat ini. Tautannya mungkin tidak lengkap.',
+      back: 'Semua proses',
+      version: (flow: string, n: number) => `${flow}, versi ${n}`,
+      began: (when: string) => `mulai ${when}`,
+      since: (when: string) => `sejak ${when}`,
+      until: (when: string) => `s.d. ${when}`,
+      tabs: { steps: 'Langkah', picture: 'Gambar alur', log: 'Riwayat' },
+      tabsLabel: 'Tentang proses ini',
+      nothingYet: 'Baru dimulai, belum ada langkah yang selesai.',
+      stuckAt: (step: string) => `Berhenti di “${step}”`,
+      working: (step: string) => `Sedang mengerjakan “${step}”`,
+      takingBack: (step: string) => `Sedang mengembalikan “${step}”`,
+      waitsFor: (who: string) => `Menunggu ${who}`,
+      waitsUntil: (when: string) => `Menunggu sampai ${when}`,
+      waitsFlow: (flow: string) => `Menunggu alur lain: ${flow}`,
+      by: (when: string) => `, paling lambat ${when}`,
+      held: 'Ditahan sampai alurnya dilanjutkan.',
+      doneAt: (when: string) => `Selesai ${when}`,
+      stoppedAs: (title: string) => `Berhenti: ${lower(title)}`,
+      undoneAt: (when: string, why: string | null) => `Dibatalkan ${when}${why ? `: ${lower(why)}` : ''}`,
+      cancelledBy: (who: string | null, when: string) => `Dihentikan ${who ? `${who} ` : ''}${when}`,
+      tries: (n: number, last: string | null) => `${n} percobaan${last ? `, terakhir ${last}` : ''}`,
+      otherwise: 'Lainnya',
+      rows: (title: string, done: number, total: number) => `${title}: ${done} dari ${total}`,
+      decided: (outcome: string, who: string | null) => `${outcome}${who ? `, ${who}` : ''}`,
+      instead: (who: string) => `untuk ${who}`,
+      refused: (why: string) => `Ditolak: ${lower(why)}`,
+      skipped: (who: string | null, why: string | null) => `Dilewati${who ? ` ${who}` : ''}${why ? `: ${why}` : ''}`,
+      undone: (when: string | null) => `Dikembalikan${when ? ` ${when}` : ''}`,
+      notDone: 'Tidak jadi dikerjakan',
+      given: 'Diberikan',
+      gave: 'Hasilnya',
+      because: 'Sebabnya',
+      holds: 'ya',
+      holdsNot: 'tidak',
+      note: 'Catatan',
+      reason: 'Alasan',
+      left: 'Tidak dikembalikan',
+      endedBy: (who: string, why: string | null) => `Dihentikan ${who}${why ? `: ${why}` : ''}.`,
+      folded: (n: number) => `Tampilkan ${n} langkah lain`,
+      rowOf: (n: number) => `Baris ${n}`,
+      child: (number: number) => `proses ${number}`,
+      started: { event: (what: string) => `Dimulai oleh “${what}”`, manual: (who: string) => `Dimulai ${who}`, flow: (what: string) => `Dimulai alur “${what}”`, schedule: 'Dimulai sesuai jadwal' },
+      failed: 'Proses tidak bisa dimuat.',
+      retry: 'Coba lagi',
+      later: 'Dicoba lagi sendiri.',
+      noPicture: 'Gambarnya tidak bisa ditampilkan di sini.',
+      pickStep: 'Pilih langkah di gambar untuk membaca rinciannya.',
+      ops: { is: 'adalah', isNot: 'bukan', in: 'salah satu dari', notIn: 'bukan salah satu dari', contains: 'memuat', atLeast: 'paling sedikit', atMost: 'paling banyak', moreThan: 'lebih dari', lessThan: 'kurang dari', between: 'di antara', before: 'sebelum', after: 'sesudah', on: 'pada', filled: 'terisi' } as Record<string, string>,
+    },
   },
 });
 
@@ -269,4 +396,115 @@ export const W = pick({
 export function askText(task: Task, outcome: { title: string; then?: Then[] }): { title: string; body: string } {
   const what = aboutText(task.about) || task.title;
   return { title: W.task.ask(outcome.title, what, amountOf(task)), body: outcome.then ? thenText(outcome.then) : '' };
+}
+
+// ── processes ──
+
+const C = pick({ en: CODES.en, id: CODES.id });
+export { C as CODE };
+
+/** `{name}` in a sentence filled in; what is not there is left out. */
+export const fill = (text: string, params: Record<string, unknown> = {}) => text.replace(/\{(\w+)\}/g, (_, key: string) => (params[key] === undefined || params[key] === null ? '' : String(params[key])));
+
+/** `1h` → `1 jam`. */
+export function spanText(text: unknown): string {
+  const [, n, unit] = /^(\d+)([mhdw])$/.exec(String(text ?? '')) ?? [];
+  if (!n) return String(text ?? '');
+  const [one, many] = W.spans[unit];
+  return `${n} ${Number(n) === 1 ? one : many}`;
+}
+export const listWords = (items: string[]) => new Intl.ListFormat(LOCALE, { type: 'disjunction' }).format(items);
+/** Who is waited for: `Kepala bagian atau Sari`. */
+export const whoText = (who: Who[] = []) => listWords(who.map((w) => ('role' in w ? w.role.title : w.person.name ?? '')).filter(Boolean));
+
+/** The status of a process as a word; `completed` that ended as stopped is `Berhenti`. */
+export const statusWord = (line: { status: Status; ended?: { as?: string } | null }) => (line.status === 'completed' && line.ended?.as === 'stopped' ? C.status.stopped : C.status[line.status] ?? line.status);
+export const stateWord = (state: string) => C.state[state] ?? state;
+
+/** What a process waits for: a person, a moment, an event or another flow. */
+export function waitsText(waits: Waits | undefined, title: string): string {
+  const R = W.run;
+  const due = waits?.due ? R.by(whenText(waits.due)) : '';
+  switch (waits?.kind) {
+    case 'person': return `${R.waitsFor(lower(title))}${due}`;
+    case 'time': return waits.due ? R.waitsUntil(whenText(waits.due)) : R.waitsFor(lower(title));
+    case 'flow': return R.waitsFlow(waits.title ?? title);
+    case 'event': return `${R.waitsFor(lower(waits.title ?? title))}${due}`;
+    default: return R.waitsFor(lower(title));
+  }
+}
+
+/** A process in a few words: where it is, or how it ended. */
+export function runSentence(run: RunLine): string {
+  const R = W.run;
+  const at = (iso?: string | null) => (iso ? whenText(iso) : '');
+  const stuck = run.now.find((n) => n.state === 'stuck');
+  switch (run.status) {
+    case 'held': return R.held;
+    case 'attention': return R.stuckAt(stuck?.title ?? run.now[0]?.title ?? '');
+    case 'running': return R.working(run.now.find((n) => n.state === 'working' || n.state === 'ready')?.title ?? run.now[0]?.title ?? '');
+    case 'undoing': return run.now[0] ? R.takingBack(run.now[0].title) : C.status.undoing;
+    case 'waiting': { const n = run.now.find((x) => x.waits) ?? run.now[0]; return n ? waitsText(n.waits, n.title) : C.status.waiting; }
+    case 'completed': return run.ended?.as === 'stopped' && run.ended.title ? R.stoppedAs(run.ended.title) : R.doneAt(at(run.endedAt));
+    case 'undone': return R.undoneAt(at(run.endedAt), run.ended?.title ?? null);
+    case 'cancelled': return R.cancelledBy((run.ended as { by?: { name?: string | null } | null } | null | undefined)?.by?.name ?? null, at(run.endedAt));
+    default: return statusWord(run);
+  }
+}
+
+/** A comparison of a condition, as somebody reads it: `Jumlah Rp 12.000.000 paling sedikit Rp 10.000.000`. */
+export function becauseText(b: { title: string; type: string; value?: any; is: string; than?: any; holds: boolean }): string {
+  const value = valueText({ title: b.title, type: b.type, value: b.value });
+  const than = b.than === undefined || b.than === null ? '' : typeof b.than === 'object' ? valueText({ title: '', type: b.type === 'money' || ('unit' in b.than) ? 'money' : b.type, value: b.than }) : b.type === 'money' ? moneyText(b.than) ?? String(b.than) : String(b.than);
+  return `${b.title} ${value} ${W.run.ops[b.is] ?? b.is} ${than}`.replace(/\s+/g, ' ').trim();
+}
+
+/** A step in a few words, as the history, the timeline and the picture say it. */
+export function stepSentence(step: RunStep): string | undefined {
+  const R = W.run;
+  const at = (iso?: string | null) => (iso ? whenText(iso) : null);
+  if (step.undo?.state === 'working') return C.undo.working;
+  if (step.undo?.state === 'failed') return C.undo.failed;
+  switch (step.state) {
+    case 'done': {
+      if (step.rows) return R.rows(step.title, step.rows.done, step.rows.total);
+      if (step.decided) return R.decided(step.decided.title, step.decided.by?.name ?? null);
+      if (step.chose) {
+        const title = step.chose.title ?? R.otherwise;
+        const why = step.chose.because?.find((b) => b.holds === (step.chose!.branch !== null)) ?? step.chose.because?.[0];
+        return why ? `${title}: ${lower(why.title)} ${valueText({ title: '', type: why.type, value: why.value })}`.trim() : title;
+      }
+      const given = step.input?.find((x) => x.type === 'list') ?? step.input?.[0];
+      const first = given?.type === 'list' ? (given.value as Shows[][])[0] : null;
+      if (first?.length) return [first.find((c) => c.type === 'number' || c.type === 'integer'), first.find((c) => c.type === 'reference')].filter(Boolean).map((c) => valueText(c!)).join(' ');
+      return R.doneAt(at(step.endedAt) ?? '');
+    }
+    case 'ready': case 'working': return (step.attempts ?? 0) > 1 ? R.tries(step.attempts!, at(step.lastAt)) : stateWord('working');
+    case 'waiting': return step.rows ? R.rows(step.title, step.rows.done, step.rows.total) : waitsText(step.waits, step.title);
+    case 'stuck': return step.attempts && step.attempts > 1 ? R.tries(step.attempts, at(step.lastAt)) : stateWord('stuck');
+    case 'refused': return step.refused ? R.refused(step.refused.title) : stateWord('refused');
+    case 'skipped': return R.skipped(step.skipped?.by?.name ?? null, step.skipped?.reason ?? null);
+    case 'undone': return R.undone(at(step.undo?.at));
+    case 'stopped': return R.notDone;
+    default: return undefined;
+  }
+}
+
+/** Why a process waits for somebody, and what can be done: `params` as the engine gives them. */
+export function causeText(code: string, params: Record<string, any> = {}, attempts?: number): { cause: string; todo: string } {
+  const filled = { ...params, for: spanText(params.for), attempts: attempts ?? params.attempts ?? '', message: params.message ? `: ${params.message}` : '' };
+  const todo = code === 'no-answer' && params.unsure ? C.todo.unsure : C.todo[code] ?? '';
+  return { cause: fill(C.cause[code] ?? code, filled), todo: fill(todo, filled) };
+}
+
+/** A line of the history. */
+export function logText(line: LogLine): string {
+  const p = line.params ?? {};
+  const who = line.who?.name ? fill(CODES[LANG === 'id' ? 'id' : 'en'].by, { name: line.who.name }) : '';
+  const asWord = p.as ? (p.as === 'completed' ? C.status.completed : p.as === 'stopped' ? C.status.stopped : C.status[p.as] ?? p.as) : '';
+  return fill(C.log[line.code] ?? line.code, {
+    title: line.title ?? p.title ?? '', who, branch: p.branch ?? W.run.otherwise, outcome: p.outcome ?? '', event: p.event ? (line.code === 'started' ? ` (${p.event})` : lower(p.event)) : '',
+    text: p.text ? `: ${p.text}` : '', to: p.to ? ` ${p.to}` : '', attempt: p.attempt ?? '', code: p.code ? C.short[p.code] ?? p.code : '',
+    as: [asWord, p.title].filter(Boolean).join(', '), instead: p.insteadOf ? fill(CODES[LANG === 'id' ? 'id' : 'en'].instead, { name: p.insteadOf }) : '',
+  });
 }

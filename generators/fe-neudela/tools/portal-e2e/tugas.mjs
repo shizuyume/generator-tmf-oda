@@ -33,11 +33,11 @@ export default async function run({ base, browser, check, section }) {
     await page.locator('.po-count__number').waitFor();
     check('the count is on the menu and in the title of the tab', (await page.locator('.po-count__number').innerText()) === '2' && /^\(2\) /.test(await page.title()), [await page.title()]);
     const first = await page.locator('.pr-line').first().innerText();
-    check('the one that is due first comes first', first.includes('ORD-202612-00066') && /Rp\s12\.400\.000/.test(first) && /Hari ini/.test(first), first);
+    check('the one that is due first comes first', first.includes('ORD-202612-00066') && /Rp\s12\.400\.000/.test(first) && /Hari ini|Besok/.test(first), first); // late in the evening it is due tomorrow
     const task = page.locator('.pr-task');
     await task.getByText('Paling lambat').waitFor();
     const text = (await task.innerText()).replace(/\s+/g, ' ');
-    check('it says by when, and what the approver needs to know', /Paling lambat hari ini \d\d\.\d\d, /.test(text) && text.includes('Pelanggan') && text.includes('PT Maju Jaya') && text.includes('Modem Fiber X1'), text.slice(0, 400));
+    check('it says by when, and what the approver needs to know', /Paling lambat (hari ini|besok) \d\d\.\d\d, /.test(text) && text.includes('Pelanggan') && text.includes('PT Maju Jaya') && text.includes('Modem Fiber X1'), text.slice(0, 400));
     check('and what each answer leads to', text.includes('Disetujui Pesanan diterima, lalu tagihan diterbitkan') && /Ditolak atau lewat batas Stok dilepas, pesanan dibatalkan, lalu berakhir: pesanan tidak disetujui\./.test(text), text);
     check('who asked for it', /Diajukan Rina Hartono, /.test(text), text);
     check('an answer that needs a reason says so', (await task.getByRole('button').allInnerTexts()).join('|') === 'Tolak…|Setujui', await task.getByRole('button').allInnerTexts());
