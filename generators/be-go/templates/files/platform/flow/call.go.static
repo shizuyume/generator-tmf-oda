@@ -188,7 +188,8 @@ func (e *Engine) way(component string) (client *http.Client, base string, own bo
 		return nil, "", true, errors.New("no way to other components")
 	}
 	client, base, err = e.Peers.To(component)
-	return client, base, true, err
+	// that is where its API is, and what we ask has the whole path
+	return client, strings.TrimSuffix(strings.TrimSuffix(base, "/"), strings.TrimSuffix(e.lists[component].BasePath, "/")), true, err
 }
 
 // outside is for systems that are not ours. A redirect could lead the secret elsewhere.

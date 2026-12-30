@@ -20,6 +20,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/entry"
+{{- end}}
 	"{{.Module}}/internal/platform/httpx"
 	"{{.Module}}/internal/platform/jsonx"
 	"{{.Module}}/internal/platform/runtime"
@@ -144,6 +147,9 @@ type callerInfo struct {
 	SignIn             string              `json:"signIn"` // password; empty = people do not sign in here
 	User               *callerUser         `json:"user,omitempty"`
 	Roles              []string            `json:"roles"`
+{{- if .Solution}}
+	RoleIDs            []string            `json:"roleIds"` // of the same roles, as flows name them
+{{- end}}
 	MustChangePassword bool                `json:"mustChangePassword"`
 	ExpiresIn          *int                `json:"expiresIn,omitempty"` // seconds, if nothing else is asked
 	Permissions        map[string][]string `json:"permissions"`
@@ -163,6 +169,13 @@ func callerOf(ctx context.Context, d runtime.Deps) (*callerInfo, error) {
 		return nil, apperr.New(http.StatusUnauthorized, "Invalid or missing credentials")
 	}
 	out := &callerInfo{Subject: who.Subject, Roles: []string{}, Permissions: auth.Permissions(d.RBAC, who, Name, resources)}
+{{- if .Solution}}
+	if ids, ok := who.Claims[entry.RolesClaim].([]string); ok {
+		out.RoleIDs = ids
+	} else {
+		out.RoleIDs = []string{}
+	}
+{{- end}}
 	if s := account.SessionOf(ctx); s != nil {
 		left := int(time.Until(s.Until).Seconds())
 		out.SignIn, out.MustChangePassword, out.ExpiresIn = "password", s.MustChange, &left

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
 	"example.com/svc/internal/platform/entry"
 	"example.com/svc/internal/platform/flow/rules"
 	"example.com/svc/internal/platform/when"
@@ -49,13 +50,21 @@ func (a *api) readable(ctx context.Context, resource, id string) (bool, error) {
 	return there, nil
 }
 
+// asCaller makes what we ask with ctx a question of whoever is asking us, also within this process.
+func asCaller(ctx context.Context) context.Context {
+	if p, ok := auth.FromContext(ctx); ok {
+		return entry.As(ctx, p)
+	}
+	return ctx
+}
+
 // ownerSays asks the component for the record, for whoever is asking us.
 func (a *api) ownerSays(ctx context.Context, component, resource, id string) (bool, error) {
 	client, base, own, err := a.way(component)
 	if err != nil || !own {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(asCaller(ctx), 3*time.Second)
 	defer cancel()
 	address := strings.TrimSuffix(base, "/") + strings.TrimSuffix(a.lists[component].BasePath, "/") + a.lists[component].Resource(resource).Path + "/" + pathEscape(id) + "?fields=id"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
@@ -670,7 +679,7 @@ func (a *api) recordNow(ctx context.Context, d *rules.Document, resource, id str
 	if err != nil {
 		return nil, down{component}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(asCaller(ctx), 3*time.Second)
 	defer cancel()
 	list := a.lists[component]
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+strings.TrimSuffix(list.BasePath, "/")+list.Resource(resource).Path+"/"+pathEscape(id), nil)

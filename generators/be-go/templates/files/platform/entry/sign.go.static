@@ -50,8 +50,12 @@ func sign(r *http.Request, cfg Config, said claims) error {
 // asking is who sends a request with this context.
 func asking(ctx context.Context) (p *auth.Principal, system bool) {
 	if m, ok := ctx.Value(markKey{}).(mark); ok {
-		return m.as, m.system
+		if m.system {
+			return nil, true
+		}
+		p = m.as // it can be the orchestrator too, when a component asks on for a request of it
+	} else {
+		p, _ = auth.FromContext(ctx)
 	}
-	p, _ = auth.FromContext(ctx)
 	return p, p != nil && p.Unrestricted && p.Subject == System
 }

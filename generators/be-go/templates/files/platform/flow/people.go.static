@@ -21,8 +21,7 @@ import (
 // GET /access/person?role=. Its answers are kept for a few seconds.
 type Directory struct {
 	Peers     Peers
-	Component string // where people sign in
-	BasePath  string
+	Component string // that keeps the people
 
 	mu    sync.Mutex
 	kept  map[string]keptPeople
@@ -99,7 +98,7 @@ func (d *Directory) get(ctx context.Context, path string, into any) bool {
 	}
 	ctx, cancel := context.WithTimeout(entry.Inside(ctx), 3*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+"/"+strings.Trim(d.BasePath, "/")+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+path, nil)
 	if err != nil {
 		return false
 	}

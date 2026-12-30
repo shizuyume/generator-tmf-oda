@@ -42,7 +42,13 @@ var config flow.Config
 
 func configured(d runtime.Deps) (*flow.Engine, error) {
 	config = flow.Config{DB: d.DB, Logger: d.Logger, Zone: flow.Zone({{quote .B.Solution.TimeZone}}), Language: {{quote .B.Solution.Language}},
-		Application: {{quote .B.Solution.Name}}, Exchange: Exchange, BasePath: BasePath, Given: given()}
+		Application: {{quote .B.Solution.Name}}, Exchange: Exchange, BasePath: BasePath, Given: given(), Peers: d.Peers}
+	if d.PeopleAt != "" {
+		config.People = &flow.Directory{Peers: d.Peers, Component: d.PeopleAt}
+	}
+	if d.Consumer != nil {
+		config.Broker = listening(d.Consumer)
+	}
 	return engine()
 }
 
@@ -74,6 +80,14 @@ func Command(ctx context.Context, d runtime.Deps, args []string) error {
 		return err
 	}
 	return x.Command(ctx, args)
+}
+
+// listening makes consumers of the events of the components.
+type listening func(ctx context.Context, exchange, queue string) (broker.Consumer, error)
+
+// Consumer implements flow.Broker.
+func (l listening) Consumer(ctx context.Context, exchange, queue string) (broker.Consumer, error) {
+	return l(ctx, exchange, queue)
 }
 
 // Direct takes events straight from the outbox when there is no broker.

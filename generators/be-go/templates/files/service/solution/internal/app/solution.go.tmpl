@@ -21,6 +21,7 @@ import (
 
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/broker"
+	"{{.Module}}/internal/platform/broker/rabbitmq"
 	"{{.Module}}/internal/platform/config"
 	"{{.Module}}/internal/platform/entry"
 	"{{.Module}}/internal/platform/migrate"
@@ -191,15 +192,11 @@ func untilParentIsGone(cfg *config.Config, stop func()) {
 func verifier(ctx context.Context, cfg *config.Config, d runtime.Deps) (auth.Verifier, error) {
 	var in ways
 	if cfg.APIKey != "" {
-		key, err := auth.NewAPIKey(cfg.APIKey, cfg.APIKeyPrevious)
+		key, err := systems(cfg)
 		if err != nil {
 			return nil, err
 		}
-		may, err := rightsOfKey(cfg.RBACFile)
-		if err != nil {
-			return nil, err
-		}
-		in = append(in, outside{key: key, may: may})
+		in = append(in, key)
 	}
 	switch cfg.AuthMode {
 {{- if .Has "access"}}
@@ -287,6 +284,19 @@ type outside struct {
 	may []string
 }
 
+// systems knows outside systems by API_KEY.
+func systems(cfg *config.Config) (auth.Verifier, error) {
+	key, err := auth.NewAPIKey(cfg.APIKey, cfg.APIKeyPrevious)
+	if err != nil {
+		return nil, err
+	}
+	may, err := rightsOfKey(cfg.RBACFile)
+	if err != nil {
+		return nil, err
+	}
+	return outside{key: key, may: may}, nil
+}
+
 // Verify knows an outside system by its key.
 func (o outside) Verify(r *http.Request) (*auth.Principal, error) {
 	p, err := o.key.Verify(r)
@@ -328,4 +338,15 @@ func direct(db *gorm.DB) broker.Publisher {
 		}
 	}
 	return broker.Noop{}
+}
+
+// consumer listens to the events of the components when they go through RabbitMQ. An event that cannot be
+// stored is tried a few times, and then kept with the dead letters.
+func consumer(cfg *config.Config, log *slog.Logger) func(context.Context, string, string) (broker.Consumer, error) {
+	if cfg.Broker != "rabbitmq" {
+		return nil
+	}
+	return func(_ context.Context, exchange, queue string) (broker.Consumer, error) {
+		return rabbitmq.NewConsumer(rabbitmq.ConsumerConfig{URL: cfg.RabbitMQURL, Exchange: exchange, Queue: queue, MaxRetries: 5, Logger: log})
+	}
 }

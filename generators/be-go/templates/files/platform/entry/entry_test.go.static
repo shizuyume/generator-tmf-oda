@@ -153,6 +153,10 @@ func TestOrchestrator(t *testing.T) {
 	if got, err := cfg.read(carried(t, auth.NewContext(context.Background(), p), cfg), time.Now()); err != nil || !got.System {
 		t.Errorf("got %+v, %v", got, err)
 	}
+	// so does one that says whose request it is, as the guard of references does
+	if got, err := cfg.read(carried(t, As(context.Background(), p), cfg), time.Now()); err != nil || !got.System {
+		t.Errorf("got %+v, %v", got, err)
+	}
 	// what it asks for as itself is not mistaken for the person whose request it answers
 	mixed := Inside(auth.NewContext(context.Background(), person()))
 	if got, err := cfg.read(carried(t, mixed, cfg), time.Now()); err != nil || !got.System {

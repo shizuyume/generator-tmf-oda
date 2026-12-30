@@ -34,6 +34,28 @@ func TestTwice(t *testing.T) {
 	}
 }
 
+// An event that comes before the orchestrator has read the flows of the application waits in the outbox.
+func TestBeforeTheFlowsAreThere(t *testing.T) {
+	db, b := connect(t), newBox()
+	empty(t, db)
+	e := engineOn(t, db, b, threeTakes())
+	outbox := Direct(db, given(threeTakes()))
+	created := broker.Message{ID: "evt-first", Type: "ThingCreateEvent", Body: []byte(`{"eventId":"evt-first","event":{"thing":{"id":"t-1"}}}`), Time: time.Now()}
+	if err := outbox.Publish(t.Context(), "box.events", created); err == nil {
+		t.Error("it was taken, with nobody who could listen to it")
+	}
+	if err := e.Bring(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := outbox.Publish(t.Context(), "box.events", created); err != nil {
+		t.Error(err)
+	}
+	var n int
+	if err := db.Raw(`SELECT count(*) FROM "flow_event" WHERE "event_id" = 'evt-first'`).Row().Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d events, %v", n, err)
+	}
+}
+
 func TestEarly(t *testing.T) {
 	w := play(t, waits("dini", nil))
 	w.box.has("t-1", 1)

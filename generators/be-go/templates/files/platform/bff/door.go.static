@@ -31,7 +31,10 @@ type Config struct {
 	Here   []string // the components of this process; the others are asked over HTTP
 	People string   // the component that keeps the people; empty = they sign in at a gateway
 	Token  entry.Config
-	Access time.Duration // how long what somebody may do is remembered; 0 = it is asked for every time
+	// Outside knows an outside system by its key, where the door is a process of its own; nil = none of them has
+	// views and actions here. The components know the key themselves.
+	Outside auth.Verifier
+	Access  time.Duration // how long what somebody may do is remembered; 0 = it is asked for every time
 	// Origins are other sites whose pages may change something here (CORS_ORIGINS).
 	Origins []string
 	Zone    *time.Location
@@ -143,13 +146,28 @@ func (d *Door) Register(e *gin.Engine, guards ...gin.HandlerFunc) {
 	e.NoRoute(d.page)
 }
 
-// identify puts whoever has signed in into the context of a request.
+// identify puts an outside system, or whoever has signed in, into the context of a request.
 func (d *Door) identify(c *gin.Context) {
-	p, ok := d.person(c)
-	if !ok {
-		return
+	p := d.system(c.Request)
+	if p == nil {
+		var ok bool
+		if p, ok = d.person(c); !ok {
+			return
+		}
 	}
 	c.Request = c.Request.WithContext(auth.NewContext(c.Request.Context(), p))
+}
+
+// system is the outside system a request is from; nil when it has no key that is known.
+func (d *Door) system(r *http.Request) *auth.Principal {
+	if d.cfg.Outside == nil || r.Header.Get("X-API-Key") == "" {
+		return nil
+	}
+	p, err := entry.Verifier(d.cfg.Outside, d.cfg.Token).Verify(r)
+	if err != nil || p.Subject != auth.APIKeySubject {
+		return nil
+	}
+	return p
 }
 
 // of finds the component an address belongs to.
