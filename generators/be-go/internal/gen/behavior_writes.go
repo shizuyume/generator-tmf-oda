@@ -12,6 +12,9 @@ import (
 // top level) of records that are there, and the resources it may add records to. The test of every action
 // (02-daftar-kemampuan.md, T10) holds the action to it.
 func (c *Component) Writes(d *Doing) (changes map[string][]string, makes []string) {
+	if d.Step != nil {
+		return c.stepWrites(d)
+	}
 	changes = map[string][]string{}
 	add := func(r *Resource, at string) {
 		if r == nil || at == "" {
@@ -105,6 +108,9 @@ func (w *behaving) tried(out *Behavior) {
 // StatusOf is where the status of the record an action is done to is kept: its table and column, and the
 // attribute; empty when the action makes its record, or the record has none.
 func (c *Component) StatusOf(d *Doing) (table, column, wire string) {
+	if d.Step != nil {
+		return c.stepStatus(d)
+	}
 	own := c.resourceNamed(d.Resource)
 	k := c.kindOf(own)
 	if d.Creates || k == nil || k.Status == "" || strings.ContainsAny(k.Status, ".[") {

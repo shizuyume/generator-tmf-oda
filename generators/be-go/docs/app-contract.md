@@ -183,6 +183,17 @@ Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat.
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
 `kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`); unique index menjaganya juga untuk record yang dibuat atau diubah tanpa aksi ini. Salinannya harus mendapat status itu lewat `set` atau `to`.
 
+Kunci berikut hanya berarti di dalam solution (bagian 5); di service sendiri diabaikan:
+
+```yaml
+  - name: cancel
+    undo: auto                   # auto (bawaan) | nama aksi kebalikannya | { never: <kalimat> }
+    hint: Pemeriksaan yang tidak jadi dikerjakan.
+    refusals: { status: Sudah tidak bisa dibatalkan }    # kalimat untuk kode penolakan aksi ini
+    example: { record: ins-1, input: { cancelReason: Ditutup } }   # untuk uji tiap aksi; wajib bila aksi meminta isian
+    retired: { since: 2027-01-01, instead: close }
+```
+
 ### 1.5 Form dinamis
 
 ```yaml
@@ -403,6 +414,12 @@ Dipasang bila YAML punya `access.login`. `AUTH_MODE=password` menjadi bawaan. Se
 `GET /{koleksi}/{id}/actions` menjawab daftar yang bisa dilakukan pemanggil pada record itu sekarang, termasuk `update` dan `delete`: `["update", "cancel"]`. Aksi yang menutup periode tinjauan baru ada di situ setelah semua butirnya diputuskan.
 
 Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperiksa dengan pemberian role yang memberi izin itu.
+
+**Di dalam solution** setiap aksi dicatat di jurnal aksi (`action_done`), sama dengan aksi `behavior`: `Idempotency-Key` yang sama dijawab sama untuk selamanya, bukan 24 jam, dan isi yang berbeda dengan kunci itu dijawab `422`. Penolakan `409` yang ber-`problem` diingat bersama kuncinya, jadi permintaan yang sama tetap ditolak walau kemudian bisa dikerjakan. Jawaban membawa `X-Action-Id`, nomor baris jurnalnya.
+
+`POST /{koleksi}/{id}/{aksi}/undo` dengan `{"done": "<X-Action-Id>"}` membatalkan aksi yang `undo`-nya `auto`: atribut yang diubahnya dikembalikan lewat perubahan yang sama dengan aksi, jadi riwayat, audit (`action` = `undo<Aksi>`), dan event ikut mencatatnya. Izinnya izin aksi itu. Ditolak `409 changed-since` bila atribut itu sudah diubah lagi, atau bila aksi lain atas record yang sama yang dikerjakan kemudian masih berlaku: pembatalan dari yang terakhir. Pembatalan yang sama dua kali dijawab sama. `undo` bawaannya `auto`, kecuali untuk `kind: copy` dan aksi yang juga mengubah record lain (melepas pekerjaan, tinjauan akses); keduanya `never`, dan `auto` di YAML ditolak saat generate.
+
+Aksi yang hanya mengubah recordnya sendiri dan tidak menyangkut hak akses (record `access`, tinjauan akses) masuk `capabilities.json` komponennya, beserta pembatal tersembunyinya `undo<Aksi>`; `kind: copy` masuk sebagai `create`. Nama field di daftar itu = `label`, atau nama atributnya.
 
 ### Menanyakan apa yang bisa dipilih
 

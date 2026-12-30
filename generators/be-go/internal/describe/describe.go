@@ -40,6 +40,9 @@ type list struct {
 // nobody has written them and they cannot be left out; generate stops for those that are Needed.
 func List(c Component) (data []byte, unnamed []Unnamed, err error) {
 	l := &list{Component: c, lang: "en", seen: map[string]int{}}
+	if c.Names == nil && c.Doc.App != nil {
+		l.Names = domainNames(c.Model, c.Doc.App)
+	}
 	if c.Doc.Solution != nil {
 		l.lang = cmp.Or(c.Doc.Solution.Language, l.lang)
 	}
@@ -577,7 +580,7 @@ func (l *list) action(out *object, d *gen.Doing) error {
 func (l *list) call(d *gen.Doing) *object {
 	path := "/" + d.Res.Segment
 	switch {
-	case !d.Creates:
+	case d.OnRecord():
 		path += "/{record}/" + d.Name
 	case d.Address:
 		path += "/" + d.Name
@@ -658,7 +661,7 @@ func (l *list) types(out *object, m *gen.Model, place string) {
 
 func (l *list) input(d *gen.Doing) *object {
 	out := newObject()
-	if !d.Creates {
+	if d.OnRecord() {
 		out.set("record", newObject().set("type", "reference").set("title", l.resourceTitle(d.Res)).set("to", l.name(d.Res)).set("required", true))
 	}
 	for _, q := range d.Spec.Ask {

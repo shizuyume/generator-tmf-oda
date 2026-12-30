@@ -118,7 +118,35 @@
           "properties": { "status": { "type": "string", "minLength": 1 }, "by": { "$ref": "#/$defs/ident" } }
         },
         "confirm": { "type": "string", "minLength": 1 },
-        "done": { "type": "string", "minLength": 1 }
+        "done": { "type": "string", "minLength": 1 },
+        "hint": { "description": "In a solution: what it is for, in the list of what the component can do.", "type": "string", "minLength": 1 },
+        "refusals": {
+          "description": "In a solution: what the codes it refuses with mean, for people.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "undo": {
+          "description": "In a solution: auto (what it changed is put back), the step that takes it back, or { never: why not }.",
+          "oneOf": [
+            { "$ref": "#/$defs/ident" },
+            { "type": "object", "additionalProperties": false, "required": ["never"], "properties": { "never": { "type": "string", "minLength": 1 } } }
+          ]
+        },
+        "example": {
+          "description": "In a solution: what the test of every action does it with; record is the id of one of the examples.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "record": { "type": "string", "minLength": 1 }, "input": { "type": "object" } }
+        },
+        "retired": {
+          "description": "In a solution: it still works, and is offered no more.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["since"],
+          "properties": { "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }, "instead": { "$ref": "#/$defs/ident" }, "why": { "type": "string", "minLength": 1 } }
+        }
       }
     },
     "history": {

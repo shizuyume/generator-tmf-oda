@@ -193,6 +193,12 @@ type Action struct {
 	ReasonOptional bool
 	Set            []Set
 	Next           *Next
+	Spec           ir.ActionSpec // as the definition says it
+
+	// Of a component of a solution (steps.go): what the journal of actions calls it, and whether it is taken back by
+	// putting back what it changed, POST /<collection>/{id}/<Name>/undo.
+	Full string
+	Undo bool
 }
 
 // GoName is the exported name of the action.
@@ -655,7 +661,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 
 func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
 	m := res.Root
-	a := &Action{Name: spec.Name, Label: spec.Label, Copy: spec.Kind == "copy", From: spec.From, To: spec.To}
+	a := &Action{Name: spec.Name, Label: spec.Label, Copy: spec.Kind == "copy", From: spec.From, To: spec.To, Spec: spec}
 	if a.Label == "" {
 		a.Label = sentence(spec.Name)
 	}
@@ -948,8 +954,8 @@ func (c *Component) ActionsOf(r *Resource) []string {
 		out = append(out, "resetPassword")
 	}
 	if c.Behavior != nil {
-		for _, d := range c.Behavior.Actions { // what happens at the POST of the spec is "create"
-			if d.Res == r && (!d.Creates || d.Address) {
+		for _, d := range c.Behavior.Actions { // what happens at the POST of the spec is "create"; a step is there already
+			if d.Res == r && (!d.Creates || d.Address) && d.Step == nil {
 				out = append(out, d.Name)
 			}
 		}

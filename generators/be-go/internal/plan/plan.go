@@ -105,9 +105,11 @@ var Parts = []Part{
 	{Name: "when", Platform: []string{"when"}},
 	// The orchestrator carries out processes (internal/flow; builtin: orchestrator).
 	{Name: "flow", Platform: []string{"flow", "when"}},
-	// Actions with effects (internal/effect): what they have done is kept, to answer the same request the same way
-	// and to take it back.
-	{Name: "actions", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}, Files: []PartFile{{"actions.go", "component/actions.go.tmpl"}}},
+	// What actions have done is kept, to answer the same request the same way and to take it back: those with effects,
+	// and the steps of a domain in a solution (docs/app-contract.md, 5).
+	{Name: "journal", Platform: []string{"effect", "numbers"}, Migrations: []string{"action"}},
+	// Actions with effects (internal/effect), carried out by the engine of the component.
+	{Name: "actions", Platform: []string{"effect", "numbers"}, Files: []PartFile{{"actions.go", "component/actions.go.tmpl"}}},
 	// How the processes of a solution know who is asking: people, the orchestrator, outside systems.
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.

@@ -377,6 +377,9 @@ func Build(doc *ir.Document) (*Component, error) {
 		if err := c.leavesCapabilities(); err != nil {
 			return nil, err
 		}
+		if err := c.applySteps(doc); err != nil {
+			return nil, err
+		}
 	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
