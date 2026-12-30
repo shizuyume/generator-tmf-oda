@@ -88,12 +88,27 @@ function featuresOf(spec) {
   return out;
 }
 
+/** What a page of the matrix is odd without: whoever can make a record has to be able to look for those its form asks for. */
+function needsOf(spec, features) {
+  const { components } = spec.app;
+  const readers = (page) => features.filter((f) => f.columns.read?.includes(page.replace('.', ':'))).map((f) => f.id);
+  const lookupsIn = (v) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (k === 'lookup' && typeof x === 'string' ? [x] : lookupsIn(x))) : []);
+  return Object.fromEntries(features.filter((f) => f.columns.create && components[f.component].records).map((f) => {
+    const { pages, lookups } = components[f.component];
+    const needs = [...new Set(lookupsIn(pages[f.id.slice(f.component.length + 1)].config.form))]
+      .map((name) => [...new Set((lookups[name]?.to ?? []).flatMap((to) => readers(to.includes('.') ? to : keyOf(f.component, to))))].sort())
+      .filter((any) => any.length && !any.includes(f.id)).map((any) => ({ for: 'create', any }));
+    return [f.id, needs];
+  }).filter(([, needs]) => needs.length));
+}
+
 /** `identity.grants` → what each role may do: `read: [order, flow.run]`, `do: [order.productOrder.cancel]`. */
 function given(grants = {}, feature, actionOf) {
   const said = (list = []) => [list].flat().some((entry) => { const [component, name] = entry.split('.'); return component === feature.component && (!name || `${component}-${name}` === feature.id); });
   return {
     rights: Object.fromEntries(Object.keys(feature.columns).map((c) => [c, said(grants.all) || said(grants[c])])),
-    buttons: feature.buttons.filter(([collection, action]) => said(grants.all) || (grants.do ?? []).some((full) => actionOf(full) === `${collection}.${action}`)).map(([collection, action]) => `${collection}.${action}`),
+    // `all` is the four columns; an action is named by itself
+    buttons: feature.buttons.filter(([collection, action]) => (grants.do ?? []).some((full) => actionOf(full) === `${collection}.${action}`)).map(([collection, action]) => `${collection}.${action}`),
   };
 }
 
@@ -199,7 +214,8 @@ const DOMAINS: MockSpec[] = ${lit(domains, 'const DOMAINS: MockSpec[] = ')};
 export const MOCK: PortalMock = {
   name: '${app.meta.name}',
   units: UNITS,
-${signedInTo ? `  people: { id: '${signedInTo}', base: '${app.components[signedInTo].api.basePath}' },\n` : ''}${app.flow ? `  flow: { id: '${app.flow.component}', base: '${app.components[app.flow.component].api.basePath}', title: ${JSON.stringify(app.components[app.flow.component].title)} },\n` : ''}  tmf,
+${signedInTo ? `  people: { id: '${signedInTo}', base: '${app.components[signedInTo].api.basePath}' },\n` : ''}${app.flow ? `  flow: { id: '${app.flow.component}', base: '${app.components[app.flow.component].api.basePath}', title: ${JSON.stringify(app.components[app.flow.component].title)} },\n` : ''}  needs: ${lit(signedInTo ? needsOf(spec, featuresOf(spec)) : {}, '  needs: ')},
+  tmf,
   components: [
     ...PLAIN.map((c): MockSpec => ({ ...c, backend: 'go', lookups: {}, resources: c.resources.map(({ page, ...r }) => ({ ...r, rules: r.rules.map((rule) => ({ ...rule, kind: 'required' as const })), items: itemsOf(page), live: true })) })),
     ...DOMAINS.map((c): MockSpec => ({ ...c, resources: c.resources.map((r) => ({ ...r, live: true })) })),

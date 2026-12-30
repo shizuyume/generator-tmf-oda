@@ -77,6 +77,13 @@ export default async function run({ base, browser, check, section, state, startP
     const table = await admin.getByRole('table').innerText();
     check('one matrix for all of it, by component', ['Pesanan', 'Stok barang', 'Tagihan', 'Batalkan pesanan', 'Proses'].every((t) => table.includes(t)), table.slice(0, 600));
     await shot(admin, 'matrix');
+    // to make orders without being able to look for whom they are for
+    const odd = admin.getByRole('status').filter({ hasText: 'Ada hak yang janggal' });
+    check('nothing is odd about these rights', await odd.count() === 0);
+    for (const name of ['Pelanggan perorangan', 'Pelanggan perusahaan']) await admin.getByRole('checkbox', { name: `Lihat: ${name}` }).click({ force: true });
+    await odd.waitFor();
+    check('rights that are odd together are said, before they are saved', /bisa membuat Pesanan, tetapi tidak bisa mencari Pelanggan perorangan atau Pelanggan perusahaan\./.test(await odd.innerText()), await odd.innerText());
+    await shot(admin, 'matrix-odd');
     await admin.context().close();
   });
 

@@ -21,6 +21,14 @@
 .po-notice[hidden] { display: none; }
 .po-notice svg { flex-shrink: 0; }
 
+/* ─── Rights that do not go together ─────────────────────────────────────── */
+
+.po-odd {
+  margin: 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
 /* ─── Nobody reads an id ─────────────────────────────────────────────────── */
 
 .lt-cell-stack__sub.lab-mono { display: none; }

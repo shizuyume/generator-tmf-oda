@@ -19,6 +19,11 @@ export const JOINTS = {
     ['export function known(access: Access) {\n', 'export function known(given: Access) {\n  const access = acrossComponents(given);\n'],
     ["/** The collection a service is about: the end of its path. */\nconst nameOf = (path: string) => path.split('/').pop()!;\n", '/** Two components can have a collection of the same name: the whole path says which one it is. */\nconst nameOf = (path: string) => path;\n'],
   ],
+  // rights over several components can be odd together
+  'src/access/MatrixPanel.tsx': [
+    ["import { refusalOf } from '../resource/refusal';\n", "import OddRights from '../portal/OddRights';\nimport { refusalOf } from '../resource/refusal';\n"],
+    ['        : <p className="ac-hint">{T.hint}</p>}\n', '        : <p className="ac-hint">{T.hint}</p>}\n      <OddRights rows={rows} />\n'],
+  ],
   // the profile is with the component people sign in to
   'src/session/ProfilePage.tsx': [
     ["import { askAccess, useAccess } from '../service/access';\n", "import { PEOPLE } from '../portal/components';\nimport { apiAt } from '../portal/service';\nimport { askAccess, useAccess } from '../service/access';\n"],
