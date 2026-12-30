@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Actions with effects on a real database: generates the parts of the tests (the golden of
 # internal/emit: internal/ir/testdata/parts.oas.yaml with parts.behavior.yaml) into <dir>, puts
-# scenarios/parts/*.go into its internal/app, and runs them: locks, searches through references, numbers.
+# scenarios/parts/*.go into its internal/app, and runs them: locks, searches through references, numbers,
+# and what GET /capabilities tells each caller.
 #
 #   SOLUTION_TEST_DATABASE_URL=postgres://… scripts/parts.sh <dir> [regular expression of test names]
 #   scripts/parts.sh --vet <dir>      only generate, format and vet them: no database needed

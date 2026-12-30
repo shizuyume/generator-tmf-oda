@@ -47,6 +47,8 @@
     {"what":"reference","case":"two texts in a row are one name","list":"shop","name":"shop.person","zone":"UTC","doc":{"id":"p1","givenName":" Budi ","familyName":"Santoso","born":"2001-02-03","city":"","street":"Jalan Melati","@type":"Person"},"is":{"id":"p1","name":"Budi Santoso, 3 Feb 2001, Jalan Melati","@referredType":"Person"}},
     {"what":"reference","case":"nothing to know it by","list":"pay","name":"pay.charge","zone":"UTC","doc":{"id":"c"},"is":{"id":"c"}},
     {"what":"allowed","case":"whoever may read and place orders","list":"shop","may":["shop:order:read","shop:order:create"],"is":{"resources":["order"],"events":["shop.order.created"],"actions":["shop.order.place"],"queries":[]}},
-    {"what":"allowed","case":"whoever may only hold them","list":"shop","may":["shop:order:hold"],"is":{"resources":[],"events":[],"actions":["shop.order.hold"],"queries":[]}}
+    {"what":"allowed","case":"whoever may only hold them","list":"shop","may":["shop:order:hold"],"is":{"resources":[],"events":[],"actions":["shop.order.hold"],"queries":[]}},
+    {"what":"allowed","case":"whoever may read orders and look for them","list":"shop","may":["shop:order:read","shop:order:list"],"is":{"resources":["order"],"events":["shop.order.created"],"actions":[],"queries":["shop.order.find"]}},
+    {"what":"allowed","case":"whoever may look for orders without reading them","list":"shop","may":["shop:order:list"],"is":{"resources":[],"events":[],"actions":[],"queries":[]}}
   ]
 }

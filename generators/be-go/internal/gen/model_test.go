@@ -85,6 +85,27 @@ func TestRejectsFlatten(t *testing.T) {
 	}
 }
 
+// In a solution /capabilities says what a component can do: no resource of the spec may be there. A
+// service on its own has no such address.
+func TestCapabilitiesIsTakenInASolution(t *testing.T) {
+	at := func(solution *ir.Solution) error {
+		doc, err := ir.Load("../ir/testdata/tmf736.bridge.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.IR.Resources[0].PathSegment = "capabilities"
+		doc.Solution = solution
+		_, err = Build(doc)
+		return err
+	}
+	if err := at(nil); err != nil {
+		t.Errorf("on its own: %v", err)
+	}
+	if err := at(&ir.Solution{Name: "test"}); err == nil || !strings.Contains(err.Error(), "PartyRevSharingAlgorithm: the address /capabilities") {
+		t.Errorf("in a solution: %v", err)
+	}
+}
+
 func TestIdentifier(t *testing.T) {
 	long := strings.Repeat("a", 70)
 	got := Identifier(long)

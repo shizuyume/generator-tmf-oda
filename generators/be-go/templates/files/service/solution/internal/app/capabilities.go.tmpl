@@ -1,0 +1,44 @@
+package app
+
+import (
+	"net/http"
+	"slices"
+
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/api"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/capability"
+)
+
+// capabilityRoutes say at GET /<basePath>/capabilities what each component here can do (capabilities/v1,
+// api/<component>/capabilities.json), for whoever asks: the actions they may do, and what they may read. They
+// sit behind guards, as the routes of the components do, so whoever is not known gets 401 there too. A built-in
+// component has no list, and no such route.
+func capabilityRoutes(e *gin.Engine, here []component, rbac *auth.RBAC, guards []gin.HandlerFunc) error {
+	lists, err := api.Lists()
+	if err != nil {
+		return err
+	}
+	for _, c := range here {
+		if list := lists[c.name]; list != nil {
+			e.GET("/"+c.basePath+"/capabilities", append(slices.Clip(guards), capabilitiesFor(list, rbac))...)
+		}
+	}
+	return nil
+}
+
+// capabilitiesFor answers with the list as the caller may see it, and its ETag; whoever has that already gets 304.
+func capabilitiesFor(list *capability.List, rbac *auth.RBAC) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		who, ok := auth.FromContext(c)
+		if !ok {
+			noSession(c, http.StatusUnauthorized, "Invalid or missing credentials")
+			return
+		}
+		if err := list.Serve(c.Writer, c.Request, func(permission string) bool { return rbac.Allowed(who, permission) }); err != nil {
+			apperr.Write(c, apperr.Internal(err))
+		}
+	}
+}

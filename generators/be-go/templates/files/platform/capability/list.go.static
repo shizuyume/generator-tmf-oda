@@ -203,8 +203,9 @@ func Load(fsys fs.FS) (map[string]*List, error) {
 // Raw is the list as it was written.
 func (l *List) Raw() []byte { return l.raw }
 
-// For is the list with only what may agrees to: actions by their own permission; resources,
-// events and searches by that to read the resource. What is left stays in its order.
+// For is the list with only what may agrees to: actions by their own permission; resources and
+// their events by that to read the resource; searches by that to read the resource too, since
+// what they find is told in its fields, and by their own. What is left stays in its order.
 func (l *List) For(may func(permission string) bool) ([]byte, error) {
 	readable := func(resource string) bool {
 		r := l.Resources[resource]
@@ -213,11 +214,12 @@ func (l *List) For(may func(permission string) bool) ([]byte, error) {
 		}
 		return may(l.Component + ":" + strings.TrimPrefix(r.Path, "/") + ":read")
 	}
+	searchable := func(q *Query) bool { return q != nil && readable(q.Resource) && may(q.Permission) }
 	keep := map[string]func(key string) bool{
 		"resources": readable,
 		"events":    func(key string) bool { e := l.Events[key]; return e != nil && readable(e.Resource) },
 		"actions":   func(key string) bool { a := l.Actions[key]; return a != nil && may(a.Permission) },
-		"queries":   func(key string) bool { q := l.Queries[key]; return q != nil && may(q.Permission) },
+		"queries":   func(key string) bool { return searchable(l.Queries[key]) },
 	}
 	return rewrite(l.raw, func(key string, value json.RawMessage) (json.RawMessage, bool, error) {
 		wanted := keep[key]
