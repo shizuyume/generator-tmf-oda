@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"tmfoda/internal/domain"
+	"tmfoda/internal/effect"
 	"tmfoda/internal/gen"
 	"tmfoda/internal/ir"
 )
@@ -86,8 +87,18 @@ func TestBehavior(t *testing.T) {
 		t.Errorf("cancel is done to %+v", on)
 	}
 	issue := doing(t, c, "issue")
-	if !issue.Address || issue.Effects[0].Set[1].With != nil && issue.Effects[0].Set[1].With["@type"] != "PartBillRef" {
+	if bill := putAt(issue.Effects[0].Set, "bill"); !issue.Address || bill == nil || bill.With != nil && bill.With["@type"] != "PartBillRef" {
 		t.Errorf("issue = %+v", issue.Action)
+	}
+	// what an effect makes names its kind, as a version 5 API wants; a row only where the spec asks for it
+	withdraw := doing(t, c, "withdraw")
+	for _, x := range []struct {
+		puts []effect.Put
+		want any
+	}{{issue.Effects[0].Set, "PartBillItem"}, {withdraw.Effects[0].Set, "PartBill"}, {withdraw.Effects[1].Set, nil}} {
+		if p := putAt(x.puts, "@type"); x.want == nil && p != nil || x.want != nil && (p == nil || p.Is != x.want) {
+			t.Errorf("@type of what an effect makes: want %v in %+v", x.want, x.puts)
+		}
 	}
 	if !doing(t, c, "hold").Undo || doing(t, c, "withdraw").Undo {
 		t.Error("which ones the service takes back by itself")
@@ -171,4 +182,13 @@ func TestPlacesOfAModel(t *testing.T) {
 			}
 		}
 	}
+}
+
+func putAt(puts []effect.Put, at string) *effect.Put {
+	for i := range puts {
+		if puts[i].At == at {
+			return &puts[i]
+		}
+	}
+	return nil
 }

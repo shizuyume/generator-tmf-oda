@@ -103,6 +103,9 @@ type DoingPlan struct {
 	Table, Column, Status string
 	// Takes are the amounts it takes away that may not go below a floor: too much is refused.
 	Takes []Take
+	// Failed is the status of the record it makes when it is refused, for a client that expects a record; FailedAt
+	// is the attribute that has it. Empty when it has none.
+	Failed, FailedAt string
 }
 
 // Take is an amount an action takes away from the records of a resource, and what has to stay.

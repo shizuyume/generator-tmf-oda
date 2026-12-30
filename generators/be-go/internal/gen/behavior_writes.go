@@ -117,6 +117,18 @@ func (c *Component) StatusOf(d *Doing) (table, column, wire string) {
 	return own.Root.Table, f.Column, k.Status
 }
 
+// FailedAs is how a record an action makes is kept when the action is refused, for a client that expects a
+// record (failed): its status, and the attribute that has it. Empty when the action has no such record.
+func (c *Component) FailedAs(d *Doing) (to, at string) {
+	if !d.Creates || d.Failed == nil {
+		return "", ""
+	}
+	if k := c.kindOf(c.resourceNamed(d.Resource)); k != nil && k.Status != "" && !strings.ContainsAny(k.Status, ".[") {
+		return d.Failed.To, k.Status
+	}
+	return "", ""
+}
+
 // SegmentOf is the resource of the record an action is done to, or that it makes.
 func (c *Component) SegmentOf(d *Doing) string {
 	if r := c.resourceNamed(d.Resource); r != nil {

@@ -423,6 +423,7 @@ func (s *solution) doings() []DoingPlan {
 			changes, makes := comp.Writes(d)
 			p := DoingPlan{Component: comp.Package, Name: d.Full, Segment: comp.SegmentOf(d), Makes: makes, From: d.From}
 			p.Table, p.Column, p.Status = comp.StatusOf(d)
+			p.Failed, p.FailedAt = comp.FailedAs(d)
 			for _, segment := range slices.Sorted(maps.Keys(changes)) {
 				p.Writes = append(p.Writes, Writes{Segment: segment, Attrs: changes[segment]})
 			}

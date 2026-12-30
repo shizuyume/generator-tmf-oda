@@ -1,0 +1,89 @@
+# Perilaku component stock pada aplikasi Penjualan (02-daftar-kemampuan.md). Diambil dari docs/solution-engine/kontrak/behavior.example.yaml:
+# bahasanya dijelaskan di sana. Bentuk data, tipe, dan pilihan nilainya tetap milik spec.
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf687/4.0.0
+title: { id: Stok, en: Stock }
+
+resources:
+  - name: ProductStock
+    status: productStockStatusType                       # spec tidak memakai nama status, state, atau lifecycleStatus
+    fields:
+      - { name: product, label: { id: Barang, en: Product }, at: stockedProduct.productOffering }   # nama pendek untuk jalur yang dalam
+    examples:
+      - { id: stk-1, name: Gudang pusat, productStockStatusType: available, productStockLevel: { amount: 3, units: pcs }, stockedProduct: { productOffering: { id: off-1, name: Contoh barang } } }
+      - { id: stk-2, name: Gudang timur, productStockStatusType: available, productStockLevel: { amount: 1, units: pcs }, stockedProduct: { productOffering: { id: off-2, name: Contoh lain } } }
+
+  - name: ReserveProductStock
+    called: [for, creationDate]                          # record tanpa nama disebut dengan isian ini: "ORD-202612-00012, 26 Des 2026 10.15"
+    status: reserveProductStockState
+    fields:
+      - { name: for, label: { id: Untuk, en: For }, at: "relatedEntity[role=reservedFor]" }
+      - { name: creationDate, initial: now, managed: true }
+      - name: reserveProductStockState
+        initial: inProgress
+        managed: true                                    # diisi service, seperti kata konformansi TMF687
+        labels:
+          accepted: { id: Ditahan, en: On hold }
+          inProgress: { id: Diproses, en: In progress }
+          done: { id: Selesai, en: Finished }
+          terminatedWithError: { id: Gagal, en: Failed }
+    actions:
+      - name: reserve
+        kind: create                                     # berjalan saat record ini dibuat: POST standar /reserveProductStock
+        about: ProductStock                              # di kanvas aksi ini milik Stok barang
+        label: { id: Pesan stok, en: Reserve stock }
+        hint: { id: Menahan sejumlah barang untuk sebuah pesanan. Ditolak bila stok tidak cukup., en: Holds a quantity of products for an order. Refused when there is not enough. }
+        icon: PackageCheck
+        ask:
+          - name: items
+            label: { id: Barang, en: Products }
+            at: reserveProductStockItem
+            of:
+              - { name: product, label: { id: Barang, en: Product }, at: requestedProduct.productOffering }
+              - { name: quantity, label: { id: Jumlah, en: Quantity }, at: quantityRequested.amount, min: 1 }
+          - { name: for, label: { id: Untuk, en: For }, at: "relatedEntity[0]", optional: true }
+        send: { "reserveProductStockItem[].id": "{n}", "relatedEntity[].role": reservedFor }   # yang diwajibkan spec tetapi tidak ditanyakan
+        to: accepted
+        failed: { to: terminatedWithError, set: { "reserveProductStockItem[].reserveProductStockState": terminatedWithError } }
+        effects:
+          - do: subtract
+            each: reserveProductStockItem
+            record:
+              find: ProductStock
+              where:
+                stockedProduct.productOffering.id: { from: item.requestedProduct.productOffering.id }   # harus sama; kosong = tidak ada yang cocok
+                id: { same: item.productStockRequested.id }                                             # hanya membatasi bila disebut
+                place.id: { same: place.id }
+                productStockStatusType: available
+              none: no-stock
+            field: productStockLevel
+            amount: { from: item.quantityRequested }
+            min: 0
+            refuse: not-enough
+            fill: { productStockReserved: { from: record }, quantityReserved: { from: item.quantityRequested }, reserveProductStockState: accepted }
+        refusals:
+          not-enough: { id: Stok tidak cukup, en: Not enough in stock }
+          no-stock: { id: Barang ini belum punya stok, en: There is no stock of this product }
+        undo: release
+        example: { input: { items: [{ product: { id: off-1 }, quantity: 2 }] } }
+
+      - name: release
+        about: ProductStock
+        label: { id: Lepas stok, en: Release stock }
+        hint: { id: Mengembalikan barang yang ditahan ke stok., en: Puts the products on hold back in stock. }
+        icon: PackageOpen
+        from: [accepted]
+        to: done
+        set: { validFor.endDateTime: now, "reserveProductStockItem[].reserveProductStockState": done }
+        effects:
+          - do: add
+            each: reserveProductStockItem
+            record: item.productStockReserved
+            none: stock-gone
+            field: productStockLevel
+            amount: { from: item.quantityReserved }
+            fill: { quantityReserved.amount: 0 }
+        refusals:
+          stock-gone: { id: Catatan stok asalnya sudah dihapus, en: The stock it came from has been deleted }
+        undo: { never: { id: Barang yang sudah dilepas bisa langsung dipakai pesanan lain. Pesan lagi bila masih perlu., en: Others can take the products at once. Reserve again if they are still needed. } }

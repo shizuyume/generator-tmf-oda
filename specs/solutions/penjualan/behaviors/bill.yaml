@@ -1,0 +1,61 @@
+# Perilaku component bill pada aplikasi Penjualan (02-daftar-kemampuan.md). Diambil dari docs/solution-engine/kontrak/behavior.example.yaml:
+# bahasanya dijelaskan di sana. Bentuk data, tipe, dan pilihan nilainya tetap milik spec.
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf678/5.0.0
+title: { id: Tagihan, en: Bills }
+
+resources:
+  - name: CustomerBill
+    called: [billNo]
+    status: state
+    fields:
+      - { name: billNo, label: { id: Nomor tagihan, en: Bill number }, autoNumber: "INV-{yyyy}{MM}-{00000}" }
+      - { name: state, initial: new }
+      - { name: category, labels: { normal: { id: Tagihan biasa, en: Regular bill }, credit note: { id: Nota kredit, en: Credit note } } }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[role=Customer].partyOrPartyRole", personal: true }
+    actions:
+      - name: issue
+        kind: create                                     # spec tidak punya POST /customerBill, jadi alamatnya POST /customerBill/issue
+        label: { id: Terbitkan tagihan, en: Issue a bill }
+        icon: ReceiptText
+        ask:
+          - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[0].partyOrPartyRole", with: { "@type": PartyRef }, personal: true }   # spec menerima PartyRef atau PartyRoleRef
+          - { name: amount, label: { id: Jumlah, en: Amount }, at: taxIncludedAmount }
+          - { name: due, label: { id: Jatuh tempo, en: Due on }, at: paymentDueDate, optional: true }
+          - { name: subject, label: { id: Untuk, en: For }, type: text, maxLength: 255 }   # isian lepas: bukan atribut tagihan, dipakai efek di bawah
+        send: { "relatedParty[].role": Customer }
+        to: new
+        set: { amountDue: { from: taxIncludedAmount }, remainingAmount: { from: taxIncludedAmount }, billDate: now, category: normal, runType: offCycle, lastUpdate: now }
+        effects:
+          - do: create                                   # rincian tagihan
+            resource: AppliedCustomerBillingRate
+            set: { name: { from: ask.subject }, date: now, isBilled: true, taxIncludedAmount: { from: taxIncludedAmount }, appliedBillingRateType: appliedBillingCharge, bill: { from: this } }
+        undo: withdraw
+        example: { input: { customer: { id: par-1, name: Contoh pelanggan, "@referredType": Individual }, amount: { unit: IDR, value: 12000000 }, subject: Pesanan contoh } }
+
+      - name: withdraw                                   # tagihan yang sudah terbit tidak dihapus: ditutup dengan nota kredit
+        label: { id: Batalkan tagihan, en: Withdraw the bill }
+        hint: { id: Menutup tagihan dengan nota kredit sebesar sisanya., en: Closes the bill with a credit note for what is left of it. }
+        icon: ReceiptText
+        tone: danger
+        from: [new, onHold, validated, sent]
+        to: settled
+        set: { remainingAmount.value: 0, lastUpdate: now }
+        effects:
+          - do: create
+            resource: CustomerBill
+            as: credit
+            set:
+              category: credit note
+              state: settled
+              runType: offCycle
+              billDate: now
+              lastUpdate: now
+              billingAccount: { from: billingAccount }
+              relatedParty: { from: relatedParty }
+              taxIncludedAmount: { from: remainingAmount }
+          - { do: append, list: appliedPayment, set: { appliedAmount: { from: remainingAmount }, payment: { from: credit } } }
+        refusals:
+          status: { id: Tagihan sudah dibayar atau sudah ditutup, en: The bill has been paid or closed already }
+        undo: { never: { id: Nota kredit yang sudah terbit tidak ditarik lagi. Terbitkan tagihan baru., en: A credit note is not taken back. Issue a new bill. } }
