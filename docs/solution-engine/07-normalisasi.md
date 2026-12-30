@@ -19,6 +19,8 @@ node generators/be-nest/tools/normal-check.mjs                              # at
 bash generators/be-go/scripts/compile-sweep.sh <folder kosong> -- --normal full   # semua spec dikompilasi, dan isi lengkapnya pergi-pulang di memori
 ```
 
+Hasil sweep atas semua 131 spec di `documents/` (29 dan 30 Desember, kode trunk 26b573ad dan 74a6339f): **130 dikompilasi, lolos `go vet`, dan uji resource-nya lulus**. Satu-satunya yang gagal `tmf685/3.0.0`, yang spec-nya tidak bisa dibaca (bagian 7).
+
 ## 2. Aturan dan wujudnya
 
 | # | Aturan | Wujud di tabel | Contoh |
