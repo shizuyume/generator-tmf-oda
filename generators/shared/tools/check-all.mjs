@@ -243,6 +243,12 @@ const gates = [
     ok: out => /^(PASS|SKIP)/m.test(out) && !/^FAIL/m.test(out),
     summary: out => out.match(/^(PASS|SKIP).*$/m)?.[0].slice(6) ?? '',
   },
+  {
+    name: 'solution deploy (deploy/: settings the program knows, nothing secret, one public port each, ports and components as in the model)',
+    cmd: ['shared/solution/tools/deploy-check.mjs'],
+    ok: out => /^PASS/m.test(out) && !/^FAIL/m.test(out),
+    summary: out => out.match(/^PASS.*$/m)?.[0].slice(6) ?? '',
+  },
   /* ---- FE neudela adapter (Vite, neudela-fe/v1 spec) ---- */
   {
     name: 'FE neudela template ⇄ results/fe-neudela/neudela-lab (styles, tokens, template package, emitApp)',

@@ -3,15 +3,17 @@
  * `tmfgen solution run` and `stop` on a real database (01-yaml-aplikasi.md, T9). A small application of two
  * components, buy (nobody signs in) and check (people sign in there), in folders whose names have spaces, with a .env
  * of CRLF lines behind a byte order mark. run stops before it starts anything when .env is not filled, the memory is
- * too little, a port is taken, or the database is not there. One service listens at its port and nowhere else; with
- * --split and with two services the front door has the port of the application and the services the ones after it;
- * stop works from another terminal; and run killed by force leaves no process. No secret is in what run says.
+ * too little, a port is taken, the database is not there, or a migration has a MANUAL step. RabbitMQ that does not
+ * answer is said, and the services start all the same. One service listens at its port and nowhere else; with
+ * --split and with two services the front door has the port of the application and the services the ones after it,
+ * as deploy/local/ says; stop works from another terminal; and run killed by force leaves no process. No secret is in
+ * what run says.
  *
  *   SOLUTION_TEST_DATABASE_URL=postgres://…/<name>_test node generators/shared/solution/tools/solution-run-test.mjs
  *
  * Needs Go. The database has to be disposable and its name has to end with _test: what the two components and the
  * platform keep there is removed first. Without SOLUTION_TEST_DATABASE_URL (or TEST_DATABASE_URL) it says SKIP.
- * Everything listens on 127.0.0.1, at ports 4881 to 4883.
+ * Everything listens on 127.0.0.1, at ports 4881 to 4883; nothing may listen at 4889, where RabbitMQ is said to be.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -20,6 +22,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { CLI, GENERATORS, WORK } from '../../paths.mjs';
+import { readEnv } from '../env.mjs';
 
 const DB = process.env.SOLUTION_TEST_DATABASE_URL || process.env.TEST_DATABASE_URL;
 if (!DB) {
@@ -56,8 +59,9 @@ const domain = (name) => path.join(GENERATORS, 'be-go', 'internal', 'domain', 't
 const KEY = `run-test-key-${crypto.randomBytes(6).toString('hex')}`;
 const SEED = `seed-${crypto.randomBytes(6).toString('hex')}`;
 const ENTRY = `entry-${crypto.randomBytes(24).toString('hex')}`;
+const RABBIT = `rabbit-${crypto.randomBytes(6).toString('hex')}`;
 const password = decodeURIComponent(new URL(DB).password);
-const secrets = [password, KEY, SEED, ENTRY].filter((s) => s.length >= 3);
+const secrets = [password, KEY, SEED, ENTRY, RABBIT].filter((s) => s.length >= 3);
 const leaked = (text) => secrets.some((s) => text.includes(s));
 
 fs.rmSync(ROOT, { recursive: true, force: true });
@@ -227,6 +231,17 @@ r = tmfgen(['run', YAML]);
 await nothingStarted('a database that is not there', r);
 check('a database that is not there: run says how to make it', /database .*_test belum ada/.test(r.out) && /--create-database/.test(r.out), r.out);
 
+// a step of a migration that somebody has to write first (3.10)
+const migration = fs.readdirSync(path.join(OUT, 'backend', 'migrations', 'buy')).find((f) => f.endsWith('.up.sql'));
+const written = fs.readFileSync(path.join(OUT, 'backend', 'migrations', 'buy', migration), 'utf8');
+const manual = `${written.replace(/\n?$/, '\n')}-- MANUAL: buy_supplier.name changed; write the conversion by hand.\n`;
+fs.writeFileSync(path.join(OUT, 'backend', 'migrations', 'buy', migration), manual);
+dotenv([`DATABASE_URL=${DB}`]);
+r = tmfgen(['run', YAML]);
+await nothingStarted('a MANUAL step', r);
+check('a MANUAL step: run names its file and line', r.out.includes(`backend/migrations/buy/${migration}:${manual.split('\n').length - 1}  MANUAL: buy_supplier.name changed`), r.out);
+fs.writeFileSync(path.join(OUT, 'backend', 'migrations', 'buy', migration), written);
+
 // what an earlier run left in the database is no business of this one
 if (fs.existsSync(PROGRAM)) {
   const down = spawnSync(PROGRAM, ['migrate', 'down', '--all'], {
@@ -283,12 +298,28 @@ check('two services and a front door need more memory than one service', r.code 
 if (check('two services start', now, run.out())) {
   check('two services: where people sign in first, the front door last', JSON.stringify(now.processes.map((p) => p.name)) === JSON.stringify(['runtest-check', 'runtest-buy', 'runtest']), JSON.stringify(now.processes));
   ownPorts('two services', now, { runtest: PORT, 'runtest-buy': PORT + 1, 'runtest-check': PORT + 2 });
+  for (const p of now.processes) {
+    const file = path.join(OUT, 'deploy', 'local', `${p.name}.env`);
+    const s = fs.existsSync(file) ? readEnv(fs.readFileSync(file, 'utf8')) : {};
+    check(`two services: deploy/local/${p.name}.env says what run started`, s.PORT === String(p.port) && (s.COMPONENTS ?? '') === p.components.join(','), JSON.stringify({ file: s, started: p }));
+  }
   const answer = await get(`http://127.0.0.1:${PORT}/api/procurement/v1/supplier`, { 'X-API-Key': KEY });
   check('two services: the front door finds buy', answer.status === 200 && answer.body.includes('Acme Industrial'), JSON.stringify(answer).slice(0, 400));
   const pids = now.processes.map((p) => p.pid);
   const stop = await stopped('two services', run);
   check('two services: no process is left', pids.every((pid) => !alive(pid)) && !fs.existsSync(STATE));
   check('two services: no secret in what run and stop say', !leaked(run.out()) && !leaked(stop.out));
+}
+
+// ── RabbitMQ that does not answer: the services start and are ready, and events wait (5) ──
+dotenv([`DATABASE_URL=${DB}`, `API_KEY=${KEY}`, 'RBAC_FILE=outside.yaml', `RABBITMQ_URL=amqp://runtest:${RABBIT}@127.0.0.1:${PORT + 8}/runtest`]);
+({ run, now } = await ready([], 3));
+if (check('without RabbitMQ answering, the services start', now, run.out())) {
+  check('run says that RabbitMQ does not answer', new RegExp(`RabbitMQ di 127\\.0\\.0\\.1:${PORT + 8} belum menjawab`).test(run.out()), run.out());
+  const answer = await get(`http://127.0.0.1:${PORT}/api/procurement/v1/supplier`, { 'X-API-Key': KEY });
+  check('and the application answers meanwhile', answer.status === 200 && (await get(`http://127.0.0.1:${PORT + 1}/ready`)).status === 200, JSON.stringify(answer).slice(0, 300));
+  const stop = await stopped('without RabbitMQ', run);
+  check('without RabbitMQ: no secret in what run and stop say, the password of RABBITMQ_URL neither', !leaked(run.out()) && !leaked(stop.out));
 }
 
 for (const f of failures) console.log(`FAIL  ${f}`);
