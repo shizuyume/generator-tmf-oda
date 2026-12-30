@@ -26,7 +26,8 @@ import (
 	"tmfoda/templates"
 )
 
-// Exit codes. 2, 3 and 9 match tmfgen's CLI so scripts can treat both alike.
+// Exit codes. 2, 3 and 9 match tmfgen's CLI so scripts can treat both alike; ExitBreaking (8) is in
+// capabilities.go.
 const (
 	ExitOK        = 0
 	ExitFailure   = 1
@@ -115,6 +116,7 @@ func newRoot(stdout, stderr io.Writer) *cobra.Command {
 		planCmd(g),
 		emitCmd(g),
 		solutionCmd(g),
+		capabilitiesCmd(g),
 		flow.Command(),
 	)
 	return root

@@ -2,7 +2,8 @@
 /**
  * What `tmfgen solution generate` writes: the same twice in a row, and the same backend/ in every topology, because
  * a service is the one program run with some of its components (D5). Only solution.lock.json tells them apart. A
- * generated file that was changed by hand stops everything, and --force writes over it.
+ * generated file that was changed by hand stops everything, and --force writes over it; so does what the components
+ * can do when it breaks what they could do before (code 8), and --accept-breaking writes it.
  *
  *   node shared/solution/tools/solution-golden.mjs
  *
@@ -51,11 +52,11 @@ const differences = (a, b) => [...new Set([...a.keys(), ...b.keys()])].filter((k
  * The fixture in one topology, generated into a folder of its own. Its copy is as deep below generators/ as the
  * fixture itself, because it refers to a file of the Go generator.
  */
-async function plan(mode, { force = false, bff = null, folder = mode } = {}) {
+async function plan(mode, { force = false, acceptBreaking = false, bff = null, folder = mode, edit = (text) => text } = {}) {
   const dir = path.join(ROOT, folder, 'small');
   const results = path.join(ROOT, folder, 'results');
   fs.mkdirSync(dir, { recursive: true });
-  let text = right.replace('mode: single', `mode: ${mode}`);
+  let text = edit(right.replace('mode: single', `mode: ${mode}`));
   if (bff) {
     fs.writeFileSync(path.join(dir, 'door.bff.yaml'), bff);
     text += '\nbff: [door.bff.yaml]\n';
@@ -63,7 +64,7 @@ async function plan(mode, { force = false, bff = null, folder = mode } = {}) {
   fs.writeFileSync(path.join(dir, 'solution.yaml'), text);
   const found = await checkSolution(path.join(dir, 'solution.yaml'), { results });
   if (!found.model) throw new Error(`the fixture in ${mode} is wrong:\n${written(found)}`);
-  const out = await planned(found.model, { results, force });
+  const out = await planned(found.model, { results, force, acceptBreaking });
   return { ...out, out: path.join(results, 'small') };
 }
 
@@ -116,6 +117,16 @@ check('and the door carries out what it says', carried && carried.views.length =
 const wrongView = await plan('single', { bff: view('party.individu'), folder: 'bff-wrong' });
 check('a bff file that names what is not there stops generate, with its line',
   wrongView.problems.some((p) => p.file === 'door.bff.yaml' && p.line > 1 && /party\.individu tidak ada/.test(p.what)), JSON.stringify(wrongView.problems));
+
+// ── what the components can do, compared with what they could do the last time ──
+await generated(await plan('single', { folder: 'breaking' }));
+const withoutCheck = (text) => text.replace(/\n  - \{ id: check, domain: [^\n]+/, '').replace('[party, catalog, check]', '[party, catalog]');
+const stopped = await plan('single', { folder: 'breaking', edit: withoutCheck }).then(() => null, (err) => err);
+check('a component taken out takes what it could do with it: generate stops with code 8 and says so',
+  stopped?.code === 8 && /\n  check: gone\n/.test(stopped.what) && /--accept-breaking/.test(stopped.what), stopped?.stack ?? 'it did not stop');
+const accepted = await plan('single', { folder: 'breaking', edit: withoutCheck, acceptBreaking: true });
+check('with --accept-breaking it goes on, and says what breaks', !accepted.problems.length && accepted.given.results.backend.warnings.includes('check: breaks: gone'),
+  JSON.stringify(accepted.given.results.backend.warnings));
 
 for (const f of failures) console.log(`FAIL  ${f}`);
 console.log(failures.length ? `${failures.length} of ${passed + failures.length} checks failed` : `PASS  ${passed} checks of what generate writes (${first.size} files)`);

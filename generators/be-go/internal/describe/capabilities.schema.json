@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "capabilities/v1",
+  "title": "Daftar kemampuan satu component (capabilities/v1)",
+  "description": "Pemilik: tahap 2. Dihasilkan generator, tidak ditulis tangan. Dibaca mesin alur (tahap 3), portal (tahap 4), dan kanvas (tahap 5). Penjelasannya di 02-daftar-kemampuan.md bagian 3.2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "component", "title", "language", "source", "revision", "basePath", "resources", "events", "actions", "queries"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "apiVersion": { "const": "capabilities/v1" },
+    "component": { "$ref": "#/$defs/componentId" },
+    "title": { "$ref": "#/$defs/text" },
+    "language": { "enum": ["id", "en"], "description": "Bahasa semua title di file ini." },
+    "source": {
+      "description": "Asal component: spec TMF, YAML domain, mesin alur sendiri, atau API sistem lain.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "spec": { "type": "string", "pattern": "^tmf[0-9]+/[0-9.]+$" },
+        "domain": { "$ref": "#/$defs/text" },
+        "builtin": { "$ref": "#/$defs/text" },
+        "openapi": { "$ref": "#/$defs/text" }
+      }
+    },
+    "revision": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "Sidik isi file tanpa revision dan $comment. Berubah = ada yang berubah." },
+    "basePath": { "type": "string", "pattern": "^/" },
+    "server": {
+      "description": "Hanya untuk API sistem lain: nama pengaturan yang berisi alamat dan rahasianya, tidak pernah nilainya.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["urlEnv"],
+      "properties": { "urlEnv": { "$ref": "#/$defs/env" }, "secretEnv": { "$ref": "#/$defs/env" } }
+    },
+    "resources": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/resource" } },
+    "events": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.(created|changed|stateChanged|deleted|informationRequired)$" },
+      "additionalProperties": { "$ref": "#/$defs/event" }
+    },
+    "actions": { "type": "object", "propertyNames": { "$ref": "#/$defs/fullName" }, "additionalProperties": { "$ref": "#/$defs/action" } },
+    "queries": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.find$" },
+      "additionalProperties": { "$ref": "#/$defs/query" }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+    "componentId": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}$", "description": "id di solution.yaml." },
+    "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]*$" },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "resourceName": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*$", "description": "<component>.<resource>" },
+    "fullName": { "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}\\.[A-Za-z][A-Za-z0-9-]*\\.[A-Za-z][A-Za-z0-9-]*$", "description": "<component>.<resource>.<aksi>" },
+    "path": {
+      "description": "Letak nilai di JSON: a.b, daftar[] (semua baris), daftar[0], daftar[kunci=nilai] (baris pertama yang cocok).",
+      "type": "string",
+      "pattern": "^[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[@A-Za-z_][@A-Za-z0-9_-]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$"
+    },
+    "scalar": { "type": ["string", "number", "boolean"] },
+    "target": {
+      "description": "Resource yang dituju: satu, beberapa, atau null bila pemiliknya tidak ada di aplikasi ini.",
+      "oneOf": [{ "$ref": "#/$defs/resourceName" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/resourceName" } }, { "type": "null" }]
+    },
+    "value": {
+      "description": "Satu nilai: field sebuah record, isian aksi, atau keluarannya. Bagian nilai: quantity = amount, units; money = value, unit; period = startDateTime, endDateTime; reference = id, name.",
+      "type": "object",
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "enum": ["text", "number", "integer", "boolean", "date", "time", "datetime", "choice", "money", "quantity", "period", "reference", "record", "list", "file"] },
+        "title": { "$ref": "#/$defs/text" },
+        "help": { "$ref": "#/$defs/text" },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "object", "additionalProperties": false, "required": ["value", "title"], "properties": { "value": { "$ref": "#/$defs/scalar" }, "title": { "$ref": "#/$defs/text" } } }
+        },
+        "open": { "type": "boolean", "description": "choice: nilai lain di luar options masih mungkin ada." },
+        "to": { "$ref": "#/$defs/target" },
+        "of": { "type": "object", "minProperties": 1, "description": "list: isi satu baris. Kunci `this` = baris itu sendiri, untuk daftar rujukan (kategori sebuah barang)." },
+        "hidden": { "type": "boolean", "description": "Dipakai mesin, tidak ditampilkan." },
+        "personal": { "type": "boolean", "description": "Data pribadi: disamarkan di riwayat proses." }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "choice" } } }, "then": { "required": ["options"] }, "else": { "not": { "anyOf": [{ "required": ["options"] }, { "required": ["open"] }] } } },
+        { "if": { "properties": { "type": { "enum": ["reference", "record"] } } }, "then": { "required": ["to"] }, "else": { "not": { "required": ["to"] } } },
+        { "if": { "properties": { "type": { "const": "list" } } }, "then": { "required": ["of"] }, "else": { "not": { "required": ["of"] } } }
+      ]
+    },
+    "field": {
+      "$ref": "#/$defs/value",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": { "$ref": "#/$defs/path", "description": "Letaknya di record bila berbeda dari kuncinya." },
+        "param": { "$ref": "#/$defs/text", "description": "API sistem lain: nama parameter pencariannya bila berbeda." },
+        "of": { "additionalProperties": { "$ref": "#/$defs/field" }, "propertyNames": { "$ref": "#/$defs/path" } }
+      }
+    },
+    "input": {
+      "$ref": "#/$defs/value",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": { "$ref": "#/$defs/path", "description": "Letaknya di isi permintaan. Tanpa ini: kuncinya sendiri, atau {kunci} di call.path." },
+        "required": { "type": "boolean" },
+        "default": {},
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "maxLength": { "type": "integer", "minimum": 1 },
+        "with": { "type": "object", "description": "reference: nilai tetap yang ikut dikirim bersama id dan name.", "additionalProperties": { "$ref": "#/$defs/scalar" } },
+        "of": { "additionalProperties": { "$ref": "#/$defs/input" }, "propertyNames": { "$ref": "#/$defs/name" } }
+      }
+    },
+    "output": {
+      "$ref": "#/$defs/value",
+      "unevaluatedProperties": false,
+      "properties": {
+        "at": { "description": "Letaknya di jawaban, atau header:<nama>. Tanpa ini: seluruh isi jawaban.", "anyOf": [{ "$ref": "#/$defs/path" }, { "type": "string", "pattern": "^header:[A-Za-z0-9-]+$" }] },
+        "of": { "additionalProperties": { "$ref": "#/$defs/field" } }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "nameField", "path", "fields"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "plural": { "$ref": "#/$defs/text" },
+        "nameField": {
+          "description": "Field yang menjadi sebutan recordnya; beberapa field digabung dengan koma, dua teks berurutan dengan spasi (Budi Santoso), yang kosong dilewati. Tidak pernah memuat field personal, karena sebutan ikut tampil di riwayat proses. null: belum ada, jadi record ini tidak ditawarkan di pemilih.",
+          "oneOf": [{ "$ref": "#/$defs/path" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/path" } }, { "type": "null" }]
+        },
+        "path": { "type": "string", "pattern": "^/" },
+        "fields": { "type": "object", "propertyNames": { "$ref": "#/$defs/path" }, "additionalProperties": { "$ref": "#/$defs/field" } },
+        "states": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "moves"],
+          "properties": {
+            "field": { "$ref": "#/$defs/path", "description": "Field yang berisi status; nilainya ada di options field itu." },
+            "moves": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["from", "to", "action"],
+                "properties": { "from": { "type": ["string", "null"], "description": "null = record baru." }, "to": { "type": "string" }, "action": { "$ref": "#/$defs/fullName" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "resource", "eventType", "exchange", "permission"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "resource": { "$ref": "#/$defs/name" },
+        "eventType": { "$ref": "#/$defs/text" },
+        "exchange": { "$ref": "#/$defs/text" },
+        "at": { "$ref": "#/$defs/path", "description": "Letak record di isi event. Tanpa ini: event.<resource>." },
+        "permission": { "$ref": "#/$defs/text" }
+      }
+    },
+    "call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "path"],
+      "properties": {
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": { "type": "string", "pattern": "^/", "description": "Relatif terhadap basePath. {kunci} diganti id dari isian itu." },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "fixed": { "type": "object", "description": "Nilai tetap di isi permintaan, per letak. Baris daftar hanya diisi bila barisnya ada. {n} = nomor baris.", "propertyNames": { "$ref": "#/$defs/path" }, "additionalProperties": { "$ref": "#/$defs/scalar" } },
+        "idempotent": { "type": "boolean", "description": "Aman dikirim ulang dengan kunci yang sama dan teks isi yang sama persis." },
+        "keyHeader": { "type": "string", "description": "Bawaan Idempotency-Key." },
+        "keptFor": { "type": "string", "pattern": "^(forever|[1-9][0-9]*[mhdw])$", "description": "Berapa lama kuncinya diingat, beserta jawabannya. Tanpa ini: 24h." }
+      }
+    },
+    "refusal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "title"],
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "title": { "$ref": "#/$defs/text" },
+        "match": {
+          "description": "Cara mengenalinya di jawaban API sistem lain. Component sendiri: problem = code.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": { "status": { "type": "integer", "minimum": 400, "maximum": 499 }, "at": { "$ref": "#/$defs/path" }, "is": { "$ref": "#/$defs/scalar" } },
+          "dependentRequired": { "at": ["is"], "is": ["at"] }
+        }
+      }
+    },
+    "undo": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action", "input"],
+          "properties": {
+            "action": { "$ref": "#/$defs/fullName" },
+            "input": { "type": "object", "description": "Isian aksi kebalikannya: input.<kunci> atau output.<kunci> langkah yang dibatalkan.", "additionalProperties": { "type": "string", "pattern": "^(input|output)\\..+" } },
+            "title": { "$ref": "#/$defs/text" }
+          }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["never"], "properties": { "never": { "$ref": "#/$defs/text", "description": "Mengapa tidak bisa dibatalkan, untuk dibaca pengguna." } } }
+      ]
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "resource", "kind", "call", "input", "output", "refusals", "undo", "permission"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" },
+        "icon": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "Nama ikon lucide." },
+        "tone": { "enum": ["brand", "neutral", "danger"] },
+        "confirm": { "$ref": "#/$defs/text" },
+        "resource": { "$ref": "#/$defs/name", "description": "Di kanvas, aksi ini tampil di bawah resource ini." },
+        "kind": { "enum": ["change", "create"] },
+        "from": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "to": { "type": "string" },
+        "call": { "$ref": "#/$defs/call" },
+        "input": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/input" }, "description": "Pada kind change, isian `record` adalah record yang diubah." },
+        "output": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/output" }, "description": "`record` = record sesudah aksi, dengan semua field-nya. `done` = nomor pelaksanaan, dipakai saat membatalkan." },
+        "does": { "type": "array", "items": { "$ref": "#/$defs/text" }, "description": "Akibatnya di record lain, dalam kalimat biasa." },
+        "emits": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" }, "description": "Kejadian yang bisa ditimbulkannya, untuk menemukan alur yang memicu dirinya sendiri." },
+        "refusals": { "type": "array", "items": { "$ref": "#/$defs/refusal" } },
+        "undo": { "$ref": "#/$defs/undo" },
+        "permission": { "$ref": "#/$defs/text" },
+        "example": { "type": "object" },
+        "hidden": { "type": "boolean", "description": "Dipakai mesin saat membatalkan, tidak ditawarkan di kanvas." },
+        "retired": {
+          "description": "Masih berjalan, tetapi tidak ditawarkan lagi untuk alur baru.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["since"],
+          "properties": { "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }, "instead": { "$ref": "#/$defs/fullName" }, "why": { "$ref": "#/$defs/text" } }
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "resource", "call", "filters", "permission"],
+      "properties": {
+        "title": { "$ref": "#/$defs/text" },
+        "resource": { "$ref": "#/$defs/name" },
+        "call": { "$ref": "#/$defs/call" },
+        "filters": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/path" }, "description": "Field resource yang bisa dicari; `id` selalu bisa. Selalu dikirim sebagai `filter=` (TMF630), satu per lingkup: letak biasa menjadi $[?(@.letak=='nilai')], dan daftar[kunci=isi].sisa menjadi daftar[?(@.kunci=='isi' && @.sisa=='nilai')]. Untuk reference ditambah .id. Tanda ' dan \\ di dalam nilai diawali \\. API sistem lain: `param` field itu." },
+        "permission": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

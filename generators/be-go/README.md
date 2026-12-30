@@ -28,6 +28,17 @@ bin/tmfoda --profile enterprise emit --domain internal/domain/testdata/procureme
 cd ../../results/be-go/revenue-sharing-algorithm-service && make verify   # gofmt + vet + unit test
 ```
 
+**Daftar kemampuan** (`api/<component>/capabilities.json` di solution, [02-daftar-kemampuan.md](../../docs/solution-engine/02-daftar-kemampuan.md)):
+
+```bash
+bin/tmfoda capabilities diff lama.json baru.json [--used used.json]   # merusak, perlu dilihat, aman; kode keluar 8 bila merusak
+bin/tmfoda capabilities diff lama.json http://127.0.0.1:4720/tmf-api/stock/v4   # service yang berjalan; kunci dari API_KEY
+bin/tmfoda capabilities check <solution>/backend/api                 # skema capabilities/v1, dan nama di dalamnya saling menunjuk
+bin/tmfoda capabilities names ../../documents/tmf687/4.0.0 [--all]   # nama yang belum ada di specs/names, sebagai kerangka
+```
+
+`--used` berisi jawaban `GET /catalog/used` orchestrator; yang tampil hanya perubahan atas yang dipakai alur. `tmfgen solution generate` (dan `tmfoda solution`) membandingkan setiap daftar baru dengan yang ada di folder hasil, dan berhenti dengan kode 8 bila ada yang merusak, kecuali `--accept-breaking`.
+
 **Opsi `emit`:**
 - `-n` nama service
 - `-r` direktori tujuan (default `results/be-go`, dari `tmfoda.yaml`)

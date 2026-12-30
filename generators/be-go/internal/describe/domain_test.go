@@ -33,7 +33,11 @@ func TestDomainList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := schema(t).Validate(inst); err != nil {
+	s, err := schema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(inst); err != nil {
 		t.Errorf("the list does not fit its schema: %v", err)
 	}
 	l, err := capability.Parse(data)

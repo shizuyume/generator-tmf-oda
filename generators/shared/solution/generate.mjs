@@ -50,12 +50,13 @@ function moved(model, lock, confirmed) {
  * What generating a solution would do. Nothing is written.
  *
  * @param {object} model
- * @param {{ results: string, force?: boolean, moved?: string[] }} options moved: components whose data was copied
+ * @param {{ results: string, force?: boolean, acceptBreaking?: boolean, moved?: string[] }} options moved: components whose
+ *   data was copied; acceptBreaking: what the components can do may break what they could do before (otherwise code 8)
  */
-export async function planned(model, { results, force = false, moved: confirmed = [], steps = STEPS }) {
+export async function planned(model, { results, force = false, acceptBreaking = false, moved: confirmed = [], steps = STEPS }) {
   const out = path.join(results, model.name);
   const lock = readLock(results, model.name);
-  const given = { out, force, lock, known: null, capabilities: {}, results: {} };
+  const given = { out, force, acceptBreaking, lock, known: null, capabilities: {}, results: {} };
   const problems = [];
   for (const step of ordered(steps)) {
     given.known = lock?.steps?.[step.name] ?? {};
