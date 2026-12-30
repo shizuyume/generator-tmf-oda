@@ -83,10 +83,37 @@ type Solution struct {
 	Title string // what people call the application
 	// SSO is how people sign in at a provider; nil when they only do so with a password.
 	SSO *SSO
+	// Doings are the actions of every component that has some, as the test of every action holds them to their list
+	// (02-daftar-kemampuan.md, T10).
+	Doings []DoingPlan
 	// Collections are the resources of every component, as others ask for their records (platform/refs).
 	Collections []RefCollection
 	// Rules are the references a component asks the owners about before it stores a record (01-yaml-aplikasi.md, 3.7).
 	Rules []RefRule
+}
+
+// DoingPlan is what the test of every action knows of one action beside its list.
+type DoingPlan struct {
+	Component, Name string   // Name: in full, parts.partOrder.hold
+	Segment         string   // the resource of the record it is done to, or that it makes
+	Writes          []Writes // what it may change of the records that are there, by resource
+	Makes           []string // the resources it may add records to, by the segment of their address
+	From            []string // the status its record has to have; none = any
+	// Table and Column keep the status of its record; Status is that attribute. Empty when it makes its record.
+	Table, Column, Status string
+	// Takes are the amounts it takes away that may not go below a floor: too much is refused.
+	Takes []Take
+}
+
+// Take is an amount an action takes away from the records of a resource, and what has to stay.
+type Take struct {
+	Segment, Field, Min string // Min: decimal
+}
+
+// Writes are the attributes an action may change of the records of one resource.
+type Writes struct {
+	Segment string
+	Attrs   []string
 }
 
 // RefCollection is how the records of one resource of a component are asked for.

@@ -20,3 +20,4 @@ resources:
           - { name: order, label: { id: Pesanan, en: Order }, at: productOrder }
         to: done
         undo: { never: { id: Yang dibatalkan tidak dihidupkan lagi., en: What is cancelled stays so. } }
+        example: { input: { order: { id: PO-1 } } }

@@ -139,6 +139,7 @@ func TestBehaviorRefuses(t *testing.T) {
 		"an effect that says too much":        {replace("- { do: append, list: note,", "- { do: append, list: note, min: 1,"), "append says nothing about min"},
 		"text for a number":                   {replace("left.value: 0", "left.value: none"), "none does not fit a number"},
 		"a target that is not there":          {replace("find: Shelf", "find: Stock"), "there is no resource Stock"},
+		"what the test cannot make up":        {replace("        example: { input: { order: { id: PO-1 }, reason: Changed my mind } }\n", ""), "CancelPartOrder.cancel: give it an example"},
 	} {
 		_, err := parts(t, c.change)
 		if err == nil {

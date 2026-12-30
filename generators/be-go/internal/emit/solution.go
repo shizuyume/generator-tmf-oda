@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -402,8 +403,38 @@ func (s *solution) data(p profile.Profile) Data {
 		}
 	}
 	sol.Collections, sol.Rules = s.refs()
+	sol.Doings = s.doings()
 	return Data{Module: s.o.Module, Service: s.o.Solution.Name, Port: s.o.Port, Broker: s.o.Broker,
 		Caps: p.Capabilities, Components: s.comps, Solution: sol}
+}
+
+// doings are the actions of every component that has a behavior, in the order of the solution.
+func (s *solution) doings() []DoingPlan {
+	var out []DoingPlan
+	for _, in := range s.in {
+		comp := s.built[in.Place.Component]
+		if comp == nil || comp.Behavior == nil {
+			continue
+		}
+		for _, d := range comp.Behavior.Actions {
+			if d.Spec == nil { // not in the list either
+				continue
+			}
+			changes, makes := comp.Writes(d)
+			p := DoingPlan{Component: comp.Package, Name: d.Full, Segment: comp.SegmentOf(d), Makes: makes, From: d.From}
+			p.Table, p.Column, p.Status = comp.StatusOf(d)
+			for _, segment := range slices.Sorted(maps.Keys(changes)) {
+				p.Writes = append(p.Writes, Writes{Segment: segment, Attrs: changes[segment]})
+			}
+			for _, e := range d.Effects {
+				if e.Do == "subtract" && e.Min != "" {
+					p.Takes = append(p.Takes, Take{Segment: cmp.Or(comp.SegmentNamed(e.Resource), p.Segment), Field: e.Field, Min: e.Min})
+				}
+			}
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // refs are the addresses of the records of every component, and the references that are checked with their
