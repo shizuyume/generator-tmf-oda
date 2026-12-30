@@ -274,6 +274,42 @@ Pelepasan terjadi di transaksi yang sama dengan perubahan ini:
 - Pada `plan` (rencana untuk form yang berlaku dari `of`, di `place`, sampai `until`), saat dibuat dan saat tempat atau formnya berubah. Rencana yang sudah lewat tidak diperiksa, dan rencana yang ada selalu bisa diakhiri.
 - Saat versi form dipublikasikan, untuk semua rencana yang masih berlaku: 409 `no-checker`, dengan nama tempatnya di `message`.
 
+### 1.7 Behavior: aksi untuk API TM Forum (hanya di solution)
+
+Component TMF di `solution.yaml` boleh punya `behavior: behaviors/<nama>.yaml` (`behavior/v1`, skema `internal/domain/behavior.schema.json`; contoh nyata: `specs/solutions/penjualan/behaviors/`). Bahasanya bahasa `actions` di atas. Bentuk data, tipe, dan pilihan nilainya tetap milik spec, jadi tidak ditulis lagi. Arti tiap kunci: `docs/solution-engine/02-daftar-kemampuan.md` 3.3.
+
+```yaml
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf687/4.0.0
+resources:
+  - name: ReserveProductStock
+    called: [for, creationDate]            # sebutan record tanpa nama
+    status: reserveProductStockState       # bila namanya bukan status, state, atau lifecycleStatus
+    fields: [{ name: creationDate, initial: now, managed: true }]
+    examples: [{ id: rps-1, … }]           # record awal; menggantikan contoh spec
+    actions:
+      - name: reserve
+        kind: create                       # berjalan saat record dibuat: POST standar, atau POST /<koleksi>/<aksi>
+        about: ProductStock                # resource tempat aksi tampil di kanvas
+        ask: [{ name: items, at: reserveProductStockItem, of: [{ name: quantity, at: quantityRequested.amount, min: 1 }] }]
+        send: { "reserveProductStockItem[].id": "{n}" }   # yang diwajibkan spec tetapi tidak ditanyakan
+        to: accepted
+        failed: { to: terminatedWithError } # untuk klien TMF yang tidak meminta Prefer: handling=strict
+        effects:
+          - { do: subtract, each: reserveProductStockItem, record: { find: ProductStock, where: { … } },
+              field: productStockLevel, amount: { from: item.quantityRequested }, min: 0, refuse: not-enough }
+        refusals: { not-enough: Stok tidak cukup }
+        undo: release                      # auto | aksi kebalikannya | { never: <alasan> }
+        example: { input: { items: [{ product: { id: off-1 }, quantity: 2 }] } }
+```
+
+- Efek (`do`): `change`, `add`, `subtract`, `create`, `append`. Satu aksi = satu transaksi; record yang disentuh dikunci menurut tabel lalu id. Record dan baris yang dibuat efek mendapat `@type` yang diminta spec versi 5.
+- Klien TMF biasa tidak merasakan bedanya: `POST` standar tetap menjawab `201`, dan aksi yang ditolak memberinya record berstatus `failed`. Pemanggil yang mengirim `Prefer: handling=strict` (orchestrator, BFF) mendapat `409` dengan kode penolakannya.
+- Aksi yang meminta lebih dari recordnya harus punya `example`, kecuali ia kebalikan aksi lain: uji tiap aksi (`test/integration/actions_test.go`) memakainya. Tanpa itu generate berhenti.
+- Nama yang tidak bisa disembunyikan (resource, status dan setiap nilainya, nilai pilihan isian wajib) diambil dari behavior, lalu `specs/names/<spec>.yaml`. Bila tidak ada, generate berhenti (kode 9) dan menyebut semuanya sekaligus.
+- `PATCH` tetap seperti spec. Efek hanya berjalan lewat aksi.
+
 ## 2. Kesalahan
 
 Badan yang sudah ada ditambah dua hal: `problem` (sebab yang bisa dikenali mesin) dan, di tiap `errors[]`, `code` serta `params`.
@@ -527,3 +563,17 @@ Yang ditulis `fe-spec --domain` ke spec `neudela-fe/v1`. Tipe TypeScript-nya ada
 - Daftar pada `definition.lists` hanya disusun di layar penyusun: tidak ada di form, dan tidak tampil sebagai tabel di halaman record.
 - Field `managed` tidak masuk form. Field `type: file` tampil sebagai gambar atau tautan dan diubah lewat bagian 6.
 - Teks bagian yang hanya dimiliki sebagian service berada di samping kodenya (`src/session/text.ts`, dan seterusnya) dalam dua bahasa, lewat `pick()` dari `src/text`.
+
+## 10. Daftar kemampuan (hanya di solution)
+
+Setiap component sebuah solution menulis `api/<component>/capabilities.json` (`capabilities/v1`, skema `docs/solution-engine/kontrak/capabilities.schema.json`) dan menanamnya ke program: resource dan field-nya dengan nama untuk orang, event, aksi (alamat, isian, hasil, penolakan, `undo`, izin, contoh), dan pencarian. Orchestrator dan kanvas bekerja dari daftar ini.
+
+| Permintaan | Jawaban |
+|---|---|
+| `GET /capabilities` | Daftar yang tersaring untuk pemanggil: aksi bila ia punya izinnya; resource beserta event-nya bila ia boleh membacanya; pencarian bila ia boleh membaca resource-nya dan punya izin pencarian itu. `ETag` dari isinya dan `Cache-Control: private, no-cache`; `If-None-Match` yang sama dijawab `304`. Pemanggil yang tidak dikenal: `401` |
+
+- Kunci aksi disimpan di jurnal untuk selamanya (`call.keptFor: forever`): kiriman ulang kapan pun mendapat jawaban pertama, juga bila itu penolakan, dan penjaga relasi tidak menolaknya walau record yang dirujuknya sudah dihapus. Kunci `POST` biasa tetap 24 jam.
+- `undo: auto` tampil sebagai aksi tersembunyi `undo<Aksi>`; cara memanggilnya di bagian 5.
+- `tmfoda capabilities diff <lama> <baru> [--used <file>]` menggolongkan perubahan: merusak, perlu dilihat, atau aman (kode keluar 8 bila ada yang merusak). `tmfoda capabilities check` memeriksa daftar terhadap skemanya; `tmfoda capabilities names <spec>` mencetak nama yang masih kurang.
+- Generate membandingkan setiap daftar baru dengan yang ada di folder hasil dan berhenti (kode 8) bila ada yang merusak, kecuali `--accept-breaking`.
+- Satu component memberi daftar yang sama persis dalam setiap bentuk topologi.

@@ -106,5 +106,11 @@ make render-sweep           # render semua komponen di ../../documents (dry run)
 make build-sweep OUT=<dir>  # generate + build + vet + test 13 service contoh
 make compile-sweep OUT=<dir> FLAGS="-- --normal full"   # setiap spec dikompilasi dan diuji, beberapa detik per spec
 TEST_DATABASE_URL=… scripts/scenario.sh <dir>   # skenario login, hak akses, aksi, dan form di PostgreSQL (scenarios/)
+bash scripts/same-output.sh   # keluaran tanpa solution.yaml tetap sama byte demi byte (D10)
+SOLUTION_TEST_DATABASE_URL=… scripts/solution.sh <dir>     # demo solution: pintu depan, dua proses, restart bergilir (scenarios/solution)
+SOLUTION_TEST_DATABASE_URL=… scripts/parts.sh <dir>        # aksi dengan efek: kunci, penyaring lewat rujukan, nomor (scenarios/parts)
+SOLUTION_TEST_DATABASE_URL=… scripts/references.sh <dir>   # relasi antar-component dalam dua bentuk; daftar kemampuan sama di keduanya
+SOLUTION_TEST_DATABASE_URL=… scripts/actions.sh [--penjualan] <dir>   # uji tiap aksi tanpa ditulis tangan: parts, atau stok, pesanan, tagihan Penjualan
+SOLUTION_TEST_DATABASE_URL=… scripts/ctk-same.sh <dir>     # CTK stok, pesanan, tagihan Penjualan: hasilnya sama dengan dan tanpa behavior
 API_KEY=… node scripts/load-test.mjs <url API> <resource>   # 50 pengguna, 60 detik; pakai database uji
 ```
