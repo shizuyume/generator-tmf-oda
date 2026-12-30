@@ -201,7 +201,7 @@ func (w *behaving) create(where string, _ *Doing, e *ir.BehaviorEffect, out *eff
 		w.wrong(where+".resource", "there is no resource %s in this component; records of another one are made by its own actions", e.Resource)
 		return
 	}
-	out.Set = w.puts(where+".set", r.Root, e.Set, *s)
+	out.Set = w.typed(w.puts(where+".set", r.Root, e.Set, *s), r.Root, r.Name, false)
 	s.record = r
 	if e.As == "" {
 		return
@@ -224,5 +224,18 @@ func (w *behaving) append(where string, _ *Doing, e *ir.BehaviorEffect, out *eff
 		w.wrong(where+".list", "%s is no list", e.List)
 		return
 	}
-	out.Set = w.puts(where+".set", spot.Model(), e.Set, *s)
+	out.Set = w.typed(w.puts(where+".set", spot.Model(), e.Set, *s), spot.Model(), spot.Model().Class, true)
+}
+
+// typed puts on what an effect makes the @type a version 5 API wants, unless the behavior says it: a record names
+// its resource, a new row of a list its kind where the spec asks for one. The requests of the list do the same.
+func (w *behaving) typed(puts []effect.Put, m *Model, name string, row bool) []effect.Put {
+	t := m.FieldByRole(RoleType)
+	if t == nil || t.Wire == "" || w.c.VersionMajor < 5 || row && !t.Required {
+		return puts
+	}
+	if slices.ContainsFunc(puts, func(p effect.Put) bool { return p.At == t.Wire }) {
+		return puts
+	}
+	return append([]effect.Put{{At: t.Wire, Value: effect.Value{Is: name}}}, puts...)
 }

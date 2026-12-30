@@ -1,0 +1,97 @@
+# Perilaku component order pada aplikasi Penjualan (02-daftar-kemampuan.md). Diambil dari docs/solution-engine/kontrak/behavior.example.yaml:
+# bahasanya dijelaskan di sana. Bentuk data, tipe, dan pilihan nilainya tetap milik spec.
+apiVersion: behavior/v1
+kind: Behavior
+spec: tmf622/5.0.0
+title: { id: Pesanan, en: Orders }
+
+resources:
+  - name: ProductOrder
+    called: [number]                                     # tanpa pelanggan: sebutan ikut tampil di riwayat proses dan di component lain
+    status: state
+    fields:
+      # Nomor pesanan adalah id-nya. ProductOrder tidak punya atribut nama atau nomor, dan externalId menurut spec
+      # berisi nomor dari sistem lain. Diberikan hanya bila pengirim tidak memilih id sendiri.
+      - { name: number, label: { id: Nomor pesanan, en: Order number }, at: id, autoNumber: "ORD-{yyyy}{MM}-{00000}" }
+      - { name: state, initial: { from: requestedInitialState, or: acknowledged } }   # spec: tanpa permintaan, acknowledged
+      - { name: "productOrderItem[].state", initial: acknowledged }
+      - { name: creationDate, initial: now, managed: true }
+      - { name: total, label: { id: Nilai pesanan, en: Order value }, at: "orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount" }
+      - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[role=Customer].partyOrPartyRole", personal: true }
+    examples:
+      - id: ORD-1
+        state: acknowledged
+        relatedParty: [{ role: Customer, partyOrPartyRole: { id: par-1, name: Contoh pelanggan, "@type": PartyRef, "@referredType": Individual }, "@type": RelatedPartyRefOrPartyRoleRef }]
+        productOrderItem: [{ id: "1", action: add, quantity: 2, state: acknowledged, productOffering: { id: off-1, name: Contoh barang, "@type": ProductOfferingRef }, "@type": ProductOrderItem }]
+        orderTotalPrice: [{ priceType: nonRecurring, price: { taxIncludedAmount: { unit: IDR, value: 12000000 }, "@type": Price }, "@type": OrderPrice }]
+        "@type": ProductOrder
+    actions:
+      - name: create
+        kind: create                                     # POST standar /productOrder; dipakai BFF dan alur. Klien TMF biasa tidak merasakan bedanya
+        label: { id: Buat pesanan, en: Place an order }
+        icon: ShoppingCart
+        ask:
+          - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[0].partyOrPartyRole", with: { "@type": PartyRef }, personal: true }
+          - name: items
+            label: { id: Barang, en: Items }
+            at: productOrderItem
+            of:
+              - { name: product, label: { id: Barang, en: Product }, at: productOffering }
+              - { name: quantity, label: { id: Jumlah, en: Quantity }, min: 1 }
+          - { name: total, label: { id: Nilai pesanan, en: Order value }, at: "orderTotalPrice[0].price.taxIncludedAmount", optional: true }
+        send: { "relatedParty[].role": Customer, "productOrderItem[].id": "{n}", "productOrderItem[].action": add, "orderTotalPrice[].priceType": nonRecurring, "orderTotalPrice[].price.@type": Price }
+        undo: { never: { id: Pesanan yang sudah dibuat dibatalkan lewat "Batalkan pesanan"., en: Use "Cancel the order" for an order that has been placed. } }
+        example: { input: { customer: { id: par-1, name: Contoh pelanggan, "@referredType": Individual }, items: [{ product: { id: off-1 }, quantity: 2 }], total: { unit: IDR, value: 12000000 } } }
+
+      - name: hold
+        label: { id: Tahan pesanan, en: Hold the order }
+        hint: { id: Pesanan berhenti dulu sampai masalahnya selesai., en: The order waits until the problem is solved. }
+        icon: CirclePause
+        from: [acknowledged, pending, inProgress, inProgress.accepted]
+        to: held
+        reason: { label: { id: Alasan, en: Reason }, optional: true }
+        set: { "productOrderItem[].state": held }
+        effects:
+          - { do: append, list: note, when: { field: ask.reason, filled: true }, set: { text: { from: ask.reason }, author: me, date: now } }
+        undo: auto                                       # status pesanan dan barisnya kembali seperti sebelum ditahan
+        example: { record: ORD-1, input: { reason: Stok tidak cukup } }
+
+      - name: approve
+        label: { id: Setujui pesanan, en: Approve the order }
+        icon: CircleCheck
+        from: [acknowledged, pending, held]
+        to: inProgress.accepted
+        set: { "productOrderItem[].state": inProgress }
+        undo: auto
+        example: { record: ORD-1 }
+
+  - name: CancelProductOrder
+    called: [productOrder, creationDate]
+    status: state
+    fields:
+      - { name: creationDate, initial: now, managed: true }
+      - { name: state, initial: acknowledged, managed: true }
+    actions:
+      - name: cancel
+        kind: create                                     # POST standar /cancelProductOrder
+        about: ProductOrder
+        label: { id: Batalkan pesanan, en: Cancel the order }
+        icon: Ban
+        tone: danger
+        ask:
+          - { name: order, label: { id: Pesanan, en: Order }, at: productOrder }
+          - { name: reason, label: { id: Alasan, en: Reason }, at: cancellationReason }
+        to: done
+        failed: rejected
+        set: { effectiveCancellationDate: now }
+        effects:
+          - do: change
+            record: productOrder
+            from: [draft, acknowledged, pending, held, inProgress, inProgress.accepted, assessingCancellation, pendingCancellation]
+            refuse: too-late
+            to: cancelled
+            set: { cancellationDate: now, cancellationReason: { from: cancellationReason }, "productOrderItem[].state": cancelled }
+        refusals:
+          too-late: { id: Pesanan sudah selesai atau sudah dibatalkan, en: The order is finished or cancelled already }
+        undo: { never: { id: Pesanan yang sudah dibatalkan tidak dihidupkan lagi. Buat pesanan baru., en: A cancelled order does not come back. Make a new one. } }
+        example: { input: { order: { id: ORD-1 }, reason: Contoh } }

@@ -34,6 +34,12 @@ func TestWrites(t *testing.T) {
 	if _, column, status := c.StatusOf(doing(t, c, "hold")); column != "state" || status != "state" {
 		t.Errorf("the status of hold is at %q, %q", column, status)
 	}
+	// the record a refused action leaves for a client that expects one
+	for name, want := range map[string][2]string{"book": {"refused", "bookingState"}, "cancel": {"refused", "state"}, "issue": {}, "hold": {}} {
+		if to, at := c.FailedAs(doing(t, c, name)); to != want[0] || at != want[1] {
+			t.Errorf("%s fails as %q at %q, want %v", name, to, at, want)
+		}
+	}
 	if table, _, _ := c.StatusOf(doing(t, c, "issue")); table != "" {
 		t.Errorf("an action that makes its record begins from no status, and has %q", table)
 	}
