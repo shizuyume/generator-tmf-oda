@@ -14,6 +14,8 @@ type App struct {
 
 // AppResource is the same for one resource.
 type AppResource struct {
+	Label      string // what a record is called, and many of them
+	Plural     string
 	Unique     [][]string
 	Visible    *VisibleSpec
 	Actions    []ActionSpec
@@ -192,6 +194,12 @@ type ActionSpec struct {
 	} `json:"once"`
 	Confirm string `json:"confirm"`
 	Done    string `json:"done"`
+	// What only a solution makes something of (02-daftar-kemampuan.md, 3.3 and 3.5).
+	Hint     string              `json:"hint"`
+	Refusals map[string]string   `json:"refusals"`
+	Undo     *BehaviorUndo       `json:"undo"`
+	Example  *BehaviorExample    `json:"example"`
+	Retired  *BehaviorRetirement `json:"retired"`
 }
 
 // HistorySpec is where the changes of a status are kept.

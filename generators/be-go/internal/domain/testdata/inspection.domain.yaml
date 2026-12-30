@@ -377,8 +377,11 @@ resources:
     history: { resource: InspectionHistory, of: inspection, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { inspector: inspector } }
     operations: [list, create, retrieve, update]
     actions:
-      - { name: assign, label: Tetapkan petugas, icon: UserCheck, from: [Not Started, In Progress, Changes Needed], ask: [inspector], reason: { label: Alasan, optional: true } }
-      - { name: cancel, label: Batalkan, icon: Ban, tone: danger, from: [Not Started, In Progress, Changes Needed], to: Cancelled, ask: [cancelReason], confirm: Tidak bisa dikerjakan lagi., done: Dibatalkan. }
+      # in a solution the test of every action does them with their examples; only per-work can do ins-1 there
+      - { name: assign, label: Tetapkan petugas, icon: UserCheck, from: [Not Started, In Progress, Changes Needed], ask: [inspector], reason: { label: Alasan, optional: true },
+          example: { record: ins-1, input: { inspector: { id: per-work }, reason: Tetap dia } } }
+      - { name: cancel, label: Batalkan, icon: Ban, tone: danger, from: [Not Started, In Progress, Changes Needed], to: Cancelled, ask: [cancelReason], confirm: Tidak bisa dikerjakan lagi., done: Dibatalkan.,
+          hint: Pemeriksaan yang tidak jadi dikerjakan., example: { record: ins-1, input: { cancelReason: Ditutup } } }
     examples:
       - { id: ins-1, name: CONTOH-1, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-door-1 }, site: { id: site-a }, inspector: { id: per-work } }
       - { id: ins-2, name: CONTOH-2, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-door-1 }, site: { id: site-b } }

@@ -39,7 +39,13 @@ type Doing struct {
 	Inverse *Doing             // the action that takes it back
 	Emits   []string           // the events that can come of it
 	Moves   []Move             // of other records
+	// Step is the step of a domain it is (steps.go): the code of its resource carries it out, not the engine. nil = an
+	// action of a behavior.
+	Step *Action
 }
+
+// OnRecord reports whether an action is done to a record that is there: one that changes it, and a step that copies it.
+func (d *Doing) OnRecord() bool { return !d.Creates || d.Step != nil }
 
 // Move is a change of a status that an action makes.
 type Move struct {
@@ -109,6 +115,7 @@ func (c *Component) applyBehavior(doc *ir.Document) error {
 	slices.SortFunc(out.Resources, func(a, b *effect.Resource) int { return strings.Compare(a.Name, b.Name) })
 	if len(out.Actions) > 0 {
 		c.addPart(PartActions)
+		c.addPart(PartJournal)
 		c.addPart(PartNumbers)
 	}
 	if err := errors.Join(w.errs...); err != nil {
@@ -599,6 +606,9 @@ func (d *Doing) Codes() []string {
 	if len(d.From) > 0 {
 		add(effect.RefuseStatus)
 	}
+	if d.Step != nil && d.Step.Spec.Once != nil {
+		add(RefuseExists)
+	}
 	for _, e := range d.Effects {
 		add(e.None)
 		if e.None == "" && (e.Record != "" || len(e.Where) > 0) {
@@ -789,7 +799,7 @@ func (c *Component) MakesBy(r *Resource) *Doing {
 		return nil
 	}
 	for _, d := range c.Behavior.Actions {
-		if d.Res == r && d.Creates && !d.Address {
+		if d.Res == r && d.Creates && !d.Address && d.Step == nil {
 			return d
 		}
 	}

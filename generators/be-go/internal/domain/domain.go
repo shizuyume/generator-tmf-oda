@@ -54,6 +54,8 @@ type Resource struct {
 	Examples    []map[string]any `json:"examples"`
 
 	Unique  [][]string      `json:"unique"` // attributes and references no two live records share
+	Label   string          `json:"label"`
+	Plural  string          `json:"plural"`
 	Visible *ir.VisibleSpec `json:"visible"`
 	Actions []ir.ActionSpec `json:"actions"`
 	History *ir.HistorySpec `json:"history"`
@@ -238,7 +240,7 @@ func (d *Definition) app() *ir.App {
 		p.Ask = ir.Asks(p.RawAsk)
 	}
 	for _, r := range d.Resources {
-		res := ir.AppResource{Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
+		res := ir.AppResource{Label: r.Label, Plural: r.Plural, Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
 			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}, Collections: map[string]ir.AppCollection{}}
 		for i := range res.Actions {
 			res.Actions[i].Ask = ir.Asks(res.Actions[i].RawAsk)

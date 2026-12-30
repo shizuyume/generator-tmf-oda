@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"tmfoda/internal/describe"
 	"tmfoda/internal/domain"
+	"tmfoda/internal/gen"
 	"tmfoda/internal/ir"
 	"tmfoda/internal/profile"
 	"tmfoda/internal/write"
@@ -64,6 +66,20 @@ func runDemo(t *testing.T, dir string, change func(*SolutionOptions, *[]Input)) 
 	o, in := demo(t, dir)
 	if change != nil {
 		change(&o, &in)
+	}
+	// the domains say what they can do, as tmfoda solution has them do: they name all they have; the APIs of TM Forum
+	// would need what specs/names says of them
+	titles := map[string]string{}
+	for _, i := range in {
+		titles[i.Place.Component] = i.Title
+	}
+	defer func(before func(*ir.Document, *gen.Component) ([]byte, error)) { Describe = before }(Describe)
+	Describe = func(doc *ir.Document, c *gen.Component) ([]byte, error) {
+		if doc.App == nil {
+			return nil, nil
+		}
+		list, _, err := describe.List(describe.Component{Doc: doc, Model: c, Title: titles[c.Package]})
+		return list, err
 	}
 	res, err := RunSolution(o, in)
 	if err != nil {
@@ -142,7 +158,7 @@ func TestSolutionIsGeneratedAsAWhole(t *testing.T) {
 		"internal/app/components.go":       `checkapi "example.com/golden/demo/internal/check"`,
 		"internal/note/component.go":       `Neighbours = []string{"share", "split", "buy", "check", "note"}`,
 		"migrations/note/0001_init.up.sql": `CREATE TABLE "note_note"`,
-		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "oidc", "share", "split", "buy", "check", "note"}`, // people may sign in at an OIDC provider
+		"migrations/migrations.go":         `[]string{"platform", "account", "files", "numbers", "action", "oidc", "share", "split", "buy", "check", "note"}`, // people may sign in at an OIDC provider; what the steps of check do is kept
 		"README.md":                        "| `check` | Pemeriksaan | domain definition",
 	} {
 		if !strings.Contains(first[file], want) {

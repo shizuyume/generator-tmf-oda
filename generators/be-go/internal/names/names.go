@@ -78,6 +78,9 @@ func Load(dir, api string) (*Names, error) {
 	return n, nil
 }
 
+// Of are names that come from elsewhere than a file: those a domain definition gives its records.
+func Of(resources map[string]*Resource) *Names { return &Names{resources: resources} }
+
 // Resource is what is said about a kind of record; nil = nothing.
 func (n *Names) Resource(name string) *Resource {
 	if n == nil {

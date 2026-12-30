@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"example.com/svc/internal/platform/apperr"
 	"example.com/svc/internal/platform/capability"
+	"example.com/svc/internal/platform/database"
 )
 
 // done is one action that was carried out, or refused (table action_done). It is never cleaned up:
@@ -47,12 +49,17 @@ func Known(ctx context.Context, db *gorm.DB, component, caller, key string) (boo
 
 // entry is the line of the journal for a request.
 func (e *Engine) entry(ctx context.Context, action string, about string, body any, key string) (*done, error) {
+	return line(ctx, e.Component, action, about, body, key)
+}
+
+// line is the line of the journal for a request to an action of a component.
+func line(ctx context.Context, component, action, about string, body any, key string) (*done, error) {
 	text, err := capability.Text(map[string]any{"of": about, "body": body})
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
 	h := sha256.Sum256([]byte(text)) // keys in order at every level, so only what is said counts
-	d := &done{ID: uuid.NewString(), Component: e.Component, Action: action, Caller: caller(ctx), Hash: hex.EncodeToString(h[:]),
+	d := &done{ID: uuid.NewString(), Component: component, Action: action, Caller: caller(ctx), Hash: hex.EncodeToString(h[:]),
 		Changes: json.RawMessage("[]"), CreatedAt: time.Now().UTC()}
 	if key != "" {
 		d.Key = &key
@@ -105,4 +112,164 @@ func (d *done) log() ([]Entry, error) {
 		return nil, apperr.Internal(err)
 	}
 	return out, nil
+}
+
+// ── steps of a domain ──
+
+// Step is a request for a step of a domain definition (docs/app-contract.md, 5). The code of its resource carries it
+// out; the journal is the one of the engine, so a key gets the answer it got first, whenever it comes again.
+type Step struct{ d *done }
+
+// Earlier is the answer an earlier request with the same key got: its line, and the record it was about or made, or
+// the code it was refused with.
+type Earlier struct{ ID, Record, Refused string }
+
+// NewStep is the line of the journal for a request: action as the list of capabilities calls it, the record it is done
+// to, and what was sent. Nothing is written yet.
+func NewStep(ctx context.Context, component, action, record string, body any, key string) (*Step, error) {
+	var said any
+	if data, err := json.Marshal(body); err != nil {
+		return nil, apperr.Internal(err)
+	} else if err := decode(data, &said); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	d, err := line(ctx, component, action, record, said, key)
+	if err != nil {
+		return nil, err
+	}
+	return &Step{d}, nil
+}
+
+// ID is the number of the line: X-Action-Id.
+func (s *Step) ID() string { return s.d.ID }
+
+// Claim writes the line down before anything else is held: a second request with the same key waits here until the
+// first one is through, and gets its answer. nil = the step is to be carried out now.
+func (s *Step) Claim(tx *gorm.DB) (*Earlier, error) {
+	first, err := s.d.claim(tx)
+	if err != nil || first == nil {
+		return nil, err
+	}
+	return earlier(first), nil
+}
+
+func earlier(d *done) *Earlier {
+	out := &Earlier{ID: d.ID}
+	if d.RecordID != nil {
+		out.Record = *d.RecordID
+	}
+	if d.Refused != nil {
+		out.Refused = *d.Refused
+	}
+	return out
+}
+
+// Done notes what the step has come to: the record it was about, or made, and what it has changed of it (ChangesOf). The
+// line takes the time it is done at, which is after every step that held the record before: what was done to a record
+// is taken back from the last.
+func (s *Step) Done(tx *gorm.DB, record string, log []Entry) error {
+	changes, err := json.Marshal(log)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if log == nil {
+		changes = []byte("[]")
+	}
+	err = tx.Model(&done{}).Where("id = ?", s.d.ID).Updates(map[string]any{"record_id": record, "changes": string(changes), "created_at": gorm.Expr("clock_timestamp()")}).Error
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// Refused remembers a no with its key, in a transaction of its own once that of the step has been rolled back, so that
+// the same request never gets a yes later: whoever asked has gone another way since. If the same request has got its
+// answer meanwhile, that is the one (Earlier); nil = the no is the answer.
+func (s *Step) Refused(ctx context.Context, db *gorm.DB, code string) (*Earlier, error) {
+	if s.d.Key == nil {
+		return nil, nil
+	}
+	s.d.ID, s.d.Refused = uuid.NewString(), &code
+	var out *Earlier
+	err := database.WithTx(ctx, db, func(tx *gorm.DB) error {
+		first, err := s.d.claim(tx)
+		if first != nil {
+			out = earlier(first)
+		}
+		return err
+	})
+	return out, err
+}
+
+// ChangesOf is what a step has changed of its record, from its representation before and after (Changes).
+func ChangesOf(resource, id string, was, is any) ([]Entry, error) {
+	before, err := AsDoc(was)
+	if err != nil {
+		return nil, err
+	}
+	after, err := AsDoc(is)
+	if err != nil {
+		return nil, err
+	}
+	return Changes(resource, id, before, after), nil
+}
+
+// AsDoc is a representation, or what was sent, as the engine reads it.
+func AsDoc(v any) (Doc, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var out Doc
+	if err := decode(data, &out); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// Taken is what a step has done, as the journal keeps it, about to be taken back.
+type Taken struct {
+	ID     string
+	Log    []Entry
+	Undone bool // it has been taken back before
+	at     time.Time
+}
+
+// Take reads the line of a step that was carried out on a record, and keeps it from being taken back twice at the same
+// time; nil when there is no such line: none of that number, one of another step or record, or a refusal.
+func Take(tx *gorm.DB, component, action, record, number string) (*Taken, error) {
+	var was done
+	err := tx.Raw(`SELECT * FROM "action_done" WHERE "id" = ? AND "component" = ? AND "action" = ? AND "record_id" = ? AND "refused" IS NULL FOR UPDATE`,
+		number, component, action, record).Take(&was).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	log, err := was.log()
+	if err != nil {
+		return nil, err
+	}
+	return &Taken{ID: was.ID, Log: log, Undone: was.UndoneAt != nil, at: was.CreatedAt}, nil
+}
+
+// Later reports whether one of the steps that change a record (actions) has been done to it since, has changed
+// something, and is still in effect: what was done to a record is taken back from the last.
+func (t *Taken) Later(tx *gorm.DB, component, record string, actions []string) (bool, error) {
+	var n int64
+	err := tx.Model(&done{}).Where(`"component" = ? AND "record_id" = ? AND "action" IN ? AND "id" <> ? AND "refused" IS NULL AND "undone_at" IS NULL AND "changes" <> '[]'::jsonb AND "created_at" > ?`,
+		component, record, actions, t.ID, t.at).Count(&n).Error
+	if err != nil {
+		return false, apperr.Internal(err)
+	}
+	return n > 0, nil
+}
+
+// Undo notes that what the line says has been taken back.
+func (t *Taken) Undo(tx *gorm.DB) error {
+	if err := tx.Model(&done{}).Where("id = ?", t.ID).Update("undone_at", time.Now().UTC()).Error; err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
 }
