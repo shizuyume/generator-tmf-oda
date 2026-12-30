@@ -144,8 +144,8 @@ export async function story(t) {
   await t.settled();
   await t.stop();
   await t.start();
-  await placed('late order', late); // the same request with the same key, once party is back
-  run = await process('the late order', [...t.names].find(([, name]) => name === 'late order')[0], 'completed', 'attention', 'undone');
+  const waited = await placed('late order', late); // the same request with the same key, once party is back
+  run = await process('the late order', waited, 'completed', 'attention', 'undone');
   t.check('the late order: its process ends well', run.status === 'completed' && run.ended?.as !== 'stopped', run);
 
   // ── the customer is deleted: old orders keep the name, new ones are refused, and what was answered stays so ──
