@@ -73,7 +73,7 @@ export default async function run({ base, browser, check, section, startPortal }
     check('why it waits for somebody, and what is safe', cause.includes('Bagian Tagihan tidak menjawab selama 1 jam, 14 kali dicoba.') && cause.includes('Periksa di sana dulu supaya tidak terjadi dua kali.'), cause);
     const ended = of('cancelled');
     await go(page, `/run/${ended.id}`);
-    check('who stopped it, and why', /Dihentikan Dewi Lestari: -\./.test(await page.locator('.pr-cause').innerText()), await page.locator('.pr-cause').innerText());
+    check('who stopped it, and why', /Dihentikan Agus Prasetyo: -\./.test(await page.locator('.pr-cause').innerText()), await page.locator('.pr-cause').innerText());
     await shot(page, 'run-cancelled');
     await page.context().close();
   });
