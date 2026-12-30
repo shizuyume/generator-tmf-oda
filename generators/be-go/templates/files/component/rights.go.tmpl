@@ -1,0 +1,255 @@
+package {{.C.Package}}
+{{$s := .C.Security}}{{$role := $s.Role.Res}}{{$m := $s.Matrix}}{{$feature := $m.FeatureRes}}{{$root := $feature.Root}}{{$id := eq .C.Language "id"}}
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- if .C.Has "audit"}}
+	"{{.Module}}/internal/{{.C.Package}}/audit"
+{{- end}}
+	"{{.Module}}/internal/{{.C.Package}}/model"
+	{{$m.Res.Package}}Records "{{.Module}}/internal/{{.C.Package}}/{{$m.Res.Package}}"
+	"{{.Module}}/internal/platform/apperr"
+	"{{.Module}}/internal/platform/auth"
+	"{{.Module}}/internal/platform/database"
+	"{{.Module}}/internal/platform/entry"
+	"{{.Module}}/internal/platform/jsonx"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// What people may do is said here for every component of the application. Its pages are features of the matrix as
+// those of this component are, and each component decides by the rights that come with whoever asks.
+
+// elsewhere are the collections of the other components, and what can be done with them.
+var elsewhere = map[string][]auth.Resource{
+{{- range .Solution.People.Components}}
+	{{quote .ID}}: { {{- range .Collections}}
+		{Name: {{quote .Name}}, Actions: []string{ {{- range $i, $a := .Actions}}{{if $i}}, {{end}}{{quote $a}}{{end -}} }},{{end}}{{if .Collections}}
+	{{end}} },
+{{- end}}
+}
+
+type page struct{ id, name, group string }
+
+// pages are the features of the other components, in the order of the matrix.
+var pages = []page{
+{{- range .Solution.People.Rows}}
+	{ {{- quote .ID}}, {{quote .Name}}, {{quote .Group -}} },
+{{- end}}
+}
+
+// first is what identity.grants of the solution gives a role of a feature, once: when that is new.
+var first = []struct {
+	role, feature    string
+	columns, buttons []string
+}{
+{{- range .Solution.People.Gifts}}
+	{ {{- quote .Role}}, {{quote .Feature}}, []string{ {{- range $i, $c := .Columns}}{{if $i}}, {{end}}{{quote $c}}{{end -}} }, []string{ {{- range $i, $b := .Buttons}}{{if $i}}, {{end}}{{quote $b}}{{end -}} }},
+{{- end}}
+}
+
+// AddFeatures puts the pages of the other components that are not in the matrix yet into it. A new one is given to
+// the roles that may change every feature somebody always has to be able to change, because nobody can give anything
+// to themselves, and to others as the solution says. What is there already is left as it is, also what somebody has
+// taken away or deleted: from then on people decide. It can run in several processes at once.
+func AddFeatures(ctx context.Context, d runtime.Deps) error {
+	if len(pages) == 0 {
+		return nil
+	}
+	var added int
+	err := database.WithTx(ctx, d.DB, func(tx *gorm.DB) error {
+		added = 0
+		// the second process waits here, and then finds what the first has added
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtext(?))`, Name+".features").Error; err != nil {
+			return err
+		}
+		fresh, err := newPages(tx)
+		if err != nil || len(fresh) == 0 {
+			return err
+		}
+		keepers, settled, err := access.Keepers(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !settled {
+			// the examples, or somebody, will make the roles; given now, nobody would have anything
+			d.Logger.WarnContext(ctx, "no role may change people and what they may do yet, so the pages of the other components wait: seed, or make one, and start again", "component", Name, "features", len(fresh))
+			return nil
+		}
+		if len(keepers) == 0 {
+			d.Logger.WarnContext(ctx, "no single role may change all that somebody has to be able to change, so nobody is given the new pages", "component", Name)
+		}
+		if err := addPages(ctx, tx, fresh); err != nil {
+			return err
+		}
+		added = len(fresh)
+		return givePages(ctx, d, tx, fresh, keepers)
+	})
+	if err == nil && added > 0 {
+		d.Logger.InfoContext(ctx, "pages of the other components are in the matrix now", "component", Name, "features", added)
+	}
+	return err
+}
+
+// newPages are the ids of those that have never been in the matrix: one that was deleted stays away.
+func newPages(tx *gorm.DB) ([]string, error) {
+	ids := make([]string, len(pages))
+	for i, p := range pages {
+		ids[i] = p.id
+	}
+	var there []string
+	err := tx.Table(`{{sqlIdent $root.Table}}`).Where(`"id" IN ?`, ids).Pluck("id", &there).Error
+	return slices.DeleteFunc(ids, func(id string) bool { return slices.Contains(there, id) }), err
+}
+
+func addPages(ctx context.Context, tx *gorm.DB, fresh []string) error {
+	begin := time.Now().UTC()
+	for i, p := range pages {
+		if !slices.Contains(fresh, p.id) {
+			continue
+		}
+		now := begin.Add(time.Duration(i) * time.Microsecond) // the matrix has them in this order
+		row := model.{{$root.Class}}{ID: p.id{{with $root.FieldByRole "created"}}, {{.Name}}: &now{{end}}{{with $root.FieldByRole "updated"}}, {{.Name}}: &now{{end}}
+{{- with $root.WireField "name"}}, {{.Name}}: atMost(p.name, {{.MaxLength}}){{end}}{{with $m.Group}}, {{.Name}}: atMost(p.group, {{.MaxLength}}){{end}}}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+{{- if .C.Has "audit"}}
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: {{quote $feature.Segment}}, Key: p.id, Name: p.group + ": " + p.name, Reason: {{if $id}}"Halaman baru di aplikasi"{{else}}"New in the application"{{end}}}); err != nil {
+			return err
+		}
+{{- end}}
+	}
+	return nil
+}
+
+func atMost(text string, most int) *string {
+	if most > 0 && utf8.RuneCountInString(text) > most {
+		text = string([]rune(text)[:most])
+	}
+	return &text
+}
+
+// givePages gives new pages to keepers, with everything that can be done there, and to others what is in first.
+// The rows are made like any other record, with their events and in the audit log.
+func givePages(ctx context.Context, d runtime.Deps, tx *gorm.DB, fresh, keepers []string) error {
+	in := d
+	in.DB = tx
+	rows := {{$m.Res.Package}}Records.NewService(in)
+	give := func(role, feature string, columns, buttons []string) error {
+		c := matrixChange{feature: feature, rights: map[string]bool{}, buttons: map[string]bool{}}
+		for _, name := range columns {
+			c.rights[name] = true
+		}
+		for _, name := range buttons {
+			c.buttons[name] = true
+		}
+		return c.store(access.Later(ctx), rows, role, nil)
+	}
+	for _, role := range keepers {
+		for _, feature := range fresh {
+			offer := matrixOffers[feature]
+			var buttons []string
+			for _, b := range offer.buttons {
+				buttons = append(buttons, b.Action)
+			}
+			if err := give(role, feature, offer.columns, buttons); err != nil {
+				return err
+			}
+		}
+	}
+	var there []string
+	if err := tx.Table(`{{sqlIdent $role.Root.Table}}`).Where(`"deleted_at" IS NULL`).Pluck("id", &there).Error; err != nil {
+		return err
+	}
+	for _, g := range first {
+		if !slices.Contains(fresh, g.feature) || slices.Contains(keepers, g.role) {
+			continue
+		}
+		if !slices.Contains(there, g.role) {
+			d.Logger.WarnContext(ctx, "identity.grants names a role that is not there, so nobody is given this", "component", Name, "role", g.role, "feature", g.feature)
+			continue
+		}
+		if err := give(g.role, g.feature, g.columns, g.buttons); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ── who there is ──
+
+// caller sorts out who may ask about others: the orchestrator, or a person who has signed in. An outside system is
+// neither; it needs the right to list people as anywhere else.
+func caller(c *gin.Context) (orchestrator, person bool) {
+	who, ok := auth.FromContext(c)
+	return ok && who.Unrestricted && who.Subject == entry.System, access.Me(c) != ""
+}
+
+// showRoles answers GET /access/role: for the orchestrator, and for whoever may look at the flows, which name them.
+func showRoles(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		who, _ := auth.FromContext(c)
+		if orchestrator, _ := caller(c); !orchestrator && !d.RBAC.Allowed(who, entry.System+":flow:read") {
+			apperr.Write(c, apperr.Forbidden("Forbidden"))
+			return
+		}
+		roles, err := access.Roles(c.Request.Context(), d.DB)
+		if err != nil {
+			apperr.Write(c, apperr.Internal(err))
+			return
+		}
+		c.JSON(http.StatusOK, roles)
+	}
+}
+
+const mostPeople = 20
+
+// showPeople answers GET /access/person with exactly one of these: ?q=, the active people with that in their name,
+// and ?id=, one of them, for everybody who has signed in; ?role=, all who have a role, only for the orchestrator.
+func showPeople(d runtime.Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		q, id, role := strings.TrimSpace(c.Query("q")), c.Query("id"), c.Query("role")
+		who, _ := auth.FromContext(c)
+		orchestrator, person := caller(c)
+		if !orchestrator && (role != "" || !person && !d.RBAC.Allowed(who, Name+":{{$s.User.Res.Segment}}:list")) {
+			apperr.Write(c, apperr.Forbidden("Forbidden"))
+			return
+		}
+		var errs jsonx.Errs
+		var found []access.Person
+		var err error
+		switch {
+		case role != "" && id == "" && q == "":
+			found, err = access.Having(ctx, d.DB, role)
+		case id != "" && role == "" && q == "":
+			found, err = access.Known(ctx, d.DB, id)
+		case role != "" || id != "":
+			errs.AddCode("q", "one-of", nil, "goes alone, as id and role do")
+		case utf8.RuneCountInString(q) < 2:
+			errs.AddCode("q", "too-short", nil, "must be at least 2 characters long")
+		default:
+			found, err = access.Named(ctx, d.DB, q, mostPeople)
+		}
+		if !errs.Empty() {
+			refusal := apperr.Problems(http.StatusBadRequest, &errs)
+			refusal.Problem = "input"
+			apperr.Write(c, refusal)
+			return
+		}
+		if err != nil {
+			apperr.Write(c, apperr.Internal(err))
+			return
+		}
+		c.JSON(http.StatusOK, found)
+	}
+}

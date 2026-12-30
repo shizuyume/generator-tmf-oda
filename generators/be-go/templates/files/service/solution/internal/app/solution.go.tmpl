@@ -45,6 +45,26 @@ func keepsFiles(cfg *config.Config) bool {
 	return slices.ContainsFunc(served(cfg), func(c component) bool { return c.files })
 }
 
+// closeDB gives back the connections of a command that is done: tests have several in one process.
+func closeDB(db *gorm.DB) {
+	if pool, err := db.DB(); err == nil {
+		_ = pool.Close()
+	}
+}
+
+// prepare has the components do what comes before the first request.
+func prepare(ctx context.Context, cfg *config.Config, d runtime.Deps) error {
+	for _, c := range served(cfg) {
+		if c.ready == nil {
+			continue
+		}
+		if err := c.ready(ctx, d); err != nil {
+			return fmt.Errorf("%s: %w", c.name, err)
+		}
+	}
+	return nil
+}
+
 // background does the work of a component until ctx ends. What was interrupted then is no failure.
 func background(ctx context.Context, c component, d runtime.Deps) error {
 	if err := c.run(ctx, d); err != nil && ctx.Err() == nil {

@@ -129,6 +129,49 @@ export async function story(t) {
     is: (body) => body.order?.id === counter && body.customer?.name === customer.name && body.bills?.some((b) => b.taxIncludedAmount?.value === 850000) && !body.missing?.length,
   });
   await t.step('budi may not write customers', 403, 'POST', `${PARTY}/organization`, { who: 'budi', body: { '@type': 'Organization', name: 'Bukan saya' } });
+
+  // ── people: each may do what their roles say, in every component ──
+  const who = await t.step('what budi may do', 200, 'GET', `${PEOPLE}/access`, {
+    who: 'budi',
+    is: ({ roleIds, components: c }) => JSON.stringify([roleIds, c.order.productOrder, c.order.cancelProductOrder, c.stock.productStock, c.bill.customerBill, c.flow.flow, c.flow.run])
+      === JSON.stringify([['manajer-penjualan'], ['list', 'read'], ['list', 'read', 'create'], ['list', 'read'], [], [], ['read']]),
+  });
+  t.check('and no component is left out', Object.keys(who.components).length === 7, Object.keys(who.components));
+  await t.step('budi reads an order', 200, 'GET', order(counter), { who: 'budi', is: (body) => body.id === counter });
+  await t.step('budi looks for its customer', 200, 'GET', `${PARTY}/organization/${customer.id}`, { who: 'budi' });
+  await t.step('and for what is in stock', 200, 'GET', `${STOCK}/productStock/${shelf}`, { who: 'budi' });
+  await t.step('budi may not see bills', 403, 'GET', `${BILL}/customerBill`, { who: 'budi' });
+  await t.step('nor hold an order', 403, 'POST', `${order(counter)}/hold`, { who: 'budi', body: { reason: 'x' }, key: keyOf('budi holds') });
+  const last = await placed('order that budi cancels', orderOf(customer, modem, 1, 850000));
+  await process('the order that budi cancels', last, 'completed', 'attention', 'undone');
+  const cancelled = await t.step('budi cancels it', 201, 'POST', `${ORDER}/cancelProductOrder`, {
+    who: 'budi', body: { '@type': 'CancelProductOrder', productOrder: { '@type': 'ProductOrderRef', id: last }, cancellationReason: 'Pelanggan batal' }, key: keyOf('budi cancels'),
+  });
+  t.called(cancelled.id, 'cancellation of budi');
+  await t.step('and it is cancelled', 200, 'GET', order(last), { who: 'budi', is: (body) => body.state === 'cancelled' });
+
+  // nita has no role: she can sign in, and there is nothing for her
+  await t.signIn('nita', `${PEOPLE}/session`);
+  for (const [name, at] of [['orders', `${ORDER}/productOrder`], ['stock', `${STOCK}/productStock`], ['customers', `${PARTY}/organization`], ['people', `${PEOPLE}/person`]]) {
+    await t.step(`nita may not see ${name}`, 403, 'GET', at, { who: 'nita' });
+  }
+  await t.step('nor cancel an order', 403, 'POST', `${ORDER}/cancelProductOrder`, { who: 'nita', body: { '@type': 'CancelProductOrder', productOrder: { '@type': 'ProductOrderRef', id: small } } });
+
+  // what dewi gives and takes away counts at once; where the front door is a process of its own, when it has forgotten
+  await t.signIn('dewi', `${PEOPLE}/session`);
+  const bills = (on) => t.step(`dewi ${on ? 'lets managers see bills' : 'takes that away'}`, 200, 'PUT', `${PEOPLE}/role/manajer-penjualan/matrix`, {
+    // examples made at the same moment have no order, so the answer is looked at and not compared; the tables are
+    who: 'dewi', alone: true, body: { rows: [{ feature: 'bill-customerBill', rights: { read: on } }] },
+    is: ({ rows }) => rows.find((r) => r.feature === 'bill-customerBill').rights.read === on && rows.some((r) => r.group === 'Alur'),
+  });
+  const sees = (status) => t.until(`budi gets ${status} for bills`, async () => {
+    const res = await t.ask('GET', `${BILL}/customerBill`, { who: 'budi' });
+    return { ok: res.status === status, value: true, status: res.status };
+  }, t.apart ? 7000 : 100);
+  await bills(true);
+  await sees(200);
+  await bills(false);
+  await sees(403);
   await t.settled();
 
   // ── the owner of the customers is away: nothing new names one, and what is there goes on ──

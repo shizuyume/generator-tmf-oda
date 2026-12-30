@@ -469,3 +469,12 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Kata-kata proses** ada di `runs/codes.ts` dalam dua bahasa; `portal-check` memastikan setiap kode di flow-api.md 4, 7, dan 8 punya kalimat, dan tidak ada yang lebih.
 - **Belum:** uji dengan mesin sungguhan (T13), dan memulai alur manual dari halaman record.
 - **Uji lama yang gagal, di luar portal:** `neudela-fill-e2e.mjs` (inspection) gagal bila tenggatnya jatuh di tahun berikutnya, karena polanya tidak mengenal tahun, dan di lebar 390px tanggal hari ini tidak bisa ditekan (sebabnya belum diketahui); `neudela-controls-e2e.mjs` (tmf642) gagal di "record: formatted date" (sebabnya belum diketahui). Keduanya hanya berjalan dengan `--neudela-build`.
+
+**T6 / 6.3 (30 Desember).** Hak atas semua component ada di satu matriks, dihitung `G/internal/rights` dari hak yang diminta rute dan daftar kemampuan: satu fitur per koleksi (bukan per halaman menu), satu tombol per aksi, dan setiap izin di satu tempat saja. Uji: `scenarios/solution/access_test.go`, dan cerita Penjualan (Budi membaca dan membatalkan pesanan, Nita tanpa peran mendapat 403) dalam kedua bentuk.
+
+- Fitur baru ditambahkan saat menyala dan sesudah `seed`, bergiliran antar-proses, dicatat di audit, dan diberikan ke peran yang memegang semua `keep`. `identity.grants` dipakai sekali, saat fiturnya baru; `all` = keempat kolom, tanpa tombol; hak atas component orang masuk sendiri ditolak. Selama belum ada peran, semuanya menunggu.
+- Hak berlaku di permintaan berikutnya, atau paling lama 5 detik di balik pintu masuk terpisah (60 detik selama component orang masuk mati). Hak atas component lain mencakup semua recordnya, sesempit apa pun pemberian perannya.
+- `hub` dan `listener` tidak ada di matriks. `/access/person?role=` hanya untuk orchestrator; `?id=` ditambahkan di luar kontrak beku. Baris matriks punya `needs` untuk hak yang janggal.
+- `serve` kini berhenti bila tabel component orang masuk belum ada, jadi di Kubernetes pod diulang sampai Job migrasi selesai. `seed` dan `serve` sebuah solution menutup pool databasenya.
+- **Keputusan untuk pemilik:** yang boleh mereset kata sandi bisa masuk sebagai orang itu dan memakai haknya atas component lain; yang dilindungi tetap hanya hak `keep`, seperti di aplikasi domain.
+- **Belum:** tombol baru pada fitur lama tidak diberikan ke siapa pun, jadi admin tunggal butuh admin kedua; nama fitur tidak ikut berubah bila judul component diganti; data tiruan masih menggabungkan koleksi kedua ke baris halamannya.

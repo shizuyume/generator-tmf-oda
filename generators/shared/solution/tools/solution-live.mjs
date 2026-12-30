@@ -148,7 +148,7 @@ const masked = (names) => (text) => {
   let out = text;
   for (const [id, name] of names) out = out.split(id).join(`<${name}>`);
   return out.replace(TIME, '<time>').replace(SPOKEN, '<time>').replace(/\$argon2id\$[^"\\]+/g, '<password>').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<id>')
-    .replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b(ORD|INV)-\d{6}-/g, '$1-<month>-').replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
+    .replace(/"expiresIn":\d+/g, '"expiresIn":"<seconds>"').replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b(ORD|INV)-\d{6}-/g, '$1-<month>-').replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
 };
 
 /**

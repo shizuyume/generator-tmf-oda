@@ -65,6 +65,8 @@ export interface PortalMock {
   /** The component people sign in to, and the one with the processes. */
   people?: { id: string; base: string };
   flow?: { id: string; base: string; title: string };
+  /** Rows of the matrix that are odd without another: what for, and which others would do. */
+  needs: Record<string, { for: string; any: string[] }[]>;
   tmf: MockComponent[];
   /** For mockApi: every component but the one with the processes. */
   components: MockSpec[];
@@ -314,6 +316,7 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     const rel = url.pathname.slice(where.base.length) || '/';
     if (where.id === people?.id) {
       if (['/access', '/session'].includes(rel)) everywhere(res, people);
+      if (rel.endsWith('/matrix')) changed(res, (matrix) => (matrix.rows ? { ...matrix, rows: matrix.rows.map((r: Rec) => ({ ...r, ...(mock.needs[r.feature] ? { needs: mock.needs[r.feature] } : {}) })) } : matrix));
       if (req.method === 'GET' && ['/access/person', '/access/role'].includes(rel)) return directory(req, res, url, rel);
       return false;
     }
@@ -372,13 +375,17 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     return true;
   }
 
-  /** The rights in the answer of the component people sign in to, by component: `order:productOrder` is one of them there. */
-  function everywhere(res: ServerResponse, { id }: { id: string }): void {
+  /** An answer of the component people sign in to, with what the application adds to it. */
+  function changed(res: ServerResponse, change: (body: Rec) => Rec): void {
     const end = res.end.bind(res) as (body?: unknown) => ServerResponse;
-    res.end = ((body?: unknown) => {
-      if (typeof body !== 'string' || res.statusCode !== 200) return end(body);
-      const { permissions = {}, ...who } = JSON.parse(body) as Rec;
-      if (!who.user) return end(body);
+    res.end = ((body?: unknown) => (typeof body !== 'string' || res.statusCode !== 200 ? end(body) : end(JSON.stringify(change(JSON.parse(body)))))) as typeof res.end;
+  }
+
+  /** The rights in that answer, by component: `order:productOrder` is one of them there. */
+  function everywhere(res: ServerResponse, { id }: { id: string }): void {
+    changed(res, (body) => {
+      const { permissions = {}, ...who } = body;
+      if (!who.user) return body;
       const components: Record<string, Record<string, string[]>> = {};
       const own: Record<string, string[]> = {};
       for (const [key, actions] of Object.entries(permissions as Record<string, string[]>)) {
@@ -386,8 +393,8 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
         (components[component] ??= {})[collection] = actions;
         if (component === id) own[collection] = actions;
       }
-      return end(JSON.stringify({ ...who, roleIds: who.roleIds ?? rolesOf(who.user.id), permissions: own, components }));
-    }) as typeof res.end;
+      return { ...who, roleIds: who.roleIds ?? rolesOf(who.user.id), permissions: own, components };
+    });
   }
   const definition = mock.components.find((c) => c.apiBase === people?.base)?.domain;
   /** The records of a resource of the component people sign in to. */

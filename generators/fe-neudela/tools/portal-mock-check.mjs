@@ -68,6 +68,7 @@ try {
   const matrix = await ask('GET', `${AT.people}/role/admin-penjualan/matrix`, dewi);
   const row = matrix.body.rows?.find((r) => r.feature === 'order-productOrder');
   check('the matrix has the pages of every component, by component', !!row && row.group === 'Pesanan' && matrix.body.rows.some((r) => r.feature === 'flow-run'), matrix.body.rows?.map((r) => [r.group, r.name]));
+  check('and what making one is odd without', row?.needs?.some((n) => n.for === 'create' && same(n.any, ['party-individual', 'party-organization'])) && !matrix.body.rows.some((r) => r.feature === 'flow-run' && r.needs), row?.needs);
   check('with a button for each step', row?.buttons.some((b) => b.label === 'Batalkan pesanan' && b.allowed), row);
   await ask('PUT', `${AT.people}/role/admin-penjualan/matrix`, { ...dewi, body: { rows: [{ feature: 'order-productOrder', rights: { read: false, create: false }, buttons: {} }] } });
   const taken = await ask('GET', orders, rina);

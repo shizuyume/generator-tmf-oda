@@ -13,12 +13,15 @@ import (
 	"tmfoda/internal/gen"
 	"tmfoda/internal/ir"
 	"tmfoda/internal/profile"
+	"tmfoda/internal/rights"
 	"tmfoda/internal/write"
 	"tmfoda/templates"
 )
 
 func init() {
-	RegisterBuiltin("echo", Builtin{BasePath: "api/echo/v1", Run: true, Command: true, Direct: true})
+	RegisterBuiltin("echo", Builtin{BasePath: "api/echo/v1", Run: true, Command: true, Direct: true, Rights: func(id, _ string) ([]rights.Collection, []rights.Action) {
+		return []rights.Collection{{Name: "note", Resource: "note", Title: "Catatan", Actions: []string{"list"}}}, nil
+	}})
 }
 
 // withEcho is the template tree with the built-in component of testdata/.
@@ -51,7 +54,8 @@ func demo(t *testing.T, dir string) (SolutionOptions, []Input) {
 		Templates: withEcho{templates.FS(), os.DirFS("testdata")},
 		Solution:  ir.Solution{Name: "demo", Language: "id", TimeZone: "Asia/Jakarta", Currency: "IDR"},
 		Flows:     []Flow{{Path: "flows/first.yaml", Text: []byte("one")}, {Path: "flows/second.yaml", Text: []byte("two")}},
-		Title:     "Contoh", Identity: Identity{Login: "check", SSO: &SSO{Kind: "oidc", Roles: map[string]string{"head": "role-check"}}}}
+		Title:     "Contoh", Identity: Identity{Login: "check", SSO: &SSO{Kind: "oidc", Roles: map[string]string{"head": "role-check"}},
+			Grants: map[string]Grant{"role-check": {Read: []string{"share", "note.note"}, Create: []string{"share.partyRevSharingAlgorithm"}}, "role-gone": {Read: []string{"buy"}}}}}
 	return o, []Input{
 		{Place: place("share", ""), Title: "Bagi hasil", Profile: tmf, Doc: doc(t)},
 		{Place: place("split", "/api/split/v1"), Title: "Pembagian lain", Profile: tmf, Doc: doc(t)},
@@ -88,9 +92,17 @@ func runDemo(t *testing.T, dir string, change func(*SolutionOptions, *[]Input)) 
 	return res
 }
 
-// without takes a component out.
+// without takes a component out, and what the solution gives of it.
 func without(id string) func(*SolutionOptions, *[]Input) {
-	return func(_ *SolutionOptions, in *[]Input) {
+	return func(o *SolutionOptions, in *[]Input) {
+		of := func(text string) bool { component, _, _ := strings.Cut(text, "."); return component == id }
+		for role, g := range o.Identity.Grants {
+			g.Read, g.Create = slices.DeleteFunc(g.Read, of), slices.DeleteFunc(g.Create, of)
+			o.Identity.Grants[role] = g
+		}
+		if id == o.Identity.Login {
+			o.Identity.Grants = nil
+		}
 		*in = slices.DeleteFunc(*in, func(i Input) bool { return i.Place.Component == id })
 	}
 }

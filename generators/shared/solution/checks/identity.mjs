@@ -24,7 +24,9 @@ export default function identity(solution) {
   for (const [role, grant] of Object.entries(grants)) {
     const at = `/identity/grants/${role}`;
     if (people?.roles.length && !people.roles.includes(role)) solution.warn(at, `${people.id} tidak punya contoh peran "${role}"`, `${meant(role, people.roles)}; benar bila peran itu dibuat sendiri di aplikasi`);
-    for (const [right, list] of Object.entries(grant)) list.forEach((text, i) => (right === 'do' ? action(solution, text, `${at}/do/${i}`) : pages(solution, right, text, `${at}/${right}/${i}`)));
+    for (const [right, list] of Object.entries(grant)) list.forEach((text, i) => (people && text.split('.')[0] === people.id
+      ? solution.say(`${at}/${right}/${i}`, `hak atas ${people.id} sendiri tidak ditulis di sini`, `tulis di contoh ${people.written.domain ?? 'YAML domainnya'}, di matriks hak`)
+      : right === 'do' ? action(solution, text, `${at}/do/${i}`) : pages(solution, right, text, `${at}/${right}/${i}`)));
   }
 }
 

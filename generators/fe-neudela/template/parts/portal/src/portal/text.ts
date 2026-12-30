@@ -26,6 +26,13 @@ export const WORDS = pick({
       found: (count: number) => (count === 1 ? '1 kind of record has it.' : `${count} kinds of records have it.`),
     },
     menu: { title: 'Menu' },
+    /** Rights that are of little use without another. */
+    odd: {
+      title: 'These permissions do not go together',
+      can: { create: 'create', update: 'edit', delete: 'delete' } as Record<string, string>,
+      column: (can: string, what: string, others: string) => `This role can ${can} ${what}, but cannot look for ${others}.`,
+      button: (button: string, others: string) => `This role can use “${button}”, but cannot look for ${others}.`,
+    },
     todo: { all: (count: string) => `View all (${count})`, open: 'Open', empty: 'Nothing to do here.' },
     home: { nothing: 'Nothing is waiting for you.' },
     figures: {
@@ -77,6 +84,12 @@ export const WORDS = pick({
       found: (count: number) => `Ada di ${count} jenis data.`,
     },
     menu: { title: 'Menu' },
+    odd: {
+      title: 'Ada hak yang janggal',
+      can: { create: 'membuat', update: 'mengubah', delete: 'menghapus' } as Record<string, string>,
+      column: (can: string, what: string, others: string) => `Peran ini bisa ${can} ${what}, tetapi tidak bisa mencari ${others}.`,
+      button: (button: string, others: string) => `Peran ini bisa memakai “${button}”, tetapi tidak bisa mencari ${others}.`,
+    },
     todo: { all: (count: string) => `Lihat semua (${count})`, open: 'Buka', empty: 'Tidak ada yang perlu dikerjakan di sini.' },
     home: { nothing: 'Tidak ada yang menunggu Anda.' },
     figures: {
@@ -108,5 +121,5 @@ export const WORDS = pick({
     none: 'tidak ada',
   },
 });
-/** `a, b, and c` */
-export const listed = (items: string[]) => new Intl.ListFormat(pick({ en: 'en', id: 'id' }), { type: 'conjunction' }).format(items);
+/** `a, b, and c`, or `a, b, or c` */
+export const listed = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') => new Intl.ListFormat(pick({ en: 'en', id: 'id' }), { type }).format(items);

@@ -177,6 +177,12 @@ func (d *Directory) Principal(ctx context.Context, p *account.Person) (*auth.Pri
 	out.Claims = map[string]any{entry.NameClaim: p.Name, entry.RolesClaim: slices.Compact(ids)} // what the other components know them by
 {{- end}}
 	for _, right := range slices.Sorted(maps.Keys(all)) {
+{{- if .Solution}}
+		if strings.Contains(right, ":") { // of another component: order:productOrder.read
+			out.Permissions = append(out.Permissions, strings.Replace(right, ".", ":", 1))
+			continue
+		}
+{{- end}}
 		out.Permissions = append(out.Permissions, {{quote (print .C.Package ":")}}+strings.Replace(right, ".", ":", 1))
 	}
 	return out, nil
