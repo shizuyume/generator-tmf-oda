@@ -374,3 +374,15 @@ Permintaan ke tahap 1 sampai 4 sudah masuk ke kontrak dan plan mereka. Yang ters
 
 1. `portal-check` (T10 Anda) menuntut kalimat untuk setiap kode di `flow-api.md` bagian 7. Enam di antaranya hanya dijawab `/flow`: `shape`, `rights`, `exists`, `problems`, `unchanged`, dan `behind`. Kalimatnya ada di `P/src/flow/text.ts`, jadi tidak perlu ditulis lagi di portal.
 2. Isi `say` pada `RunPicture` dari `runs/words.ts`, supaya gambar dan garis waktu memakai kata yang sama.
+
+## 12. Perubahan saat eksekusi
+
+Uji browser `neudela-flow-e2e.mjs` lulus 131 dari 131, dua kali berturut-turut (30 Desember). Yang diubah supaya lulus, selain uji yang mengejar layar:
+
+- **Tanda + di setiap jalur panel**, juga untuk penolakan, gagal, terlambat, tidak ditemukan, dan berhenti yang belum diarahkan. Jalur itu belum digambar, jadi tanpa + di panel tidak ada cara memberinya langkah baru.
+- **Hak dibaca dulu.** Halaman alur menunggu `GET /access` sebelum menawarkan apa pun. Sebelumnya semua orang tampak boleh segalanya sesaat, dan penyusun sudah membaca salinan di perangkat dengan kunci tanpa nama orangnya.
+- **Gambar alur besar menyusul ketikan.** Yang diketik langsung terlihat di kolomnya; gambar digambar ulang saat ada waktu (`useDeferredValue`). Langkah yang datang, pergi, pindah, atau dilipat tetap langsung tergambar. Satu huruf di alur 100 langkah: 72–80 ms menjadi sekitar 24 ms (mode pengembangan).
+- **Lebar mengikuti halamannya.** Menyusun, uji coba, dan bedanya bergantian di tempat yang sama; lebarnya dulu diukur dari halaman yang sudah pergi, sehingga uji coba terbuka sebagai daftar.
+- **Dialog terbit menunggu draf baru**, supaya yang diketik sesudahnya tidak masuk ke penyusun yang lama.
+- **API tiruan:** versi yang ditawarkan YAML bisa dipakai (`version` bernomor tawaran, seperti orchestrator), dan `flow-may` juga mengubah jawaban `GET /access`, supaya halaman tahu hak yang sama dengan yang ditegakkan.
+- **Kolom daftar yang ditampilkan kepada penyetuju:** bawaannya dua kolom pertama, seperti contoh kontrak. Memilih kolom lain belum bisa di panel; untuk itu `show` ditulis di YAML.

@@ -17,18 +17,19 @@ import './flow.css';
 /** The flows of the app at /flow: all of them, one of them, and the place where one is put together. */
 export default function FlowPage() {
   const { place, go } = usePlace();
-  const { may } = useAccess();
+  const { may, known } = useAccess();
   const { toast, showToast, closeToast } = useToast();
-  const rights = { update: may(FLOWS, 'update'), publish: may(FLOWS, 'publish') };
+  // nothing is offered before the service has said what this person may do
+  const rights = { update: known && may(FLOWS, 'update'), publish: known && may(FLOWS, 'publish') };
   return (
     <>
-      {place.id ? <One key={place.id} id={place.id} building={place.form === 'build'} rights={rights} onMessage={showToast} onGone={() => go({}, { replace: true })} /> : <FlowList mayCreate={rights.update} />}
+      {place.id ? <One key={place.id} id={place.id} building={place.form === 'build'} known={known} rights={rights} onMessage={showToast} onGone={() => go({}, { replace: true })} /> : <FlowList mayCreate={rights.update} />}
       <Toast toast={toast} onClose={closeToast} />
     </>
   );
 }
 
-function One({ id, building, rights, onMessage, onGone }: Readonly<{ id: string; building: boolean; rights: { update: boolean; publish: boolean }; onMessage: ReturnType<typeof useToast>['showToast']; onGone: () => void }>) {
+function One({ id, building, known, rights, onMessage, onGone }: Readonly<{ id: string; building: boolean; known: boolean; rights: { update: boolean; publish: boolean }; onMessage: ReturnType<typeof useToast>['showToast']; onGone: () => void }>) {
   const [info, setInfo] = useState<FlowInfo | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -60,8 +61,9 @@ function One({ id, building, rights, onMessage, onGone }: Readonly<{ id: string;
     const { message, canRetry, gone } = problemOf(error);
     return <div className="lab-page"><NeuronAlert variant="danger" title={SCREEN.all.one} description={gone ? SCREEN.all.gone : message} actions={[...(canRetry ? [{ label: SCREEN.retry, onClick: () => { void load(); } }] : []), { label: SCREEN.back, onClick: onGone }]} /></div>;
   }
-  // the names of everything come from the catalog: without it a flow could not be read
-  if (!info || (building && !draft) || (!parts.catalog && !parts.failed)) {
+  // the names of everything come from the catalog: without it a flow could not be read. What was kept on this
+  // computer, and whether anything can be changed, depend on who is here: the composer reads them once
+  if (!known || !info || (building && !draft) || (!parts.catalog && !parts.failed)) {
     return (
       <div className="lab-page fw" aria-busy="true">
         <span className="dt-sr-only" role="status">{TEXT.page.loading}</span>

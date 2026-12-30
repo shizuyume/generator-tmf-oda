@@ -365,6 +365,7 @@ const parts = {
     const uses = structuredClone(first);
     stepOf(uses, 'accept-order').next = 'make-bill';
     stepOf(uses, 'make-bill').input.subject = { text: 'Pesanan {start.customer} {steps.approve.note}' };
+    if (uses.defaults) delete uses.defaults.refused; // putting back is reached from the approval only, so it goes with it
     await v.put(id, uses);
     await v.build(id);
     await v.card('approve').locator('.fw-card__main').click();
@@ -576,6 +577,10 @@ const parts = {
     check('…and cannot begin a flow', await v.button('Buat alur').count() === 0);
     await v.allow('read.update');
     await v.build(id, '?tab=edit&item=approve');
+    // what could not be sent while the right was gone is still on this computer
+    check('what could not be sent is offered again once the right is back', await v.dialog.getByText('Ada perubahan yang belum terkirim').waitFor().then(() => true, () => false));
+    await v.button('Lanjutkan', v.dialog).click();
+    check('…and comes back', await until(() => v.field('due').locator('input').inputValue(), (t) => t === '2') === '2');
     await v.field('due').locator('input').fill('4');
     await v.kept();
     await v.button('Yang berubah').click();
@@ -726,6 +731,7 @@ const parts = {
     await v.go('/flow/pembelian-barang');
     await v.button('Lihat bedanya').click();
     await v.button('Pakai versi ini').click();
+    await dialog.getByText('Pakai versi baru dari pembuat aplikasi?').waitFor(); // it comes once the version is read
     await dialog.locator('.fw-skel').waitFor({ state: 'detached' });
     const words = await dialog.textContent();
     check('what the app came with is taken over with its differences', /batas waktu/i.test(words) && /1 hari/.test(words), words);
@@ -749,8 +755,24 @@ const parts = {
     stepOf(d, 'make-bill').input.amount = undefined;
     stepOf(d, 'approve').who = { role: '' };
     stepOf(d, 'cancel-order').next = undefined;
-    d.steps.push({ id: 'sesuatu', title: 'Sesuatu yang baru', type: 'baru', with: { a: 1 }, next: 'done' });
     await v.put(id, d);
+    // a kind of step that a newer orchestrator knows: this service refuses it, as the contract says, so the page is
+    // given it on the way, and what the page sends back is looked at on the way, without it for the service
+    const unknown = { id: 'sesuatu', title: 'Sesuatu yang baru', type: 'baru', with: { a: 1 }, next: 'done' };
+    let sent;
+    await page.route((u) => u.pathname.endsWith(`/flow/${id}/draft`), async (route) => {
+      const request = route.request();
+      if (request.method() === 'GET') {
+        const r = await route.fetch();
+        const body = await r.json();
+        body.document.steps.push(unknown);
+        return route.fulfill({ response: r, json: body });
+      }
+      if (request.method() !== 'PUT') return route.continue();
+      const body = request.postDataJSON();
+      sent = body.document;
+      return route.continue({ postData: JSON.stringify({ ...body, document: { ...body.document, steps: body.document.steps.filter((s) => s.id !== unknown.id) } }) });
+    });
     await v.build(id);
     await page.locator('.fw-warn').waitFor();
     check('how much is open is said', /\d/.test(await page.locator('.fw-warn').textContent()));
@@ -766,7 +788,9 @@ const parts = {
     check('one click leads to the empty input, with what fits it', await v.pop.getByText('Nilai pesanan').first().isVisible());
     await v.pop.locator('button.fw-pop__one', { has: page.locator('span:text-is("Nilai pesanan")') }).first().click();
     await v.kept();
-    same('a kind of step this portal does not know stays as it is', stepOf(await v.draft(id), 'sesuatu'), d.steps.at(-1));
+    const kept = sent && stepOf(sent, unknown.id);
+    check('a kind of step this portal does not know stays as it is', kept && !differs(kept, unknown), kept ? differs(kept, unknown) : 'it was not sent back');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     return v;
   },
 

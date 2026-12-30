@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AlignLeft, CircleSlash, TriangleAlert } from 'lucide-react';
 import { NeuronBadge, NeuronBreadcrumb, NeuronButton } from 'neudela';
 import type { BreadcrumbItem } from 'neudela';
@@ -21,6 +21,7 @@ import { merge } from './compare';
 import type { Fix } from './check';
 import Find from './Find';
 import { graphOf } from './graph';
+import type { Graph } from './graph';
 import { Keeping } from './keeping';
 import type { Copy, Store } from './keeping';
 import { kindsOf, stepOf } from './kinds';
@@ -296,7 +297,8 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
       onProblems={(all) => { setPublishing(false); keeping.found(all); setOpen({ kind: 'wrong' }); }}
       onChanged={() => { setPublishing(false); void keeping.refresh(); }}
       onChanges={() => { setPublishing(false); go({ id: info.id, form: 'build', tab: 'changes', item: undefined }, { still: true }); }}
-      onDone={(version) => { setPublishing(false); onMessage(T.out.done(version.number)); void reload(); }}
+      // the dialog stays until the new draft is on screen: what is written meanwhile would be written on the old one
+      onDone={(version) => { void reload().then(() => { setPublishing(false); onMessage(T.out.done(version.number)); }); }}
     />
   );
 
@@ -315,6 +317,37 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
       <span className="fw-head__note">{info.version ? T.inForce(info.version.number, dayOf(info.version.publishedAt)) : T.never}</span>
     </header>
   );
+
+  // ── the picture, or the list ──
+  // What is typed is seen at once in its field; the picture of a large flow is drawn again when there is time for it.
+  // A step that comes, goes, moves or is folded is drawn at once. What it is given stays the same between drawings.
+  const now = useMemo(() => ({ ctx, p, mark }), [ctx, p, mark]);
+  const later = useDeferredValue(now);
+  const drawn = later === now || shapeOf(later.ctx.graph) !== shapeOf(graph) ? now : later;
+  const latest = useRef({ openStep, close, edit, pick });
+  latest.current = { openStep, close, edit, pick };
+  const pickHere = useCallback((id: string) => latest.current.openStep(id), []);
+  const leave = useCallback(() => latest.current.close(), []);
+  const addingAt = open.kind === 'add' ? open.spot : undefined;
+  const editHere = useMemo<Editing | undefined>(() => (editing ? {
+    adding: addingAt,
+    onAdd: (spot) => latest.current.edit?.onAdd(spot),
+    onMove: (id, spot) => latest.current.edit?.onMove(id, spot),
+    onRemove: (id) => latest.current.edit?.onRemove(id),
+    onStep: (id, by) => latest.current.edit?.onStep(id, by),
+    full,
+    onUnfold: (id) => latest.current.edit?.onUnfold(id),
+  } : undefined), [editing, addingAt, full]);
+  const viewHere = useCallback((v: View) => { view.current = v; }, []);
+  const leaving = open.kind !== 'none' || !!picked;
+  const covered = covering && !narrow && open.kind !== 'none' ? 388 : 0;
+  const story = narrow && !fresh;
+  const drawing = useMemo(() => {
+    const shared = { ctx: drawn.ctx, p: drawn.p, mark: drawn.mark, label: T.steps, picked, onPick: pickHere, onLeave: leaving ? leave : undefined, edit: editHere, begin: place.item };
+    return shown === 'picture'
+      ? <Picture {...shared} covered={covered} viewRef={viewHere} />
+      : <Listing {...shared} top={story && <button type="button" className="fw-add" onClick={() => { latest.current.pick(undefined); setOpen({ kind: 'story' }); }}><AlignLeft size={16} aria-hidden="true" />{WORDS.story.read}</button>} />;
+  }, [shown, drawn, picked, pickHere, leaving, leave, editHere, place.item, covered, viewHere, story]);
 
   if (tab === 'try') {
     return (
@@ -356,7 +389,6 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
               />
             ) : <Summary ctx={ctx} p={p} info={info} fixed={fixed} sheet={open.kind === 'story'} onPick={(id) => openStep(id)} onClose={() => setOpen({ kind: 'none' })} />;
 
-  const shared = { ctx, p, label: T.steps, picked, onPick: (id: string) => openStep(id), onLeave: sheet || picked ? close : undefined, mark, edit, begin: place.item };
   const near = !full && d.steps.length >= most * 0.8;
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -375,9 +407,7 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
         </>}
       />
       <div ref={deskBox} className="fw-desk">
-        {shown === 'picture'
-          ? <Picture {...shared} covered={covering && !narrow && sheet ? 388 : 0} viewRef={(v) => { view.current = v; }} />
-          : <Listing {...shared} top={narrow && !fresh && <button type="button" className="fw-add" onClick={() => { pick(undefined); setOpen({ kind: 'story' }); }}><AlignLeft size={16} aria-hidden="true" />{WORDS.story.read}</button>} />}
+        {drawing}
         {panel}
         {gone && desk.undo && <div className="fw-gone" role="status"><span>{gone}</span><NeuronButton size="sm" variant="secondary" onClick={() => { setGone(null); desk.undo?.(); }}>{T.takeBack}</NeuronButton></div>}
       </div>
@@ -392,6 +422,9 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
     </div>
   );
 }
+
+/** What decides where the cards are: the steps, the ways between them, and what is folded or drawn straight. */
+const shapeOf = ({ exits, document: d }: Graph) => `${[...exits].map(([id, all]) => `${id}:${all.map((e) => `${e.name}>${e.to ?? ''}`).join(',')}`).join(' ')}|${(d.view?.folded ?? []).join(' ')}|${JSON.stringify(d.view?.straight ?? {})}`;
 
 const dayOf = (moment: string) => { const day = new Date(moment); day.setHours(0, 0, 0, 0); return formatDateRangeLabel(day, day); };
 const targetAt = (d: FlowDocument, { from, at: place }: { from: string; at: At }): string | undefined => place.reduce((x: any, k) => x?.[k], from === START ? d : stepOf(d, from));

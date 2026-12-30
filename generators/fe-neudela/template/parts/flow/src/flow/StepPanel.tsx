@@ -176,10 +176,10 @@ function ActionFields({ step, onOther }: Readonly<{ step: Step; onOther: () => v
       <Section title={S.data}>{inputs.length ? <Inputs step={step} part="input" fields={action.input} /> : <p className="fw-muted">{S.noData}</p>}</Section>
       <Section title={S.fails}>
         <ul className="fw-rows">
-          {action.refusals.map((r) => <li key={r.code} data-field="refused"><span>{r.title}</span><GoTo at={['refused', r.code]} to={step.refused?.[r.code]} label={r.title} plus={!!step.refused?.[r.code]} usual={toUsual(step.refused?.other ?? defaults.refused ?? UNDO)} /></li>)}
+          {action.refusals.map((r) => <li key={r.code} data-field="refused"><span>{r.title}</span><GoTo at={['refused', r.code]} to={step.refused?.[r.code]} label={r.title} usual={toUsual(step.refused?.other ?? defaults.refused ?? UNDO)} /></li>)}
           {step.refused?.other !== undefined && <li><span>{S.otherwise}</span><GoTo at={['refused', 'other']} to={step.refused.other} label={S.otherwise} usual={toUsual(defaults.refused ?? UNDO)} /></li>}
           <li data-field="retry"><span>{S.silent}</span><span className="fw-muted">{S.again(spanWords(retry))}</span></li>
-          <li><span>{high(S.then)}</span><GoTo at={['failed']} to={step.failed} label={WORDS.out.failed} plus={!!step.failed} usual={toUsual(defaults.failed ?? 'attention')} /></li>
+          <li><span>{high(S.then)}</span><GoTo at={['failed']} to={step.failed} label={WORDS.out.failed} usual={toUsual(defaults.failed ?? 'attention')} /></li>
         </ul>
       </Section>
       <Section title={S.calledOff}>
@@ -285,7 +285,8 @@ function ShowField({ step }: Readonly<{ step: Step }>) {
   const all = step.show ?? [];
   const pathOf = (x: Shown) => (typeof x === 'string' ? x : x.field);
   const put = (next: Shown[]) => set(['show'], next.length ? next : undefined);
-  const plus = (path: string, field: Field) => put([...all, field.type === 'list' ? { field: path, of: Object.entries(field.of ?? {}).filter(([, f]) => !f.hidden).slice(0, 3).map(([k]) => k) } : path]);
+  // of a list, its first two columns, as in the example of the contract: what is needed at a glance, also on a phone
+  const plus = (path: string, field: Field) => put([...all, field.type === 'list' ? { field: path, of: Object.entries(field.of ?? {}).filter(([, f]) => !f.hidden).slice(0, 2).map(([k]) => k) } : path]);
   return (
     <div data-field="show">
       <div className="fw-chips">
@@ -321,7 +322,7 @@ function DueFields({ step, remind = false }: Readonly<{ step: Step; remind?: boo
           </div>}
         </Labelled>
       )}
-      {step.due && <Labelled label={S.late} field="overdue">{() => <GoTo at={['overdue', 'next']} to={step.overdue?.next} label={S.late} usual={S.usual(WORDS.out.attention)} plus={!!step.overdue} />}</Labelled>}
+      {step.due && <Labelled label={S.late} field="overdue">{() => <GoTo at={['overdue', 'next']} to={step.overdue?.next} label={S.late} usual={S.usual(WORDS.out.attention)} />}</Labelled>}
     </Section>
   );
 }
@@ -511,7 +512,7 @@ function FindFields({ step }: Readonly<{ step: Step }>) {
         </Labelled>}
         {step.find && <Labelled label={S.take} field="take">{() => <Select label={S.take} disabled={fixed} value={step.take ?? 'one'} options={[{ value: 'one', title: S.one }, { value: 'list', title: S.many }]} onChange={(v) => set(['take'], v)} />}</Labelled>}
       </Section>
-      <Section title={WORDS.out.none}><GoTo at={['none']} to={step.none} label={WORDS.out.none} plus={!!step.none} usual={S.usual(WORDS.out.attention)} /></Section>
+      <Section title={WORDS.out.none}><GoTo at={['none']} to={step.none} label={WORDS.out.none} usual={S.usual(WORDS.out.attention)} /></Section>
       <Next step={step} />
       <Section title={S.aboutStep}><NameField step={step} /></Section>
     </>
@@ -529,7 +530,7 @@ function FlowFields({ step }: Readonly<{ step: Step }>) {
         <div data-field="flow"><Select label={S.flow} empty disabled={fixed} placeholder={S.record} value={step.flow} options={(ctx.catalog?.flows ?? []).filter((f) => f.id !== d.name).map((f) => ({ value: f.id, title: f.title }))} onChange={(v) => change({ ...d, steps: d.steps.map((s) => (s.id === id ? { ...s, flow: v, input: {}, ...(!s.title || s.title === WORDS.fresh.flow ? { title: ctx.catalog?.flows.find((f) => f.id === v)?.title } : {}) } : s)) })} /></div>
       </Section>
       {Object.keys(asked).length > 0 && <Section title={S.data}><Inputs step={step} part="input" fields={asked} /></Section>}
-      <Section title={WORDS.out.stopped}><GoTo at={['stopped']} to={step.stopped} label={WORDS.out.stopped} plus={!!step.stopped} usual={S.usual(WORDS.out.undo)} /></Section>
+      <Section title={WORDS.out.stopped}><GoTo at={['stopped']} to={step.stopped} label={WORDS.out.stopped} usual={S.usual(WORDS.out.undo)} /></Section>
       <Next step={step} />
       <Section title={S.aboutStep}><NameField step={step} /></Section>
     </>

@@ -85,35 +85,51 @@ export function useStepKeys(root: RefObject<HTMLElement | null>, { undo, redo }:
   }, [root, on]);
 }
 
-/** How wide something is: what is next to each other goes by the page, not by the window. */
+/**
+ * How wide something is: what is next to each other goes by the page, not by the window. The element may change
+ * (building, trying and the changes of a flow are pages in the same place), so it is looked for after every render.
+ */
 export function useWidth(box: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
+  const watched = useRef<{ el: HTMLElement; watch: ResizeObserver } | null>(null);
   useEffect(() => {
-    if (!box.current) return undefined;
-    setWidth(box.current.clientWidth);
-    const watch = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    watch.observe(box.current);
-    return () => watch.disconnect();
-  }, [box]);
+    const el = box.current;
+    if (el === (watched.current?.el ?? null)) return;
+    watched.current?.watch.disconnect();
+    watched.current = null;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    // one that has left the page measures nothing: it is not the page that has become narrow
+    const watch = new ResizeObserver(([entry]) => { if (entry.target.isConnected) setWidth(entry.contentRect.width); });
+    watch.observe(el);
+    watched.current = { el, watch };
+  });
+  useEffect(() => () => { watched.current?.watch.disconnect(); watched.current = null; }, []);
   return width;
 }
 
 /** As high as there is room below what is above it: the page is not scrolled, only what is in it. */
 export function useRoom(box: RefObject<HTMLElement | null>) {
+  const measure = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const dock = document.querySelector<HTMLElement>('.lab-shell--nav-dock .lab-sidebar')?.offsetHeight ?? 0;
+    el.style.setProperty('--fw-room', `${Math.max(460, window.innerHeight - top - dock)}px`);
+  }, [box]);
   useEffect(() => {
-    const measure = () => {
-      const el = box.current;
-      if (!el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      const dock = document.querySelector<HTMLElement>('.lab-shell--nav-dock .lab-sidebar')?.offsetHeight ?? 0;
-      el.style.setProperty('--fw-room', `${Math.max(460, window.innerHeight - top - dock)}px`);
-    };
-    measure();
     const watch = new ResizeObserver(measure);
     watch.observe(document.body);
     window.addEventListener('resize', measure);
     return () => { watch.disconnect(); window.removeEventListener('resize', measure); };
-  }, [box]);
+  }, [measure]);
+  // another element in the same place has its room too
+  const measured = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (box.current === measured.current) return;
+    measured.current = box.current;
+    measure();
+  });
 }
 
 /** What was chosen last for all flows: the picture or the list. */

@@ -17,6 +17,9 @@ import type { Action, Catalog, FlowDocument, FlowInfo, Person, Problem, RunCount
 import { checkFlow } from './flowCheck.ts';
 import { tryFlow } from './flowTry.ts';
 
+/** Marks the mock's own question for what the app says of the person, which it answers as it is. */
+const THROUGH = 'x-flow-mock-through';
+
 /** A flow the app begins with. */
 export interface FlowSeed {
   document: FlowDocument;
@@ -125,15 +128,20 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
     return { document: k.view && !k.draft ? { ...own, view: k.view } : own, basedOn: k.draft ? k.draft.basedOn : last!.number, newest: last?.number ?? null, changedAt: k.draft?.changedAt ?? null, changedBy: k.draft?.changedBy ?? null };
   };
 
+  /** A test may take rights away without another person: `flow-may=read`. undefined = it does not. */
+  const takenAway = (req: IncomingMessage): string[] | undefined => {
+    const only = /(?:^|;\s*)flow-may=([\w.-]*)/.exec(req.headers.cookie ?? '')?.[1];
+    return only === undefined ? undefined : only.split('.').filter(Boolean);
+  };
+
   /** Who asks. A service without rights on flows in its answer lets everybody do everything: it does not know them. */
   async function callerOf(req: IncomingMessage): Promise<Caller> {
     if (!access) return { person: { id: 'demo', name: 'Demo' }, may: () => true };
-    const answer = await fetch(`http://${req.headers.host}${access}`, { headers: { cookie: req.headers.cookie ?? '' } });
+    const answer = await fetch(`http://${req.headers.host}${access}`, { headers: { cookie: req.headers.cookie ?? '', [THROUGH]: '1' } });
     const body = await answer.json().catch(() => ({})) as any;
     if (!answer.ok) throw new Refusal(answer.status, body.message ?? 'Unauthorized', body.problem);
-    // a test may take rights away without another person: `flow-may=read`
-    const only = /(?:^|;\s*)flow-may=([\w.-]*)/.exec(req.headers.cookie ?? '')?.[1];
-    const rights: string[] | undefined = only !== undefined ? only.split('.').filter(Boolean) : body.components?.[component]?.flow;
+    const only = takenAway(req);
+    const rights: string[] | undefined = only ?? body.components?.[component]?.flow;
     const person = body.user ? { id: body.user.id, name: body.user.name } : { id: body.subject ?? 'demo', name: body.name ?? 'Demo' };
     return { person, may: (action) => !rights || rights.includes(action), components: body.components };
   }
@@ -218,7 +226,9 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
       }
       case 'POST publish': {
         need(caller, 'publish');
-        const old = body?.version ? k.versions.find((v) => v.number === body.version) : null;
+        // the one from the YAML has a number of its own before it is taken over, as with the orchestrator
+        const offer = k.offered && body?.version === (newest?.number ?? 0) + 1 ? { number: body.version as number, document: k.offered } : undefined;
+        const old = body?.version ? k.versions.find((v) => v.number === body.version) ?? offer : null;
         if (body?.version && !old) throw new Refusal(404, `Version ${body.version} not found`);
         if (!old) matches(req, k);
         const { document, basedOn } = old ? { document: old.document, basedOn: newest!.number } : draftOf(k);
@@ -271,6 +281,14 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', 'http://mock.local');
+        // what the page is told it may do is what this mock lets it do
+        if (access && req.method === 'GET' && url.pathname === access && takenAway(req) && !req.headers[THROUGH]) {
+          const answer = await fetch(`http://${req.headers.host}${access}`, { headers: { cookie: req.headers.cookie ?? '', [THROUGH]: '1' } });
+          const body = await answer.json().catch(() => null) as any;
+          if (!answer.ok || !body) return send(res, { status: answer.status, body });
+          const rights = takenAway(req)!;
+          return send(res, { status: 200, body: { ...body, permissions: { ...body.permissions, flow: rights }, components: { ...body.components, [component]: { ...body.components?.[component], flow: rights } } } });
+        }
         const path = url.pathname.startsWith(`${basePath}/`) ? url.pathname.slice(basePath.length + 1).split('/').map(decodeURIComponent) : [];
         if (path[0] !== 'flow' && path[0] !== 'catalog') return next();
         await new Promise((r) => { setTimeout(r, latencyMs); });
