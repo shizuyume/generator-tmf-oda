@@ -85,7 +85,8 @@ export function validatePortal(spec) {
       // people never type what a program reads
       walk(page.config, `${place}.config`, (v, p) => {
         if (v?.kind === 'json') err(p, 'nobody fills in JSON: give its parts a name in the capabilities');
-        if (v?.manualId) err(p, 'nobody types an id: it needs a picker');
+        // in a domain definition what refers to a record is a reference; a text such as a tax id is what people know
+        if (v?.manualId && records[name]) err(p, 'nobody types an id: it needs a picker');
         if (/^(id|href|uuid)$/.test(v?.path ?? '') && /\.(items|fields)\[\d+\](\.value)?$/.test(p)) err(p, `an id says nothing to people: "${v.path}"`);
       });
     }

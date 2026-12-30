@@ -9,12 +9,9 @@
  *
  *   SOLUTION_TEST_DATABASE_URL=postgres://…/<name>_test node fe-neudela/tools/portal-live.mjs    everything in one process
  *   … portal-live.mjs --split          party and stock in processes of their own behind the front door
- *   … --lent                           rights over the components are lent by this test, while the services give none (below)
  *   … --shots <folder>                 keeps screenshots to look at
  *
- * What somebody may do in the components comes with `components` in GET /access. While it is not there, the steps that
- * need it are SKIP. --lent tries them all the same: what the browser asks of the components goes with the key of an
- * outside system then, so everything is real but who is asking.
+ * The people are those of its examples, with the rights identity.grants gives their roles.
  *
  * The database has to be disposable and its name has to end with _test: everything in it is removed. Needs Go,
  * documents/, psql, and the packages of neudela-lab, which are lent to the portal.
@@ -54,7 +51,7 @@ const secret = (name) => `${name}-${crypto.randomBytes(18).toString('hex')}`;
 const values = { DATABASE_URL: DB, API_KEY: secret('key'), SEED_PASSWORD: secret('word'), ENTRY_SECRET: secret('entry') };
 const mask = maskOf(secretsOf(values));
 
-const results = { passed: 0, failed: 0, skipped: 0 };
+const results = { passed: 0, failed: 0 };
 const say = (kind, label, info = '') => console.log(mask(`${kind}  ${label}${info === '' ? '' : ` — ${String(typeof info === 'string' ? info : JSON.stringify(info)).slice(0, 900)}`}`));
 const check = (label, ok, info = '') => { results[ok ? 'passed' : 'failed'] += 1; say(ok ? 'PASS' : 'FAIL', label, ok ? '' : info); return !!ok; };
 
@@ -137,7 +134,7 @@ try {
 } finally {
   await browser?.stop();
 }
-console.log(`\n${results.passed} passed, ${results.failed} failed, ${results.skipped} skipped (${split ? 'party and stock apart, behind the front door' : 'one process'}${args.includes('--lent') ? ', rights lent' : ''})`);
+console.log(`\n${results.passed} passed, ${results.failed} failed (${split ? 'party and stock apart, behind the front door' : 'one process'})`);
 console.log(results.failed ? 'the portal does not work as it should over these services' : 'all live portal checks passed');
 process.exit(results.failed ? 1 : 0);
 
@@ -170,7 +167,6 @@ async function story({ visit, shot }) {
   async function open(route = '/', { expected = [] } = {}) {
     const page = await visit(base);
     const context = page.context();
-    if (lent) await lend(context);
     context.on('response', async (res) => {
       const url = res.url().slice(base.length);
       if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
@@ -189,40 +185,6 @@ async function story({ visit, shot }) {
     await button(page, 'Masuk').click();
   }
   const enter = async (login, route = '/', given = {}) => { const page = await open(route, given); await signIn(page, login); await page.locator('.lab-shell').waitFor(); return page; };
-
-  // ── who may do what ──
-
-  let lent = false;
-  const granted = await (async () => {
-    const page = await visit(base);
-    await page.context().request.post(`${base}/api/people/v1/session`, { data: { login: 'rina', password: values.SEED_PASSWORD } });
-    const access = await (await page.context().request.get(`${base}/api/people/v1/access`)).json();
-    await page.context().close();
-    return !!access.components;
-  })();
-  if (!granted && args.includes('--lent')) lent = true;
-  const mayAll = granted || lent;
-  /** A part that needs rights over the components. */
-  const withRights = async (name, run) => {
-    if (mayAll) { await part(name, run); return; }
-    results.skipped += 1;
-    say('SKIP', name, 'GET /access does not have `components` yet, so nobody who signs in may read or write there (--lent tries it)');
-  };
-  /** The rights of admin-penjualan and manajer-penjualan in solution.yaml, and requests that go with the key of the outside system. */
-  async function lend(context) {
-    const [read, write] = [['list', 'read'], ['list', 'read', 'create', 'update', 'delete']];
-    const of = (...lists) => ({
-      party: { individual: write, organization: write }, catalog: { category: read, productOffering: read, productOfferingPrice: read },
-      order: { productOrder: [...read, 'create', 'update', 'hold'], cancelProductOrder: [...read, 'create'] }, stock: { productStock: read, reserveProductStock: read },
-      bill: { customerBill: read, appliedCustomerBillingRate: read }, flow: { flow: [], run: ['read'] }, ...Object.assign({}, ...lists),
-    });
-    await context.route(/\/(tmf-api\/|api\/flow\/v1\/run)/, (route) => route.continue({ headers: { ...route.request().headers(), 'x-api-key': values.API_KEY } }));
-    await context.route(/\/api\/people\/v1\/(access|session)$/, async (route) => {
-      const response = await route.fetch();
-      const json = response.ok() && response.status() === 200 ? await response.json() : null;
-      await route.fulfill(json?.permissions && json.roles.length ? { response, json: { ...json, components: of({ people: json.permissions }) } } : { response });
-    });
-  }
 
   // ── what is there before ──
 
@@ -300,17 +262,7 @@ async function story({ visit, shot }) {
   console.log('\nsomebody who sells');
   const customer = 'PT Maju Portal';
   let small;
-  if (!mayAll) {
-    await part('without rights over the components', async () => {
-      const page = await enter('rina');
-      await heading(page, /^Selamat .+, Rina$/).waitFor();
-      await settled(page);
-      check('the portal offers nothing that would be refused, and what is for everybody', !(await page.locator('.lab-sidebar').innerText()).includes('Pesanan') && (await page.locator('.lab-sidebar').innerText()).includes('Tugas saya'), await page.locator('.lab-sidebar').innerText());
-      await shot(page, 'live-home-without-rights');
-      await page.context().close();
-    });
-  }
-  await withRights('a customer, and an order for them', async () => {
+  await part('a customer, and an order for them', async () => {
     const page = await enter('rina', '/party-organization/new');
     await page.getByLabel(/^Nama/).first().fill(customer);
     await page.getByRole('dialog').getByRole('button', { name: /^Buat/ }).click();
@@ -335,7 +287,7 @@ async function story({ visit, shot }) {
     await page.context().close();
   });
 
-  await withRights('the first page', async () => {
+  await part('the first page', async () => {
     const page = await enter('rina');
     await settled(page);
     await page.waitForFunction((name) => document.querySelector('.lab-content').textContent.includes(name), customer);
@@ -350,7 +302,7 @@ async function story({ visit, shot }) {
     await page.context().close();
   });
 
-  await withRights('lists and records', async () => {
+  await part('lists and records', async () => {
     const page = await enter('rina');
     const links = await page.locator('.lab-sidebar a').evaluateAll((all) => all.map((a) => [a.textContent.trim(), new URL(a.href).pathname]));
     const lists = links.filter(([, to]) => /^\/(party|catalog|order|stock|bill)-/.test(to));
@@ -394,7 +346,7 @@ async function story({ visit, shot }) {
     check('the answer moves its process on, to its end', run.status === 'completed' && run.ended?.as !== 'stopped', run);
     await page.context().close();
   });
-  await withRights('the process of a task', async () => {
+  await part('the process of a task', async () => {
     const page = await enter('budi', `/order-product-order/${large.id}`);
     await page.locator('.dt-header .neuron-badge', { hasText: 'Disetujui' }).waitFor();
     await page.getByRole('tab', { name: /^Proses/ }).click();
@@ -409,22 +361,28 @@ async function story({ visit, shot }) {
     await page.context().close();
   });
 
-  if (split) {
-    console.log('\na component that stops');
-    await withRights('a component that stops', async () => {
-      const page = await enter('rina', '/', { expected: ['/tmf-api/stock/'] });
-      const { pid } = state().processes.find((p) => p.components.includes('stock'));
-      forcibly(pid, false);
-      await go(page, '/stock-product-stock');
-      await page.locator('.po-notice').filter({ hasText: 'Bagian Stok sedang tidak bisa dihubungi' }).waitFor();
-      check('it is named, once, above everything', true);
-      await go(page, '/order-product-order');
-      await rows(page).first().waitFor();
-      check('the others go on', (await content(page)).includes(large.id));
-      await shot(page, 'live-component-down');
-      await page.context().close();
-    });
-  }
+  // ── somebody who gives rights ──
+
+  console.log('\nsomebody who gives rights');
+  await part('rights', async () => {
+    const admin = await enter('dewi', '/people-role/manajer-penjualan?tab=permissions');
+    await admin.getByRole('table').waitFor();
+    const table = await admin.getByRole('table').innerText();
+    check('one matrix over every component', ['Pelanggan', 'Katalog', 'Pesanan', 'Stok', 'Tagihan', 'Alur', 'Pengguna'].every((t) => table.includes(t)), table.slice(0, 900));
+    await shot(admin, 'live-matrix');
+    const budi = await enter('budi');
+    const menu = () => budi.locator('.lab-sidebar').innerText();
+    check('who may not read bills is not led to them', !(await menu()).includes('Tagihan') && (await menu()).includes('Pesanan'), await menu());
+    await admin.getByRole('checkbox', { name: 'Lihat: Tagihan', exact: true }).click();
+    await button(admin, 'Simpan hak akses').click();
+    await admin.locator('.lab-toast').first().waitFor();
+    if (split) await sleep(5500); // so long the front door remembers what somebody may do
+    await go(budi, '/bill-customer-bill');
+    await rows(budi).first().waitFor();
+    check('a box ticked in it, and they are there', (await menu()).includes('Tagihan'), await menu());
+    await admin.context().close();
+    await budi.context().close();
+  });
 
   // ── leaving ──
 
@@ -440,6 +398,23 @@ async function story({ visit, shot }) {
     check('and the session is over in the service as well, for whoever kept the cookie', cookies.length > 0 && cookies.every((c) => c.httpOnly) && old.status === 401, [cookies.map((c) => c.name), old.status]);
     await page.context().close();
   });
+
+  if (split) {
+    console.log('\na component that stops');
+    await part('a component that stops', async () => {
+      const page = await enter('rina', '/', { expected: ['/tmf-api/stock/'] });
+      const { pid } = state().processes.find((p) => p.components.includes('stock'));
+      forcibly(pid, false);
+      await go(page, '/stock-product-stock');
+      await page.locator('.po-notice').filter({ hasText: 'Bagian Stok sedang tidak bisa dihubungi' }).waitFor();
+      check('it is named, once, above everything', true);
+      await go(page, '/order-product-order');
+      await rows(page).first().waitFor();
+      check('the others go on', (await content(page)).includes(large.id));
+      await shot(page, 'live-component-down');
+      await page.context().close();
+    });
+  }
 
   // ── what the browser got ──
 

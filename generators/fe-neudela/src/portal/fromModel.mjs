@@ -22,6 +22,26 @@ const symbolOf = (currency, lang) => new Intl.NumberFormat(lang === 'id' ? 'id-I
 const ICONS = [[/bill(ing)?rate/i, 'ListChecks'], [/bill|invoice/i, 'ReceiptText'], [/organi[sz]ation/i, 'Building2'], [/individual|person$/i, 'UserRound'], [/reserve|reservation/i, 'PackageCheck'], [/stock|inventory/i, 'Warehouse'], [/^cancel/i, 'Ban']];
 const iconOf = (name) => ICONS.find(([is]) => is.test(name))?.[1] ?? pageIcon(name);
 
+/**
+ * A form of a domain definition as people fill it in here: JSON that may be left out is left out, and `lost` hears of it.
+ */
+function forPeople(form, lost) {
+  /** The part of what is sent that these fields are in, by the name of the field. */
+  const within = (fields, payload = {}) => fields.flatMap((f) => {
+    const [key, node] = Object.entries(payload).find(([, n]) => [n.from, n.object, n.array].includes(f.name)) ?? [];
+    if (f.kind === 'json' && !f.required) {
+      delete payload[key];
+      lost(f.label ?? f.name);
+      return [];
+    }
+    return [f.item?.fields ? { ...f, item: { ...f.item, fields: within(f.item.fields, node?.item) } } : f.fields ? { ...f, fields: within(f.fields, node?.item) } : f];
+  });
+  const { payload } = form;
+  const fields = within(form.fields, payload);
+  const names = new Set(fields.map((f) => f.name));
+  return { ...form, fields, payload, ...(form.edit?.fields ? { edit: { ...form.edit, fields: form.edit.fields.filter((n) => names.has(n)), payload: form.edit.payload.filter((k) => k in payload) } } : {}) };
+}
+
 /** The blocks of a component made from a domain definition: those of an app of its own, under the names of the portal. */
 function domainBlock(component, caps) {
   const { spec, warnings } = emitNeudelaSpec(component.ir);
@@ -29,8 +49,14 @@ function domainBlock(component, caps) {
   const { home: _home, ...pages } = app.pages;
   const pageAt = Object.fromEntries(Object.entries(pages).map(([name, page]) => [app.services.find((s) => s.name === page.service).path, name]));
   const title = caps?.title ?? component.title;
+  const unasked = [];
+  for (const [name, { config }] of Object.entries(pages)) {
+    const lost = (label) => unasked.push(`${component.id}.${name}: ${label} is JSON, which nobody fills in; it is only shown`);
+    if (config.form) config.form = forPeople(config.form, lost);
+    for (const a of config.actions ?? []) if (a.form) a.form = forPeople(a.form, lost);
+  }
   return {
-    warnings: warnings.filter((w) => !/^basePath /.test(w)), // the entry of the app passes every address on
+    warnings: [...warnings.filter((w) => !/^basePath /.test(w)), ...unasked], // the entry of the app passes every address on
     block: {
       title,
       api: { basePath: caps?.basePath ?? component.basePath ?? app.api.basePath },

@@ -352,6 +352,15 @@ Halaman memakai nama dari daftar kemampuan, misalnya `customer`. Letak aslinya d
 (`relatedParty[role=Customer].partyOrPartyRole`) hanya diketahui `src/portal/shape.ts`, yang membaca, menulis, menyaring,
 dan mengurutkan. Atribut tanpa nama tidak tampil, dan nilainya utuh saat record diubah.
 
+**Sebagai bagian dari solution.** `tmfgen solution generate <nama>` menulis app ini ke `results/solutions/<nama>/portal/`
+(langkah `shared/solution/steps/portal.mjs`) bila `solution.yaml` punya `portal: { layout: portal.layout.yaml }`. File
+layout itu milik Anda: bila belum ada, generate pertama menulis susunan awalnya di samping `solution.yaml`, dan sesudah itu
+tidak pernah menimpanya. Salah tulis di dalamnya dilaporkan dengan baris dan perbaikannya. Yang juga milik Anda di folder
+hasil: `src/custom/` dan `.env.local`; file lain yang diubah tangan menghentikan generate (`--force` menimpanya).
+`tmfgen solution run <nama>` membangun `portal/dist` bila isinya berubah, dan pintu masuk aplikasi menyajikannya. Paketnya
+tidak pernah diunduh diam-diam: `run` menyebut perintahnya (`npm ci --prefix …/portal`, sekali saja), dan `--no-portal`
+menjalankan aplikasinya tanpa portal.
+
 **Beranda** memakai blok `metric`, `trend`, `breakdown`, `ranking`, `recent`, `todo`, dan `low`. Angkanya dihitung service
 (`GET /<koleksi>/stats`), mengikuti rentang yang dipilih pengguna (7, 30, atau 90 hari), dan dibandingkan dengan periode
 sebelumnya. Pilihannya di `template/parts/portal/tools/portalBlocks.mjs`, gambarnya di `src/portal/figures/`.
@@ -380,7 +389,18 @@ node fe-neudela/tools/portal-check.mjs              # statis; --update merekam g
 node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
 node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga tugas, proses, tangani, record
+node shared/solution/tools/portal-step-check.mjs    # langkah portal dari solution generate, tanpa Go
+
+# aplikasi Penjualan sungguhan di PostgreSQL, dalam satu proses, dan dengan party dan stock terpisah.
+# Isi databasenya dihapus, jadi namanya harus berakhiran _test
+SOLUTION_TEST_DATABASE_URL=postgres://… node fe-neudela/tools/portal-live.mjs
+SOLUTION_TEST_DATABASE_URL=postgres://… node fe-neudela/tools/portal-live.mjs --split
 ```
+
+Data uji di `golden/portal/penjualan` direkam dari aplikasinya sendiri (`tools/portalRecord.mjs`): halaman, data tiruan, dan
+ujinya mengikuti yang benar-benar diberikan service. `shared/solution/tools/solution-example.mjs` menjaga keduanya tetap
+sama; sesudah perubahan yang disengaja jalankan alat itu dengan `--update`, lalu `portal-check.mjs --update`. Hanya hak awal
+tiap peran (`identity.grants`) yang milik ujinya.
 
 ## Kontrak dengan backend
 

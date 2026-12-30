@@ -10,7 +10,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { FE_NEUDELA, REPO } from '../../shared/paths.mjs';
+import { loadDomain } from '../../shared/ir/domain.mjs';
+import { FE_NEUDELA, GENERATORS, REPO } from '../../shared/paths.mjs';
 import { attributesOf } from '../src/portal/component.mjs';
 import { checkPortalLayout, completed, loadPortalText, mergedApp, portalNames, portalSpec, starterPortalLayout, validatePortal } from '../src/portal/index.mjs';
 import { JOINTS, joined } from '../src/portal/joints.mjs';
@@ -102,6 +103,21 @@ for (const name of CASES) {
     check(`${kind} only names what there is`, problems.length === 0, problems);
   }
   check('nothing of the shared template is left out by a joint', Object.keys(JOINTS).every((file) => first.has(file)));
+}
+
+// ── a domain definition nobody made for a portal ──
+
+console.log('\na domain definition');
+{
+  const ir = loadDomain(path.join(GENERATORS, 'be-go', 'internal', 'domain', 'testdata', 'procurement.domain.yaml'));
+  const made = portalSpec({ name: 'buying', title: 'Buying', language: 'en', components: [{ id: 'buy', title: 'Buying', kind: 'domain', basePath: '/api/procurement/v1', ir }], identity: {} }, {});
+  const spec = completed(made.spec);
+  const { ok, errors } = validatePortal(spec);
+  check('a portal can be made of it', ok, errors.map((e) => `${e.path}: ${e.message}`));
+  const { form } = spec.app.components.buy.pages.supplier.config;
+  const has = [...form.fields.map((f) => f.name), ...Object.keys(form.payload), ...form.edit.fields, ...form.edit.payload];
+  check('nobody fills in its JSON, which is said', !has.includes('attributes') && made.warnings.some((w) => /^buy\.supplier: .*JSON/.test(w)), [...has, ...made.warnings]);
+  check('a number people know something by is asked for', has.filter((n) => n === 'taxId').length === 4, has);
 }
 
 // ── what must be refused, and where it is said ──
