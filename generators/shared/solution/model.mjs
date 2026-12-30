@@ -19,6 +19,14 @@ export const serviceNames = (data) => servicesIn(data).map((s) => s.name);
 const databaseName = (name) => name.replaceAll('-', '_');
 
 /**
+ * How people come into a process that serves some components: with a password where they sign in, or at a gateway
+ * in front of the application. The others are asked by those that know who it is; with a gateway alone, everybody
+ * brings its token. identity is { provider, login } of the model.
+ */
+export const authOf = ({ provider, login }, components) =>
+  provider === 'sso' && (!login || components.includes(login)) ? 'jwt' : components.includes(login) ? 'password' : 'entry';
+
+/**
  * The solution as everything that is generated from it reads it: checked, with what was left out filled
  * in, and files as absolute paths. The Go generator gets it as JSON (be-go/internal/cli/solution.go);
  * in Node every component also has its `ir`.
@@ -35,9 +43,7 @@ export function modelOf(solution) {
   const services = places.map((s) => ({
     name: s.name,
     port: ports[s.name],
-    // where people sign in: with a password, or at a gateway in front of the application. The others are
-    // asked by those that know who it is; with a gateway alone, everybody brings its token.
-    auth: provider === 'sso' && (!signIn || s.components.includes(signIn)) ? 'jwt' : s.components.includes(signIn) ? 'password' : 'entry',
+    auth: authOf({ provider, login: signIn }, s.components),
     database: databaseName(database === 'shared' || places.length === 1 ? data.name : s.name.startsWith(`${data.name}-`) ? s.name : `${data.name}-${s.name}`),
     components: s.components,
   }));
