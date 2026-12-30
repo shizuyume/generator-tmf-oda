@@ -135,6 +135,7 @@ type Model struct {
 	Table      string
 	Kind       string // root, child, ref
 	RefLike    bool   // child that is a reference wrapper (echoes client href)
+	Refers     string // of a reference: what the spec calls it (CategoryRef), whatever name was left for its class
 	Fields     []*Field
 	Children   []*Child
 	Refs       []*Ref
@@ -417,7 +418,7 @@ func (c *Component) leavesCapabilities() error {
 }
 
 func buildModel(e ir.Entity, n ir.Name, full bool) (*Model, error) {
-	mdl := &Model{Class: n.ClassName, Table: n.TableName, Kind: e.Kind, RefLike: e.RefLike, SoftDelete: e.SoftDelete, Keys: []string{e.Key}, Full: full, List: e.List}
+	mdl := &Model{Class: n.ClassName, Table: n.TableName, Kind: e.Kind, RefLike: e.RefLike, Refers: e.TargetRef, SoftDelete: e.SoftDelete, Keys: []string{e.Key}, Full: full, List: e.List}
 	required := map[string]bool{}
 	for _, r := range e.RequiredFields {
 		required[r] = true

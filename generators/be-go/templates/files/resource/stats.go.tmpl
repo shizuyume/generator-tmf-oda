@@ -1,0 +1,32 @@
+package {{.R.Package}}
+
+import (
+	"context"
+	"net/url"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+{{if .R.Visible}}	"{{.Module}}/internal/{{.C.Package}}/access"
+{{end}}	"{{.Module}}/internal/{{.C.Package}}/model"
+	"{{.Module}}/internal/platform/filter"
+	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/stats"
+)
+
+// Stats adds GET /{{.R.Segment}}/stats: numbers for charts over the records its list has, for whoever may see that. of
+// says what they can be counted by.
+func Stats(rg *gin.RouterGroup, d runtime.Deps, of func(resource string, tree *filter.Tree) *stats.Schema) {
+	schema := of(Segment, {{if .C.Full}}filterTree{{else}}stats.Tree(&filterSchema){{end}})
+	rg.GET("/"+Segment+"/stats", d.Guard(component+":"+Segment+":list"), stats.Handler(d.DB, schema, func({{if .R.Visible}}ctx{{else}}_{{end}} context.Context, tx *gorm.DB, conditions url.Values) (*gorm.DB, error) {
+		fq, err := filter.{{if .C.Full}}BuildTree(filterTree{{else}}Build(&filterSchema{{end}}, conditions, d.Filter)
+		if err != nil {
+			return nil, err
+		}
+		q := live({{if .R.Visible}}access.Visible(ctx, tx, Segment, "list"){{else}}tx{{end}}.Model(&model.{{.R.Root.Class}}{}))
+		for _, w := range fq.Where {
+			q = q.Where(w.SQL, w.Args...)
+		}
+		return q, nil
+	}))
+}

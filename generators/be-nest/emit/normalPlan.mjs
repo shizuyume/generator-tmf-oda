@@ -135,6 +135,8 @@ function plan(node, at, out) {
     key,
     kind,
     names: node.names,
+    // what the spec calls a reference: the class may have had to take another name
+    targetRef: root ? undefined : node.names.find(n => /Ref(OrValue)?$/.test(n ?? '')),
     ownerKey: at.owner,
     ownerField: at.field,
     description: node.description,

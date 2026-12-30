@@ -1,0 +1,32 @@
+package app
+
+import (
+	"slices"
+
+	"github.com/gin-gonic/gin"
+
+	"{{.Module}}/api"
+	"{{.Module}}/internal/platform/filter"
+	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/stats"
+)
+
+// statsRoutes answer GET /<basePath>/<collection>/stats of the components here: numbers for charts. They can be counted
+// by what is in the list of what the component can do, in the time zone and the currency of the application.
+func statsRoutes(e *gin.Engine, here []component, d runtime.Deps, guards []gin.HandlerFunc) error {
+	lists, err := api.Lists()
+	if err != nil {
+		return err
+	}
+	zone := stats.Zone({{quote .Solution.TimeZone}})
+	for _, c := range here {
+		list := lists[c.name]
+		if c.stats == nil || list == nil {
+			continue
+		}
+		c.stats(e.Group("/"+c.basePath, slices.Clip(guards)...), d, func(resource string, tree *filter.Tree) *stats.Schema {
+			return stats.Make(tree, list.Resources[resource], zone, {{quote .Solution.Currency}})
+		})
+	}
+	return nil
+}

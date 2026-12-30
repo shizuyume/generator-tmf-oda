@@ -167,16 +167,18 @@ func (c *Component) About(s *Spot) *Resource {
 		return nil
 	}
 	m := s.Model()
-	name := m.Class
-	for _, suffix := range []string{"RefOrValue", "Ref"} {
-		if short, ok := strings.CutSuffix(m.Class, suffix); ok {
-			name = short
-			break
+	for _, class := range []string{m.Class, m.Refers} {
+		name := class
+		for _, suffix := range []string{"RefOrValue", "Ref"} {
+			if short, ok := strings.CutSuffix(class, suffix); ok {
+				name = short
+				break
+			}
 		}
-	}
-	for _, r := range c.Resources {
-		if r.Root == m || r.Name == name {
-			return r
+		for _, r := range c.Resources {
+			if r.Root == m || r.Name == name {
+				return r
+			}
 		}
 	}
 	return nil

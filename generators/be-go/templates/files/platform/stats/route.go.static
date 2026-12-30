@@ -1,0 +1,54 @@
+package stats
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/database"
+	"example.com/svc/internal/platform/filter"
+	"example.com/svc/internal/platform/jsonx"
+)
+
+// Records gives the records of a collection as its list has them: those that fit the conditions, and that
+// whoever asks may see.
+type Records func(ctx context.Context, tx *gorm.DB, conditions url.Values) (*gorm.DB, error)
+
+// Handler answers GET /<collection>/stats (docs/solution-engine/kontrak/bff-api.md of the generator, 4).
+func Handler(db *gorm.DB, s *Schema, records Records) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		q := c.Request.URL.Query()
+		var errs jsonx.Errs
+		ask := Parse(s, q, &errs)
+		if !errs.Empty() {
+			e := apperr.Problems(http.StatusBadRequest, &errs)
+			e.Problem = "input"
+			apperr.Write(c, e)
+			return
+		}
+		ctx := c.Request.Context()
+		var out *Answer
+		err := database.ReadTx(ctx, db, func(tx *gorm.DB) error {
+			some, err := records(ctx, tx, Conditions(q))
+			if err == nil {
+				out, err = Count(some, s, ask, time.Now())
+			}
+			return err
+		})
+		var wrong *filter.Error
+		switch {
+		case errors.As(err, &wrong):
+			apperr.Write(c, apperr.BadRequest(wrong.Error()))
+		case err != nil:
+			apperr.Write(c, apperr.Internal(err))
+		default:
+			c.JSON(http.StatusOK, out)
+		}
+	}
+}

@@ -12,7 +12,13 @@ import (
 {{- end}}
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/filter"
+{{- end}}
 	"{{.Module}}/internal/platform/runtime"
+{{- if .Solution}}
+	"{{.Module}}/internal/platform/stats"
+{{- end}}
 	"{{.Module}}/internal/platform/webhook"
 )
 
@@ -72,7 +78,16 @@ func Register(e *gin.Engine, d runtime.Deps, guarded ...gin.HandlerFunc) {
 {{- end}}
 }
 
-// Seed creates the spec examples, referenced resources first.
+{{if .Solution}}// Stats adds the numbers for charts of the collections that can be listed; of says what each is counted by.
+func Stats(rg *gin.RouterGroup, d runtime.Deps, of func(resource string, tree *filter.Tree) *stats.Schema) {
+{{- range .C.Resources}}
+{{- if .Ops.List}}
+	{{.Package}}.Stats(rg, d, of)
+{{- end}}
+{{- end}}
+}
+
+{{end}}// Seed creates the spec examples, referenced resources first.
 func Seed(ctx context.Context, d runtime.Deps, force bool) error {
 {{- range .C.SeedOrder}}
 	if err := {{.Package}}.Seed(ctx, d, force); err != nil {

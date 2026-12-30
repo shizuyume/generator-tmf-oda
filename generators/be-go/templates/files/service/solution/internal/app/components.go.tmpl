@@ -20,7 +20,9 @@ import (
 	"{{.Module}}/api"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/broker"
+	"{{.Module}}/internal/platform/filter"
 	"{{.Module}}/internal/platform/runtime"
+	"{{.Module}}/internal/platform/stats"
 )
 
 // component is one part of the application. A process serves those that COMPONENTS names.
@@ -33,6 +35,7 @@ type component struct {
 	files    bool     // it keeps files that people send
 	register func(*gin.Engine, runtime.Deps, ...gin.HandlerFunc)
 	seed     func(context.Context, runtime.Deps, bool) error
+	stats    func(*gin.RouterGroup, runtime.Deps, func(string, *filter.Tree) *stats.Schema) // numbers for charts; nil: none
 	run      func(context.Context, runtime.Deps) error           // work in the background; nil: none
 	command  func(context.Context, runtime.Deps, []string) error // <program> <name>s …; nil: none
 	direct   func(*gorm.DB) broker.Publisher                     // where events go without a broker, in every process
@@ -43,7 +46,7 @@ var components = []component{
 {{- range $c := .Components}}
 	{
 		name: {{quote .Package}}, title: {{quote .Title}}, basePath: {{quote .BasePath}},
-		register: {{.Package}}api.Register, seed: {{.Package}}api.Seed,
+		register: {{.Package}}api.Register, seed: {{.Package}}api.Seed,{{if not ($.BuiltinOf .)}} stats: {{.Package}}api.Stats,{{end}}
 {{- if .Has "files"}}
 		files: true,
 {{- end}}

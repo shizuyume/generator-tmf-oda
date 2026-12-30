@@ -377,6 +377,9 @@ func ComponentItems(svc Service, doc *ir.Document) ([]Item, error) {
 			add(rdir+"/testdata/full.json", "resource/tree_full.json.tmpl", write.Generated)
 			add(rdir+"/testdata/other.json", "resource/tree_other.json.tmpl", write.Generated)
 		}
+		if svc.Solution && r.Operations["list"] != nil {
+			add(rdir+"/stats.go", "resource/stats.go.tmpl", write.Generated)
+		}
 		if slices.Contains(svc.Records, r.Name) {
 			add(rdir+"/records.go", "resource/records.go.tmpl", write.Generated)
 		}
