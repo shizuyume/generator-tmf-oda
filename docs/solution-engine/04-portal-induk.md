@@ -478,3 +478,10 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - `serve` kini berhenti bila tabel component orang masuk belum ada, jadi di Kubernetes pod diulang sampai Job migrasi selesai. `seed` dan `serve` sebuah solution menutup pool databasenya.
 - **Keputusan untuk pemilik:** yang boleh mereset kata sandi bisa masuk sebagai orang itu dan memakai haknya atas component lain; yang dilindungi tetap hanya hak `keep`, seperti di aplikasi domain.
 - **Belum:** tombol baru pada fitur lama tidak diberikan ke siapa pun, jadi admin tunggal butuh admin kedua; nama fitur tidak ikut berubah bila judul component diganti; data tiruan masih menggabungkan koleksi kedua ke baris halamannya.
+
+**T3, T7, dan bagian Penjualan dari T13 (31 Desember).** Langkah `portal` (`S/solution/steps/portal.mjs`) menulis `portal/` dengan aturan kepemilikan yang sama; kesalahan layout dilaporkan dengan baris dan perbaikannya. `run` membangun `portal/dist` hanya bila sumbernya berubah. `N/tools/portal-live.mjs` memeriksa Penjualan di browser dengan service sungguhan: 46 pemeriksaan dalam satu proses, 48 dengan `--split`.
+
+- **Yang ditemukan dan diperbaiki:** `GET /<koleksi>/stats` punya mesin tetapi tidak punya rute, jadi semua angka Beranda `404`; daftar berisi rujukan tampil "—"; pencarian mencari teks di dalam tanggal (`400`); portal meminta daftar alur tanpa hak (`403`); pesanan baru memperingatkan isinya tidak tersimpan; domain dengan atribut JSON opsional tidak bisa punya portal.
+- **Data tiruan** kini direkam dari aplikasinya sendiri. Sesudah perubahan yang disengaja: `solution-example.mjs --update`, lalu `portal-check.mjs --update`.
+- Isian JSON opsional di YAML domain tidak ditanyakan di portal. Harga tidak tampil di daftar dan pemilih barang, karena service menyimpannya sebagai rujukan.
+- **Belum:** aplikasi B; kejadian sulit di bagian 5 selain component yang mati; memasang harga ke barang; membuat pesanan lewat `/bff/do/place-order`, jadi nilai pesanan masih diketik.
