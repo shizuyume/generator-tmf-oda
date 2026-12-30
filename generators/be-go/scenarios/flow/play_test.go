@@ -216,9 +216,9 @@ func (b *box) read(r *http.Request, parts []string) *http.Response {
 	return b.says(http.StatusOK, out, "")
 }
 
-// To makes the box the way to every component.
+// To makes the box the way to every component. The address is that of its API, as the application gives it.
 func (b *box) To(component string) (*http.Client, string, error) {
-	return &http.Client{Transport: b}, "http://" + component, nil
+	return &http.Client{Transport: b}, "http://" + component + "/api/box/v1", nil
 }
 
 // ── the engine on a real database ──

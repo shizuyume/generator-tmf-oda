@@ -302,7 +302,9 @@ if (check('--split buy starts three processes', now, run.out())) {
   forcibly(now.pid, false); // run alone, as when its window is closed
   const gone = await until(() => pids.every((pid) => !alive(pid)), 15000);
   check('run killed by force: every process it started stops', gone, JSON.stringify(pids.filter(alive)));
-  check('run killed by force: every port is free again', !(await opens(PORT)) && !(await opens(PORT + 1)) && !(await opens(PORT + 2)));
+  // Windows closes what a process listened at a moment after the process itself
+  const free = await until(async () => !(await opens(PORT)) && !(await opens(PORT + 1)) && !(await opens(PORT + 2)), 5000);
+  check('run killed by force: every port is free again', free);
   const after = tmfgen(['stop', YAML]);
   check('and stop says that run is not there any more', after.code === 0 && /sudah tidak berjalan/.test(after.out) && !fs.existsSync(STATE), after.out);
   check('--split: no secret in what run said', !leaked(run.out()));

@@ -148,3 +148,16 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// A flow keeps its number until it says something else: not when git checks it out with CRLF.
+func TestNumberOfTheSameLines(t *testing.T) {
+	m := &Manifest{}
+	for _, x := range []struct {
+		text string
+		want int
+	}{{"a: 1\nb: 2\n", 1}, {"a: 1\r\nb: 2\r\n", 1}, {"a: 1\nb: 3\n", 2}, {"a: 1\nb: 3\n", 2}} {
+		if got := m.Number("flows/x.yaml", []byte(x.text)); got != x.want {
+			t.Errorf("%q: got %d, want %d", x.text, got, x.want)
+		}
+	}
+}
