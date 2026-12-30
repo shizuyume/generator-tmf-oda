@@ -1,0 +1,54 @@
+package app
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"{{.Module}}/internal/platform/config"
+	"{{.Module}}/internal/platform/refs"
+	"{{.Module}}/internal/platform/runtime"
+)
+
+// recordsAt are the records of every component as others ask for them: the guard of references, and
+// refs.Readable for whatever names a record.
+var recordsAt = []refs.Collection{
+{{- range .Solution.Collections}}
+	{Component: {{quote .Component}}, Segment: {{quote .Segment}}{{if .List}}, List: true{{end}}},
+{{- end}}
+}
+
+// references are the attributes whose records a component asks of their owners before it stores a record
+// (references in solution.yaml).
+var references = []refs.Rule{
+{{- range .Solution.Rules}}
+	{Component: {{quote .Component}}, Segment: {{quote .Segment}}, Path: {{quote .Path}}, To: []refs.Target{
+{{- range .To}}
+		{Component: {{quote .Component}}, Segment: {{quote .Segment}}{{with .Type}}, Type: {{quote .}}{{end}}},
+{{- end}}
+	}},
+{{- end}}
+}
+
+// asker asks the components for their records: those of this process by its router, the others at PEERS.
+func asker(cfg *config.Config, engine http.Handler) refs.Asker {
+	return refs.Asker{Peers: peers{cfg: cfg, engine: engine}, Collections: recordsAt}
+}
+
+// guardOf checks what a component of this process would store against the records it names elsewhere, before its
+// routes do anything.
+func guardOf(c component, cfg *config.Config, d runtime.Deps, engine http.Handler) gin.HandlerFunc {
+	return refs.Guard(refs.Config{Component: c.name, Base: c.basePath, Rules: references, Ask: asker(cfg, engine), RBAC: d.RBAC,
+		Omit: cfg.OmitMissing, Kept: keysKept(d.DB)})
+}
+
+// keysKept reports whether a POST with an Idempotency-Key has created a record already (platform/idempotency).
+func keysKept(db *gorm.DB) func(context.Context, string, string) (bool, error) {
+	return func(ctx context.Context, scope, key string) (bool, error) {
+		var n int64
+		err := db.WithContext(ctx).Table("idempotency_key").Where("scope = ? AND key = ? AND resource_id IS NOT NULL", scope, key).Count(&n).Error
+		return n > 0, err
+	}
+}

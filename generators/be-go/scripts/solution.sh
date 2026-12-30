@@ -24,7 +24,10 @@ TMFODA_KEEP=$out go test -count=1 ./internal/emit -run 'TestGolden/solution'
 for f in scenarios/solution/*_test.go; do cp "$f" "$out/demo/internal/app/$(basename "$f" _test.go)_scenario_test.go"; done
 cd "$out/demo"
 [ -z "$(gofmt -l .)" ] || { echo "gofmt: $(gofmt -l .)"; exit 1; }
-go vet ./... && go vet -tags integration ./test/... ./internal/app
-go test -count=1 ./internal/... 2>&1 | grep -v "no test files" | grep -v "^ok" || true
+# one per line: in a list with &&, set -e lets a failure through
+go vet ./...
+go vet -tags integration ./test/... ./internal/app
+# what is not ok is shown, and stops here
+go test -count=1 ./internal/... > unit.log 2>&1 || { grep -v "no test files" unit.log | grep -v "^ok"; exit 1; }
 if [ -n "$vet_only" ]; then echo "OK    the solution and its scenarios compile and pass vet"; exit 0; fi
 go test -tags integration -count=1 -run "${2:-.}" ./internal/app

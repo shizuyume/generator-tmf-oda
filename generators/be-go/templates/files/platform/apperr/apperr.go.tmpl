@@ -29,6 +29,10 @@ type Error struct {
 	Details []jsonx.Problem // what is wrong with which property
 	Problem string          // the reason in one word, for a program
 	After   time.Duration   // when to try again
+{{- if .Solution}}
+	// Component is the part of the application that the refusal is about: one that does not answer.
+	Component string
+{{- end}}
 }
 
 func (e *Error) Error() string {
@@ -120,6 +124,10 @@ type Body struct {
 	Errors []jsonx.Problem `json:"errors,omitempty"`
 	// Problem tells apart what status alone does not.
 	Problem string `json:"problem,omitempty"`
+{{- if .Solution}}
+	// Component names the part of the application a refusal is about, for people to read which one is away.
+	Component string `json:"component,omitempty"`
+{{- end}}
 }
 
 // statusClientGone is what the log says of a request whose caller did not wait
@@ -204,7 +212,7 @@ func Write(c *gin.Context, err error) {
 	if reason == "" {
 		reason = "Unknown"
 	}
-	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details, Problem: e.Problem}
+	b := Body{Code: strconv.Itoa(e.Status), Reason: reason, Message: e.Message, Status: strconv.Itoa(e.Status), Errors: e.Details, Problem: e.Problem{{if .Solution}}, Component: e.Component{{end}}}
 	if {{if .Solution}}shapeOf(c.Request.URL.Path){{else}}shape{{end}} == ShapeTMF {
 		b.Type = "Error"
 	}

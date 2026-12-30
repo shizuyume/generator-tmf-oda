@@ -1,0 +1,422 @@
+package refs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/auth"
+)
+
+// The owners of the tests, in one router: party keeps people and organizations, catalog keeps offerings, and
+// order keeps the orders that name them. What is secret, whoever asks here may not see.
+type owners struct {
+	engine *gin.Engine
+	mu     sync.Mutex
+	asked  []string
+	failed map[string]int // component → how many answers fail with 503
+	order  map[string]any // the record a PATCH changes
+}
+
+var (
+	people  = map[string]string{"par-1": "individual", "par-2": "individual", "org-1": "organization", "secret": "individual"}
+	offered = map[string]bool{"off-1": true, "a,b": true}
+)
+
+func newOwners() *owners {
+	gin.SetMode(gin.TestMode)
+	o := &owners{engine: gin.New(), failed: map[string]int{}}
+	held := func(component string, id string, kind string) bool {
+		switch component {
+		case "party":
+			return people[id] == kind && id != "secret"
+		case "catalog":
+			return offered[id] || strings.HasPrefix(id, "many-")
+		}
+		return false
+	}
+	for _, at := range []struct{ component, segment string }{{"party", "individual"}, {"party", "organization"}, {"catalog", "productOffering"}} {
+		o.engine.GET("/"+at.component+"/"+at.segment, func(c *gin.Context) {
+			if o.note(at.component, c) {
+				return
+			}
+			rows := []map[string]string{}
+			for _, id := range strings.Split(c.Query("id"), ",") {
+				if held(at.component, id, at.segment) {
+					rows = append(rows, map[string]string{"id": id})
+				}
+			}
+			c.JSON(http.StatusOK, rows)
+		})
+		o.engine.GET("/"+at.component+"/"+at.segment+"/:id", func(c *gin.Context) {
+			if o.note(at.component, c) {
+				return
+			}
+			id := c.Param("id")
+			switch {
+			case id == "secret":
+				c.JSON(http.StatusForbidden, gin.H{"message": "not yours"})
+			case held(at.component, id, at.segment):
+				c.JSON(http.StatusOK, gin.H{"id": id})
+			default:
+				c.JSON(http.StatusNotFound, gin.H{"message": "none"})
+			}
+		})
+	}
+	o.engine.GET("/order/productOrder/:id", func(c *gin.Context) {
+		if o.note("order", c) {
+			return
+		}
+		c.JSON(http.StatusOK, o.order)
+	})
+	return o
+}
+
+// note remembers what was asked, and fails as it is told to.
+func (o *owners) note(component string, c *gin.Context) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.asked = append(o.asked, c.Request.URL.RequestURI())
+	if o.failed[component] > 0 {
+		o.failed[component]--
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": "busy"})
+		return true
+	}
+	return false
+}
+
+func (o *owners) questions() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := o.asked
+	o.asked = nil
+	return out
+}
+
+// handler answers by the router itself, as the components of one process do.
+type handler struct{ engine http.Handler }
+
+func (h handler) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	h.engine.ServeHTTP(w, r)
+	return w.Result(), nil
+}
+
+// shapes are the two ways to an owner: in this process, and in another one behind HTTP.
+type peers struct {
+	client *http.Client
+	base   string
+	away   map[string]bool
+}
+
+func (p peers) To(component string) (*http.Client, string, error) {
+	if p.away[component] {
+		return nil, "", errors.New("PEERS does not say where " + component + " is")
+	}
+	return p.client, p.base + "/" + component, nil
+}
+
+func shapes(t *testing.T, o *owners) map[string]peers {
+	server := httptest.NewServer(o.engine)
+	t.Cleanup(server.Close)
+	return map[string]peers{
+		"in this process":    {client: &http.Client{Transport: handler{o.engine}}, base: "http://owners", away: map[string]bool{}},
+		"in another process": {client: server.Client(), base: server.URL, away: map[string]bool{}},
+	}
+}
+
+var rules = []Rule{
+	{Component: "order", Segment: "productOrder", Path: "relatedParty[role=Customer].partyOrPartyRole",
+		To: []Target{{Component: "party", Segment: "individual", Type: "Individual"}, {Component: "party", Segment: "organization", Type: "Organization"}}},
+	{Component: "order", Segment: "productOrder", Path: "productOrderItem.productOffering", To: []Target{{Component: "catalog", Segment: "productOffering", Type: "ProductOffering"}}},
+	{Component: "bill", Segment: "customerBill", Path: "relatedParty.partyOrPartyRole", To: []Target{{Component: "party", Segment: "individual"}}},
+}
+
+var collections = []Collection{{Component: "party", Segment: "individual", List: true}, {Component: "party", Segment: "organization", List: true},
+	{Component: "catalog", Segment: "productOffering", List: true}}
+
+// app is order with the guard in front of its routes; reached says what got through.
+type app struct {
+	engine  *gin.Engine
+	mu      sync.Mutex
+	reached []string
+}
+
+func newApp(t *testing.T, cfg Config, who *auth.Principal) *app {
+	t.Helper()
+	a := &app{engine: gin.New()}
+	g := a.engine.Group("/order", func(c *gin.Context) { c.Request = c.Request.WithContext(auth.NewContext(c.Request.Context(), who)) }, Guard(cfg))
+	got := func(status int) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			var body map[string]any
+			_ = c.ShouldBindJSON(&body)
+			a.mu.Lock()
+			a.reached = append(a.reached, c.Request.Method+" "+c.FullPath())
+			a.mu.Unlock()
+			c.JSON(status, body)
+		}
+	}
+	g.POST("/productOrder", got(http.StatusCreated))
+	g.PATCH("/productOrder/:id", got(http.StatusOK))
+	g.POST("/productOrder/:id/hold", got(http.StatusOK))
+	return a
+}
+
+func (a *app) send(method, path, body string, header ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	for i := 0; i+1 < len(header); i += 2 {
+		r.Header.Set(header[i], header[i+1])
+	}
+	w := httptest.NewRecorder()
+	a.engine.ServeHTTP(w, r)
+	return w
+}
+
+func config(p Peers) Config {
+	return Config{Component: "order", Base: "/order", Rules: rules, Ask: Asker{Peers: p, Collections: collections}}
+}
+
+var ana = &auth.Principal{Subject: "ana"}
+
+func order(customer string, kind string, offering string) string {
+	party := fmt.Sprintf(`{"id":%q}`, customer)
+	if kind != "" {
+		party = fmt.Sprintf(`{"id":%q,"@referredType":%q}`, customer, kind)
+	}
+	return `{"relatedParty":[{"role":"Seller","partyOrPartyRole":{"id":"nobody"}},{"role":"Customer","partyOrPartyRole":` + party + `}],` +
+		`"productOrderItem":[{"id":"1","productOffering":{"id":` + fmt.Sprintf("%q", offering) + `}}]}`
+}
+
+type refused struct {
+	Problem, Component string
+	Errors             []struct{ Path, Code string }
+}
+
+func readOut(w *httptest.ResponseRecorder) refused {
+	var out refused
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out
+}
+
+// Every row of the table of 3.7 that a request can show, answered the same in both shapes.
+func TestTheSameInBothShapes(t *testing.T) {
+	o := newOwners()
+	answers := map[string][]string{}
+	for name, p := range shapes(t, o) {
+		a := newApp(t, config(p), ana)
+		for _, c := range []struct {
+			what, body string
+			status     int
+			path       string
+		}{
+			{"there, and may be seen", order("par-1", "", "off-1"), http.StatusCreated, ""},
+			{"an organization that says so", order("org-1", "Organization", "off-1"), http.StatusCreated, ""},
+			{"not there", order("par-9", "", "off-1"), http.StatusUnprocessableEntity, "relatedParty[1].partyOrPartyRole"},
+			{"there, but may not be seen", order("secret", "", "off-1"), http.StatusUnprocessableEntity, "relatedParty[1].partyOrPartyRole"},
+			{"a person said to be an organization", order("par-1", "Organization", "off-1"), http.StatusUnprocessableEntity, "relatedParty[1].partyOrPartyRole"},
+			{"an offering that is not there", order("par-1", "", "off-9"), http.StatusUnprocessableEntity, "productOrderItem[0].productOffering"},
+			{"an id with a comma", order("par-1", "", "a,b"), http.StatusCreated, ""},
+		} {
+			w := a.send(http.MethodPost, "/order/productOrder", c.body)
+			got := readOut(w)
+			if w.Code != c.status || c.path != "" && (len(got.Errors) != 1 || got.Errors[0].Path != c.path || got.Errors[0].Code != "reference") {
+				t.Errorf("%s, %s: %d %s", name, c.what, w.Code, w.Body)
+			}
+			answers[c.what] = append(answers[c.what], fmt.Sprint(w.Code, " ", w.Body.String()))
+		}
+		if !slices.Contains(o.questions(), "/catalog/productOffering/a%2Cb?fields=id") {
+			t.Errorf("%s: an id with a comma is not asked for by itself", name)
+		}
+	}
+	for what, both := range answers {
+		if len(both) != 2 || both[0] != both[1] {
+			t.Errorf("%s: the shapes answer differently: %v", what, both)
+		}
+	}
+}
+
+// What a request stored reaches its route as it was sent.
+func TestTheBodyGoesOn(t *testing.T) {
+	o := newOwners()
+	a := newApp(t, config(shapes(t, o)["in this process"]), ana)
+	w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "Individual", "off-1"))
+	var back map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &back); err != nil || w.Code != http.StatusCreated || back["relatedParty"] == nil {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+// An owner that is away, busy, or failing: nothing is stored, and the answer names it.
+func TestAnOwnerAway(t *testing.T) {
+	for name, p := range shapes(t, newOwners()) {
+		p.away["party"] = true
+		a := newApp(t, config(p), ana)
+		w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"))
+		if got := readOut(w); w.Code != http.StatusServiceUnavailable || got.Problem != "component-down" || got.Component != "party" || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+		if len(a.reached) != 0 {
+			t.Errorf("%s: it was stored: %v", name, a.reached)
+		}
+	}
+	o := newOwners()
+	p := shapes(t, o)["in another process"]
+	a := newApp(t, config(p), ana)
+	o.failed["party"] = 1 // once: the second try gets its answer
+	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")); w.Code != http.StatusCreated {
+		t.Errorf("busy once: %d %s", w.Code, w.Body)
+	}
+	o.failed["party"] = 2
+	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("busy twice: %d %s", w.Code, w.Body)
+	}
+}
+
+// The same POST once more, with its Idempotency-Key, gets the first answer, whatever has happened since.
+func TestTheSameRequestAgain(t *testing.T) {
+	p := shapes(t, newOwners())["in this process"]
+	p.away["party"] = true
+	cfg := config(p)
+	cfg.Kept = func(_ context.Context, scope, key string) (bool, error) {
+		return scope == "order:productOrder:ana" && key == "k-1", nil
+	}
+	a := newApp(t, cfg, ana)
+	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"), "Idempotency-Key", "k-1"); w.Code != http.StatusCreated {
+		t.Errorf("kept: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"), "Idempotency-Key", "k-2"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("another key: %d %s", w.Code, w.Body)
+	}
+}
+
+// A PATCH asks only for what the record did not name before: what it has stays, even while its owner is away.
+func TestWhatARecordHasStays(t *testing.T) {
+	o := newOwners()
+	o.order = map[string]any{"id": "ord-1", "relatedParty": []any{map[string]any{"role": "Customer", "partyOrPartyRole": map[string]any{"id": "par-1"}}}}
+	p := shapes(t, o)["in another process"]
+	p.away["party"] = true
+	a := newApp(t, config(p), ana)
+	same := `{"relatedParty":[{"role":"Customer","partyOrPartyRole":{"id":"par-1"}}],"description":"changed"}`
+	if w := a.send(http.MethodPatch, "/order/productOrder/ord-1", same); w.Code != http.StatusOK {
+		t.Errorf("the same customer: %d %s", w.Code, w.Body)
+	}
+	other := `{"relatedParty":[{"role":"Customer","partyOrPartyRole":{"id":"par-2"}}]}`
+	if w := a.send(http.MethodPatch, "/order/productOrder/ord-1", other); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("another customer: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(http.MethodPatch, "/order/productOrder/ord-1", `{"description":"only this"}`); w.Code != http.StatusOK {
+		t.Errorf("no customer at all: %d %s", w.Code, w.Body)
+	}
+}
+
+// Thirty ids are one question; thirty-one are two.
+func TestThirtyAtATime(t *testing.T) {
+	o := newOwners()
+	for name, p := range shapes(t, o) {
+		ask := Asker{Peers: p, Collections: collections}
+		for n, wanted := range map[int]int{30: 1, 31: 2} {
+			ids := make([]string, n)
+			for i := range ids {
+				ids[i] = fmt.Sprintf("many-%d", i)
+			}
+			there, err := ask.Readable(context.Background(), "catalog", "productOffering", ids)
+			if asked := o.questions(); err != nil || len(there) != n || len(asked) != wanted {
+				t.Errorf("%s, %d ids: %d there, %d questions, %v", name, n, len(there), len(asked), err)
+			}
+		}
+	}
+}
+
+// Readable: what is there and may be seen, and nothing else.
+func TestReadable(t *testing.T) {
+	o := newOwners()
+	p := shapes(t, o)["in this process"]
+	ask := Asker{Peers: p, Collections: collections}
+	got, err := ask.Readable(context.Background(), "party", "individual", []string{"par-1", "par-9", "secret", "par-1"})
+	if err != nil || !slices.Equal(got, []string{"par-1"}) {
+		t.Errorf("%v %v", got, err)
+	}
+	single := Asker{Peers: p} // an owner without a list: one by one
+	got, err = single.Readable(context.Background(), "party", "individual", []string{"par-2", "par-9", "secret"})
+	if err != nil || !slices.Equal(got, []string{"par-2"}) || len(o.questions()) != 4 {
+		t.Errorf("one by one: %v %v", got, err)
+	}
+	p.away["party"] = true
+	var down *Down
+	if _, err := ask.Readable(context.Background(), "party", "individual", []string{"par-1"}); !errors.As(err, &down) || down.Component != "party" {
+		t.Errorf("away: %v", err)
+	}
+}
+
+// What the route refuses anyway is left to it, and so are the addresses of actions.
+func TestLeftToTheRoute(t *testing.T) {
+	o := newOwners()
+	p := shapes(t, o)["in this process"]
+	p.away["party"] = true // were it asked, the answer would be 503
+	policy := filepath.Join(t.TempDir(), "rbac.yaml")
+	if err := os.WriteFile(policy, []byte("roles: {reader: [\"order:*:read\"]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rbac, err := auth.LoadRBAC(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := config(p)
+	reader.RBAC = rbac
+	omit := config(p)
+	omit.Omit = true
+	for what, c := range map[string]struct {
+		cfg          Config
+		method, path string
+		body         string
+	}{
+		"no right to it":          {reader, http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")},
+		"MISSING_REFERENCES=omit": {omit, http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")},
+		"no JSON":                 {config(p), http.MethodPost, "/order/productOrder", "{"},
+		"an action":               {config(p), http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1")},
+	} {
+		a := newApp(t, c.cfg, &auth.Principal{Subject: "ana", Roles: []string{"reader"}})
+		a.send(c.method, c.path, c.body)
+		if len(a.reached) != 1 {
+			t.Errorf("%s: it did not reach its route", what)
+		}
+	}
+	if asked := o.questions(); len(asked) != 0 {
+		t.Errorf("owners were asked: %v", asked)
+	}
+}
+
+// Many at once: every one gets its own answer.
+func TestManyAtOnce(t *testing.T) {
+	o := newOwners()
+	a := newApp(t, config(shapes(t, o)["in another process"]), ana)
+	var wg sync.WaitGroup
+	codes := make([]int, 20)
+	for i := range codes {
+		wg.Go(func() {
+			customer := "par-1"
+			if i%2 == 1 {
+				customer = "par-9"
+			}
+			codes[i] = a.send(http.MethodPost, "/order/productOrder", order(customer, "", "off-1")).Code
+		})
+	}
+	wg.Wait()
+	for i, code := range codes {
+		if want := map[bool]int{true: http.StatusCreated, false: http.StatusUnprocessableEntity}[i%2 == 0]; code != want {
+			t.Errorf("request %d: %d", i, code)
+		}
+	}
+}

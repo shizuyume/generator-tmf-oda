@@ -555,7 +555,11 @@ func router(cfg *config.Config, d runtime.Deps, ver auth.Verifier, metrics *obse
 {{- end}}
 	e.GET("/api/docs/:component/openapi.yaml", serveSpec)
 	for _, c := range {{if .Solution}}served(cfg){{else}}components{{end}} {
+{{- if .Solution}}
+		c.register(e, d, append(slices.Clip(guards), guardOf(c, cfg, d, e))...) // what it names elsewhere is there
+{{- else}}
 		c.register(e, d, guards...)
+{{- end}}
 	}
 {{- if .Solution}}
 {{- if .Has "access"}}

@@ -1,0 +1,416 @@
+// Package refs keeps the references from the records of one component to records of another
+// (01-yaml-aplikasi.md, 3.7). Before a record is stored, every record it names elsewhere is asked of its
+// owner, with the rights of whoever asks: in this process through its router, in another one through HTTP,
+// with the same client, so that the answer is the same in every shape of the application.
+package refs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"example.com/svc/internal/platform/apperr"
+	"example.com/svc/internal/platform/auth"
+	"example.com/svc/internal/platform/entry"
+	"example.com/svc/internal/platform/jsonx"
+	"example.com/svc/internal/platform/when"
+)
+
+// Target is one kind of record a reference can be to.
+type Target struct {
+	Component string // its owner
+	Segment   string // of its address: individual
+	Type      string // its @type, Individual: with several targets, @referredType says which
+}
+
+// Rule is an attribute of the records of a component that names records of others.
+type Rule struct {
+	Component string // whose records name them
+	Segment   string // of the address of those records: productOrder
+	// Path is the attribute as solution.yaml writes it: productOrderItem.productOffering, or only some rows
+	// of a list, relatedParty[role=Customer].partyOrPartyRole.
+	Path string
+	To   []Target
+}
+
+// Collection is how the records of one resource of a component are asked for.
+type Collection struct {
+	Component, Segment string
+	List               bool // GET <segment>?id=a,b&fields=id answers; else they are read one by one
+}
+
+// Peers gives a client for a component and its address. The client asks in the name of whoever the context
+// of a request is about.
+type Peers interface {
+	To(component string) (*http.Client, string, error)
+}
+
+// most ids in one request: the conditions a filter may have (FILTER_MAX_CONDITIONS).
+const most = 30
+
+// Down is an owner that is away, busy, or did not answer in time.
+type Down struct {
+	Component string
+	Err       error
+}
+
+func (d *Down) Error() string { return d.Component + " does not answer: " + d.Err.Error() }
+
+// Asker asks owners which records there are: the same for the guard and for Readable.
+type Asker struct {
+	Peers       Peers
+	Collections []Collection
+	// Wait is how long one answer may take; there are two tries. 0: 3 s.
+	Wait time.Duration
+}
+
+// Readable gives those of ids that are records of a resource of component and that whoever ctx is about may
+// read. An owner that does not answer is a *Down.
+func (a Asker) Readable(ctx context.Context, component, segment string, ids []string) ([]string, error) {
+	there, err := a.found(ctx, Target{Component: component, Segment: segment}, ids)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		if there[id] && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (a Asker) list(t Target) bool {
+	return slices.ContainsFunc(a.Collections, func(c Collection) bool { return c.Component == t.Component && c.Segment == t.Segment && c.List })
+}
+
+// found asks the owner of t for ids: by list, up to most at a time, and one by one for an id the list cannot
+// take or an owner without a list.
+func (a Asker) found(ctx context.Context, t Target, ids []string) (map[string]bool, error) {
+	client, base, err := a.Peers.To(t.Component)
+	if err != nil {
+		return nil, &Down{Component: t.Component, Err: err}
+	}
+	base = strings.TrimSuffix(base, "/") + "/" + t.Segment
+	there := map[string]bool{}
+	var batch, single []string
+	for _, id := range ids {
+		switch {
+		case slices.Contains(batch, id) || slices.Contains(single, id):
+		case a.list(t) && !strings.Contains(id, ","): // a comma would split it in two
+			batch = append(batch, id)
+		default:
+			single = append(single, id)
+		}
+	}
+	for len(batch) > 0 {
+		chunk := batch[:min(most, len(batch))]
+		batch = batch[len(chunk):]
+		q := url.Values{"id": {strings.Join(chunk, ",")}, "fields": {"id"}, "limit": {fmt.Sprint(most)}}
+		status, data, err := a.get(ctx, client, base+"?"+q.Encode())
+		switch {
+		case err != nil:
+			return nil, &Down{Component: t.Component, Err: err}
+		case status == http.StatusOK:
+			var rows []struct{ ID string }
+			if json.Unmarshal(data, &rows) != nil {
+				return nil, &Down{Component: t.Component, Err: errors.New("its list is no list")}
+			}
+			for _, r := range rows {
+				there[r.ID] = true
+			}
+		case status == http.StatusUnauthorized || status == http.StatusForbidden:
+			// whoever asks may not see them: for them they are not there
+		default:
+			single = append(single, chunk...) // the list does not take them: one by one
+		}
+	}
+	for _, id := range single {
+		status, _, err := a.get(ctx, client, base+"/"+url.PathEscape(id)+"?fields=id")
+		if err != nil {
+			return nil, &Down{Component: t.Component, Err: err}
+		}
+		there[id] = there[id] || status == http.StatusOK
+	}
+	return there, nil
+}
+
+// get asks once more when there is no answer, the owner is busy or has failed; what it says otherwise counts.
+func (a Asker) get(ctx context.Context, client *http.Client, address string) (int, []byte, error) {
+	wait := a.Wait
+	if wait <= 0 {
+		wait = 3 * time.Second
+	}
+	var last error
+	for range 2 {
+		status, data, err := once(ctx, client, address, wait)
+		if err == nil && status != http.StatusTooManyRequests && status < 500 {
+			return status, data, nil
+		}
+		if err == nil {
+			err = fmt.Errorf("%d", status)
+		}
+		if ctx.Err() != nil {
+			return 0, nil, ctx.Err()
+		}
+		last = err
+	}
+	return 0, nil, last
+}
+
+func once(ctx context.Context, client *http.Client, address string, wait time.Duration) (int, []byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	res, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	return res.StatusCode, data, err
+}
+
+// ── the guard ──
+
+// Config is what the guard of one component needs.
+type Config struct {
+	Component string
+	Base      string // of its addresses: /tmf-api/productOrdering/v5
+	Rules     []Rule // of every component; the guard keeps those of its own
+	Ask       Asker
+	RBAC      *auth.RBAC
+	// Omit is MISSING_REFERENCES=omit: a reference to nothing is left out by the route, not refused here.
+	Omit bool
+	// Kept reports whether a POST with this Idempotency-Key has created a record already, in the scope of
+	// platform/idempotency (<component>:<segment>:<subject>). It is answered as it was then, whatever has
+	// happened to its references since.
+	Kept func(ctx context.Context, scope, key string) (bool, error)
+}
+
+// Guard checks the references of what a POST or PATCH would store, in front of the routes of a component, after
+// whoever asks is known. It leaves alone what the route refuses anyway: a caller without the right, a body that
+// is no JSON. Nothing is stored before every owner has answered, and nothing is held while they are asked.
+func Guard(cfg Config) gin.HandlerFunc {
+	own := map[string][]Rule{}
+	for _, r := range cfg.Rules {
+		if r.Component == cfg.Component {
+			own[r.Segment] = append(own[r.Segment], r)
+		}
+	}
+	return func(c *gin.Context) {
+		segment, ok := cfg.route(c)
+		rules := own[segment]
+		if !ok || len(rules) == 0 || cfg.Omit {
+			return
+		}
+		p, known := auth.FromContext(c.Request.Context())
+		op := map[string]string{http.MethodPost: "create", http.MethodPatch: "update"}[c.Request.Method]
+		if !known || cfg.RBAC != nil && !cfg.RBAC.Allowed(p, cfg.Component+":"+segment+":"+op) {
+			return
+		}
+		data, err := io.ReadAll(c.Request.Body)
+		c.Request.Body = io.NopCloser(bytes.NewReader(data))
+		var body any
+		if err != nil || json.Unmarshal(data, &body) != nil {
+			return
+		}
+		ctx := entry.As(c.Request.Context(), p)
+		named := namedIn(body, rules)
+		if id := c.Param("id"); c.Request.Method == http.MethodPatch && id != "" {
+			named = cfg.fresh(ctx, segment, id, rules, named)
+		}
+		missing, err := cfg.ask(ctx, named)
+		if err == nil && len(missing) == 0 {
+			return
+		}
+		if c.Request.Method == http.MethodPost && cfg.kept(ctx, c, segment, p) {
+			return
+		}
+		var down *Down
+		if errors.As(err, &down) {
+			apperr.Write(c, &apperr.Error{Status: http.StatusServiceUnavailable, Message: down.Component + " does not answer; nothing was stored",
+				Problem: "component-down", Component: down.Component, After: 5 * time.Second, Err: down})
+			return
+		}
+		if err != nil {
+			apperr.Write(c, apperr.Internal(err))
+			return
+		}
+		var errs jsonx.Errs
+		for _, n := range missing {
+			errs.AddCode(n.path, "reference", nil, "references %s, which does not exist or may not be seen", n.id)
+		}
+		apperr.Write(c, apperr.Problems(http.StatusUnprocessableEntity, &errs))
+	}
+}
+
+// route is the resource a POST to its collection or a PATCH of one of its records is about. The addresses of
+// actions, and taking them back, are left alone.
+func (cfg Config) route(c *gin.Context) (string, bool) {
+	rest, ok := strings.CutPrefix(c.FullPath(), "/"+strings.Trim(cfg.Base, "/")+"/")
+	if !ok {
+		return "", false
+	}
+	parts := strings.Split(rest, "/")
+	switch {
+	case c.Request.Method == http.MethodPost && len(parts) == 1:
+		return parts[0], true
+	case c.Request.Method == http.MethodPatch && len(parts) == 2 && parts[1] == ":id":
+		return parts[0], true
+	}
+	return "", false
+}
+
+// named is a record that a request names, at the place it does so.
+type named struct {
+	path, id string
+	to       []Target
+}
+
+// namedIn finds what a body names: every row a path leads to, with its place, as an error would call it.
+func namedIn(body any, rules []Rule) []named {
+	var out []named
+	for _, r := range rules {
+		steps, ok := when.ParsePath(r.Path)
+		if !ok {
+			continue
+		}
+		walk(body, steps, "", func(at string, v any) {
+			ref, _ := v.(map[string]any)
+			id, _ := ref["id"].(string)
+			if id == "" {
+				return // a reference without an id is the route's business
+			}
+			out = append(out, named{path: at, id: id, to: targets(r.To, ref["@referredType"])})
+		})
+	}
+	return out
+}
+
+// walk follows steps through v, every row of a list that fits, and calls found with each value at the end.
+func walk(v any, steps []when.Step, at string, found func(string, any)) {
+	if list, ok := v.([]any); ok {
+		for i, row := range list {
+			walk(row, steps, fmt.Sprintf("%s[%d]", at, i), found)
+		}
+		return
+	}
+	if len(steps) == 0 {
+		found(at, v)
+		return
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return
+	}
+	s := steps[0]
+	next := s.Key
+	if at != "" {
+		next = at + "." + s.Key
+	}
+	inner, there := m[s.Key]
+	if !there {
+		return
+	}
+	list, isList := inner.([]any)
+	if !isList || s.Index < 0 && s.Name == "" {
+		walk(inner, steps[1:], next, found)
+		return
+	}
+	for i, row := range list {
+		fields, _ := row.(map[string]any)
+		if s.Index >= 0 && i != s.Index || s.Name != "" && fmt.Sprint(fields[s.Name]) != s.Value {
+			continue
+		}
+		walk(row, steps[1:], fmt.Sprintf("%s[%d]", next, i), found)
+	}
+}
+
+// targets are those a reference can be: with several, the one its @referredType names; when it names none of
+// them, any of them.
+func targets(all []Target, said any) []Target {
+	kind, _ := said.(string)
+	if len(all) < 2 || kind == "" {
+		return all
+	}
+	var out []Target
+	for _, t := range all {
+		if strings.EqualFold(t.Type, kind) {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
+}
+
+// fresh are those of named that a record did not name before a PATCH: what it had is not asked again, so that it
+// can be changed while an owner is away or a record it names has gone. When the record cannot be read, every one
+// is asked.
+func (cfg Config) fresh(ctx context.Context, segment, id string, rules []Rule, now []named) []named {
+	client, base, err := cfg.Ask.Peers.To(cfg.Component)
+	if err != nil {
+		return now
+	}
+	status, data, err := cfg.Ask.get(ctx, client, strings.TrimSuffix(base, "/")+"/"+segment+"/"+url.PathEscape(id))
+	var record any
+	if err != nil || status != http.StatusOK || json.Unmarshal(data, &record) != nil {
+		return now
+	}
+	before := map[string]bool{}
+	for _, n := range namedIn(record, rules) {
+		before[n.id] = true
+	}
+	return slices.DeleteFunc(now, func(n named) bool { return before[n.id] })
+}
+
+// ask finds out which of named are there: every owner once for all it is asked.
+func (cfg Config) ask(ctx context.Context, all []named) ([]named, error) {
+	ids := map[Target][]string{}
+	for _, n := range all {
+		for _, t := range n.to {
+			ids[t] = append(ids[t], n.id)
+		}
+	}
+	there := map[Target]map[string]bool{}
+	for t, list := range ids {
+		found, err := cfg.Ask.found(ctx, t, list)
+		if err != nil {
+			return nil, err
+		}
+		there[t] = found
+	}
+	var missing []named
+	for _, n := range all {
+		if !slices.ContainsFunc(n.to, func(t Target) bool { return there[t][n.id] }) {
+			missing = append(missing, n)
+		}
+	}
+	return missing, nil
+}
+
+// kept reports whether the same POST has created a record already: then it gets the answer it got then.
+func (cfg Config) kept(ctx context.Context, c *gin.Context, segment string, p *auth.Principal) bool {
+	key := c.GetHeader("Idempotency-Key")
+	if key == "" || cfg.Kept == nil {
+		return false
+	}
+	ok, err := cfg.Kept(ctx, cfg.Component+":"+segment+":"+p.Subject, key)
+	return err == nil && ok
+}

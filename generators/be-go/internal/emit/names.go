@@ -83,7 +83,26 @@ type Solution struct {
 	Title string // what people call the application
 	// SSO is how people sign in at a provider; nil when they only do so with a password.
 	SSO *SSO
+	// Collections are the resources of every component, as others ask for their records (platform/refs).
+	Collections []RefCollection
+	// Rules are the references a component asks the owners about before it stores a record (01-yaml-aplikasi.md, 3.7).
+	Rules []RefRule
 }
+
+// RefCollection is how the records of one resource of a component are asked for.
+type RefCollection struct {
+	Component, Segment string
+	List               bool // by their ids at once; else one by one
+}
+
+// RefRule is an attribute that names records of other components, with the addresses of those.
+type RefRule struct {
+	Component, Segment, Path string
+	To                       []RefTarget
+}
+
+// RefTarget is one kind of record a reference can be to.
+type RefTarget struct{ Component, Segment, Type string }
 
 // Identity is who signs in and what they may do at first (identity in solution.yaml).
 type Identity struct {

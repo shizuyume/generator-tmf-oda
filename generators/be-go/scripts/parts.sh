@@ -26,6 +26,8 @@ TMFODA_KEEP=$out go test -count=1 ./internal/emit -run 'TestGolden/parts'
 for f in scenarios/parts/*_test.go; do cp "$f" "$out/parts/internal/app/$(basename "$f" _test.go)_scenario_test.go"; done
 cd "$out/parts"
 [ -z "$(gofmt -l .)" ] || { echo "gofmt: $(gofmt -l .)"; exit 1; }
-go vet ./... && go vet -tags integration ./internal/app
+# one per line: in a list with &&, set -e lets a failure through
+go vet ./...
+go vet -tags integration ./internal/app
 if [ -n "$vet_only" ]; then echo "OK    parts and its scenarios compile and pass vet"; exit 0; fi
 go test -tags integration -count=1 -run "${2:-.}" ./internal/app

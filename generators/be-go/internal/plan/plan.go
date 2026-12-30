@@ -112,6 +112,8 @@ var Parts = []Part{
 	{Name: "entry", Platform: []string{"entry"}, Solution: true},
 	// The front door: the portal, the way to every component, combined views and simple actions.
 	{Name: "bff", Platform: []string{"bff"}, Solution: true},
+	// A record of one component that names a record of another: asked of its owner before it is stored.
+	{Name: "refs", Platform: []string{"refs"}, Solution: true},
 	// Numbers for charts: GET /<collection>/stats. They find the tables with the tree that lists are filtered by.
 	{Name: "stats", Platform: []string{"stats", "filter/tree.go", "filter/tree_test.go"}, Solution: true},
 	// People who sign in at an OpenID Connect provider such as Keycloak (identity.sso).

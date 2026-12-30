@@ -401,8 +401,51 @@ func (s *solution) data(p profile.Profile) Data {
 			sol.Shapes = append(sol.Shapes, Shape{Path: "/" + s.comps[i].BasePath, TMF: in.Profile.Has("tmfErrorShape")})
 		}
 	}
+	sol.Collections, sol.Rules = s.refs()
 	return Data{Module: s.o.Module, Service: s.o.Solution.Name, Port: s.o.Port, Broker: s.o.Broker,
 		Caps: p.Capabilities, Components: s.comps, Solution: sol}
+}
+
+// refs are the addresses of the records of every component, and the references that are checked with their
+// owners: by the names the components have in the program and the segments of their addresses.
+func (s *solution) refs() ([]RefCollection, []RefRule) {
+	var all []RefCollection
+	for _, in := range s.in {
+		if comp := s.built[in.Place.Component]; comp != nil {
+			for _, r := range comp.Resources {
+				all = append(all, RefCollection{Component: comp.Package, Segment: r.Segment, List: r.Ops.List})
+			}
+		}
+	}
+	at := func(component, resource string) (string, string, bool) {
+		comp := s.built[component]
+		if comp == nil {
+			return "", "", false
+		}
+		for _, r := range comp.Resources {
+			if r.Camel() == resource {
+				return comp.Package, r.Segment, true
+			}
+		}
+		return "", "", false
+	}
+	var rules []RefRule
+	for _, ref := range s.o.Solution.References {
+		comp, segment, ok := at(ref.Component, ref.Resource)
+		if !ok {
+			continue
+		}
+		rule := RefRule{Component: comp, Segment: segment, Path: ref.Path}
+		for _, t := range ref.To {
+			if owner, of, ok := at(t.Component, t.Resource); ok {
+				rule.To = append(rule.To, RefTarget{Component: owner, Segment: of, Type: t.Type})
+			}
+		}
+		if len(rule.To) > 0 {
+			rules = append(rules, rule)
+		}
+	}
+	return all, rules
 }
 
 // offers are the permissions of the actions and queries in a capability list, each of them once.
