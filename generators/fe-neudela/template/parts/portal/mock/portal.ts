@@ -67,8 +67,13 @@ export interface PortalMock {
   /** For mockApi: every component but the one with the processes. */
   components: MockSpec[];
 }
-/** What the processes of the application take part in. */
-export interface Processes { onChange?: (event: { page: string; kind: 'created' | 'changed'; record: Rec; by: { id: string; name: string } | null }) => void }
+/** What the processes of the application take part in (mock/runs.ts). */
+export interface Processes {
+  /** A record was made or changed: an event of its component. `cookie` = of whoever did it. */
+  onChange?: (event: { page: string; kind: 'created' | 'changed'; record: Rec; by: { id: string; name: string } | null; cookie?: string }) => void;
+  /** What tests and the panel set up: /__mock/runs. */
+  control?: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+}
 
 // ── what can be tried ──
 
@@ -227,30 +232,32 @@ const ACTIONS: Record<string, string> = { POST: 'create', PATCH: 'update', DELET
 /** `ORD-202612-00041` → the one after it. */
 const next = (last: string) => last.replace(/(\d+)$/, (n) => String(Number(n) + 1).padStart(n.length, '0'));
 
+/** A new record of a collection, as its service makes it: the next number, the time, its first status. */
+export function madeRecord(component: MockComponent, c: MockCollection, body: Rec, to: string | undefined): Rec {
+  const now = new Date().toISOString();
+  const last = c.number && c.items.map((x) => String(valueAt(x, c.number!) ?? '')).filter((n) => /\d$/.test(n)).sort().at(-1);
+  const number = last && next(last);
+  const id = c.number === 'id' && number ? number : randomUUID();
+  const record: Rec = { id, href: `${component.base}${c.path}/${id}`, ...body, ...(c.type ? { '@type': c.type } : {}) };
+  if (c.number && c.number !== 'id' && number) putAt(record, c.number, number);
+  for (const attribute of c.made) if (valueAt(record, attribute) === undefined) putAt(record, attribute, now);
+  if (to && c.status) putAt(record, c.status, to);
+  fill(record, c.fixed);
+  c.items.unshift(record);
+  return record;
+}
+
 export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
   const { people, flow, tmf } = mock;
   const bases = [...tmf.map(({ id, base }) => ({ id, base })), ...(people ? [people] : []), ...(flow ? [flow] : [])];
   const versions = new Map<string, number>();
+  const made = madeRecord;
 
   /** What the pages would have of a record. */
   const seen = (c: MockCollection, item: Rec) => ({ ...readRecord(c.shape, item), id: item.id });
 
-  function made(component: MockComponent, c: MockCollection, body: Rec, to: string | undefined): Rec {
-    const now = new Date().toISOString();
-    const last = c.number && c.items.map((x) => String(valueAt(x, c.number!) ?? '')).filter((n) => /\d$/.test(n)).sort().at(-1);
-    const number = last && next(last);
-    const id = c.number === 'id' && number ? number : randomUUID();
-    const record: Rec = { id, href: `${component.base}${c.path}/${id}`, ...body, ...(c.type ? { '@type': c.type } : {}) };
-    if (c.number && c.number !== 'id' && number) putAt(record, c.number, number);
-    for (const attribute of c.made) if (valueAt(record, attribute) === undefined) putAt(record, attribute, now);
-    if (to && c.status) putAt(record, c.status, to);
-    fill(record, c.fixed);
-    c.items.unshift(record);
-    return record;
-  }
-
   /** A step, or a request that makes a record. `false` = nothing of the kind. */
-  function step(component: MockComponent, rel: string, body: Rec, res: ServerResponse, by: Who): boolean {
+  function step(component: MockComponent, rel: string, body: Rec, res: ServerResponse, by: Who, cookie?: string): boolean {
     for (const s of component.steps) {
       const m = new RegExp(`^${s.path.replace(/\{\w+\}/, '([^/]+)')}/?$`).exec(rel);
       if (!m) continue;
@@ -279,8 +286,8 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
       }
       if (target) fill(body, s.fixed);
       const answer = target ? made(component, target, body, s.makes!.to) : record!;
-      if (record) processes?.onChange?.({ page: about!.page, kind: 'changed', record: seen(about!, record), by });
-      if (target) processes?.onChange?.({ page: target.page, kind: 'created', record: seen(target, answer), by });
+      if (record) processes?.onChange?.({ page: about!.page, kind: 'changed', record: seen(about!, record), by, cookie });
+      if (target) processes?.onChange?.({ page: target.page, kind: 'created', record: seen(target, answer), by, cookie });
       send(res, target ? 201 : 200, answer, { ETag: `"${versions.get(answer.id) ?? 0}"`, 'X-Action-Id': randomUUID() });
       return true;
     }
@@ -305,6 +312,7 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     const rel = url.pathname.slice(where.base.length) || '/';
     if (where.id === people?.id) {
       if (['/access', '/session'].includes(rel)) everywhere(res, people);
+      if (req.method === 'GET' && ['/access/person', '/access/role'].includes(rel)) return directory(req, res, url, rel);
       return false;
     }
     const who = await whoAsks(req, people);
@@ -343,13 +351,13 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     if (req.method !== 'POST') return false;
     const body = await bodyOf(req).catch(() => null);
     if (!body) refuse(res, 400, 'Invalid JSON body');
-    else if (!step(component, rel, body, res, who)) {
+    else if (!step(component, rel, body, res, who, req.headers.cookie)) {
       const missing = collection.required.filter((k) => body[k] === undefined && !collection.made.includes(k));
       if (id) refuse(res, 404, `Unknown resource ${rel}`);
       else if (missing.length) refuse(res, 400, missing.map((k) => `${k} is required`).join('; '), { errors: missing.map((path) => ({ path, code: 'required', message: 'is required' })) });
       else {
         const record = made(component, collection, body, undefined);
-        processes?.onChange?.({ page: collection.page, kind: 'created', record: seen(collection, record), by: who });
+        processes?.onChange?.({ page: collection.page, kind: 'created', record: seen(collection, record), by: who, cookie: req.headers.cookie });
         send(res, 201, record, { ETag: '"0"' });
       }
     }
@@ -374,6 +382,41 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
     }) as typeof res.end;
   }
   const definition = mock.components.find((c) => c.apiBase === people?.base)?.domain;
+  /** The records of a resource of the component people sign in to. */
+  const rowsOf = (name: string): Rec[] => {
+    const r = definition.resources.find((x: Rec) => x.name === name);
+    return mock.components.find((c) => c.apiBase === people!.base)!.resources.find((x) => x.path === `/${r.path ?? r.name.charAt(0).toLowerCase() + r.name.slice(1)}`)?.items ?? [];
+  };
+  /** Active people by name, to choose a substitute or to hand a task over, and the roles there are (kontrak/access.example.json). */
+  async function directory(req: IncomingMessage, res: ServerResponse, url: URL, rel: string): Promise<boolean> {
+    const who = await whoAsks(req, people);
+    if (!who) {
+      refuse(res, 401, 'Invalid or missing credentials', { problem: 'session' });
+      return true;
+    }
+    const { login, role, grant } = definition.access;
+    const today = new Date().toISOString();
+    const held = rowsOf(grant.resource).filter((g) => !(g[grant.until] && g[grant.until] <= today));
+    const roles = rowsOf(role.resource).map((r) => ({ id: String(r.id), title: String(r.name ?? r.id) }));
+    const active = Object.entries(login.active ?? {});
+    const persons = rowsOf(login.resource).filter((p) => active.every(([k, v]) => p[k] === v)).map((p) => {
+      const own = held.filter((g) => g[grant.user]?.id === p.id).map((g) => String(g[grant.role].id));
+      return { id: String(p.id), name: String(p[login.display ?? 'name'] ?? p.id), roles: own, detail: own.map((id) => roles.find((r) => r.id === id)?.title ?? id).join(', ') || null };
+    });
+    if (rel === '/access/role') {
+      send(res, 200, roles.map((r) => ({ ...r, people: persons.filter((p) => p.roles.includes(r.id)).length })));
+      return true;
+    }
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const holding = url.searchParams.get('role');
+    if (!holding && q.length < 2) {
+      refuse(res, 400, 'q has at least two characters', { problem: 'input', errors: [{ path: 'q', code: 'too-short', message: 'too-short' }] });
+      return true;
+    }
+    const found = persons.filter((p) => (holding ? p.roles.includes(holding) : p.name.toLowerCase().includes(q))).slice(0, holding ? 500 : 20);
+    send(res, 200, found.map(({ id, name, detail }) => ({ id, name, detail })));
+    return true;
+  }
   function rolesOf(person: string): string[] {
     const { grant } = definition.access;
     const of = (name: string) => { const r = definition.resources.find((x: Rec) => x.name === name); return `/${r.path ?? r.name.charAt(0).toLowerCase() + r.name.slice(1)}`; };
@@ -387,7 +430,7 @@ export function portalGuard(mock: PortalMock, processes?: Processes): Plugin {
       server.middlewares.use((req, res, go) => {
         const url = new URL(req.url ?? '/', 'http://mock.local');
         if (url.pathname.startsWith('/__mock/')) {
-          panel.answer(mock, req, res, url).catch((err: unknown) => refuse(res, 500, String(err)));
+          panel.answer(mock, req, res, url, processes).catch((err: unknown) => refuse(res, 500, String(err)));
           return;
         }
         answer(req, res, url).then((done) => { if (!done) go(); }, (err: unknown) => { server.config.logger.error(String(err instanceof Error ? err.stack : err)); refuse(res, 500, 'Mock error'); });

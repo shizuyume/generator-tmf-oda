@@ -3,7 +3,8 @@
  * Does the mock API of a portal answer as the application does? Without a browser: the dev server of
  * golden/portal/penjualan on a free port of this computer, asked the way the app asks. What is compared: who may do
  * what (docs/solution-engine/kontrak/access.example.json), a component that does not answer, the steps of a record,
- * and the numbers for charts (kontrak/bff-api.md, 4).
+ * the numbers for charts (kontrak/bff-api.md, 4), and the processes and tasks of the orchestrator (kontrak/flow-api.md,
+ * 4 and 5): which plugin answers which address, and in which shape.
  *
  *   node fe-neudela/tools/portal-mock-check.mjs
  */
@@ -125,6 +126,64 @@ try {
   check('until it is back', (await ask('GET', `${AT.stock}/productStock`, rina)).status === 200);
   const unknown = await ask('GET', `${AT.order}/nothing`, rina);
   check('an address nobody knows: 404, not the app', unknown.status === 404 && typeof unknown.body === 'object', unknown);
+
+  // ── processes and tasks (kontrak/flow-api.md, 4 and 5) ──
+  const FLOW = AT.flow;
+  const sari = await signIn('sari');
+  const word = async (path, who = agus) => { const r = await ask('GET', `${FLOW}${path}`, who); return { ...r, part: r.headers.get('x-mock-part') }; };
+  const ours = ['run', 'task?mine=true', 'absence?mine=true'];
+  const answered = await Promise.all(ours.map((w) => word(`/${w}`)));
+  check('run, task and absence are answered by the processes of the mock', answered.every((r) => r.status === 200 && r.part === 'runs'), answered.map((r) => [r.status, r.part]));
+  const others = await Promise.all(['flow', 'catalog'].map((w) => word(`/${w}`)));
+  check('flow and catalog by the flow part, and by nothing else', others.every((r) => r.status === 200 && r.part === null && r.body), others.map((r) => [r.status, r.part]));
+  const nobodys = await word('/nothing');
+  check('another first word of the orchestrator: 404 from the last of them', nobodys.status === 404 && nobodys.part === null, nobodys);
+  const runs = await word('/run?limit=100');
+  const keys = (o) => Object.keys(o).join(',');
+  check('a process in a list has what the contract lists', runs.body.length > 8 && runs.body.every((r) => keys(r) === 'id,number,flow,about,status,now,attention,startedAt,changedAt,endedAt'), runs.body[0]);
+  const statuses = new Set(runs.body.map((r) => r.status));
+  check('there are some of every status', ['held', 'waiting', 'running', 'attention', 'undoing', 'completed', 'undone', 'cancelled'].every((s) => statuses.has(s)), [...statuses]);
+  check('the newest first, and counted', runs.body.every((r, i) => i === 0 || r.number < runs.body[i - 1].number) && Number(runs.headers.get('x-total-count')) === runs.body.length);
+  const stuck = runs.body.find((r) => r.status === 'attention');
+  check('why one waits for somebody', stuck.attention?.code === 'no-answer' && stuck.attention.params.component && stuck.now[0].state === 'stuck', stuck);
+  const full = await word(`/run/${stuck.id}`);
+  check('one process in full', keys(full.body) === 'id,number,flow,about,status,now,attention,startedAt,changedAt,endedAt,startedBy,ended,steps,parent,children,may,document' && full.headers.get('etag'), keys(full.body));
+  check('what can be done about it', full.body.may.join() === 'retry,skip,cancel', full.body.may);
+  check('what it was given, with personal values only named', full.body.steps[0].input?.some((x) => x.type === 'list') && JSON.stringify(full.body.steps).includes('"personal":true') === JSON.stringify(full.body.steps).includes('Pelanggan'), full.body.steps[0]);
+  const budiRuns = await word('/run', budi);
+  const budiRun = await word(`/run/${stuck.id}`, budi);
+  check('whoever may read processes cannot handle them unless they may', budiRuns.status === 200 && budiRun.body.may.length === 0, budiRun.body.may);
+  check('without the right to read processes: 403', (await word('/run', rina)).status === 403 && (await word(`/run/${stuck.id}`, rina)).status === 403);
+  const short = await word(`/run?about=${encodeURIComponent(`${stuck.about.resource}/${stuck.about.id}`)}`, rina);
+  check('whoever may read the record gets its processes in short', short.status === 200 && short.body.length >= 1 && keys(short.body[0]) === 'number,flow,status,now,startedAt,changedAt,endedAt,ended' && !JSON.stringify(short.body).includes('"step"'), short.body[0]);
+  check('a record that is not there: 404', (await word(`/run?about=${encodeURIComponent('order.productOrder/nothing')}`, rina)).status === 404);
+  check('the processes of a flow, counted for the flow part', (await word('/flow/pesanan-sampai-tagihan')).body.runs?.waiting >= 2, (await word('/flow/pesanan-sampai-tagihan')).body.runs);
+
+  const mine = await word('/task?mine=true', budi);
+  check('the tasks of somebody, the one due first at the top', mine.body.length >= 2 && mine.body.every((t, i) => i === 0 || (t.due ?? '~') >= (mine.body[i - 1].due ?? '~')) && Number(mine.headers.get('x-total-count')) === mine.body.length, mine.body.map((t) => t.due));
+  check('a task in a list has what the contract lists', keys(mine.body[0]) === 'id,title,kind,state,flow,run,about,aboutChangedAt,submitted,show,outcomes,due,late,who,insteadOf,askedAt,decided,closed,may,why' && mine.body[0].outcomes.every((o) => !('then' in o)), keys(mine.body[0]));
+  check('nobody else has them', (await word('/task?mine=true', rina)).body.length === 0 && (await word('/task', rina)).status === 403);
+  const task = await word(`/task/${mine.body[0].id}`, budi);
+  check('one task with what each answer leads to', task.body.outcomes.every((o) => Array.isArray(o.then) && o.then.length) && task.body.overdue?.then?.length && task.headers.get('etag'), task.body.outcomes);
+  check('what it shows can be read without the record', task.body.show.some((s) => s.type === 'money' && s.value.unit === 'IDR') && task.body.show.some((s) => s.type === 'reference' && s.value.name));
+  const decide = (who, body, headers = {}) => ask('POST', `${FLOW}/task/${task.body.id}/decide`, { ...who, body, headers });
+  const why = await decide(budi, { outcome: 'rejected' });
+  check('an answer that needs a reason: 400 note', why.status === 400 && why.body.problem === 'note', why.body);
+  check('an answer of something that has changed since: 412 changed', (await decide(budi, { outcome: 'approved' }, { 'If-Match': '"999"' })).body.problem === 'changed');
+  check('of somebody it is not for: 404', (await decide(rina, { outcome: 'approved' })).status === 404);
+  const first = await decide(budi, { outcome: 'approved' }, { 'If-Match': task.headers.get('etag'), 'Idempotency-Key': 'once' });
+  const again2 = await decide(budi, { outcome: 'approved' }, { 'If-Match': task.headers.get('etag'), 'Idempotency-Key': 'once' });
+  check('an answer is taken once; sent again it gets the same answer', first.status === 200 && first.body.state === 'decided' && again2.status === 200 && JSON.stringify(again2.body) === JSON.stringify(first.body), [first.status, again2.status]);
+  const late = await decide(sari, { outcome: 'approved' });
+  check('whoever comes second is told who was first', late.status === 409 && late.body.problem === 'decided' && late.body.errors[0].params.by.id === 'usr-budi', late.body);
+  const absence = (body, who = budi) => ask('POST', `${FLOW}/absence`, { ...who, body });
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  check('nobody stands in for themselves', (await absence({ substitute: 'usr-budi', until: tomorrow })).body.errors?.[0]?.code === 'own');
+  check('for 60 days at most', (await absence({ substitute: 'usr-dewi', until: new Date(Date.now() + 61 * 86_400_000).toISOString() })).body.errors?.[0]?.code === 'too-long');
+  const away = await absence({ substitute: 'usr-dewi', until: tomorrow, reason: 'Cuti' });
+  check('a substitute until a day', away.status === 201 && away.body.substitute.name === 'Dewi Lestari', away.body);
+  const people = await ask('GET', `${AT.people}/access/person?q=de`, budi);
+  check('people by name, for choosing one', people.status === 200 && people.body.some((p) => p.id === 'usr-dewi' && p.detail === 'Admin aplikasi'), people.body);
 } catch (err) {
   check('the check itself', false, err.stack);
 } finally {

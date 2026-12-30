@@ -91,9 +91,10 @@ shell:
   navigation: left
   aboutApi: false
   menu:
-    - { pages: [home, search] }
+    - { pages: [home, task, search] }
     - { group: Penjualan, pages: [order.productOrder, bill.customerBill, party.organization, party.individual] }
     - { group: Barang, pages: [catalog.productOffering, stock.productStock, catalog.productOfferingPrice, catalog.category] }
+    - { group: Proses, pages: [flow] }
     - { group: Pengguna dan hak, pages: [people.person, people.role, people.grant, people.auditLog] }
     - { pages: [menu] }
   # isinya sudah menjadi tab di halaman yang memilikinya, atau diatur di layar hak

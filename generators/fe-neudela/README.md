@@ -358,13 +358,21 @@ sebelumnya. Pilihannya di `template/parts/portal/tools/portalBlocks.mjs`, gambar
 
 **Data tiruan** (`npm run dev:mock`) menjalankan semua component dalam satu program: satu login, satu matriks hak, dan
 langkah tiap record. Isinya dari `specs/solutions/<nama>/examples.yaml`, dengan nama isian yang dipakai halaman. Tombol di
-kiri bawah membuka "Keadaan contoh": ganti orang, matikan satu bagian, perlambat koneksi.
+kiri bawah membuka "Keadaan contoh": ganti orang, matikan satu bagian, perlambat koneksi, isi 5.000 proses, jawaban orang
+lain.
+
+**Tugas dan proses** (aplikasi dengan orchestrator): `src/portal/tasks/` (Tugas saya, jumlahnya di menu dan judul tab,
+pengganti saat berhalangan) dan `src/portal/runs/` (kalimat, bentuk jawaban). `mock/runs.ts` menjawab `/run`, `/task`, dan
+`/absence` di alamat orchestrator; `flow` dan `catalog` tetap milik `mock/flow.ts`. Proses contoh dibuat dari alur aplikasi
+(`mock/processes.ts`, dari `src/portal/processes.mjs`) dan record contohnya, satu untuk setiap status, lalu berjalan seperti
+mesin kecil: aksi butuh sesaat, persetujuan menunggu orang, jawaban memajukan prosesnya, record baru memulai proses. Uji
+menyiapkan keadaan lewat `/__mock/runs` (`answer`, `late`, `start`, `cancel`, `many`, `put`).
 
 ```bash
 node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
 node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
-node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser
+node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga --part tugas
 ```
 
 ## Kontrak dengan backend

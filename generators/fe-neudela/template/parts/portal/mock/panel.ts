@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { HtmlTagDescriptor } from 'vite';
 import { PASSWORD } from './domain.ts';
 import { bodyOf, send, state } from './portal.ts';
-import type { PortalMock } from './portal.ts';
+import type { PortalMock, Processes } from './portal.ts';
 
 const SCRIPT = String.raw`
 const at = (path, body) => fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -35,7 +35,7 @@ const section = document.createElement('section');
 section.hidden = true;
 root.append(section, button);
 const show = async () => {
-  const { people, components, down, slow } = await at('/__mock/state').then((r) => r.json());
+  const { people, components, down, slow, processes } = await at('/__mock/state').then((r) => r.json());
   section.replaceChildren();
   const add = (tag, props, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
   section.append(add('h2', { textContent: 'Keadaan contoh' }));
@@ -48,6 +48,13 @@ const show = async () => {
   }));
   const lag = add('input', { type: 'checkbox', checked: slow > 0, onchange: () => at('/__mock/state', { slow: lag.checked ? 1500 : 0 }).then(show) });
   section.append(add('h3', { textContent: 'Koneksi' }), add('label', {}, lag, 'Lambat 1,5 detik'));
+  if (processes) {
+    const told = add('small', {});
+    const act = (label, body) => add('button', { type: 'button', textContent: label, onclick: async () => { const r = await at('/__mock/runs', body); told.textContent = r.ok ? 'Sudah.' : (await r.json()).message; } });
+    const waiting = async () => (await at('/__mock/runs').then((r) => r.json())).tasks.find((t) => t.state === 'open');
+    const other = add('button', { type: 'button', textContent: 'Jawaban orang lain', onclick: async () => { const t = await waiting(); if (!t) { told.textContent = 'Tidak ada tugas yang menunggu.'; return; } const r = await at('/__mock/runs', { answer: t.id }); told.textContent = r.ok ? 'Tugas ' + t.title + ' sudah dijawab orang lain.' : (await r.json()).message; } });
+    section.append(add('h3', { textContent: 'Proses' }), add('div', { className: 'people' }, act('Isi 5.000 proses', { many: 5000 }), other), told);
+  }
 };
 button.onclick = () => { section.hidden = !section.hidden; button.setAttribute('aria-expanded', String(!section.hidden)); if (!section.hidden) show(); };
 document.body.append(host);
@@ -56,7 +63,11 @@ document.body.append(host);
 export const panel = {
   tags: (_mock: PortalMock): HtmlTagDescriptor[] => [{ tag: 'script', attrs: { type: 'module', src: '/__mock/panel.js' }, injectTo: 'body' }],
 
-  async answer(mock: PortalMock, req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  async answer(mock: PortalMock, req: IncomingMessage, res: ServerResponse, url: URL, processes?: Processes): Promise<void> {
+    if (url.pathname === '/__mock/runs' && processes?.control) {
+      await processes.control(req, res).catch((err: unknown) => send(res, (err as { status?: number }).status ?? 500, { message: err instanceof Error ? err.message : String(err) }));
+      return;
+    }
     if (url.pathname === '/__mock/panel.js') {
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
       res.end(SCRIPT);
@@ -68,7 +79,7 @@ export const panel = {
         if (Array.isArray(down)) state.down = down.map(String);
         if (typeof slow === 'number') state.slow = slow;
       }
-      send(res, 200, { ...state, people: peopleOf(mock), components: [...mock.tmf.map(({ id, title }) => ({ id, title })), ...(mock.flow ? [{ id: mock.flow.id, title: mock.flow.title }] : []), ...(mock.people ? [{ id: mock.people.id, title: 'Pengguna' }] : [])] });
+      send(res, 200, { ...state, processes: !!processes?.control, people: peopleOf(mock), components: [...mock.tmf.map(({ id, title }) => ({ id, title })), ...(mock.flow ? [{ id: mock.flow.id, title: mock.flow.title }] : []), ...(mock.people ? [{ id: mock.people.id, title: 'Pengguna' }] : [])] });
       return;
     }
     if (url.pathname === '/__mock/enter' && req.method === 'POST' && mock.people) {

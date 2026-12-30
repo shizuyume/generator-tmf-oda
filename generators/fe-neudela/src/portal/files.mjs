@@ -15,6 +15,7 @@ import { mergedApp } from './merge.mjs';
 import { mockFiles } from './mock.mjs';
 import { keyOf } from './names.mjs';
 import { SCREEN_FILES, partsOf, screensOf } from './parts.mjs';
+import { processesTs } from './processes.mjs';
 import { starterPortalLayout } from './starter.mjs';
 
 /** The app is served by the entry of the application, so there is no web server of its own to set up. */
@@ -278,11 +279,12 @@ function viteConfig(spec, files) {
   const { environment, flow } = spec.app;
   const flowMock = !!flow && files.has('mock/flow.ts') && files.has('mock/flows.ts');
   const runs = !!flow && files.has('mock/runs.ts');
+  const seeded = runs && files.has('mock/processes.ts');
   return `import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 ${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
 import { portalGuard, unknownAddress } from './mock/portal.ts';
-${runs ? "import { runsMock } from './mock/runs.ts';\n" : ''}import { MOCK } from './mock/seed.ts';
+${seeded ? "import { PROCESSES } from './mock/processes.ts';\n" : ''}${runs ? "import { runsMock } from './mock/runs.ts';\n" : ''}import { MOCK } from './mock/seed.ts';
 import { layoutYaml } from './tools/layoutYaml.ts';
 
 // One app over all components of the application, served by its entry.
@@ -292,7 +294,7 @@ import { layoutYaml } from './tools/layoutYaml.ts';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const useMock = mode === 'mock';
-  const target = env.API_PROXY_TARGET || ${quote(environment.apiProxyTargetDefault)};${runs ? '\n  const runs = useMock ? runsMock(MOCK) : null;' : ''}
+  const target = env.API_PROXY_TARGET || ${quote(environment.apiProxyTargetDefault)};${runs ? `\n  const runs = useMock ? runsMock(MOCK${seeded ? ', PROCESSES' : ''}) : null;` : ''}
 
   return {
     // where the app lives on its host, with a slash at both ends
@@ -337,6 +339,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   for (const file of Object.keys(JOINTS)) if (!files.has(file)) throw new Error(`portal joints: there is no template/files/${file} any more`);
   for (const [rel, content] of partsOf(spec)) put(rel, content);
   if (flows && files.has('mock/flow.ts')) put('mock/flows.ts', flowsTs(spec, flows));
+  if (flows && files.has('mock/runs.ts')) put('mock/processes.ts', processesTs(spec, flows));
 
   put('package.json', packageJson(merged));
   put('package-lock.json', packageLock(merged));

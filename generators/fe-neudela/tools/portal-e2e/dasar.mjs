@@ -55,7 +55,7 @@ export default async function run({ base, browser, check, section, state, startP
     await chart.focus();
     await page.keyboard.press('End');
     const said = await page.locator('.dt-card', { has: chart }).locator('[role=status]').innerText();
-    check('a chart can be read with the keyboard, a quarter by weeks', /\d+–\d+ .+: Rp/.test(said), said);
+    check('a chart can be read with the keyboard, a quarter by weeks', /\d+ ?– ?\d+ .+: Rp/.test(said), said); // a week can end in the next year
     await page.locator('.dt-card', { has: chart }).getByRole('button', { name: 'Tampilkan sebagai tabel' }).click();
     check('and as a table', await page.getByRole('row').filter({ hasText: 'Rp' }).count() >= 13);
     await page.locator('.fg-bar').filter({ hasText: 'Ditahan' }).first().click();
