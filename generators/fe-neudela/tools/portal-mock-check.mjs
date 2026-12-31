@@ -81,6 +81,11 @@ try {
   check('the same request with the same key is that order', same((await door('', basket, keyed)).body, placed.body));
   const kept = await ask('GET', `${orders}/${placed.body.record.id}`, { cookie: rina.cookie });
   check('and the order has its customer, its rows and its value', kept.body.relatedParty?.[0].partyOrPartyRole.id === 'org-1' && kept.body.productOrderItem?.length === 2 && kept.body.orderTotalPrice?.[0].price.taxIncludedAmount.value === 4_050_000, kept.body);
+  // cancelled while its process is about to accept it: the step is refused, and the order stays cancelled
+  await ask('POST', `${AT.order}/cancelProductOrder`, { cookie: rina.cookie, body: { productOrder: { id: placed.body.record.id }, cancellationReason: 'x' } });
+  await new Promise((r) => { setTimeout(r, 4000); });
+  const after = await ask('GET', `${orders}/${placed.body.record.id}`, { cookie: rina.cookie });
+  check('a process that is overtaken does not bring a cancelled order back', after.body.state === 'cancelled', after.body.state);
   }
 
   // ── one matrix ──

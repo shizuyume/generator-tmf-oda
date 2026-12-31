@@ -580,9 +580,10 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
       v.unsure = !!stuck.params?.unsure;
       return stick(run, v, stuck.code, stuck.params ?? {});
     }
-    if (refuse?.[s.id]) {
-      const code = refuse[s.id];
-      delete refuse[s.id];
+    const overtaken = overtakenBy(run, s);
+    if (refuse?.[s.id] || overtaken) {
+      const code = refuse?.[s.id] ?? overtaken!;
+      delete refuse?.[s.id];
       v.refused = { code, title: a?.refusals.find((r) => r.code === code)?.title ?? code };
       log(run, 'refused', v, null, { code });
       const known = s.refused?.[code];
@@ -599,6 +600,21 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
     v.back = backOf(s);
     log(run, 'done', v);
     return finish(run, v, 'done', s.next);
+  }
+
+  /**
+   * Somebody took the record on while its process was under way, to where this step does not start from: its service
+   * refuses the step then, and does not put the record back. A sample may begin with a record in any status.
+   */
+  function overtakenBy(run: Run, s: Rec): string | undefined {
+    const [component, , name] = String(s.action).split('.');
+    const from = tmf(component)?.steps.find((x) => x.name === name)?.changes;
+    const collection = run.about && collectionOf(run.about.resource)?.collection;
+    const record = collection?.items.find((x) => x.id === run.about!.id);
+    if (building || !from?.from.length || !record || !collection?.status || from.collection !== collection.path) return undefined;
+    const field = Object.keys(collection.shape).find((k) => collection.shape[k].at === collection.status) ?? collection.status;
+    const now = String(valueAt(record, collection.status) ?? '');
+    return from.from.includes(now) || now === String(run.start[field] ?? '') ? undefined : 'status';
   }
 
   /** What an action did: a record it changed, or one it made. Samples find the one the records already have. */
