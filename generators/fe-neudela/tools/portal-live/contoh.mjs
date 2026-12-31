@@ -39,7 +39,7 @@ export default async function run({ check, api, until, part, enter, settled, con
   });
 
   await part('five thousand processes', async () => {
-    psql(`INSERT INTO "flow_run" OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(NULL::"flow_run", to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'number', 1000 + n))).* FROM (SELECT * FROM "flow_run" WHERE "status" = 'completed' ORDER BY "number" LIMIT 1) r, generate_series(1, 5000) n; ANALYZE "flow_run";`);
+    psql(`INSERT INTO "flow_run" OVERRIDING SYSTEM VALUE SELECT (jsonb_populate_record(NULL::"flow_run", to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'number', 1000 + n, 'event_id', NULL))).* FROM (SELECT * FROM "flow_run" WHERE "status" = 'completed' ORDER BY "number" LIMIT 1) r, generate_series(1, 5000) n; ANALYZE "flow_run";`);
     const page = await enter('agus', '/');
     const began = Date.now();
     await page.goto(`${base}/run?is.status=completed`);

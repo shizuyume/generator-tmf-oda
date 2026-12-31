@@ -60,7 +60,8 @@ function questionOf({ search, filters = [] }: ListQuery): Record<string, string 
 /** What a process is at now, and since or until when. */
 function nowOf(r: RunLine): { what: ReactNode; when: string } {
   const one = r.now.find((n) => n.state === 'stuck') ?? r.now.find((n) => n.waits) ?? r.now[0];
-  if (!one) return { what: r.endedAt ? runSentence(r) : '—', when: r.endedAt ? whenText(r.endedAt) : '' };
+  // how it ended, and when below that: a whole sentence has no room here
+  if (!one) return { what: r.endedAt ? r.ended?.title ?? statusWord(r) : '—', when: r.endedAt ? whenText(r.endedAt) : '' };
   const when = r.attention ? R.since(whenText(r.attention.since)) : one.waits?.due ? R.until(whenText(one.waits.due)) : R.since(whenText(r.changedAt));
   return { what: one.title, when };
 }
