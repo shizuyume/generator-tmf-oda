@@ -152,8 +152,16 @@ export async function putExamples(base, plan, password, { asked = () => false } 
     if (res.status === 409 && id && (await ask(base, 'GET', `${page.path}/${encodeURIComponent(id)}?fields=id`, { cookie })).status === 200) return 'there';
     return `${records} ${example.name ?? id}: ${why(res)}`;
   };
+  /** What is asked for as a day is sent as one: `+14d` is a moment otherwise. */
+  const inDays = (ask, values) => Object.fromEntries(Object.entries(values).map(([name, v]) => {
+    const { type, of } = ask.find((q) => q.name === name) ?? {};
+    if (type === 'list' && Array.isArray(v)) return [name, v.map((row) => inDays(of, row))];
+    if (type !== 'date' || typeof v !== 'string' || !v.includes('T')) return [name, v];
+    const d = new Date(v);
+    return [name, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`];
+  }));
   const act = async ({ door, shape }, values) => {
-    const body = writeRecord(shape, moved(shape, dated(values)), plan.units);
+    const body = writeRecord(shape, moved(shape, inDays(door.ask, dated(values))), plan.units);
     const key = `contoh-${crypto.createHash('sha256').update(JSON.stringify([door.name, values])).digest('hex').slice(0, 40)}`;
     const res = await ask(base, 'POST', `/bff/do/${door.name}`, { cookie, body, key });
     return res.status < 300 && res.status > 0 ? 'made' : `${door.title}: ${why(res)}`;

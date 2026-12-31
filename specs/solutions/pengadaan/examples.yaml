@@ -8,10 +8,10 @@ seed:
     - do: order-goods
       each:
         # kecil: cukup persetujuan kepala bagian
-        - { supplier: org-kursi, purpose: Kursi untuk ruang rapat lantai 2, neededBy: +14d, items: [{ good: brg-kursi, quantity: 8 }] }
-        - { supplier: org-alat, purpose: Kertas untuk triwulan ini, items: [{ good: brg-kertas, quantity: 60 }] }
+        - { supplier: { id: org-kursi }, purpose: Kursi untuk ruang rapat lantai 2, neededBy: +14d, items: [{ good: { id: brg-kursi }, quantity: 8 }] }
+        - { supplier: { id: org-alat }, purpose: Kertas untuk triwulan ini, items: [{ good: { id: brg-kertas }, quantity: 60 }] }
         # di atas 50 juta: juga direktur atau wakilnya
-        - { supplier: org-komputer, purpose: Laptop untuk staf baru, neededBy: +21d, items: [{ good: brg-laptop, quantity: 5 }, { good: brg-kursi, quantity: 5 }] }
+        - { supplier: { id: org-komputer }, purpose: Laptop untuk staf baru, neededBy: +21d, items: [{ good: { id: brg-laptop }, quantity: 5 }, { good: { id: brg-kursi }, quantity: 5 }] }
 
 supplier.organization:
   - { id: org-kursi, name: CV Kursi Nyaman, tradingName: Kursi Nyaman, organizationType: Perabot kantor }
