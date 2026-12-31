@@ -293,7 +293,8 @@ func TestTheSameRequestAgain(t *testing.T) {
 	p.away["party"] = true
 	cfg := config(p)
 	cfg.Kept = func(_ context.Context, scope, action, key string) (bool, error) {
-		return scope == "order:productOrder:ana" && (action == "" && key == "k-1" || action == "place" && key == "k-place"), nil
+		return slices.Contains([]string{"order:productOrder:ana  k-1", "order:productOrder:place:ana place k-place", "order:productOrder:ord-1:hold:ana hold k-hold"},
+			scope+" "+action+" "+key), nil
 	}
 	a := newApp(t, cfg, ana)
 	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"), "Idempotency-Key", "k-1"); w.Code != http.StatusCreated {
@@ -307,6 +308,14 @@ func TestTheSameRequestAgain(t *testing.T) {
 	}
 	if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1"), "Idempotency-Key", "k-place"); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("the key of another action: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1"), "Idempotency-Key", "k-hold"); w.Code != http.StatusOK {
+		t.Errorf("an action on a record, kept: %d %s", w.Code, w.Body)
+	}
+	for _, at := range []string{"/order/productOrder/place", "/order/productOrder/ord-1/hold"} {
+		if w := a.send(http.MethodPost, at, order("par-1", "", "off-1"), "Idempotency-Key", "k-1"); w.Code != http.StatusServiceUnavailable {
+			t.Errorf("the key of a plain POST at %s: %d %s", at, w.Code, w.Body)
+		}
 	}
 }
 

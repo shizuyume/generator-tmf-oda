@@ -51,7 +51,8 @@ func guardOf(c component, cfg *config.Config, d runtime.Deps, engine http.Handle
 		Omit: cfg.OmitMissing, Kept: keysKept(d.DB)})
 }
 
-// keysKept reports whether a POST with an Idempotency-Key has created a record already (platform/idempotency){{if .Has "actions"}},
+// keysKept reports whether a POST with an Idempotency-Key has created a record already, or was a step of a form
+// (platform/idempotency, whose scope says which address it was sent to){{if .Has "actions"}},
 // or was answered as an action, whose key the journal keeps for ever with whoever asked (platform/effect){{end}}.
 func keysKept(db *gorm.DB) func(context.Context, string, string, string) (bool, error) {
 	return func(ctx context.Context, scope, {{if .Has "actions"}}action{{else}}_{{end}}, key string) (bool, error) {

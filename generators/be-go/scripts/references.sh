@@ -68,4 +68,4 @@ for f in "$here"/scenarios/references/*_test.go; do cp "$f" "internal/app/$(base
 go vet ./internal/app
 go vet -tags integration ./internal/app
 if [ -n "$vet_only" ]; then echo "OK    the application and its scenarios compile and pass vet"; exit 0; fi
-go test -tags integration -count=1 -run "${2:-^TestReferences}" ./internal/app
+go test -tags integration -count=1 -run "${2:-^Test(References|KeysKept|WhoAskedLeaves)}" ./internal/app
