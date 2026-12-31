@@ -64,7 +64,10 @@ const end = (child) => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
   else child.kill('SIGKILL');
 };
-process.on('exit', () => children.forEach(end));
+process.on('exit', () => {
+  children.forEach(end);
+  fs.rmSync(path.join(OUT, '.env'), { force: true }); // it has the address of the database
+});
 
 function once(label, command, args, options = {}) {
   const r = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
