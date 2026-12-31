@@ -12,16 +12,26 @@ import { W, problemText } from './words';
 
 // Starting a process by hand (flow-api.md, 3 and 4): the flows somebody may start, what one asks as a form, and for a
 // flow that a record begins, the record whose process did not begin by itself. A process that already runs for the
-// same record is said, with the way to it.
+// same record is said, with the way to it. From the page of a record the record is filled in, and only the flows that
+// ask for one of its kind are offered; one that an event begins only while the record has no process at all.
 
 const S = W.start;
 const A = W.act;
 type Ask = { name: string; type: string; title?: string; required?: boolean; to?: string | string[] | null };
-interface Startable { id: string; title: string; state: string; start?: { kind: string; about?: string | null; ask?: Ask[] | null } | null }
+export interface Startable { id: string; title: string; state: string; start?: { kind: string; about?: string | null; ask?: Ask[] | null } | null }
 
-export default function Start({ about, onStarted, onOpen }: Readonly<{
-  /** Begun from a record: it is filled in, and only its flows are offered. */
+/** The flows somebody may start by hand. */
+export const startable = (signal?: AbortSignal): Promise<Startable[]> => apiGetList<Startable>(`${apiAt(FLOW!)}/flow`, { limit: 100 }, signal)
+  .then(({ data }) => data.filter((f) => f.state === 'active' && (f.start?.kind === 'manual' || (f.start?.kind === 'event' && !!f.start.about))));
+const leadsTo = (a: Ask, resource?: string) => !!resource && a.type === 'reference' && [a.to].flat().includes(resource);
+/** Those of them that are about one kind of record; `fresh` = no process was ever about it. */
+export const startableFor = (flows: Startable[], resource: string, fresh: boolean) => flows.filter((f) => (f.start?.kind === 'manual' ? (f.start.ask ?? []).some((a) => leadsTo(a, resource)) : fresh && f.start?.about === resource));
+
+export default function Start({ about, offered, onStarted, onOpen }: Readonly<{
+  /** Begun from a record: it is filled in. */
   about?: { resource: string; id: string; name: string };
+  /** The flows to choose from; absent = all that somebody may start. */
+  offered?: Startable[];
   onStarted: (run: RunLine) => void;
   onOpen: (id: string) => void;
 }>) {
@@ -36,18 +46,19 @@ export default function Start({ about, onStarted, onOpen }: Readonly<{
   useEffect(() => {
     if (!open) return undefined;
     const request = new AbortController();
-    apiGetList<Startable>(`${apiAt(FLOW!)}/flow`, { limit: 100 }, request.signal).then(({ data }) => {
-      const usable = data.filter((f) => f.state === 'active' && (f.start?.kind === 'manual' || (f.start?.kind === 'event' && f.start.about)) && (!about || f.start?.about === about.resource || (f.start?.ask ?? []).some((a) => [a.to].flat().includes(about.resource))));
+    (offered ? Promise.resolve(offered) : startable(request.signal)).then((usable) => {
       setFlows(usable);
-      setFlow((was) => was || usable[0]?.id || '');
+      setFlow((was) => (usable.some((f) => f.id === was) ? was : usable[0]?.id ?? ''));
     }, () => setFlows([]));
     return () => request.abort();
-  }, [open, about]);
+  }, [open, offered]);
   const chosen = flows?.find((f) => f.id === flow);
   const asks = chosen?.start?.kind === 'manual' ? chosen.start.ask ?? [] : [];
   const record = chosen?.start?.kind === 'event' ? chosen.start.about ?? null : null;
+  /** The question the record is the answer to: the first that asks for one of its kind. */
+  const own = asks.find((a) => leadsTo(a, about?.resource))?.name;
   const filled = (name: string) => values[name] !== undefined && values[name] !== '' && values[name] !== null;
-  const ready = !!chosen && (record ? !!about || filled('@about') : asks.every((a) => !a.required || filled(a.name) || [a.to].flat().includes(about?.resource)));
+  const ready = !!chosen && (record ? !!about || filled('@about') : asks.every((a) => !a.required || filled(a.name) || a.name === own));
 
   const go = async () => {
     if (!chosen) return;
@@ -56,7 +67,7 @@ export default function Start({ about, onStarted, onOpen }: Readonly<{
     setOther(null);
     try {
       const start = Object.fromEntries(asks.flatMap((a) => {
-        const given = values[a.name] ?? (about && [a.to].flat().includes(about.resource) ? { id: about.id, name: about.name } : undefined);
+        const given = a.name === own ? { id: about!.id, name: about!.name } : values[a.name];
         if (given === undefined || given === '') return [];
         return [[a.name, a.type === 'number' || a.type === 'integer' ? Number(given) : given]];
       }));
@@ -100,7 +111,8 @@ export default function Start({ about, onStarted, onOpen }: Readonly<{
               <small className="pr-muted">{S.missed}</small>
             </div>
           )}
-          {asks.filter((a) => !(about && [a.to].flat().includes(about.resource))).map((a) => (
+          {about && <p className="pr-start__flow">{about.name}</p>}
+          {asks.filter((a) => a.name !== own).map((a) => (
             <div key={a.name} className="pr-answer__field">
               <span>{a.title ?? a.name}{a.required && <i aria-hidden="true"> *</i>}</span>
               {field(a)}

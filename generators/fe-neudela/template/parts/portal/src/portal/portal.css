@@ -186,3 +186,16 @@
 .po-empty { padding: var(--space-8); text-align: center; }
 .po-empty__title { margin: 0 0 var(--space-1); font-size: var(--fs-text-md); font-weight: var(--font-weight-semibold); }
 .po-empty p { margin: 0; }
+
+/* what is worked out of a form while it is filled in */
+.po-reckoned {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.po-reckoned > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.po-reckoned dt { font-weight: 500; }
+.po-reckoned dd { margin: 0; font-size: 1.125rem; font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.po-reckoned[aria-busy="true"] dd { opacity: 0.55; }
+.po-reckoned__none { font-size: 0.875rem; font-weight: 400; color: var(--color-text-tertiary); }

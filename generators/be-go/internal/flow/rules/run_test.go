@@ -305,6 +305,11 @@ func TestSkip(t *testing.T) {
 	if need := plan.Needed("plan", object{"record": object{}}); !slices.Equal(need, []string{"record.id"}) {
 		t.Errorf("needs %v", need)
 	}
+	// whatever is read of a record, it is the record that has to be chosen
+	m := &Machine{Doc: plan, Cat: d.Cat}
+	if lacks := m.Lacks("plan", nil); len(lacks) != 1 || lacks[0].Path != "record" || lacks[0].Field == nil || len(lacks[0].Field.To) == 0 {
+		t.Errorf("lacks %+v", lacks)
+	}
 }
 
 func TestCancelledBySomebody(t *testing.T) {

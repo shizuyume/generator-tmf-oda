@@ -17,6 +17,7 @@ import type { Plugin } from 'vite';
 import { putAt, readRecord, splitId, valueAt, writeRecord } from '../src/portal/shape.ts';
 import { bodyOf, madeRecord, send, state, whoAsks } from './portal.ts';
 import type { MockCollection, MockComponent, PortalMock, Processes, Who } from './portal.ts';
+import { OPERATORS, clean, compare, comparisons, holds, idIn, isEmpty, iso, numberIn, read, sideOf, spanOf, taken, unitIn, valueOf } from './values.ts';
 
 type Rec = Record<string, any>;
 
@@ -197,10 +198,7 @@ const TRIES = 5;
 /** The time of a sample as it is being made; null = now. */
 let fake: number | null = null;
 const nowMs = () => fake ?? Date.now();
-const iso = (ms: number) => new Date(ms).toISOString();
 const stamp = () => iso(nowMs());
-const SPANS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
-const spanOf = (text: unknown): number | null => { const [, n, unit] = /^(\d+)([mhdw])$/.exec(String(text ?? '')) ?? []; return n ? Number(n) * SPANS[unit] : null; };
 
 class Refusal extends Error {
   status: number;
@@ -215,9 +213,6 @@ class Refusal extends Error {
 }
 const inputError = (path: string, code: string, problem = 'input') => new Refusal(400, `${path} is not right`, problem, [{ path, code, message: code }]);
 
-const isEmpty = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
-/** A record in the names of the pages, without what only the mock keeps for writing it back. */
-const clean = (v: any): any => (Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== '__raw').map(([k, x]) => [k, clean(x)])) : v);
 const uuid = (kind: number, n: number) => `0197f1c${kind}-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
 /** How many processes of a flow there are, by the statuses of those that go on. */
@@ -288,108 +283,11 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
 
   // ── values ──
 
-  /** What a place in a process holds: `start.customer`, `steps.reserve.record.id`, `item.quantity`. A list gives all of its rows. */
-  function read(scope: Rec, path: string): any {
-    let here: any = scope;
-    for (const key of path.split('.')) {
-      if (Array.isArray(here)) here = here.flatMap((row) => { const x = row?.[key]; return x === undefined ? [] : [x].flat(); });
-      else here = here?.[key];
-    }
-    return here;
-  }
-  const taken = (value: any, take?: string) => {
-    if (!take || !Array.isArray(value)) return value;
-    const numbers = value.map(Number).filter((n) => !Number.isNaN(n));
-    switch (take) {
-      case 'first': return value[0];
-      case 'last': return value.at(-1);
-      case 'count': return value.length;
-      case 'sum': return numbers.reduce((a, b) => a + b, 0);
-      case 'min': return numbers.length ? Math.min(...numbers) : undefined;
-      case 'max': return numbers.length ? Math.max(...numbers) : undefined;
-      default: return value;
-    }
-  };
   function scopeOf(run: Run, at?: { row: number | null; item: Rec | null }): Rec {
     const steps: Rec = {};
     for (const v of run.visits) if (v.kind === 'do' && v.out && ['done', 'skipped', 'undone', 'refused'].includes(v.state)) steps[v.step] = v.out;
     return { start: run.start, steps, item: at?.item ?? undefined, run: { number: run.number, startedAt: run.startedAt }, now: stamp() };
   }
-  const plainText = (v: any): string => (v && typeof v === 'object' ? String(v.name ?? v.title ?? v.id ?? '') : String(v ?? ''));
-  /** An input of a step: written as is, read from a place, words with places in them, a record, or a row for every one. */
-  function valueOf(spec: any, scope: Rec): any {
-    if (spec === null || typeof spec !== 'object') return spec;
-    if ('from' in spec) {
-      let value = taken(read(scope, spec.from), spec.take);
-      if (isEmpty(value) && 'or' in spec) value = spec.or;
-      const plus = spanOf(spec.plus) ?? (spanOf(spec.minus) === null ? null : -spanOf(spec.minus)!);
-      return plus !== null && !Number.isNaN(Date.parse(value)) ? iso(Date.parse(value) + plus) : value;
-    }
-    if ('text' in spec) return String(spec.text).replace(/\{([^}]+)\}/g, (_, path: string) => plainText(taken(read(scope, path.trim()), undefined)));
-    if ('each' in spec) {
-      const rows = read(scope, spec.each);
-      return (Array.isArray(rows) ? rows : []).map((item) => {
-        const own = { ...scope, item };
-        return typeof spec.as === 'object' && !('from' in spec.as) ? Object.fromEntries(Object.entries(spec.as).map(([k, x]) => [k, valueOf(x, own)])) : valueOf(spec.as, own);
-      });
-    }
-    if ('value' in spec) return spec.value;
-    return spec;
-  }
-
-  // ── conditions (flow-api.md, 1): true, false, or null when they cannot be judged ──
-
-  const numberIn = (v: any) => (v && typeof v === 'object' ? Number(v.value ?? v.amount) : typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
-  const unitIn = (v: any) => (v && typeof v === 'object' ? v.unit ?? v.units : undefined);
-  const sideOf = (side: any, scope: Rec) => (side && typeof side === 'object' && 'from' in side ? taken(read(scope, side.from), side.take) : side && typeof side === 'object' && 'value' in side ? side.value : side);
-  const idIn = (v: any) => (v && typeof v === 'object' ? String(v.id ?? '') : String(v));
-  const OPERATORS = ['filled', 'is', 'isNot', 'in', 'notIn', 'contains', 'atLeast', 'atMost', 'moreThan', 'lessThan', 'between', 'before', 'after', 'on'];
-
-  function compare(c: Rec, scope: Rec): boolean | null {
-    const op = OPERATORS.find((o) => o in c);
-    if (!op) return null;
-    const raw = taken(read(scope, c.field), c.take);
-    if (op === 'filled') return c.filled === !isEmpty(raw);
-    if (isEmpty(raw)) return false;
-    if (Array.isArray(raw) && op !== 'contains') return null;
-    const other = sideOf(c[op], scope);
-    switch (op) {
-      case 'is': case 'isNot': { const same = idIn(raw) === idIn(other); return op === 'is' ? same : !same; }
-      case 'in': case 'notIn': { const inside = [other].flat().some((x) => idIn(x) === idIn(raw)); return op === 'in' ? inside : !inside; }
-      case 'contains': return Array.isArray(raw) ? raw.some((x) => idIn(x) === idIn(other)) : String(raw).includes(String(other));
-      case 'before': case 'after': case 'on': {
-        const [a, b] = [Date.parse(raw), Date.parse(other)];
-        if (Number.isNaN(a) || Number.isNaN(b)) return null;
-        return op === 'before' ? a < b : op === 'after' ? a > b : new Date(a).toDateString() === new Date(b).toDateString();
-      }
-      default: {
-        const value = numberIn(raw);
-        const unit = read(scope, `${c.field}Unit`) ?? unitIn(raw);
-        const sides = op === 'between' ? [other].flat().map((x) => sideOf(x, scope)) : [other];
-        if (Number.isNaN(value) || sides.some((s) => Number.isNaN(numberIn(s)))) return null;
-        if (sides.some((s) => unitIn(s) && unit && unitIn(s) !== unit)) return null;
-        const [low, high] = sides.map(numberIn);
-        return op === 'atLeast' ? value >= low : op === 'atMost' ? value <= low : op === 'moreThan' ? value > low : op === 'lessThan' ? value < low : value >= low && value <= high;
-      }
-    }
-  }
-  function holds(w: Rec | undefined, scope: Rec): boolean | null {
-    if (!w) return true;
-    const all = (list: (boolean | null)[], every: boolean) => (list.includes(null) ? null : every ? list.every(Boolean) : list.some(Boolean));
-    if (w.all) return all(w.all.map((x: Rec) => holds(x, scope)), true);
-    if (w.any) return all(w.any.map((x: Rec) => holds(x, scope)), false);
-    for (const kind of ['some', 'every', 'none']) {
-      if (!(kind in w)) continue;
-      const rows = read(scope, w[kind]);
-      if (!Array.isArray(rows)) return null;
-      const each = rows.map((item) => holds(w.where, { ...scope, item }));
-      if (each.includes(null)) return null;
-      if (kind === 'some') return each.some(Boolean);
-      return kind === 'every' ? rows.length > 0 && each.every(Boolean) : !each.some(Boolean);
-    }
-    return compare(w, scope);
-  }
-  const comparisons = (w: Rec | undefined): Rec[] => (!w ? [] : w.all ? w.all.flatMap(comparisons) : w.any ? w.any.flatMap(comparisons) : 'field' in w ? [w] : comparisons(w.where));
   /** Why a branch was taken, or why none was: every comparison of it, with what it read. */
   const because = (run: Run, w: Rec | undefined, scope: Rec): Rec[] => comparisons(w).flatMap((c) => {
     const op = OPERATORS.find((o) => o in c) ?? 'is';

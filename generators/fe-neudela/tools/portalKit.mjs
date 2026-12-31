@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { define } from '../../shared/bff/define.mjs';
 import { loadDomain } from '../../shared/ir/domain.mjs';
 import { FE_NEUDELA, GENERATORS, NEUDELA_LAB, SPECS, WORK } from '../../shared/paths.mjs';
 import { completed, portalFiles, portalSpec, starterPortalLayout } from '../src/portal/index.mjs';
@@ -28,7 +29,15 @@ export function inputOf(name) {
   }
   const own = (file) => path.join(SPECS, 'solutions', name, file);
   const examples = text(own('examples.yaml'));
-  return { model, capabilities, layout: text(own('portal.layout.yaml')), examples: examples && yaml.load(examples, { schema: yaml.CORE_SCHEMA }), documents: flowsOf(model, own('flows')) };
+  return { model, capabilities, layout: text(own('portal.layout.yaml')), examples: examples && yaml.load(examples, { schema: yaml.CORE_SCHEMA }), documents: flowsOf(model, own('flows')), doors: doorsOf(own('bff'), model.language, capabilities) };
+}
+
+/** What the front door of an application does itself. */
+function doorsOf(dir, language, capabilities) {
+  const all = (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.bff.yaml')).sort() : []).map((f) => define(yaml.load(text(path.join(dir, f)), { schema: yaml.CORE_SCHEMA }), { language, capabilities }));
+  const problems = all.flatMap((d) => d.problems);
+  if (problems.length) throw new Error(`${dir}: ${problems.map((p) => `${p.at}: ${p.message}`).join('; ')}`);
+  return { views: all.flatMap((d) => d.views), actions: all.flatMap((d) => d.actions) };
 }
 
 /** The flow files of an application; those of the contract where it has none of its own yet. */
@@ -40,10 +49,10 @@ function flowsOf(model, dir) {
 
 /** `starter` = arranged by the generator, although the application has a layout of its own. */
 export function portalOf(name, { starter = false } = {}) {
-  const { model, capabilities, layout, examples, documents } = inputOf(name);
-  const made = portalSpec(model, capabilities);
+  const { model, capabilities, layout, examples, documents, doors } = inputOf(name);
+  const made = portalSpec(model, capabilities, doors);
   const spec = completed(made.spec);
-  return { ...made, spec, layout: starter || !layout ? starterPortalLayout(spec) : layout, files: portalFiles(spec, { ...(starter || !layout ? {} : { layout }), examples, flows: { capabilities, documents } }) };
+  return { ...made, spec, layout: starter || !layout ? starterPortalLayout(spec) : layout, files: portalFiles(spec, { ...(starter || !layout ? {} : { layout }), examples, doors, flows: { capabilities, documents } }) };
 }
 
 /** Writes what is different, takes away what is no longer there, and lends the app the packages of the lab. */

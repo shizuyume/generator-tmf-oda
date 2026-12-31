@@ -60,10 +60,10 @@ const ENGLISH = /\b(the|search|create|delete|select|required|optional|view|edit|
 
 for (const name of CASES) {
   console.log(`\n${name}`);
-  const { model, capabilities, layout } = inputOf(name);
-  const made = portalSpec(model, capabilities);
+  const { model, capabilities, layout, doors } = inputOf(name);
+  const made = portalSpec(model, capabilities, doors);
   const spec = completed(made.spec);
-  check('the same model gives the same spec', portalSpec(model, capabilities).text === made.text);
+  check('the same model gives the same spec', portalSpec(model, capabilities, doors).text === made.text);
   check('its text reads back as what it is', JSON.stringify(loadPortalText(made.text, name).app) === JSON.stringify(spec.app));
   const { errors } = validatePortal(spec);
   check('the spec is right', errors.length === 0, errors.map((e) => `${e.path}: ${e.message}`));
@@ -234,7 +234,7 @@ console.log('\nwhere things are kept');
   same('a row keeps what no page shows', writeRecord(order, { productOrderItem: [{ ...record.productOrderItem[0], quantity: 4 }] }, units, raw).productOrderItem, [{ id: '1', action: 'add', quantity: 4, productOffering: { id: 'off-1', name: 'Modem', '@type': 'ProductOfferingRef', '@referredType': 'ProductOffering' } }]);
   same('taking away the customer', writeRecord(order, { customer: null }, units, raw), { relatedParty: [raw.relatedParty[0]] });
   same('taking away the only thing in it', writeRecord(order, { state: null }, units, raw), { state: null });
-  const { create } = records.productOrder;
+  const { create } = portalSpec(...((given) => [given.model, given.capabilities])(inputOf('penjualan'))).spec.app.components.order.records.productOrder; // as its component wants it
   const body = writeRecord(create.shape, { customer: { id: 'party.organization/org-1', name: 'PT Maju Jaya' }, items: [{ product: { id: 'off-1', name: 'Modem' }, quantity: 2 }, { product: { id: 'off-2' }, quantity: 1 }], total: 100 }, units);
   fill(body, create.fixed);
   fill(body, fixed);

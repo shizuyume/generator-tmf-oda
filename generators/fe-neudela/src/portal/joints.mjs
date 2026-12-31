@@ -97,6 +97,10 @@ export const JOINTS = {
     ["    <ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} />\n", "    <FormWarning.Provider value={processes.warning}><ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} /></FormWarning.Provider>\n"],
   ],
   'src/resource/ResourceFormDialog.tsx': [
+    ["import ConflictDialog from './ConflictDialog';\n", "import Reckoned from '../portal/Reckoned';\nimport ConflictDialog from './ConflictDialog';\n"],
+    ['  const questions = (\n', '  /** What the front door works out of it, such as what an order comes to. */\n  const reckoned = open && <Reckoned config={config} control={control} edit={!!record} />;\n  const questions = (\n'],
+    ['          {panels}\n        </FormPage>\n', '          {panels}\n          {reckoned}\n        </FormPage>\n'],
+    ["            : <FormGrid key={group.fields[0].name} columns={2}>{inside}</FormGrid>;\n        })}\n", "            : <FormGrid key={group.fields[0].name} columns={2}>{inside}</FormGrid>;\n        })}\n        {reckoned}\n"],
     ["import { memo, useState } from 'react';\n", "import { createContext, memo, useContext, useState } from 'react';\n"],
     ['type TopFieldConfig = ScalarFieldConfig | RefFieldConfig;\n', '/** What the page of a record says to whoever changes it: a process is at it. */\nexport const FormWarning = createContext<string | null>(null);\n\ntype TopFieldConfig = ScalarFieldConfig | RefFieldConfig;\n'],
     ['  const [activeSection, setActiveSection] = useState<string>();\n', '  const [activeSection, setActiveSection] = useState<string>();\n  const warning = useContext(FormWarning);\n'],

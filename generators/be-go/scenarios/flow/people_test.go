@@ -5,6 +5,7 @@ package flow
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -148,6 +149,38 @@ func TestNobody(t *testing.T) {
 	if v := w.only().at("ask"); v.Problem == nil || v.Problem.Code != "nobody" {
 		t.Fatalf("%s", w.only().story())
 	}
+	// the task is still there, for whoever looks after processes to hand it over, and it is the same one after that
+	s := w.serves()
+	open := s.asks(admin, "GET", "/task?status=open", nil).list(t)
+	if len(open) != 1 || len(s.asks(decider, "GET", "/task?mine=true", nil).list(t)) != 1 {
+		t.Fatalf("%v", open)
+	}
+	path := "/task/" + open[0]["id"].(string)
+	if g := s.asks(admin, "POST", path+"/handOver", object{"to": object{"person": "usr-tono", "name": "Tono"}, "reason": "Bos cuti"}); g.status != http.StatusOK || g.json(t)["state"] != "open" {
+		t.Fatalf("%d %s", g.status, g.body)
+	}
+	if err := w.nobody(w.ctx); err != nil || w.only().run.Status != rules.Waiting {
+		t.Fatalf("%s %v", w.only().run.Status, err)
+	}
+	if list := s.asks(caller{id: "usr-tono", name: "Tono"}, "GET", "/task?mine=true", nil).list(t); len(list) != 1 || "/task/"+list[0]["id"].(string) != path {
+		t.Errorf("%v", list)
+	}
+}
+
+// Nobody could decide, and then somebody is given the role: they answer, and nobody has to handle anything.
+func TestNobodyUntilSomebodyIs(t *testing.T) {
+	w := play(t, asks(nil))
+	w.box.has("t-1", 5)
+	w.begins("t-1", nil).work()
+	w.People = directory{"boss": {rina}}
+	if err := w.nobody(w.ctx); err != nil || w.only().run.Status != rules.Attention {
+		t.Fatalf("%s %v", w.only().run.Status, err)
+	}
+	if err := w.decide(w.ctx, w.task("ask"), 0, "yes", "", boss); err != nil {
+		t.Fatal(err)
+	}
+	w.work()
+	w.wants(rules.Completed, "take t-1", "note t-1")
 }
 
 // Something that no machine can take back is a task for somebody.

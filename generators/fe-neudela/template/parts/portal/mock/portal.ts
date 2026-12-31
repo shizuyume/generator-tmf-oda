@@ -15,6 +15,7 @@ import { fill, putAt, readRecord, splitId, valueAt, writeRecord } from '../src/p
 import type { Fixed, Shape, Units } from '../src/portal/shape.ts';
 import { parseJsonPath } from './mockApi.ts';
 import type { MockSpec } from './mockApi.ts';
+import { dated, momentOf } from './values.ts';
 import { panel } from './panel.ts';
 
 type Rec = Record<string, any>;
@@ -123,24 +124,6 @@ export async function whoAsks(req: IncomingMessage, people: PortalMock['people']
 }
 
 // ── examples ──
-
-/** `-3d 09:12`, `+2d`, `-40m`: a moment from now on, so that the examples never grow old. */
-export function momentOf(text: string, now = new Date()): string | null {
-  const [, much, unit, clock] = /^([+-]\d+)([dhm])(?: (\d\d:\d\d))?$/.exec(text) ?? [];
-  if (!much) return null;
-  const at = new Date(now);
-  if (unit === 'd') at.setDate(at.getDate() + Number(much));
-  else at.setTime(at.getTime() + Number(much) * (unit === 'h' ? 3_600_000 : 60_000));
-  if (clock) at.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3)), 0, 0);
-  // what was done today was not done later today
-  if (Number(much) <= 0 && at > now) at.setTime(now.getTime() - 60_000 * (1 + (Number(clock?.slice(3) ?? 0) % 50)));
-  return at.toISOString();
-}
-const dated = (value: any): any => {
-  if (typeof value === 'string') return momentOf(value) ?? value;
-  if (Array.isArray(value)) return value.map(dated);
-  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, dated(v)])) : value;
-};
 
 /** An example in the names of the pages, as the API would have it. */
 export function recordOf(collection: MockCollection, base: string, example: Rec, units: Units): Rec {
@@ -469,4 +452,4 @@ export function unknownAddress(mock: PortalMock): Plugin {
     },
   };
 }
-export { splitId };
+export { momentOf, splitId };

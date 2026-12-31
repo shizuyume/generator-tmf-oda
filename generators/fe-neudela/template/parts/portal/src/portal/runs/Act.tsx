@@ -4,7 +4,7 @@ import { Ban, RotateCw, SkipForward, UserRoundPlus } from 'lucide-react';
 import { NeuronButton } from 'neudela';
 import Dialog from '../../components/Dialog';
 import { ApiError, apiGetList, apiSend, getErrorMessage } from '../../service/api';
-import { FLOW } from '../components';
+import { CURRENCY, FLOW } from '../components';
 import { apiAt } from '../service';
 import { PersonPicker, RecordPicker, pickable } from './Pick';
 import { newKey } from './service';
@@ -70,7 +70,8 @@ export default function Act({ run, reload, onMessage }: Readonly<{ run: Run; rel
   const [undo, setUndo] = useState(true);
   /** The way a decision goes: a branch, null = otherwise, undefined = not chosen yet. */
   const [way, setWay] = useState<number | null | undefined>(undefined);
-  const [output, setOutput] = useState<Record<string, { id: string; name: string } | null>>({});
+  /** What later steps need of a step that is skipped: a record that was chosen, or what was typed. */
+  const [output, setOutput] = useState<Record<string, { id: string; name: string } | string | null>>({});
   const [wanted, setWanted] = useState<{ path: string; params?: Rec }[]>([]);
   const [to, setTo] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
@@ -111,15 +112,22 @@ export default function Act({ run, reload, onMessage }: Readonly<{ run: Run; rel
   };
   const id = encodeURIComponent(run.id);
   const stepBody = (more: Rec = {}) => ({ ...(stuck ? { step: stuck.step } : {}), ...more });
-  const outputs = Object.fromEntries(Object.entries(output).filter(([, v]) => v).map(([k, v]) => [k, { id: v!.id.replace(/^[a-z][a-z0-9]*\.[A-Za-z][\w-]*\//, ''), name: v!.name }]));
+  const outputs: Rec = {};
+  for (const [path, value] of Object.entries(output)) {
+    if (!value) continue;
+    const type = wanted.find((w) => w.path === path)?.params?.type;
+    const keys = path.split('.');
+    const inner = keys.slice(0, -1).reduce<Rec>((o, k) => (o[k] ??= {}), outputs); // `record.total` is inside of the record
+    inner[keys.at(-1)!] = typeof value !== 'string' ? { id: value.id.replace(/^[a-z][a-z0-9]*\.[A-Za-z][\w-]*\//, ''), name: value.name } : type === 'money' ? { value: Number(value), unit: CURRENCY } : ['number', 'integer'].includes(type) ? Number(value) : value;
+  }
 
   const handOver = async () => {
     setBusy(true);
     setError(null);
     try {
-      // the task of the step that nobody may decide
-      const { data } = await apiGetList<Task>(at('/task'), { status: 'open', limit: 200 });
-      const task = data.find((t) => t.run.id === run.id);
+      // the task of the step that nobody may decide; one whose deadline led here is closed, and can be handed over as well
+      let task: Task | undefined;
+      for (const status of ['open', 'closed']) task ??= (await apiGetList<Task>(at('/task'), { status, limit: 200 })).data.find((t) => t.run.id === run.id);
       if (!task) throw new ApiError('not-found', W.task.gone);
       await apiSend('POST', at(`/task/${encodeURIComponent(task.id)}/handOver`), { to: { person: to!.id, name: to!.name }, reason: reason.trim() }, { key: key.current });
       close();
@@ -164,8 +172,8 @@ export default function Act({ run, reload, onMessage }: Readonly<{ run: Run; rel
           <div key={w.path} className="pr-answer__field" role="group" aria-label={String(w.params?.title ?? w.path)}>
             <span>{A.chooseOutput(String(w.params?.title ?? w.path))}<i aria-hidden="true"> *</i></span>
             {pickable(w.params?.to)
-              ? <RecordPicker to={w.params!.to} value={output[w.path] ?? null} onChange={(o) => setOutput((x) => ({ ...x, [w.path]: o }))} placeholder={A.search} none={A.none} label={String(w.params?.title ?? w.path)} />
-              : <input type="text" value={output[w.path]?.id ?? ''} onChange={(e) => setOutput((x) => ({ ...x, [w.path]: e.target.value ? { id: e.target.value, name: e.target.value } : null }))} />}
+              ? <RecordPicker to={w.params!.to} value={(output[w.path] as { id: string; name: string }) ?? null} onChange={(o) => setOutput((x) => ({ ...x, [w.path]: o }))} placeholder={A.search} none={A.none} label={String(w.params?.title ?? w.path)} />
+              : <input type={['number', 'integer', 'money'].includes(String(w.params?.type)) ? 'number' : 'text'} value={String(output[w.path] ?? '')} onChange={(e) => setOutput((x) => ({ ...x, [w.path]: e.target.value }))} />}
           </div>
         ))}
         <Reason value={reason} onChange={setReason} />

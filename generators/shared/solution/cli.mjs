@@ -142,7 +142,7 @@ export function solutionCommands(program) {
     .argument(...app)
     .option('--split <ids>', 'run these components in processes of their own, without changing solution.yaml', list)
     .option('--broker <none>', 'none: without RabbitMQ; events go through the database, which every service then has to share')
-    .option('--seed', 'put the examples into the database before starting')
+    .option('--seed [people]', 'put the examples in: people who can sign in, and the records of examples.yaml through the API; with `people` only those who can sign in')
     .option('--create-database', 'make the database when it is not there')
     .option('--no-portal', 'without the portal: nothing of it is built or shown, and its packages are not needed')
     .action(command(async (name, { split, broker, seed, createDatabase, portal }) => {

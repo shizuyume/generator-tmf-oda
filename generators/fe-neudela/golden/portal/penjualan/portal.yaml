@@ -954,7 +954,7 @@ app:
           kind: resource
           comment: "Barang: list, form and record page, from config.ts."
           service: productOfferingService
-          lookups: false
+          lookups: true
           config:
             list:
               breadcrumb: [Katalog, Barang]
@@ -1108,12 +1108,6 @@ app:
                   placeholder: Nama
                   maxLength: 255
                   required: { message: Isi nama. }
-                - { kind: datetime, name: validForStart, label: "Berlaku, mulai", placeholder: Pilih tanggal }
-                - kind: datetime
-                  name: validForEnd
-                  label: "Berlaku, sampai"
-                  placeholder: Pilih tanggal
-                  notBefore: { field: validForStart, message: "Berlaku, sampai tidak boleh sebelum berlaku, mulai." }
                 - kind: enum
                   name: lifecycleStatus
                   label: Status
@@ -1145,6 +1139,42 @@ app:
                   autoResize: true
                   minRows: 2
                   maxRows: 6
+                - kind: repeatable
+                  name: categoryItems
+                  section: { title: Kategori, hint: Opsional }
+                  initialItems: 0
+                  emptyText: Belum ada kategori.
+                  uniqueBy: [this.id]
+                  item:
+                    title: "Kategori {n}"
+                    removeLabel: "Hapus kategori {n}"
+                    canRemove: always
+                    fields:
+                      - kind: ref
+                        name: this
+                        label: Kategori
+                        lookup: category
+                        placeholder: Pilih kategori
+                        required: { message: Pilih kategori. }
+                  addLabel: Tambah kategori
+                - kind: repeatable
+                  name: productOfferingPriceItems
+                  section: { title: Harga, hint: Opsional }
+                  initialItems: 0
+                  emptyText: Belum ada harga.
+                  uniqueBy: [this.id]
+                  item:
+                    title: "Harga {n}"
+                    removeLabel: "Hapus harga {n}"
+                    canRemove: always
+                    fields:
+                      - kind: ref
+                        name: this
+                        label: Harga
+                        lookup: productOfferingPrice
+                        placeholder: Pilih harga barang
+                        required: { message: Pilih harga barang. }
+                  addLabel: Tambah harga
               guard:
                 - { required: name, message: Nama wajib diisi }
                 - { required: lifecycleStatus, message: Status wajib diisi }
@@ -1152,10 +1182,18 @@ app:
                 name: { from: name }
                 isSellable: { from: isSellable, omitEmpty: true }
                 isBundle: { from: isBundle, omitEmpty: true }
+                category:
+                  array: categoryItems
+                  keepWhen: [this.id]
+                  omitEmpty: true
+                  item: { this: { lovRef: this, type: Ref, referredType: Category } }
+                productOfferingPrice:
+                  array: productOfferingPriceItems
+                  keepWhen: [this.id]
+                  omitEmpty: true
+                  item: { this: { lovRef: this, type: Ref, referredType: ProductOfferingPrice } }
                 statusReason: { from: statusReason, omitEmpty: true }
                 description: { from: description, omitEmpty: true }
-                validForStart: { from: validForStart, omitEmpty: true }
-                validForEnd: { from: validForEnd, omitEmpty: true }
                 lifecycleStatus: { from: lifecycleStatus }
               toast: Barang berhasil dibuat
               edit:
@@ -1167,19 +1205,19 @@ app:
                   - name
                   - isSellable
                   - isBundle
+                  - categoryItems
+                  - productOfferingPriceItems
                   - statusReason
                   - description
-                  - validForStart
-                  - validForEnd
                   - lifecycleStatus
                 payload:
                   - name
                   - isSellable
                   - isBundle
+                  - category
+                  - productOfferingPrice
                   - statusReason
                   - description
-                  - validForStart
-                  - validForEnd
                   - lifecycleStatus
                 toast: Barang berhasil diperbarui
                 noChanges: Tidak ada perubahan untuk disimpan.
@@ -1563,7 +1601,9 @@ app:
           type: ProductOfferingPrice
           create: ProductOfferingPrice_FVO
           update: ProductOfferingPrice_MVO
-      lookups: { category: { noun: kategori, to: [category], ref: Category } }
+      lookups:
+        category: { noun: kategori, to: [category], ref: Category }
+        productOfferingPrice: { noun: harga barang, to: [productOfferingPrice], ref: ProductOfferingPrice }
       schemas:
         ParentRef: { kind: ref, properties: { id: { type: string, required: true }, name: { type: string } } }
         Category:
@@ -1584,24 +1624,42 @@ app:
         ThisRef: { kind: ref, properties: { id: { type: string, required: true }, name: { type: string } } }
         ProductOfferingCategory: { kind: entry, properties: { this: { ref: ThisRef } } }
         ProductOfferingProductOfferingPrice: { kind: entry, properties: { this: { ref: ThisRef } } }
+        ProductOfferingNewCategory: { kind: entry, properties: { this: { ref: ThisRef } } }
+        ProductOfferingNewProductOfferingPrice: { kind: entry, properties: { this: { ref: ThisRef } } }
         ProductOffering:
           kind: resource
           properties:
             name: { type: string }
             isSellable: { type: boolean }
             isBundle: { type: boolean }
-            statusReason: { type: string }
-            description: { type: string }
-            validForStart: { type: date-time }
-            validForEnd: { type: date-time }
-            lifecycleStatus: { type: string }
-            id: { type: string, serverManaged: true }
             category: { array: ProductOfferingCategory }
             productOfferingPrice: { array: ProductOfferingProductOfferingPrice }
+            statusReason: { type: string }
+            description: { type: string }
+            lifecycleStatus: { type: string }
+            id: { type: string, serverManaged: true }
             lastUpdate: { type: date-time }
+            validForStart: { type: date-time }
+            validForEnd: { type: date-time }
           shapes:
-            FVO: [name, isSellable, isBundle, statusReason, description, validForStart, validForEnd, lifecycleStatus]
-            MVO: [name, isSellable, isBundle, statusReason, description, validForStart, validForEnd, lifecycleStatus]
+            FVO:
+              - name
+              - isSellable
+              - isBundle
+              - category
+              - productOfferingPrice
+              - statusReason
+              - description
+              - lifecycleStatus
+            MVO:
+              - name
+              - isSellable
+              - isBundle
+              - category
+              - productOfferingPrice
+              - statusReason
+              - description
+              - lifecycleStatus
         ProductOfferingPrice:
           kind: resource
           properties:
@@ -1796,35 +1854,20 @@ app:
             - description
             - category
           create:
-            path: /productOrder
+            path: /bff/do/place-order
+            door: true
+            told: [{ name: total, title: Nilai pesanan, kind: money }]
             shape:
               customer:
-                at: "relatedParty[0].partyOrPartyRole"
+                at: customer
                 kind: reference
                 to: { party.individual: Individual, party.organization: Organization }
-                with: { "@type": PartyRef }
               items:
-                at: productOrderItem
+                at: items
                 kind: list
                 of:
-                  product:
-                    at: productOffering
-                    kind: reference
-                    to: { catalog.productOffering: ProductOffering }
-                    with: { "@referredType": ProductOffering }
+                  product: { at: product, kind: reference, to: { catalog.productOffering: ProductOffering } }
                   quantity: { at: quantity }
-              total: { at: "orderTotalPrice[0].price.taxIncludedAmount", kind: money }
-            fixed:
-              "@type": ProductOrder
-              "orderTotalPrice[].price.@type": Price
-              "orderTotalPrice[].priceType": nonRecurring
-              "productOrderItem[].action": add
-              "productOrderItem[].id": "{n}"
-              "relatedParty[].role": Customer
-              "relatedParty[].@type": RelatedPartyRefOrPartyRoleRef
-              "productOrderItem[].@type": ProductOrderItem
-              "orderTotalPrice[].@type": OrderPrice
-            headers: { Prefer: handling=strict }
             right: "order:productOrder:create"
           steps:
             approve:
@@ -2169,7 +2212,6 @@ app:
                   lookup: partyIndividualOrPartyOrganization
                   placeholder: Pilih pelanggan
                   required: { message: Pilih pelanggan. }
-                - { kind: number, name: total, label: Nilai pesanan (Rp), placeholder: mis. 150000, min: 0 }
                 - kind: repeatable
                   name: itemsItems
                   section: { title: Barang, required: true, hint: Minimal satu }
@@ -2194,6 +2236,7 @@ app:
                         placeholder: mis. 1
                         integer: true
                         min: 1
+                        max: 100000
                         required: { message: Isi jumlah. }
                   addLabel: Tambah barang
               guard: [{ required: customer.id, message: Pelanggan wajib diisi }]
@@ -2205,7 +2248,6 @@ app:
                   item:
                     product: { lovRef: product, type: Ref, referredType: ProductOffering }
                     quantity: { from: quantity, as: number }
-                total: { from: total, as: number, omitEmpty: true }
               toast: Pesanan berhasil dibuat
             detail:
               idPrefix: product-order
@@ -2404,10 +2446,10 @@ app:
           properties:
             customer: { ref: CustomerRef }
             items: { array: ProductOrderNewItems }
-            total: { type: number }
-            totalUnit: { type: string }
             id: { type: string, serverManaged: true }
             number: { type: string }
+            total: { type: number }
+            totalUnit: { type: string }
             state:
               type: string
               enum:
@@ -2435,7 +2477,7 @@ app:
             note: { array: ProductOrderNote }
             description: { type: string }
             category: { type: string }
-          shapes: { FVO: [customer, items, total, totalUnit] }
+          shapes: { FVO: [customer, items] }
       refusals:
         status: Tidak bisa pada statusnya sekarang
         changed-since: "Sudah diubah sejak itu, jadi tidak bisa dibatalkan"

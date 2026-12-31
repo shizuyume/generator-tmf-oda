@@ -26,6 +26,7 @@ export const WORDS = pick({
       found: (count: number) => (count === 1 ? '1 kind of record has it.' : `${count} kinds of records have it.`),
     },
     menu: { title: 'Menu' },
+    reckoned: 'worked out once everything is filled in',
     /** Rights that are of little use without another. */
     odd: {
       title: 'These permissions do not go together',
@@ -84,6 +85,7 @@ export const WORDS = pick({
       found: (count: number) => `Ada di ${count} jenis data.`,
     },
     menu: { title: 'Menu' },
+    reckoned: 'dihitung setelah semuanya terisi',
     odd: {
       title: 'Ada hak yang janggal',
       can: { create: 'membuat', update: 'mengubah', delete: 'menghapus' } as Record<string, string>,

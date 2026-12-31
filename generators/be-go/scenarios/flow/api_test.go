@@ -229,6 +229,9 @@ func TestTasksOfSomebody(t *testing.T) {
 	if len(list) != 1 || list[0]["may"] != true || list[0]["submitted"].(object)["by"].(object)["name"] != "Rina" {
 		t.Fatalf("%v", list)
 	}
+	if answers, _ := json.Marshal(list[0]["outcomes"]); string(answers) != `[{"id":"yes","note":"optional","title":"Setujui"},{"id":"no","note":"required","title":"Tolak"}]` {
+		t.Errorf("in a list the answers are there without what follows: %s", answers)
+	}
 	path := "/task/" + list[0]["id"].(string)
 	s.refuses(http.StatusNotFound, "", seller, "GET", path, nil)
 	s.refuses(http.StatusNotFound, "", seller, "POST", path+"/decide", object{"outcome": "yes"})
@@ -263,6 +266,32 @@ func TestTasksOfSomebody(t *testing.T) {
 	}
 }
 
+// Whoever stands in for somebody has the tasks they may answer, not that one's own work.
+func TestTasksOfASubstitute(t *testing.T) {
+	w := play(t, asks(nil))
+	w.box.has("t-1", 5)
+	w.begins("t-1", nil).work()
+	w.People = directory{"boss": {rina, boss}}
+	s := w.serves()
+	away := func(person string) {
+		t.Helper()
+		if err := w.DB.Exec(`DELETE FROM "flow_absence"`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := w.DB.Exec(`INSERT INTO "flow_absence" ("id", "person", "person_name", "roles", "substitute", "from_at", "until_at") VALUES (gen_random_uuid(), ?, 'X', '{boss}', 'usr-budi', now() - interval '1 hour', now() + interval '1 hour')`, person).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	away("usr-rina") // she made the thing
+	if list := s.asks(starter, "GET", "/task?mine=true", nil).list(t); len(list) != 0 {
+		t.Errorf("nothing here waits for them: %v", list)
+	}
+	away("usr-boss")
+	if list := s.asks(starter, "GET", "/task?mine=true", nil).list(t); len(list) != 1 || list[0]["may"] != true || list[0]["insteadOf"].(object)["id"] != "usr-boss" {
+		t.Errorf("%v", list)
+	}
+}
+
 func TestHandlingOfProcesses(t *testing.T) {
 	w := play(t, flow("tangani", onCreated, act("a", "take", "b"), act("b", "note", "done", object{"input": object{"record": object{"from": "steps.a.record"}}}), clone(done)))
 	w.box.has("t-1", 5)
@@ -282,8 +311,8 @@ func TestHandlingOfProcesses(t *testing.T) {
 	s.refuses(http.StatusForbidden, "", decider, "POST", run+"/retry", object{})
 	s.refuses(http.StatusBadRequest, "reason", admin, "POST", run+"/skip", object{"step": "a"})
 	missing := s.refuses(http.StatusConflict, "needs-output", admin, "POST", run+"/skip", object{"step": "a", "reason": "sudah"})
-	if e := missing["errors"].([]any)[0].(object); e["path"] != "output.record" {
-		t.Errorf("%v", missing)
+	if e, _ := json.Marshal(missing["errors"]); string(e) != `[{"code":"required","message":"required","params":{"title":"Benda","to":["box.thing"],"type":"record"},"path":"output.record"}]` {
+		t.Errorf("which record it is, and what kind: %s", e)
 	}
 	s.refuses(http.StatusConflict, "status", admin, "POST", run+"/retry", object{"step": "b"})
 	w.box.how = nil
@@ -293,6 +322,9 @@ func TestHandlingOfProcesses(t *testing.T) {
 	w.work()
 	w.wants(rules.Completed, "note t-1")
 	s.refuses(http.StatusConflict, "ended", admin, "POST", run+"/cancel", object{"reason": "x"})
+	if list := s.asks(admin, "GET", "/run?status=completed", nil).list(t); len(list) != 1 || list[0]["ended"].(object)["as"] != "completed" {
+		t.Errorf("a list says how a process ended: %v", list)
+	}
 	log := s.asks(admin, "GET", run+"/log?limit=100", nil).list(t)
 	if i := slices.IndexFunc(log, func(l object) bool { return l["code"] == "skipped" }); i < 0 || log[i]["who"].(object)["name"] != "Admin" {
 		t.Errorf("%v", log)

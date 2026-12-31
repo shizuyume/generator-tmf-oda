@@ -96,9 +96,10 @@ function relatedTabs(capabilities, blocks, pages) {
 /**
  * @param {object} model oda-solution-model/v1; a component of a domain definition has its `ir`, one of a TMF spec may
  * @param {Record<string, object>} capabilities capabilities/v1 by component
+ * @param {{ actions?: object[] }} [doors] what the front door does itself (shared/bff/define.mjs)
  * @returns {{ spec: object, text: string, warnings: string[] }}
  */
-export function portalSpec(model, capabilities) {
+export function portalSpec(model, capabilities, { actions = [] } = {}) {
   const lang = model.language ?? 'id';
   const P = PORTAL_WORDS[lang];
   const warnings = [];
@@ -118,7 +119,7 @@ export function portalSpec(model, capabilities) {
   for (const component of withPages) {
     const caps = capabilities[component.id];
     const isDomain = !!component.ir?.app;
-    const made = isDomain ? domainBlock(component, caps) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir });
+    const made = isDomain ? domainBlock(component, caps) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir, doors: actions });
     blocks[component.id] = isDomain ? made.block : { ...made.block, mock: componentMock(caps, component.ir) };
     warnings.push(...made.warnings);
     for (const name of made.nameless ?? []) nameless.add(keyOf(component.id, name));

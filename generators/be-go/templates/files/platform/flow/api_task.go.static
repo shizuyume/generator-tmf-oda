@@ -44,11 +44,12 @@ func (a *api) listTasks(c *gin.Context) {
 	case mine && status == "decided":
 		where, args = where+` AND t."decided_by" = ?`, append(args, who.ID)
 	case mine:
-		roles, persons := who.Roles, []string{who.ID}
-		for _, x := range who.For {
-			roles, persons = append(roles, x.Roles...), append(persons, x.ID)
+		// what they may answer (taskRow.may): of whoever they stand in for not that one's own work
+		ways := []string{}
+		for _, x := range append([]rules.Person{who}, who.For...) {
+			ways, args = append(ways, `((t."roles" && ?::text[] OR ? = ANY(t."persons")) AND NOT (? = ANY(t."except")))`), append(args, array(x.Roles), x.ID, x.ID)
 		}
-		where, args = where+` AND (t."roles" && ?::text[] OR t."persons" && ?::text[]) AND NOT (? = ANY(t."except"))`, append(args, array(roles), array(persons), who.ID)
+		where, args = where+` AND (`+strings.Join(ways, " OR ")+`) AND NOT (? = ANY(t."except"))`, append(args, who.ID)
 	}
 	if status != "open" {
 		order = `t."over_at" DESC`
@@ -64,19 +65,30 @@ func (a *api) listTasks(c *gin.Context) {
 		write(c, err)
 		return
 	}
-	defer rows.Close()
-	items := []any{}
+	var tasks []*taskRow
 	for rows.Next() {
 		t, err := scanTask(rows)
+		if err != nil {
+			rows.Close()
+			write(c, err)
+			return
+		}
+		tasks = append(tasks, t)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		write(c, err)
+		return
+	}
+	items := []any{}
+	for _, t := range tasks {
+		d, err := a.document(db, t.Flow, t.Version)
 		if err != nil {
 			write(c, err)
 			return
 		}
-		items = append(items, a.taskJSON(t, who))
-	}
-	if rows.Err() != nil {
-		write(c, rows.Err())
-		return
+		one := a.taskJSON(t, who)
+		one["outcomes"] = a.outcomes(nil, d, t, nil)
+		items = append(items, one)
 	}
 	a.list(c, items, total, offset)
 }
@@ -162,24 +174,24 @@ func (a *api) task(c *gin.Context) (map[string]any, int, error) {
 		return nil, 0, err
 	}
 	out, v, m := a.taskJSON(t, who), p.run.Visit(t.Seq), a.machine(p)
-	out["outcomes"], out["overdue"] = a.outcomes(m, t, v), nil
+	out["outcomes"], out["overdue"] = a.outcomes(m, p.doc, t, v), nil
 	if s := p.doc.Step(v.Step); t.Kind == "approval" && t.State == "open" && s.Overdue != nil && v.Wait != nil && v.Wait.Until != nil {
 		out["overdue"] = map[string]any{"then": m.Foresee(v, "")}
 	}
 	return out, t.Rev, nil
 }
 
-// outcomes are the answers there are, with what follows from each.
-func (a *api) outcomes(m *rules.Machine, t *taskRow, v *rules.Visit) []any {
+// outcomes are the answers there are, with what follows from each; not in a list, where nobody looks ahead (m is nil).
+func (a *api) outcomes(m *rules.Machine, d *rules.Document, t *taskRow, v *rules.Visit) []any {
 	if t.Kind == "undo" {
 		one := map[string]any{"id": "done", "title": rules.WordsFor("done").In(a.Language), "note": "optional"}
-		if t.State == "open" {
+		if t.State == "open" && m != nil {
 			one["then"] = m.Foresee(v, "done")
 		}
 		return []any{one}
 	}
 	out := []any{}
-	for _, o := range m.Doc.Step(v.Step).Outcomes {
+	for _, o := range d.Step(t.Step).Outcomes {
 		title, note := o.Title, o.Note
 		if title == "" {
 			title = o.ID
@@ -188,7 +200,7 @@ func (a *api) outcomes(m *rules.Machine, t *taskRow, v *rules.Visit) []any {
 			note = "optional"
 		}
 		one := map[string]any{"id": o.ID, "title": title, "note": note}
-		if t.State == "open" && v.Active() && v.State == rules.WaitsFor {
+		if t.State == "open" && m != nil && v.Active() && v.State == rules.WaitsFor {
 			one["then"] = m.Foresee(v, o.ID)
 		}
 		out = append(out, one)

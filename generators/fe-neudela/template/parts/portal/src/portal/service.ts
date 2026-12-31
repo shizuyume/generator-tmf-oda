@@ -130,12 +130,21 @@ export function portalService<T = any, TCreate = any, TUpdate = any>({ component
         fill(body, fixed);
         return asRecord(await heard(plain.create(stamped(body), key)));
       }
+      if (create.door) {
+        const { record } = await heard(apiPost<{ record: { id: string; name?: string } }>(create.path, writeRecord(create.shape, values as Rec, UNITS), key), create.shape);
+        // it says which record came of it; whoever may make one but not read it goes on with that
+        const kept = await plain.get(record.id).then(asRecord, () => record as T);
+        return Object.assign(kept as Rec, { ...(values as Rec), ...(kept as Rec) }) as T;
+      }
       const { address, body } = made(create, values as Rec);
       fill(body, fixed);
       const raw = await heard(apiPost<any>(`${base}${address}`, body, key), create.shape);
       // the form asks in words of its own (`items`), and looks in the answer for what was kept of them
       return Object.assign(asRecord(raw) as Rec, { ...readRecord(create.shape, raw), ...asRecord(raw) }) as T;
     },
+    /** What the front door works out of a record before it is made, and that without making it. */
+    told: create?.told,
+    reckon: async (values: Rec, signal?: AbortSignal): Promise<Rec> => (await heard(apiSend<{ computed?: Rec }>('POST', create!.path, writeRecord(create!.shape, values, UNITS), { params: { try: '1' }, signal }), create!.shape)).computed ?? {},
     async patch(id: string, values: TUpdate, seen?: object): Promise<T> {
       if (!shape) return heard(plain.patch(id, values, seen));
       const raw = (seen && RAW.get(seen)) ?? await heard(plain.get(id));

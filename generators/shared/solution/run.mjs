@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { databaseURL, OWN, solutionEnv } from './env.mjs';
+import { plannedExamples, putExamples } from './examples.mjs';
 import { ordered } from './generate.mjs';
 import { lockOf, readLock } from './lock.mjs';
 import { describe, keepingFiles, localFiles, processesOf, settingsOf } from './processes.mjs';
@@ -375,7 +376,8 @@ async function migrated(session, program, env, { app, create }) {
  * Runs an application until Ctrl+C or `stop`.
  *
  * @param {object} model
- * @param {{ results: string, app: string, split?: string[], broker?: string, seed?: boolean, createDatabase?: boolean, portal?: boolean }} options
+ * @param {{ results: string, app: string, split?: string[], broker?: string, seed?: boolean | 'people', createDatabase?: boolean, portal?: boolean }} options
+ *   seed: the examples, or of those only the people who can sign in;
  *   app: what the person called it, for the commands run suggests; portal: false = without it, though there is one
  * @returns {Promise<number>} the exit code: 0 when it was asked to stop, 1 when every process stopped by itself
  */
@@ -385,6 +387,8 @@ export async function runSolution(model, { results, app, split = [], broker: wan
   if (stateOf(dir)?.fresh) throw new Refusal(`${model.name} sudah berjalan`, `hentikan dulu: tmfgen solution stop ${app}`);
   generatedFor(model, out, app);
   const databases = [...new Set(model.services.map((s) => s.database))];
+  if (![true, false, 'people'].includes(seed)) throw Object.assign(new Refusal(`--seed ${seed} tidak dikenal`, 'yang ada --seed (semua contoh) dan --seed people (hanya orang yang bisa masuk)'), { code: 2 });
+  if (seed === 'people' && !model.identity.login) throw Object.assign(new Refusal('--seed people: aplikasi ini tidak punya component tempat orang masuk'), { code: 2 });
   if (wanted !== undefined && wanted !== 'none') throw Object.assign(new Refusal(`--broker ${wanted} tidak dikenal`, 'yang ada hanya --broker none: kejadian diteruskan lewat database'), { code: 2 });
   if (wanted === 'none' && databases.length > 1) {
     throw Object.assign(new Refusal('--broker none hanya bisa bila semua service memakai satu database', 'tulis topology.database: shared, atau jalankan RabbitMQ (deploy/infra/)'), { code: 2 });
@@ -400,6 +404,8 @@ export async function runSolution(model, { results, app, split = [], broker: wan
   if (broker === 'rabbitmq' && !env.values.RABBITMQ_URL) {
     throw new Refusal(`${model.name} meneruskan kejadian lewat RabbitMQ, dan RABBITMQ_URL di .env kosong`, `isi RABBITMQ_URL (deploy/infra/), atau jalankan dengan --broker none${databases.length > 1 ? ' sesudah topology.database: shared' : ''}`);
   }
+  // the application's own examples go in through its API, and take the place of those of its specs
+  const examples = seed === true && model.identity.login ? await plannedExamples(model, out) : null;
   enoughMemory(procs);
   const listen = env.values.HOST ?? '127.0.0.1';
   const near = nearOf(listen);
@@ -451,10 +457,11 @@ export async function runSolution(model, { results, app, split = [], broker: wan
       };
       for (const key of ['PEERS', 'PORT']) delete oneShot[key];
       await migrated(session, program, oneShot, { app, create: createDatabase });
-      if (seed && !session.asked) {
-        const r = await session.once(program, ['seed'], { env: { ...oneShot, FILES_DIR: filesOf(database) }, cwd: out });
+      const seeded = components.filter((c) => (seed === 'people' ? c === model.identity.login : !examples || model.components.find((x) => x.id === c).kind !== 'spec'));
+      if (seed && seeded.length && !session.asked) {
+        const r = await session.once(program, ['seed'], { env: { ...oneShot, COMPONENTS: seeded.join(','), FILES_DIR: filesOf(database) }, cwd: out });
         if (r.code !== 0) throw new Refusal(`contoh tidak bisa dimasukkan ke database ${named(database)}:\n${indent(tail(r.output))}`);
-        console.log(`  contoh dimasukkan ke database ${named(database)}`);
+        console.log(`  ${seed === 'people' ? 'orang contoh' : 'contoh'} dimasukkan ke database ${named(database)}`);
         if (model.identity.login && components.includes(model.identity.login) && !values.SEED_PASSWORD) {
           console.log('  peringatan: SEED_PASSWORD kosong di .env, jadi orang contoh belum bisa masuk. Isi, lalu jalankan lagi dengan --seed');
         }
@@ -486,6 +493,10 @@ export async function runSolution(model, { results, app, split = [], broker: wan
       }
       const how = { password: '; orang masuk di sini', jwt: '; orang masuk lewat gateway' }[p.auth] ?? '';
       console.log(`  siap  ${p.name.padEnd(wide)}${at}  ${describe(model, p, 'id')}${how}`);
+    }
+    if (examples && !session.asked) {
+      if (values.OIDC_ISSUER || !values.SEED_PASSWORD) console.log(`  peringatan: contoh data tidak dimasukkan. Yang memasukkannya ${examples.as}, dengan SEED_PASSWORD di .env${values.OIDC_ISSUER ? ', dan orang masuk lewat OIDC_ISSUER' : '; isi, lalu jalankan lagi dengan --seed'}`);
+      else for (const line of await putExamples(`http://${near}:${model.entry.port}`, examples, values.SEED_PASSWORD, { asked: () => session.asked })) console.log(env.mask(line));
     }
     if (!session.asked) {
       console.log(`\nBuka http://${near}:${model.entry.port}. Log tiap proses: ${rel(path.join(dir, 'logs'))}/`);

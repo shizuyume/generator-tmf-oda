@@ -195,7 +195,9 @@ func (p Person) ref() map[string]any { return map[string]any{"id": p.ID, "name":
 // May says whether a person may decide, and in whose place. why is not-yours, own-work or closed.
 func (m *Machine) May(v *Visit, p Person) (insteadOf *Person, why string) {
 	s := m.Doc.Step(v.Step)
-	if s == nil || !v.Active() || v.State != WaitsFor || v.Wait == nil || v.Wait.Kind != "person" {
+	// where nobody could decide, somebody may have been given the role since
+	waits := v.State == WaitsFor || v.State == Stuck && v.Problem.Code == "nobody"
+	if s == nil || !v.Active() || !waits || v.Wait == nil || v.Wait.Kind != "person" {
 		return nil, "closed"
 	}
 	who, except := s.Who, s.Except

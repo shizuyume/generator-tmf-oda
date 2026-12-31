@@ -151,6 +151,8 @@
         "fixed": { "$ref": "#/$defs/fixed" },
         "headers": { "type": "object", "additionalProperties": { "type": "string" } },
         "right": { "description": "The permission it needs: <component>:<collection>:<action>.", "type": "string", "pattern": "^[a-z][a-z0-9]{1,19}:[A-Za-z][A-Za-z0-9-]*:[A-Za-z][A-Za-z0-9-]*$" },
+        "door": { "description": "A simple action of the front door (bff/v1): `path` is its whole address, and what is asked goes there as it is called.", "const": true },
+        "told": { "description": "What that works out before anything is made, by the name it has in the answer.", "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["name", "title"], "properties": { "name": { "type": "string" }, "title": { "$ref": "#/$defs/text" }, "kind": { "enum": ["money", "quantity"] } } } },
         "answers": { "description": "The page its answer is a record of, when that is another one.", "$ref": "#/$defs/page" }
       }
     },

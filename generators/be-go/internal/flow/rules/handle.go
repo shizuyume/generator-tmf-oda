@@ -143,6 +143,37 @@ func (m *Machine) Skip(v *Visit, output map[string]any, by map[string]any, reaso
 	m.finish(v, way{state: Skipped, exit: exit, target: target, code: "chosen", params: map[string]any{"exit": exit}})
 }
 
+// Lacking is a result of a step that later steps use and nobody has given; Field is nil when nothing in the
+// application is called that any more.
+type Lacking struct {
+	Path  string
+	Field *Field
+}
+
+// Lacks are those of a step that an output does not have. Of a record it is the record itself that has to be
+// chosen, whatever is read of it.
+func (m *Machine) Lacks(step string, output map[string]any) []Lacking {
+	var out []Lacking
+	c := &checker{Typing: Typing{Doc: m.Doc, Cat: m.Cat}, graph: newGraph(m.Doc)}
+	s := m.Doc.Step(step)
+	_, fields := m.Fields(s)
+	for _, path := range m.Doc.Needed(step, output) {
+		top, _, deep := strings.Cut(path, ".")
+		one := Lacking{Path: path}
+		if f := fields.Get(top); f != nil && (f.Type == "record" || f.Type == "reference") && isMissing(output, top+".id") {
+			one = Lacking{Path: top, Field: f}
+		} else if !deep {
+			one.Field = f
+		} else if t, ok := c.At("steps."+step+"."+path, c.place(s)); ok {
+			one.Field = t.Field
+		}
+		if !slices.ContainsFunc(out, func(l Lacking) bool { return l.Path == one.Path }) {
+			out = append(out, one)
+		}
+	}
+	return out
+}
+
 // Needed are the results of a step that others use and an output does not have, as steps.<id>.…
 func (d *Document) Needed(step string, output map[string]any) []string {
 	var out []string

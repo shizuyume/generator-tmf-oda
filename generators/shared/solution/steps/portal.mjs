@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { combined } from '../bff.mjs';
 import { Files } from '../files.mjs';
 import { LOCAL_PORTAL } from '../processes.mjs';
 import { layoutProblems } from '../layoutProblems.mjs';
@@ -32,7 +33,8 @@ async function made(model, given) {
   // only here: the other commands of tmfgen need nothing of the frontend generator
   const P = await import('../../../fe-neudela/src/portal/index.mjs');
   const { bytesOf } = await import('../../../fe-neudela/src/scaffold.mjs');
-  const { spec: written, warnings } = P.portalSpec(model, given.capabilities);
+  const doors = combined(model, given.capabilities).definitions ?? {}; // what is wrong with those was said by the backend step
+  const { spec: written, warnings } = P.portalSpec(model, given.capabilities, doors);
   const spec = P.completed(written);
   const { errors } = P.validatePortal(spec);
   if (errors.length) throw new Refusal(`portal tidak bisa dibuat dari component-component ini:\n${errors.slice(0, 10).map((e) => `    ${e.path}: ${e.message}`).join('\n')}`);
@@ -45,7 +47,7 @@ async function made(model, given) {
   // records to try the portal with (npm run dev:mock), and the flows its processes follow
   const examples = path.join(path.dirname(model.file), 'examples.yaml');
   const documents = model.flows.flatMap((f) => load(f.file, true)).filter(Boolean);
-  const files = problems.length ? new Map() : P.portalFiles(spec, { layout, examples: fs.existsSync(examples) ? load(examples) ?? {} : {}, flows: { capabilities: given.capabilities, documents } });
+  const files = problems.length ? new Map() : P.portalFiles(spec, { layout, examples: fs.existsSync(examples) ? load(examples) ?? {} : {}, doors, flows: { capabilities: given.capabilities, documents } });
   return { files: new Map([...files].map(([at, content]) => [at, bytesOf(at, content)])), problems, warnings, layout: fresh ? { file, text: layout } : null };
 }
 

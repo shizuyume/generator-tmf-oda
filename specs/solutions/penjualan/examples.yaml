@@ -1,7 +1,34 @@
 # Contoh data aplikasi Penjualan, dengan nama isian yang dipakai portal (specs/names dan behaviors/).
-# Dipakai npm run dev:mock di portal, dan alat pengisi data untuk mencoba aplikasi sungguhan. Semua nama karangan.
+# Dipakai npm run dev:mock di portal, dan tmfgen solution run --seed untuk aplikasi sungguhan. Semua nama karangan.
 # Waktu dihitung dari hari ini: -3d 09:12 = tiga hari lalu pukul 09.12, +7d = tujuh hari lagi.
 # Rujukan yang bisa menuju beberapa jenis record menyebut halamannya: party.organization/org-1.
+
+# Untuk run --seed: siapa yang memasukkannya, dan apa saja, berurutan. Semuanya lewat API aplikasi ini, jadi nomor, waktu, dan
+# status diisi aplikasinya sendiri, dan setiap pesanan memulai prosesnya. Pesanan dan tagihan lama di bawah hanya untuk
+# dev:mock: waktu pembuatan sebuah pesanan tidak bisa ditentukan dari luar. Mengulangnya tidak menggandakan apa pun.
+seed:
+  as: dewi
+  steps:
+    - records: [party.organization, party.individual, catalog.category, catalog.productOfferingPrice, catalog.productOffering, stock.productStock]
+    - do: place-order
+      each:
+        # kecil: langsung diterima, tagihannya terbit
+        - { customer: { id: party.organization/org-1 }, items: [{ product: { id: off-1 }, quantity: 2 }, { product: { id: off-10 }, quantity: 3 }] }
+        - { customer: { id: party.organization/org-3 }, items: [{ product: { id: off-8 }, quantity: 2 }] }
+        - { customer: { id: party.individual/ind-1 }, items: [{ product: { id: off-1 }, quantity: 1 }] }
+        - { customer: { id: party.organization/org-2 }, items: [{ product: { id: off-3 }, quantity: 1 }, { product: { id: off-10 }, quantity: 2 }] }
+        - { customer: { id: party.organization/org-7 }, items: [{ product: { id: off-4 }, quantity: 3 }] }
+        - { customer: { id: party.organization/org-8 }, items: [{ product: { id: off-5 }, quantity: 2 }, { product: { id: off-7 }, quantity: 1 }] }
+        - { customer: { id: party.individual/ind-5 }, items: [{ product: { id: off-2 }, quantity: 1 }] }
+        - { customer: { id: party.organization/org-1 }, items: [{ product: { id: off-7 }, quantity: 2 }, { product: { id: off-10 }, quantity: 5 }] }
+        - { customer: { id: party.organization/org-5 }, items: [{ product: { id: off-4 }, quantity: 2 }, { product: { id: off-1 }, quantity: 1 }] }
+        # di atas 10 juta: menunggu manajer penjualan
+        - { customer: { id: party.organization/org-4 }, items: [{ product: { id: off-6 }, quantity: 4 }, { product: { id: off-3 }, quantity: 1 }] }
+        - { customer: { id: party.organization/org-7 }, items: [{ product: { id: off-1 }, quantity: 8 }, { product: { id: off-4 }, quantity: 6 }] }
+        - { customer: { id: party.organization/org-6 }, items: [{ product: { id: off-2 }, quantity: 7 }] }
+        # lebih dari stoknya: ditahan
+        - { customer: { id: party.organization/org-8 }, items: [{ product: { id: off-9 }, quantity: 6 }] }
+        - { customer: { id: party.individual/ind-2 }, items: [{ product: { id: off-5 }, quantity: 9 }] }
 
 party.organization:
   - { id: org-1, name: PT Maju Jaya, organizationType: Kontraktor, isLegalEntity: true, status: validated }
@@ -27,18 +54,18 @@ catalog.category:
   - { id: cat-4, name: Jasa, description: Pemasangan dan pemeliharaan., lifecycleStatus: Active, isRoot: true, lastUpdate: "-22d 09:15" }
 
 catalog.productOffering:
-  - { id: off-1, name: Modem Fiber X1, category: { id: cat-1, name: Jaringan }, price: 850000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-2d 09:00" }
-  - { id: off-2, name: Router Kantor AX3000, category: { id: cat-1, name: Jaringan }, price: 1650000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-5d 10:13" }
-  - { id: off-3, name: Switch 24 Port, category: { id: cat-1, name: Jaringan }, price: 2350000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-8d 11:26" }
-  - { id: off-4, name: Access Point Plafon, category: { id: cat-1, name: Jaringan }, price: 1250000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-11d 12:39" }
-  - { id: off-5, name: Kamera Luar Ruang 4MP, category: { id: cat-2, name: Keamanan }, price: 975000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-14d 13:52" }
-  - { id: off-6, name: Perekam Kamera 16 Kanal, category: { id: cat-2, name: Keamanan }, price: 3200000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-17d 14:05" }
-  - { id: off-7, name: Kunci Pintu Kartu, category: { id: cat-2, name: Keamanan }, price: 1450000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-20d 15:18" }
-  - { id: off-8, name: Kabel UTP Cat6 305 m, category: { id: cat-3, name: Kabel dan aksesori }, price: 1375000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-23d 16:31" }
-  - { id: off-9, name: Rak Dinding 9U, category: { id: cat-3, name: Kabel dan aksesori }, price: 890000, lifecycleStatus: Launched, isSellable: true, lastUpdate: "-26d 09:44" }
-  - { id: off-10, name: Konektor RJ45 isi 100, category: { id: cat-3, name: Kabel dan aksesori }, price: 185000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-29d 10:57" }
-  - { id: off-11, name: Pasang baru, category: { id: cat-4, name: Jasa }, price: 500000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-32d 11:10" }
-  - { id: off-12, name: Pemeliharaan setahun, category: { id: cat-4, name: Jasa }, price: 6000000, lifecycleStatus: Active, isSellable: true, lastUpdate: "-35d 12:23" }
+  - { id: off-1, name: Modem Fiber X1, category: [{ this: { id: cat-1, name: Jaringan } }], productOfferingPrice: [{ this: { id: prc-1, name: "Modem Fiber X1, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-2d 09:00" }
+  - { id: off-2, name: Router Kantor AX3000, category: [{ this: { id: cat-1, name: Jaringan } }], productOfferingPrice: [{ this: { id: prc-2, name: "Router Kantor AX3000, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-5d 10:13" }
+  - { id: off-3, name: Switch 24 Port, category: [{ this: { id: cat-1, name: Jaringan } }], productOfferingPrice: [{ this: { id: prc-3, name: "Switch 24 Port, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-8d 11:26" }
+  - { id: off-4, name: Access Point Plafon, category: [{ this: { id: cat-1, name: Jaringan } }], productOfferingPrice: [{ this: { id: prc-4, name: "Access Point Plafon, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-11d 12:39" }
+  - { id: off-5, name: Kamera Luar Ruang 4MP, category: [{ this: { id: cat-2, name: Keamanan } }], productOfferingPrice: [{ this: { id: prc-5, name: "Kamera Luar Ruang 4MP, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-14d 13:52" }
+  - { id: off-6, name: Perekam Kamera 16 Kanal, category: [{ this: { id: cat-2, name: Keamanan } }], productOfferingPrice: [{ this: { id: prc-6, name: "Perekam Kamera 16 Kanal, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-17d 14:05" }
+  - { id: off-7, name: Kunci Pintu Kartu, category: [{ this: { id: cat-2, name: Keamanan } }], productOfferingPrice: [{ this: { id: prc-7, name: "Kunci Pintu Kartu, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-20d 15:18" }
+  - { id: off-8, name: Kabel UTP Cat6 305 m, category: [{ this: { id: cat-3, name: Kabel dan aksesori } }], productOfferingPrice: [{ this: { id: prc-8, name: "Kabel UTP Cat6 305 m, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-23d 16:31" }
+  - { id: off-9, name: Rak Dinding 9U, category: [{ this: { id: cat-3, name: Kabel dan aksesori } }], productOfferingPrice: [{ this: { id: prc-9, name: "Rak Dinding 9U, harga umum" } }], lifecycleStatus: Launched, isSellable: true, lastUpdate: "-26d 09:44" }
+  - { id: off-10, name: Konektor RJ45 isi 100, category: [{ this: { id: cat-3, name: Kabel dan aksesori } }], productOfferingPrice: [{ this: { id: prc-10, name: "Konektor RJ45 isi 100, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-29d 10:57" }
+  - { id: off-11, name: Pasang baru, category: [{ this: { id: cat-4, name: Jasa } }], productOfferingPrice: [{ this: { id: prc-11, name: "Pasang baru, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-32d 11:10" }
+  - { id: off-12, name: Pemeliharaan setahun, category: [{ this: { id: cat-4, name: Jasa } }], productOfferingPrice: [{ this: { id: prc-12, name: "Pemeliharaan setahun, harga umum" } }], lifecycleStatus: Active, isSellable: true, lastUpdate: "-35d 12:23" }
 
 catalog.productOfferingPrice:
   - { id: prc-1, name: "Modem Fiber X1, harga umum", priceType: oneTime, price: 850000, lifecycleStatus: Active, lastUpdate: "-2d 09:00" }

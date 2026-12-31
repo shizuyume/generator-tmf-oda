@@ -243,6 +243,7 @@
 .pr-record__now { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--font-weight-medium); }
 .pr-record__now svg { flex-shrink: 0; }
 .pr-record__of { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--fs-text-sm); }
+.pr-record-start { display: flex; justify-content: flex-end; padding-bottom: var(--space-3); }
 .pr-record-runs { display: grid; margin: 0; padding: 0; list-style: none; }
 .pr-record-runs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'what mark' 'said mark'; gap: 2px var(--space-3); align-items: center; padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-border); }
 .pr-record-runs li:last-child { border-bottom: 0; }

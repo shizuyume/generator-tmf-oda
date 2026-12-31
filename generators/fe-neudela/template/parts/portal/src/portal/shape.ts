@@ -37,6 +37,9 @@ export interface Request {
   headers?: Record<string, string>;
   /** It answers with a record of another page. */
   answers?: string;
+  /** It is a simple action of the front door, with an address of its own, and what that works out (kontrak/bff-api.md, 3). */
+  door?: true;
+  told?: { name: string; title: string; kind?: 'money' | 'quantity' }[];
 }
 
 export interface Collection {

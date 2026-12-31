@@ -19,10 +19,12 @@ resources:
       - { name: total, label: { id: Nilai pesanan, en: Order value }, at: "orderTotalPrice[priceType=nonRecurring].price.taxIncludedAmount" }
       - { name: customer, label: { id: Pelanggan, en: Customer }, at: "relatedParty[role=Customer].partyOrPartyRole", personal: true }
     examples:
+      # sudah tersimpan dan belum diterima, jadi tidak memulai alur mana pun: barangnya hanya ada di contoh ini
       - id: ORD-1
-        state: acknowledged
+        state: pending
+        creationDate: "2026-01-05T02:00:00Z"
         relatedParty: [{ role: Customer, partyOrPartyRole: { id: par-1, name: Contoh pelanggan, "@type": PartyRef, "@referredType": Individual }, "@type": RelatedPartyRefOrPartyRoleRef }]
-        productOrderItem: [{ id: "1", action: add, quantity: 2, state: acknowledged, productOffering: { id: off-1, name: Contoh barang, "@type": ProductOfferingRef }, "@type": ProductOrderItem }]
+        productOrderItem: [{ id: "1", action: add, quantity: 2, state: pending, productOffering: { id: off-1, name: Contoh barang, "@type": ProductOfferingRef }, "@type": ProductOrderItem }]
         orderTotalPrice: [{ priceType: nonRecurring, price: { taxIncludedAmount: { unit: IDR, value: 12000000 }, "@type": Price }, "@type": OrderPrice }]
         "@type": ProductOrder
     actions:

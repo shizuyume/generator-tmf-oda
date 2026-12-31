@@ -10,6 +10,7 @@ import { ICONS } from '../validate.mjs';
 import { code, quote, tsLiteral } from '../tsLiteral.mjs';
 import { JOINTS, joined } from './joints.mjs';
 import { PORTAL_LAYOUT_VERSION, portalLayoutSchema, portalNames } from './layout.mjs';
+import { doesTs } from './doors.mjs';
 import { flowsTs } from './flows.mjs';
 import { mergedApp } from './merge.mjs';
 import { mockFiles } from './mock.mjs';
@@ -138,6 +139,16 @@ function sourceOf(spec, merged, key) {
     ...(amount && !numbered && !detail.header.titleFrom ? [{ money: amount[0], unit: `${amount[0]}Unit` }] : []),
     ...(relation && !readBy(title).includes(relation[0]) ? [{ pick: [`${relation[0]}.name`] }] : []),
   ];
+  // what it costs can be with a record of its own that it refers to: that is looked up as well
+  const priced = !amount && !numbered && Object.entries(shape ?? {}).flatMap(([attribute, a]) => {
+    // a list of nothing but such records is about the thing itself; another reference is about something else
+    const [[row, reference], ...others] = a.kind === 'list' ? Object.entries(a.of) : [[]];
+    const [to, ...more] = Object.keys(reference?.kind === 'reference' ? reference.to ?? {} : {});
+    if (!to || to === key || others.length || more.length) return [];
+    const [c, r] = to.split('.');
+    const [money] = Object.entries(spec.app.components[c]?.records?.[r]?.shape ?? {}).find(([, x]) => x.kind === 'money') ?? [];
+    return money ? [{ by: `${attribute}.${row}`, list: code(`${merged.app.pages[to].service}.list`), money }] : [];
+  })[0];
   const detailExpr = own ? { path: own.detail } : says.length > 1 ? { parts: says.map((expr) => ({ expr })), sep: ' · ' } : says[0];
   return {
     page: key,
@@ -145,7 +156,8 @@ function sourceOf(spec, merged, key) {
     list: code(`${merged.app.pages[key].service}.list`),
     name: title,
     ...(detailExpr ? { detail: detailExpr } : {}),
-    fields: [...new Set(['id', ...readBy(title), ...readBy(detailExpr)])],
+    ...(priced ? { priced } : {}),
+    fields: [...new Set(['id', ...readBy(title), ...readBy(detailExpr), ...(priced ? [priced.by.split('.')[0]] : [])])],
     searched: [list.card.searchParam].flat(),
     ...((date) => (date ? { date } : {}))(list.columns.find((c) => c.render === 'datetime-stack' && c.sortable)?.key),
   };
@@ -273,16 +285,17 @@ export const ACCESS: string | null = ${api.access ? quote(api.access) : 'null'};
 }
 
 /** The first segments every request to a component begins with: what the dev server passes on. */
-const prefixes = (spec) => sorted(Object.values(spec.app.components).map((c) => `/${c.api.basePath.split('/')[1]}`));
+const prefixes = (spec) => sorted([...(Object.values(spec.app.components).some((c) => Object.values(c.records ?? {}).some((r) => r.create?.door)) ? ['/bff'] : []), ...Object.values(spec.app.components).map((c) => `/${c.api.basePath.split('/')[1]}`)]);
 
 function viteConfig(spec, files) {
   const { environment, flow } = spec.app;
   const flowMock = !!flow && files.has('mock/flow.ts') && files.has('mock/flows.ts');
   const runs = !!flow && files.has('mock/runs.ts');
+  const doors = files.has('mock/does.ts');
   const seeded = runs && files.has('mock/processes.ts');
   return `import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
+${doors ? "import { DOORS } from './mock/does.ts';\nimport { doorsMock } from './mock/doors.ts';\n" : ''}${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
 import { portalGuard, unknownAddress } from './mock/portal.ts';
 ${seeded ? "import { PROCESSES } from './mock/processes.ts';\n" : ''}${runs ? "import { runsMock } from './mock/runs.ts';\n" : ''}import { MOCK } from './mock/seed.ts';
 import { layoutYaml } from './tools/layoutYaml.ts';
@@ -303,7 +316,7 @@ export default defineConfig(({ mode }) => {
       react(),
       layoutYaml(),
       // in this order: who asks and whether they may, the components, the processes, and last what nobody knows
-      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ...MOCK.components.map(mockApi)${flowMock ? `, flowMock(${runs ? '{ ...FLOWS, runs: runs?.count }' : 'FLOWS'})` : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
+      ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ${doors ? 'doorsMock(MOCK, DOORS), ' : ''}...MOCK.components.map(mockApi)${flowMock ? `, flowMock(${runs ? '{ ...FLOWS, runs: runs?.count }' : 'FLOWS'})` : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
     ],
     build: { target: 'es2022' },
     server: {
@@ -329,9 +342,9 @@ const LAYOUT_LINE = '# yaml-language-server: $schema=./layout.schema.json\n';
 /**
  * Every file of the portal. `layout` = the text of its layout file; `examples` = records for its mock API, by page,
  * in the names of the pages (specs/solutions/<name>/examples.yaml); `flows` = { capabilities, documents }: what the
- * components can do, and the flow files of the application.
+ * components can do, and the flow files of the application; `doors` = what its front door does itself (bff/v1).
  */
-export function portalFiles(spec, { layout = starterPortalLayout(spec), examples = {}, flows } = {}) {
+export function portalFiles(spec, { layout = starterPortalLayout(spec), examples = {}, flows, doors } = {}) {
   const merged = mergedApp(spec);
   const files = new Map();
   const put = (at, content) => files.set(at, content);
@@ -339,6 +352,8 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   for (const file of Object.keys(JOINTS)) if (!files.has(file)) throw new Error(`portal joints: there is no template/files/${file} any more`);
   for (const [rel, content] of partsOf(spec)) put(rel, content);
   if (flows && files.has('mock/flow.ts')) put('mock/flows.ts', flowsTs(spec, flows));
+  const does = flows && doesTs(spec, doors, flows.capabilities);
+  if (does) put('mock/does.ts', does);
   if (flows && files.has('mock/runs.ts')) put('mock/processes.ts', processesTs(spec, flows));
 
   put('package.json', packageJson(merged));

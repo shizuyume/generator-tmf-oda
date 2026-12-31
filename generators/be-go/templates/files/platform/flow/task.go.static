@@ -18,6 +18,9 @@ import (
 // the step begins to wait, and closed when nobody has to answer any more.
 func (e *Engine) syncTask(tx *gorm.DB, m *rules.Machine, p *process, v *rules.Visit) error {
 	waits := v.Active() && v.State == rules.WaitsFor && v.Wait != nil && v.Wait.Kind == "person"
+	if v.Active() && v.State == rules.Stuck && v.Problem.Code == "nobody" {
+		return nil // it still has to be answered, by whoever it is handed over to
+	}
 	open, err := e.openTask(tx, p.run.ID, v.Seq)
 	if err != nil {
 		return err
@@ -156,7 +159,8 @@ func (e *Engine) askPeople(tx *gorm.DB, p *process, id, title, reason string, d 
 // taskRow is a task as it is read for somebody.
 type taskRow struct {
 	ID, Run, Kind, State, Title       string
-	Seq, Rev                          int
+	Seq, Rev, Version                 int
+	Step                              string
 	Number                            int64
 	Flow, FlowTitle                   string
 	Facts, Who, Submitted             sql.NullString
@@ -170,14 +174,15 @@ type taskRow struct {
 
 const taskColumns = `t."id", t."run", t."kind", t."state", t."title", t."seq", t."rev", r."number", r."flow", f."title", t."facts", t."who", t."submitted", t."decided", t."closed",
 	array_to_string(t."roles", E'\n'), array_to_string(t."persons", E'\n'), array_to_string(t."except", E'\n'),
-	COALESCE(t."about_resource", ''), COALESCE(t."about_id", ''), COALESCE(t."about_name", ''), t."about_changed_at", t."due_at", t."asked_at", t."late"`
+	COALESCE(t."about_resource", ''), COALESCE(t."about_id", ''), COALESCE(t."about_name", ''), t."about_changed_at", t."due_at", t."asked_at", t."late",
+	r."version", (SELECT s."step" FROM "flow_step" s WHERE s."run" = t."run" AND s."seq" = t."seq")`
 
 const taskFrom = ` FROM "flow_task" t JOIN "flow_run" r ON r."id" = t."run" JOIN "flow_flow" f ON f."id" = r."flow" `
 
 func scanTask(row interface{ Scan(...any) error }) (*taskRow, error) {
 	t := &taskRow{}
 	err := row.Scan(&t.ID, &t.Run, &t.Kind, &t.State, &t.Title, &t.Seq, &t.Rev, &t.Number, &t.Flow, &t.FlowTitle, &t.Facts, &t.Who, &t.Submitted, &t.Decided, &t.Closed,
-		&t.Roles, &t.Persons, &t.Except, &t.AboutResource, &t.AboutID, &t.AboutName, &t.AboutChangedAt, &t.DueAt, &t.AskedAt, &t.Late)
+		&t.Roles, &t.Persons, &t.Except, &t.AboutResource, &t.AboutID, &t.AboutName, &t.AboutChangedAt, &t.DueAt, &t.AskedAt, &t.Late, &t.Version, &t.Step)
 	return t, err
 }
 

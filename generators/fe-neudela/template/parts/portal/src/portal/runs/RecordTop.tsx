@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Activity, CircleAlert, Clock3, Info, Play } from 'lucide-react';
 import { NeuronButton } from 'neudela';
 import { SOURCES } from '../../app/lookups';
 import { PAGES } from '../../app/pages';
 import type { DetailTab } from '../../components/detail/DetailTabs';
+import { evaluate } from '../../resource/expr';
 import type { ResourceConfig } from '../../resource/types';
 import { useAccess } from '../../service/access';
 import { apiGetList, apiSend, isAborted } from '../../service/api';
 import { FLOW, PROCESSED, RESOURCES } from '../components';
 import { apiAt } from '../service';
+import Start, { startable, startableFor } from './Start';
+import type { Startable } from './Start';
 import { RunStatus } from './marks';
 import { RUNS, mayKnowFlows, newKey, runs } from './service';
 import type { RunLine } from './types';
@@ -51,7 +54,8 @@ function Row({ line, more, readable }: Readonly<{ line: RunLine; more: number; r
 }
 
 /** All processes of the record, on its tab. */
-function Tab({ lines, error, readable, noun }: Readonly<{ lines: RunLine[] | null; error: boolean; readable: boolean; noun: string }>) {
+function Tab({ lines, error, readable, noun, start }: Readonly<{ lines: RunLine[] | null; error: boolean; readable: boolean; noun: string; start: ReactNode }>) {
+  if (start) return <><div className="pr-record-start">{start}</div><Tab lines={lines} error={error} readable={readable} noun={noun} start={null} /></>;
   if (error && !lines) return <p className="pr-note pr-note--warn"><Info size={16} aria-hidden="true" />{R.failed(noun)}</p>;
   if (!lines) return <div className="dt-skel dt-skel--card" aria-busy="true" />;
   if (!lines.length) return <p className="pr-empty">{R.empty(noun)}</p>;
@@ -82,6 +86,18 @@ function useUnconditional(page: string | undefined, wanted: boolean): Starts | n
     return () => request.abort();
   }, [page, wanted]);
   return flow;
+}
+
+/** The flows somebody may start with such a record: asked once while the page is open, by whoever may start any. */
+function useStartable(wanted: boolean): Startable[] {
+  const [flows, setFlows] = useState<Startable[]>([]);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    const request = new AbortController();
+    startable(request.signal).then(setFlows, () => setFlows([]));
+    return () => request.abort();
+  }, [wanted]);
+  return flows;
 }
 
 export function useRecordRuns(config: ResourceConfig, id: string, record: Record<string, any> | null, reload: () => Promise<unknown>): { row: ReactNode; tab: (DetailTab & { content: ReactNode }) | null; warning: string | null } {
@@ -128,6 +144,11 @@ export function useRecordRuns(config: ResourceConfig, id: string, record: Record
 
   const noun = (page && RESOURCES[page]?.noun) ?? '';
   const unconditional = useUnconditional(page, known && !denied && !!lines && lines.length === 0 && mayKnowFlows(may));
+  const flows = useStartable(wanted && !denied && may(RUNS, 'start'));
+  const offered = useMemo(() => (page && lines ? startableFor(flows, page, lines.length === 0) : []), [flows, page, lines]);
+  const navigate = useNavigate();
+  const source = page ? SOURCES[page] : undefined;
+  const name = record && source ? String(evaluate(source.name, record) ?? '') : '';
   const made = page && record ? record[SOURCES[page]?.date ?? ''] : undefined;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
@@ -149,8 +170,12 @@ export function useRecordRuns(config: ResourceConfig, id: string, record: Record
     await load();
   }, [unconditional, page, id, load]);
 
+  const start = offered.length > 0 && page ? (
+    <Start about={{ resource: page, id, name }} offered={offered} onStarted={() => void load()} onOpen={(run) => { void navigate(`${PAGES[`${FLOW}.run`]?.path ?? '/run'}/${encodeURIComponent(run)}`); }} />
+  ) : null;
+
   return useMemo(() => {
-    if (!wanted || denied || (!known && !lines?.length)) return { row: null, tab: null, warning: null };
+    if (!wanted || denied || (!known && !lines?.length && !offered.length)) return { row: null, tab: null, warning: null };
     let row: ReactNode = null;
     if (error && !lines) row = <p className="pr-record pr-record--quiet" role="status"><Info size={16} aria-hidden="true" />{R.failed(noun)}</p>;
     else if (!lines) row = <div className="pr-record pr-record--busy dt-skel" aria-busy="true" />;
@@ -165,8 +190,9 @@ export function useRecordRuns(config: ResourceConfig, id: string, record: Record
     }
     return {
       row,
-      tab: { key: 'process', label: R.tab, icon: <Activity size={16} />, ...(lines ? { count: lines.length } : {}), content: <Tab lines={lines} error={error} readable={readable} noun={noun} /> },
+      tab: { key: 'process', label: R.tab, icon: <Activity size={16} />, ...(lines ? { count: lines.length } : {}), content: <Tab lines={lines} error={error} readable={readable} noun={noun} start={start} /> },
       warning: live.length ? R.changing(noun, live[0].flow.title) : null,
     };
-  }, [wanted, known, denied, error, lines, live, readable, missing, noun, may, busy, begin]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `start` is made of what is here
+  }, [wanted, known, denied, error, lines, live, readable, missing, noun, may, busy, begin, offered, name, id]);
 }

@@ -64,6 +64,25 @@ try {
   const denied = await ask('POST', orders, { ...budi, body: {} });
   check('without the right: 403', denied.status === 403 && denied.body['@type'] === 'Error', denied);
 
+  // ── the front door: what it works out, and the one thing it writes (kontrak/bff-api.md, 3) ──
+  {
+  const basket = { customer: { id: 'org-1', '@referredType': 'Organization' }, items: [{ product: { id: 'off-1' }, quantity: 2 }, { product: { id: 'off-3' }, quantity: 1 }] };
+  const door = (more, given = basket, headers = {}) => ask('POST', `/bff/do/place-order${more}`, { cookie: rina.cookie, body: given, headers });
+  const trying = await door('?try=1');
+  check('what an order would cost, from the prices of the catalog', trying.status === 200 && same(trying.body, { computed: { total: { value: 4_050_000, unit: 'IDR' } } }), trying);
+  check('nothing is written without a key', (await door('')).body.problem === 'key');
+  const wrong = await door('?try=1', { customer: basket.customer, items: [{ product: { id: 'off-1' }, quantity: 0 }], more: 1 });
+  check('what is wrong is said at its question', wrong.status === 400 && wrong.body.problem === 'input' && same(wrong.body.errors.map((e) => [e.path, e.code]), [['more', 'unknown'], ['items[0].quantity', 'min']]), wrong);
+  const gone = await door('?try=1', { ...basket, items: [{ product: { id: 'off-none' }, quantity: 1 }] });
+  check('and a record that is not there', gone.status === 422 && same(gone.body.errors.map((e) => [e.path, e.code]), [['items[0].product', 'reference']]), gone);
+  const keyed = { 'Idempotency-Key': 'mock-check-door' };
+  const placed = await door('', basket, keyed);
+  check('it makes the order, with the sum it worked out itself', placed.status === 201 && placed.body.record?.resource === 'order.productOrder' && placed.body.computed.total.value === 4_050_000, placed);
+  check('the same request with the same key is that order', same((await door('', basket, keyed)).body, placed.body));
+  const kept = await ask('GET', `${orders}/${placed.body.record.id}`, { cookie: rina.cookie });
+  check('and the order has its customer, its rows and its value', kept.body.relatedParty?.[0].partyOrPartyRole.id === 'org-1' && kept.body.productOrderItem?.length === 2 && kept.body.orderTotalPrice?.[0].price.taxIncludedAmount.value === 4_050_000, kept.body);
+  }
+
   // ── one matrix ──
   const matrix = await ask('GET', `${AT.people}/role/admin-penjualan/matrix`, dewi);
   const row = matrix.body.rows?.find((r) => r.feature === 'order-productOrder');

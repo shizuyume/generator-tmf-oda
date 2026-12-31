@@ -22,6 +22,8 @@ const NOW = new Set(['lastUpdate']);
 
 const pascal = (name) => words(name).map(cap).join('');
 const isPlace = (at) => /[.[]/.test(at);
+/** What an API calls the records of a page: `order.productOrder` → ProductOrder. */
+export const classOf = (key) => pascal(key.split('.')[1]);
 
 // ── attributes ──
 
@@ -36,6 +38,12 @@ export function attributesOf(fields) {
     return { ...f, type: f.type === 'record' ? 'reference' : f.type, name: identifierAt(key), at, targets, ...(f.of ? { of: attributesOf(f.of) } : {}) };
   });
 }
+
+/** The questions of a simple action of the front door (bff/v1) as the input of an action of a component. */
+export const askedBy = (questions) => attributesOf(Object.fromEntries(questions.map(({ name, of, ...q }) => [name, { ...q, ...(of ? { of: fieldsOf(of) } : {}) }])));
+const fieldsOf = (questions) => Object.fromEntries(questions.map(({ name, of, ...q }) => [name, { ...q, ...(of ? { of: fieldsOf(of) } : {}) }]));
+/** A row of the list is itself the record it refers to. */
+const isLinks = (a) => a.type === 'list' && a.of.length === 1 && a.of[0].type === 'reference' && a.of[0].at === '';
 
 /** Where the attributes are kept, for the app. */
 export function shapeOf(attributes, classOf) {
@@ -70,8 +78,9 @@ const long = (a, column) => /description|note|comment|reason|text$/i.test(a.name
 
 /**
  * @param {object} caps the capabilities of the component
- * @param {{ lang: string, symbol: string, pages: (name: string) => object | undefined, ir?: object }} world
- *   symbol = of the currency; pages = what is known of a resource anywhere in the app
+ * @param {{ lang: string, symbol: string, pages: (name: string) => object | undefined, ir?: object, doors?: object[] }} world
+ *   symbol = of the currency; pages = what is known of a resource anywhere in the app; doors = the simple actions of
+ *   the front door (bff/v1, defined): one that makes a record of a page is how it is made there
  */
 export function componentBlock(caps, world) {
   const T = WORDS[world.lang];
@@ -80,7 +89,6 @@ export function componentBlock(caps, world) {
   const out = { title: caps.title, api: { basePath: caps.basePath }, records: {}, pages: {}, services: [], lookups: {}, schemas: {} };
   const refusals = Object.fromEntries(Object.values(caps.actions).flatMap((a) => a.refusals ?? []).map((r) => [r.code, r.title]));
   if (Object.keys(refusals).length) out.refusals = refusals;
-  const classOf = (key) => pascal(key.split('.')[1]);
   const warnings = [];
   /** Pages whose records nobody can look for by what they are called: a date is no text. */
   const nameless = [];
@@ -116,7 +124,7 @@ export function componentBlock(caps, world) {
     /** A step of a record next to it makes one: that is where it is taken. */
     const stepOfOther = (a) => a.resource !== name && a.input.some((x) => x.type === 'reference' && x.required && x.targets.length === 1 && x.targets[0] === `${id}.${a.resource}`);
     const makers = all.filter((a) => !a.hidden && makes(a) && !steps.some((s) => s.full === a.full));
-    const creator = makers.find((a) => !stepOfOther(a));
+    const creator = through(makers.find((a) => !stepOfOther(a)));
     const byStep = !creator && makers.length > 0;
     const label = inside(resource.title);
     const plural = resource.plural ? inside(resource.plural) : world.lang === 'id' ? label : `${label}s`;
@@ -128,7 +136,7 @@ export function componentBlock(caps, world) {
     const required = new Set(own?.createShape?.required ?? []);
     /** Somebody can fill it in: it is sent, and leads to something that can be chosen. */
     const asked = (a, allowed) => allowed.has(topOf(a.at)) && !KEPT.has(topOf(a.at)) && !(a === status && moves.length) && !(a.type === 'reference' && !a.targets.some(world.pages))
-      && (a.type !== 'list' || required.has(topOf(a.at)) || isPlace(a.at) || a.at !== a.name);
+      && (a.type !== 'list' || required.has(topOf(a.at)) || isPlace(a.at) || a.at !== a.name || (isLinks(a) && a.of[0].targets.some(world.pages)));
     m.required = (a) => (a.required ?? required.has(topOf(a.at)));
     const rank = (a) => (m.required(a) ? 0 : named.includes(a) ? 1 : a === status ? 2 : isPlace(a.at) ? 3 : dated(a) ? 5 : 4);
     const best = (allowed) => attributes.filter((a) => asked(a, allowed)).map((a, i) => [a, rank(a), i]).sort(([, x, i], [, y, j]) => x - y || i - j)
@@ -145,6 +153,21 @@ export function componentBlock(caps, world) {
     const missing = creator ? [] : [...required].filter((k) => !covered.has(k));
     if (m.create && missing.length) warnings.push(`${m.key}: the API requires ${missing.join(', ')}, which has no name in the capabilities; creating one will be refused`);
     return m;
+  }
+
+  /**
+   * How a record is made: by the action of its component, or by the one of the front door that does so. That one asks
+   * for less, because it works out the rest; what it works out is told before it is sent.
+   */
+  function through(action) {
+    const door = action && (world.doors ?? []).find((d) => d.write.action === action.full);
+    if (!door) return action;
+    const told = Object.entries(door.write.input).flatMap(([name, value]) => {
+      const [, own] = /^computed\.(\w+)$/.exec(value?.from ?? '') ?? [];
+      const about = own && action.input.find((x) => x.name === identifierAt(name));
+      return about ? [{ name: own, title: about.title, ...(['money', 'quantity'].includes(about.type) ? { kind: about.type } : {}) }] : [];
+    });
+    return { ...action, title: door.title, description: door.hint ?? action.description, icon: door.icon ?? action.icon, input: askedBy(door.ask), door: { path: `/bff/do/${door.name}`, told } };
   }
 
   // ── how it is kept ──
@@ -169,6 +192,7 @@ export function componentBlock(caps, world) {
   }
 
   function requestOf(a, record) {
+    if (a.door) return { path: a.door.path, door: true, ...(a.door.told.length ? { told: a.door.told } : {}), shape: shapeOf(a.input, classOf), right: a.permission };
     return {
       path: a.call.path,
       ...(record ? { record: record.name } : {}),

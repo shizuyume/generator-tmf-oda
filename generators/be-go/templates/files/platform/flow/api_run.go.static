@@ -250,7 +250,7 @@ func (w withMore) Scan(into ...any) error { return w.row.Scan(append(into, w.mor
 // runJSON is a process in a list.
 func (a *api) runJSON(p *process, changed, ended any) map[string]any {
 	out := map[string]any{"id": p.run.ID, "number": p.run.Number, "flow": map[string]any{"id": p.flow, "title": p.doc.Called(), "version": p.version}, "about": p.aboutJSON(),
-		"status": p.run.Status, "now": a.nowJSON(p, true), "attention": nil, "startedAt": stamp(p.run.StartedAt), "changedAt": changed, "endedAt": ended}
+		"status": p.run.Status, "now": a.nowJSON(p, true), "attention": nil, "startedAt": stamp(p.run.StartedAt), "changedAt": changed, "endedAt": ended, "ended": a.endedJSON(p, false)}
 	for _, v := range p.run.Visits {
 		if v.Active() && v.State == rules.Stuck {
 			out["attention"] = map[string]any{"step": v.Step, "code": v.Problem.Code, "since": stamp(v.Problem.Since), "params": paramsOf(v.Problem.Params)}
@@ -780,8 +780,15 @@ func (a *api) skip(r *request) (*response, error) {
 	return a.handle(r, "skip", func(m *rules.Machine, v *rules.Visit) error {
 		if v.Kind == "do" {
 			details := []detail{}
-			for _, path := range m.Doc.Needed(v.Step, output) {
-				details = append(details, detail{Path: "output." + path, Code: "required", Message: "required"})
+			for _, l := range m.Lacks(v.Step, output) {
+				one := detail{Path: "output." + l.Path, Code: "required", Message: "required"}
+				if f := l.Field; f != nil { // so that whoever answers can choose the record
+					one.Params = map[string]any{"title": f.Title, "type": f.Type}
+					if len(f.To) > 0 {
+						one.Params["to"] = f.To
+					}
+				}
+				details = append(details, one)
 			}
 			if len(details) > 0 {
 				return refuse(http.StatusConflict, "needs-output", "Later steps need the result of this one", details...)
