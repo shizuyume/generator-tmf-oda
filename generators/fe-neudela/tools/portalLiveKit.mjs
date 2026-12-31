@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import yaml from 'js-yaml';
 import { CLI, DOCUMENTS, NEUDELA_LAB, SPECS, WORK } from '../../shared/paths.mjs';
 import { maskOf, secretsOf } from '../../shared/solution/env.mjs';
 
@@ -39,17 +40,22 @@ const answers = (port) => new Promise((resolve) => {
  * The application `name`, kept in .work/<folder>; `split` = the components in `apart` in processes of their own. `port` =
  * at another address than its own, beside something else that uses that: a copy of its YAML says so.
  */
-export function liveApp({ app: name = 'penjualan', folder, split = false, apart = 'party,stock', port: PORT = 4800 }) {
+export function liveApp({ app: name = 'penjualan', sites = [], folder, split = false, apart = 'party,stock', port: wanted }) {
+  // sites: what else the pages of the portal may load something from
+  const written = yaml.load(fs.readFileSync(path.join(SPECS, 'solutions', name, 'solution.yaml'), 'utf8'));
+  const PORT = wanted ?? written.port;
+  /** Outside systems may do everything but what is about the people: what the parts of a story put there first. */
+  const outside = written.components.map((c) => c.id).filter((id) => id !== written.identity.provider).map((id) => `${id}:*:*`);
   const base = `http://127.0.0.1:${PORT}`;
   const ROOT = path.join(WORK, folder);
   const OUT = path.join(ROOT, 'results', name);
   let app = name;
-  if (PORT !== 4800) {
+  if (PORT !== written.port) {
     app = path.join(ROOT, 'spec');
     fs.rmSync(app, { recursive: true, force: true });
     fs.cpSync(path.join(SPECS, 'solutions', name), app, { recursive: true });
     const file = path.join(app, 'solution.yaml');
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^port: 4800\b/m, `port: ${PORT}`));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^port: \d+/m, `port: ${PORT}`));
   }
   const link = path.join(OUT, 'portal', 'node_modules');
   const ENV = { ...process.env, TMFGEN_SOLUTION_RESULTS: path.join(ROOT, 'results') };
@@ -57,11 +63,12 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
   const mask = maskOf(secretsOf(values));
 
   const results = { passed: 0, failed: 0 };
+  let onFailure;
   const say = (kind, label, info = '') => console.log(mask(`${kind}  ${label}${info === '' ? '' : ` — ${String(typeof info === 'string' ? info : JSON.stringify(info)).slice(0, 900)}`}`));
   const check = (label, ok, info = '') => { results[ok ? 'passed' : 'failed'] += 1; say(ok ? 'PASS' : 'FAIL', label, ok ? '' : info); return !!ok; };
   /** What goes wrong in a part of a story is one failure; the next part goes on. */
   const part = async (name, run) => {
-    try { await run(); } catch (e) { check(name, false, e.message.split('\n').slice(0, 5).join(' ')); }
+    try { await run(); } catch (e) { await onFailure?.(name); check(name, false, e.message.split('\n').slice(0, 5).join(' ')); }
   };
 
   function psql(script) {
@@ -114,7 +121,7 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
     empty();
     const made = tmfgen('generate', app);
     if (!check('the application is generated, with its portal', made.code === 0 && /portal\/\s+ditulis [1-9]/.test(made.out), made.out)) process.exit(1);
-    fs.writeFileSync(path.join(OUT, 'outside.yaml'), 'roles:\n  api-key: ["party:*:*", "catalog:*:*", "order:*:*", "stock:*:*", "bill:*:*", "flow:*:*"]\n');
+    fs.writeFileSync(path.join(OUT, 'outside.yaml'), `roles:\n  api-key: ${JSON.stringify(outside)}\n`);
     fs.writeFileSync(path.join(OUT, '.env'), `${Object.entries(values).map(([k, v]) => `${k}='${v}'`).join('\n')}\nRBAC_FILE=outside.yaml\nRATE_LIMIT_RPS=0\n`);
   }
   /** The packages its portal is built with. */
@@ -141,7 +148,8 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
   }
 
   /** People at the portal, each in a browser of their own. */
-  function people({ visit }) {
+  function people({ visit, failing }) {
+    onFailure = failing;
     const received = []; // what the browser got, to look for secrets in it
     const refused = []; // requests that were answered with an error nobody expected
     /** At the page where one signs in; `expected` = errors that belong to what is tried, by how their address begins, or `409 POST /address`. */
@@ -150,10 +158,11 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
       const context = page.context();
       context.on('response', async (res) => {
         const url = res.url().slice(base.length);
+        if (sites.some((s) => res.url().startsWith(`${s}/`))) return;
         if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
         // before anybody has signed in the portal has to ask who they are
         const said = `${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`;
-        if (res.status() >= 400 && !(res.status() === 401 && url === '/api/people/v1/access') && !expected.some((x) => url.startsWith(x) || said.startsWith(x))) refused.push(said);
+        if (res.status() >= 400 && !(res.status() === 401 && /^\/(api|tmf-api)\/[^?]*\/access$/.test(url)) && !expected.some((x) => url.startsWith(x) || said.startsWith(x))) refused.push(said);
         const body = await res.text().catch(() => '');
         received.push([url, `${body}\n${JSON.stringify(res.headers())}`]);
       });

@@ -54,6 +54,8 @@ export async function plannedExamples(model, out) {
     makes: !!c.ir?.resources.find((r) => r.pathSegment === name)?.operations.create,
     sendsId: !c.ir?.resources.find((r) => r.pathSegment === name)?.createShape || !!c.ir.resources.find((r) => r.pathSegment === name).createShape.properties?.includes('id'),
     named: [capabilities[c.id]?.resources[name]?.nameField ?? []].flat(),
+    // a domain brings examples of its own, which are there before any step
+    brings: c.kind === 'domain' ? c.ir?.resources.find((r) => r.pathSegment === name)?.seedExamples?.length ?? 0 : 0,
   }])));
   const planned = steps.flatMap((step) => {
     if (step?.records) {
@@ -150,8 +152,16 @@ export async function putExamples(base, plan, password, { asked = () => false } 
     if (res.status === 409 && id && (await ask(base, 'GET', `${page.path}/${encodeURIComponent(id)}?fields=id`, { cookie })).status === 200) return 'there';
     return `${records} ${example.name ?? id}: ${why(res)}`;
   };
+  /** What is asked for as a day is sent as one: `+14d` is a moment otherwise. */
+  const inDays = (ask, values) => Object.fromEntries(Object.entries(values).map(([name, v]) => {
+    const { type, of } = ask.find((q) => q.name === name) ?? {};
+    if (type === 'list' && Array.isArray(v)) return [name, v.map((row) => inDays(of, row))];
+    if (type !== 'date' || typeof v !== 'string' || !v.includes('T')) return [name, v];
+    const d = new Date(v);
+    return [name, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`];
+  }));
   const act = async ({ door, shape }, values) => {
-    const body = writeRecord(shape, moved(shape, dated(values)), plan.units);
+    const body = writeRecord(shape, moved(shape, inDays(door.ask, dated(values))), plan.units);
     const key = `contoh-${crypto.createHash('sha256').update(JSON.stringify([door.name, values])).digest('hex').slice(0, 40)}`;
     const res = await ask(base, 'POST', `/bff/do/${door.name}`, { cookie, body, key });
     return res.status < 300 && res.status > 0 ? 'made' : `${door.title}: ${why(res)}`;
@@ -161,9 +171,9 @@ export async function putExamples(base, plan, password, { asked = () => false } 
       if (asked()) break;
       const { title } = step.page;
       if (step.door) {
-        const before = await ask(base, 'GET', `${step.page.path}?limit=1&fields=id`, { cookie });
+        const before = await ask(base, 'GET', `${step.page.path}?limit=${step.page.brings + 1}&fields=id`, { cookie });
         if (before.status !== 200) { troubles.push(`${title}: ${why(before)}`); continue; }
-        if (before.body.length) { lines.push(`  contoh ${title}: sudah ada isinya, tidak ditambah`); continue; }
+        if (before.body.length > step.page.brings) { lines.push(`  contoh ${title}: sudah ada isinya, tidak ditambah`); continue; }
       }
       const said = { made: 0, there: 0 };
       for (const example of step.examples) {

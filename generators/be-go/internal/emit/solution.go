@@ -47,6 +47,8 @@ type Input struct {
 	// Doc is what the component is generated from; nil for a built-in one.
 	Doc     *ir.Document
 	Builtin string
+	// Adopt is the folder of the service on its own whose data it goes on with, the first time (adopt.go); empty = none.
+	Adopt string
 }
 
 // SolutionResult says what was written, or would be.
@@ -71,6 +73,8 @@ type ComponentResult struct {
 	Exchange string `json:"exchange"`
 	Tables   int    `json:"tables"`
 	New      bool   `json:"new"`
+	// Adopted: its tables and migrations come from a service that was there before.
+	Adopted bool `json:"adopted,omitempty"`
 	// Migration is the migration that was written because the tables changed; Manual are the steps
 	// in it that only a person can write.
 	Migration string   `json:"migration,omitempty"`
@@ -93,6 +97,7 @@ type solution struct {
 	in           []Input
 	comps        []write.Component // in the order of the solution
 	built        map[string]*gen.Component
+	adopted      map[string]*adopted
 	files        []write.File
 	capabilities map[string]json.RawMessage
 	people       *Rights
@@ -114,9 +119,9 @@ func RunSolution(o SolutionOptions, in []Input) (*SolutionResult, error) {
 		return nil, err
 	}
 	after.GeneratorVersion, after.Solution, after.Components = o.Version, o.Solution.Name, map[string]write.Component{}
-	s := &solution{o: o, before: before, after: after, in: in, built: map[string]*gen.Component{},
+	s := &solution{o: o, before: before, after: after, in: in, built: map[string]*gen.Component{}, adopted: map[string]*adopted{},
 		capabilities: map[string]json.RawMessage{}, res: &SolutionResult{}}
-	for _, step := range []func() error{s.build, s.buildBuiltins, s.leave, s.collisions, s.rights, s.shared} {
+	for _, step := range []func() error{s.build, s.buildBuiltins, s.leave, s.collisions, s.rights, s.shared, s.takeOver} {
 		if err := step(); err != nil {
 			return nil, err
 		}
@@ -169,7 +174,10 @@ func (s *solution) build() error {
 			comp.Parts = append(comp.Parts, partRights)
 		}
 		s.built[id] = comp
-		prev, there := s.known(id)
+		prev, there, err := s.prior(in)
+		if err != nil {
+			return fmt.Errorf("%s: %w", id, err)
+		}
 		if there && (prev.Builtin != "" || prev.TMFNumber != comp.TMF) {
 			return fmt.Errorf("%s was made from TMF%s%s and is made from TMF%s now: the tables that start with its id are those of the first; give the new component an id of its own",
 				id, prev.TMFNumber, prev.Builtin, comp.TMF)
@@ -181,7 +189,7 @@ func (s *solution) build() error {
 		for _, r := range comp.Resources {
 			entry.Resources = append(entry.Resources, r.Name)
 		}
-		result := ComponentResult{ID: id, Title: in.Title, BasePath: comp.BasePath, Exchange: comp.Exchange, Tables: len(entry.Schema), New: !there}
+		result := ComponentResult{ID: id, Title: in.Title, BasePath: comp.BasePath, Exchange: comp.Exchange, Tables: len(entry.Schema), New: !there, Adopted: s.adopted[id] != nil}
 		for _, w := range comp.Warnings {
 			s.res.Warnings = append(s.res.Warnings, id+": "+w)
 		}
@@ -425,7 +433,7 @@ func (s *solution) doings() []DoingPlan {
 				continue
 			}
 			changes, makes := comp.Writes(d)
-			p := DoingPlan{Component: comp.Package, Name: d.Full, Segment: comp.SegmentOf(d), Makes: makes, From: d.From}
+			p := DoingPlan{Component: comp.Package, Name: d.Full, Segment: comp.SegmentOf(d), Makes: makes, From: d.From, Untried: d.Untried}
 			p.Table, p.Column, p.Status = comp.StatusOf(d)
 			p.Failed, p.FailedAt = comp.FailedAs(d)
 			for _, segment := range slices.Sorted(maps.Keys(changes)) {

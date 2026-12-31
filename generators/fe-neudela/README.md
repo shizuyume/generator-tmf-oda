@@ -491,6 +491,8 @@ Kekurangan backend yang sudah diketahui dicatat di [docs/neudela-be-gap.md](docs
 - **Module Federation**: setiap app adalah remote `@module-federation/vite` (nama = `meta.name` sebagai identifier).
   - Build menghasilkan `remoteEntry.js` + `mf-manifest.json`, dengan setiap halaman `src/exposes` sebagai expose.
   - react / react-dom / neudela dibagi sebagai singleton.
+  - Host boleh menyerahkan siapa yang masuk, haknya, dan alamat halamannya lewat properti `host` (`src/federation/host.ts`); begitulah portal sebuah solution memakainya (`portal.remotes`).
+  - App yang ditampilkan dari situs lain dibangun dengan `BASE_PATH` berisi alamat lengkapnya, misalnya `https://pembelian.example.com/`.
   - `results/fe-neudela/neudela-lab/e2e/mfe-host.mjs` me-mount semua expose di host Vite terpisah.
 - **Id tanpa `*Ref` (mis. `sourceSystemId` TMF642)** tidak bisa dibuatkan LOV. Yang boleh
   diketik manual ditentukan oleh `fe-neudela/registry/field-policy.yaml`, bukan di-hardcode:

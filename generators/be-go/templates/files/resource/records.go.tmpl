@@ -8,6 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+{{- if and (.C.Has "access") .R.Visible}}
+	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- end}}
 	"{{.Module}}/internal/{{.C.Package}}/model"
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/effect"
@@ -34,6 +37,9 @@ func (r records) Asked(ctx context.Context, body jsonx.Obj, all bool) (effect.Do
 	if err != nil {
 		return nil, err
 	}
+{{- if .R.Mine}}
+	mine(ctx, body)
+{{- end}}
 	if !all {
 		body = jsonx.Keep(body, createProps)
 	}
@@ -106,6 +112,63 @@ func (r records) Make(ctx context.Context, tx *gorm.DB, doc effect.Doc) (*effect
 	return stored(*out)
 }
 
+{{if .C.DomainEngine -}}
+{{- with .R.Reasons}}
+// reasons are the attributes that say why something is done, by action.
+var reasons = map[string]string{ {{- range $action, $at := .}}{{quote $action}}: {{quote $at}}, {{end -}} }
+
+{{end -}}
+// Save changes a record as a step does (Apply): with its managed attributes, its history, the audit log and the events.
+func (r records) Save(ctx context.Context, tx *gorm.DB, id string, set effect.Doc) (*effect.Stored, error) {
+	in, err := payload(set, false)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := Hold(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
+	why := effect.WhyOf(ctx, Name, id)
+{{- if .R.Reasons}}
+	if at := reasons[why.Action]; at != "" {
+		why.Reason, _ = set[at].(string)
+	}
+{{- end}}
+	out, err := Apply(ctx, tx, cur, Change{Action: why.Action, Set: c.set, Reason: why.Reason})
+	if err != nil {
+		return nil, err
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return stored(*out)
+}
+{{- if and (.C.Has "access") .R.Visible}}
+
+// May refuses a record the caller may not do action with, as one that is not there.
+func (records) May(ctx context.Context, tx *gorm.DB, action, id string) error {
+	ok, err := access.CanSee(ctx, tx, Segment, action, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !ok {
+		return apperr.NotFound(Name, id)
+	}
+	return nil
+}
+{{- end}}
+{{- else -}}
 func (r records) Save(ctx context.Context, tx *gorm.DB, id string, set effect.Doc) (*effect.Stored, error) {
 	in, err := payload(set, false)
 	if err != nil {
@@ -129,6 +192,7 @@ func (r records) Save(ctx context.Context, tx *gorm.DB, id string, set effect.Do
 	}
 	return stored(out)
 }
+{{- end}}
 
 func (r records) Drop(ctx context.Context, tx *gorm.DB, id string) error {
 	return r.remove(ctx, tx, id, nil)

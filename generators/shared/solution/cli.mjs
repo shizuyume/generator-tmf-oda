@@ -3,6 +3,7 @@ import path from 'node:path';
 import { loadConfig, RESULTS, SPECS } from '../paths.mjs';
 import { checkSolution } from './check.mjs';
 import { generated, planned } from './generate.mjs';
+import { moveComponent } from './move.mjs';
 import { Refusal } from './refusal.mjs';
 import { written } from './report.mjs';
 import { runSolution, stopSolution } from './run.mjs';
@@ -46,7 +47,7 @@ function show({ model, given, decisions }, { done = false } = {}) {
   const wide = Math.max(...model.components.map((c) => c.id.length), ...model.services.map((s) => s.name.length)) + 2;
   console.log(`${model.title} (${model.name}): ${model.components.length} component, ${model.services.length === 1 ? 'satu service' : `${model.services.length} service`}\n`);
   for (const c of backend.components) {
-    const news = c.new ? 'baru' : c.migration ? `tabelnya berubah: backend/${c.migration}` : '';
+    const news = c.new ? 'baru' : c.adopted ? 'memakai data service lama' : c.migration ? `tabelnya berubah: backend/${c.migration}` : '';
     console.log(`  ${c.id.padEnd(wide)}${c.title.padEnd(20)} ${count(c.tables).padStart(5)} tabel  ${news}`.trimEnd());
     for (const step of c.manual ?? []) console.log(`  ${''.padEnd(wide)}harus ditulis sendiri: ${step}`);
   }
@@ -63,8 +64,8 @@ function show({ model, given, decisions }, { done = false } = {}) {
     for (const note of r.notes ?? []) console.log(`  ${''.padEnd(wide)}${note}`);
   }
   for (const d of decisions) {
-    console.log(`\n  ${d.id} pindah dari database ${d.from} ke ${d.to}, dan datanya tidak ikut sendiri. Salin dulu tabel ${d.tables}* dan schema_migrations_${d.id}`);
-    console.log(`  (pg_dump -t '${d.tables}*' -t 'schema_migrations_${d.id}' ${d.from} | psql ${d.to}), lalu tambahkan --moved ${d.id}.`);
+    console.log(`\n  ${d.id} pindah dari database ${d.from} ke ${d.to}, dan datanya tidak ikut sendiri. Hentikan aplikasinya, salin dengan`);
+    console.log(`  tmfgen solution move <app> ${d.id}, lalu tambahkan --moved ${d.id}.`);
   }
 }
 
@@ -147,6 +148,13 @@ export function solutionCommands(program) {
     .option('--no-portal', 'without the portal: nothing of it is built or shown, and its packages are not needed')
     .action(command(async (name, { split, broker, seed, createDatabase, portal }) => {
       process.exit(await runSolution(await modelFor(name), { results: results(), app: name, split, broker, seed, createDatabase, portal }));
+    }));
+
+  solution.command('move').description('Copy the data of a component to the database solution.yaml gives it now (topology.database: per-service). Nothing is removed where it was')
+    .argument(...app)
+    .argument('<id>', 'the component')
+    .action(command(async (name, id) => {
+      console.log(await moveComponent(await modelFor(name), id, { results: results(), app: name }));
     }));
 
   solution.command('stop').description('Stop what `run` started, from another terminal')

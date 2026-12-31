@@ -28,6 +28,7 @@ export function lockOf(model) {
     components: Object.fromEntries(model.components.map((c) => [c.id, {
       source: c.source, basePath: c.basePath, tables: c.tables, service: c.service,
       database: model.services.find((s) => s.name === c.service).database,
+      ...(c.adopt ? { adopted: { from: path.basename(c.adopt), exchange: c.exchange } } : {}),
     }])),
     entry: { port: model.entry.port },
     services: Object.fromEntries(model.services.map((s) => [s.name, { port: s.port }])),

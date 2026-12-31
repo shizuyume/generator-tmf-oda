@@ -85,3 +85,6 @@ bff: [bff/penjualan.bff.yaml]                # tahap 6: tampilan gabungan dan ak
 
 portal:                                      # tahap 4
   layout: portal.layout.yaml
+  # Component yang halamannya datang dari app tersendiri, yang dirilis timnya sendiri. Service dan haknya tetap di sini.
+  # remotes:
+  #   stock: { entry: https://stok.example.com/remoteEntry.js }

@@ -6,7 +6,7 @@ Berlaku mulai 2026-12-26 malam. Bila berbeda dengan [rencana induk](00-rencana-i
 
 | # | Permintaan | Keputusan |
 |---|---|---|
-| E1 | Uji satu aplikasi dulu | Yang dikerjakan **Penjualan**. Contoh B (Pengadaan) ditunda, tetapi mesinnya tetap tidak boleh mengenal kata "penjualan" (aturan mesin 1). Migrasi berjalan per component, dan menyebut tabel yang dibuatnya |
+| E1 | Uji satu aplikasi dulu | **Penjualan** dikerjakan lebih dulu; contoh B (Pengadaan) menyusul 31 Desember. Mesinnya tetap tidak boleh mengenal kata "penjualan" (aturan mesin 1). Migrasi berjalan per component, dan menyebut tabel yang dibuatnya |
 | E2 | Tabel TMF dinormalisasi sampai 3NF | Tahap N, bagian 2. Berlaku untuk semua component spec di sebuah solution; hasil yang lama tidak berubah (D10) |
 | E3 | BFF untuk logika sederhana yang tidak memerlukan orchestrator | Tahap 6, bagian 3. Pintu masuk di plan tahap 4 menjadi BFF |
 | E4 | SSO memakai Keycloak, dipasang terakhir | BFF mengerjakan login OIDC, diuji dengan penyedia tiruan. Berkas Docker-nya disiapkan, tidak dijalankan |
@@ -138,6 +138,12 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | 6.3 (4.T6) | Hak orang atas semua component di satu matriks, dengan hak awal dari `identity.grants`. Diuji di PostgreSQL dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 4.T3, 4.T7, 4.T13 (Penjualan) | Portal ikut dihasilkan, dijalankan, dan masuk image. Diuji di browser dengan service sungguhan dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 5.T12, 5.T13 (Penjualan) | Kanvas di portal hasil generate, terhadap mesin alur sungguhan di PostgreSQL, dalam satu proses dan terpisah. Rinciannya di [05-kanvas.md](05-kanvas.md) bagian 12 |
+| 2.T5, bagian terakhir | Aksi di YAML domain bisa berakibat pada record lain (menerima barang menambah stok), dan membuat record bisa menjadi aksi yang bisa dibatalkan. Diuji di PostgreSQL dalam satu dan tiga proses. Rinciannya di [02-daftar-kemampuan.md](02-daftar-kemampuan.md) bagian 12 |
+| 1.T10 | `adopt`: katalog produk dan checklist yang sudah ada menjadi component sebuah aplikasi, dengan datanya. Diuji dengan database yang dibuat service lamanya sendiri; kedua portal lama tetap berjalan. Rinciannya di [01-yaml-aplikasi.md](01-yaml-aplikasi.md) bagian 12 |
+| Contoh B (1.T11, 2.T11, 4.T13, 5.T13) | Aplikasi Pengadaan: persetujuan bertingkat, langkah bersamaan, menunggu waktu, dan pekerjaan lapangan, dari pengajuan sampai barang diperiksa. Ceritanya sama dalam satu proses dan terpisah, dan diuji di browser. Rinciannya di bagian 12 dokumen 01, 02, dan 04 |
+| 3.T13, 3.T15 | Batas ukuran dan metrik mesin alur dilengkapi. Alur bisa berjalan menurut jadwal; yang terlewat selama service mati dijalankan sekali. Rinciannya di [03-mesin-alur.md](03-mesin-alur.md) bagian 12 |
+| 1.T12 | `tmfgen solution move`: data sebuah component disalin ke database lain, yang lama tidak diubah. Rinciannya di [01-yaml-aplikasi.md](01-yaml-aplikasi.md) bagian 12 |
+| 4.T14 | Halaman sebuah component bisa datang dari app yang dirilis timnya sendiri, dengan login, hak, dan alamat portal. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 4.T13 (Penjualan) dan uji penutup | Portal di service sungguhan: 136 pemeriksaan dalam satu proses, 153 terpisah. Keenam hal di bagian 7 terbukti di Penjualan |
 
 ## 7. Selesai bila pemilik bisa
@@ -149,4 +155,4 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 5. Mengubah batas persetujuan di kanvas, mencobanya, menerbitkannya, dan melihat akibatnya pada pesanan berikutnya.
 6. Memeriksa tabelnya di PostgreSQL: berawalan component, tanpa JSON di luar pengecualian.
 
-**Terbukti di Penjualan, 31 Desember,** di PostgreSQL tanpa RabbitMQ: 1 sampai 4 lewat `portal-live.mjs`, 5 lewat `flow-live.mjs`. Untuk 6, dari database kosong `run --seed` memasukkan 14 pesanan: 9 sampai tagihan, 3 menunggu persetujuan, 2 ditahan karena stok kurang. Tabel kelima component TMF berawalan namanya, dan ke-28 kolom `jsonb`-nya hanya `value_object`, pengecualian N8. Belum terbukti: aplikasi B, RabbitMQ, Docker, dan Keycloak sungguhan.
+**Terbukti di Penjualan, 31 Desember,** di PostgreSQL tanpa RabbitMQ: 1 sampai 4 lewat `portal-live.mjs`, 5 lewat `flow-live.mjs`. Untuk 6, dari database kosong `run --seed` memasukkan 14 pesanan: 9 sampai tagihan, 3 menunggu persetujuan, 2 ditahan karena stok kurang. Tabel kelima component TMF berawalan namanya, dan ke-28 kolom `jsonb`-nya hanya `value_object`, pengecualian N8. Pengadaan menyusul di hari yang sama, dengan alat yang sama. Belum terbukti: RabbitMQ, Docker, dan Keycloak sungguhan.

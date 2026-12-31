@@ -1,4 +1,4 @@
-import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
+import { formatDateTime, formatNumber, formatRelativeTime } from '../components/list-table/format';
 import { TEXT } from '../text';
 import { dayText, loggedText, summarize, typeName } from './summarize';
 
@@ -24,6 +24,8 @@ export type Expr =
   | { parts: { expr: Expr; format?: string }[]; sep: string }
   | { sumCount: string[] }
   | { yesNo: string; empty?: string }
+  /** An amount: `1.250.000`. A number that is not one, such as a year, goes by `path`. */
+  | { number: string; empty?: string }
   /** An object, a list or a free-form value in a few words (see summarize.ts). */
   | { summary: string; empty?: string }
   /** The name of a related record, or `text` when it has none of its own. */
@@ -69,7 +71,7 @@ export function readBy(expr: Expr): string[] {
     if (key === 'parts') return (value as { expr: Expr }[]).flatMap((p) => readBy(p.expr));
     if (key === 'pick') return 'join' in expr ? [] : (value as string[]).map(top);
     if (key === 'sumCount') return (value as string[]).map(top);
-    return ['path', 'count', 'join', 'dateTime', 'day', 'relativeTime', 'logged', 'ifAny', 'yesNo', 'summary', 'ref', 'oneOf'].includes(key) ? [top(value)] : [];
+    return ['path', 'count', 'join', 'dateTime', 'day', 'relativeTime', 'logged', 'ifAny', 'yesNo', 'number', 'summary', 'ref', 'oneOf'].includes(key) ? [top(value)] : [];
   });
 }
 
@@ -116,6 +118,10 @@ export function evaluate(expr: Expr, record: unknown, index?: number): unknown {
   if ('yesNo' in expr) {
     const v = at(record, expr.yesNo);
     return typeof v === 'boolean' ? (v ? TEXT.form.yes : TEXT.form.no) : expr.empty;
+  }
+  if ('number' in expr) {
+    const v = at(record, expr.number);
+    return present(v) ? formatNumber(Number(v)) : expr.empty;
   }
   if ('oneOf' in expr) {
     const v = at(record, expr.oneOf);

@@ -199,6 +199,8 @@ type Action struct {
 	// putting back what it changed, POST /<collection>/{id}/<Name>/undo.
 	Full string
 	Undo bool
+	// Engine: it has effects, so the engine of actions carries it out (steps_effect.go), not the code of its resource.
+	Engine bool
 }
 
 // GoName is the exported name of the action.
@@ -469,6 +471,9 @@ func (r *resolver) sets(where string, m *Model, given map[string]any) ([]Set, er
 func (r *resolver) asks(where string, m *Model, given []ir.AskSpec) ([]Ask, error) {
 	var out []Ask
 	for _, g := range given {
+		if g.Type != "" {
+			continue // no attribute: only effects use it (steps_effect.go)
+		}
 		a, err := r.attr(where, m, g.Name)
 		if err != nil {
 			return nil, err
@@ -547,7 +552,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		if !ok || f.Wire == "" {
 			continue
 		}
-		f.Managed, f.AutoNumber, f.Format, f.Label, f.Labels = spec.Managed, spec.AutoNumber, spec.Format, spec.Label, spec.Labels
+		f.Managed, f.AutoNumber, f.Format, f.Label, f.Labels, f.Personal = spec.Managed, spec.AutoNumber, spec.Format, spec.Label, spec.Labels, spec.Personal
 		if spec.AutoNumber != "" {
 			if f.Base != TString {
 				return fmt.Errorf("%s: autoNumber needs a text", f.Wire)
@@ -563,7 +568,12 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 			res.Files = append(res.Files, f)
 			r.c.addPart(PartFiles)
 		}
-		if spec.Initial != nil {
+		if spec.Initial == "now" && f.Base == TTime {
+			if !spec.Managed {
+				return fmt.Errorf("%s: initial: now is for what the service writes itself (managed: true); somebody who sends a time says which", f.Wire)
+			}
+			f.Initial = "now"
+		} else if spec.Initial != nil {
 			v, err := valueFor(Attr{Field: f}, spec.Initial)
 			if err != nil {
 				return fmt.Errorf("%s: initial: %w", f.Wire, err)
@@ -600,7 +610,7 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		spec := own.Collections[ch.Wire]
 		ch.Label = spec.Label
 		for _, f := range ch.Model.Fields {
-			f.Label, f.Labels = spec.Fields[f.Wire].Label, spec.Fields[f.Wire].Labels
+			f.Label, f.Labels, f.Personal = spec.Fields[f.Wire].Label, spec.Fields[f.Wire].Labels, spec.Fields[f.Wire].Personal
 		}
 	}
 	// what an action asks for is given when a record is made, and after that only that way
@@ -608,7 +618,9 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 	for _, a := range own.Actions {
 		if a.Kind != "copy" {
 			for _, q := range a.Ask {
-				asked = append(asked, q.Name)
+				if q.Type == "" {
+					asked = append(asked, q.Name)
+				}
 			}
 		}
 	}
@@ -648,6 +660,12 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		}
 		res.Actions = append(res.Actions, a)
 	}
+	if len(own.Editable) > 0 {
+		if err := status("editable", res, own.Editable...); err != nil {
+			return err
+		}
+		res.Editable = own.Editable
+	}
 	if h := own.History; h != nil {
 		hist, err := r.history(res, h)
 		if err != nil {
@@ -683,6 +701,9 @@ func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
 	for _, q := range a.Ask {
 		if q.Field != nil && q.Field.File != nil {
 			return nil, fmt.Errorf("ask: %s is a file, which has an address of its own", q.Wire())
+		}
+		if q.Ref != nil && !q.Ref.Resource && len(spec.Effects) == 0 {
+			return nil, fmt.Errorf("ask: %s is a record of another component; only an action with effects can ask for one", q.Wire())
 		}
 	}
 	if a.Set, err = r.sets("set", m, spec.Set); err != nil {
@@ -847,6 +868,9 @@ func (r *resolver) check() error {
 		}
 	}
 	for _, res := range r.c.Resources {
+		if len(res.Editable) > 0 && (r.c.FilledIn(res) != nil || r.c.Defines(res) != nil) {
+			return fmt.Errorf("%s.editable: its form says already when it can be changed", res.Name)
+		}
 		if r.c.Has(PartForms) && r.c.Security == nil {
 			return fmt.Errorf("forms need access: they ask who is filling them in")
 		}
@@ -955,7 +979,7 @@ func (c *Component) ActionsOf(r *Resource) []string {
 	}
 	if c.Behavior != nil {
 		for _, d := range c.Behavior.Actions { // what happens at the POST of the spec is "create"; a step is there already
-			if d.Res == r && (!d.Creates || d.Address) && d.Step == nil {
+			if d.Res == r && (!d.Creates || d.Address) && d.Step == nil && r.Action(d.Name) == nil {
 				out = append(out, d.Name)
 			}
 		}
@@ -979,6 +1003,9 @@ func (c *Component) Offers(r *Resource) []Offer {
 		return "is(" + strings.Join(quoted, ", ") + ")"
 	}
 	when := map[string]string{"update": "true", "delete": "true"}
+	if len(r.Editable) > 0 {
+		when["update"], when["delete"] = in(r.Editable...), in(r.Editable...)
+	}
 	for _, a := range r.Actions {
 		when[a.Name] = "true"
 		if len(a.From) > 0 {
@@ -1073,7 +1100,7 @@ func (c *Component) RightsOf(r *Resource) bool {
 
 // StepsOf reports whether r takes steps: something other than its own form changes it.
 func (c *Component) StepsOf(r *Resource) bool {
-	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
+	return len(r.Actions) > 0 || len(r.Files) > 0 || len(r.Editable) > 0 || c.Language != "" && c.InEngine(r) || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
 		return f.Record == r || f.Definition.Res == r || f.Definition.Activate != nil && f.Definition.Activate.Model == r.Root
 	})
 }
@@ -1152,6 +1179,8 @@ func (r *Resource) Action(name string) *Action {
 // InitialExpr is the first value of a new record as a Go expression.
 func (f *Field) InitialExpr() string {
 	switch f.Base {
+	case TTime: // now
+		return "time.Now().UTC()"
 	case TInt:
 		return "int64(" + f.Initial + ")"
 	case TFloat:

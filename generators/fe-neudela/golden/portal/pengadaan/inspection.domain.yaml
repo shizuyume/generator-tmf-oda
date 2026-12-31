@@ -1,0 +1,451 @@
+# Pemeriksaan barang di lapangan, dan tempat orang masuk ke aplikasi Pengadaan: orang, peran, matriks hak, lokasi, lembar
+# periksa, dan pemeriksaannya. Orang di sini contoh, untuk mencoba aplikasinya (run --seed). Arti setiap kunci:
+# generators/be-go/docs/app-contract.md.
+domain: inspection
+number: inspection
+title: Pemeriksaan
+version: 1.0.0
+basePath: api/inspection/v1
+language: id
+timeZone: Asia/Jakarta
+
+access:
+  login: { resource: Person, name: loginName, display: name, photo: photo, active: { status: active } }
+  role: { resource: Role, active: { status: active }, reach: reach }
+  grant: { resource: RoleGrant, user: person, role: role, from: startDate, until: endDate, reason: reason }
+  matrix:
+    resource: RoleRight
+    role: role
+    feature: feature
+    columns: { create: canCreate, read: canRead, update: canUpdate, delete: canDelete, approve: canApprove }
+    buttons: { list: button, action: action }
+    group: module
+  features:
+    people-person: { all: [person, roleGrant], buttons: [person.resetPassword, person.deactivate, person.activate] }
+    people-role: { all: [role, roleRight], read: [feature] }
+    people-audit: { read: [auditLog] }
+    place-site: { all: [region, site] }
+    check-sheet: { all: [sheet, sheetVersion], buttons: [sheetVersion.publish, sheetVersion.newVersion] }
+    check-plan: { create: [inspection], read: [inspection, inspectionHistory], update: [inspection, inspection.assign, inspection.cancel] }
+    check-work: { read: [inspection], update: [inspection.start, inspection.fill, inspection.submit] }
+    check-review:
+      read: [inspection, inspectionRound, inspectionAnswer, inspectionPhoto, inspectionDecision, inspectionHistory]
+      approve: [inspection.approve, inspection.revise]
+  place:
+    resource: Site
+    when: reaches
+    forms:
+      one_site: { is: site }
+      one_region: { where: { region: region } }
+      everything: all
+  keep: [people-person, people-role]
+
+audit:
+  resource: AuditLog
+  at: occurredAt
+  action: action
+  type: objectType
+  key: objectKey
+  name: objectName
+  reason: reason
+  by: actor
+  changes: { list: change, attribute: attribute, old: oldValue, new: newValue }
+
+forms:
+  - name: fill
+    record: Inspection
+    who: inspector
+    opens: opensAt
+    due: dueAt
+    closes: closesAt
+    place: [site]
+    release: { reason: Petugasnya tidak bisa mengerjakannya lagi. }
+    expires: { to: Expired, reason: Batas akhirnya lewat dan belum dikirim. }
+    status: { open: Not Started, filling: In Progress, review: Pending Review, revise: Changes Needed, done: Completed }
+    definition:
+      resource: SheetVersion
+      by: sheetVersion
+      drafts: draftAllowed
+      review: { reviewMode: once }
+      instruction: instruction
+      lists: { sections: section, fields: field, options: option, files: fileType, rules: rule, conditions: condition }
+      publish:
+        from: Draft
+        to: Published
+        needs: [name]
+        ask: [changeNote]
+        set: { publishedAt: now, publishedBy: me }
+        replaces: { by: sheet, to: Superseded }
+        activates: { ref: sheet, set: { status: active } }
+    round:
+      resource: InspectionRound
+      of: inspection
+      number: number
+      code: name
+      started: startedAt
+      saved: savedAt
+      submitted: submittedAt
+      by: inspector
+      note: note
+      hash: contentHash
+      copy: { siteSnapshot: site.name, inspectorSnapshot: inspector.name }
+    answer: { resource: InspectionAnswer, of: inspectionRound, field: fieldCode, value: value, many: { list: chosen, value: value }, hidden: notApplicable, at: filledAt, by: filledBy }
+    photo: { resource: InspectionPhoto, of: inspectionAnswer, name: fileName, type: fileType, size: fileSize, url: fileUrl, at: uploadedAt, removed: removedAt, by: uploadedBy }
+    decision: { resource: InspectionDecision, of: inspectionRound, what: decision, approve: approve, revise: request_changes, note: note, at: decidedAt, by: reviewer, level: level, fields: { list: flagged, code: fieldCode, note: note } }
+
+resources:
+  # ── siapa ──
+  - name: Person
+    label: Pengguna
+    description: Orang yang bisa masuk ke aplikasi ini.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: loginName, label: Nama login, type: string, required: true, maxLength: 150, unique: true }
+      - { name: photo, label: Foto, type: file, accept: [image/jpeg, image/png], maxSizeKb: 2048, public: true }
+      - { name: phone, label: Nomor telepon, type: string, maxLength: 30 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+      - { name: statusReason, label: Alasan nonaktif, type: string, managed: true, maxLength: 500 }
+    actions:
+      - { name: deactivate, label: Nonaktifkan, icon: UserX, tone: danger, from: [active], to: inactive, ask: [statusReason], confirm: Orang ini tidak bisa masuk lagi. }
+      - { name: activate, label: Aktifkan, icon: UserCheck, from: [inactive], to: active, set: { statusReason: null } }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: usr-dewi, name: Dewi Lestari, loginName: dewi, status: active }
+      - { id: usr-budi, name: Budi Santoso, loginName: budi, status: active }
+      - { id: usr-ratna, name: Ratna Wijaya, loginName: ratna, status: active }
+      - { id: usr-hadi, name: Hadi Nugroho, loginName: hadi, status: active }
+      - { id: usr-sinta, name: Sinta Maharani, loginName: sinta, status: active }
+      - { id: usr-joko, name: Joko Susilo, loginName: joko, status: active }
+      - { id: usr-cika, name: Cika Anggraini, loginName: cika, status: active }
+      - { id: usr-wawan, name: Wawan Setiawan, loginName: wawan, status: active }
+      - { id: usr-agus, name: Agus Prasetyo, loginName: agus, status: active }
+      - { id: usr-nita, name: Nita Permata, loginName: nita, status: active }
+
+  - name: Role
+    label: Peran
+    description: Kumpulan hak akses yang diberikan ke pengguna.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: description, label: Deskripsi, type: text }
+      - { name: reach, label: Jangkauan data, type: string, required: true, initial: all, enum: [own, scoped, all], labels: { own: Milik sendiri, scoped: Menurut lokasinya, all: Seluruh data } }
+      - { name: status, label: Status, type: string, required: true, initial: active, enum: [active, inactive], labels: { active: Aktif, inactive: Nonaktif } }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: admin, name: Admin aplikasi, description: "Mengatur pengguna, peran, dan alur.", reach: all, status: active }
+      - { id: pembelian, name: Staf pembelian, description: Mengajukan pembelian., reach: all, status: active }
+      - { id: kepala-bagian, name: Kepala bagian, description: Menyetujui pembelian., reach: all, status: active }
+      - { id: direktur, name: Direktur, description: Menyetujui pembelian besar., reach: all, status: active }
+      - { id: wakil-direktur, name: Wakil direktur, description: Menyetujui pembelian besar bila direktur berhalangan., reach: all, status: active }
+      - { id: gudang, name: Staf gudang, description: Menerima barang yang datang., reach: all, status: active }
+      - { id: pemeriksa, name: Pengawas pemeriksaan, description: Menugaskan petugas dan memeriksa hasilnya., reach: scoped, status: active }
+      - { id: petugas, name: Petugas pemeriksaan, description: Memeriksa barang di gudang., reach: own, status: active }
+      - { id: pengelola-proses, name: Pengelola proses, description: Menangani proses yang berhenti., reach: all, status: active }
+
+  - name: Feature
+    label: Fitur
+    description: Bagian aplikasi yang bisa diberi izin.
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: module, label: Bagian, type: string, required: true, maxLength: 100 }
+    operations: [list, retrieve]
+    events: []
+    examples:
+      - { id: people-person, name: Pengguna dan perannya, module: Pengguna }
+      - { id: people-role, name: Peran dan haknya, module: Pengguna }
+      - { id: people-audit, name: Catatan audit, module: Pengguna }
+      - { id: place-site, name: Lokasi, module: Pemeriksaan }
+      - { id: check-sheet, name: Lembar periksa, module: Pemeriksaan }
+      - { id: check-plan, name: Penugasan, module: Pemeriksaan }
+      - { id: check-work, name: Pengerjaan sendiri, module: Pemeriksaan }
+      - { id: check-review, name: Pemeriksaan hasil, module: Pemeriksaan }
+
+  - name: RoleRight
+    label: Hak peran
+    description: Yang boleh dilakukan setiap peran di setiap fitur. Yang tidak dicentang tidak boleh.
+    fields:
+      - { name: canCreate, label: Buat, type: boolean }
+      - { name: canRead, label: Lihat, type: boolean }
+      - { name: canUpdate, label: Ubah, type: boolean }
+      - { name: canDelete, label: Hapus, type: boolean }
+      - { name: canApprove, label: Setujui, type: boolean }
+    collections:
+      - { name: button, label: Tombol, fields: [{ name: action, label: Tombol, type: string, required: true, maxLength: 100 }] }
+    references:
+      - { name: role, label: Peran, resource: Role, required: true }
+      - { name: feature, label: Fitur, resource: Feature, required: true }
+    unique: [[role, feature]]
+    examples:
+      - { id: hak-admin-person, role: { id: admin }, feature: { id: people-person }, canCreate: true, canRead: true, canUpdate: true, button: [{ action: person.resetPassword }, { action: person.deactivate }, { action: person.activate }] }
+      - { id: hak-admin-role, role: { id: admin }, feature: { id: people-role }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: hak-admin-audit, role: { id: admin }, feature: { id: people-audit }, canRead: true }
+      - { id: hak-admin-site, role: { id: admin }, feature: { id: place-site }, canCreate: true, canRead: true, canUpdate: true, canDelete: true }
+      - { id: hak-admin-sheet, role: { id: admin }, feature: { id: check-sheet }, canCreate: true, canRead: true, canUpdate: true, button: [{ action: sheetVersion.publish }, { action: sheetVersion.newVersion }] }
+      - { id: hak-admin-plan, role: { id: admin }, feature: { id: check-plan }, canCreate: true, canRead: true, canUpdate: true }
+      - { id: hak-pemeriksa-site, role: { id: pemeriksa }, feature: { id: place-site }, canRead: true }
+      - { id: hak-pemeriksa-sheet, role: { id: pemeriksa }, feature: { id: check-sheet }, canRead: true }
+      - { id: hak-pemeriksa-plan, role: { id: pemeriksa }, feature: { id: check-plan }, canCreate: true, canRead: true, canUpdate: true }
+      - { id: hak-pemeriksa-review, role: { id: pemeriksa }, feature: { id: check-review }, canRead: true, canApprove: true }
+      - { id: hak-petugas-work, role: { id: petugas }, feature: { id: check-work }, canRead: true, canUpdate: true }
+      - { id: hak-proses-plan, role: { id: pengelola-proses }, feature: { id: check-plan }, canRead: true, canUpdate: true }
+
+  - name: RoleGrant
+    label: Pemberian peran
+    description: Peran yang dipegang pengguna, di mana, dan sampai kapan.
+    fields:
+      - { name: reaches, label: Berlaku untuk, type: string, required: true, enum: [one_site, one_region, everything], labels: { one_site: Satu lokasi, one_region: Semua lokasi di satu wilayah, everything: Semua lokasi } }
+      - { name: startDate, label: Berlaku mulai, type: datetime, required: true }
+      - { name: endDate, label: Berlaku sampai, type: datetime, description: Kosong berarti masih berlaku. }
+      - { name: reason, label: Alasan, type: text }
+    references:
+      - { name: person, label: Pengguna, resource: Person, required: true, where: { status: active } }
+      - { name: role, label: Peran, resource: Role, required: true, where: { status: active } }
+      - { name: site, label: Lokasi, resource: Site }
+      - { name: region, label: Wilayah, resource: Region }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: beri-1, reaches: everything, reason: Mengelola aplikasi, startDate: "2026-01-01T00:00:00Z", person: { id: usr-dewi }, role: { id: admin } }
+      - { id: beri-2, reaches: everything, reason: Pembelian berlaku untuk seluruh kantor, startDate: "2026-01-01T00:00:00Z", person: { id: usr-sinta }, role: { id: pembelian } }
+      - { id: beri-3, reaches: everything, reason: Pembelian berlaku untuk seluruh kantor, startDate: "2026-01-01T00:00:00Z", person: { id: usr-budi }, role: { id: kepala-bagian } }
+      - { id: beri-4, reaches: everything, reason: Pembelian berlaku untuk seluruh kantor, startDate: "2026-01-01T00:00:00Z", person: { id: usr-ratna }, role: { id: direktur } }
+      - { id: beri-5, reaches: everything, reason: Pembelian berlaku untuk seluruh kantor, startDate: "2026-01-01T00:00:00Z", person: { id: usr-hadi }, role: { id: wakil-direktur } }
+      - { id: beri-6, reaches: everything, reason: Barang datang di semua gudang, startDate: "2026-01-01T00:00:00Z", person: { id: usr-joko }, role: { id: gudang } }
+      - { id: beri-7, reaches: one_region, startDate: "2026-01-01T00:00:00Z", person: { id: usr-cika }, role: { id: pemeriksa }, region: { id: wil-jakarta } }
+      - { id: beri-8, reaches: one_site, startDate: "2026-01-01T00:00:00Z", person: { id: usr-wawan }, role: { id: petugas }, site: { id: gudang-pusat } }
+      - { id: beri-9, reaches: everything, reason: Proses berjalan di semua lokasi, startDate: "2026-01-01T00:00:00Z", person: { id: usr-agus }, role: { id: pengelola-proses } }
+
+  # ── di mana ──
+  - name: Region
+    label: Wilayah
+    fields: [{ name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }]
+    examples: [{ id: wil-jakarta, name: Jakarta }, { id: wil-surabaya, name: Surabaya }]
+  - name: Site
+    label: Lokasi
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150 }
+      - { name: closedOn, label: Dipakai sampai, type: date }
+    references: [{ name: region, label: Wilayah, resource: Region, required: true }]
+    unique: [[name, region]]
+    examples:
+      - { id: gudang-pusat, name: Gudang pusat, region: { id: wil-jakarta } }
+      - { id: gudang-timur, name: Gudang timur, region: { id: wil-surabaya } }
+
+  # ── lembar periksa ──
+  - name: Sheet
+    label: Lembar periksa
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 150, unique: true }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: inactive, enum: [inactive, active], labels: { inactive: Belum dipakai, active: Dipakai } }
+    operations: [list, create, retrieve, update]
+    examples: [{ id: lbr-terima, name: Penerimaan barang, status: active }]
+  - name: SheetVersion
+    label: Versi lembar periksa
+    fields:
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: number, label: Versi, type: integer, required: true, managed: true, initial: 1 }
+      - { name: status, label: Status, type: string, required: true, managed: true, initial: Draft, enum: [Draft, Published, Superseded], labels: { Draft: Draf, Published: Terbit, Superseded: Digantikan } }
+      - { name: instruction, label: Petunjuk, type: text }
+      - { name: reviewMode, label: Pemeriksaan hasil, type: string, required: true, enum: [none, once], labels: { none: Tidak perlu, once: Diperiksa pengawas } }
+      - { name: draftAllowed, label: Boleh disimpan dulu, type: boolean }
+      - { name: changeNote, label: Catatan perubahan, type: text, managed: true }
+      - { name: publishedAt, label: Terbit pada, type: datetime, managed: true }
+    references:
+      - { name: sheet, label: Lembar periksa, resource: Sheet, required: true }
+      - { name: publishedBy, label: Diterbitkan oleh, resource: Person, managed: true }
+    collections:
+      - name: section
+        label: Bagian
+        fields: [{ name: code, label: Kode, type: string, required: true, maxLength: 50 }, { name: name, label: Nama, type: string, required: true, maxLength: 200 }, { name: description, label: Penjelasan, type: string, maxLength: 1000 }]
+      - name: field
+        label: Isian
+        fields:
+          - { name: code, label: Kode, type: string, required: true, maxLength: 50 }
+          - { name: sectionCode, label: Bagian, type: string, required: true, maxLength: 50 }
+          - { name: type, label: Jenis, type: string, required: true, maxLength: 50 }
+          - { name: label, label: Pertanyaan, type: string, required: true, maxLength: 500 }
+          - { name: content, label: Isi, type: text }
+          - { name: placeholder, label: Contoh isian, type: string }
+          - { name: required, label: Wajib, type: boolean }
+          - { name: defaultValue, label: Nilai awal, type: string, maxLength: 1000 }
+          - { name: minValue, label: Paling kecil, type: string, maxLength: 50 }
+          - { name: maxValue, label: Paling besar, type: string, maxLength: 50 }
+          - { name: unit, label: Satuan, type: string, maxLength: 50 }
+          - { name: decimalPlaces, label: Angka desimal, type: integer }
+          - { name: format, label: Bentuk, type: string }
+          - { name: minFiles, label: Paling sedikit file, type: integer }
+          - { name: maxFiles, label: Paling banyak file, type: integer }
+          - { name: maxFileSizeKb, label: Ukuran file (KB), type: integer }
+      - name: option
+        label: Pilihan
+        fields: [{ name: fieldCode, label: Isian, type: string, required: true, maxLength: 50 }, { name: value, label: Nilai, type: string, required: true, maxLength: 100 }, { name: label, label: Tulisan, type: string, required: true }]
+      - name: fileType
+        label: Jenis file
+        fields: [{ name: fieldCode, label: Isian, type: string, required: true, maxLength: 50 }, { name: mimeType, label: Jenis, type: string, required: true, maxLength: 100 }]
+      - name: rule
+        label: Aturan
+        fields:
+          - { name: code, label: Kode, type: string, required: true, maxLength: 50 }
+          - { name: action, label: Aksi, type: string, required: true, enum: [show, hide, require], labels: { show: Tampilkan, hide: Sembunyikan, require: Wajibkan } }
+          - { name: targetFieldCode, label: Isian, type: string, maxLength: 50 }
+          - { name: targetSectionCode, label: Bagian, type: string, maxLength: 50 }
+          - { name: conjunction, label: Bila, type: string, enum: [and, or], labels: { and: Semua terpenuhi, or: Salah satu terpenuhi } }
+      - name: condition
+        label: Syarat
+        fields:
+          - { name: ruleCode, label: Aturan, type: string, required: true, maxLength: 50 }
+          - { name: triggerFieldCode, label: Isian, type: string, required: true, maxLength: 50 }
+          - { name: operator, label: Pembanding, type: string, required: true, maxLength: 20 }
+          - { name: value, label: Nilai, type: string }
+          - { name: valueTo, label: Sampai, type: string }
+    operations: [list, create, retrieve, update]
+    actions:
+      - name: newVersion
+        kind: copy
+        label: Buat versi baru
+        icon: Copy
+        from: [Published]
+        set: { status: Draft, changeNote: null, publishedAt: null, publishedBy: null }
+        next: { number: sheet }
+        once: { status: Draft, by: sheet }
+    examples:
+      - id: ver-terima-1
+        name: Penerimaan barang
+        number: 1
+        status: Published
+        instruction: Cocokkan barang dengan pesanannya sebelum disimpan di rak.
+        reviewMode: once
+        draftAllowed: true
+        sheet: { id: lbr-terima }
+        section: [{ code: barang, name: Barang }]
+        field:
+          - { code: sesuai, sectionCode: barang, type: pass_fail, label: Barang sesuai pesanan, required: true }
+          - { code: sebab, sectionCode: barang, type: long_text, label: Apa yang tidak sesuai, required: true }
+          - { code: foto, sectionCode: barang, type: photo_upload, label: Foto barang, minFiles: 1, maxFiles: 3 }
+          - { code: jumlah, sectionCode: barang, type: number, label: Jumlah yang dihitung, required: true, minValue: "0" }
+        fileType: [{ fieldCode: foto, mimeType: image/jpeg }, { fieldCode: foto, mimeType: image/png }]
+        rule: [{ code: r1, action: show, targetFieldCode: sebab }, { code: r2, action: require, targetFieldCode: foto }]
+        condition:
+          - { ruleCode: r1, triggerFieldCode: sesuai, operator: equals, value: fail }
+          - { ruleCode: r2, triggerFieldCode: sesuai, operator: equals, value: fail }
+
+  # ── pekerjaannya ──
+  - name: Inspection
+    label: Pemeriksaan
+    description: Pekerjaan memeriksa satu jenis barang di satu lokasi.
+    offers: [create]
+    fields:
+      - { name: name, label: Nomor, type: string, autoNumber: "PRK-{yyyy}{MM}-{0000}", maxLength: 50, unique: true }
+      - { name: subject, label: Yang diperiksa, type: string, maxLength: 300 }
+      - name: status
+        label: Status
+        type: string
+        required: true
+        managed: true
+        initial: Not Started
+        enum: [Not Started, In Progress, Pending Review, Changes Needed, Completed, Expired, Cancelled]
+        labels: { Not Started: Belum dikerjakan, In Progress: Sedang dikerjakan, Pending Review: Menunggu diperiksa, Changes Needed: Perlu diperbaiki, Completed: Selesai, Expired: Lewat batas, Cancelled: Dibatalkan }
+      - { name: opensAt, label: Bisa dikerjakan mulai, type: datetime }
+      - { name: dueAt, label: Batas pengerjaan, type: datetime, required: true }
+      - { name: closesAt, label: Ditutup pada, type: datetime }
+      - { name: cancelReason, label: Alasan dibatalkan, type: text, managed: true }
+    references:
+      - { name: sheetVersion, label: Lembar periksa, resource: SheetVersion, required: true, where: { status: Published, sheet.status: active } }
+      - { name: site, label: Lokasi, resource: Site, required: true, until: closedOn }
+      - { name: inspector, label: Petugas, resource: Person, where: { status: active } }
+    visible: { own: inspector, place: site }
+    history: { resource: InspectionHistory, of: inspection, from: fromStatus, to: toStatus, at: occurredAt, by: actor, reason: reason, copy: { inspector: inspector } }
+    operations: [list, create, retrieve, update]
+    actions:
+      - { name: assign, label: Tetapkan petugas, icon: UserCheck, from: [Not Started, In Progress, Changes Needed], ask: [inspector], reason: { label: Alasan, optional: true },
+          example: { record: prk-1, input: { inspector: { id: usr-wawan }, reason: Hanya ia yang ada di gudang } } }
+      - { name: cancel, label: Batalkan, icon: Ban, tone: danger, from: [Not Started, In Progress, Changes Needed], to: Cancelled, ask: [cancelReason], confirm: Pemeriksaan ini tidak bisa dikerjakan lagi.,
+          hint: Pemeriksaan yang tidak jadi dikerjakan, example: { record: prk-1, input: { cancelReason: Barangnya dikembalikan } } }
+    examples:
+      - { id: prk-1, name: PRK-CONTOH-1, subject: Pemeriksaan rak penyimpanan, status: Not Started, dueAt: "2030-01-01T00:00:00Z", sheetVersion: { id: ver-terima-1 }, site: { id: gudang-pusat }, inspector: { id: usr-wawan } }
+
+  - name: InspectionRound
+    label: Putaran pengisian
+    audit: false
+    fields:
+      - { name: name, label: Nomor, type: string, required: true, maxLength: 60 }
+      - { name: number, label: Putaran, type: integer, required: true }
+      - { name: startedAt, label: Dimulai, type: datetime }
+      - { name: savedAt, label: Disimpan, type: datetime }
+      - { name: submittedAt, label: Dikirim, type: datetime }
+      - { name: note, label: Catatan, type: text }
+      - { name: contentHash, label: Sidik isi, type: string, maxLength: 128 }
+      - { name: siteSnapshot, label: Lokasi, type: string, maxLength: 200 }
+      - { name: inspectorSnapshot, label: Petugas, type: string, maxLength: 200 }
+    references: [{ name: inspection, label: Pemeriksaan, resource: Inspection, required: true }, { name: inspector, label: Petugas, resource: Person, required: true }]
+    unique: [[inspection, number]]
+    visible: { as: inspection }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionAnswer
+    label: Jawaban
+    audit: false
+    fields:
+      - { name: fieldCode, label: Isian, type: string, required: true, maxLength: 50 }
+      - { name: value, label: Jawaban, type: text }
+      - { name: notApplicable, label: Tidak berlaku, type: boolean }
+      - { name: filledAt, label: Diisi pada, type: datetime }
+    references: [{ name: inspectionRound, label: Putaran, resource: InspectionRound, required: true }, { name: filledBy, label: Diisi oleh, resource: Person }]
+    collections: [{ name: chosen, label: Pilihan, fields: [{ name: value, label: Nilai, type: string, required: true, maxLength: 100 }] }]
+    unique: [[inspectionRound, fieldCode]]
+    visible: { as: inspectionRound }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionPhoto
+    label: Foto
+    audit: false
+    fields:
+      - { name: fileName, label: Nama file, type: string, required: true }
+      - { name: fileType, label: Jenis file, type: string, required: true, maxLength: 100 }
+      - { name: fileSize, label: Ukuran, type: integer }
+      - { name: fileUrl, label: Alamat, type: string, required: true, maxLength: 1000 }
+      - { name: uploadedAt, label: Diunggah pada, type: datetime, required: true }
+      - { name: removedAt, label: Dihapus pada, type: datetime }
+    references: [{ name: inspectionAnswer, label: Jawaban, resource: InspectionAnswer, required: true }, { name: uploadedBy, label: Diunggah oleh, resource: Person, required: true }]
+    visible: { as: inspectionAnswer }
+    operations: [list, retrieve]
+    events: []
+  - name: InspectionDecision
+    label: Keputusan pengawas
+    fields:
+      - { name: decision, label: Keputusan, type: string, required: true, enum: [approve, request_changes], labels: { approve: Disetujui, request_changes: Minta perbaikan } }
+      - { name: note, label: Catatan, type: text }
+      - { name: decidedAt, label: Diputuskan pada, type: datetime, required: true }
+      - { name: level, label: Tingkat, type: integer }
+    references: [{ name: inspectionRound, label: Putaran, resource: InspectionRound, required: true }, { name: reviewer, label: Pengawas, resource: Person, required: true }]
+    collections: [{ name: flagged, label: Yang perlu diperbaiki, fields: [{ name: fieldCode, label: Isian, type: string, required: true, maxLength: 50 }, { name: note, label: Catatan, type: string, maxLength: 1000 }] }]
+    visible: { as: inspectionRound }
+    operations: [list, retrieve]
+    events: [Create]
+
+  # ── yang sudah terjadi ──
+  - name: InspectionHistory
+    label: Riwayat pemeriksaan
+    audit: false
+    fields:
+      - { name: fromStatus, label: Dari, type: string, maxLength: 50 }
+      - { name: toStatus, label: Menjadi, type: string, required: true, maxLength: 50 }
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: reason, label: Alasan, type: string, maxLength: 1000 }
+    references: [{ name: inspection, label: Pemeriksaan, resource: Inspection, required: true }, { name: inspector, label: Petugas, resource: Person }, { name: actor, label: Oleh, resource: Person }]
+    visible: { as: inspection }
+    operations: [list, retrieve]
+    events: []
+  - name: AuditLog
+    label: Catatan audit
+    description: Siapa mengubah apa, dan kapan. Tidak bisa diubah siapa pun.
+    fields:
+      - { name: occurredAt, label: Waktu, type: datetime, required: true }
+      - { name: action, label: Aksi, type: string, required: true, maxLength: 100 }
+      - { name: objectType, label: Jenis data, type: string, required: true, maxLength: 100 }
+      - { name: objectKey, label: ID, type: string, required: true, maxLength: 100 }
+      - { name: objectName, label: Data, type: string, maxLength: 250 }
+      - { name: reason, label: Alasan, type: text }
+    references: [{ name: actor, label: Oleh, resource: Person }]
+    collections:
+      - { name: change, label: Perubahan, fields: [{ name: attribute, label: Atribut, type: string, required: true, maxLength: 100 }, { name: oldValue, label: Sebelum, type: text }, { name: newValue, label: Sesudah, type: text }] }
+    operations: [list, retrieve]
+    events: []

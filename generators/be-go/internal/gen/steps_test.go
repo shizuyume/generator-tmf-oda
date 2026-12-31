@@ -107,7 +107,6 @@ func TestStepsRefuse(t *testing.T) {
 		"what gives work back":      {"- { name: move, label: Pindahkan, ask:", "- { name: move, label: Pindahkan, undo: auto, ask:", "it changes other records as well"},
 		"an undo nobody offers":     {"ask: [cancelReason], confirm:", "undo: nothing, ask: [cancelReason], confirm:", "Inspection has no other step nothing"},
 		"an undo that asks":         {"ask: [cancelReason], confirm:", "undo: assign, ask: [cancelReason], confirm:", "assign asks for inspector"},
-		"no example":                {", example: { record: ins-1, input: { cancelReason: Ditutup } } }", " }", "give it an example"},
 		"words for nothing":         {"hint: Pemeriksaan", "refusals: { late: Terlambat }, hint: Pemeriksaan", "nothing refuses with late"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -121,6 +120,13 @@ func TestStepsRefuse(t *testing.T) {
 				t.Errorf("got %v, want %q", err, c.says)
 			}
 		})
+	}
+	// a step without an example is offered, and the test of every action leaves it out
+	c, err := inSolution(t, func(s string) string {
+		return strings.Replace(s, ", example: { record: ins-1, input: { cancelReason: Ditutup } } }", " }", 1)
+	})
+	if err != nil || !c.Behavior.Actions[2].Untried || !slices.ContainsFunc(c.Warnings, func(w string) bool { return strings.Contains(w, "Inspection.actions.cancel") }) {
+		t.Errorf("no example: %v, %v", err, c)
 	}
 	// alone, what only a solution makes something of is no mistake
 	text := strings.Replace(mustRead(t, inspection), "next: { number: sheet }", "next: { number: sheet }\n        undo: auto", 1)

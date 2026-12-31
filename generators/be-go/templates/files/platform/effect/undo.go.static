@@ -43,7 +43,7 @@ func TakeBack(log []Entry, resources map[string]*Resource, get func(Key) (Doc, e
 			out.Gone = append(out.Gone, k)
 			continue
 		}
-		if err := e.back(is[k]); err != nil {
+		if err := e.back(is[k], resources[k.Resource]); err != nil {
 			return nil, err
 		}
 	}
@@ -85,7 +85,7 @@ func Of(log []Entry) []Key {
 }
 
 // back takes one entry out of a record.
-func (e Entry) back(doc Doc) error {
+func (e Entry) back(doc Doc, res *Resource) error {
 	is := when.Read(doc, e.At)
 	switch {
 	case e.By != "":
@@ -106,7 +106,11 @@ func (e Entry) back(doc Doc) error {
 		}
 		return capability.Put(doc, e.At, slices.Delete(slices.Clone(rows), i, i+1))
 	}
-	if !alike(is, e.Is) {
+	same := alike
+	if res != nil && slices.Contains(res.Links, e.At) {
+		same = sameRecord
+	}
+	if !same(is, e.Is) {
 		return refuse("", RefuseChanged, "%s of %s %s", e.At, e.Resource, e.ID)
 	}
 	return capability.Put(doc, e.At, clone(e.Was))

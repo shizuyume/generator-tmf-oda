@@ -161,6 +161,7 @@ generation:
       - src/components/list-table/format.ts
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
+      - src/federation/host.ts
       - src/fill/Answers.tsx
       - src/fill/Ask.tsx
       - src/fill/Checking.tsx

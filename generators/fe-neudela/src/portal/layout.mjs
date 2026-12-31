@@ -29,7 +29,16 @@ export function portalNames(spec, merged) {
   const names = layoutNames(merged);
   for (const { page, path } of spec.app.navigation) names.menu[page] = path;
   for (const [id, { records = {} }] of Object.entries(spec.app.components)) {
+    for (const [name, { config }] of Object.entries(spec.app.components[id].pages ?? {})) {
+      if (records[name]?.shape) continue;
+      // of a domain definition: what a record belongs to has its name in the list, and records can be counted by it
+      const said = { ...config.list.rowFrom, ...Object.fromEntries((config.list.optionalColumns ?? []).map((c) => [c.key, c.from])) };
+      const relations = Object.keys(said).filter((key) => said[key]?.pick?.[0] === `${key}.name`);
+      const own = names.pages[`${id}.${name}`];
+      own.attributes = [...new Set([...own.attributes, ...relations])];
+    }
     for (const [name, { shape }] of Object.entries(records)) {
+      if (!shape) continue; // only how a new one is made
       const own = names.pages[`${id}.${name}`];
       const inside = (attributes, prefix = '') => Object.entries(attributes).flatMap(([key, a]) => (a.kind === 'list' && !prefix ? inside(a.of, `${key}.`) : [[`${prefix}${key}`, a]]));
       const all = inside(shape);

@@ -1,0 +1,1795 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "inspection",
+ "title": "Pemeriksaan",
+ "language": "id",
+ "source": {
+  "domain": "inspection"
+ },
+ "revision": "0",
+ "basePath": "/api/inspection/v1",
+ "resources": {
+  "person": {
+   "title": "Pengguna",
+   "nameField": "name",
+   "path": "/person",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "loginName": {
+     "type": "text",
+     "title": "Nama login"
+    },
+    "photo": {
+     "type": "text",
+     "title": "Foto"
+    },
+    "phone": {
+     "type": "text",
+     "title": "Nomor telepon"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "active",
+       "title": "Aktif"
+      },
+      {
+       "value": "inactive",
+       "title": "Nonaktif"
+      }
+     ]
+    },
+    "statusReason": {
+     "type": "text",
+     "title": "Alasan nonaktif"
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "role": {
+   "title": "Peran",
+   "nameField": "name",
+   "path": "/role",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "description": {
+     "type": "text",
+     "title": "Deskripsi"
+    },
+    "reach": {
+     "type": "choice",
+     "title": "Jangkauan data",
+     "options": [
+      {
+       "value": "own",
+       "title": "Milik sendiri"
+      },
+      {
+       "value": "scoped",
+       "title": "Menurut lokasinya"
+      },
+      {
+       "value": "all",
+       "title": "Seluruh data"
+      }
+     ]
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "active",
+       "title": "Aktif"
+      },
+      {
+       "value": "inactive",
+       "title": "Nonaktif"
+      }
+     ]
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "feature": {
+   "title": "Fitur",
+   "nameField": "name",
+   "path": "/feature",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "module": {
+     "type": "text",
+     "title": "Bagian"
+    }
+   }
+  },
+  "roleRight": {
+   "title": "Hak peran",
+   "nameField": null,
+   "path": "/roleRight",
+   "fields": {
+    "canCreate": {
+     "type": "boolean",
+     "title": "Buat"
+    },
+    "canRead": {
+     "type": "boolean",
+     "title": "Lihat"
+    },
+    "canUpdate": {
+     "type": "boolean",
+     "title": "Ubah"
+    },
+    "canDelete": {
+     "type": "boolean",
+     "title": "Hapus"
+    },
+    "canApprove": {
+     "type": "boolean",
+     "title": "Setujui"
+    },
+    "role": {
+     "type": "reference",
+     "title": "Peran",
+     "to": "inspection.role"
+    },
+    "feature": {
+     "type": "reference",
+     "title": "Fitur",
+     "to": "inspection.feature"
+    },
+    "button": {
+     "type": "list",
+     "title": "Tombol",
+     "of": {
+      "action": {
+       "type": "text",
+       "title": "Tombol"
+      }
+     }
+    }
+   }
+  },
+  "roleGrant": {
+   "title": "Pemberian peran",
+   "nameField": null,
+   "path": "/roleGrant",
+   "fields": {
+    "reaches": {
+     "type": "choice",
+     "title": "Berlaku untuk",
+     "options": [
+      {
+       "value": "one_site",
+       "title": "Satu lokasi"
+      },
+      {
+       "value": "one_region",
+       "title": "Semua lokasi di satu wilayah"
+      },
+      {
+       "value": "everything",
+       "title": "Semua lokasi"
+      }
+     ]
+    },
+    "startDate": {
+     "type": "datetime",
+     "title": "Berlaku mulai"
+    },
+    "endDate": {
+     "type": "datetime",
+     "title": "Berlaku sampai"
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan"
+    },
+    "person": {
+     "type": "reference",
+     "title": "Pengguna",
+     "to": "inspection.person"
+    },
+    "role": {
+     "type": "reference",
+     "title": "Peran",
+     "to": "inspection.role"
+    },
+    "site": {
+     "type": "reference",
+     "title": "Lokasi",
+     "to": "inspection.site"
+    },
+    "region": {
+     "type": "reference",
+     "title": "Wilayah",
+     "to": "inspection.region"
+    }
+   }
+  },
+  "region": {
+   "title": "Wilayah",
+   "nameField": "name",
+   "path": "/region",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    }
+   }
+  },
+  "site": {
+   "title": "Lokasi",
+   "nameField": "name",
+   "path": "/site",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "closedOn": {
+     "type": "date",
+     "title": "Dipakai sampai"
+    },
+    "region": {
+     "type": "reference",
+     "title": "Wilayah",
+     "to": "inspection.region"
+    }
+   }
+  },
+  "sheet": {
+   "title": "Lembar periksa",
+   "nameField": "name",
+   "path": "/sheet",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "inactive",
+       "title": "Belum dipakai"
+      },
+      {
+       "value": "active",
+       "title": "Dipakai"
+      }
+     ]
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "sheetVersion": {
+   "title": "Versi lembar periksa",
+   "nameField": "name",
+   "path": "/sheetVersion",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "number": {
+     "type": "integer",
+     "title": "Versi"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "Draft",
+       "title": "Draf"
+      },
+      {
+       "value": "Published",
+       "title": "Terbit"
+      },
+      {
+       "value": "Superseded",
+       "title": "Digantikan"
+      }
+     ]
+    },
+    "instruction": {
+     "type": "text",
+     "title": "Petunjuk"
+    },
+    "reviewMode": {
+     "type": "choice",
+     "title": "Pemeriksaan hasil",
+     "options": [
+      {
+       "value": "none",
+       "title": "Tidak perlu"
+      },
+      {
+       "value": "once",
+       "title": "Diperiksa pengawas"
+      }
+     ]
+    },
+    "draftAllowed": {
+     "type": "boolean",
+     "title": "Boleh disimpan dulu"
+    },
+    "changeNote": {
+     "type": "text",
+     "title": "Catatan perubahan"
+    },
+    "publishedAt": {
+     "type": "datetime",
+     "title": "Terbit pada"
+    },
+    "sheet": {
+     "type": "reference",
+     "title": "Lembar periksa",
+     "to": "inspection.sheet"
+    },
+    "publishedBy": {
+     "type": "reference",
+     "title": "Diterbitkan oleh",
+     "to": "inspection.person"
+    },
+    "section": {
+     "type": "list",
+     "title": "Bagian",
+     "of": {
+      "code": {
+       "type": "text",
+       "title": "Kode"
+      },
+      "name": {
+       "type": "text",
+       "title": "Nama"
+      },
+      "description": {
+       "type": "text",
+       "title": "Penjelasan"
+      }
+     }
+    },
+    "field": {
+     "type": "list",
+     "title": "Isian",
+     "of": {
+      "code": {
+       "type": "text",
+       "title": "Kode"
+      },
+      "sectionCode": {
+       "type": "text",
+       "title": "Bagian"
+      },
+      "type": {
+       "type": "text",
+       "title": "Jenis"
+      },
+      "label": {
+       "type": "text",
+       "title": "Pertanyaan"
+      },
+      "content": {
+       "type": "text",
+       "title": "Isi"
+      },
+      "placeholder": {
+       "type": "text",
+       "title": "Contoh isian"
+      },
+      "required": {
+       "type": "boolean",
+       "title": "Wajib"
+      },
+      "defaultValue": {
+       "type": "text",
+       "title": "Nilai awal"
+      },
+      "minValue": {
+       "type": "text",
+       "title": "Paling kecil"
+      },
+      "maxValue": {
+       "type": "text",
+       "title": "Paling besar"
+      },
+      "unit": {
+       "type": "text",
+       "title": "Satuan"
+      },
+      "decimalPlaces": {
+       "type": "integer",
+       "title": "Angka desimal"
+      },
+      "format": {
+       "type": "text",
+       "title": "Bentuk"
+      },
+      "minFiles": {
+       "type": "integer",
+       "title": "Paling sedikit file"
+      },
+      "maxFiles": {
+       "type": "integer",
+       "title": "Paling banyak file"
+      },
+      "maxFileSizeKb": {
+       "type": "integer",
+       "title": "Ukuran file (KB)"
+      }
+     }
+    },
+    "option": {
+     "type": "list",
+     "title": "Pilihan",
+     "of": {
+      "fieldCode": {
+       "type": "text",
+       "title": "Isian"
+      },
+      "value": {
+       "type": "text",
+       "title": "Nilai"
+      },
+      "label": {
+       "type": "text",
+       "title": "Tulisan"
+      }
+     }
+    },
+    "fileType": {
+     "type": "list",
+     "title": "Jenis file",
+     "of": {
+      "fieldCode": {
+       "type": "text",
+       "title": "Isian"
+      },
+      "mimeType": {
+       "type": "text",
+       "title": "Jenis"
+      }
+     }
+    },
+    "rule": {
+     "type": "list",
+     "title": "Aturan",
+     "of": {
+      "code": {
+       "type": "text",
+       "title": "Kode"
+      },
+      "action": {
+       "type": "choice",
+       "title": "Aksi",
+       "options": [
+        {
+         "value": "show",
+         "title": "Tampilkan"
+        },
+        {
+         "value": "hide",
+         "title": "Sembunyikan"
+        },
+        {
+         "value": "require",
+         "title": "Wajibkan"
+        }
+       ]
+      },
+      "targetFieldCode": {
+       "type": "text",
+       "title": "Isian"
+      },
+      "targetSectionCode": {
+       "type": "text",
+       "title": "Bagian"
+      },
+      "conjunction": {
+       "type": "choice",
+       "title": "Bila",
+       "options": [
+        {
+         "value": "and",
+         "title": "Semua terpenuhi"
+        },
+        {
+         "value": "or",
+         "title": "Salah satu terpenuhi"
+        }
+       ]
+      }
+     }
+    },
+    "condition": {
+     "type": "list",
+     "title": "Syarat",
+     "of": {
+      "ruleCode": {
+       "type": "text",
+       "title": "Aturan"
+      },
+      "triggerFieldCode": {
+       "type": "text",
+       "title": "Isian"
+      },
+      "operator": {
+       "type": "text",
+       "title": "Pembanding"
+      },
+      "value": {
+       "type": "text",
+       "title": "Nilai"
+      },
+      "valueTo": {
+       "type": "text",
+       "title": "Sampai"
+      }
+     }
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  },
+  "inspection": {
+   "title": "Pemeriksaan",
+   "nameField": "name",
+   "path": "/inspection",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nomor"
+    },
+    "subject": {
+     "type": "text",
+     "title": "Yang diperiksa"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "Not Started",
+       "title": "Belum dikerjakan"
+      },
+      {
+       "value": "In Progress",
+       "title": "Sedang dikerjakan"
+      },
+      {
+       "value": "Pending Review",
+       "title": "Menunggu diperiksa"
+      },
+      {
+       "value": "Changes Needed",
+       "title": "Perlu diperbaiki"
+      },
+      {
+       "value": "Completed",
+       "title": "Selesai"
+      },
+      {
+       "value": "Expired",
+       "title": "Lewat batas"
+      },
+      {
+       "value": "Cancelled",
+       "title": "Dibatalkan"
+      }
+     ]
+    },
+    "opensAt": {
+     "type": "datetime",
+     "title": "Bisa dikerjakan mulai"
+    },
+    "dueAt": {
+     "type": "datetime",
+     "title": "Batas pengerjaan"
+    },
+    "closesAt": {
+     "type": "datetime",
+     "title": "Ditutup pada"
+    },
+    "cancelReason": {
+     "type": "text",
+     "title": "Alasan dibatalkan"
+    },
+    "sheetVersion": {
+     "type": "reference",
+     "title": "Lembar periksa",
+     "to": "inspection.sheetVersion"
+    },
+    "site": {
+     "type": "reference",
+     "title": "Lokasi",
+     "to": "inspection.site"
+    },
+    "inspector": {
+     "type": "reference",
+     "title": "Petugas",
+     "to": "inspection.person"
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": [
+     {
+      "from": "Not Started",
+      "to": "Cancelled",
+      "action": "inspection.inspection.cancel"
+     },
+     {
+      "from": "In Progress",
+      "to": "Cancelled",
+      "action": "inspection.inspection.cancel"
+     },
+     {
+      "from": "Changes Needed",
+      "to": "Cancelled",
+      "action": "inspection.inspection.cancel"
+     }
+    ]
+   }
+  },
+  "inspectionRound": {
+   "title": "Putaran pengisian",
+   "nameField": "name",
+   "path": "/inspectionRound",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nomor"
+    },
+    "number": {
+     "type": "integer",
+     "title": "Putaran"
+    },
+    "startedAt": {
+     "type": "datetime",
+     "title": "Dimulai"
+    },
+    "savedAt": {
+     "type": "datetime",
+     "title": "Disimpan"
+    },
+    "submittedAt": {
+     "type": "datetime",
+     "title": "Dikirim"
+    },
+    "note": {
+     "type": "text",
+     "title": "Catatan"
+    },
+    "contentHash": {
+     "type": "text",
+     "title": "Sidik isi"
+    },
+    "siteSnapshot": {
+     "type": "text",
+     "title": "Lokasi"
+    },
+    "inspectorSnapshot": {
+     "type": "text",
+     "title": "Petugas"
+    },
+    "inspection": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "inspector": {
+     "type": "reference",
+     "title": "Petugas",
+     "to": "inspection.person"
+    }
+   }
+  },
+  "inspectionAnswer": {
+   "title": "Jawaban",
+   "nameField": null,
+   "path": "/inspectionAnswer",
+   "fields": {
+    "fieldCode": {
+     "type": "text",
+     "title": "Isian"
+    },
+    "value": {
+     "type": "text",
+     "title": "Jawaban"
+    },
+    "notApplicable": {
+     "type": "boolean",
+     "title": "Tidak berlaku"
+    },
+    "filledAt": {
+     "type": "datetime",
+     "title": "Diisi pada"
+    },
+    "inspectionRound": {
+     "type": "reference",
+     "title": "Putaran",
+     "to": "inspection.inspectionRound"
+    },
+    "filledBy": {
+     "type": "reference",
+     "title": "Diisi oleh",
+     "to": "inspection.person"
+    },
+    "chosen": {
+     "type": "list",
+     "title": "Pilihan",
+     "of": {
+      "value": {
+       "type": "text",
+       "title": "Nilai"
+      }
+     }
+    }
+   }
+  },
+  "inspectionPhoto": {
+   "title": "Foto",
+   "nameField": null,
+   "path": "/inspectionPhoto",
+   "fields": {
+    "fileName": {
+     "type": "text",
+     "title": "Nama file"
+    },
+    "fileType": {
+     "type": "text",
+     "title": "Jenis file"
+    },
+    "fileSize": {
+     "type": "integer",
+     "title": "Ukuran"
+    },
+    "fileUrl": {
+     "type": "text",
+     "title": "Alamat"
+    },
+    "uploadedAt": {
+     "type": "datetime",
+     "title": "Diunggah pada"
+    },
+    "removedAt": {
+     "type": "datetime",
+     "title": "Dihapus pada"
+    },
+    "inspectionAnswer": {
+     "type": "reference",
+     "title": "Jawaban",
+     "to": "inspection.inspectionAnswer"
+    },
+    "uploadedBy": {
+     "type": "reference",
+     "title": "Diunggah oleh",
+     "to": "inspection.person"
+    }
+   }
+  },
+  "inspectionDecision": {
+   "title": "Keputusan pengawas",
+   "nameField": null,
+   "path": "/inspectionDecision",
+   "fields": {
+    "decision": {
+     "type": "choice",
+     "title": "Keputusan",
+     "options": [
+      {
+       "value": "approve",
+       "title": "Disetujui"
+      },
+      {
+       "value": "request_changes",
+       "title": "Minta perbaikan"
+      }
+     ]
+    },
+    "note": {
+     "type": "text",
+     "title": "Catatan"
+    },
+    "decidedAt": {
+     "type": "datetime",
+     "title": "Diputuskan pada"
+    },
+    "level": {
+     "type": "integer",
+     "title": "Tingkat"
+    },
+    "inspectionRound": {
+     "type": "reference",
+     "title": "Putaran",
+     "to": "inspection.inspectionRound"
+    },
+    "reviewer": {
+     "type": "reference",
+     "title": "Pengawas",
+     "to": "inspection.person"
+    },
+    "flagged": {
+     "type": "list",
+     "title": "Yang perlu diperbaiki",
+     "of": {
+      "fieldCode": {
+       "type": "text",
+       "title": "Isian"
+      },
+      "note": {
+       "type": "text",
+       "title": "Catatan"
+      }
+     }
+    }
+   }
+  },
+  "inspectionHistory": {
+   "title": "Riwayat pemeriksaan",
+   "nameField": null,
+   "path": "/inspectionHistory",
+   "fields": {
+    "fromStatus": {
+     "type": "text",
+     "title": "Dari"
+    },
+    "toStatus": {
+     "type": "text",
+     "title": "Menjadi"
+    },
+    "occurredAt": {
+     "type": "datetime",
+     "title": "Waktu"
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan"
+    },
+    "inspection": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "inspector": {
+     "type": "reference",
+     "title": "Petugas",
+     "to": "inspection.person"
+    },
+    "actor": {
+     "type": "reference",
+     "title": "Oleh",
+     "to": "inspection.person"
+    }
+   }
+  },
+  "auditLog": {
+   "title": "Catatan audit",
+   "nameField": null,
+   "path": "/auditLog",
+   "fields": {
+    "occurredAt": {
+     "type": "datetime",
+     "title": "Waktu"
+    },
+    "action": {
+     "type": "text",
+     "title": "Aksi"
+    },
+    "objectType": {
+     "type": "text",
+     "title": "Jenis data"
+    },
+    "objectKey": {
+     "type": "text",
+     "title": "ID"
+    },
+    "objectName": {
+     "type": "text",
+     "title": "Data"
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan"
+    },
+    "actor": {
+     "type": "reference",
+     "title": "Oleh",
+     "to": "inspection.person"
+    },
+    "change": {
+     "type": "list",
+     "title": "Perubahan",
+     "of": {
+      "attribute": {
+       "type": "text",
+       "title": "Atribut"
+      },
+      "oldValue": {
+       "type": "text",
+       "title": "Sebelum"
+      },
+      "newValue": {
+       "type": "text",
+       "title": "Sesudah"
+      }
+     }
+    }
+   }
+  }
+ },
+ "events": {
+  "inspection.person.created": {
+   "title": "Pengguna dibuat",
+   "resource": "person",
+   "eventType": "PersonCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:person:read"
+  },
+  "inspection.person.changed": {
+   "title": "Pengguna berubah",
+   "resource": "person",
+   "eventType": "PersonAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:person:read"
+  },
+  "inspection.person.stateChanged": {
+   "title": "Status pengguna berubah",
+   "resource": "person",
+   "eventType": "PersonStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:person:read"
+  },
+  "inspection.role.created": {
+   "title": "Peran dibuat",
+   "resource": "role",
+   "eventType": "RoleCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:role:read"
+  },
+  "inspection.role.changed": {
+   "title": "Peran berubah",
+   "resource": "role",
+   "eventType": "RoleAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:role:read"
+  },
+  "inspection.role.stateChanged": {
+   "title": "Status peran berubah",
+   "resource": "role",
+   "eventType": "RoleStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:role:read"
+  },
+  "inspection.roleRight.created": {
+   "title": "Hak peran dibuat",
+   "resource": "roleRight",
+   "eventType": "RoleRightCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:roleRight:read"
+  },
+  "inspection.roleRight.changed": {
+   "title": "Hak peran berubah",
+   "resource": "roleRight",
+   "eventType": "RoleRightAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:roleRight:read"
+  },
+  "inspection.roleRight.deleted": {
+   "title": "Hak peran dihapus",
+   "resource": "roleRight",
+   "eventType": "RoleRightDeleteEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:roleRight:read"
+  },
+  "inspection.roleGrant.created": {
+   "title": "Pemberian peran dibuat",
+   "resource": "roleGrant",
+   "eventType": "RoleGrantCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:roleGrant:read"
+  },
+  "inspection.roleGrant.changed": {
+   "title": "Pemberian peran berubah",
+   "resource": "roleGrant",
+   "eventType": "RoleGrantAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:roleGrant:read"
+  },
+  "inspection.region.created": {
+   "title": "Wilayah dibuat",
+   "resource": "region",
+   "eventType": "RegionCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:region:read"
+  },
+  "inspection.region.changed": {
+   "title": "Wilayah berubah",
+   "resource": "region",
+   "eventType": "RegionAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:region:read"
+  },
+  "inspection.region.deleted": {
+   "title": "Wilayah dihapus",
+   "resource": "region",
+   "eventType": "RegionDeleteEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:region:read"
+  },
+  "inspection.site.created": {
+   "title": "Lokasi dibuat",
+   "resource": "site",
+   "eventType": "SiteCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:site:read"
+  },
+  "inspection.site.changed": {
+   "title": "Lokasi berubah",
+   "resource": "site",
+   "eventType": "SiteAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:site:read"
+  },
+  "inspection.site.deleted": {
+   "title": "Lokasi dihapus",
+   "resource": "site",
+   "eventType": "SiteDeleteEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:site:read"
+  },
+  "inspection.sheet.created": {
+   "title": "Lembar periksa dibuat",
+   "resource": "sheet",
+   "eventType": "SheetCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheet:read"
+  },
+  "inspection.sheet.changed": {
+   "title": "Lembar periksa berubah",
+   "resource": "sheet",
+   "eventType": "SheetAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheet:read"
+  },
+  "inspection.sheet.stateChanged": {
+   "title": "Status lembar periksa berubah",
+   "resource": "sheet",
+   "eventType": "SheetStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheet:read"
+  },
+  "inspection.sheetVersion.created": {
+   "title": "Versi lembar periksa dibuat",
+   "resource": "sheetVersion",
+   "eventType": "SheetVersionCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheetVersion:read"
+  },
+  "inspection.sheetVersion.changed": {
+   "title": "Versi lembar periksa berubah",
+   "resource": "sheetVersion",
+   "eventType": "SheetVersionAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheetVersion:read"
+  },
+  "inspection.sheetVersion.stateChanged": {
+   "title": "Status versi lembar periksa berubah",
+   "resource": "sheetVersion",
+   "eventType": "SheetVersionStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:sheetVersion:read"
+  },
+  "inspection.inspection.created": {
+   "title": "Pemeriksaan dibuat",
+   "resource": "inspection",
+   "eventType": "InspectionCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspection.changed": {
+   "title": "Pemeriksaan berubah",
+   "resource": "inspection",
+   "eventType": "InspectionAttributeValueChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspection.stateChanged": {
+   "title": "Status pemeriksaan berubah",
+   "resource": "inspection",
+   "eventType": "InspectionStateChangeEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspection:read"
+  },
+  "inspection.inspectionDecision.created": {
+   "title": "Keputusan pengawas dibuat",
+   "resource": "inspectionDecision",
+   "eventType": "InspectionDecisionCreateEvent",
+   "exchange": "inspection.events",
+   "permission": "inspection:inspectionDecision:read"
+  }
+ },
+ "actions": {
+  "inspection.sheetVersion.newVersion": {
+   "title": "Buat versi baru",
+   "icon": "Copy",
+   "resource": "sheetVersion",
+   "kind": "create",
+   "from": [
+    "Published"
+   ],
+   "call": {
+    "method": "POST",
+    "path": "/sheetVersion/{record}/newVersion",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Versi lembar periksa",
+     "to": "inspection.sheetVersion",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Versi lembar periksa",
+     "to": "inspection.sheetVersion"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "emits": [
+    "inspection.sheetVersion.created"
+   ],
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada statusnya sekarang"
+    },
+    {
+     "code": "exists",
+     "title": "Data seperti itu sudah ada"
+    }
+   ],
+   "undo": {
+    "never": "Data yang dibuatnya tetap ada; ubah atau hapus data itu."
+   },
+   "permission": "inspection:sheetVersion:newVersion"
+  },
+  "inspection.inspection.assign": {
+   "title": "Tetapkan petugas",
+   "icon": "UserCheck",
+   "resource": "inspection",
+   "kind": "change",
+   "from": [
+    "Not Started",
+    "In Progress",
+    "Changes Needed"
+   ],
+   "call": {
+    "method": "POST",
+    "path": "/inspection/{record}/assign",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection",
+     "required": true
+    },
+    "inspector": {
+     "type": "reference",
+     "title": "Petugas",
+     "to": "inspection.person",
+     "required": true
+    },
+    "reason": {
+     "type": "text",
+     "title": "Alasan",
+     "maxLength": 1000
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "emits": [
+    "inspection.inspection.changed"
+   ],
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada statusnya sekarang"
+    }
+   ],
+   "undo": {
+    "action": "inspection.inspection.undoAssign",
+    "input": {
+     "record": "input.record",
+     "done": "output.done"
+    },
+    "title": "Batalkan: Tetapkan petugas"
+   },
+   "permission": "inspection:inspection:assign",
+   "example": {
+    "record": {
+     "id": "prk-1"
+    },
+    "inspector": {
+     "id": "usr-wawan"
+    },
+    "reason": "Hanya ia yang ada di gudang"
+   }
+  },
+  "inspection.inspection.undoAssign": {
+   "title": "Batalkan: Tetapkan petugas",
+   "resource": "inspection",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/inspection/{record}/assign/undo",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection",
+     "required": true
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "required": true,
+     "hidden": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    }
+   },
+   "emits": [
+    "inspection.inspection.changed"
+   ],
+   "refusals": [
+    {
+     "code": "changed-since",
+     "title": "Sudah diubah sejak itu, jadi tidak bisa dibatalkan"
+    }
+   ],
+   "undo": {
+    "never": "Ini sendiri sudah pembatalan"
+   },
+   "permission": "inspection:inspection:assign",
+   "hidden": true
+  },
+  "inspection.inspection.cancel": {
+   "title": "Batalkan",
+   "description": "Pemeriksaan yang tidak jadi dikerjakan",
+   "icon": "Ban",
+   "tone": "danger",
+   "confirm": "Pemeriksaan ini tidak bisa dikerjakan lagi.",
+   "resource": "inspection",
+   "kind": "change",
+   "from": [
+    "Not Started",
+    "In Progress",
+    "Changes Needed"
+   ],
+   "to": "Cancelled",
+   "call": {
+    "method": "POST",
+    "path": "/inspection/{record}/cancel",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection",
+     "required": true
+    },
+    "cancelReason": {
+     "type": "text",
+     "title": "Alasan dibatalkan",
+     "required": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "emits": [
+    "inspection.inspection.changed",
+    "inspection.inspection.stateChanged"
+   ],
+   "refusals": [
+    {
+     "code": "status",
+     "title": "Tidak bisa pada statusnya sekarang"
+    }
+   ],
+   "undo": {
+    "action": "inspection.inspection.undoCancel",
+    "input": {
+     "record": "input.record",
+     "done": "output.done"
+    },
+    "title": "Batalkan: Batalkan"
+   },
+   "permission": "inspection:inspection:cancel",
+   "example": {
+    "record": {
+     "id": "prk-1"
+    },
+    "cancelReason": "Barangnya dikembalikan"
+   }
+  },
+  "inspection.inspection.undoCancel": {
+   "title": "Batalkan: Batalkan",
+   "resource": "inspection",
+   "kind": "change",
+   "call": {
+    "method": "POST",
+    "path": "/inspection/{record}/cancel/undo",
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "record": {
+     "type": "reference",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection",
+     "required": true
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "required": true,
+     "hidden": true
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    }
+   },
+   "emits": [
+    "inspection.inspection.changed",
+    "inspection.inspection.stateChanged"
+   ],
+   "refusals": [
+    {
+     "code": "changed-since",
+     "title": "Sudah diubah sejak itu, jadi tidak bisa dibatalkan"
+    }
+   ],
+   "undo": {
+    "never": "Ini sendiri sudah pembatalan"
+   },
+   "permission": "inspection:inspection:cancel",
+   "hidden": true
+  },
+  "inspection.inspection.create": {
+   "title": "Buat pemeriksaan",
+   "resource": "inspection",
+   "kind": "create",
+   "call": {
+    "method": "POST",
+    "path": "/inspection",
+    "headers": {
+     "Prefer": "handling=strict"
+    },
+    "idempotent": true,
+    "keptFor": "forever"
+   },
+   "input": {
+    "subject": {
+     "type": "text",
+     "title": "Yang diperiksa",
+     "maxLength": 300
+    },
+    "opensAt": {
+     "type": "datetime",
+     "title": "Bisa dikerjakan mulai"
+    },
+    "dueAt": {
+     "type": "datetime",
+     "title": "Batas pengerjaan",
+     "required": true
+    },
+    "closesAt": {
+     "type": "datetime",
+     "title": "Ditutup pada"
+    },
+    "sheetVersion": {
+     "type": "reference",
+     "title": "Lembar periksa",
+     "to": "inspection.sheetVersion",
+     "required": true
+    },
+    "site": {
+     "type": "reference",
+     "title": "Lokasi",
+     "to": "inspection.site",
+     "required": true
+    },
+    "inspector": {
+     "type": "reference",
+     "title": "Petugas",
+     "to": "inspection.person"
+    }
+   },
+   "output": {
+    "record": {
+     "type": "record",
+     "title": "Pemeriksaan",
+     "to": "inspection.inspection"
+    },
+    "done": {
+     "type": "text",
+     "title": "Nomor pelaksanaan",
+     "at": "header:X-Action-Id",
+     "hidden": true
+    }
+   },
+   "emits": [
+    "inspection.inspection.created"
+   ],
+   "refusals": [],
+   "undo": {
+    "never": "Datanya tidak bisa dihapus."
+   },
+   "permission": "inspection:inspection:create",
+   "example": {
+    "subject": "Pemeriksaan rak penyimpanan",
+    "dueAt": "2030-01-01T00:00:00Z",
+    "sheetVersion": {
+     "id": "ver-terima-1"
+    },
+    "site": {
+     "id": "gudang-pusat"
+    },
+    "inspector": {
+     "id": "usr-wawan"
+    }
+   }
+  }
+ },
+ "queries": {
+  "inspection.person.find": {
+   "title": "Cari pengguna",
+   "resource": "person",
+   "call": {
+    "method": "GET",
+    "path": "/person"
+   },
+   "filters": [
+    "name",
+    "loginName",
+    "photo",
+    "phone",
+    "status",
+    "statusReason"
+   ],
+   "permission": "inspection:person:list"
+  },
+  "inspection.role.find": {
+   "title": "Cari peran",
+   "resource": "role",
+   "call": {
+    "method": "GET",
+    "path": "/role"
+   },
+   "filters": [
+    "name",
+    "description",
+    "reach",
+    "status"
+   ],
+   "permission": "inspection:role:list"
+  },
+  "inspection.feature.find": {
+   "title": "Cari fitur",
+   "resource": "feature",
+   "call": {
+    "method": "GET",
+    "path": "/feature"
+   },
+   "filters": [
+    "name",
+    "module"
+   ],
+   "permission": "inspection:feature:list"
+  },
+  "inspection.roleRight.find": {
+   "title": "Cari hak peran",
+   "resource": "roleRight",
+   "call": {
+    "method": "GET",
+    "path": "/roleRight"
+   },
+   "filters": [
+    "canCreate",
+    "canRead",
+    "canUpdate",
+    "canDelete",
+    "canApprove",
+    "role",
+    "feature"
+   ],
+   "permission": "inspection:roleRight:list"
+  },
+  "inspection.roleGrant.find": {
+   "title": "Cari pemberian peran",
+   "resource": "roleGrant",
+   "call": {
+    "method": "GET",
+    "path": "/roleGrant"
+   },
+   "filters": [
+    "reaches",
+    "startDate",
+    "endDate",
+    "reason",
+    "person",
+    "role",
+    "site",
+    "region"
+   ],
+   "permission": "inspection:roleGrant:list"
+  },
+  "inspection.region.find": {
+   "title": "Cari wilayah",
+   "resource": "region",
+   "call": {
+    "method": "GET",
+    "path": "/region"
+   },
+   "filters": [
+    "name"
+   ],
+   "permission": "inspection:region:list"
+  },
+  "inspection.site.find": {
+   "title": "Cari lokasi",
+   "resource": "site",
+   "call": {
+    "method": "GET",
+    "path": "/site"
+   },
+   "filters": [
+    "name",
+    "closedOn",
+    "region"
+   ],
+   "permission": "inspection:site:list"
+  },
+  "inspection.sheet.find": {
+   "title": "Cari lembar periksa",
+   "resource": "sheet",
+   "call": {
+    "method": "GET",
+    "path": "/sheet"
+   },
+   "filters": [
+    "name",
+    "status"
+   ],
+   "permission": "inspection:sheet:list"
+  },
+  "inspection.sheetVersion.find": {
+   "title": "Cari versi lembar periksa",
+   "resource": "sheetVersion",
+   "call": {
+    "method": "GET",
+    "path": "/sheetVersion"
+   },
+   "filters": [
+    "name",
+    "number",
+    "status",
+    "instruction",
+    "reviewMode",
+    "draftAllowed",
+    "changeNote",
+    "publishedAt",
+    "sheet",
+    "publishedBy"
+   ],
+   "permission": "inspection:sheetVersion:list"
+  },
+  "inspection.inspection.find": {
+   "title": "Cari pemeriksaan",
+   "resource": "inspection",
+   "call": {
+    "method": "GET",
+    "path": "/inspection"
+   },
+   "filters": [
+    "name",
+    "subject",
+    "status",
+    "opensAt",
+    "dueAt",
+    "closesAt",
+    "cancelReason",
+    "sheetVersion",
+    "site",
+    "inspector"
+   ],
+   "permission": "inspection:inspection:list"
+  },
+  "inspection.inspectionRound.find": {
+   "title": "Cari putaran pengisian",
+   "resource": "inspectionRound",
+   "call": {
+    "method": "GET",
+    "path": "/inspectionRound"
+   },
+   "filters": [
+    "name",
+    "number",
+    "startedAt",
+    "savedAt",
+    "submittedAt",
+    "note",
+    "contentHash",
+    "siteSnapshot",
+    "inspectorSnapshot",
+    "inspection",
+    "inspector"
+   ],
+   "permission": "inspection:inspectionRound:list"
+  },
+  "inspection.inspectionAnswer.find": {
+   "title": "Cari jawaban",
+   "resource": "inspectionAnswer",
+   "call": {
+    "method": "GET",
+    "path": "/inspectionAnswer"
+   },
+   "filters": [
+    "fieldCode",
+    "value",
+    "notApplicable",
+    "filledAt",
+    "inspectionRound",
+    "filledBy"
+   ],
+   "permission": "inspection:inspectionAnswer:list"
+  },
+  "inspection.inspectionPhoto.find": {
+   "title": "Cari foto",
+   "resource": "inspectionPhoto",
+   "call": {
+    "method": "GET",
+    "path": "/inspectionPhoto"
+   },
+   "filters": [
+    "fileName",
+    "fileType",
+    "fileSize",
+    "fileUrl",
+    "uploadedAt",
+    "removedAt",
+    "inspectionAnswer",
+    "uploadedBy"
+   ],
+   "permission": "inspection:inspectionPhoto:list"
+  },
+  "inspection.inspectionDecision.find": {
+   "title": "Cari keputusan pengawas",
+   "resource": "inspectionDecision",
+   "call": {
+    "method": "GET",
+    "path": "/inspectionDecision"
+   },
+   "filters": [
+    "decision",
+    "note",
+    "decidedAt",
+    "level",
+    "inspectionRound",
+    "reviewer"
+   ],
+   "permission": "inspection:inspectionDecision:list"
+  },
+  "inspection.inspectionHistory.find": {
+   "title": "Cari riwayat pemeriksaan",
+   "resource": "inspectionHistory",
+   "call": {
+    "method": "GET",
+    "path": "/inspectionHistory"
+   },
+   "filters": [
+    "fromStatus",
+    "toStatus",
+    "occurredAt",
+    "reason",
+    "inspection",
+    "inspector",
+    "actor"
+   ],
+   "permission": "inspection:inspectionHistory:list"
+  },
+  "inspection.auditLog.find": {
+   "title": "Cari catatan audit",
+   "resource": "auditLog",
+   "call": {
+    "method": "GET",
+    "path": "/auditLog"
+   },
+   "filters": [
+    "occurredAt",
+    "action",
+    "objectType",
+    "objectKey",
+    "objectName",
+    "reason",
+    "actor"
+   ],
+   "permission": "inspection:auditLog:list"
+  }
+ }
+}

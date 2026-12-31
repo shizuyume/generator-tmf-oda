@@ -1,0 +1,49 @@
+# Pemeriksaan satu jenis barang yang datang, oleh petugas di gudang. Dimulai alur pembelian untuk setiap baris, atau oleh orang.
+apiVersion: flow/v1
+kind: Flow
+name: periksa-barang
+title: Pemeriksaan barang
+description: Menugaskan petugas gudang, lalu menunggu hasil pemeriksaannya.
+owner: { role: pengelola-proses }
+
+start:
+  manual:
+    ask:                                       # menurut urutannya di form
+      - { name: order, type: reference, to: procurement.purchaseOrder, title: Pembelian, required: true }
+      - { name: sku, type: text, title: Kode barang, required: true }
+  about: start.order                           # prosesnya tampil di halaman pembelian itu
+  key: { text: "{start.order.id}/{start.sku}" }
+  next: plan
+
+steps:
+  - id: plan
+    title: Tugaskan pemeriksaan
+    type: action
+    action: inspection.inspection.create
+    input:                                     # record yang dipilih penyusun alur; bisa diganti di kanvas
+      sheetVersion: { value: { id: ver-terima-1, name: Penerimaan barang } }
+      site: { value: { id: gudang-pusat, name: Gudang pusat } }
+      inspector: { value: { id: usr-wawan, name: Wawan Setiawan } }
+      subject: { text: "{start.order.name} · {start.sku}" }
+      dueAt: { from: now, plus: 2d }
+    next: result
+
+  - id: result
+    title: Tunggu hasil pemeriksaan
+    type: waitEvent
+    event: inspection.inspection.stateChanged
+    match: { event.id: steps.plan.record.id }
+    when: { any: [{ field: event.status, is: Completed }, { field: event.status, is: Expired }, { field: event.status, is: Cancelled }] }
+    due: 3d
+    overdue: { next: attention }
+    next: passed
+
+  - id: passed
+    title: Selesai diperiksa?
+    type: decision
+    branches:
+      - { title: Selesai diperiksa, when: { all: [{ field: steps.result.status, is: Completed }] }, next: done }
+    otherwise: { title: Tidak diperiksa, next: missed }
+
+  - { id: done, title: Barang diperiksa, type: end }
+  - { id: missed, title: Barang tidak diperiksa, type: end, as: stopped }

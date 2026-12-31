@@ -29,7 +29,8 @@
         "autoNumber": { "type": "string", "pattern": "^[^{}]*(\\{(yyyy|yy|MM|dd)\\}[^{}]*)*\\{0+\\}[^{}]*$" },
         "accept": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["image/jpeg", "image/png", "application/pdf"] } },
         "maxSizeKb": { "type": "integer", "minimum": 1 },
-        "public": { "type": "boolean" }
+        "public": { "type": "boolean" },
+        "personal": { "description": "In a solution: somebody's own data, which the history of a process does not show.", "type": "boolean" }
       }
     },
     "collection": {
@@ -76,10 +77,98 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["name"],
-            "properties": { "name": { "$ref": "#/$defs/ident" }, "optional": { "type": "boolean" } }
+            "properties": {
+              "name": { "$ref": "#/$defs/ident" },
+              "optional": { "type": "boolean" },
+              "type": {
+                "description": "In a solution, of an action with effects: this is no attribute of the record; the effects use it as ask.<name>.",
+                "enum": ["text", "number", "integer", "boolean", "date", "datetime"]
+              },
+              "label": { "type": "string", "minLength": 1 },
+              "help": { "type": "string", "minLength": 1 },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "maxLength": { "type": "integer", "minimum": 1 }
+            },
+            "if": { "not": { "required": ["type"] } },
+            "then": { "not": { "anyOf": [{ "required": ["label"] }, { "required": ["help"] }, { "required": ["min"] }, { "required": ["max"] }, { "required": ["maxLength"] }] } }
           }
         ]
       }
+    },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "spot": {
+      "description": "a.b, list[] (every row), list[0], list[role=owner] (the first that fits).",
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?(\\.[a-z][A-Za-z0-9]*(\\[([0-9]*|[^\\]=]+=[^\\]]+)\\])?)*$"
+    },
+    "value": {
+      "description": "A value as it is, now, me, null, or what is somewhere else.",
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from"],
+          "properties": { "from": { "$ref": "#/$defs/spot" }, "or": { "$ref": "#/$defs/scalar" } }
+        }
+      ]
+    },
+    "values": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/spot" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+    "effect": {
+      "description": "In a solution: what the action does to other records of the domain, in the same transaction (docs/app-contract.md, 1.7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["do"],
+      "properties": {
+        "do": { "enum": ["change", "add", "subtract", "create", "append"] },
+        "each": { "$ref": "#/$defs/spot" },
+        "when": { "type": "object", "minProperties": 1 },
+        "record": {
+          "oneOf": [
+            { "$ref": "#/$defs/spot" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["find", "where"],
+              "properties": {
+                "find": { "$ref": "#/$defs/resourceName" },
+                "where": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": { "$ref": "#/$defs/spot" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "$ref": "#/$defs/value" },
+                      { "type": "object", "additionalProperties": false, "required": ["same"], "properties": { "same": { "$ref": "#/$defs/spot" } } }
+                    ]
+                  }
+                },
+                "none": { "$ref": "#/$defs/code" }
+              }
+            }
+          ]
+        },
+        "none": { "$ref": "#/$defs/code" },
+        "refuse": { "$ref": "#/$defs/code" },
+        "from": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "to": { "type": "string", "minLength": 1 },
+        "set": { "$ref": "#/$defs/values" },
+        "field": { "$ref": "#/$defs/spot" },
+        "amount": { "$ref": "#/$defs/value" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "fill": { "$ref": "#/$defs/values" },
+        "resource": { "$ref": "#/$defs/resourceName" },
+        "as": { "$ref": "#/$defs/ident" },
+        "list": { "$ref": "#/$defs/spot" }
+      },
+      "allOf": [
+        { "if": { "properties": { "do": { "const": "change" } } }, "then": { "required": ["record"], "anyOf": [{ "required": ["to"] }, { "required": ["set"] }] } },
+        { "if": { "properties": { "do": { "enum": ["add", "subtract"] } } }, "then": { "required": ["record", "field", "amount"] } },
+        { "if": { "properties": { "do": { "const": "create" } } }, "then": { "required": ["resource", "set"] } },
+        { "if": { "properties": { "do": { "const": "append" } } }, "then": { "required": ["list", "set"] } }
+      ]
     },
     "setValue": { "description": "now, me, null, or a value.", "type": ["string", "number", "boolean", "null"] },
     "set": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/ident" }, "additionalProperties": { "$ref": "#/$defs/setValue" } },
@@ -119,6 +208,7 @@
         },
         "confirm": { "type": "string", "minLength": 1 },
         "done": { "type": "string", "minLength": 1 },
+        "effects": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/effect" } },
         "hint": { "description": "In a solution: what it is for, in the list of what the component can do.", "type": "string", "minLength": 1 },
         "refusals": {
           "description": "In a solution: what the codes it refuses with mean, for people.",
@@ -677,10 +767,18 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["name", "resource"],
+              "required": ["name"],
+              "oneOf": [
+                { "required": ["resource"] },
+                { "required": ["external"], "not": { "anyOf": [{ "required": ["where"] }, { "required": ["from"] }, { "required": ["until"] }, { "required": ["has"] }, { "required": ["initial"] }] } }
+              ],
               "properties": {
                 "name": { "$ref": "#/$defs/ident" },
                 "resource": { "type": "string" },
+                "external": {
+                  "description": "In a solution: a record of another component, which references in solution.yaml names. It is kept with its id, name and address.",
+                  "const": true
+                },
                 "required": { "type": "boolean" },
                 "label": { "type": "string", "minLength": 1 },
                 "where": { "$ref": "#/$defs/fitting" },
@@ -707,6 +805,20 @@
           "operations": { "type": "array", "items": { "enum": ["list", "create", "retrieve", "update", "delete"] }, "uniqueItems": true },
           "events": { "type": "array", "items": { "enum": ["Create", "AttributeValueChange", "StateChange", "Delete"] }, "uniqueItems": true },
           "examples": { "type": "array", "items": { "type": "object" } },
+          "editable": {
+            "description": "The statuses in which a record can be changed and deleted; in the others only its actions change it (409 status). Without it: always.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "offers": {
+            "description": "In a solution: create = making a record is an action that flows can choose; taking it back deletes the record.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["create"] }
+          },
           "label": { "type": "string", "minLength": 1 },
           "plural": { "type": "string", "minLength": 1 },
           "unique": {

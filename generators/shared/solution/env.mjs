@@ -57,12 +57,31 @@ const PLACEHOLDER = /USER:PASSWORD@/;
 export const MIN_SECRET = 32;
 export const MIN_KEY = 16;
 
-/** One database for all, or one for each service: its name in the address of .env. */
-export function databaseURL(url, database, several) {
+/** What the address of one of several databases is called in .env: DATABASE_URL_SHOP_FRONT is that of shop_front. */
+export const ofDatabase = (key, database) => `${key}_${database.toUpperCase()}`;
+
+/**
+ * The address of a database: the one .env names. With one for each service that is the server and the account, and the
+ * database has its own name there, unless .env has an address for it alone (ofDatabase): one that was there before.
+ */
+export function databaseURL(values, key, database, several) {
+  const url = values[key];
+  if (several && values[ofDatabase(key, database)]) return values[ofDatabase(key, database)];
   if (!url || !several) return url;
   const u = new URL(url);
   u.pathname = `/${database}`;
   return u.toString();
+}
+
+/**
+ * Both addresses of a database, for whatever runs on it. The migrations go where the data is: a database with an address
+ * of its own is migrated there, and not at the server MIGRATE_DATABASE_URL names for the others, unless
+ * MIGRATE_DATABASE_URL_<DATABASE> names an account for it.
+ */
+export function addressesOf(values, database, several) {
+  const own = databaseURL(values, 'DATABASE_URL', database, several);
+  const elsewhere = several && values[ofDatabase('DATABASE_URL', database)] && !values[ofDatabase('MIGRATE_DATABASE_URL', database)];
+  return { DATABASE_URL: own, MIGRATE_DATABASE_URL: (!elsewhere && databaseURL(values, 'MIGRATE_DATABASE_URL', database, several)) || own };
 }
 
 /**
@@ -125,9 +144,11 @@ export function envExample(model) {
     several
       ? `# PostgreSQL. Every service has a database of its own (${databases.join(', ')}): this address names the server and the`
       : `# PostgreSQL. The database has to exist: \`tmfgen solution run <app> --create-database\` makes it.`,
-    ...(several ? ['# account, and run puts the name of each database in it. `run --create-database` makes them.'] : []),
+    ...(several ? ['# account, and run puts the name of each database in it. `run --create-database` makes them. One that is there under another',
+      `# name or elsewhere has an address of its own: ${databases.map((d) => ofDatabase('DATABASE_URL', d)).join(', ')}`] : []),
     `DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/${databases[0]}?sslmode=disable`,
     '# An account that may change tables, for the migrations; empty = DATABASE_URL',
+    ...(several ? [`# A database with an address of its own is migrated there; its account: ${databases.map((d) => ofDatabase('MIGRATE_DATABASE_URL', d)).join(', ')}`] : []),
     'MIGRATE_DATABASE_URL=',
     '',
     `# Signs what the processes ask one another: at least ${MIN_SECRET} characters. Empty = a new one for every run`,

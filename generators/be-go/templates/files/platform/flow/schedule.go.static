@@ -1,0 +1,131 @@
+package flow
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+
+	"example.com/svc/internal/platform/flow/rules"
+	"example.com/svc/internal/platform/when"
+)
+
+// nextOf is when a version begins by itself after t; nil when it does not.
+func (e *Engine) nextOf(d *rules.Document, t time.Time) *time.Time {
+	if d.Start.Schedule == nil {
+		return nil
+	}
+	next := d.Start.Schedule.Next(t, e.Zone)
+	if next.IsZero() {
+		return nil
+	}
+	return &next
+}
+
+// setNext has a flow wait for the next moment of the version it follows now. A moment that has passed and that nobody
+// has seen yet stays: it was missed, and is made good once.
+func (e *Engine) setNext(tx *gorm.DB, flow string, d *rules.Document) error {
+	now, err := clock(tx)
+	if err != nil {
+		return err
+	}
+	next := e.nextOf(d, now)
+	if next == nil {
+		return tx.Exec(`UPDATE "flow_flow" SET "next_at" = NULL WHERE "id" = ? AND "next_at" IS NOT NULL`, flow).Error
+	}
+	return tx.Exec(`UPDATE "flow_flow" SET "next_at" = ? WHERE "id" = ? AND ("next_at" IS NULL OR "next_at" > clock_timestamp())`, *next, flow).Error
+}
+
+// onTime begins the flows whose moment has come. However many moments passed while no process of the application ran, or
+// while the flow was paused, a flow begins once, and then waits for the next one that is still to come.
+func (e *Engine) onTime(ctx context.Context) error {
+	for more := true; more; {
+		err := e.inTx(ctx, func(tx *gorm.DB) error {
+			more = false
+			var flow string
+			var version int
+			// another process of the application that looks at the same time takes another flow
+			err := tx.Raw(`SELECT "id", "current" FROM "flow_flow" WHERE "next_at" <= clock_timestamp() AND "current" IS NOT NULL AND NOT "paused"
+				ORDER BY "next_at" LIMIT 1 FOR UPDATE SKIP LOCKED`).Row().Scan(&flow, &version)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			more = true
+			doc, err := e.document(tx, flow, version)
+			if err != nil {
+				return err
+			}
+			now, err := clock(tx)
+			if err != nil {
+				return err
+			}
+			scope := when.Scope{Data: map[string]any{"start": map[string]any{}, "now": now.UTC().Format(when.Instant)}, Zone: e.Zone}
+			if doc.Start.Schedule != nil && doc.Begins(scope) == when.Yes {
+				_, err = e.begin(ctx, tx, birth{flow: flow, version: version, start: map[string]any{}, by: started{Kind: "schedule"}})
+				var running errRunning
+				if errors.As(err, &running) { // the flow says that there may be only one at a time
+					e.Logger.InfoContext(ctx, "flow: the one before is still under way, so this time none begins", "flow", flow, "process", running.id)
+				} else if err != nil {
+					return err
+				}
+			}
+			var next any
+			if t := e.nextOf(doc, now); t != nil {
+				next = *t
+			}
+			return tx.Exec(`UPDATE "flow_flow" SET "next_at" = ? WHERE "id" = ?`, next, flow).Error
+		})
+		if err != nil {
+			return err
+		}
+		if more {
+			e.nudge()
+		}
+	}
+	return nil
+}
+
+// forgive forgets the moments a flow has missed: what was held is dropped, and so are they.
+func (e *Engine) forgive(tx *gorm.DB, flow string) error {
+	f, err := flowByID(tx, flow, true)
+	if err != nil || !f.Current.Valid || !f.NextAt.Valid {
+		return err
+	}
+	d, err := e.document(tx, flow, int(f.Current.Int64))
+	if err != nil {
+		return err
+	}
+	if err := tx.Exec(`UPDATE "flow_flow" SET "next_at" = NULL WHERE "id" = ?`, flow).Error; err != nil {
+		return err
+	}
+	return e.setNext(tx, flow, d)
+}
+
+// waitForTime gives the flows that have no moment yet, though they should, their next one: they were published
+// before this service knew of schedules.
+func (e *Engine) waitForTime(tx *gorm.DB) error {
+	var there []struct {
+		ID      string
+		Current int
+	}
+	if err := tx.Raw(`SELECT "id", "current" FROM "flow_flow" WHERE "current" IS NOT NULL AND "next_at" IS NULL`).Scan(&there).Error; err != nil {
+		return err
+	}
+	for _, f := range there {
+		d, err := e.document(tx, f.ID, f.Current)
+		if err != nil {
+			return err
+		}
+		if d.Start.Schedule != nil {
+			if err := e.setNext(tx, f.ID, d); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

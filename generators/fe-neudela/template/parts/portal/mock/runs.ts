@@ -15,6 +15,7 @@ import { STATUS_CODES } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { putAt, readRecord, splitId, valueAt, writeRecord } from '../src/portal/shape.ts';
+import { nextOf } from './schedule.ts';
 import { bodyOf, madeRecord, send, state, whoAsks } from './portal.ts';
 import type { MockCollection, MockComponent, PortalMock, Processes, Who } from './portal.ts';
 import { OPERATORS, clean, compare, comparisons, holds, idIn, isEmpty, iso, numberIn, read, sideOf, spanOf, taken, unitIn, valueOf } from './values.ts';
@@ -1311,7 +1312,21 @@ export function runsMock(mock: PortalMock, seed: ProcessSeed = { language: 'id',
       if (changed) settle(run);
     }
   }
-  const timer = setInterval(sweep, 400);
+  /** The flows that begin at a time of day, with when each of them does next. */
+  const moments = new Map<string, { version: number; at: Date | null }>();
+  function onTime() {
+    for (const flow of versions.keys()) {
+      const version = newest(flow);
+      const doc = versions.get(flow)!.get(version)!;
+      const { schedule } = doc.start ?? {};
+      const known = moments.get(flow);
+      if (!schedule) { moments.delete(flow); continue; }
+      if (known?.version === version && known.at && known.at <= new Date()) begin(doc, version, {}, { kind: 'schedule', title: null, who: null }, null, {});
+      else if (known?.version === version) continue;
+      moments.set(flow, { version, at: nextOf(schedule) });
+    }
+  }
+  const timer = setInterval(() => { sweep(); onTime(); }, 400);
   timer.unref?.();
 
   // ── requests ──

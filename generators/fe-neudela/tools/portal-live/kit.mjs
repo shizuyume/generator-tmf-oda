@@ -1,9 +1,8 @@
 // kit.mjs — what the parts of portal-live.mjs share besides ../portalLiveKit.mjs: the records and processes of Penjualan as
 // its services have them, put there by an outside system, and the pages of the portal as people use them.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { sleep } from '../portalLiveKit.mjs';
+import { askingOf, endings, pagesOf } from './pages.mjs';
 
 export const PARTY = '/tmf-api/partyManagement/v5';
 export const CATALOG = '/tmf-api/productCatalogManagement/v5';
@@ -18,26 +17,10 @@ export function tools({ live, browser }) {
   const { base, values, check, part, psql, split } = live;
   const { shot } = browser;
   const { received, refused, open, signIn, enter } = live.people(browser);
-  let faults = 0;
 
   // ── asked without a browser ──
 
-  /** What an outside system does with its key. It throws when it is refused, unless `status` says that is what is wanted. */
-  async function api(method, at, body, { key, status, headers = {} } = {}) {
-    const res = await fetch(base + at, { method, headers: { 'Content-Type': 'application/json', 'X-API-Key': values.API_KEY, ...(key ? { 'Idempotency-Key': key } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const answer = await res.json().catch(() => null);
-    if (status ? res.status !== status : !res.ok) throw new Error(`${method} ${at}: ${res.status} ${JSON.stringify(answer)}`);
-    return answer;
-  }
-  /** Asks until it is so; gives what it was, or the last thing there was. */
-  async function until(ask, ok, ms = 45_000) {
-    let last;
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) {
-      last = await ask();
-      if (ok(last)) return last;
-    }
-    return last;
-  }
+  const { api, until } = askingOf({ base, values });
   let count = 0;
   const named = (name) => `${name} ${crypto.randomBytes(2).toString('hex')}${count += 1}`;
   const customer = async (name = named('PT Uji')) => { const { id } = await api('POST', `${PARTY}/organization`, { '@type': 'Organization', name, organizationType: 'Kontraktor' }); return { id, name }; };
@@ -79,48 +62,11 @@ export function tools({ live, browser }) {
     return () => api('POST', `${FLOW}/flow/${FLOW_ID}/publish`, { version: now.version.number, note: 'Kembali' }, { key: crypto.randomUUID() });
   }
 
-  // ── in a browser ──
-
-  const button = (page, name) => page.getByRole('button', { name, exact: true });
-  const dialog = (page) => page.getByRole('dialog');
-  const rows = (page) => page.locator('.lt-table[aria-busy="false"] tbody tr');
-  const heading = (page, name) => page.getByRole('heading', { level: 1, name });
-  const content = (page) => page.locator('.lab-content').innerText();
-  const settled = (page) => page.waitForFunction(() => !document.querySelector('.lab-content [aria-busy="true"]'));
-  const go = async (page, route) => { await page.goto(base + route); await page.locator('.lab-shell').waitFor(); };
-  const at = (page) => page.url().slice(base.length);
-  const toast = (page) => page.locator('.lab-toast').first().innerText();
-  /** Chooses from the picker of a group by a text: the option there is, as people read it. */
-  const pick = async (page, group, text) => {
-    const box = page.getByRole('group', { name: group }).getByRole('combobox').first();
-    await box.click();
-    await box.fill(text);
-    const option = page.getByRole('option').filter({ hasText: text }).first();
-    await option.waitFor();
-    const said = await option.innerText();
-    await option.click();
-    return said;
-  };
-  /** One of the few there are to choose from, by its name. */
-  const choose = async (page, group, name) => { await page.getByRole('group', { name: group }).locator('button, [tabindex]').first().click(); await page.getByRole('option', { name, exact: true }).click(); };
+  const pages = pagesOf(base);
+  const { button, dialog, rows, heading, content, settled, go, at, toast, pick, choose } = pages;
   return {
     base, values, check, sleep, psql, split, shot, api, until, named, customer, product, level, orderOf, place, orderAt, runsOf, runOf, taskOf, billsOf, flowWith,
     button, dialog, rows, heading, content, settled, go, at, toast, pick, choose, part, open, signIn, enter,
-    /** After every part: nothing was refused that should not have been, and the console is clean. */
-    after(name) {
-      check(`${name}: no request was refused that the portal could have known about, and none went to another site`, refused.length === 0, [...new Set(refused)].slice(0, 12));
-      refused.length = 0;
-      const news = [...new Set(browser.faults.slice(faults))];
-      faults = browser.faults.length;
-      check(`${name}: no error in the browser`, news.length === 0, news.join(' | '));
-    },
-    /** At the end: what browsers got, and what the portal was built into. */
-    received(dist, hidden, out) {
-      if (!fs.existsSync(dist)) return; // it never got so far
-      const leaks = received.filter(([, text]) => hidden.some((s) => text.includes(s)) || /\beyJ[\w-]{8,}\.eyJ/.test(text) || /postgres(ql)?:\/\//.test(text)).map(([at_]) => at_);
-      const files = fs.readdirSync(dist, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
-      const built = files.filter((f) => { const text = fs.readFileSync(f, 'latin1'); return hidden.some((s) => text.includes(s)) || text.includes(out) || text.includes(out.split(path.sep).join('/')); });
-      check(`no secret, no token and no address of the database in ${received.length} answers and ${files.length} files`, received.length > 20 && !leaks.length && !built.length, [...new Set(leaks), ...built]);
-    },
+    ...endings({ live, browser, received, refused }),
   };
 }

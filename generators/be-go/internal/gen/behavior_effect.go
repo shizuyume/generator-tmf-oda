@@ -109,7 +109,7 @@ func (w *behaving) target(where string, e *ir.BehaviorEffect, out *effect.Effect
 // reference finds what a path leads to that has to be a reference.
 func (w *behaving) reference(where, path string, s scoped) *Spot {
 	m, place := s.res.Root, path
-	if rest, ok := cutItem(path); ok {
+	if rest, ok := cutItem(path); ok && (s.item != nil || !m.hasItem()) {
 		if s.item == nil {
 			w.wrong(where, "there is no item here; that is a row of each")
 			return nil

@@ -6,6 +6,7 @@
  * once ids and times are masked.
  *
  *   SOLUTION_TEST_DATABASE_URL=postgres://…/<name>_test node generators/shared/solution/tools/solution-live.mjs penjualan
+ *   … solution-live.mjs pengadaan                      another application, with the story it has
  *   … solution-live.mjs penjualan --only one|split     one shape: its story, and nothing to compare
  *   … solution-live.mjs penjualan --keep               leaves the logs, the answers and the tables of both shapes
  *
@@ -47,7 +48,8 @@ for (const [there, what] of [[fs.existsSync(DOCUMENTS), `no ${DOCUMENTS}`], [!sp
   process.exit(0);
 }
 
-const { story, split, rights } = await import(`./live/${app}.mjs`);
+// races: the beginnings of numbers that go to whoever comes first, when things happen side by side
+const { story, split, rights, races = [] } = await import(`./live/${app}.mjs`);
 const { port } = yaml.load(fs.readFileSync(path.join(SPECS, 'solutions', app, 'solution.yaml'), 'utf8'));
 const ROOT = path.join(WORK, 'solution-live');
 const RESULTS = path.join(ROOT, 'results');
@@ -148,7 +150,7 @@ const masked = (names) => (text) => {
   let out = text;
   for (const [id, name] of names) out = out.split(id).join(`<${name}>`);
   return out.replace(TIME, '<time>').replace(SPOKEN, '<time>').replace(/\$argon2id\$[^"\\]+/g, '<password>').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<id>')
-    .replace(/"expiresIn":\d+/g, '"expiresIn":"<seconds>"').replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b(ORD|INV)-\d{6}-/g, '$1-<month>-').replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
+    .replace(/"expiresIn":\d+/g, '"expiresIn":"<seconds>"').replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b([A-Z]{2,5})-\d{6}-(\d+)/g, (_, kind, number) => `${kind}-<month>-${races.includes(kind) ? '<number>' : number}`).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
 };
 
 /**
@@ -257,6 +259,12 @@ class Told {
         ...(flows ? [`select 'heard ' || count(*) from flow_event where state = 'waiting';`, `select 'processes ' || count(*) from flow_run where status in ('running', 'undoing');`] : [])].join('\n'));
       return { ok: left.every((l) => l.endsWith(' 0')), value: true, left };
     });
+  }
+
+  /** The time a step of a flow waits for has come, for every process that is there now. */
+  comes(step) {
+    const moved = psql(`update flow_step set due_at = now(), wait = jsonb_set(wait, '{until}', to_jsonb(now())) where step = '${step}' and ended_at is null and wait ->> 'until' is not null returning 1;`);
+    if (!String(moved).trim()) throw new Broken(`nothing waits at ${step}`);
   }
 
   tables() { return tables(); }

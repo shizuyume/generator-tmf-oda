@@ -49,15 +49,26 @@ const subscribe = (listener: () => void) => {
   return () => { listeners.delete(listener); };
 };
 
+/** The app that shows a page of this one (federation/host.ts), if there is one: it knows who the user is. */
+let host: { ended?: () => void; refused?: () => void } | undefined;
+export function lend(access: Access, to: { ended?: () => void; refused?: () => void }) {
+  if (!host) {
+    unauthorized.add(() => host?.ended?.());
+    forbidden.add(() => host?.refused?.());
+  }
+  host = to;
+  if (JSON.stringify(access) !== JSON.stringify(state.access)) set({ access, ended: false, signedOut: false });
+}
+
 if (ACCESS) {
   unauthorized.add(() => {
-    if (state.ended || state.signedOut) return;
+    if (host || state.ended || state.signedOut) return;
     set(SESSION && !state.access ? { ...state, signedOut: true } : { ...state, ended: true });
   });
   // what somebody may no longer do is not offered any more, without signing in again
-  forbidden.add(() => { void askAccess(); });
+  forbidden.add(() => { if (!host) void askAccess(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.access && !state.ended && Date.now() - contact.at > LOOK_AGAIN_MS) void askAccess();
+    if (!host && !document.hidden && state.access && !state.ended && Date.now() - contact.at > LOOK_AGAIN_MS) void askAccess();
   });
 }
 

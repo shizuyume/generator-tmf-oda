@@ -51,5 +51,16 @@ export async function startBrowser({ shots } = {}) {
     return page;
   }
   const shot = async (page, name, full = true) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: full, animations: 'disabled' }); };
-  return { visit, shot, faults, stop: () => browser.close() };
+  /** With --shots: every page that is still open, as it was when something failed, and what it says. */
+  const failing = async (name) => {
+    if (!shots) return;
+    const open = browser.contexts().flatMap((c) => c.pages());
+    for (const [i, page] of open.entries()) {
+      const file = `failed-${name.replace(/[^\w]+/g, '-')}-${i}`;
+      await shot(page, file, false).catch(() => {});
+      await page.locator('body').innerText().then((t) => fs.writeFileSync(path.join(shots, `${file}.txt`), `${page.url()}\n${t}`), () => {});
+      await page.context().close().catch(() => {});
+    }
+  };
+  return { visit, shot, faults, failing, stop: () => browser.close() };
 }

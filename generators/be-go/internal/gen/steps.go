@@ -20,9 +20,9 @@ const RefuseExists = "exists"
 
 // stepWords are what only a step of a domain is refused with, and why some steps are not taken back by themselves.
 var stepWords = map[string]map[string]string{
-	"en": {RefuseExists: "There is such a record already", "made": "What it has made stays; change or delete that instead.",
+	"en": {RefuseExists: "There is such a record already", "make": "Make %s", "kept": "A record cannot be deleted.", "made": "What it has made stays; change or delete that instead.",
 		"others": "It changes other records as well, and those are not put back by themselves."},
-	"id": {RefuseExists: "Data seperti itu sudah ada", "made": "Data yang dibuatnya tetap ada; ubah atau hapus data itu.",
+	"id": {RefuseExists: "Data seperti itu sudah ada", "make": "Buat %s", "kept": "Datanya tidak bisa dihapus.", "made": "Data yang dibuatnya tetap ada; ubah atau hapus data itu.",
 		"others": "Ini juga mengubah data lain, dan data itu tidak dikembalikan dengan sendirinya."},
 }
 
@@ -44,11 +44,22 @@ func (c *Component) applySteps(doc *ir.Document) error {
 	out := &Behavior{Words: maps.Clone(refusals[lang]), Nobody: nobody[lang]}
 	out.Words[RefuseExists] = words[RefuseExists]
 	var errs []error
+	carried := c.carrying(lang)
 	for _, r := range c.Resources {
 		for _, a := range r.Actions {
 			where := r.Name + ".actions." + a.Name
 			a.Full = c.Package + "." + r.Camel() + "." + a.Name
 			c.addPart(PartJournal)
+			if len(a.Spec.Effects) > 0 {
+				if d := carried.step(r, a); d != nil {
+					out.Actions = append(out.Actions, d)
+				}
+				continue
+			}
+			if i := slices.IndexFunc(a.Spec.Ask, func(q ir.AskSpec) bool { return q.Type != "" }); i >= 0 {
+				errs = append(errs, fmt.Errorf("%s.ask.%s: it is no attribute (type), so only effects use it, and there are none", where, a.Spec.Ask[i].Name))
+				continue
+			}
 			undo, err := c.undoOf(r, a, words)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s.undo: %w", where, err))
@@ -59,6 +70,15 @@ func (c *Component) applySteps(doc *ir.Document) error {
 			}
 		}
 	}
+	for _, r := range c.Resources {
+		if slices.Contains(doc.App.Resources[r.Name].Offers, "create") {
+			if d := carried.offer(r, doc.App.Resources[r.Name].Label, words); d != nil {
+				out.Actions = append(out.Actions, d)
+			}
+		}
+	}
+	out.Resources = carried.done()
+	errs = append(errs, carried.errs...)
 	for _, d := range out.Actions {
 		errs = append(errs, c.stepChecks(out, d)...)
 	}
@@ -185,14 +205,22 @@ func (c *Component) stepChecks(out *Behavior, d *Doing) []error {
 		}
 	}
 	for code := range d.Refusals {
-		if !slices.Contains(d.Codes(), code) && code != effect.RefuseChanged {
+		if d.Step != nil && !slices.Contains(d.Codes(), code) && code != effect.RefuseChanged { // of the others: codes
 			errs = append(errs, fmt.Errorf("%s.refusals: nothing refuses with %s", where, code))
 		}
 	}
 	inverse := slices.ContainsFunc(out.Actions, func(x *Doing) bool { return x.Spec.Undo != nil && x.Spec.Undo.Action == d.Name && x.Res == d.Res })
 	asks := slices.ContainsFunc(d.Spec.Ask, func(q ir.BehaviorAsk) bool { return !q.Optional }) || d.Spec.Reason != nil && !d.Spec.Reason.Optional
-	if asks && d.Spec.Example == nil && !inverse {
+	switch {
+	case !asks || d.Spec.Example != nil || inverse:
+	case d.Step != nil: // a definition from before there were solutions stays as it is
+		d.Untried = true
+		c.Warnings = append(c.Warnings, where+": it asks for what the test of every action cannot make up, so that leaves it out; with example: { record: …, input: … } it is tried")
+	default:
 		errs = append(errs, fmt.Errorf("%s: give it an example (example: { record: …, input: … }): it asks for what the test of every action cannot make up", where))
+	}
+	if x := d.Spec.Example; x != nil && d.OnRecord() && x.Record == "" {
+		errs = append(errs, fmt.Errorf("%s.example: say which of the examples it is done to (record: <id>)", where))
 	}
 	return errs
 }

@@ -16,6 +16,9 @@ import (
 const (
 	mostLive  = 10000 // processes that are under way; the others are held until there is room
 	mostLines = 8     // processes that began each other, one after the other
+
+	largestStart = 256 << 10 // bytes a process begins with
+	largestFound = 64 << 10  // bytes a flow reads of what a step found
 )
 
 // birth is what a process begins with.
@@ -39,6 +42,9 @@ type errRunning struct {
 
 func (errRunning) Error() string { return "flow: a process for the same thing is under way" }
 
+// errTooLarge says that a process would have to remember too much.
+var errTooLarge = errors.New("flow: this is too much for a process to begin with")
+
 // begin makes a process and lets it take its first steps. The database sees to it that there is only one
 // for a key, and only one for an event.
 func (e *Engine) begin(ctx context.Context, tx *gorm.DB, b birth) (*process, error) {
@@ -46,12 +52,15 @@ func (e *Engine) begin(ctx context.Context, tx *gorm.DB, b birth) (*process, err
 	if err != nil {
 		return nil, err
 	}
+	if size(b.start) > largestStart {
+		return nil, errTooLarge
+	}
 	now, err := clock(tx)
 	if err != nil {
 		return nil, err
 	}
 	p := &process{doc: doc, flow: b.flow, version: b.version, by: b.by, event: b.event, parent: b.parent, seq: b.seq, line: b.line, now: now,
-		turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}, rev: 1,
+		turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}, over: map[int]bool{}, rev: 1,
 		run: &rules.Run{ID: uuid.NewString(), Status: rules.Held, StartedAt: now, Start: b.start}}
 	scope := when.Scope{Data: map[string]any{"start": b.start}, Zone: e.Zone}
 	p.key = cut(doc.Key(scope), 500)
@@ -141,6 +150,8 @@ func (e *Engine) beginChildren(ctx context.Context, tx *gorm.DB, p *process) err
 			return e.childFails(ctx, tx, p, c.Visit, "gone")
 		case errors.As(err, &running):
 			return e.childFails(ctx, tx, p, c.Visit, "running")
+		case errors.Is(err, errTooLarge):
+			return e.childFails(ctx, tx, p, c.Visit, "too-long")
 		case err != nil:
 			return err
 		}

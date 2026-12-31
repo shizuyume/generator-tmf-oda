@@ -210,7 +210,7 @@ function detail(ctx: Here, step: Step): { kind: 'each' | 'worth' | 'with' | 'thi
   return called ? { kind: 'this', name: fields[name!].title, value: called.name } : undefined;
 }
 
-const scheduleWords = ({ every, on = [], at: hour }: NonNullable<Start['schedule']>) => (every === 'day' ? WORDS.sub.day(hour)
+export const scheduleWords = ({ every, on = [], at: hour }: NonNullable<Start['schedule']>) => (every === 'day' ? WORDS.sub.day(hour)
   : every === 'week' ? WORDS.sub.week(WORDS.list(on.map((d) => WORDS.days[d as keyof typeof WORDS.days] ?? String(d))), hour) : WORDS.sub.month(WORDS.list(on.map(String)), hour));
 
 /** What starts the flow: on its card. */

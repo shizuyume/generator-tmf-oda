@@ -108,6 +108,7 @@ type DoingPlan struct {
 	// Failed is the status of the record it makes when it is refused, for a client that expects a record; FailedAt
 	// is the attribute that has it. Empty when it has none.
 	Failed, FailedAt string
+	Untried          bool // it asks for something, and has no example
 }
 
 // Take is an amount an action takes away from the records of a resource, and what has to stay.

@@ -3,7 +3,7 @@ import { ArrowLeft, Download, Ellipsis, Pause, Pencil, Play, RotateCcw, Trash2 }
 import { NeuronAlert, NeuronBadge, NeuronButton } from 'neudela';
 import DetailHeader from '../components/detail/DetailHeader';
 import type { ToastSeverity } from '../components/Toast';
-import { formatRelativeTime } from '../components/list-table/format';
+import { formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { CURRENCY } from '../portal/components';
 import { usePlace } from '../resource/place';
 import { getErrorMessage, isAborted } from '../service/api';
@@ -123,7 +123,7 @@ export default function FlowHome({ info, catalog, reload, rights, onMessage }: R
         <div className="fw-side">
           <section className="fw-pane" aria-label={WORDS.story.title}>
             <div className="fw-pane__head"><h2>{WORDS.story.title}</h2></div>
-            <div className="fw-pane__body">{ctx && p ? <Story ctx={ctx} p={p} picked={picked} onPick={setPicked} /> : <div className="fw-skel" style={{ height: 160 }} />}{now && <div style={{ marginTop: 16 }}><Counts runs={info.runs} /></div>}</div>
+            <div className="fw-pane__body">{ctx && p ? <Story ctx={ctx} p={p} picked={picked} onPick={setPicked} /> : <div className="fw-skel" style={{ height: 160 }} />}{now && <div style={{ marginTop: 16 }}>{info.description && info.start?.nextAt && <p className="fw-muted">{T.next(formatDateTime(info.start.nextAt))}</p>}<Counts runs={info.runs} /></div>}</div>
           </section>
           {now && (
             <section className="fw-pane" aria-label={T.versions}>

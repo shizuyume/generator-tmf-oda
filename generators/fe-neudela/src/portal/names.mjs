@@ -21,3 +21,5 @@ export const topOf = (at) => /^[@\w-]*/.exec(at)[0];
 
 /** Pages that are not made from records: their addresses, and the names a layout knows them by. */
 export const SCREENS = { task: '/task', run: '/run', flow: '/flow', search: '/search', menu: '/menu' };
+/** A component of an API spec: how its records are kept is written down. One of a domain definition keeps them as they are. */
+export const ofSpec = (component) => Object.values(component.records ?? {}).some((r) => r.shape);

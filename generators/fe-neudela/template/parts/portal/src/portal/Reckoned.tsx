@@ -5,6 +5,7 @@ import { buildPayload } from '../resource/payload';
 import type { FieldConfig, ResourceConfig } from '../resource/types';
 import type { Values } from '../resource/values';
 import { ApiError, isAborted } from '../service/api';
+import { formatNumber } from '../components/list-table/format';
 import { amountText, moneyText } from './format';
 import type { PortalService } from './service';
 import { WORDS } from './text';
@@ -51,7 +52,7 @@ function Sums({ config, control, told, reckon }: Readonly<{ config: ResourceConf
     <dl className="po-reckoned" aria-live="polite" aria-busy={!!sums && sums.of !== asked}>
       {told.map(({ name, title, kind }) => {
         const value = sums?.computed[name];
-        const text = value === undefined || value === null ? undefined : kind === 'money' ? moneyText(value.value ?? value, value.unit) : kind === 'quantity' ? amountText(value.value ?? value.amount ?? value, value.unit ?? value.units) : String(value);
+        const text = value === undefined || value === null ? undefined : kind === 'money' ? moneyText(value.value ?? value, value.unit) : kind === 'quantity' ? amountText(value.value ?? value.amount ?? value, value.unit ?? value.units) : typeof value === 'number' ? formatNumber(value) : String(value);
         return <div key={name}><dt>{title}</dt><dd>{text ?? <span className="po-reckoned__none">{sums?.why ?? WORDS.reckoned}</span>}</dd></div>;
       })}
     </dl>

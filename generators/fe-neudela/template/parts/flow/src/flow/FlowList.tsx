@@ -4,7 +4,7 @@ import { NeuronAlert, NeuronBadge, NeuronButton } from 'neudela';
 import Dialog from '../components/Dialog';
 import { OpenLink } from '../components/OpenLink';
 import PageTitle from '../components/PageTitle';
-import { formatDateRangeLabel, formatRelativeTime } from '../components/list-table/format';
+import { formatDateRangeLabel, formatDateTime, formatRelativeTime } from '../components/list-table/format';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { usePlace } from '../resource/place';
 import { isAborted } from '../service/api';
@@ -12,6 +12,7 @@ import { problemOf } from '../service/problem';
 import { useExamples } from './Begin';
 import { TileOf } from './parts/bits';
 import { refusalWords } from './refused';
+import { scheduleWords } from './say';
 import { flows } from './service';
 import type { FlowInfo, RunCounts } from './types';
 import { SCREEN } from './words';
@@ -23,7 +24,8 @@ export const STATE_VARIANT = { draft: 'info', active: 'success', paused: 'gray',
 const PAGE = 24;
 
 export const dayOf = (moment: string) => { const day = new Date(moment); day.setHours(0, 0, 0, 0); return formatDateRangeLabel(day, day); };
-export const startsOf = ({ start }: FlowInfo) => (!start ? H.startsNot : start.kind === 'event' ? H.startsWith(start.title ?? start.event ?? '') : start.kind === 'manual' ? H.startsManual : H.startsTime);
+export const startsOf = ({ start }: FlowInfo) => (!start ? H.startsNot : start.kind === 'event' ? H.startsWith(start.title ?? start.event ?? '') : start.kind === 'manual' ? H.startsManual
+  : start.schedule ? [scheduleWords(start.schedule), start.nextAt && H.next(formatDateTime(start.nextAt))].filter(Boolean).join('. ') : H.startsTime);
 
 /** How many processes a flow has now, those that need somebody first. */
 export function Counts({ runs }: Readonly<{ runs?: RunCounts }>) {

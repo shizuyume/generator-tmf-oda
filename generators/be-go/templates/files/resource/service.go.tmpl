@@ -37,6 +37,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if and .R.Visible (.C.InEngine .R)}}
+	"{{.Module}}/internal/platform/effect"
+{{- end}}
 {{- if .Solution}}
 	"{{.Module}}/internal/platform/entry"
 {{- end}}
@@ -402,9 +405,17 @@ func (s *service) insert(ctx context.Context, tx *gorm.DB, in *{{.R.Root.InputNa
 	}
 	out := to{{$class}}Response(saved, "")
 {{- if .R.Visible}}
+{{- if .C.InEngine .R}}
+	if !effect.Follows(ctx) {
+		if err := within(ctx, tx, "create", m.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- else}}
 	if err := within(ctx, tx, "create", m.ID); err != nil {
 		return nil, err
 	}
+{{- end}}
 {{- end}}
 {{- if .C.RightsOf .R}}
 	if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
@@ -546,6 +557,11 @@ func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, matc
 		return nil, apperr.NotFound(Name, id)
 	}
 {{- if .R.Visible}}
+{{- if .C.InEngine .R}}
+	if effect.Follows(ctx) {
+		return cur, matches(cur, match)
+	}
+{{- end}}
 	// now that nobody can move it any more
 	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
 		return nil, apperr.Internal(err)
@@ -577,6 +593,11 @@ func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.
 {{- with .C.Defines .R}}
 	if st := text(cur.{{$.R.StateField.Name}}); st != {{quote .Definition.From}} {
 		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
+	}
+{{- end}}
+{{- with .R.Editable}}
+	if st := text(cur.{{$.R.StateField.Name}}); !slices.Contains([]string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }, st) {
+		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and cannot be changed")
 	}
 {{- end}}
 {{- if and (.C.RightsOf .R) (not (.C.IsUser .R))}}
@@ -890,6 +911,11 @@ func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []in
 		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
 	}
 {{- end}}
+{{- with .R.Editable}}
+	if st := text(cur.{{$.R.StateField.Name}}); !slices.Contains([]string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }, st) {
+		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and cannot be deleted")
+	}
+{{- end}}
 {{- if .C.RightsOf .R}}
 	if err := access.Own(ctx, tx, Segment, id); err != nil {
 		return err
@@ -1156,7 +1182,7 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 // chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.{{.R.Root.Class}}) error {
 	refers := func(m *model.{{.R.Root.Class}}) map[string]*string {
-		return map[string]*string{ {{- range $i, $rf := .R.Root.Refs}}{{if $i}}, {{end}}{{quote .Wire}}: m.{{.FK.Name}}{{end -}} }
+		return map[string]*string{ {{- range $i, $rf := .R.Root.ToResources}}{{if $i}}, {{end}}{{quote .Wire}}: m.{{.FK.Name}}{{end -}} }
 	}
 	return choice.Check(tx, Segment, refers(old), refers(m))
 }
@@ -1221,7 +1247,7 @@ func called(r {{.R.Root.Class}}Response) string {
 	return text(r.{{.Name}})
 {{- else}}
 	name := ""
-{{- with .R.Root.Refs}}
+{{- with .R.Root.ToResources}}
 	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
 		if about != nil && about.Name != nil {
 			if name != "" {

@@ -1,0 +1,187 @@
+{
+ "$schema": "oda-solution-model/v1",
+ "name": "pengadaan",
+ "title": "Pengadaan",
+ "language": "id",
+ "timeZone": "Asia/Jakarta",
+ "currency": "IDR",
+ "port": 4820,
+ "broker": "none",
+ "components": [
+  {
+   "id": "supplier",
+   "title": "Pemasok",
+   "kind": "spec",
+   "source": "tmf632/5.0.0",
+   "builtin": null,
+   "resources": [
+    "organization"
+   ],
+   "basePath": "/tmf-api/partyManagement/v5"
+  },
+  {
+   "id": "procurement",
+   "title": "Pembelian",
+   "kind": "domain",
+   "source": "procurement.domain.yaml",
+   "builtin": null,
+   "resources": [
+    "item",
+    "purchaseOrder"
+   ],
+   "basePath": "/api/procurement/v1"
+  },
+  {
+   "id": "inspection",
+   "title": "Pemeriksaan",
+   "kind": "domain",
+   "source": "inspection.domain.yaml",
+   "builtin": null,
+   "resources": [
+    "person",
+    "role",
+    "feature",
+    "roleRight",
+    "roleGrant",
+    "region",
+    "site",
+    "sheet",
+    "sheetVersion",
+    "inspection",
+    "inspectionRound",
+    "inspectionAnswer",
+    "inspectionPhoto",
+    "inspectionDecision",
+    "inspectionHistory",
+    "auditLog"
+   ],
+   "basePath": "/api/inspection/v1"
+  },
+  {
+   "id": "flow",
+   "title": "Alur",
+   "kind": "builtin",
+   "source": "orchestrator",
+   "builtin": "orchestrator",
+   "resources": [
+    "flow",
+    "run"
+   ],
+   "basePath": "/api/flow/v1"
+  }
+ ],
+ "references": [
+  {
+   "component": "procurement",
+   "resource": "purchaseOrder",
+   "path": "supplier",
+   "to": [
+    {
+     "component": "supplier",
+     "resource": "organization",
+     "type": "Organization"
+    }
+   ]
+  }
+ ],
+ "services": [
+  {
+   "name": "pengadaan",
+   "port": 4820,
+   "auth": "password",
+   "database": "pengadaan",
+   "components": [
+    "supplier",
+    "procurement",
+    "inspection",
+    "flow"
+   ]
+  }
+ ],
+ "entry": {
+  "port": 4820,
+  "inside": "pengadaan"
+ },
+ "identity": {
+  "provider": "inspection",
+  "login": "inspection",
+  "sso": null,
+  "grants": {
+   "pembelian": {
+    "all": [
+     "supplier"
+    ],
+    "read": [
+     "procurement",
+     "flow.run"
+    ],
+    "create": [
+     "procurement.purchaseOrder",
+     "procurement.item"
+    ],
+    "update": [
+     "procurement.purchaseOrder",
+     "procurement.item"
+    ],
+    "do": [
+     "procurement.purchaseOrder.resubmit",
+     "procurement.purchaseOrder.cancel"
+    ]
+   },
+   "kepala-bagian": {
+    "read": [
+     "supplier",
+     "procurement",
+     "flow.run"
+    ],
+    "do": [
+     "procurement.purchaseOrder.cancel"
+    ]
+   },
+   "direktur": {
+    "read": [
+     "supplier",
+     "procurement",
+     "flow.run"
+    ]
+   },
+   "wakil-direktur": {
+    "read": [
+     "supplier",
+     "procurement",
+     "flow.run"
+    ]
+   },
+   "gudang": {
+    "read": [
+     "supplier",
+     "procurement"
+    ],
+    "update": [
+     "procurement.item"
+    ],
+    "do": [
+     "procurement.purchaseOrder.receive"
+    ]
+   },
+   "pengelola-proses": {
+    "read": [
+     "supplier",
+     "procurement",
+     "flow"
+    ],
+    "do": [
+     "flow.run.start",
+     "flow.run.handle"
+    ]
+   }
+  }
+ },
+ "flows": [
+  "pembelian-barang",
+  "periksa-barang"
+ ],
+ "portal": {
+  "layout": null
+ }
+}

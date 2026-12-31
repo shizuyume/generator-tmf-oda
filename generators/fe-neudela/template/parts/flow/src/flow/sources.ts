@@ -81,7 +81,7 @@ export function resultOf(catalog: Catalog | null, step: Step): Node | null {
       const about = aboutOf(step.find!);
       const resource = resourceOf(catalog, about);
       return step.take === 'list'
-        ? own({ rows: plain('list', resource?.plural ?? resource?.title ?? T.rows, { of: { id: plain('text', T.number, { hidden: true }), ...resource?.fields } }) })
+        ? own({ rows: plain('list', resource?.plural ?? resource?.title ?? T.rows, { to: about, of: { id: plain('text', T.number, { hidden: true }), ...resource?.fields } }) })
         : { type: 'record', title: resource?.title ?? '', to: about };
     }
     case 'waitEvent': return eventOf(catalog, step.event) ? { type: 'record', title: resourceOf(catalog, aboutOf(step.event!))?.title ?? '', to: aboutOf(step.event!) } : null;
@@ -95,6 +95,9 @@ export function resultOf(catalog: Catalog | null, step: Step): Node | null {
     default: return null;
   }
 }
+
+/** One line of a list: a record itself where the list is of records that were found. */
+const rowOf = (list: Node): Node => (typeof list.to === 'string' ? { type: 'record', title: list.title, to: list.to } : { type: 'record', title: list.title, to: null, whole: true, of: list.of });
 
 /** The data at a path, and whether a list was on the way: then there are several of it. */
 export interface Found { field: Node; many: boolean; /** Titles on the way there, the last one its own. */ names: string[] }
@@ -115,7 +118,7 @@ function walk(catalog: Catalog | null, from: Node, rest: string): Found | undefi
     if (picked) rest = rest.slice(picked[0].length);
     if (node.type === 'list' && (picked ? picked[1] === '' : true) && rest) many = true;
     // one line of the list
-    if (node.type === 'list' && picked && picked[1] !== '') node = { type: 'record', title: node.title, to: null, whole: true, of: node.of };
+    if (node.type === 'list' && picked && picked[1] !== '') node = rowOf(node);
     if (rest.startsWith('.')) rest = rest.slice(1);
     else if (rest) return undefined;
   }
@@ -142,7 +145,7 @@ function rootOf(here: Here, path: string): { node: Node; rest: string; step?: St
     case 'item': {
       const rows = here.rows ?? rowsAround(here);
       const list = rows && fieldAt({ ...here, rows: undefined }, rows);
-      return list && list.field.type === 'list' ? { node: { type: 'record', title: list.field.title, to: null, whole: true, of: list.field.of }, rest } : undefined;
+      return list && list.field.type === 'list' ? { node: rowOf(list.field), rest } : undefined;
     }
     case 'event': return here.event ? { node: { type: 'record', title: resourceOf(catalog, aboutOf(here.event))?.title ?? '', to: aboutOf(here.event) }, rest } : undefined;
     case 'run': return { node: { type: 'record', title: T.process, to: null, whole: true, of: { number: plain('number', T.processNumber), startedAt: plain('datetime', T.processStart) } }, rest };

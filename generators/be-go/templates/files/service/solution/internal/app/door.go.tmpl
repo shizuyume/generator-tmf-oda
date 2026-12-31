@@ -60,7 +60,7 @@ func newDoor(cfg *config.Config, log *slog.Logger, here []component, peers bff.P
 	if err != nil {
 		return nil, err
 	}
-	c := bff.Config{Portal: cfg.PortalDir, Routes: routes, People: peopleAt, Token: identity(cfg, nil), Access: cfg.AccessCache,
+	c := bff.Config{Portal: cfg.PortalDir, Remotes: cfg.PortalRemotes, Routes: routes, People: peopleAt, Token: identity(cfg, nil), Access: cfg.AccessCache,
 		Origins: cfg.CORSOrigins, Zone: stats.Zone({{quote .Solution.TimeZone}}), Logger: log, Defined: definitions, Lists: lists}
 	if cfg.AuthMode == "jwt" {
 		c.People = ""

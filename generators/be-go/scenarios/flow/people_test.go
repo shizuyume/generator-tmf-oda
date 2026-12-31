@@ -63,6 +63,34 @@ func TestOverdue(t *testing.T) {
 	}
 }
 
+// Nobody answered in time and the flow does not say what then: whoever looks after the processes has them asked again,
+// with all the time there was at first.
+func TestOverdueAskedAgain(t *testing.T) {
+	w := play(t, asks(object{"overdue": object{"next": "attention"}}))
+	w.box.has("t-1", 5)
+	w.begins("t-1", nil).work()
+	first := w.task("ask")
+	w.later(25 * time.Hour).work()
+	s := w.serves()
+	run := "/run/" + w.only().run.ID
+	if a, _ := s.asks(admin, "GET", run, nil).json(t)["attention"].(object); a["code"] != "chosen" || fmt.Sprint(a["params"]) != "map[exit:overdue]" {
+		t.Fatalf("%v", a)
+	}
+	if g := s.asks(admin, "POST", run+"/retry", object{}); g.status != http.StatusOK {
+		t.Fatalf("%d %s", g.status, g.body)
+	}
+	w.work()
+	again := w.task("ask")
+	if again.ID == first.ID || again.State != "open" {
+		t.Fatalf("%s is %s", again.ID, again.State)
+	}
+	if err := w.decide(w.ctx, again, 0, "yes", "", rules.Person{ID: "usr-1", Name: "Budi", Roles: []string{"boss"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.work()
+	w.wants(rules.Completed, "take t-1", "note t-1")
+}
+
 // 16: twenty people decide at once: one counts, and the others are told who it was.
 func TestDecideAtOnce(t *testing.T) {
 	w := play(t, asks(nil))

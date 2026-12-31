@@ -44,6 +44,9 @@ func (c *Component) Writes(d *Doing) (changes map[string][]string, makes []strin
 		if d.To != "" {
 			moved(own)
 		}
+		for _, q := range d.Ask {
+			add(own, q.At)
+		}
 		for _, p := range d.Set {
 			add(own, p.At)
 		}
@@ -52,6 +55,15 @@ func (c *Component) Writes(d *Doing) (changes map[string][]string, makes []strin
 		target := own
 		if e.Resource != "" {
 			target = c.resourceNamed(e.Resource)
+		}
+		if len(e.Fill) > 0 && !d.Creates { // what is filled in is of the record itself, or of its rows; a new one is made anyway
+			if e.Each != "" {
+				add(own, e.Each)
+			} else {
+				for _, p := range e.Fill {
+					add(own, p.At)
+				}
+			}
 		}
 		switch e.Do {
 		case "create":
@@ -67,20 +79,23 @@ func (c *Component) Writes(d *Doing) (changes map[string][]string, makes []strin
 			add(target, p.At)
 		}
 		add(target, e.Field)
-		switch {
-		case e.Each == "":
-			for _, p := range e.Fill {
-				add(target, p.At)
-			}
-		case len(e.Fill) > 0 && !d.Creates: // the rows of the record itself get what is filled in; a new one is made anyway
-			add(own, e.Each)
-		}
 	}
 	for segment := range changes { // when a record was changed last says nothing of what changed
 		if k := c.kindOf(c.resourceAt(segment)); k != nil {
 			add(c.resourceAt(segment), k.Touched)
 		}
 		slices.Sort(changes[segment])
+	}
+	for _, r := range c.Resources { // what a domain writes down about it
+		if _, is := changes[r.Segment]; !is && !slices.Contains(makes, r.Segment) {
+			continue
+		}
+		if r.History != nil {
+			made(r.History.Res)
+		}
+		if r.Audited && c.Audit != nil {
+			made(c.Audit.Res)
+		}
 	}
 	slices.Sort(makes)
 	return changes, makes

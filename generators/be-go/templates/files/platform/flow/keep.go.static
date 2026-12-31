@@ -14,7 +14,8 @@ const (
 	keepReplies = 24 * time.Hour       // what a request with a key was answered with
 )
 
-// upkeep does what has no step of its own: it lets held processes begin when there is room, looks for
+// upkeep does what has no step of its own: it lets held processes begin when there is room, begins the
+// flows with a schedule, looks for
 // tasks nobody can answer, and removes what is old.
 func (e *Engine) upkeep(ctx context.Context) {
 	often, seldom := time.NewTicker(2*time.Second), time.NewTicker(time.Minute)
@@ -37,6 +38,7 @@ func (e *Engine) upkeep(ctx context.Context) {
 		case <-often.C:
 			say("looking for what ends a process", e.lookAgain(ctx))
 			say("beginning what was held", e.fill(ctx))
+			say("beginning what has a time", e.onTime(ctx))
 			say("looking for people who can decide", e.nobody(ctx))
 		case <-seldom.C:
 			tidy()

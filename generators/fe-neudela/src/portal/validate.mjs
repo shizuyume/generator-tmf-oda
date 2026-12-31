@@ -70,8 +70,10 @@ export function validatePortal(spec) {
   for (const [id, c] of components) for (const name of Object.keys(c.pages ?? {})) if (!seen.has(`${id}.${name}`)) err('navigation', `"${id}.${name}" has no address`);
   for (const [i, key] of (app.search ?? []).entries()) if (!pageOf(key)) err(`search[${i}]`, `there is no page "${key}"`);
 
-  for (const [id, { api, pages = {}, lookups = {}, records = {}, services = [] }] of components) {
+  for (const [id, { api, pages = {}, lookups = {}, records = {}, services = [], remote }] of components) {
     const at = `components.${id}`;
+    if (remote && !Object.keys(pages).length) err(`${at}.remote`, 'it has no pages');
+    for (const name of Object.keys(remote?.pages ?? {})) if (!pages[name]) err(`${at}.remote.pages.${name}`, 'there is no such page');
     const others = components.filter(([other, c]) => other !== id && (c.api.basePath === api.basePath || c.api.basePath.startsWith(`${api.basePath}/`)));
     for (const [other] of others) err(`${at}.api.basePath`, `requests for "${other}" would come here as well`);
     // a picker leads to pages of the app, wherever they are
@@ -81,7 +83,7 @@ export function validatePortal(spec) {
       const place = `${at}.pages.${name}`;
       if (!services.some((s) => s.name === page.service)) err(`${place}.service`, `there is no service "${page.service}"`);
       const steps = records[name]?.steps;
-      for (const [i, a] of (page.config.actions ?? []).entries()) if (records[name] && !steps?.[a.name]) err(`${place}.config.actions[${i}].name`, `records.${name}.steps does not say how "${a.name}" is sent`);
+      for (const [i, a] of (page.config.actions ?? []).entries()) if (records[name]?.shape && !steps?.[a.name]) err(`${place}.config.actions[${i}].name`, `records.${name}.steps does not say how "${a.name}" is sent`);
       // people never type what a program reads
       walk(page.config, `${place}.config`, (v, p) => {
         if (v?.kind === 'json') err(p, 'nobody fills in JSON: give its parts a name in the capabilities');

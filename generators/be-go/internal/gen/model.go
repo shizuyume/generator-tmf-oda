@@ -77,6 +77,7 @@ type Field struct {
 	AutoNumber string            // pattern of its numbers
 	Label      string            // what it is called; may be empty, as for the others
 	Labels     map[string]string // what its values are called
+	Personal   bool              // somebody's own data (of a domain definition)
 	Format     string            // date, time or file: how the text is to be read
 	File       *FileRule
 }
@@ -250,6 +251,7 @@ type Resource struct {
 	History   *History
 	Visible   *Visible
 	Audited   bool
+	Editable  []string // the statuses in which PATCH and DELETE take a record; none = all
 }
 
 // Preload is one GORM preload path, ordered by sort_order for collections.
@@ -381,6 +383,8 @@ func Build(doc *ir.Document) (*Component, error) {
 		if err := c.applySteps(doc); err != nil {
 			return nil, err
 		}
+	} else if err := alone(doc.App); err != nil {
+		return nil, err
 	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the
@@ -760,7 +764,7 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 	walk(root, "", "", 0)
 	for _, rr := range r.ResourceRefs {
 		for _, rf := range root.Refs {
-			if rf.Resource && rf.Wire == rr.Name {
+			if (rf.Resource || rr.External) && rf.Wire == rr.Name {
 				rf.Required = rr.Required
 			}
 		}

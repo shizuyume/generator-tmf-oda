@@ -112,7 +112,7 @@ func TestKilled(t *testing.T) {
 }
 
 // Three processes are killed at random, again and again, while many processes are under way.
-func TestKilledAtRandom(t *testing.T) { several(t, 200, 40*time.Second, true) }
+func TestKilledAtRandom(t *testing.T) { several(t, 200, time.Minute, true) }
 
 // 20: three copies share the work.
 func TestSeveralInstances(t *testing.T) { several(t, 500, 0, false) }

@@ -1,6 +1,7 @@
 package effect
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -10,6 +11,36 @@ import (
 )
 
 // What records.go of each resource needs to be Records.
+
+// Why is what a record is written for: the action, the record it is done to or makes, and the reason somebody gave. A
+// component with a history and an audit log writes it down there.
+type Why struct {
+	Key
+	Action, Reason string
+}
+
+type whyKey struct{}
+type followsKey struct{}
+
+func because(ctx context.Context, w Why) context.Context { return context.WithValue(ctx, whyKey{}, w) }
+
+// WhyOf is why a record is written: the action that is done to it. What follows from an action for another record is a
+// change of that one like any other.
+func WhyOf(ctx context.Context, resource, id string) Why {
+	if w, ok := ctx.Value(whyKey{}).(Why); ok && w.Key == (Key{resource, id}) {
+		return w
+	}
+	return Why{Key: Key{resource, id}, Action: "update"}
+}
+
+func follows(ctx context.Context) context.Context { return context.WithValue(ctx, followsKey{}, true) }
+
+// Follows reports whether a record is made or deleted because an action does that: the right to the action covers it,
+// whatever the caller may do to such records otherwise.
+func Follows(ctx context.Context) bool {
+	is, _ := ctx.Value(followsKey{}).(bool)
+	return is
+}
 
 // DocOf is a payload as the engine reads it.
 func DocOf(body jsonx.Obj) (Doc, error) {

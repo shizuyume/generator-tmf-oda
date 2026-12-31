@@ -25,6 +25,8 @@ type API struct {
 	Words map[string]string
 	// Editable are the resources with a PATCH, Deletable those with a DELETE.
 	Editable, Deletable []string
+	// Told: the code of each resource says what can be done to its records (a domain definition), not this.
+	Told bool
 }
 
 // Register adds an address for every action, for taking it back, and for what can be done to a
@@ -42,6 +44,9 @@ func (h *API) Register(rg *gin.RouterGroup) {
 			rg.POST(path+"/"+a.Name, h.may(a.Resource, a.Name), h.do(a))
 		case a.Creates:
 			rg.POST(path, h.may(a.Resource, "create"), h.do(a))
+			if a.Undo {
+				rg.POST(path+"/:id/create/undo", h.may(a.Resource, "create"), h.undo(a))
+			}
 		default:
 			rg.POST(path+"/:id/"+a.Name, h.may(a.Resource, a.Name), h.do(a))
 			if a.Undo {
@@ -50,7 +55,7 @@ func (h *API) Register(rg *gin.RouterGroup) {
 		}
 	}
 	for resource, segment := range h.Segments {
-		if of[resource] {
+		if of[resource] && !h.Told {
 			rg.GET("/"+segment+"/:id/actions", h.may(resource, "read"), h.possible(resource))
 		}
 	}
@@ -112,7 +117,9 @@ func (h *API) answer(c *gin.Context, a *Action, isNew bool, err error, act func(
 		return
 	}
 	c.Header("X-Action-Id", out.Done)
-	httpx.ETag(c, out.Record.Revision)
+	if !out.Gone {
+		httpx.ETag(c, out.Record.Revision)
+	}
 	if isNew {
 		c.Header("Location", out.Record.Href)
 		c.JSON(http.StatusCreated, out.Record.Body)

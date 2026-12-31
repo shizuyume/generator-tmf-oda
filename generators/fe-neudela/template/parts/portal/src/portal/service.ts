@@ -124,8 +124,8 @@ export function portalService<T = any, TCreate = any, TUpdate = any>({ component
     },
     get: async (id: string, signal?: AbortSignal): Promise<T> => asRecord(await heard(plain.get(splitId(id).id, signal))),
     async create(values: TCreate, key?: string): Promise<T> {
-      if (!shape) return heard(plain.create(values, key));
       if (!create) {
+        if (!shape) return heard(plain.create(values, key));
         const body = writeRecord(shape, values as Rec, UNITS);
         fill(body, fixed);
         return asRecord(await heard(plain.create(stamped(body), key)));

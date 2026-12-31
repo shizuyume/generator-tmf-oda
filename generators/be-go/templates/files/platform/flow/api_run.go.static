@@ -754,6 +754,9 @@ func (a *api) retry(r *request) (*response, error) {
 
 // forgotten says whether the component may not know the key of a call any more.
 func (a *api) forgotten(v *rules.Visit, now time.Time) bool {
+	if v.Call == nil { // a person, a wait, or another flow: there is no key
+		return false
+	}
 	action := a.cat.Action(v.Call.Action)
 	if action == nil || v.Call.LastAt == nil || action.Call.KeptFor == "forever" {
 		return false

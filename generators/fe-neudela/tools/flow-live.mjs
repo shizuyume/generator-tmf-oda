@@ -10,20 +10,26 @@
  *   SOLUTION_TEST_DATABASE_URL=postgres://…/<name>_test node fe-neudela/tools/flow-live.mjs     everything in one process
  *   … flow-live.mjs --split          party and stock in processes of their own: the core of it, and stock that stops (4)
  *   … --shots <folder>               keeps screenshots to look at
+ *   … --app pengadaan                the second application: a flow that asks twice, does things side by side, waits for
+ *                                    people and for time, and has another flow in it (flow-live/pengadaan.mjs)
  *
  * The database has to be disposable and its name has to end with _test: everything in it is removed (portalLiveKit.mjs).
  */
 import crypto from 'node:crypto';
-import { canvasOf, stepOf, until } from './neudela-flow-page.mjs';
+import { stepOf, until } from './neudela-flow-page.mjs';
 import { runtime } from './neudela-flow-runtime.mjs';
+import { seats } from './flow-live/kit.mjs';
 import { forcibly, liveApp, needsAll } from './portalLiveKit.mjs';
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const split = args.includes('--split');
+const app = option('--app') ?? 'penjualan';
 needsAll();
 const { startBrowser } = await import('./portalE2eKit.mjs');
-const live = liveApp({ folder: 'flow-live', split });
+const other = app === 'penjualan' ? null : await import(`./flow-live/${app}.mjs`);
+const apart = other?.apart ?? 'party,stock';
+const live = liveApp({ app, folder: other ? `flow-live-${app}` : 'flow-live', split, apart });
 const { base, results, check, part, psql, state, start, stop, api } = live;
 const same = (label, now, wanted) => check(label, JSON.stringify(now) === JSON.stringify(wanted), `${JSON.stringify(now)} instead of ${JSON.stringify(wanted)}`);
 
@@ -42,7 +48,7 @@ try {
   await start('--seed', 'people');
   console.log(`      generated, built and started in ${((Date.now() - began) / 1000).toFixed(0)} s`);
   browser = await startBrowser({ shots: option('--shots') });
-  await story(browser);
+  await (other ? other.default({ ...live, live, same, title, split }, browser) : story(browser));
   check('no error in the browser', browser.faults.length === 0, [...new Set(browser.faults)].join(' | '));
   await stop();
 } catch (err) {
@@ -50,7 +56,7 @@ try {
 } finally {
   await browser?.stop();
 }
-console.log(`\n${results.passed} passed, ${results.failed} failed in ${((Date.now() - began) / 1000).toFixed(0)} s (${split ? 'party and stock apart, behind the front door' : 'one process'})`);
+console.log(`\n${results.passed} passed, ${results.failed} failed in ${((Date.now() - began) / 1000).toFixed(0)} s (${split ? `${apart} apart, behind the front door` : 'one process'})`);
 console.log(results.failed ? 'flows do not work as they should over this engine' : 'all live checks of the canvas passed');
 process.exit(results.failed ? 1 : 0);
 
@@ -59,28 +65,7 @@ process.exit(results.failed ? 1 : 0);
 async function story({ visit, shot }) {
   const { refused, enter } = live.people({ visit });
 
-  /** Somebody with the canvas before them, and with the API of the engine under their own name. */
-  async function at(login, route, given) {
-    const page = await enter(login, route, { reducedMotion: 'reduce', ...given });
-    const call = async (method, to, data, headers = {}) => {
-      const r = await page.request.fetch(`${base}${to}`, { method, ...(data === undefined ? {} : { data }), headers: { ...headers, ...(method === 'POST' ? { 'Idempotency-Key': crypto.randomUUID() } : {}) } });
-      const text = await r.text();
-      const body = text ? JSON.parse(text) : null;
-      if (!r.ok()) throw Object.assign(new Error(`${method} ${to}: ${r.status()} ${text.slice(0, 400)}`), { status: r.status(), body });
-      return { body, etag: r.headers().etag };
-    };
-    const v = {
-      page, call, ...canvasOf(page),
-      go: async (to) => { await page.goto(base + to); await page.locator('.fw-card, .fw-row, .fw-flow, .fw-panel, .fw-empty').first().waitFor(); },
-      build: (id, more = '') => v.go(`/flow/${id}/build${more}`),
-      draft: async (id) => (await call('GET', `${API}/flow/${id}/draft`)).body.document,
-      /** Puts a flow into the draft behind the back of the page. → what the engine finds in it */
-      put: async (id, document) => { const { etag } = await call('GET', `${API}/flow/${id}/draft`); return (await call('PUT', `${API}/flow/${id}/draft`, { document }, { 'If-Match': etag })).body; },
-      publish: async (id, more = {}) => { const { etag } = await call('GET', `${API}/flow/${id}/draft`); return (await call('POST', `${API}/flow/${id}/publish`, { note: '', ...more }, more.version ? {} : { 'If-Match': etag })).body; },
-      close: () => page.context().close(),
-    };
-    return v;
-  }
+  const at = seats(live, enter);
   const versionOf = async (id) => (await api('GET', `${API}/flow/${id}`)).version?.number;
 
   // ── what is there before ──

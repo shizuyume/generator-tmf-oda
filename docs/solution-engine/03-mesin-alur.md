@@ -254,9 +254,9 @@ Setiap file alur di YAML diberi nomor urut di manifest saat isinya berubah, sepe
 |---|---|---|
 | 100 langkah, 256 KB, 10 cabang | 1.000 kunjungan langkah, 20 kunjungan ke langkah yang sama | 10.000 proses hidup; selebihnya `held` |
 | `wait` paling lama 365 hari | 200 baris per `each`, 10 sekaligus | 4 pekerja, 30 panggilan per detik per component (batas service 50, `config.go.tmpl:173`) |
-| 5 tingkat alur di dalam alur | 256 KB data awal, 64 KB per hasil | |
+| 8 proses yang saling memulai | 256 KB data awal, 64 KB per hasil pencarian | |
 
-- **Metrik:** `flow_runs{flow,status}`, `flow_steps_total{type,result}`, `flow_calls_total{component,result}`, `flow_due_lag_seconds`, `flow_events_failed`, `flow_source_connected{component}`. Yang pantas diberi alarm: `flow_due_lag_seconds` di atas 60, `flow_events_failed` di atas 0, dan jumlah proses `attention`.
+- **Metrik:** `flow_runs{flow,status}`, `flow_steps_total{type,result}`, `flow_calls_total{component,result}`, `flow_call_seconds{component}`, `flow_answers_late_total{component}`, `flow_due_lag_seconds`, `flow_events_failed`, `flow_source_connected{exchange}`. Yang pantas diberi alarm: `flow_due_lag_seconds` di atas 60, `flow_events_failed` di atas 0, dan jumlah proses `attention`.
 
 ### 3.12 TMF701
 
@@ -344,7 +344,7 @@ Setiap tugas berakhir dengan `make verify`, `make same-output` (1.T0), dan gate 
 | 2 | T3 → T4 → T5 → **T6** → T7 → T8 → T9 → T10 → T13 → T11 | tahap 4: T5, lalu T1 sampai T4, T6, T7, T8 | gelombang 1 digabung |
 | 3 | T12, sesudah 4.T12 | tahap 5 | RabbitMQ terpasang (Q14) |
 | 4 | T14 | tidak ada | gelombang 3 digabung |
-| ditunda | T15 | | |
+| sesudahnya | T15 | | |
 
 **T6 menunggu 4.T5**, tugas pertama di jalur tahap 4. Hasilnya digabung ke jalur ini begitu selesai, tidak menunggu akhir gelombang. Bila belum siap saat T5 selesai: kerjakan T8, T9, dan T10 dulu, lalu T6 dan T7. Layar tidak menunggu mesin: 4.T9 sampai 4.T12 dan 5.T1 sampai 5.T12 memakai kontrak yang sudah dibekukan. Yang menunggu hanya 4.T13 dan 5.T13, sesudah T14.
 
@@ -452,3 +452,15 @@ Yang sudah diputuskan di rencana induk bagian 9, atau sudah masuk ke plan masing
 
 - **`GET /engine` tanpa `instances`.** Mesin tidak mencatat berapa salinannya yang sedang hidup, dan tidak ada yang membaca angka itu. Contoh di `kontrak/flow-api.md` bagian 9 disesuaikan; `TestAnswersAreAsPromised` menjaganya.
 - **Skenario di PostgreSQL (29 Desember).** Saat pertama kali dijalankan, `scripts/flow-scenario.sh` menemukan satu kesalahan mesin: langkah yang membatalkan alur lain tidak pernah diambil pekerja karena tidak punya waktu jatuh tempo, sehingga alur anak tidak pernah diberi tahu (`rules/leave.go`, `takeBack`). `GET /catalog/used` menjawab `null` untuk kejadian yang dipakai tanpa isian; sekarang `[]`. Dua skenario disesuaikan dengan aturan: alur dengan langkah yang tidak bisa dicapai memang tidak terbit, dan pemeriksaan draf juga memberi peringatan.
+- **T13 (31 Desember).** Sebagian besar sudah ada (`keep.go.static`, `metrics.go.static`). Yang ditambahkan:
+  - `flow_steps_total{type,result}` kini menghitung setiap langkah yang berakhir. Sebelumnya ia hanya menghitung jawaban yang terlambat; itu pindah ke `flow_answers_late_total`.
+  - Batas ukuran: alur 256 KB (ditolak `shape`), data awal 256 KB (`too-long`), dan hasil `find` 64 KB (langkahnya berhenti, `too-long`). Hasil aksi tidak ditolak, karena aksinya sudah terjadi.
+  - Uji: `TestTooManyAtOnce` (proses ke-10.001 ditahan, lalu mulai begitu ada tempat), `TestTooLarge`, `TestNumbers`.
+- **Yang ditemukan dan diperbaiki:** mengulang persetujuan yang melewati batas waktu dijawab 500, karena langkahnya tidak punya panggilan (`TestOverdueAskedAgain`).
+- **T15 (31 Desember): jadwal.** `start.schedule` dijalankan `T/platform/flow/schedule.go.static`. Waktunya di kolom baru `flow_flow.next_at` (migrasi `0002_schedule`), dan dilihat setiap 2 detik oleh setiap salinan; satu yang mengambilnya. Yang diputuskan:
+  - Berapa pun jadwal yang terlewat selama service mati, alurnya dijalankan sekali. Selama dijeda pun begitu, kecuali dilanjutkan dengan `held: drop`.
+  - Bulan tanpa tanggal itu memakai hari terakhirnya: tanggal 31 berarti 28 Februari.
+  - Tanpa `start.key`, proses baru dimulai walaupun yang sebelumnya masih berjalan. Dengan `key` yang tetap, giliran itu dilewati.
+  - Record yang ditemukan `find` bisa langsung diberikan ke aksi: `{ from: steps.<langkah> }`, dan `{ from: item }` untuk setiap record di `each`. Sebelumnya hanya record yang memulai alur; tanpa ini alur berjadwal tidak bisa mengerjakan apa pun.
+  - Kanvas sudah punya isian jadwalnya; kini daftar alur menyebut jadwal dan waktu berikutnya, dan API tiruan ikut menjalankannya.
+  - Uji: `schedule_test.go` di `rules/` dan di `scenarios/flow/`, dan kasus yang sama untuk API tiruan di `neudela-flow-check.mjs`.

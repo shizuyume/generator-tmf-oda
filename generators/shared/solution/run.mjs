@@ -6,7 +6,8 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { databaseURL, OWN, solutionEnv } from './env.mjs';
+import { oldService } from './adopt.mjs';
+import { addressesOf, OWN, solutionEnv } from './env.mjs';
 import { plannedExamples, putExamples } from './examples.mjs';
 import { ordered } from './generate.mjs';
 import { lockOf, readLock } from './lock.mjs';
@@ -25,7 +26,7 @@ import { STEPS } from './steps/index.mjs';
  * process by its number, which another program may have by then.
  */
 
-const RUN = '.run';
+export const RUN = '.run';
 const BEAT = 2000; // state.json is touched this often while run is there
 const GONE = 10000; // older than this: run ended without cleaning up
 const PER_PROCESS = 90; // MB of memory for each process, and what has to be left besides (3.12)
@@ -47,7 +48,7 @@ function exists(pid) {
 }
 
 /** What state.json says, and whether run is still there; null when nothing runs. */
-function stateOf(dir) {
+export function stateOf(dir) {
   const file = path.join(dir, 'state.json');
   try {
     const at = fs.statSync(file).mtimeMs;
@@ -173,6 +174,15 @@ async function rabbitAnswers(url) {
     socket.on('error', () => resolve(false));
   });
   if (!up) console.log(`  peringatan: RabbitMQ di ${host}:${port} belum menjawab. Service tetap berjalan, dan kejadian menunggu sampai ia ada (deploy/infra/)`);
+}
+
+/** An older service whose data a component goes on with, still running: both would write into it. */
+async function oldOnesAnswer(model) {
+  for (const c of model.components) {
+    const port = c.adopt && fs.existsSync(c.adopt) ? oldService(c.adopt)?.port : 0;
+    if (!port || !await answers(`http://127.0.0.1:${port}/ready`)) continue;
+    console.log(`  peringatan: service lama ${path.basename(c.adopt)} masih menjawab di port ${port}, dan ${c.title} memakai datanya. Hentikan bila databasenya sama: yang diubah di sana tidak melewati hak dan alur aplikasi ini`);
+  }
 }
 
 /** Ends a process at once, with whatever it started itself (on Windows nothing else does that). */
@@ -419,10 +429,7 @@ export async function runSolution(model, { results, app, split = [], broker: wan
 
   const { values } = env;
   const resolved = (file) => (file && file !== 'none' ? path.resolve(out, file) : file);
-  const forDatabase = (database) => ({
-    DATABASE_URL: databaseURL(values.DATABASE_URL, database, databases.length > 1),
-    ...(values.MIGRATE_DATABASE_URL ? { MIGRATE_DATABASE_URL: databaseURL(values.MIGRATE_DATABASE_URL, database, databases.length > 1) } : {}),
-  });
+  const forDatabase = (database) => addressesOf(values, database, databases.length > 1);
   /** What a database is called where it is: with one database, that is what DATABASE_URL names. */
   const named = (database) => decodeURIComponent(new URL(forDatabase(database).DATABASE_URL).pathname.slice(1));
   // one folder of files for each database (K10)
@@ -433,6 +440,7 @@ export async function runSolution(model, { results, app, split = [], broker: wan
   for (const w of env.warnings) console.log(`  peringatan: ${w}`);
   if (env.made.includes('ENTRY_SECRET')) console.log('  ENTRY_SECRET kosong di .env: run membuat yang baru untuk sekali jalan ini');
   if (broker === 'rabbitmq') await rabbitAnswers(values.RABBITMQ_URL);
+  await oldOnesAnswer(model);
 
   const session = new Session(dir, env.mask);
   session.claim({ app: model.name, asked: app, pid: process.pid, since: new Date().toISOString(), processes: [] });

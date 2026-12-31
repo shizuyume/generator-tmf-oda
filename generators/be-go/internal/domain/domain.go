@@ -60,6 +60,9 @@ type Resource struct {
 	Actions []ir.ActionSpec `json:"actions"`
 	History *ir.HistorySpec `json:"history"`
 	Audit   *bool           `json:"audit"`
+	Offers  []string        `json:"offers"` // create: making one is an action of a solution
+	// Editable are the statuses in which a record can be changed and deleted; none = all of them.
+	Editable []string `json:"editable"`
 }
 
 // Field is a scalar or free-form property.
@@ -82,6 +85,7 @@ type Field struct {
 	Accept     []string          `json:"accept"` // type file
 	MaxSizeKb  int               `json:"maxSizeKb"`
 	Public     bool              `json:"public"`
+	Personal   bool              `json:"personal"`
 }
 
 // Collection is an owned list of rows.
@@ -97,6 +101,7 @@ type Collection struct {
 type Reference struct {
 	Name     string `json:"name"`
 	Resource string `json:"resource"`
+	External bool   `json:"external"` // a record of another component of the solution
 	Required bool   `json:"required"`
 	Label    string `json:"label"`
 
@@ -240,14 +245,14 @@ func (d *Definition) app() *ir.App {
 		p.Ask = ir.Asks(p.RawAsk)
 	}
 	for _, r := range d.Resources {
-		res := ir.AppResource{Label: r.Label, Plural: r.Plural, Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
+		res := ir.AppResource{Label: r.Label, Plural: r.Plural, Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit, Offers: r.Offers, Editable: r.Editable,
 			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}, Collections: map[string]ir.AppCollection{}}
 		for i := range res.Actions {
 			res.Actions[i].Ask = ir.Asks(res.Actions[i].RawAsk)
 		}
 		for _, f := range r.Fields {
 			own := ir.AppField{Unique: f.Unique, Managed: f.Managed || f.AutoNumber != "" || f.Type == "file", Initial: f.Initial,
-				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Label: f.Label, Labels: f.Labels}
+				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Label: f.Label, Labels: f.Labels, Personal: f.Personal}
 			if f.Type == "date" || f.Type == "time" || f.Type == "file" {
 				own.Format = f.Type
 			}
@@ -259,7 +264,7 @@ func (d *Definition) app() *ir.App {
 		for _, c := range r.Collections {
 			own := ir.AppCollection{Label: c.Label, Fields: map[string]ir.AppField{}}
 			for _, f := range c.Fields {
-				own.Fields[f.Name] = ir.AppField{Label: f.Label, Labels: f.Labels}
+				own.Fields[f.Name] = ir.AppField{Label: f.Label, Labels: f.Labels, Personal: f.Personal}
 			}
 			res.Collections[c.Name] = own
 		}
@@ -375,6 +380,13 @@ func (d *Definition) resource(r Resource, known map[string]bool) (ir.Resource, i
 		plan.Entities = append(plan.Entities, child)
 	}
 	for _, ref := range r.References {
+		if ref.External {
+			e := external(r.Name, ref)
+			root.Relations = append(root.Relations, ir.Relation{Kind: ir.RelManyToOneRef, Property: ref.Name, TargetKey: e.Key})
+			res.ResourceRefs = append(res.ResourceRefs, ir.ResourceRef{Name: ref.Name, External: true, Required: ref.Required})
+			plan.Entities = append(plan.Entities, e)
+			continue
+		}
 		if !known[ref.Resource] {
 			return res, ir.Plan{}, fmt.Errorf("%s.%s references unknown resource %s", r.Name, ref.Name, ref.Resource)
 		}
@@ -383,6 +395,18 @@ func (d *Definition) resource(r Resource, known map[string]bool) (ir.Resource, i
 	}
 	plan.Entities = append([]ir.Entity{root}, plan.Entities...)
 	return res, plan, nil
+}
+
+// external is the row that keeps a reference to a record of another component: its id, and what it was called and where
+// it was when it was chosen, as an API of TM Forum keeps one.
+func external(resource string, ref Reference) ir.Entity {
+	text := func(name, wire string, length int) ir.Column {
+		return ir.Column{Name: name, TSType: "string", Optional: true, SourceProp: wire, Spec: &ir.ColumnSpec{Type: "varchar", Length: length, Nullable: true}}
+	}
+	return ir.Entity{Key: resource + "." + ref.Name, Kind: ir.KindRef, OwnerKey: resource, OwnerField: ref.Name, RequiredFields: []string{"id"}, Columns: []ir.Column{
+		{Name: "id", TSType: "string", Primary: true, Spec: &ir.ColumnSpec{Type: "varchar", Length: 100}},
+		text("refId", "id", 100), text("name", "name", 255), text("href", "href", 1000), text("referredType", "@referredType", 100),
+	}}
 }
 
 func column(f Field, root bool) (ir.Column, error) {

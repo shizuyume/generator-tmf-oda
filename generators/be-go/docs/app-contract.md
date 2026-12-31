@@ -182,6 +182,10 @@ Isi `changes` memakai kata yang dibaca orang, seperti pada saat dicatat: atribut
 
 Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat. Sesudah itu PATCH mengabaikannya, dan hanya aksi itu yang mengubahnya.
 
+`initial: now` pada field `datetime` yang `managed` mencatat waktu record dibuat.
+
+`editable: [Draft]` pada resource: `PATCH` dan `DELETE` hanya diterima pada status itu; pada status lain dijawab `409 status`, dan `GET …/actions` tidak menawarkannya. Tanpa kunci ini record selalu bisa diubah. Resource yang diisi lewat form sudah punya aturannya sendiri (1.5).
+
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
 `kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`); unique index menjaganya juga untuk record yang dibuat atau diubah tanpa aksi ini. Salinannya harus mendapat status itu lewat `set` atau `to`.
 
@@ -195,6 +199,28 @@ Kunci berikut hanya berarti di dalam solution (bagian 5); di service sendiri dia
     example: { record: ins-1, input: { cancelReason: Ditutup } }   # untuk uji tiap aksi; wajib bila aksi meminta isian
     retired: { since: 2027-01-01, instead: close }
 ```
+
+Dua kunci lagi hanya ada di component sebuah solution. Service sendiri dengan `effects` ditolak saat generate, karena akibat yang diam-diam tidak terjadi lebih buruk daripada pesan.
+
+```yaml
+  - name: Delivery
+    offers: [create]             # "Buat kiriman" menjadi aksi: isiannya atribut yang boleh dikirim; dibatalkan dengan menghapusnya
+    actions:
+      - name: receive
+        from: [planned]
+        to: received
+        ask: [{ name: found, type: number, label: Jumlah yang diterima, min: 0 }]   # dengan type: bukan atribut, hanya untuk effects
+        effects:                 # akibat di record lain, dalam transaksi yang sama
+          - { do: add, record: goods, field: stock, amount: { from: ask.found }, from: [active], refuse: retired }
+          - { do: create, resource: Movement, set: { goods: { from: goods }, delivery: { from: this }, quantity: { from: ask.found }, at: now } }
+        refusals: { retired: Barangnya tidak dipakai lagi }
+```
+
+`effects` ditulis dan berarti sama dengan milik `behavior` (1.7). Bedanya hanya cara menulisnya ke record: seperti sebuah aksi, jadi atribut `managed`, riwayat, dan audit ikut. Di audit, record yang disebut permintaan dicatat dengan nama aksinya, record lain dengan `update` atau `create`. Yang tidak boleh diubah efek: record hak akses, tinjauan akses, riwayat, audit, dan record yang perubahannya melepas pekerjaan orang. Hak atas aksi mencakup akibatnya; batas data pemanggil (`visible`) diperiksa pada record yang ia sebut. Aksi ber-`effects` tidak bisa `kind: copy`.
+
+Rujukan `{ name: supplier, external: true, required: true }` menunjuk record component lain. `references` di `solution.yaml` menyebut component mana (`{ from: procurement.purchaseOrder.supplier, to: supplier.organization }`); tanpa itu `check` berhenti. Ia disimpan sebagai `{ id, name, href, @referredType }` seperti di API TMF, dan pemiliknya ditanya sebelum record disimpan. Aksi biasa tidak bisa menanyakannya; aksi ber-`effects` bisa.
+
+`personal: true` pada field menandai data pribadi: riwayat proses tidak menampilkannya.
 
 ### 1.5 Form dinamis
 
@@ -450,6 +476,8 @@ Izin sebuah aksi bernama `<komponen>:<koleksi>:<aksi>`, dan batas datanya diperi
 **Di dalam solution** setiap aksi dicatat di jurnal aksi (`action_done`), sama dengan aksi `behavior`: `Idempotency-Key` yang sama dijawab sama untuk selamanya, bukan 24 jam, dan isi yang berbeda dengan kunci itu dijawab `422`. Penolakan `409` yang ber-`problem` diingat bersama kuncinya, jadi permintaan yang sama tetap ditolak walau kemudian bisa dikerjakan. Jawaban membawa `X-Action-Id`, nomor baris jurnalnya.
 
 `POST /{koleksi}/{id}/{aksi}/undo` dengan `{"done": "<X-Action-Id>"}` membatalkan aksi yang `undo`-nya `auto`: atribut yang diubahnya dikembalikan lewat perubahan yang sama dengan aksi, jadi riwayat, audit (`action` = `undo<Aksi>`), dan event ikut mencatatnya. Izinnya izin aksi itu. Ditolak `409 changed-since` bila atribut itu sudah diubah lagi, atau bila aksi lain atas record yang sama yang dikerjakan kemudian masih berlaku: pembatalan dari yang terakhir. Pembatalan yang sama dua kali dijawab sama. `undo` bawaannya `auto`, kecuali untuk `kind: copy` dan aksi yang juga mengubah record lain (melepas pekerjaan, tinjauan akses); keduanya `never`, dan `auto` di YAML ditolak saat generate.
+
+Aksi ber-`effects` dan `offers: [create]` (1.4) dijalankan mesin efek, seperti aksi `behavior`: angka dikembalikan selisihnya, record yang dibuatnya dihapus bila belum diubah orang, dan semuanya kembali atau tidak ada yang kembali. `POST /{koleksi}/{id}/create/undo` menghapus record yang dibuat, dan menjawab `{ "id", "href" }`-nya.
 
 Aksi yang hanya mengubah recordnya sendiri dan tidak menyangkut hak akses (record `access`, tinjauan akses) masuk `capabilities.json` komponennya, beserta pembatal tersembunyinya `undo<Aksi>`; `kind: copy` masuk sebagai `create`. Nama field di daftar itu = `label`, atau nama atributnya.
 

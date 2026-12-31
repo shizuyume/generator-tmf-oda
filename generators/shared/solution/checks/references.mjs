@@ -64,4 +64,11 @@ export default function references(solution) {
     const wrong = own ? { what: `${path} menunjuk ke ${own} di component yang sama`, fix: 'relasi ini sudah dijaga service sendiri; hapus baris ini' } : wrongPath(from.resource.tree(), path);
     if (wrong) solution.say(`${pointer}/from`, `${id}.${name}.${path}: ${wrong.what}`, wrong.fix);
   });
+  for (const c of solution.components.values()) {
+    for (const [name, r] of c.resources) {
+      for (const path of r.external ?? []) {
+        if (!seen.has(`${c.id}.${name}.${path}`)) solution.say(c.pointer, `${c.id}.${name}.${path} menunjuk record component lain, dan belum ada yang menyebut component mana`, `tambahkan ke references: { from: ${c.id}.${name}.${path}, to: <component>.<resource> }`);
+      }
+    }
+  }
 }

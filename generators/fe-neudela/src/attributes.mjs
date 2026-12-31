@@ -122,12 +122,13 @@ export const FORMABLE = (f, owner, required) => !TECHNICAL(f) && !MANAGED(f)
 
 // ── what it reads as on a page ──
 
-/** Yes / No, a date, an enum label, else as it is. */
+/** Yes / No, a date, an enum label, an amount with its separators, else as it is. */
 export function shownAs(f) {
   if (BOOL(f)) return { yesNo: f.name };
   if (DATE(f)) return { dateTime: f.name };
   if (DAY(f)) return { day: f.name };
   if (ENUM(f)) return { oneOf: f.name, labels: valueLabels(f) };
+  if (f.decimal) return { number: f.name };
   return JSONF(f) ? { summary: f.name } : { path: wire(f) };
 }
 export const attributeFact = (f) => ({ label: labelled(f, labelOf(wire(f))), value: shownAs(f) });

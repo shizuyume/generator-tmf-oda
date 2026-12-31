@@ -25,6 +25,9 @@ type Resource struct {
 	Known   string // the text a record is known by, for whoever refers to it; "" = none
 	Href    string // the address of its records, without the id
 	Deletes bool   // a record can be deleted, so what an action has made can be taken away again
+	// Links are the references whose name and address are read from the record they are to, whenever they are read:
+	// only which record it is counts, when something is taken back.
+	Links []string
 }
 
 // Number is an attribute that gets the next number of a series, where a new record has none.
@@ -68,6 +71,7 @@ type Action struct {
 	Resource string // whose record it is about
 	Creates  bool   // it happens when a record is made
 	Address  bool   // Creates: at an address of its own, not at the POST of the spec
+	Checked  bool   // Creates: what it asks for is checked at the POST too, because no spec says otherwise (a domain definition)
 	From     []string
 	To       string
 	Ask      []Ask

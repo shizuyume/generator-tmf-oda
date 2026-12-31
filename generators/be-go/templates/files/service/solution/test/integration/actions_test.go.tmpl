@@ -49,6 +49,7 @@ type actDoing struct {
 	// failed is the status of the record it makes when it is refused, for a client that expects one; failedAt is
 	// the attribute that has it
 	failed, failedAt string
+	untried          bool // it asks for something, and nobody has given it an example
 }
 
 // actTake is an amount an action takes away from the records of a resource, and what has to stay.
@@ -62,7 +63,7 @@ var actDoings = map[string]actDoing{
 {{- range .Solution.Doings}}
 	{{quote .Name}}: {component: {{quote .Component}}, segment: {{quote .Segment}}, writes: map[string][]string{ {{- range $i, $w := .Writes}}{{if $i}}, {{end}}{{quote $w.Segment}}: { {{- range $j, $a := $w.Attrs}}{{if $j}}, {{end}}{{quote $a}}{{end -}} }{{end -}} },
 		makes: []string{ {{- range $i, $m := .Makes}}{{if $i}}, {{end}}{{quote $m}}{{end -}} }, from: []string{ {{- range $i, $f := .From}}{{if $i}}, {{end}}{{quote $f}}{{end -}} }
-		{{- with .Table}}, table: {{quote .}}{{end}}{{with .Column}}, column: {{quote .}}{{end}}{{with .Status}}, status: {{quote .}}{{end}}{{with .Takes}}, takes: []actTake{ {{- range $i, $k := .}}{{if $i}}, {{end}}{segment: {{quote $k.Segment}}, field: {{quote $k.Field}}, min: {{$k.Min}}}{{end -}} }{{end}}{{with .Failed}}, failed: {{quote .}}{{end}}{{with .FailedAt}}, failedAt: {{quote .}}{{end}}},
+		{{- with .Table}}, table: {{quote .}}{{end}}{{with .Column}}, column: {{quote .}}{{end}}{{with .Status}}, status: {{quote .}}{{end}}{{with .Takes}}, takes: []actTake{ {{- range $i, $k := .}}{{if $i}}, {{end}}{segment: {{quote $k.Segment}}, field: {{quote $k.Field}}, min: {{$k.Min}}}{{end -}} }{{end}}{{with .Failed}}, failed: {{quote .}}{{end}}{{with .FailedAt}}, failedAt: {{quote .}}{{end}}{{if .Untried}}, untried: true{{end}}},
 {{- end}}
 }
 
@@ -118,6 +119,9 @@ func actCheck(t *testing.T, e *gin.Engine, db *gorm.DB, l *capability.List, name
 	c := &actCase{t: t, e: e, db: db, l: l, a: l.Actions[name], d: d, name: name, key: fmt.Sprintf("t10-%s-%d", name, time.Now().UnixNano())}
 	before := c.fresh()
 	input, ok := actInput(c.a, d, before)
+	if !ok && d.untried {
+		t.Skip("it asks for something, and has no example in the definition")
+	}
 	if !ok {
 		for other, o := range l.Actions {
 			if o.Undo.Action == name {
@@ -191,7 +195,11 @@ func (c *actCase) carriedOut(before actAll) {
 			t.Fatal(err)
 		}
 	}
-	if later := c.send(c.r, c.key); later.Code != first.Code || actIDOf(later) != actIDOf(first) {
+	if later := c.send(c.r, c.key); was[c.d.segment][actIDOf(first)] == nil { // taking it back has deleted what it made
+		if later.Code != http.StatusConflict {
+			t.Errorf("a month later, and what it made is gone: %d %.300s", later.Code, later.Body)
+		}
+	} else if later.Code != first.Code || actIDOf(later) != actIDOf(first) {
 		t.Errorf("a month later: %d %.300s", later.Code, later.Body)
 	}
 	if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
@@ -332,7 +340,7 @@ func (c *actCase) tooMuch() {
 			c.t.Errorf("%s, and still changed %v", much.what, changed)
 		}
 	}
-	if c.d.failed == "" {
+	if c.d.failed == "" || actScaled(c.input, false) == nil {
 		return
 	}
 	// a client of TM Forum asks without Prefer: handling=strict, and expects a record: it gets one that says it failed
@@ -712,10 +720,10 @@ func actAmount(v any) (float64, bool) {
 }
 
 // actScaled is the same input with its numbers a million times larger: all of them, or only those of the last
-// row of every list of two rows or more (nil when there is none).
+// row of every list of two rows or more. nil when there is none: what it takes away is said by its record then.
 func actScaled(v any, last bool) any {
 	out, found := actScale(v, !last)
-	if last && !found {
+	if !found {
 		return nil
 	}
 	return out

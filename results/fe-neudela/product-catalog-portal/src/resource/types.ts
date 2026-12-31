@@ -498,6 +498,8 @@ export interface FormConfig {
   toast: string;
   /** The same dialog in edit mode (PATCH); absent when the API has no update operation. */
   edit?: EditFormConfig;
+  /** The form of a new record, where making one asks for something else than what can be changed about it later. */
+  making?: Omit<FormConfig, 'edit' | 'making'>;
 }
 
 export interface EditFormConfig {

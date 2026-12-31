@@ -1,3 +1,4 @@
+import adopt from './adopt.mjs';
 import components from './components.mjs';
 import files from './files.mjs';
 import identity from './identity.mjs';
@@ -11,4 +12,4 @@ import topology from './topology.mjs';
  * Solution (../check.mjs) and says what it finds with solution.say and solution.warn. Something new
  * to look at is a file here and a line in this list.
  */
-export const CHECKS = [components, references, topology, identity, files, ports, lock];
+export const CHECKS = [components, adopt, references, topology, identity, files, ports, lock];

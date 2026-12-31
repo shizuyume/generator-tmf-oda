@@ -102,6 +102,11 @@ func (m *Model) VersionField() *Field {
 	return nil
 }
 
+// ToResources are the references to other resources of this API; the others are rows of the record itself.
+func (m *Model) ToResources() []*Ref {
+	return slices.DeleteFunc(slices.Clone(m.Refs), func(rf *Ref) bool { return !rf.Resource })
+}
+
 // HasResourceRefs reports whether any model of the resource references another
 // resource.
 func (r *Resource) HasResourceRefs() bool {

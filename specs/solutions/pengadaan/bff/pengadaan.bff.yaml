@@ -1,0 +1,44 @@
+# Tampilan gabungan dan aksi sederhana aplikasi Pengadaan. Arti setiap kunci: docs/solution-engine/kontrak/bff-api.md bagian 3.
+apiVersion: bff/v1
+kind: Bff
+
+views:                                          # GET /bff/view/<name>?<isian>
+  - name: supplier-summary
+    title: Ringkasan pemasok
+    ask:
+      supplier: { type: reference, to: supplier.organization, required: true }
+    read:
+      supplier: { get: supplier.organization, id: { from: ask.supplier }, required: true }
+      purchases: { find: procurement.purchaseOrder, where: { supplier: { from: ask.supplier } }, limit: 5 }
+      bought: { stats: procurement.purchaseOrder, where: { supplier: { from: ask.supplier } }, sum: totalAmount }
+
+actions:                                        # POST /bff/do/<name>
+  - name: order-goods
+    title: Ajukan pembelian
+    icon: ShoppingCart
+    ask:
+      supplier: { type: reference, to: supplier.organization, required: true, title: Pemasok }
+      purpose: { type: text, required: true, title: Keperluan }
+      neededBy: { type: date, title: Dibutuhkan sebelum }
+      items:
+        type: list
+        title: Barang
+        required: true
+        maxRows: 50
+        of:
+          good: { type: reference, to: procurement.item, required: true, title: Barang }
+          quantity: { type: integer, min: 1, max: 100000, required: true, title: Jumlah }
+    read:
+      found: { each: ask.items, get: procurement.item, id: { from: item.good } }                 # menjadi item.found
+    need:
+      - { when: { every: ask.items, where: { field: item.found.status, is: active } }, else: Barang ini tidak dibeli lagi., at: ask.items }
+    compute:                                    # dihitung server dengan harga yang berlaku, bukan browser
+      total: { sum: ask.items, of: { times: [item.quantity, { from: item.found.unitPrice }] } }
+    write:                                      # tepat satu; sesudahnya alur yang meneruskan
+      action: procurement.purchaseOrder.create
+      input:
+        supplier: { from: ask.supplier }
+        purpose: { from: ask.purpose }
+        neededBy: { from: ask.neededBy }
+        line: { each: ask.items, as: { sku: { from: item.found.code }, itemName: { from: item.found.name }, quantity: { from: item.quantity }, unitPrice: { from: item.found.unitPrice } } }
+        totalAmount: { from: computed.total }

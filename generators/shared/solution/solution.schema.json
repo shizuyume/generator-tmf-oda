@@ -83,7 +83,18 @@
       "additionalProperties": false,
       "required": ["layout"],
       "properties": {
-        "layout": { "$ref": "#/$defs/file", "description": "Susunan halaman portal, milik tahap 4." }
+        "layout": { "$ref": "#/$defs/file", "description": "Susunan halaman portal, milik tahap 4." },
+        "remotes": {
+          "description": "Component yang halamannya datang dari app tersendiri, yang dirilis timnya sendiri. Service dan haknya tetap di aplikasi ini.",
+          "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/componentId" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["entry"],
+            "properties": {
+              "entry": { "description": "Alamat remoteEntry.js app itu: https://…, atau alamat di aplikasi ini sendiri (/apps/…).", "type": "string", "pattern": "^(https?://[^/\\s?#]+|)/[^\\s?#]*\\.js$" },
+              "pages": { "description": "Nama halaman di app itu, bila tidak sama dengan nama resource-nya: { purchaseOrder: Pembelian }.", "type": "object", "additionalProperties": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" } }
+            }
+          }
+        }
       }
     }
   },

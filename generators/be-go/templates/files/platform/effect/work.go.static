@@ -803,6 +803,13 @@ func looks(doc Doc, res *Resource) string {
 	if res != nil && res.Touched != "" {
 		_ = capability.Put(doc, res.Touched, nil)
 	}
+	if res != nil {
+		for _, at := range res.Links { // what it is called there may be another name by now
+			if id, ok := referred(doc[at]); ok {
+				doc[at] = id
+			}
+		}
+	}
 	return sum(doc)
 }
 

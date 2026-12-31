@@ -65,6 +65,7 @@ type modelComponent struct {
 	BasePath  string              `json:"basePath"`
 	Exchange  string              `json:"exchange"`
 	Tables    *string             `json:"tables"` // what its tables start with; missing: <id>_
+	Adopt     string              `json:"adopt"`  // folder of the service on its own whose data it goes on with
 }
 
 // modelFile is a file with the name it has in solution.yaml.
@@ -190,7 +191,7 @@ func (m *solutionModel) inputs(ctx context.Context, cfg config.Config) ([]emit.I
 }
 
 func (c modelComponent) input(ctx context.Context, cfg config.Config, reg profile.Registry) (emit.Input, error) {
-	in := emit.Input{Title: c.Title, Unique: c.Unique, Builtin: c.Builtin,
+	in := emit.Input{Title: c.Title, Unique: c.Unique, Builtin: c.Builtin, Adopt: c.Adopt,
 		Place: emit.Place{Component: c.ID, Tables: c.ID + "_", Exchange: c.Exchange, BasePath: c.BasePath}}
 	if c.Tables != nil {
 		in.Place.Tables = *c.Tables
@@ -208,7 +209,11 @@ func (c modelComponent) input(ctx context.Context, cfg config.Config, reg profil
 	}
 	switch c.Kind {
 	case "spec":
-		_, in.Doc, err = runBridge(ctx, cfg, c.File, specFlags{normal: "full", resources: c.Resources}) // every table of a solution is in third normal form
+		how := specFlags{normal: ir.NormalFull, resources: c.Resources} // every table of a solution is in third normal form
+		if c.Adopt != "" {
+			how, cfg.Normal = specFlags{}, "" // but for those that were there before it
+		}
+		_, in.Doc, err = runBridge(ctx, cfg, c.File, how)
 	case "domain":
 		if in.Doc, err = domain.Load(c.File); err != nil {
 			err = fail(ExitBadArgs, "%v", err)
@@ -271,6 +276,8 @@ func reportSolution(w io.Writer, dir string, res *emit.SolutionResult, dryRun, a
 		switch {
 		case c.New:
 			note = "  new"
+		case c.Adopted:
+			note = "  its data and migrations come from the service that was there before"
 		case c.Migration != "":
 			note = "  changed: " + c.Migration
 		}

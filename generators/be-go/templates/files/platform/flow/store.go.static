@@ -34,6 +34,7 @@ type process struct {
 	turns  map[int]int   // who has a step
 	heard  map[int]int64 // which event a step got
 	stored map[int]string
+	over   map[int]bool // steps that had ended before
 	head   string
 	now    time.Time
 }
@@ -58,7 +59,7 @@ const runColumns = `r."id", r."number", r."flow", r."version", COALESCE(r."key",
 	r."start", r."started_by", COALESCE(r."event_id", ''), COALESCE(r."parent"::text, ''), COALESCE(r."parent_seq", 0), array_to_string(r."line", ','), r."undo", r."ended", r."left_behind", r."seq", r."rev", r."started_at"`
 
 func (e *Engine) scanRun(rows interface{ Scan(...any) error }) (*process, error) {
-	p := &process{run: &rules.Run{}, turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}}
+	p := &process{run: &rules.Run{}, turns: map[int]int{}, heard: map[int]int64{}, stored: map[int]string{}, over: map[int]bool{}}
 	var line string
 	var start, by, undo, ended, left sql.NullString
 	err := rows.Scan(&p.run.ID, &p.run.Number, &p.flow, &p.version, &p.key, &p.run.Status, &p.about.Resource, &p.about.ID, &p.about.Name,
@@ -149,7 +150,7 @@ func (e *Engine) loadVisits(tx *gorm.DB, p *process) error {
 		}
 		p.run.Visits = append(p.run.Visits, v)
 		p.turns[v.Seq], p.heard[v.Seq] = turn, heard
-		p.stored[v.Seq] = p.print(v)
+		p.stored[v.Seq], p.over[v.Seq] = p.print(v), v.End != 0
 	}
 	return rows.Err()
 }
@@ -219,6 +220,10 @@ func (e *Engine) save(ctx context.Context, tx *gorm.DB, p *process) error {
 		}
 		values = append(values, e.stepRow(m, p, v)...)
 		p.stored[v.Seq] = p.print(v)
+		if v.End != 0 && !p.over[v.Seq] {
+			p.over[v.Seq] = true
+			e.count(p, v)
+		}
 		n++
 	}
 	if n > 0 {
@@ -364,6 +369,12 @@ func tojson(v any) any {
 		return nil
 	}
 	return string(data)
+}
+
+// size is how many bytes something takes in a json column.
+func size(v any) int {
+	data, _ := json.Marshal(v)
+	return len(data)
 }
 
 func null(s string) any {

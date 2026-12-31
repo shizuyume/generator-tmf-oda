@@ -155,7 +155,8 @@ func (t Typing) pick(v Typed, chosen when.Step, rest []when.Step) (Typed, bool) 
 		return t.insideOf(v, rest, chosen.Index < 0 && chosen.Name == "")
 	}
 	if chosen.Index >= 0 || chosen.Name != "" {
-		row := Typed{Field: &Field{Type: "row", Title: v.Title, Of: v.Of}, Optional: true}
+		row := rowOf(v)
+		row.Optional = true
 		return t.inside(row, rest)
 	}
 	return t.inside(v, rest)
@@ -207,7 +208,8 @@ func (t Typing) itemOf(path string, at Place) *Typed {
 	if !ok || list.Type != "list" {
 		return nil
 	}
-	return &Typed{Field: &Field{Type: "row", Title: list.Title, Of: list.Of}}
+	row := rowOf(list)
+	return &row
 }
 
 // value is the type an input gives, for what is known of it. nil: it says nothing about its type.
@@ -271,4 +273,12 @@ func accepts(want, got string) bool {
 		"record":    {"reference", "text"},
 	}
 	return slices.Contains(like[want], got)
+}
+
+// rowOf is one row of a list: a record itself where the list is of records that were found.
+func rowOf(list Typed) Typed {
+	if len(list.To) == 1 {
+		return Typed{Field: &Field{Type: "record", Title: list.Title, To: list.To}}
+	}
+	return Typed{Field: &Field{Type: "row", Title: list.Title, Of: list.Of}}
 }
