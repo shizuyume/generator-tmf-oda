@@ -269,6 +269,15 @@ const small = (page) => page.evaluate(() => {
     ...own.filter((e) => e.matches('input:not([type=radio], [type=checkbox]), textarea') && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => `${name(e)}: letters of ${getComputedStyle(e).fontSize}`),
   ];
 });
+/** What cannot be pressed in the calendar that is open, because something else lies over it or it is out of the window. */
+const covered = async (page) => {
+  await page.locator('.neuron-datepicker-dropdown').waitFor();
+  await pause(300); // it slides in
+  return page.evaluate(() => [...document.querySelectorAll('.neuron-datepicker-dropdown button')].filter((b) => {
+    const { left, top, width, height } = b.getBoundingClientRect();
+    return !b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  }).map((b) => b.ariaLabel || b.textContent));
+};
 /** A phone makes its window wider when something sticks out: what counts is the width it has. */
 const fits = (page) => page.evaluate((width) => document.documentElement.scrollWidth <= width, page.viewportSize().width);
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -309,10 +318,13 @@ async function story(width) {
     const card = group(page, 'Terlambat').locator('.fi-task');
     const text = await card.innerText();
     check(says('a card says what, where, how late it is and its status'), ['Pintu darurat', 'Gedung A', 'Terlambat 2 hari', 'Belum dikerjakan'].every((t) => text.includes(t)) && await card.locator('.neuron-badge svg').count() === 1, text);
-    check(says('until when is said in words'), /Hari ini 23\.59/.test(await group(page, 'Hari ini').innerText()) && /Mulai \S+, \d+ \S+ \d\d\.\d\d/.test(await group(page, 'Nanti').innerText()), await group(page, 'Nanti').innerText());
+    /** A day in another year is said with its year, and one in this year with the day of the week. */
+    const otherYear = (ms) => new Date(Date.now() + ms).getFullYear() !== new Date().getFullYear();
+    const opens = otherYear(3 * DAY) ? /Mulai \d+ \S+ \d{4} \d\d\.\d\d/ : /Mulai \S+, \d+ \S+ \d\d\.\d\d/;
+    check(says('until when is said in words'), /Hari ini 23\.59/.test(await group(page, 'Hari ini').innerText()) && opens.test(await group(page, 'Nanti').innerText()), await group(page, 'Nanti').innerText());
     const later = await group(page, 'Nanti').locator('.fi-task').allInnerTexts();
     check(says('…with how many there are, in words for whoever hears it'), await page.getByRole('region', { name: `Nanti ${3 + examplesOf(WAWAN)} tugas` }).count() === 1);
-    check(says('…and the soonest comes first'), later.length === 3 && !/Mulai| \d{4} /.test(later[0]) && later[1].includes('Mulai') && / \d{4} \d\d\.\d\d/.test(later[2]), later);
+    check(says('…and the soonest comes first'), later.length === 3 && !later[0].includes('Mulai') && / \d{4} /.test(later[0]) === otherYear(DAY + 26 * HOUR) && later[1].includes('Mulai') && / \d{4} \d\d\.\d\d/.test(later[2]), later);
     check(says('…and what can no longer be done is not there'), !(await page.locator('.fi-tasks').innerText()).includes('Terlambat 9 hari'));
     await look('list');
     await press(card);
@@ -475,10 +487,16 @@ async function story(width) {
     await cold.blur();
     check(says('a comma is a comma, and the number may be below zero'), await cold.inputValue() === '-4,5', await cold.inputValue());
     await press(question('servis').locator('button[aria-haspopup]'));
+    check(says('no day of a calendar is behind something'), same(await covered(page), []), await covered(page));
     await press(page.locator('.neuron-datepicker-day--today').first());
     await page.getByRole('combobox', { name: 'Jam mulai' }).fill('0730');
+    const length = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const long = await length();
     await press(question('teknisi').locator('button[aria-haspopup]'));
+    check(says('…nor of one at the end of the page'), same(await covered(page), []), await covered(page));
     await press(page.locator('.neuron-datepicker-day--today').first());
+    await page.locator('.neuron-datepicker-dropdown').waitFor({ state: 'detached' });
+    check(says('…and the page is as long as before when it closes'), await length() === long, `${await length()} px, before ${long}`);
     await page.getByRole('combobox', { name: 'Teknisi datang: jam' }).fill('9');
     await page.getByRole('combobox', { name: 'Teknisi datang: jam' }).blur();
     await press(question('rapi').locator('.fi-star').nth(3));

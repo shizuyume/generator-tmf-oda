@@ -27,7 +27,7 @@ const check = (name, ok, detail = '') => {
 };
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'en-US' }); // the app writes dates as the browser's country does
 const logs = [];
 page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text()); });
 await page.addInitScript(() => localStorage.setItem('alarm-portal:theme', 'light'));
@@ -110,6 +110,11 @@ const record = (await details.locator('.dt-kv').innerText()).split('\n').filter(
 check('record: enum labels', /Alarm type \| Processing error alarm/.test(record) && /Perceived severity \| Critical/.test(record), record.slice(0, 160));
 check('record: Yes / No', /Alarm escalation \| Yes/.test(record) && /Is root cause \| No/.test(record));
 check('record: formatted date', /Alarm raised time \| [A-Z][a-z]{2} \d{1,2}, 2026/.test(record));
+const british = await (await browser.newContext({ locale: 'en-GB' })).newPage();
+await british.route('**/tmf-api/alarm/v5/alarm/*', (r) => r.fulfill({ json: { id: 'a-1', '@type': 'Alarm', state: 'raised', alarmType: 'processingErrorAlarm', perceivedSeverity: 'critical', alarmRaisedTime: '2026-10-01T12:00:00.000Z' } }));
+await british.goto(page.url());
+await british.locator('.dt-kv').first().waitFor();
+check('record: the date as it is written in the country of the browser', /1 Oct 2026/.test(await british.locator('.dt-kv').first().innerText()), await british.locator('.dt-kv').first().innerText());
 check('console clean', logs.length === 0, logs.join(' | '));
 
 console.log(`${results.filter(Boolean).length}/${results.length} passed`);
