@@ -662,6 +662,25 @@ parts.portal = async () => {
   same('nothing of an application is written into the part', said, []);
 };
 
+// ── when a flow with a schedule begins next: the cases of be-go/internal/flow/rules/schedule_test.go ──
+
+parts.schedule = async () => {
+  const { nextOf } = await runtime('../mock/schedule.ts');
+  const { scheduleWords } = await runtime('flow/say.ts');
+  const local = (d) => d && new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace('T', ' ');
+  for (const [name, schedule, from, wanted] of [
+    ['later today', { every: 'day', at: '07:00' }, '2026-12-31 06:59', '2026-12-31 07:00'],
+    ['at the moment itself it is the next one', { every: 'day', at: '07:00' }, '2026-12-31 07:00', '2027-01-01 07:00'],
+    ['the next of several days', { every: 'week', on: ['mon', 'fri'], at: '08:30' }, '2026-12-29 10:00', '2027-01-01 08:30'],
+    ['the week after', { every: 'week', on: ['thu'], at: '08:30' }, '2026-12-31 08:30', '2027-01-07 08:30'],
+    ['a day of the month', { every: 'month', on: [1, 15], at: '00:00' }, '2027-01-02 00:00', '2027-01-15 00:00'],
+    ['a month without that day has its last one', { every: 'month', on: [31], at: '23:59' }, '2027-01-31 23:59', '2027-02-28 23:59'],
+    ['and only once', { every: 'month', on: [29, 30, 31], at: '23:59' }, '2027-02-28 23:59', '2027-03-29 23:59'],
+    ['no days at all', { every: 'week', at: '07:00' }, '2026-12-31 07:00', null],
+  ]) same(name, local(nextOf(schedule, new Date(from.replace(' ', 'T')))), wanted);
+  same('it is told in words', scheduleWords({ every: 'week', on: ['mon', 'fri'], at: '07:30' }), 'Setiap Senin dan Jumat pukul 07.30');
+};
+
 for (const [name, run] of Object.entries(parts)) {
   if (only && !only.includes(name)) continue;
   try {

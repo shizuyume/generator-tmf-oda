@@ -223,7 +223,7 @@ export interface FlowInfo {
   description?: string | null;
   origin: 'yaml' | 'canvas' | (string & {});
   state: 'draft' | 'active' | 'paused' | 'broken';
-  start?: { kind: 'event' | 'manual' | 'schedule'; title?: string | null; event?: string | null; about?: string | null; conditional?: boolean; ask?: Ask[] | null } | null;
+  start?: { kind: 'event' | 'manual' | 'schedule'; title?: string | null; event?: string | null; about?: string | null; conditional?: boolean; ask?: Ask[] | null; schedule?: Schedule; /** When it begins next; null while it is paused. */ nextAt?: string | null } | null;
   version?: Version | null;
   draft?: { basedOn?: number | null; changedAt: string; changedBy?: Person | null } | null;
   offered?: { number: number } | null;

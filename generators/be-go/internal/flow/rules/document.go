@@ -83,7 +83,7 @@ func (a *Ask) UnmarshalJSON(data []byte) error {
 // Schedule starts a process at a time of day.
 type Schedule struct {
 	Every string `json:"every"` // day, week, month
-	On    []any  `json:"on"`
+	On    []any  `json:"on,omitempty"`
 	At    string `json:"at"`
 }
 
@@ -244,6 +244,9 @@ func (u *Undo) UnmarshalJSON(data []byte) error {
 // Parse reads a flow. The problems are what does not have the shape of one; a flow that is not finished
 // yet has the shape, and Check says what it lacks.
 func Parse(data []byte) (*Document, []Problem) {
+	if len(data) > maxText {
+		return nil, []Problem{{Code: "shape", Level: LevelError, Params: map[string]any{"message": "is larger than 256 KB"}}}
+	}
 	var raw any
 	if err := decode(data, &raw); err != nil {
 		return nil, []Problem{{Code: "shape", Level: LevelError}}
@@ -264,6 +267,9 @@ func Parse(data []byte) (*Document, []Problem) {
 	}
 	return d, nil
 }
+
+// maxText is how large a flow can be, in bytes.
+const maxText = 256 << 10
 
 // Step is the step with this id, or nil.
 func (d *Document) Step(id string) *Step { return d.byID[id] }

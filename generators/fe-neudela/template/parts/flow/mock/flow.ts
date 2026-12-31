@@ -15,6 +15,7 @@ import { equal } from '../src/flow/compare.ts';
 import { actionOf, aboutOf, eventOf } from '../src/flow/sources.ts';
 import type { Action, Catalog, FlowDocument, FlowInfo, Person, Problem, RunCounts, Version } from '../src/flow/types.ts';
 import { checkFlow } from './flowCheck.ts';
+import { nextOf } from './schedule.ts';
 import { tryFlow } from './flowTry.ts';
 
 /** Marks the mock's own question for what the app says of the person, which it answers as it is. */
@@ -114,7 +115,7 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
       state: !last ? 'draft' : problems.length ? 'broken' : k.paused ? 'paused' : 'active',
       start: start.event ? { kind: 'event', title: eventOf(catalog, start.event)?.title ?? null, event: start.event, about: aboutOf(start.event), conditional: !!start.when, ask: null }
         : start.manual ? { kind: 'manual', title: null, event: null, about: null, conditional: false, ask: start.manual.ask ?? [] }
-          : start.schedule ? { kind: 'schedule', title: null, event: null, about: null, conditional: false, ask: null } : null,
+          : start.schedule ? { kind: 'schedule', title: null, event: null, about: null, conditional: false, ask: null, schedule: start.schedule, nextAt: last && !k.paused ? nextOf(start.schedule)?.toISOString() ?? null : null } : null,
       version: last ? version as Version : null,
       draft: k.draft && { basedOn: k.draft.basedOn, changedAt: k.draft.changedAt, changedBy: k.draft.changedBy },
       offered: k.offered ? { number: (last?.number ?? 0) + 1 } : null,

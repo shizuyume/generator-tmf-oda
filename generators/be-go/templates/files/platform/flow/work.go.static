@@ -47,7 +47,7 @@ func (e *Engine) do(ctx context.Context, run string, seq, turn int) error {
 		if v == nil || !v.Active() || p.turns[seq] != turn {
 			return nil
 		}
-		e.late(p, v)
+		e.waited(p, v)
 		if m.Calls(v) {
 			c = e.prepare(p, m, v, turn)
 			return nil
@@ -83,10 +83,14 @@ func (e *Engine) record(ctx context.Context, run string, c *call, a rules.Answer
 	err := e.change(ctx, run, func(_ *gorm.DB, p *process, m *rules.Machine) error {
 		v := p.run.Visit(c.seq)
 		if v == nil || !v.Active() || p.turns[c.seq] != c.turn {
-			e.count("late", c.component)
+			e.late.WithLabelValues(c.component).Inc()
 			return nil
 		}
 		a.Output = e.keep(p, v, a.Output)
+		if e.cat.Query(c.name) != nil && a.Kind == rules.AnswerDone && e.tooMuch(p, v, a) { // nothing was done, so it can be asked for otherwise
+			m.Unable(v, "too-long")
+			return nil
+		}
 		m.Answered(v, a)
 		hit("recording")
 		return nil
@@ -99,6 +103,20 @@ func (e *Engine) record(ctx context.Context, run string, c *call, a rules.Answer
 		return nil
 	}
 	return err
+}
+
+// tooMuch says whether a search gave more than a process should remember: what the flow reads of it counts.
+func (e *Engine) tooMuch(p *process, v *rules.Visit, a rules.Answer) bool {
+	used, root, bytes := e.used(p), "steps."+v.Step, 0
+	if s := p.doc.Step(v.Step); s != nil && s.Take == "list" {
+		root += ".rows"
+	}
+	for _, row := range a.Rows {
+		if m, ok := row.(map[string]any); ok {
+			bytes += size(used.Keep(m, root))
+		}
+	}
+	return bytes > largestFound
 }
 
 // below looks after the process of another flow that a step began: whether it has ended, and whether it
@@ -137,8 +155,8 @@ func (e *Engine) below(ctx context.Context, tx *gorm.DB, p *process, m *rules.Ma
 	return nil
 }
 
-// late notes how long a step had to wait for somebody to do it.
-func (e *Engine) late(p *process, v *rules.Visit) {
+// waited notes how long a step had to wait for somebody to do it.
+func (e *Engine) waited(p *process, v *rules.Visit) {
 	if v.Due != nil {
 		e.lag(p.now.Sub(v.Due.Add(-rules.Lease)))
 	}

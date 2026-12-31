@@ -127,7 +127,7 @@ func (a *api) flowJSON(db *gorm.DB, f *flowRow, live map[string]int64, full bool
 			state = "paused"
 		}
 	}
-	out := map[string]any{"id": f.ID, "title": f.Title, "description": text(f.Description), "state": state, "start": a.startJSON(d)}
+	out := map[string]any{"id": f.ID, "title": f.Title, "description": text(f.Description), "state": state, "start": a.startJSON(d, f)}
 	if !full {
 		if state != "active" {
 			return nil, d, nil
@@ -186,7 +186,7 @@ func (a *api) missing(d *rules.Document) []rules.Problem {
 	return out
 }
 
-func (a *api) startJSON(d *rules.Document) any {
+func (a *api) startJSON(d *rules.Document, f *flowRow) any {
 	if d == nil {
 		return nil
 	}
@@ -196,6 +196,12 @@ func (a *api) startJSON(d *rules.Document) any {
 	}
 	if d.Start.Manual != nil {
 		out["ask"] = d.Start.Manual.Ask
+	}
+	if s := d.Start.Schedule; s != nil {
+		out["schedule"], out["nextAt"] = s, nil
+		if f.NextAt.Valid && !f.Paused {
+			out["nextAt"] = stamp(f.NextAt.Time)
+		}
 	}
 	return out
 }
@@ -756,6 +762,9 @@ func (a *api) resume(r *request) (*response, error) {
 			if err := a.release(r.ctx, id, true, whom(r.c), reason); err != nil && !errors.Is(err, errGone) {
 				return nil, err
 			}
+		}
+		if err := a.inTx(r.ctx, func(tx *gorm.DB) error { return a.forgive(tx, r.id) }); err != nil {
+			return nil, err
 		}
 	}
 	return a.setPaused(r, false) // the engine begins what is left as soon as there is room

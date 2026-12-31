@@ -11,7 +11,7 @@ Alamat relatif terhadap `/<basePath orchestrator>` (bawaan `/api/<id component>/
 | Jalur | Isinya |
 |---|---|
 | `start.x` | Yang memulai proses: record dari kejadian, atau isian yang ditanyakan. `start.by` = orang yang membuatnya, bila diketahui |
-| `steps.<langkah>.x` | Hasil langkah: `record.x` dan keluaran lain dari aksi; isian record itu sendiri dari `find` (`take: one`) dan `waitEvent`; `rows` dari `find` (`take: list`); `outcome`, `by`, `note`, `at` dari persetujuan; `outcome` dari alur lain |
+| `steps.<langkah>.x` | Hasil langkah: `record.x` dan keluaran lain dari aksi; isian record itu sendiri dari `find` (`take: one`) dan `waitEvent`, dan `steps.<langkah>` tanpa isian = record itu; `rows` dari `find` (`take: list`); `outcome`, `by`, `note`, `at` dari persetujuan; `outcome` dari alur lain |
 | `item.x` | Baris yang sedang dikerjakan, di dalam `each`, `some`, `every`, dan `none` |
 | `event.x` | Kejadian yang sedang dinilai, di `match` dan `when` milik `stop` dan `waitEvent` |
 | `run.number`, `run.startedAt`, `now` | Proses ini, dan waktu sekarang |
@@ -120,6 +120,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 ```
 
 - `ask` = yang ditanyakan, menurut urutannya di form. Untuk memulai dari sebuah record, isi lebih dulu isian yang `to`-nya resource record itu.
+- Alur yang berjalan menurut jadwal: `{ "kind": "schedule", …, "schedule": { "every": "week", "on": ["mon"], "at": "07:00" }, "nextAt": "2027-01-04T00:00:00Z" }`. `nextAt: null` = dijeda.
 - `conditional: true` = ada syarat mulai (`start.when`), jadi tidak setiap record mendapat proses. Portal tidak menyebut "prosesnya belum dimulai" untuk alur seperti ini.
 
 **`GET /flow/{id}/draft`** → 200, `ETag: "7"`. Alur tanpa draf menjawab isi versi yang berlaku dengan `ETag: "0"`, jadi penyimpanan pertama memakai `If-Match: "0"`.
@@ -169,7 +170,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 { "number": 4, "source": "canvas", "note": "Batas jadi 10 juta", "publishedAt": "2026-12-26T03:00:00Z", "publishedBy": { "id": "usr-sari", "name": "Sari" }, "runs": 0, "warnings": [ … ] }
 ```
 
-**`POST /flow/{id}/resume`** dengan `{ "held": "start" }` memulai semua yang ditahan; `{ "held": "drop", "reason": "…" }` membuangnya. Tanpa isi: `start`.
+**`POST /flow/{id}/resume`** dengan `{ "held": "start" }` memulai semua yang ditahan; `{ "held": "drop", "reason": "…" }` membuangnya, juga jadwal yang terlewat selama dijeda. Tanpa isi: `start`.
 
 **`GET /catalog`** → `ETag`. `components` berisi file `capabilities/v1`, dikurangi yang tidak boleh dijalankan orchestrator dan yang tidak boleh dilihat pemanggil.
 

@@ -27,13 +27,14 @@ type flowRow struct {
 	DraftRev          int
 	Given             int
 	GivenPrint        sql.NullString
+	NextAt            sql.NullTime
 }
 
-const flowColumns = `f."id", f."title", f."origin", f."description", f."current", f."offered", f."paused", f."view", f."draft", f."draft_on", f."draft_at", f."draft_by", f."draft_rev", f."given", f."given_print"`
+const flowColumns = `f."id", f."title", f."origin", f."description", f."current", f."offered", f."paused", f."view", f."draft", f."draft_on", f."draft_at", f."draft_by", f."draft_rev", f."given", f."given_print", f."next_at"`
 
 func scanFlow(row interface{ Scan(...any) error }) (*flowRow, error) {
 	f := &flowRow{}
-	err := row.Scan(&f.ID, &f.Title, &f.Origin, &f.Description, &f.Current, &f.Offered, &f.Paused, &f.View, &f.Draft, &f.DraftOn, &f.DraftAt, &f.DraftBy, &f.DraftRev, &f.Given, &f.GivenPrint)
+	err := row.Scan(&f.ID, &f.Title, &f.Origin, &f.Description, &f.Current, &f.Offered, &f.Paused, &f.View, &f.Draft, &f.DraftOn, &f.DraftAt, &f.DraftBy, &f.DraftRev, &f.Given, &f.GivenPrint, &f.NextAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errNoFlow
 	}
@@ -114,7 +115,10 @@ func (e *Engine) addVersion(tx *gorm.DB, v version) (int, error) {
 
 // follow has new processes follow a version.
 func (e *Engine) follow(tx *gorm.DB, flow string, number int, d *rules.Document) error {
-	return tx.Exec(`UPDATE "flow_flow" SET "current" = ?, "title" = ?, "description" = ?, "view" = NULL WHERE "id" = ?`, number, d.Called(), null(d.Description), flow).Error
+	if err := tx.Exec(`UPDATE "flow_flow" SET "current" = ?, "title" = ?, "description" = ?, "view" = NULL WHERE "id" = ?`, number, d.Called(), null(d.Description), flow).Error; err != nil {
+		return err
+	}
+	return e.setNext(tx, flow, d)
 }
 
 func (e *Engine) printOf(tx *gorm.DB, flow string, number int64) (print, source string, err error) {
@@ -149,7 +153,10 @@ func (e *Engine) Bring(ctx context.Context) error {
 			}
 		}
 		// a flow whose file is gone stops taking new processes; nothing of it is lost
-		return tx.Exec(`UPDATE "flow_flow" SET "paused" = true, "given" = 0 WHERE "origin" = 'yaml' AND "given" > 0 AND NOT ("id" = ANY(?::text[]))`, array(names)).Error
+		if err := tx.Exec(`UPDATE "flow_flow" SET "paused" = true, "given" = 0 WHERE "origin" = 'yaml' AND "given" > 0 AND NOT ("id" = ANY(?::text[]))`, array(names)).Error; err != nil {
+			return err
+		}
+		return e.waitForTime(tx)
 	})
 }
 

@@ -29,17 +29,17 @@ func init() {
 		},
 		result: func(t Typing, s *Step, rest []when.Step) (Typed, bool) {
 			q := t.Cat.Query(s.Find)
-			if q == nil || len(rest) == 0 {
+			if q == nil {
 				return Typed{}, false
 			}
 			r := t.Cat.Resource(q.Resource)
 			if s.Take != "list" {
 				return t.record(r, rest)
 			}
-			if r == nil || rest[0].Key != "rows" {
+			if r == nil || len(rest) == 0 || rest[0].Key != "rows" {
 				return Typed{}, false
 			}
-			return t.pick(Typed{Field: &Field{Type: "list", Title: r.Title, Of: r.withID()}}, rest[0], rest[1:])
+			return t.pick(Typed{Field: &Field{Type: "list", Title: r.Title, To: Names{r.Name}, Of: r.withID()}}, rest[0], rest[1:])
 		},
 		skip: skipToNext,
 	})

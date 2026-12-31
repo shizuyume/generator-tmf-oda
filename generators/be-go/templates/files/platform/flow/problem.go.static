@@ -84,6 +84,8 @@ func answer(err error) error {
 	switch {
 	case errors.Is(err, errGone), errors.Is(err, errNoFlow):
 		return apperr.New(http.StatusNotFound, "Not found")
+	case errors.Is(err, errTooLarge):
+		return inputError("start", "too-long")
 	case errors.Is(err, errNotPublished):
 		return refuse(http.StatusConflict, "not-published", "The flow was not published")
 	case errors.As(err, &running):

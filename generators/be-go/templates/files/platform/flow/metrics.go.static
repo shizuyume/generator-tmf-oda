@@ -6,12 +6,15 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	"example.com/svc/internal/platform/flow/rules"
 )
 
 // numbers are what the engine counts, for /metrics and GET /engine.
 type numbers struct {
 	calls  *prometheus.CounterVec
 	steps  *prometheus.CounterVec
+	late   *prometheus.CounterVec
 	took   *prometheus.HistogramVec
 	runs   *prometheus.GaugeVec
 	behind prometheus.Gauge
@@ -22,13 +25,14 @@ type numbers struct {
 
 // Collectors are the numbers to register with the metrics of the service.
 func (e *Engine) Collectors() []prometheus.Collector {
-	return []prometheus.Collector{e.calls, e.steps, e.took, e.runs, e.behind, e.failed, e.source}
+	return []prometheus.Collector{e.calls, e.steps, e.late, e.took, e.runs, e.behind, e.failed, e.source}
 }
 
 func newNumbers() numbers {
 	return numbers{
 		calls:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_calls_total", Help: "Calls to components by what came back."}, []string{"component", "result"}),
-		steps:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_steps_total", Help: "Answers that came too late to count, by component."}, []string{"type", "result"}),
+		steps:  prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_steps_total", Help: "Steps that ended, by what they are and how they ended."}, []string{"type", "result"}),
+		late:   prometheus.NewCounterVec(prometheus.CounterOpts{Name: "flow_answers_late_total", Help: "Answers that came when somebody else had the step already, by component."}, []string{"component"}),
 		took:   prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "flow_call_seconds", Help: "How long a call took.", Buckets: []float64{.01, .05, .1, .5, 1, 5, 20}}, []string{"component"}),
 		runs:   prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "flow_runs", Help: "Processes that are under way, by flow and status."}, []string{"flow", "status"}),
 		behind: prometheus.NewGauge(prometheus.GaugeOpts{Name: "flow_due_lag_seconds", Help: "How long the oldest step waits that is due. More than a minute: more workers are needed, or something hangs."}),
@@ -42,7 +46,14 @@ func (n *numbers) called(component, result string, took time.Duration) {
 	n.took.WithLabelValues(component).Observe(took.Seconds())
 }
 
-func (n *numbers) count(what, of string) { n.steps.WithLabelValues(of, what).Inc() }
+// count notes that a step has ended.
+func (n *numbers) count(p *process, v *rules.Visit) {
+	kind := v.Kind
+	if s := p.doc.Step(v.Step); s != nil {
+		kind = s.Type
+	}
+	n.steps.WithLabelValues(kind, v.State).Inc()
+}
 
 func (n *numbers) lag(d time.Duration) {
 	if ms := d.Milliseconds(); ms > n.worst.Load() {
