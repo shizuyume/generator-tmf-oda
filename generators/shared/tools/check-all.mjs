@@ -105,6 +105,12 @@ const gates = [
     ok: out => /all normal-form checks passed/.test(out),
     summary: out => (out.match(/^(PASS|FAIL).*$/gm) ?? []).length + ' checks' + (/^SKIP/m.test(out) ? ', without documents/' : ''),
   },
+  {
+    name: 'CTK (npm takes the packages of a generated kit together)',
+    cmd: ['be-nest/tools/ctk-install-check.mjs'],
+    ok: out => /^(PASS|SKIP)/m.test(out),
+    summary: out => (out.match(/^(PASS|SKIP|FAIL).*$/m) ?? ['—'])[0],
+  },
   /* ---- FE section (todo 12, static — no install) ---- */
   {
     name: 'FE fe-gen golden matrix + determinism (6 cases: mui full/mfe + fe-default full/dashboard/mfe + mcs-common)',
