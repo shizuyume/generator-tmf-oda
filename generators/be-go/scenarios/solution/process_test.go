@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -167,6 +169,119 @@ func eventually(t *testing.T, what string, is func() bool) {
 		if time.Now().After(end) {
 			t.Fatalf("not within 10 seconds: %s", what)
 		}
+	}
+}
+
+// wire is the way to the database, and can be cut (nobody answers) or fall silent (nothing comes through).
+type wire struct {
+	net.Listener
+	to     string
+	mu     sync.Mutex
+	conns  []net.Conn
+	silent atomic.Bool
+}
+
+func wired(t *testing.T, address string) (*wire, string) {
+	t.Helper()
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &wire{to: u.Host}
+	if u.Port() == "" {
+		w.to = net.JoinHostPort(u.Hostname(), "5432")
+	}
+	if w.Listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.cut)
+	go func() {
+		for {
+			c, err := w.Accept()
+			if err != nil {
+				return
+			}
+			up, err := net.Dial("tcp", w.to)
+			if err != nil {
+				_ = c.Close()
+				continue
+			}
+			w.mu.Lock()
+			w.conns = append(w.conns, c, up)
+			w.mu.Unlock()
+			go w.pass(c, up)
+			go w.pass(up, c)
+		}
+	}()
+	u.Host = w.Addr().String()
+	return w, u.String()
+}
+
+func (w *wire) pass(from, to net.Conn) {
+	defer to.Close()
+	b := make([]byte, 32<<10)
+	for {
+		n, err := from.Read(b)
+		if err != nil {
+			return
+		}
+		if !w.silent.Load() {
+			if _, err := to.Write(b[:n]); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (w *wire) cut() {
+	_ = w.Listener.Close()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, c := range w.conns {
+		_ = c.Close()
+	}
+}
+
+// A copy whose database is really away is out of rotation in time, asked as deploy/ does: every two seconds, one no is
+// enough, and no answer within three is a no.
+func TestNotReadyWithoutTheDatabase(t *testing.T) {
+	for what, c := range map[string]struct {
+		away   func(*wire)
+		within time.Duration
+	}{
+		"nobody answers there": {(*wire).cut, 3 * time.Second},
+		"it has fallen silent": {func(w *wire) { w.silent.Store(true) }, 5 * time.Second},
+	} {
+		t.Run(what, func(t *testing.T) {
+			elsewhere := map[string]string{"PEERS": "split=http://127.0.0.1:9,buy=http://127.0.0.1:9,check=http://127.0.0.1:9,note=http://127.0.0.1:9"}
+			if err := migrateUp(processOf(t, "ready", "share", freePort(t), elsewhere)); err != nil {
+				t.Fatal(err)
+			}
+			w, through := wired(t, where(t))
+			elsewhere["DATABASE_URL"] = through
+			p := start(t, processOf(t, "ready", "share", freePort(t), elsewhere))
+			client := &http.Client{Timeout: 3 * time.Second}
+			ready := func() bool {
+				resp, err := client.Get(p.url + "/ready")
+				if err != nil {
+					return false
+				}
+				_ = resp.Body.Close()
+				return resp.StatusCode == http.StatusOK
+			}
+			if !ready() {
+				t.Fatal("not ready with its database")
+			}
+			c.away(w)
+			begin := time.Now()
+			for next := time.NewTicker(2 * time.Second); ready() && time.Since(begin) < 15*time.Second; {
+				<-next.C
+			}
+			if took := time.Since(begin); took > c.within {
+				t.Errorf("out of rotation after %v", took)
+			}
+			w.cut() // so that what waits for an answer ends with the test
+		})
 	}
 }
 

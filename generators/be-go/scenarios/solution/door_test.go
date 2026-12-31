@@ -282,6 +282,27 @@ func TestPartsThatAreAway(t *testing.T) {
 	v.want(200, "GET", "/", "")
 }
 
+// A door that is asked to stop says so, and answers until nobody is sent to it any more.
+func TestDoorStopsInTime(t *testing.T) {
+	h := build(t, true, map[string]string{"SHUTDOWN_DELAY": "700ms"})
+	v := h.visitor()
+	stopped := make(chan struct{})
+	go func() { h.procs["door"].stop(); close(stopped) }()
+	eventually(t, "the door says that it stops", func() bool {
+		code, _, _ := v.ask("GET", "/ready", "")
+		return code == http.StatusServiceUnavailable
+	})
+	v.want(200, "GET", "/live", "")
+	v.want(200, "GET", "/", "")
+	v.want(401, "GET", peoplesPath+"/person", "")
+	select {
+	case <-stopped:
+		t.Error("it stopped at once")
+	default:
+	}
+	<-stopped
+}
+
 // People sign in at a provider that signs real tokens. The browser never sees one.
 func TestSignInAtTheProvider(t *testing.T) {
 	f := oidctest.New(t)

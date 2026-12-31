@@ -65,17 +65,27 @@ func TestRollingRestart(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() { // the probe of the load balancer
+	go func() { // the probe of the load balancer: every copy by itself, so that a slow one does not hide what another says
 		defer wg.Done()
-		for ctx.Err() == nil {
+		probed := map[*instance]bool{}
+		for ; ctx.Err() == nil; time.Sleep(10 * time.Millisecond) {
 			for _, in := range all() {
-				resp, err := http.Get(in.url + "/ready")
-				in.ready.Store(err == nil && resp.StatusCode == http.StatusOK)
-				if err == nil {
-					_ = resp.Body.Close()
+				if probed[in] {
+					continue
 				}
+				probed[in] = true
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for ; ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
+						resp, err := http.Get(in.url + "/ready")
+						in.ready.Store(err == nil && resp.StatusCode == http.StatusOK)
+						if err == nil {
+							_ = resp.Body.Close()
+						}
+					}
+				}()
 			}
-			time.Sleep(50 * time.Millisecond)
 		}
 	}()
 	waitReady := func(in *instance) {

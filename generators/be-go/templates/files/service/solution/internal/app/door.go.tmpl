@@ -139,7 +139,7 @@ func doorRouter(cfg *config.Config, log *slog.Logger, metrics *observability.Met
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": cfg.ServiceName})
 	}
-	e.GET("/live", alive)
+	e.GET("/live", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	e.GET("/ready", alive)
 	e.GET("/health", alive)
 	e.GET("/api/docs/:component/openapi.yaml", serveSpec)
@@ -168,6 +168,10 @@ func runDoor(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	g.Go(func() error {
 		<-gctx.Done()
 		stopping.Store(true)
+		if ctx.Err() != nil { // asked to stop: it answers until nobody is sent here any more
+			log.Info("stopping: not ready for new requests", "delay", cfg.ShutdownDelay.String())
+			time.Sleep(cfg.ShutdownDelay)
+		}
 		sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
 		return srv.Shutdown(sctx)
