@@ -118,7 +118,10 @@ function removeAll() {
   }
   const left = linked.some((dir) => fs.readdirSync(dir, { withFileTypes: true }).some((e) => e.isSymbolicLink()));
   if (left) console.log(`WARN  could not unlink all packages — left ${tmp} in place`);
-  else fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  else {
+    // Windows may hold a folder for a while after the server in it has ended; what was found out counts all the same
+    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.log(`WARN  could not clear ${tmp} (${e.code})`); }
+  }
 }
 
 async function serve(appDir, port, use) {
