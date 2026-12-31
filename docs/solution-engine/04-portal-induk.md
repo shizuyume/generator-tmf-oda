@@ -485,3 +485,11 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Data tiruan** kini direkam dari aplikasinya sendiri. Sesudah perubahan yang disengaja: `solution-example.mjs --update`, lalu `portal-check.mjs --update`.
 - Isian JSON opsional di YAML domain tidak ditanyakan di portal. Harga tidak tampil di daftar dan pemilih barang, karena service menyimpannya sebagai rujukan.
 - **Belum:** aplikasi B; kejadian sulit di bagian 5 selain component yang mati; memasang harga ke barang; membuat pesanan lewat `/bff/do/place-order`, jadi nilai pesanan masih diketik.
+
+**T13, Penjualan (31 Desember).** `portal-live.mjs` kini tujuh bagian (`contoh, masuk, jual, putuskan, batal, tangani, sesi`; `--part`, `--split`, `--port`): 136 pemeriksaan dalam satu proses, 153 dengan pelanggan, stok, dan alur terpisah, termasuk orchestrator yang berhenti dan 5.000 proses. Tiga hal yang ditinggalkan T9 sampai T12 diselesaikan di mesin: "Tugas saya" hanya memuat yang boleh dijawab, juga untuk pengganti; `needs-output` membawa `params`; daftar proses dan tugas membawa `ended` dan pilihan jawaban.
+
+- **Pesanan** dibuat lewat `/bff/do/place-order`: nilainya dihitung dan tampil selama mengisi, harga tampil di pemilih barang, dan harga bisa dipasang ke barang. Form sebuah halaman menjadi milik aksi BFF yang menulis `create` halaman itu.
+- **Yang juga ditemukan dan diperbaiki:** tugas yang tidak bisa dijawab siapa pun tertutup sehingga tidak bisa dialihkan (kini siapa pun yang mendapat perannya kemudian bisa menjawab); penolakan atas sebuah daftar tidak tampil; `undo-failed` tidak menyebut sebabnya; harga diminta tanpa hak melihatnya.
+- Alur manual bisa dimulai dari tab Proses sebuah record. Alur yang mulai dari kejadian hanya ditawarkan bila record itu belum pernah punya proses.
+- **Belum:** aplikasi B; alamat aksi `/<koleksi>/<aksi>` tidak memeriksa rujukan (tagihan bisa terbit untuk pelanggan yang sudah dihapus); permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
+- **Untuk pemilik:** pesanan contoh semuanya bertanggal hari ini, karena tanggal pesanan milik service, jadi grafik di Beranda baru berisi satu hari.

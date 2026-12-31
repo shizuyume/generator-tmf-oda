@@ -188,7 +188,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 
 | Permintaan | Guna |
 |---|---|
-| `GET /run` | Daftar. Saringan: `flow`, `status` (boleh beberapa, dipisah koma), `about=<component>.<resource>/<id>`, `mine=true`, `q` (nomor atau nama), `from`, `until` |
+| `GET /run` | Daftar. Saringan: `flow`, `status` (boleh beberapa, dipisah koma), `about=<component>.<resource>/<id>`, `mine=true`, `q` (nomor atau nama), `from`, `until`. Proses yang selesai membawa `ended`, seperti di `GET /run/{id}` |
 | `POST /run` | Memulai. 201 |
 | `GET /run/{id}` | Satu proses lengkap |
 | `GET /run/{id}/log` | Riwayat: siapa atau apa melakukan apa, kapan |
@@ -282,7 +282,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 
 **`POST /run/{id}/retry`** `{ "step": "make-bill" }`. Aksi component sendiri selalu bisa diulang dengan aman. Untuk sistem luar yang tidak bisa mengenali kiriman ulang, atau yang kuncinya sudah kedaluwarsa, jawabannya 409 `unsure` bila tidak diketahui apakah aksinya sudah terjadi. Setelah orang memeriksanya di sistem itu: `{ "step": "make-bill", "sure": "not-done" }` untuk mengulang, atau `skip` bila ternyata sudah terjadi.
 
-**`POST /run/{id}/skip`** `{ "step": "make-bill", "reason": "Tagihan dibuat manual", "output": { "record": { "id": "bill-7" } } }`. Hasil langkah yang dipakai langkah lain wajib ikut dikirim; kalau tidak, 409 `needs-output` dengan `errors` per isian.
+**`POST /run/{id}/skip`** `{ "step": "make-bill", "reason": "Tagihan dibuat manual", "output": { "record": { "id": "bill-7" } } }`. Hasil langkah yang dipakai langkah lain wajib ikut dikirim; kalau tidak, 409 `needs-output` dengan `errors` per isian; `params: { title, type, to }` menyebut apa yang diminta, supaya orangnya bisa memilih recordnya.
 
 **`POST /run/{id}/cancel`** `{ "reason": "…", "undo": true }`. `undo: false` menghentikan tanpa mengembalikan apa pun.
 
