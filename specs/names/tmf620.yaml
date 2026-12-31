@@ -44,3 +44,31 @@ resources:
     fields:
       brand: { id: Merek, en: Brand }
       productNumber: { id: Nomor barang, en: Product number }
+  ProductCatalog:
+    title: { id: Katalog, en: Catalog }
+    plural: { id: Katalog, en: Catalogs }
+    fields:
+      catalogType: { id: Jenis, en: Kind }
+      category: { id: Kategori, en: Categories }
+  ExportJob:
+    title: { id: Ekspor data, en: Data export }
+    plural: { id: Ekspor data, en: Data exports }
+    fields:
+      status: &job
+        id: Status
+        en: Status
+        values:
+          Not Started: { id: Belum dimulai, en: Not started }
+          Running: { id: Berjalan, en: Running }
+          Succeeded: { id: Berhasil, en: Succeeded }
+          Failed: { id: Gagal, en: Failed }
+      completionDate: { id: Selesai pada, en: Completed on }
+      errorLog: { id: Catatan kesalahan, en: Error log }
+      query: { id: Yang diekspor, en: What is exported }
+  ImportJob:
+    title: { id: Impor data, en: Data import }
+    plural: { id: Impor data, en: Data imports }
+    fields:
+      status: *job
+      completionDate: { id: Selesai pada, en: Completed on }
+      errorLog: { id: Catatan kesalahan, en: Error log }

@@ -180,8 +180,8 @@ func TestNewPages(t *testing.T) {
 	db := people(t)
 	const pagesThere = `SELECT id FROM check_feature WHERE id NOT LIKE 'ftr-%' ORDER BY created_date, id`
 	const given = `SELECT role_id || ' ' || feature_id FROM check_role_right WHERE feature_id NOT LIKE 'ftr-%' ORDER BY 1`
-	want := []string{sharePage, "split-partyRevSharingAlgorithm", "buy-supplier", "buy-purchaseOrder", "note-note"}
-	keeper := []string{"role-admin buy-purchaseOrder", "role-admin buy-supplier", "role-admin note-note", "role-admin " + sharePage, "role-admin split-partyRevSharingAlgorithm"}
+	want := []string{sharePage, "split-partyRevSharingAlgorithm", "buy-supplier", "buy-purchaseOrder", "depot-item", "depot-delivery", "depot-pick", "depot-movement", "note-note"}
+	keeper := []string{"role-admin buy-purchaseOrder", "role-admin buy-supplier", "role-admin depot-delivery", "role-admin depot-item", "role-admin depot-movement", "role-admin depot-pick", "role-admin note-note", "role-admin " + sharePage, "role-admin split-partyRevSharingAlgorithm"}
 
 	// without anybody to give them to they wait, so that the examples can still come
 	starts(t, 1)

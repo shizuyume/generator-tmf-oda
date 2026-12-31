@@ -42,6 +42,8 @@ type Doing struct {
 	// Step is the step of a domain it is (steps.go): the code of its resource carries it out, not the engine. nil = an
 	// action of a behavior.
 	Step *Action
+	// Untried: a step that asks for something and has no example, so the test of every action leaves it out.
+	Untried bool
 }
 
 // OnRecord reports whether an action is done to a record that is there: one that changes it, and a step that copies it.

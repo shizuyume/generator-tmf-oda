@@ -71,8 +71,10 @@ export function modelOf(solution) {
       unique: c.written.unique ?? {},
       behavior: c.behavior,
       basePath: c.basePath,
-      exchange: `${c.id}.events`,
-      tables: `${c.id}_`,
+      // one that goes on with the data of an older service keeps what things were called there (adopt.mjs)
+      exchange: c.adopted?.exchange ?? `${c.id}.events`,
+      tables: c.adopted ? '' : `${c.id}_`,
+      adopt: c.adopted?.dir ?? null,
       service: places.find((s) => s.components.includes(c.id)).name,
       ir: c.ir,
     })),

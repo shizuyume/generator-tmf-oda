@@ -46,7 +46,7 @@ function show({ model, given, decisions }, { done = false } = {}) {
   const wide = Math.max(...model.components.map((c) => c.id.length), ...model.services.map((s) => s.name.length)) + 2;
   console.log(`${model.title} (${model.name}): ${model.components.length} component, ${model.services.length === 1 ? 'satu service' : `${model.services.length} service`}\n`);
   for (const c of backend.components) {
-    const news = c.new ? 'baru' : c.migration ? `tabelnya berubah: backend/${c.migration}` : '';
+    const news = c.new ? 'baru' : c.adopted ? 'memakai data service lama' : c.migration ? `tabelnya berubah: backend/${c.migration}` : '';
     console.log(`  ${c.id.padEnd(wide)}${c.title.padEnd(20)} ${count(c.tables).padStart(5)} tabel  ${news}`.trimEnd());
     for (const step of c.manual ?? []) console.log(`  ${''.padEnd(wide)}harus ditulis sendiri: ${step}`);
   }

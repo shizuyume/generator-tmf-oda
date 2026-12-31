@@ -230,8 +230,8 @@ func TestSolutionInTwoProcesses(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	left := processOf(t, "left", "share,split,buy", a, map[string]string{"PEERS": at(b, "check", "note")})
-	right := processOf(t, "right", "check,note", b, map[string]string{"PEERS": at(a, "share", "split", "buy"), "AUTH_MODE": "password"})
+	left := processOf(t, "left", "share,split,buy,depot", a, map[string]string{"PEERS": at(b, "check", "note")})
+	right := processOf(t, "right", "check,note", b, map[string]string{"PEERS": at(a, "share", "split", "buy", "depot"), "AUTH_MODE": "password"})
 	for _, cfg := range []*config.Config{left, right} {
 		if err := migrateUp(cfg); err != nil {
 			t.Fatal(err)

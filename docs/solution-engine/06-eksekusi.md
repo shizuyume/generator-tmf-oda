@@ -139,6 +139,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | 4.T3, 4.T7, 4.T13 (Penjualan) | Portal ikut dihasilkan, dijalankan, dan masuk image. Diuji di browser dengan service sungguhan dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 5.T12, 5.T13 (Penjualan) | Kanvas di portal hasil generate, terhadap mesin alur sungguhan di PostgreSQL, dalam satu proses dan terpisah. Rinciannya di [05-kanvas.md](05-kanvas.md) bagian 12 |
 | 2.T5, bagian terakhir | Aksi di YAML domain bisa berakibat pada record lain (menerima barang menambah stok), dan membuat record bisa menjadi aksi yang bisa dibatalkan. Diuji di PostgreSQL dalam satu dan tiga proses. Rinciannya di [02-daftar-kemampuan.md](02-daftar-kemampuan.md) bagian 12 |
+| 1.T10 | `adopt`: katalog produk dan checklist yang sudah ada menjadi component sebuah aplikasi, dengan datanya. Diuji dengan database yang dibuat service lamanya sendiri; kedua portal lama tetap berjalan. Rinciannya di [01-yaml-aplikasi.md](01-yaml-aplikasi.md) bagian 12 |
 | 4.T13 (Penjualan) dan uji penutup | Portal di service sungguhan: 136 pemeriksaan dalam satu proses, 153 terpisah. Keenam hal di bagian 7 terbukti di Penjualan |
 
 ## 7. Selesai bila pemilik bisa

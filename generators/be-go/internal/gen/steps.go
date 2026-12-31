@@ -211,7 +211,12 @@ func (c *Component) stepChecks(out *Behavior, d *Doing) []error {
 	}
 	inverse := slices.ContainsFunc(out.Actions, func(x *Doing) bool { return x.Spec.Undo != nil && x.Spec.Undo.Action == d.Name && x.Res == d.Res })
 	asks := slices.ContainsFunc(d.Spec.Ask, func(q ir.BehaviorAsk) bool { return !q.Optional }) || d.Spec.Reason != nil && !d.Spec.Reason.Optional
-	if asks && d.Spec.Example == nil && !inverse {
+	switch {
+	case !asks || d.Spec.Example != nil || inverse:
+	case d.Step != nil: // a definition from before there were solutions stays as it is
+		d.Untried = true
+		c.Warnings = append(c.Warnings, where+": it asks for what the test of every action cannot make up, so that leaves it out; with example: { record: …, input: … } it is tried")
+	default:
 		errs = append(errs, fmt.Errorf("%s: give it an example (example: { record: …, input: … }): it asks for what the test of every action cannot make up", where))
 	}
 	if x := d.Spec.Example; x != nil && d.OnRecord() && x.Record == "" {

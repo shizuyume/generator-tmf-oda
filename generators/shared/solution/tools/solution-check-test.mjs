@@ -9,7 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { DOCUMENTS, GENERATORS, REPO, WORK } from '../../paths.mjs';
+import { DOCUMENTS, GENERATORS, REPO, RESULTS, WORK } from '../../paths.mjs';
 import { checkSolution } from '../check.mjs';
 import { writeLock } from '../lock.mjs';
 import { MODEL } from '../model.mjs';
@@ -117,6 +117,7 @@ if (!fs.existsSync(DOCUMENTS)) {
     check(`right: ${name}`, out.model && wanted(out.model), written(out) || JSON.stringify(out.model?.services));
   }
 
+  const CATALOG = path.join(RESULTS, 'be-go', 'product-catalog-service').split(path.sep).join('/');
   const component = (line) => swap('  - id: check\n', `  - ${line}\n  - id: check\n`);
   const reference = (line) => swap('references:\n', `references:\n  - ${line}\n`);
   const grant = (line) => swap(/ {4}role-work: .*\n/, `    role-work: { ${line} }\n`);
@@ -136,6 +137,12 @@ if (!fs.existsSync(DOCUMENTS)) {
     ['an id with a hyphen', component('{ id: my-api, spec: tmf736/5.0.0 }'), 'my-api', '"my-api" tidak sesuai bentuknya', '2 sampai 20 huruf kecil'],
     ['resources of an openapi', component('{ id: courier, openapi: x.yaml, resources: [parcel] }'), 'courier', 'resources tidak berlaku untuk component dari openapi', 'hapus'],
     ['behavior of a domain', swap('  - id: check\n', '  - id: check\n    behavior: x.yaml\n'), 'behavior: x.yaml', 'behavior tidak berlaku untuk component dari domain', 'hapus'],
+    ['adopt: a folder without a service', component('{ id: tmf736, spec: tmf736/5.0.0, adopt: behaviors }'), 'adopt: behaviors', 'behaviors bukan folder service hasil generate', '.tmfoda-manifest.json'],
+    ['adopt: a service of something else', component(`{ id: tmf736, spec: tmf736/5.0.0, adopt: "${CATALOG}" }`), 'id: tmf736', 'service itu tidak dibuat dari tmf736/5.0.0', 'Product Catalog Management'],
+    ['adopt: another id than the service has', component(`{ id: books, spec: tmf620/5.0.0, basePath: api/books/v1, adopt: "${CATALOG}" }`), 'id: books', 'di service lama component ini bernama tmf620', 'ganti id menjadi tmf620'],
+    ['adopt: what no two records shared', component(`{ id: tmf620, spec: tmf620/5.0.0, basePath: api/books/v1, adopt: "${CATALOG}" }`), 'id: tmf620', 'category.name dan productSpecification.productNumber tidak boleh kembar', 'unique: { category: [name], productSpecification: [productNumber] }'],
+    ['adopt: some of the resources', component(`{ id: tmf620, spec: tmf620/5.0.0, basePath: api/books/v1, resources: [category], unique: { category: [name] }, adopt: "${CATALOG}" }`), 'id: tmf620', 'membawa semua resource-nya', 'hapus kunci resources'],
+    ['adopt of a built-in component', swap('builtin: orchestrator', 'builtin: orchestrator\n    adopt: x'), 'adopt: x', 'adopt tidak berlaku untuk component dari builtin', 'hapus'],
     ['a number in a path', reference('{ from: "order.productOrder.relatedParty[0].partyOrPartyRole", to: party.individual }'), 'relatedParty[0]', 'tidak sesuai bentuknya', 'Daftar boleh ditulis apa adanya'],
     ['a mode nobody knows', swap('mode: single', 'mode: singel'), 'singel', '"singel" tidak dikenal', 'mungkin maksudnya single'],
     ['a broker nobody knows', swap('broker: auto', 'broker: kafka'), 'kafka', '"kafka" tidak dikenal', 'yang ada: auto'],
