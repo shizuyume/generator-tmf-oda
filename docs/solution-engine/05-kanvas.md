@@ -386,3 +386,8 @@ Uji browser `neudela-flow-e2e.mjs` lulus 131 dari 131, dua kali berturut-turut (
 - **Dialog terbit menunggu draf baru**, supaya yang diketik sesudahnya tidak masuk ke penyusun yang lama.
 - **API tiruan:** versi yang ditawarkan YAML bisa dipakai (`version` bernomor tawaran, seperti orchestrator), dan `flow-may` juga mengubah jawaban `GET /access`, supaya halaman tahu hak yang sama dengan yang ditegakkan.
 - **Kolom daftar yang ditampilkan kepada penyetuju:** bawaannya dua kolom pertama, seperti contoh kontrak. Memilih kolom lain belum bisa di panel; untuk itu `show` ditulis di YAML.
+
+**T12 dan T13, Penjualan (31 Desember).** Uji browser kanvas memakai portal hasil generate (135 pemeriksaan). `flow-live.mjs` menjalankan kanvas ke mesin sungguhan: 70 pemeriksaan dalam satu proses, 57 dengan `--split`: mengubah batas persetujuan, mencoba, menerbitkan, pesanan berikutnya mengikuti versi baru, dan alur dari nol. Yang ditemukan dan diperbaiki: uji coba tidak memahami record dari API; draf yang salah terbuka sebagai "Siap diterbitkan"; kesalahan yang tidak dicari kanvas tidak tampil; kembali ke versi lama membuang draf; daftar alur dan versi tanpa halaman; proses tidak menyebut sebab penolakan. Jenis langkah untuk API tiruan direkam dari mesin (`shared/flow/steps.json`, lewat `go test ./internal/flow -update`). Kontrak flow-api.md diperjelas di empat tempat: bentuk uji coba, `refused`, `q`, dan draf yang tetap ada. Kejadian 4 hanya diuji dengan `--split`.
+
+- **Belum:** aplikasi B, RabbitMQ, dan T14.
+- **Untuk pemilik:** daftar kemampuan menyembunyikan aksi yang tidak boleh dilakukan pembaca, jadi sebagian nama sebab di garis gambar tidak tampil baginya; langkahnya sendiri tetap menyebut sebabnya.
