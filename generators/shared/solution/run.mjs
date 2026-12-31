@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { oldService } from './adopt.mjs';
-import { databaseURL, OWN, solutionEnv } from './env.mjs';
+import { addressesOf, OWN, solutionEnv } from './env.mjs';
 import { plannedExamples, putExamples } from './examples.mjs';
 import { ordered } from './generate.mjs';
 import { lockOf, readLock } from './lock.mjs';
@@ -429,10 +429,7 @@ export async function runSolution(model, { results, app, split = [], broker: wan
 
   const { values } = env;
   const resolved = (file) => (file && file !== 'none' ? path.resolve(out, file) : file);
-  const forDatabase = (database) => ({
-    DATABASE_URL: databaseURL(values, 'DATABASE_URL', database, databases.length > 1),
-    ...(values.MIGRATE_DATABASE_URL ? { MIGRATE_DATABASE_URL: databaseURL(values, 'MIGRATE_DATABASE_URL', database, databases.length > 1) } : {}),
-  });
+  const forDatabase = (database) => addressesOf(values, database, databases.length > 1);
   /** What a database is called where it is: with one database, that is what DATABASE_URL names. */
   const named = (database) => decodeURIComponent(new URL(forDatabase(database).DATABASE_URL).pathname.slice(1));
   // one folder of files for each database (K10)

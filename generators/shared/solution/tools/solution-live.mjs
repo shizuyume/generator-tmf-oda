@@ -48,7 +48,8 @@ for (const [there, what] of [[fs.existsSync(DOCUMENTS), `no ${DOCUMENTS}`], [!sp
   process.exit(0);
 }
 
-const { story, split, rights } = await import(`./live/${app}.mjs`);
+// races: the beginnings of numbers that go to whoever comes first, when things happen side by side
+const { story, split, rights, races = [] } = await import(`./live/${app}.mjs`);
 const { port } = yaml.load(fs.readFileSync(path.join(SPECS, 'solutions', app, 'solution.yaml'), 'utf8'));
 const ROOT = path.join(WORK, 'solution-live');
 const RESULTS = path.join(ROOT, 'results');
@@ -149,7 +150,7 @@ const masked = (names) => (text) => {
   let out = text;
   for (const [id, name] of names) out = out.split(id).join(`<${name}>`);
   return out.replace(TIME, '<time>').replace(SPOKEN, '<time>').replace(/\$argon2id\$[^"\\]+/g, '<password>').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<id>')
-    .replace(/"expiresIn":\d+/g, '"expiresIn":"<seconds>"').replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b([A-Z]{2,5})-\d{6}-/g, '$1-<month>-').replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
+    .replace(/"expiresIn":\d+/g, '"expiresIn":"<seconds>"').replace(/\b([0-9a-f]{64}|[0-9a-f]{32})\b/g, '<hash>').replace(/\b([A-Z]{2,5})-\d{6}-(\d+)/g, (_, kind, number) => `${kind}-<month>-${races.includes(kind) ? '<number>' : number}`).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<day>');
 };
 
 /**

@@ -17,7 +17,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { GENERATORS, WORK } from '../../paths.mjs';
 import { infraFiles } from '../../infra/infra.mjs';
 import { checkSolution } from '../check.mjs';
-import { readEnv, SECRET } from '../env.mjs';
+import { addressesOf, readEnv, SECRET } from '../env.mjs';
 import { authOf } from '../model.mjs';
 import { METRICS_PORT } from '../processes.mjs';
 import { written } from '../report.mjs';
@@ -56,6 +56,20 @@ const SHAPES = {
   custom: 'topology:\n  mode: custom\n  database: per-service\n  services:\n    - { name: shop-front, components: [buy, check] }\n    - { name: shop-back, components: [flow] }',
   sso: 'topology: { mode: per-component }\nidentity: { provider: sso }',
 };
+
+// ── the migrations of a database go where its data is, whatever the others have ──
+{
+  const at = (host, db, who = 'app') => `postgres://${who}:x@${host}/${db}`;
+  const all = { DATABASE_URL: at('main', 'any'), MIGRATE_DATABASE_URL: at('main', 'any', 'owner') };
+  const old = { DATABASE_URL_OLD_SHOP: at('elsewhere', 'legacy') };
+  const both = (own, migrate) => ({ DATABASE_URL: own, MIGRATE_DATABASE_URL: migrate });
+  equal('an address of its own is where a database is migrated too', addressesOf({ ...all, ...old }, 'old_shop', true), both(at('elsewhere', 'legacy'), at('elsewhere', 'legacy')));
+  equal('…with the account that is named for it', addressesOf({ ...all, ...old, MIGRATE_DATABASE_URL_OLD_SHOP: at('elsewhere', 'legacy', 'owner') }, 'old_shop', true), both(at('elsewhere', 'legacy'), at('elsewhere', 'legacy', 'owner')));
+  equal('…also when the others have none', addressesOf({ DATABASE_URL: all.DATABASE_URL, ...old, MIGRATE_DATABASE_URL_OLD_SHOP: at('elsewhere', 'legacy', 'owner') }, 'old_shop', true).MIGRATE_DATABASE_URL, at('elsewhere', 'legacy', 'owner'));
+  equal('the others are at the server, by their names', addressesOf({ ...all, ...old }, 'shop', true), both(at('main', 'shop'), at('main', 'shop', 'owner')));
+  equal('without an account for migrations it is the ordinary one', addressesOf({ DATABASE_URL: all.DATABASE_URL }, 'shop', true), both(at('main', 'shop'), at('main', 'shop')));
+  equal('one database is what .env says', addressesOf({ ...all, ...old }, 'old_shop', false), both(all.DATABASE_URL, all.MIGRATE_DATABASE_URL));
+}
 
 /** The model of a shape, from a solution.yaml of its own (each in a folder of its own: their ports may be the same). */
 async function modelOf(shape) {
@@ -194,6 +208,15 @@ for (const shape of Object.keys(SHAPES)) {
     say(Object.entries(s.depends_on ?? {}).every(([n, d]) => (n.endsWith('-migrate') || n.endsWith('-queues') ? d.condition === 'service_completed_successfully' : d.condition === 'service_healthy'))
       && (!migrate || s.depends_on?.[migrate]) && p.after.every((a) => s.depends_on?.[a]), label(`compose ${p.name}: after the migrations of its database and the processes before it`), s.depends_on);
     equal(label(`compose ${p.name}: asks itself whether it is ready`), s.healthcheck?.test, ['CMD', `/${model.name}`, 'ready']);
+  }
+  // the migrations of a database never fall back to the address of another one
+  for (const [i, d] of databases.entries()) {
+    const mine = databases.length > 1 ? `_${d.toUpperCase()}` : '';
+    const job = `${d.replaceAll('_', '-')}-migrate`;
+    const { DATABASE_URL, MIGRATE_DATABASE_URL } = compose.services[job].environment;
+    say(DATABASE_URL.startsWith(`\${DATABASE_URL${mine}:?`) && MIGRATE_DATABASE_URL === `\${MIGRATE_DATABASE_URL${mine}:-}`, label(`compose ${job}: only the addresses of its own database`), [DATABASE_URL, MIGRATE_DATABASE_URL]);
+    const migrate = [...(jobs[i].spec.template.spec.initContainers ?? []), ...jobs[i].spec.template.spec.containers][0];
+    say(migrate.envFrom.every((x) => x.secretRef.name.startsWith(`${d.replaceAll('_', '-')}-`)), label(`k8s ${job}: only the Secrets of its own database`), migrate.envFrom);
   }
   const variables = [...new Set([...at('compose.yaml').matchAll(/\$\{([A-Z][A-Z0-9_]*):[?-]/g)].map(([, v]) => v))].sort();
   equal(label('deploy/.env.example has every variable of compose.yaml once, without a value'), [...at('.env.example').matchAll(/^([A-Z][A-Z0-9_]*)=(.*)$/gm)].map(([, k, v]) => [k, v]).sort(), variables.map((v) => [v, '']));

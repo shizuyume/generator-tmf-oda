@@ -74,6 +74,17 @@ export function databaseURL(values, key, database, several) {
 }
 
 /**
+ * Both addresses of a database, for whatever runs on it. The migrations go where the data is: a database with an address
+ * of its own is migrated there, and not at the server MIGRATE_DATABASE_URL names for the others, unless
+ * MIGRATE_DATABASE_URL_<DATABASE> names an account for it.
+ */
+export function addressesOf(values, database, several) {
+  const own = databaseURL(values, 'DATABASE_URL', database, several);
+  const elsewhere = several && values[ofDatabase('DATABASE_URL', database)] && !values[ofDatabase('MIGRATE_DATABASE_URL', database)];
+  return { DATABASE_URL: own, MIGRATE_DATABASE_URL: (!elsewhere && databaseURL(values, 'MIGRATE_DATABASE_URL', database, several)) || own };
+}
+
+/**
  * The .env of a solution, read and looked at. Nothing is missing when problems is empty.
  *
  * @returns {{ file, values, problems: { what, fix }[], warnings: string[], made: string[], secrets: string[], mask }}
@@ -137,6 +148,7 @@ export function envExample(model) {
       `# name or elsewhere has an address of its own: ${databases.map((d) => ofDatabase('DATABASE_URL', d)).join(', ')}`] : []),
     `DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/${databases[0]}?sslmode=disable`,
     '# An account that may change tables, for the migrations; empty = DATABASE_URL',
+    ...(several ? [`# A database with an address of its own is migrated there; its account: ${databases.map((d) => ofDatabase('MIGRATE_DATABASE_URL', d)).join(', ')}`] : []),
     'MIGRATE_DATABASE_URL=',
     '',
     `# Signs what the processes ask one another: at least ${MIN_SECRET} characters. Empty = a new one for every run`,

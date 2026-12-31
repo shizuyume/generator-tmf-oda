@@ -8,6 +8,9 @@
 /** What runs in processes of its own in the other shape: the owner of what purchases name, and where people sign in. */
 export const split = ['supplier', 'inspection'];
 
+/** Two rows are checked at once, so either of their checks can be the first. */
+export const races = ['PRK'];
+
 /** What the outside system may do (RBAC_FILE). */
 export const rights = ['supplier:*:*', 'procurement:*:*'];
 
