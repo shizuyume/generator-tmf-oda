@@ -14,7 +14,7 @@ export const CODES = {
     undo: { possible: 'Bisa dikembalikan: {title}.', never: 'Tidak bisa dikembalikan{why}.', manual: 'Dikembalikan orang: {text}', working: 'Sedang dikembalikan.', done: 'Sudah dikembalikan {at}.', failed: 'Belum bisa dikembalikan.' } as Said,
     /** `attention.code`: why a process waits for somebody. */
     cause: {
-      'no-answer': 'Bagian {component} tidak menjawab selama {for}, {attempts} kali dicoba.',
+      'no-answer': 'Bagian {component} tidak menjawab{for}, {attempts} kali dicoba.',
       refused: 'Bagian {component} menolaknya dengan sebab yang tidak dikenal alur ini{message}.',
       'not-allowed': 'Alur ini belum diberi izin di bagian {component}.',
       input: 'Isian “{title}” kosong saat langkah ini dijalankan.',
@@ -22,7 +22,7 @@ export const CODES = {
       gone: 'Yang dikerjakan langkah ini sudah tidak ada di aplikasi.',
       chosen: 'Alur ini memang menunggu orang di titik ini.',
       nobody: 'Tidak ada yang boleh memutuskan “{title}”.',
-      'undo-failed': 'Pembatalannya ditolak atau tidak dijawab bagian {component}.',
+      'undo-failed': 'Pembatalannya ditolak atau tidak dijawab bagian {component}{message}.',
       'too-long': 'Batas jumlah langkah satu proses sudah tercapai.',
       internal: 'Ada kesalahan di mesin alur. Rinciannya ada di catatan service.',
     } as Said,
@@ -99,7 +99,7 @@ export const CODES = {
     state: { ready: 'About to be done', working: 'Being worked on', waiting: 'Waiting', done: 'Done', refused: 'Refused', stuck: 'Needs attention', skipped: 'Skipped', stopped: 'Not done after all', undone: 'Taken back' } as Said,
     undo: { possible: 'Can be taken back: {title}.', never: 'Cannot be taken back{why}.', manual: 'Taken back by somebody: {text}', working: 'Being taken back.', done: 'Taken back {at}.', failed: 'Could not be taken back yet.' } as Said,
     cause: {
-      'no-answer': '{component} did not answer for {for}, after {attempts} tries.',
+      'no-answer': '{component} did not answer{for}, after {attempts} tries.',
       refused: '{component} refused it for a reason this flow does not know{message}.',
       'not-allowed': 'This flow is not allowed to do this in {component}.',
       input: '“{title}” was empty when this step was done.',
@@ -107,7 +107,7 @@ export const CODES = {
       gone: 'What this step does is no longer in the application.',
       chosen: 'This flow waits for somebody here on purpose.',
       nobody: 'Nobody may decide “{title}”.',
-      'undo-failed': '{component} refused to take it back, or did not answer.',
+      'undo-failed': '{component} refused to take it back, or did not answer{message}.',
       'too-long': 'A process can have no more steps.',
       internal: 'Something went wrong in the flow engine. Its log has the details.',
     } as Said,

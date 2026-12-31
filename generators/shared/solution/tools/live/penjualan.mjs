@@ -50,8 +50,8 @@ export async function story(t) {
     return t.called(made.id, name);
   };
 
-  // ── the application starts, with the examples: the people who can sign in are among them ──
-  await t.start('--seed');
+  // ── the application starts, with the people who can sign in; what it sells and to whom is told here ──
+  await t.start('--seed', 'people');
   await t.settled();
   await t.signIn('budi', `${PEOPLE}/session`);
   await t.step('the outside system has nothing to do with people', 403, 'GET', `${PEOPLE}/person`);

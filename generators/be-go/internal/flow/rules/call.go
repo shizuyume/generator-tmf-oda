@@ -188,8 +188,8 @@ func (m *Machine) unanswered(v *Visit, s *Step, a Answer) {
 		m.goOn()
 		return
 	}
-	pause := max(a.After, m.pause(v))
-	if m.Now.Add(pause).Before(c.FirstAt.Add(m.patience(v, s, a))) {
+	pause, patience := max(a.After, m.pause(v)), m.patience(v, s, a)
+	if m.Now.Add(pause).Before(c.FirstAt.Add(patience)) {
 		at := m.Now.Add(pause)
 		v.Due = &at
 		if !c.Unsure {
@@ -198,16 +198,28 @@ func (m *Machine) unanswered(v *Visit, s *Step, a Answer) {
 		m.log("retry", v, nil, map[string]any{"code": a.Kind, "attempt": c.Attempts})
 		return
 	}
+	told := with(m.told(v, a), "for", spanText(patience))
 	switch {
 	case v.Kind == kindUndo:
-		m.stick(v, "undo-failed", m.told(v, a))
+		m.stick(v, "undo-failed", told)
 	case a.Kind == AnswerUnknown:
-		m.stick(v, "not-allowed", m.told(v, a))
+		m.stick(v, "not-allowed", told)
 	case c.Unsure: // it may have been done, so no other way is taken without somebody looking
-		m.stick(v, "no-answer", m.told(v, a))
+		m.stick(v, "no-answer", told)
 	default:
-		m.finish(v, way{state: Refused, exit: "failed", target: either(s.Failed, m.Doc.Defaults.Failed, ToAttention), code: "no-answer", params: m.told(v, a)})
+		m.finish(v, way{state: Refused, exit: "failed", target: either(s.Failed, m.Doc.Defaults.Failed, ToAttention), code: "no-answer", params: told})
 	}
+}
+
+// spanText is a duration as flows have it: 30m, 1h, 3d.
+func spanText(d time.Duration) string {
+	if d >= 24*time.Hour && d%(24*time.Hour) == 0 {
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+	}
+	if d >= time.Hour && d%time.Hour == 0 {
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/time.Minute)) + "m"
 }
 
 // patience is how long a call is repeated, from its first attempt.
@@ -255,6 +267,15 @@ func (m *Machine) told(v *Visit, a Answer) map[string]any {
 		out["unsure"] = true
 	}
 	return out
+}
+
+// Refusal is why a component refused a step: the code of it, and as people read it.
+func (m *Machine) Refusal(v *Visit) (code, title string) {
+	if v.State != Refused || v.Call == nil {
+		return "", ""
+	}
+	code, _ = v.Output["refused"].(string)
+	return code, either(m.reason(v, Answer{Code: code}), code)
 }
 
 func (m *Machine) reason(v *Visit, a Answer) string {

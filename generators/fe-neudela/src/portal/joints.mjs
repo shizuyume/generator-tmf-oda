@@ -96,6 +96,11 @@ export const JOINTS = {
     ['      {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix) ? overview : ( // one tab is no choice\n', '      {processes.row}\n\n      {tabs.length === 1 || (layout.onePage && related.length === 0 && !matrix && !processes.tab) ? overview : ( // one tab is no choice\n'],
     ["    <ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} />\n", "    <FormWarning.Provider value={processes.warning}><ResourceFormDialog config={config} open record={data} onClose={up} onSaved={handleSaved} onError={(message) => onMessage(message, 'error')} /></FormWarning.Provider>\n"],
   ],
+  // what a service says about a list that is in order as far as the form can tell
+  'src/resource/fields.tsx': [
+    ['  const problem = few ?? listProblem(limits, values);\n', '  const told = useTold((at(errors, name) as { root?: { type?: unknown; message?: string } } | undefined)?.root, values);\n  const problem = few ?? listProblem(limits, values) ?? told;\n'],
+    ["import { FormScope } from './formScope';\n", "import { useTold } from '../portal/told';\nimport { FormScope } from './formScope';\n"],
+  ],
   'src/resource/ResourceFormDialog.tsx': [
     ["import ConflictDialog from './ConflictDialog';\n", "import Reckoned from '../portal/Reckoned';\nimport ConflictDialog from './ConflictDialog';\n"],
     ['  const questions = (\n', '  /** What the front door works out of it, such as what an order comes to. */\n  const reckoned = open && <Reckoned config={config} control={control} edit={!!record} />;\n  const questions = (\n'],

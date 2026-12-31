@@ -252,7 +252,7 @@ func TestGivesUpAfterItsTime(t *testing.T) {
 	d.answers["stock.productStock.reserve"] = away
 	d.calls()
 	v := d.at("reserve")
-	if d.Run.Status != Attention || v.Problem.Code != "no-answer" || v.Problem.Params["component"] != "Stok" || v.Problem.Params["unsure"] != nil {
+	if d.Run.Status != Attention || v.Problem.Code != "no-answer" || v.Problem.Params["component"] != "Stok" || v.Problem.Params["for"] != "1h" || v.Problem.Params["unsure"] != nil {
 		t.Fatalf("%s %+v", d.Run.Status, v.Problem)
 	}
 	if waited := d.Now.Sub(began); waited > time.Hour || waited < 50*time.Minute {

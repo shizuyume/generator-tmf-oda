@@ -19,6 +19,7 @@ import path from 'node:path';
 import { differing, keep, recorded } from '../../../fe-neudela/tools/portalRecord.mjs';
 import { DOCUMENTS, GENERATORS, REPO, SPECS, WORK } from '../../paths.mjs';
 import { checkSolution } from '../check.mjs';
+import { plannedExamples } from '../examples.mjs';
 import { generated, planned } from '../generate.mjs';
 import { written } from '../report.mjs';
 
@@ -92,6 +93,10 @@ for (const app of apps) {
     const here = [ROOT, GENERATORS, REPO, DOCUMENTS].flatMap((p) => [p, p.split(path.sep).join('/')]);
     const says = now.split('\n').filter(Boolean).map((l) => l.slice(66)).filter((f) => { const text = fs.readFileSync(path.join(out, f), 'utf8'); return here.some((p) => text.includes(p)); });
     check(`${app}: no file says where it was generated`, !says.length, says.slice(0, 10).join('\n'));
+
+    // what run --seed puts in: every step names something there is, before anything is sent
+    const examples = await plannedExamples(made.model, out).catch((err) => err);
+    check(`${app}: examples.yaml says what run --seed puts in, and all of it can be`, examples === null || Array.isArray(examples.planned), examples?.what ? `${examples.what}\n${examples.fix ?? ''}` : examples?.stack);
 
     const { plan } = await generate(file, path.join(ROOT, app));
     check(`${app}: generating again writes nothing`, Object.values(plan.given.results).every((r) => !r.written.length && !r.removed.length) && fingerprints(out) === now);

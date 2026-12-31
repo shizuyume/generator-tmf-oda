@@ -6,6 +6,7 @@ import { LookupError } from '../service/lookupService';
 import type { LookupMore, LookupOption, OwnLookup } from '../service/lookupService';
 import { evaluate } from '../resource/expr';
 import { moneyText } from './format';
+import { mayList } from './rights';
 import type { Expr } from '../resource/expr';
 
 // A picker over the records of other components, searched where they are kept, with the rights of whoever is looking.
@@ -19,7 +20,7 @@ export interface Source {
   name: Expr;
   detail?: Expr;
   /** What it costs is with records it lists (`prices.this` = the rows of `prices`), and what the amount is called there. */
-  priced?: { by: string; list: Source['list']; money: string };
+  priced?: { by: string; path: string; list: Source['list']; money: string };
   /** The attributes these are read from, and the ones that are searched. */
   fields: string[];
   searched: string[];
@@ -57,7 +58,7 @@ export async function searchPortal({ sources, limit, where = {}, noun }: PortalL
     const found = query && searched.map((f) => contains(f, query)).join(' || ');
     const filter = [offered, found && (offered ? `(${found})` : found)].filter(Boolean).join(' && ');
     const { data } = await list({ offset: 0, limit: Math.ceil(limit / sources.length), fields: fields.join(','), ...(filter ? { filter: `$[?(${filter})]` } : {}), ...params }, signal);
-    const prices = priced ? await pricesOf(priced, data, signal) : undefined;
+    const prices = priced && mayList(priced.path) ? await pricesOf(priced, data, signal) : undefined;
     return data.map((record): LookupOption => ({
       id: several ? `${page}/${record.id}` : String(record.id),
       name: String(evaluate(name, record) ?? '') || title,

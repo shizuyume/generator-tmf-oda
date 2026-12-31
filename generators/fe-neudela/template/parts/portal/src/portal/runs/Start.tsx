@@ -4,6 +4,7 @@ import { NeuronButton } from 'neudela';
 import { ApiError, apiGetList, apiSend, getErrorMessage } from '../../service/api';
 import { FLOW, RESOURCES } from '../components';
 import { apiAt } from '../service';
+import { splitId } from '../shape';
 import { Question } from './Act';
 import { RecordPicker, pickable } from './Pick';
 import { newKey } from './service';
@@ -69,9 +70,10 @@ export default function Start({ about, offered, onStarted, onOpen }: Readonly<{
       const start = Object.fromEntries(asks.flatMap((a) => {
         const given = a.name === own ? { id: about!.id, name: about!.name } : values[a.name];
         if (given === undefined || given === '') return [];
+        if (given?.id) return [[a.name, { ...given, id: splitId(String(given.id)).id }]]; // of several kinds it says which one
         return [[a.name, a.type === 'number' || a.type === 'integer' ? Number(given) : given]];
       }));
-      const body = record ? { flow: chosen.id, about: about ? `${about.resource}/${about.id}` : `${record}/${String(values['@about'].id).replace(/^[a-z][a-z0-9]*\.[A-Za-z][\w-]*\//, '')}` } : { flow: chosen.id, start };
+      const body = record ? { flow: chosen.id, about: about ? `${about.resource}/${about.id}` : `${record}/${splitId(String(values['@about'].id)).id}` } : { flow: chosen.id, start };
       const run = await apiSend<RunLine>('POST', `${apiAt(FLOW!)}/run`, body, { key: key.current });
       key.current = newKey();
       setOpen(false);

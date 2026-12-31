@@ -346,7 +346,7 @@ menu, tautan dan pemilih antar-component. Aplikasi v1 di atas tidak berubah. Spe
 | `src/portal/merge.mjs` | spec v2 sebagai satu app v1 dengan nama ber-component (`order.productOrder`), sehingga pemeriksa dan pembuat v1 dipakai lagi |
 | `src/portal/files.mjs` | spec v2 → seluruh file app |
 | `src/portal/joints.mjs` | potongan kecil file bersama yang berbeda di portal. Tiap teks harus ada tepat satu kali; bila tidak, generator berhenti |
-| `template/parts/portal` | file yang hanya ada di portal: `src/portal/**`, `mock/portal.ts`, `tools/portalBlocks.mjs`. Jangan menambah file portal di `template/files` |
+| `template/parts/portal` | file yang hanya ada di portal: `src/portal/**`, `mock/`, `tools/portalBlocks.mjs`. Jangan menambah file portal di `template/files` |
 
 Halaman memakai nama dari daftar kemampuan, misalnya `customer`. Letak aslinya di API
 (`relatedParty[role=Customer].partyOrPartyRole`) hanya diketahui `src/portal/shape.ts`, yang membaca, menulis, menyaring,
@@ -360,6 +360,17 @@ hasil: `src/custom/` dan `.env.local`; file lain yang diubah tangan menghentikan
 `tmfgen solution run <nama>` membangun `portal/dist` bila isinya berubah, dan pintu masuk aplikasi menyajikannya. Paketnya
 tidak pernah diunduh diam-diam: `run` menyebut perintahnya (`npm ci --prefix …/portal`, sekali saja), dan `--no-portal`
 menjalankan aplikasinya tanpa portal.
+
+**Membuat record lewat pintu masuk.** Bila sebuah aksi `bff/v1` menulis aksi `create` sebuah halaman, form halaman itu
+menjadi milik aksi itu: yang ditanyakan hanya `ask`-nya, dan yang dihitung (`compute`) tampil selama form diisi, ditanyakan
+ke `POST /bff/do/<nama>?try=1` (`src/portal/Reckoned.tsx`). Syarat yang tidak terpenuhi tampil di isiannya. Pemilih sebuah
+barang yang mendaftar record harga juga menyebut harganya, dan daftar rujukan seperti itu bisa diisi di form.
+
+**Mengisi aplikasi sungguhan.** `examples.yaml` boleh punya `seed`: siapa yang memasukkannya, record halaman mana saja, dan
+aksi pintu masuk apa dengan isian apa. `tmfgen solution run <nama> --seed` mengerjakannya lewat API, dengan hak orang itu,
+jadi nomor, waktu, dan status diisi service dan prosesnya benar-benar berjalan. Mengulangnya tidak menggandakan apa pun.
+`--seed people` hanya memasukkan orang yang bisa masuk. Perlu `SEED_PASSWORD` di `.env`. Kodenya di
+`shared/solution/examples.mjs`.
 
 **Beranda** memakai blok `metric`, `trend`, `breakdown`, `ranking`, `recent`, `todo`, dan `low`. Angkanya dihitung service
 (`GET /<koleksi>/stats`), mengikuti rentang yang dipilih pengguna (7, 30, atau 90 hari), dan dibandingkan dengan periode
@@ -377,7 +388,8 @@ riwayat). Semua kalimat proses ada di `runs/codes.ts` (setiap kode `flow-api.md`
 garis waktunya tetap lengkap. Halaman record yang diproses alur (`PROCESSED` di `src/portal/components.ts`) mendapat baris
 proses di atas tab dan form ubah, serta tab Proses (`runs/RecordTop.tsx`, lewat sambungan di `ResourceDetailPage` dan
 `ResourceFormDialog`); Beranda mendapat blok `tasks` dan `attention` (`runs/RunBlocks.tsx`). Yang berhak menangani mendapat Ulangi, Lewati,
-Batalkan, dan Alihkan beserta akibatnya (`runs/Act.tsx`), Mulai proses (`runs/Start.tsx`), dan keadaan mesin serta kejadian
+Batalkan, dan Alihkan beserta akibatnya (`runs/Act.tsx`), Mulai proses (`runs/Start.tsx`, juga di tab Proses sebuah record,
+dengan record itu sudah terisi), dan keadaan mesin serta kejadian
 yang gagal (`runs/Engine.tsx`). `mock/runs.ts` menjawab `/run`, `/task`, `/absence`, `/event`, dan `/engine` di alamat
 orchestrator; `flow` dan `catalog` tetap milik `mock/flow.ts`. Proses contoh dibuat dari alur aplikasi
 (`mock/processes.ts`, dari `src/portal/processes.mjs`) dan record contohnya, satu untuk setiap status, lalu berjalan seperti
@@ -388,13 +400,15 @@ menyiapkan keadaan lewat `/__mock/runs` (`answer`, `late`, `start`, `cancel`, `m
 node fe-neudela/tools/portal-check.mjs              # statis; --update merekam golden/portal
 node fe-neudela/tools/portal-mock-check.mjs         # data tiruan, tanpa browser
 node fe-neudela/tools/neudela-typecheck.mjs --portal
-node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga tugas, proses, tangani, record
+node fe-neudela/tools/portal-e2e.mjs --part dasar   # browser; juga pesan, tugas, proses, tangani, record
 node shared/solution/tools/portal-step-check.mjs    # langkah portal dari solution generate, tanpa Go
 
 # aplikasi Penjualan sungguhan di PostgreSQL, dalam satu proses, dan dengan party dan stock terpisah.
 # Isi databasenya dihapus, jadi namanya harus berakhiran _test
 SOLUTION_TEST_DATABASE_URL=postgres://… node fe-neudela/tools/portal-live.mjs
 SOLUTION_TEST_DATABASE_URL=postgres://… node fe-neudela/tools/portal-live.mjs --split
+# satu bagian saja: contoh, masuk, jual, putuskan, batal, tangani, sesi. --port 4860 bila 4800 sedang dipakai
+SOLUTION_TEST_DATABASE_URL=postgres://… node fe-neudela/tools/portal-live.mjs --part batal,sesi
 ```
 
 Data uji di `golden/portal/penjualan` direkam dari aplikasinya sendiri (`tools/portalRecord.mjs`): halaman, data tiruan, dan

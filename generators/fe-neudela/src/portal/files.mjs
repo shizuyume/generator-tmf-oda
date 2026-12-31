@@ -147,7 +147,7 @@ function sourceOf(spec, merged, key) {
     if (!to || to === key || others.length || more.length) return [];
     const [c, r] = to.split('.');
     const [money] = Object.entries(spec.app.components[c]?.records?.[r]?.shape ?? {}).find(([, x]) => x.kind === 'money') ?? [];
-    return money ? [{ by: `${attribute}.${row}`, list: code(`${merged.app.pages[to].service}.list`), money }] : [];
+    return money ? [{ by: `${attribute}.${row}`, path: code(`${merged.app.pages[to].service}.path`), list: code(`${merged.app.pages[to].service}.list`), money }] : [];
   })[0];
   const detailExpr = own ? { path: own.detail } : says.length > 1 ? { parts: says.map((expr) => ({ expr })), sep: ' · ' } : says[0];
   return {

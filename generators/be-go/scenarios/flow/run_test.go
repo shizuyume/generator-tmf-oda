@@ -47,6 +47,10 @@ func TestRefused(t *testing.T) {
 	if p.run.Ended.As != "stopped" || len(w.box.asked) != 2 {
 		t.Errorf("%+v after %d requests", p.run.Ended, len(w.box.asked))
 	}
+	step := w.serves().asks(admin, "GET", "/run/"+p.run.ID, nil).json(t)["steps"].([]any)[0].(object)
+	if why, _ := step["refused"].(object); step["state"] != "refused" || why["code"] != "not-enough" || why["title"] != "Tidak cukup" {
+		t.Errorf("a step says why it was refused, as people read it: %v", step)
+	}
 }
 
 // 3: it is stopped at every step; what was done is taken back from the last to the first.

@@ -134,6 +134,32 @@ export default async function run({ base, browser, check, section, state, startP
     }
   });
 
+  await section('a flow somebody starts from a record', async () => {
+    const page = await visit(base, { login: 'agus' });
+    // a flow made at the canvas that asks for an order; the one of the application has had its turn with it
+    const flow = { id: 'telepon', title: 'Telepon pelanggan', state: 'active', start: { kind: 'manual', ask: [{ name: 'order', type: 'reference', to: ['order.productOrder'], title: 'Pesanan', required: true }, { name: 'subject', type: 'text', title: 'Tentang apa', required: true }] } };
+    let sent;
+    await page.route(/\/api\/flow\/v1\/flow\?/, async (route) => { const answer = await route.fetch(); await route.fulfill({ response: answer, json: [...await answer.json(), flow] }); });
+    await page.route(/\/api\/flow\/v1\/run$/, async (route) => { sent = route.request().postDataJSON(); await route.fulfill({ status: 201, json: { number: 9, flow: { id: flow.id, title: flow.title }, status: 'running', now: [], startedAt: new Date().toISOString(), changedAt: new Date().toISOString(), endedAt: null } }); });
+    await go(page, `${order}/ORD-202612-00067?tab=process`);
+    await page.getByRole('button', { name: 'Mulai proses…' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel(/^Tentang apa/).waitFor();
+    const text = await dialog.innerText();
+    check('only the flows about such a record are offered, with the record filled in', text.includes('Telepon pelanggan') && text.includes('ORD-202612-00067') && !text.includes('Pesanan sampai tagihan') && await dialog.getByRole('combobox').count() === 0, text);
+    check('and it wants the rest first', await dialog.getByRole('button', { name: 'Mulai', exact: true }).isDisabled());
+    await dialog.getByLabel(/^Tentang apa/).fill('Jam kirim');
+    await dialog.getByRole('button', { name: 'Mulai', exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    check('it is sent with the record', sent?.flow === 'telepon' && sent.start.order.id === 'ORD-202612-00067' && sent.start.subject === 'Jam kirim', sent);
+    await page.context().close();
+    const rina = await visit(base, { login: 'rina' });
+    await go(rina, `${order}/ORD-202612-00067?tab=process`);
+    await rina.locator('.pr-record-runs').waitFor();
+    check('who may not start processes is not offered it', await rina.getByRole('button', { name: 'Mulai proses…' }).count() === 0);
+    await rina.context().close();
+  });
+
   await section('the Overview: what waits for a decision, and what waits to be handled', async () => {
     const budi = await visit(base, { login: 'budi' });
     await go(budi, '/');

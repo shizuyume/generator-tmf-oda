@@ -655,7 +655,7 @@ export function stepSentence(step: RunStep): string | undefined {
 
 /** Why a process waits for somebody, and what can be done: `params` as the engine gives them. */
 export function causeText(code: string, params: Record<string, any> = {}, attempts?: number): { cause: string; todo: string } {
-  const filled = { ...params, for: spanText(params.for), attempts: attempts ?? params.attempts ?? '', message: params.message ? `: ${params.message}` : '' };
+  const filled = { ...params, for: params.for ? (LANG === 'id' ? ` selama ${spanText(params.for)}` : ` for ${spanText(params.for)}`) : '', attempts: attempts ?? params.attempts ?? '', message: params.message ? `: ${params.message}` : '' };
   const todo = code === 'no-answer' && params.unsure ? C.todo.unsure : C.todo[code] ?? '';
   return { cause: fill(C.cause[code] ?? code, filled), todo: fill(todo, filled) };
 }

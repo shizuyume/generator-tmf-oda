@@ -453,6 +453,9 @@ func (a *api) stepJSON(p *process, v *rules.Visit) map[string]any {
 		}
 		out["rows"] = map[string]any{"total": v.Rows.Total, "done": len(v.Rows.Done), "stuck": stuck}
 	}
+	if code, title := m.Refusal(v); code != "" {
+		out["refused"] = map[string]any{"code": code, "title": title}
+	}
 	if v.Problem != nil {
 		out["problem"] = map[string]any{"code": v.Problem.Code, "params": paramsOf(v.Problem.Params)}
 	}

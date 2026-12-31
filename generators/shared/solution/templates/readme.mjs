@@ -26,7 +26,7 @@ ${model.portal.layout ? '| \`portal/\` | portal untuk semua component, satu app 
 ## Menjalankan di komputer ini
 
 1. Salin \`.env.example\` menjadi \`.env\`, lalu isi \`DATABASE_URL\`.
-2. \`tmfgen solution run ${model.name} --create-database --seed\` (atau alamat \`solution.yaml\`-nya).
+2. \`tmfgen solution run ${model.name} --create-database --seed\` (atau alamat \`solution.yaml\`-nya). \`--seed people\` hanya memasukkan orang yang bisa masuk.
 3. Buka http://127.0.0.1:${model.port}.
 
 \`run\` mengompilasi program bila kodenya berubah, menjalankan migrasi, lalu menyalakan:
@@ -75,7 +75,7 @@ ${model.portal.layout ? '| \`portal/\` | the portal over every component, one ap
 ## On this computer
 
 1. Copy \`.env.example\` to \`.env\`, and fill in \`DATABASE_URL\`.
-2. \`tmfgen solution run ${model.name} --create-database --seed\` (or the address of its \`solution.yaml\`).
+2. \`tmfgen solution run ${model.name} --create-database --seed\` (or the address of its \`solution.yaml\`). \`--seed people\` only puts in who can sign in.
 3. Open http://127.0.0.1:${model.port}.
 
 \`run\` compiles the program when its code changed, migrates, and starts:
