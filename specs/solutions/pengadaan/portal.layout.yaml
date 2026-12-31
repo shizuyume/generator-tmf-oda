@@ -52,7 +52,7 @@ pages:
       - - { span: { base: 12, lg: 7 }, blocks: [{ block: tasks }] }
         - { span: { base: 12, lg: 5 }, blocks: [{ block: attention }] }
       - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: procurement.purchaseOrder, where: { status: revision }, title: Pembelian yang perlu diperbaiki, show: totalAmount }] }
-        - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: inspection.inspection, where: { status: [Not Started, In Progress, Changes Needed] }, due: dueAt, title: Barang yang harus diperiksa }] }
+        - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: inspection.inspection, where: { status: [Not Started, In Progress, Changes Needed] }, due: dueAt, title: Barang yang harus diperiksa }, { block: todo, page: inspection.inspection, where: { status: Pending Review }, title: Hasil yang menunggu disetujui }] }
       - - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, look: filled, page: procurement.purchaseOrder, title: Nilai pembelian, sum: totalAmount, date: orderDate, icon: TrendingUp }] }
         - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: procurement.purchaseOrder, title: Pembelian diajukan, date: orderDate, icon: ShoppingCart }] }
         - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: procurement.purchaseOrder, title: Menunggu persetujuan, where: { status: submitted }, icon: Clock3 }] }
@@ -69,7 +69,22 @@ pages:
     statusField: status
     list: { columns: [code, name, status, unit, unitPrice, stock] }
 
+  supplier.organization:
+    statusField: status
+    detail: { related: [{ page: procurement.purchaseOrder, label: Pembelian, columns: [name, status, purpose, totalAmount, orderDate] }] }
+
   inspection.inspection:
     statusField: status
     list: { sort: -dueAt }
+    detail: { related: [{ page: inspection.inspectionRound }, { page: inspection.inspectionHistory }] }
+  inspection.inspectionRound: { detail: { related: [{ page: inspection.inspectionAnswer }, { page: inspection.inspectionDecision }] } }
+  inspection.inspectionAnswer: { detail: { related: [{ page: inspection.inspectionPhoto }] } }
+  inspection.sheet: { detail: { related: [{ page: inspection.sheetVersion }] } }
+  inspection.sheetVersion: { statusField: status, detail: { related: [{ page: inspection.inspection }] } }
+  inspection.site: { detail: { related: [{ page: inspection.inspection }, { page: inspection.roleGrant }] } }
+  inspection.region: { detail: { related: [{ page: inspection.site }, { page: inspection.roleGrant }] } }
+  inspection.person:
+    statusField: status
+    detail: { related: [{ page: inspection.roleGrant, label: Peran }, { page: inspection.inspection }] }
+  inspection.role: { detail: { related: [{ page: inspection.roleGrant, label: Pemegangnya }] } }
   inspection.auditLog: { list: { sort: -occurredAt } }

@@ -27,6 +27,7 @@ resources:
       - { id: brg-laptop, code: LPT-14, name: Laptop 14 inci, unit: unit, unitPrice: 14500000, status: active, stock: 2 }
       - { id: brg-kursi, code: KRS-01, name: Kursi kerja, unit: buah, unitPrice: 1250000, status: active, stock: 6 }
       - { id: brg-kertas, code: KTS-A4, name: Kertas A4 80 gram, unit: rim, unitPrice: 52000, status: active, stock: 35 }
+      - { id: brg-faks, code: FAX-01, name: Mesin faks, unit: unit, unitPrice: 1900000, status: retired, stock: 1 }
 
   - name: PurchaseOrder
     label: Pembelian
@@ -110,3 +111,39 @@ resources:
         totalAmount: 5000000
         supplier: { id: org-kursi, name: CV Kursi Nyaman, "@referredType": Organization }
         line: [{ sku: KRS-01, itemName: Kursi kerja, quantity: 4, unitPrice: 1250000 }]
+      # sudah lewat awal alurnya, jadi tidak memulai proses
+      - id: po-2
+        name: PO-CONTOH-2
+        purpose: Kertas untuk semua bagian
+        status: revision
+        revisionNote: Cukup untuk satu triwulan
+        totalAmount: 10400000
+        supplier: { id: org-alat, name: Toko Alat Tulis Makmur, "@referredType": Organization }
+        line: [{ sku: KTS-A4, itemName: Kertas A4 80 gram, quantity: 200, unitPrice: 52000 }]
+      - id: po-3
+        name: PO-CONTOH-3
+        purpose: Laptop pengganti
+        status: approved
+        approvedAt: 2026-12-21T03:00:00Z
+        totalAmount: 14500000
+        supplier: { id: org-komputer, name: PT Komputer Sejahtera, "@referredType": Organization }
+        line: [{ sku: LPT-14, itemName: Laptop 14 inci, quantity: 1, unitPrice: 14500000 }]
+      - id: po-4
+        name: PO-CONTOH-4
+        purpose: Kursi untuk resepsionis
+        status: sent
+        approvedAt: 2026-12-18T03:00:00Z
+        sentAt: 2026-12-19T03:00:00Z
+        totalAmount: 2500000
+        supplier: { id: org-kursi, name: CV Kursi Nyaman, "@referredType": Organization }
+        line: [{ sku: KRS-01, itemName: Kursi kerja, quantity: 2, unitPrice: 1250000 }]
+      - id: po-5
+        name: PO-CONTOH-5
+        purpose: Kertas bulan Desember
+        status: received
+        approvedAt: 2026-12-01T03:00:00Z
+        sentAt: 2026-12-02T03:00:00Z
+        receivedAt: 2026-12-05T03:00:00Z
+        totalAmount: 1560000
+        supplier: { id: org-alat, name: Toko Alat Tulis Makmur, "@referredType": Organization }
+        line: [{ sku: KTS-A4, itemName: Kertas A4 80 gram, quantity: 30, unitPrice: 52000 }]

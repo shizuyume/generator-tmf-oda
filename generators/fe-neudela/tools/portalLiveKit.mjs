@@ -62,11 +62,12 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
   const mask = maskOf(secretsOf(values));
 
   const results = { passed: 0, failed: 0 };
+  let onFailure;
   const say = (kind, label, info = '') => console.log(mask(`${kind}  ${label}${info === '' ? '' : ` — ${String(typeof info === 'string' ? info : JSON.stringify(info)).slice(0, 900)}`}`));
   const check = (label, ok, info = '') => { results[ok ? 'passed' : 'failed'] += 1; say(ok ? 'PASS' : 'FAIL', label, ok ? '' : info); return !!ok; };
   /** What goes wrong in a part of a story is one failure; the next part goes on. */
   const part = async (name, run) => {
-    try { await run(); } catch (e) { check(name, false, e.message.split('\n').slice(0, 5).join(' ')); }
+    try { await run(); } catch (e) { await onFailure?.(name); check(name, false, e.message.split('\n').slice(0, 5).join(' ')); }
   };
 
   function psql(script) {
@@ -146,7 +147,8 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
   }
 
   /** People at the portal, each in a browser of their own. */
-  function people({ visit }) {
+  function people({ visit, failing }) {
+    onFailure = failing;
     const received = []; // what the browser got, to look for secrets in it
     const refused = []; // requests that were answered with an error nobody expected
     /** At the page where one signs in; `expected` = errors that belong to what is tried, by how their address begins, or `409 POST /address`. */

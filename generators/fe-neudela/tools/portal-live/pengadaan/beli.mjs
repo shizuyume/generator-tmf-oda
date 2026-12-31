@@ -50,7 +50,9 @@ export default async function run({ check, api, part, enter, go, pick, heading, 
     const page = await enter('sinta', `/procurement-purchase-order/${order.id}`);
     await badge(page, 'Perlu diperbaiki');
     check('who asked for it reads what to correct', (await content(page)).includes('Tiga saja cukup'));
-    await page.getByRole('button', { name: 'Ubah', exact: true }).or(page.getByRole('menuitem', { name: 'Ubah' })).first().click();
+    const change = page.locator('.dt-header__actions').getByRole('button', { name: 'Ubah', exact: true }).or(page.getByRole('menuitem', { name: 'Ubah', exact: true })).first();
+    if (!(await change.isVisible())) await page.locator('.rs-more button').first().click();
+    await change.click();
     const form = dialog(page).or(page.locator('.lab-content'));
     await form.getByLabel(/^Jumlah/).first().fill('3');
     await form.getByLabel(/^Nilai pembelian/).first().fill('2175000');

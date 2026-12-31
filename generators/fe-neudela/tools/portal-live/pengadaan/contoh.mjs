@@ -7,7 +7,7 @@ export const seed = 'all';
 export default async function run({ check, api, until, part, enter, settled, content, shot, stop, start, said }) {
   const how = async () => Object.fromEntries(await Promise.all(Object.entries({ supplier: `${SUPPLIER}/organization`, item: `${BUY}/item`, purchase: `${BUY}/purchaseOrder` }).map(async ([name, at]) => [name, (await api('GET', `${at}/stats`)).count])));
   const before = await how();
-  check('run --seed puts every example in', JSON.stringify(before) === JSON.stringify({ supplier: 3, item: 3, purchase: 4 }) && !/ditolak|peringatan/.test(said), [before, said]);
+  check('run --seed puts every example in', JSON.stringify(before) === JSON.stringify({ supplier: 3, item: 4, purchase: 8 }) && !/ditolak|peringatan/.test(said), [before, said]);
   const runs = await until(() => api('GET', `${FLOW}/run?limit=100`), (all) => all.length === 4 && all.every((r) => r.status === 'waiting'));
   check('each purchase waits for the head of the department', runs.length === 4 && runs.every((r) => r.status === 'waiting' && r.now[0].title === 'Persetujuan kepala bagian'), runs.map((r) => [r.about?.name, r.status, r.now, r.attention]));
   const orders = await api('GET', `${BUY}/purchaseOrder?limit=100`);

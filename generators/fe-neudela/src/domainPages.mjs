@@ -127,7 +127,7 @@ function attributeColumn(f) {
   if (BOOL(f)) return { ...head, width: 110, render: 'primary-plain', ...look, from: shownAs(f) };
   // as wide as its longest value
   if (ENUM(f)) return { ...head, width: Math.max(110, 44 + 8 * longestOf(f)), render: 'primary-plain', ...look, value: shownAs(f) };
-  if (NUMBER(f)) return { ...head, width: 110, render: 'mono-plain', ...look };
+  if (NUMBER(f)) return { ...head, width: 110, render: 'mono-plain', ...look, from: shownAs(f) };
   return { ...head, width: LONG(f) ? 240 : 140, render: STRING(f) ? 'two-lines' : 'primary-plain', ...look };
 }
 const longestOf = (f) => Math.max(...f.enumValues.map((v) => valueLabel(f, v).length));

@@ -57,6 +57,7 @@ export function tools({ live, browser }) {
     await inStatus(order.id, 'sent');
     await as('joko', 'POST', `${BUY}/purchaseOrder/${order.id}/receive`);
     await decide('joko', order.id, 'Siapkan tempat di gudang', 'ready');
+    await until(() => as('dewi', 'GET', `${CHECK}/inspection?limit=100`), (all) => all.some((x) => x.subject?.includes(thing.code)));
     return order;
   };
 

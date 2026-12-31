@@ -391,3 +391,5 @@ Uji browser `neudela-flow-e2e.mjs` lulus 131 dari 131, dua kali berturut-turut (
 
 - **Belum:** RabbitMQ, dan T14.
 - **Untuk pemilik:** daftar kemampuan menyembunyikan aksi yang tidak boleh dilakukan pembaca, jadi sebagian nama sebab di garis gambar tidak tampil baginya; langkahnya sendiri tetap menyebut sebabnya.
+
+**T13, aplikasi B (31 Desember).** `flow-live.mjs --app pengadaan` (`flow-live/pengadaan.mjs`), 16 pemeriksaan: kedua alurnya tergambar dan terbaca, batas direktur diubah, dicoba, dan diterbitkan, pembelian berikutnya mengikutinya, dan dua cabang yang berjalan bersamaan tampil di halaman prosesnya. Tidak ada yang harus diubah di kanvas.

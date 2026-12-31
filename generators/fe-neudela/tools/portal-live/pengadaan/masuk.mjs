@@ -14,7 +14,7 @@ export default async function run({ base, check, split, sleep, part, open, signI
     await heading(page, 'Tugas saya').waitFor();
     check('a wrong password is said, the right one leads to the page one wanted', true);
     const menu = await page.locator('.lab-sidebar').innerText();
-    check('the menu has what the head of a department works with', ['Pembelian', 'Barang', 'Pemasok'].every((t) => menu.includes(t)) && !/Hak peran|Pengguna\b|Lembar periksa/.test(menu), menu);
+    check('the menu has what the head of a department works with', ['Pembelian', 'Barang', 'Perusahaan'].every((t) => menu.includes(t)) && !/Hak peran|Pengguna\b|Lembar periksa/.test(menu), menu);
     await page.context().close();
     const nobody = await fetch(`${base}${BUY}/purchaseOrder`);
     check('nothing of a component is there for nobody', nobody.status === 401, nobody.status);
@@ -33,7 +33,7 @@ export default async function run({ base, check, split, sleep, part, open, signI
     const text = await page.locator('.lab-content').innerText();
     check('an officer has nothing of the purchases', !/Nilai pembelian|Pemasok terbesar/.test(text), text.slice(0, 400));
     await go(page, '/procurement-purchase-order');
-    await page.getByText(/tidak punya akses|tidak ada|Tidak bisa dibuka|belum diatur/i).first().waitFor();
+    await page.getByText('Anda tidak boleh membuka halaman ini').first().waitFor();
     check('and an address typed by hand does not lead there', true);
     await page.context().close();
   });

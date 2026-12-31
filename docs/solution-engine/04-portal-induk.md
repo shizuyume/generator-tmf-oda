@@ -491,11 +491,12 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Pesanan** dibuat lewat `/bff/do/place-order`: nilainya dihitung dan tampil selama mengisi, harga tampil di pemilih barang, dan harga bisa dipasang ke barang. Form sebuah halaman menjadi milik aksi BFF yang menulis `create` halaman itu.
 - **Yang juga ditemukan dan diperbaiki:** tugas yang tidak bisa dijawab siapa pun tertutup sehingga tidak bisa dialihkan (kini siapa pun yang mendapat perannya kemudian bisa menjawab); penolakan atas sebuah daftar tidak tampil; `undo-failed` tidak menyebut sebabnya; harga diminta tanpa hak melihatnya.
 - Alur manual bisa dimulai dari tab Proses sebuah record. Alur yang mulai dari kejadian hanya ditawarkan bila record itu belum pernah punya proses.
-- **Belum:** aplikasi B; permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
+- **Belum:** permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
 - **Untuk pemilik:** pesanan contoh semuanya bertanggal hari ini, karena tanggal pesanan milik service, jadi grafik di Beranda baru berisi satu hari.
 
 **Aplikasi B, Pengadaan (31 Desember).** `portal-live.mjs --app pengadaan` (`contoh, masuk, beli, periksa`). Yang dipakai bersama kedua aplikasi pindah ke `portal-live/pages.mjs`, dan `portalLiveKit.mjs` membaca port dan component dari `solution.yaml`.
 
 - **Record baru di halaman domain bisa dibuat aksi BFF** (`form.making`): form barunya milik aksi itu dan menanyakan lebih sedikit, form ubahnya tetap milik domain. Sebelumnya hanya untuk halaman TMF.
+- Record domain yang bernomor sendiri tampil dengan isinya lebih dulu ("Kursi ruang rapat", lalu nomornya), di Beranda dan pemilih. Angka `decimal` tampil dengan pemisah ribuan.
 - Pencarian juga mencari di halaman domain, dan `portal.layout.yaml` boleh mengelompokkan angka menurut rujukan domain.
 - **Belum:** API tiruan (`dev:mock`) tidak menjalankan `effects` dan `editable`.

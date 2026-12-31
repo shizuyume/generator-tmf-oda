@@ -158,7 +158,7 @@ function typed({ type, maxLength, precision = 18, scale = 2 }) {
     case 'text': return { tsType: 'string', column: { type: 'text' } };
     case 'integer': return { tsType: 'number', column: { type: 'int' } };
     case 'number': return { tsType: 'number', column: { type: 'float' } };
-    case 'decimal': return { tsType: 'number', column: { type: 'numeric', precision, scale } };
+    case 'decimal': return { tsType: 'number', decimal: true, column: { type: 'numeric', precision, scale } };
     case 'boolean': return { tsType: 'boolean', column: { type: 'boolean' } };
     case 'datetime': return { tsType: 'Date', column: { type: 'datetime' } };
     case 'date': return { tsType: 'Day', column: { type: 'varchar', length: 10 } };

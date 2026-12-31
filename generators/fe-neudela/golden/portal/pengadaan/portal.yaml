@@ -370,7 +370,7 @@ app:
                 status: { path: status }
                 code: { path: code }
                 unit: { path: unit }
-                unitPrice: { path: unitPrice }
+                unitPrice: { number: unitPrice }
               columns:
                 - { key: name, label: Nama, sortable: true, render: primary, empty: em-dash }
                 - key: status
@@ -395,7 +395,7 @@ app:
                   width: 110
                   render: mono-plain
                   empty: em-dash
-                  from: { path: stock }
+                  from: { number: stock }
               sortOptions:
                 - { key: name, label: Nama }
                 - { key: status, label: Status }
@@ -503,11 +503,11 @@ app:
                     items:
                       - { label: Kode, path: code }
                       - { label: Satuan, path: unit }
-                      - { label: Harga satuan (Rp), path: unitPrice }
+                      - { label: Harga satuan (Rp), path: unitPrice, value: { number: unitPrice } }
                       - label: Status
                         path: status
                         value: { oneOf: status, labels: { active: Dipakai, retired: Tidak dibeli lagi } }
-                      - { label: Jumlah di gudang, path: stock }
+                      - { label: Jumlah di gudang, path: stock, value: { number: stock } }
                 aside: []
               collections: []
             status: status
@@ -555,7 +555,7 @@ app:
                 status: { path: status }
                 supplier: { pick: [supplier.name] }
                 purpose: { path: purpose }
-                totalAmount: { path: totalAmount }
+                totalAmount: { number: totalAmount }
               columns:
                 - { key: name, label: Nomor, sortable: true, width: 152, render: primary, empty: em-dash }
                 - key: status
@@ -879,7 +879,7 @@ app:
                             received: Barang diterima
                             closed: Selesai
                             cancelled: Dibatalkan
-                      - { label: Nilai pembelian (Rp), path: totalAmount }
+                      - { label: Nilai pembelian (Rp), path: totalAmount, value: { number: totalAmount } }
                       - { label: Dibutuhkan sebelum, path: neededBy, value: { day: neededBy } }
                       - { label: Yang perlu diperbaiki, path: revisionNote }
                       - { label: Alasan dibatalkan, path: cancelReason }
@@ -905,8 +905,8 @@ app:
                     subtitle: { text: Barang }
                     fields:
                       - { label: Nama barang, value: { path: itemName } }
-                      - { label: Jumlah, value: { path: quantity } }
-                      - { label: Harga satuan (Rp), value: { path: unitPrice } }
+                      - { label: Jumlah, value: { number: quantity } }
+                      - { label: Harga satuan (Rp), value: { number: unitPrice } }
                   columns:
                     - { key: sku, label: Kode barang, render: two-lines, empty: em-dash }
                     - { key: itemName, label: Nama barang, render: two-lines, empty: em-dash }
@@ -1069,6 +1069,14 @@ app:
                 status: active
                 stock: 35
                 href: /api/procurement/v1/item/brg-kertas
+              - id: brg-faks
+                code: FAX-01
+                name: Mesin faks
+                unit: unit
+                unitPrice: 1900000
+                status: retired
+                stock: 1
+                href: /api/procurement/v1/item/brg-faks
             rules:
               - { field: code, kind: required, message: code is required }
               - { field: name, kind: required, message: name is required }
@@ -1095,6 +1103,45 @@ app:
                 supplier: { id: org-kursi, name: CV Kursi Nyaman, "@referredType": Organization }
                 line: [{ sku: KRS-01, itemName: Kursi kerja, quantity: 4, unitPrice: 1250000 }]
                 href: /api/procurement/v1/purchaseOrder/po-1
+              - id: po-2
+                name: PO-CONTOH-2
+                purpose: Kertas untuk semua bagian
+                status: revision
+                revisionNote: Cukup untuk satu triwulan
+                totalAmount: 10400000
+                supplier: { id: org-alat, name: Toko Alat Tulis Makmur, "@referredType": Organization }
+                line: [{ sku: KTS-A4, itemName: Kertas A4 80 gram, quantity: 200, unitPrice: 52000 }]
+                href: /api/procurement/v1/purchaseOrder/po-2
+              - id: po-3
+                name: PO-CONTOH-3
+                purpose: Laptop pengganti
+                status: approved
+                approvedAt: "2026-12-21T03:00:00Z"
+                totalAmount: 14500000
+                supplier: { id: org-komputer, name: PT Komputer Sejahtera, "@referredType": Organization }
+                line: [{ sku: LPT-14, itemName: Laptop 14 inci, quantity: 1, unitPrice: 14500000 }]
+                href: /api/procurement/v1/purchaseOrder/po-3
+              - id: po-4
+                name: PO-CONTOH-4
+                purpose: Kursi untuk resepsionis
+                status: sent
+                approvedAt: "2026-12-18T03:00:00Z"
+                sentAt: "2026-12-19T03:00:00Z"
+                totalAmount: 2500000
+                supplier: { id: org-kursi, name: CV Kursi Nyaman, "@referredType": Organization }
+                line: [{ sku: KRS-01, itemName: Kursi kerja, quantity: 2, unitPrice: 1250000 }]
+                href: /api/procurement/v1/purchaseOrder/po-4
+              - id: po-5
+                name: PO-CONTOH-5
+                purpose: Kertas bulan Desember
+                status: received
+                approvedAt: "2026-12-01T03:00:00Z"
+                sentAt: "2026-12-02T03:00:00Z"
+                receivedAt: "2026-12-05T03:00:00Z"
+                totalAmount: 1560000
+                supplier: { id: org-alat, name: Toko Alat Tulis Makmur, "@referredType": Organization }
+                line: [{ sku: KTS-A4, itemName: Kertas A4 80 gram, quantity: 30, unitPrice: 52000 }]
+                href: /api/procurement/v1/purchaseOrder/po-5
             rules:
               - { field: purpose, kind: required, message: purpose is required }
               - { field: totalAmount, kind: required, message: totalAmount is required }

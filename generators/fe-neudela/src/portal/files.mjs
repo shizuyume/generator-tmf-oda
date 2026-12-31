@@ -118,7 +118,7 @@ function readBy(expr) {
   return Object.entries(expr ?? {}).flatMap(([key, value]) => {
     if (key === 'parts') return value.flatMap((p) => readBy(p.expr));
     if (key === 'pick' || key === 'span') return value.map((p) => p.split('.')[0]);
-    return ['path', 'dateTime', 'day', 'money', 'amount', 'unit', 'oneOf', 'yesNo'].includes(key) && typeof value === 'string' ? [value.split('.')[0]] : [];
+    return ['path', 'dateTime', 'day', 'money', 'amount', 'unit', 'oneOf', 'yesNo', 'number'].includes(key) && typeof value === 'string' ? [value.split('.')[0]] : [];
   });
 }
 
@@ -135,7 +135,11 @@ function sourceOf(spec, merged, key) {
   const relation = shape && Object.entries(shape).find(([, a]) => a.kind === 'reference' && a.to);
   const own = Object.values(component.lookups).find((l) => l.to.length === 1 && keyOf(id, l.to[0]) === key && l.detail);
   const numbered = shape && (shape[detail.header.title]?.at === 'id' || /(No|Number|number)$/.test(detail.header.title));
+  // a record of a domain definition that the service numbers itself: what somebody wrote that it is about
+  const fields = (!shape && title.path && config.form?.fields) || [];
+  const subject = !fields.some((f) => f.name === title.path) && (fields.find((f) => ['text', 'textarea'].includes(f.kind) && f.required) ?? fields.find((f) => f.kind === 'text'));
   const says = [
+    ...(subject ? [{ path: subject.name }] : []),
     ...(amount && !numbered && !detail.header.titleFrom ? [{ money: amount[0], unit: `${amount[0]}Unit` }] : []),
     ...(relation && !readBy(title).includes(relation[0]) ? [{ pick: [`${relation[0]}.name`] }] : []),
   ];

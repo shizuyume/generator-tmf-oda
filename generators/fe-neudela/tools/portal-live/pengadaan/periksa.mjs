@@ -2,40 +2,43 @@
 // shows all of it, with the wait for complaints that comes after.
 import { FLOW } from './kit.mjs';
 
-export default async function run({ check, api, until, part, enter, dialog, content, settled, shot, supplier, good, arrived }) {
+export default async function run({ check, api, until, part, enter, button, dialog, content, settled, shot, supplier, good, arrived }) {
   const thing = await good();
   const order = await arrived(await supplier(), thing, 5);
-  const question = (page, text) => page.locator('.fi-question').filter({ hasText: text });
+  const question = (page, text) => page.locator('[data-question]').filter({ hasText: text }).first();
+  const main = (page) => page.locator('.fi-bar .neuron-btn--primary').or(page.locator('.neuron-btn--primary')).last();
+  /** From the first page to the record, and from there to its form. */
+  const opens = async (page, how) => {
+    const task = page.getByRole('link', { name: new RegExp(thing.code) }).first();
+    await task.waitFor({ timeout: 30_000 });
+    await task.click();
+    await page.getByRole('button', { name: how, exact: true }).click();
+  };
 
   await part('the check, on a phone', async () => {
     const page = await enter('wawan', '/', { width: 'phone' });
-    const task = page.locator('.fi-task').filter({ hasText: thing.code }).or(page.getByRole('link', { name: new RegExp(thing.code) })).first();
-    await task.waitFor({ timeout: 30_000 });
-    check('the officer has it on the first page', true);
+    await page.getByRole('link', { name: new RegExp(thing.code) }).first().waitFor({ timeout: 30_000 });
+    check('the officer has it on the first page, by what is to be checked', true);
     await shot(page, 'live-b-tasks-phone', false);
-    await task.click();
-    await page.getByRole('button', { name: /^Mulai/ }).first().click();
-    await question(page, 'Barang sesuai pesanan').first().waitFor();
-    await question(page, 'Barang sesuai pesanan').getByText(/^(Ya|Sesuai|Lulus|Baik)$/).first().click();
-    await question(page, 'Jumlah yang dihitung').getByRole('textbox').or(question(page, 'Jumlah yang dihitung').getByRole('spinbutton')).first().fill('5');
+    await opens(page, 'Kerjakan');
+    await page.getByRole('button', { name: 'Mulai kerjakan' }).click();
+    await question(page, 'Barang sesuai pesanan').getByText('Lulus', { exact: true }).or(question(page, 'Barang sesuai pesanan').getByText(/^(Sesuai|Ya|Baik)$/)).first().click();
+    await question(page, 'Jumlah yang dihitung').getByRole('textbox').fill('5');
     await shot(page, 'live-b-fill-phone', false);
-    await page.getByRole('button', { name: /^(Periksa|Kirim|Selesai|Lanjut)/ }).last().click();
-    const send = page.getByRole('button', { name: /^Kirim/ }).last();
-    await send.waitFor();
-    await send.click();
-    if (await dialog(page).count()) await dialog(page).getByRole('button', { name: /^Kirim/ }).click();
-    await page.getByText(/Menunggu diperiksa|Terkirim|Sudah dikirim/i).first().waitFor();
+    await main(page).click();
+    await page.locator('.fi-complete').waitFor();
+    await button(page, 'Kirim').click();
+    await button(dialog(page), 'Kirim').click();
+    await page.locator('.fi-banner', { hasText: 'Terkirim' }).waitFor();
     check('filled in and sent', true);
     await page.context().close();
   });
 
   await part('looked at by somebody else', async () => {
     const page = await enter('cika', '/');
-    const task = page.locator('.fi-task').filter({ hasText: thing.code }).or(page.getByRole('link', { name: new RegExp(thing.code) })).first();
-    await task.waitFor({ timeout: 30_000 });
-    await task.click();
-    await page.getByRole('button', { name: 'Setujui', exact: true }).first().click();
-    await dialog(page).getByRole('button', { name: 'Setujui', exact: true }).click();
+    await opens(page, 'Periksa');
+    await button(page, 'Setujui').click();
+    await button(dialog(page), 'Setujui').click();
     await page.locator('.fi-banner', { hasText: 'Disetujui' }).waitFor();
     check('agreed to', true);
     await page.context().close();

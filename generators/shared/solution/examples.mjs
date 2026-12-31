@@ -54,6 +54,8 @@ export async function plannedExamples(model, out) {
     makes: !!c.ir?.resources.find((r) => r.pathSegment === name)?.operations.create,
     sendsId: !c.ir?.resources.find((r) => r.pathSegment === name)?.createShape || !!c.ir.resources.find((r) => r.pathSegment === name).createShape.properties?.includes('id'),
     named: [capabilities[c.id]?.resources[name]?.nameField ?? []].flat(),
+    // a domain brings examples of its own, which are there before any step
+    brings: c.kind === 'domain' ? c.ir?.resources.find((r) => r.pathSegment === name)?.seedExamples?.length ?? 0 : 0,
   }])));
   const planned = steps.flatMap((step) => {
     if (step?.records) {
@@ -161,9 +163,9 @@ export async function putExamples(base, plan, password, { asked = () => false } 
       if (asked()) break;
       const { title } = step.page;
       if (step.door) {
-        const before = await ask(base, 'GET', `${step.page.path}?limit=1&fields=id`, { cookie });
+        const before = await ask(base, 'GET', `${step.page.path}?limit=${step.page.brings + 1}&fields=id`, { cookie });
         if (before.status !== 200) { troubles.push(`${title}: ${why(before)}`); continue; }
-        if (before.body.length) { lines.push(`  contoh ${title}: sudah ada isinya, tidak ditambah`); continue; }
+        if (before.body.length > step.page.brings) { lines.push(`  contoh ${title}: sudah ada isinya, tidak ditambah`); continue; }
       }
       const said = { made: 0, there: 0 };
       for (const example of step.examples) {
