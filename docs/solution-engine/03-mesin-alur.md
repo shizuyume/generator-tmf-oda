@@ -344,7 +344,7 @@ Setiap tugas berakhir dengan `make verify`, `make same-output` (1.T0), dan gate 
 | 2 | T3 → T4 → T5 → **T6** → T7 → T8 → T9 → T10 → T13 → T11 | tahap 4: T5, lalu T1 sampai T4, T6, T7, T8 | gelombang 1 digabung |
 | 3 | T12, sesudah 4.T12 | tahap 5 | RabbitMQ terpasang (Q14) |
 | 4 | T14 | tidak ada | gelombang 3 digabung |
-| ditunda | T15 | | |
+| sesudahnya | T15 | | |
 
 **T6 menunggu 4.T5**, tugas pertama di jalur tahap 4. Hasilnya digabung ke jalur ini begitu selesai, tidak menunggu akhir gelombang. Bila belum siap saat T5 selesai: kerjakan T8, T9, dan T10 dulu, lalu T6 dan T7. Layar tidak menunggu mesin: 4.T9 sampai 4.T12 dan 5.T1 sampai 5.T12 memakai kontrak yang sudah dibekukan. Yang menunggu hanya 4.T13 dan 5.T13, sesudah T14.
 

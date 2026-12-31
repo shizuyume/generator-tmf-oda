@@ -27,6 +27,8 @@ import (
 // Config is what the door leads to.
 type Config struct {
 	Portal string   // folder of the built portal; empty = there is none here
+	// Remotes are the other sites it shows pages of (PORTAL_REMOTES).
+	Remotes []string
 	Routes []Route  // every component with an address of its own
 	Here   []string // the components of this process; the others are asked over HTTP
 	People string   // the component that keeps the people; empty = they sign in at a gateway
@@ -93,7 +95,7 @@ func New(cfg Config, peers Peers) (*Door, error) {
 	}
 	d.known = &known{ask: d.askAccess, last: cfg.Access, now: time.Now}
 	if cfg.Portal != "" {
-		d.files = &portal{dir: cfg.Portal}
+		d.files = &portal{dir: cfg.Portal, headers: headersWith(cfg.Remotes)}
 	}
 	return d, nil
 }

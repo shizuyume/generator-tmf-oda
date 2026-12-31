@@ -143,6 +143,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | Contoh B (1.T11, 2.T11, 4.T13, 5.T13) | Aplikasi Pengadaan: persetujuan bertingkat, langkah bersamaan, menunggu waktu, dan pekerjaan lapangan, dari pengajuan sampai barang diperiksa. Ceritanya sama dalam satu proses dan terpisah, dan diuji di browser. Rinciannya di bagian 12 dokumen 01, 02, dan 04 |
 | 3.T13, 3.T15 | Batas ukuran dan metrik mesin alur dilengkapi. Alur bisa berjalan menurut jadwal; yang terlewat selama service mati dijalankan sekali. Rinciannya di [03-mesin-alur.md](03-mesin-alur.md) bagian 12 |
 | 1.T12 | `tmfgen solution move`: data sebuah component disalin ke database lain, yang lama tidak diubah. Rinciannya di [01-yaml-aplikasi.md](01-yaml-aplikasi.md) bagian 12 |
+| 4.T14 | Halaman sebuah component bisa datang dari app yang dirilis timnya sendiri, dengan login, hak, dan alamat portal. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 4.T13 (Penjualan) dan uji penutup | Portal di service sungguhan: 136 pemeriksaan dalam satu proses, 153 terpisah. Keenam hal di bagian 7 terbukti di Penjualan |
 
 ## 7. Selesai bila pemilik bisa

@@ -91,6 +91,14 @@
       "properties": {
         "title": { "$ref": "#/$defs/text" },
         "api": { "type": "object", "additionalProperties": false, "required": ["basePath"], "properties": { "basePath": { "type": "string", "pattern": "^/[^/].*[^/]$" } } },
+        "remote": {
+          "description": "Its pages come from an app of its own (Module Federation), released by itself; what the portal needs to know of them stays here.",
+          "type": "object", "additionalProperties": false, "required": ["entry"],
+          "properties": {
+            "entry": { "description": "The address of its remoteEntry.js: of another site, or a path of the portal's own.", "type": "string", "pattern": "^(https?://[^/\\s?#]+|)/[^\\s?#]*\\.js$" },
+            "pages": { "description": "What that app calls a page, where that is not the name of the resource.", "type": "object", "additionalProperties": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" } }
+          }
+        },
         "refusals": { "description": "What the reasons of its refusals mean.", "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
         "records": { "description": "How the attributes of a page are kept in the records of the API, by page; absent = as they are.", "type": "object", "additionalProperties": { "$ref": "#/$defs/records" } },
         "pages": {

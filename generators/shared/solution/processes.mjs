@@ -151,6 +151,11 @@ export function settingsOf(model, processes, p, where, { broker = model.broker, 
   } else if (service) {
     out.METRICS_PORT = String(METRICS_PORT);
   }
+  if (p === (door ?? processes[0])) {
+    // sites that pages of the portal come from: the front door lets the browser load them
+    const sites = [...new Set(Object.values(model.portal.remotes ?? {}).map((r) => /^https?:\/\/[^/]+/.exec(r.entry)?.[0]).filter(Boolean))];
+    if (sites.length) out.PORTAL_REMOTES = sites.join(',');
+  }
   if (signsIn && where !== 'k8s') out.SESSION_COOKIE_SECURE = 'false'; // http on this computer
   if (signsIn && model.identity.sso && where !== 'k8s') out.PUBLIC_URL = `http://${near}:${model.entry.port}`;
   if (p.files) out.FILES_DIR = local ? localFiles(p.database) : FILES_DIR;

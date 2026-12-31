@@ -389,7 +389,7 @@ Uji browser `neudela-flow-e2e.mjs` lulus 131 dari 131, dua kali berturut-turut (
 
 **T12 dan T13, Penjualan (31 Desember).** Uji browser kanvas memakai portal hasil generate (135 pemeriksaan). `flow-live.mjs` menjalankan kanvas ke mesin sungguhan: 70 pemeriksaan dalam satu proses, 57 dengan `--split`: mengubah batas persetujuan, mencoba, menerbitkan, pesanan berikutnya mengikuti versi baru, dan alur dari nol. Yang ditemukan dan diperbaiki: uji coba tidak memahami record dari API; draf yang salah terbuka sebagai "Siap diterbitkan"; kesalahan yang tidak dicari kanvas tidak tampil; kembali ke versi lama membuang draf; daftar alur dan versi tanpa halaman; proses tidak menyebut sebab penolakan. Jenis langkah untuk API tiruan direkam dari mesin (`shared/flow/steps.json`, lewat `go test ./internal/flow -update`). Kontrak flow-api.md diperjelas di empat tempat: bentuk uji coba, `refused`, `q`, dan draf yang tetap ada. Kejadian 4 hanya diuji dengan `--split`.
 
-- **Belum:** RabbitMQ, dan T14.
+- **Belum:** RabbitMQ, dan T14 (uji dengan lima orang).
 - **Untuk pemilik:** daftar kemampuan menyembunyikan aksi yang tidak boleh dilakukan pembaca, jadi sebagian nama sebab di garis gambar tidak tampil baginya; langkahnya sendiri tetap menyebut sebabnya.
 
 **T13, aplikasi B (31 Desember).** `flow-live.mjs --app pengadaan` (`flow-live/pengadaan.mjs`), 16 pemeriksaan: kedua alurnya tergambar dan terbaca, batas direktur diubah, dicoba, dan diterbitkan, pembelian berikutnya mengikutinya, dan dua cabang yang berjalan bersamaan tampil di halaman prosesnya. Tidak ada yang harus diubah di kanvas.

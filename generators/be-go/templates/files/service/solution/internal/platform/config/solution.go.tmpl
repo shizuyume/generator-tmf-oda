@@ -22,6 +22,7 @@ type Solution struct {
 	EntrySecretPrevious string            // still accepted while they move to EntrySecret
 	AccessCache         time.Duration     // how long the front door remembers what somebody may do
 	PortalDir           string            // the built portal it shows; empty = none
+	PortalRemotes       []string          // other sites it shows pages of
 {{- if .Has "oidc"}}
 
 	OIDCIssuer       string // where people sign in; empty = here, with a password
@@ -59,6 +60,7 @@ func (r reader) solution() Solution {
 		EntrySecretPrevious: r.str("ENTRY_SECRET_PREVIOUS", ""),
 		AccessCache:         r.dur("ACCESS_CACHE", 5*time.Second),
 		PortalDir:           r.str("PORTAL_DIR", ""),
+		PortalRemotes:       r.list("PORTAL_REMOTES"),
 {{- if .Has "oidc"}}
 
 		OIDCIssuer:       r.str("OIDC_ISSUER", ""),
@@ -68,6 +70,12 @@ func (r reader) solution() Solution {
 		OIDCRolesClaim:   r.str("OIDC_ROLES_CLAIM", "roles"),
 		PublicURL:        r.str("PUBLIC_URL", "http://127.0.0.1:"+strconv.Itoa(r.int("PORT", {{.Port}}))),
 {{- end}}
+	}
+	for _, site := range s.PortalRemotes {
+		// it ends up in a header that says where scripts may come from
+		if u, err := url.Parse(site); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" || site != u.Scheme+"://"+u.Host || strings.ContainsAny(site, " ;,'\"*") {
+			*r.errs = append(*r.errs, fmt.Sprintf("PORTAL_REMOTES: %q is not a site, such as https://apps.example.com", site))
+		}
 	}
 	for _, pair := range r.list("PEERS") {
 		name, address, _ := strings.Cut(pair, "=")

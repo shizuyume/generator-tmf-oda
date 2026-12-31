@@ -18,7 +18,7 @@ function partFiles(part) {
 const OF_PROCESSES = /^(src\/portal\/(tasks|runs)\/|mock\/runs)/;
 
 /** The files of this portal that are the same in every one of its kind. */
-export const partsOf = (spec) => new Map([...partFiles('portal').filter(([rel]) => spec.app.flow || !OF_PROCESSES.test(rel)), ...(spec.app.flow ? partFiles('flow') : [])]);
+export const partsOf = (spec) => new Map([...partFiles('portal').filter(([rel]) => (spec.app.flow || !OF_PROCESSES.test(rel)) && (rel !== 'src/portal/remote.tsx' || Object.values(spec.app.components).some((c) => c.remote))), ...(spec.app.flow ? partFiles('flow') : [])]);
 
 /** Screens that are not made from records: the component of each, and where it is imported from by src/app. */
 export const SCREEN_FILES = {

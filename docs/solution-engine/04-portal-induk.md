@@ -354,7 +354,7 @@ Setiap tugas berakhir dengan keadaan yang bisa di-commit: sumber dulu, lalu hasi
 | 2 | **T5** → T1 → T2 → T3 → T4 → T6 → T7 → T8 | tahap 3: T3 sampai T11, dan T13 | 3.T6 menunggu T5; 5.T12 menunggu T3 |
 | 3 | T9 → T10 → T11 → T12 | tahap 5: T1 sampai T12 | gelombang 4 |
 | 4 | T13, sesudah 3.T14 | tidak ada | 5.T13 |
-| ditunda | T14 | | |
+| sesudahnya | T14 | | |
 
 Hanya T13 yang membutuhkan mesin alur. T1 sampai T12 memakai kontrak yang sudah dibekukan dan data tiruan, jadi tetap bisa berjalan bila tahap 3 terlambat.
 
@@ -402,7 +402,7 @@ Hanya T13 yang membutuhkan mesin alur. T1 sampai T12 memakai kontrak yang sudah 
 - **T13. Kedua aplikasi dengan service sungguhan.** Selisih antara data tiruan dan mesin alur ditemukan dan diperbaiki. *Menunggu:* T7, T12, 3.T14.
   - File: `N/tools/portal-live.mjs`, `N/tools/portal-story-e2e.mjs`.
   - Uji: cerita A dan B, masing-masing satu service dan beberapa service, dengan semua baris bertanda `L` di bagian 5.
-- **T14, ditunda. Component dari app terpisah.** Halamannya dimuat dari app lain dengan login dan hak yang sama; tautannya ke component lain masih teks biasa. *Menunggu:* T13, dan hanya bila ada tim yang merilis sendiri.
+- **T14. Component dari app terpisah** (selesai 31 Desember, bagian 12). Halamannya dimuat dari app lain dengan login dan hak yang sama; tautannya ke component lain masih teks biasa. *Menunggu:* T13, dan hanya bila ada tim yang merilis sendiri.
   - File: `N/src/portal/remotes.mjs` dan `components.<id>.remote: { entry }` di v2. Uji: `--part remote`, dengan cara `results/fe-neudela/neudela-lab/e2e/mfe-host.mjs`.
 
 ## 7. Pengujian
@@ -500,3 +500,14 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - Record domain yang bernomor sendiri tampil dengan isinya lebih dulu ("Kursi ruang rapat", lalu nomornya), di Beranda dan pemilih. Angka `decimal` tampil dengan pemisah ribuan.
 - Pencarian juga mencari di halaman domain, dan `portal.layout.yaml` boleh mengelompokkan angka menurut rujukan domain.
 - **Belum:** API tiruan (`dev:mock`) tidak menjalankan `effects` dan `editable`.
+
+**T14 (31 Desember): component dari app terpisah.** Di `solution.yaml`: `portal.remotes: { procurement: { entry: https://pembelian.example.com/remoteEntry.js } }`. App itu app neudela biasa (`fe-gen scaffold`), dibangun dan dirilis timnya sendiri; service, hak, dan rujukannya tetap di aplikasi ini. Yang diputuskan:
+
+- **Hanya halamannya yang datang dari sana.** Menu, pencarian, angka di Beranda, pemilih, dan tab di halaman lain tetap dibuat portal, jadi tidak ikut hilang bila app itu mati. Halamannya sendiri lalu menawarkan "Coba lagi".
+- **Serah terimanya satu properti**, `host` (`src/federation/host.ts`): siapa yang masuk, haknya atas component itu, dan tempatnya di halaman. Karena itu alamatnya alamat portal: segarkan, Kembali, dan tautan ke satu record tetap bekerja. App tanpa properti itu bertanya sendiri, seperti sebelumnya.
+- Nama halaman di app itu bawaannya nama resource (`PurchaseOrder`); yang lain ditulis di `pages`.
+- Portal tanpa `remotes` tidak berubah: plugin federasi dan `src/portal/remote.tsx` hanya ikut bila dipakai.
+- Pintu masuk hanya mengizinkan skrip dari situs yang disebut (`PORTAL_REMOTES`, diisi `run` dan `deploy/` dari `entry`). Situs itu harus mengizinkan CORS, dan app-nya dibangun dengan `BASE_PATH` berisi alamat lengkapnya.
+- Susunan (`portal.layout.yaml`) tidak berlaku untuk halaman itu; app-nya punya susunan sendiri. Versi neudela dan React keduanya harus sama.
+- **Ujinya:** `tools/portal-remote.mjs` membangun app pembelian tersendiri di alamat lain dan membukanya di portal Pengadaan, dengan service sungguhan: 16 pemeriksaan, termasuk hak, alamat, membatalkan pembelian dari sana, dan app yang mati lalu kembali.
+- **Belum:** tautan dari halaman itu ke component lain (teks biasa, sesuai rencana), dan `dev:mock` tidak meniru app lain.

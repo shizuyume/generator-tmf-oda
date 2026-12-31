@@ -95,7 +95,7 @@ export function modelOf(solution) {
     identity: { provider: provider ?? null, login: signIn, sso: data.identity?.sso ?? null, grants: data.identity?.grants ?? {} },
     flows: (data.orchestration?.flows ?? []).map(file),
     bff: (data.bff ?? []).map(file),
-    portal: { layout: data.portal ? file(data.portal.layout) : null },
+    portal: { layout: data.portal ? file(data.portal.layout) : null, ...(data.portal?.remotes ? { remotes: data.portal.remotes } : {}) },
   };
 }
 

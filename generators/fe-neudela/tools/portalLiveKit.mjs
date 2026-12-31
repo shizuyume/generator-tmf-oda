@@ -40,7 +40,8 @@ const answers = (port) => new Promise((resolve) => {
  * The application `name`, kept in .work/<folder>; `split` = the components in `apart` in processes of their own. `port` =
  * at another address than its own, beside something else that uses that: a copy of its YAML says so.
  */
-export function liveApp({ app: name = 'penjualan', folder, split = false, apart = 'party,stock', port: wanted }) {
+export function liveApp({ app: name = 'penjualan', sites = [], folder, split = false, apart = 'party,stock', port: wanted }) {
+  // sites: what else the pages of the portal may load something from
   const written = yaml.load(fs.readFileSync(path.join(SPECS, 'solutions', name, 'solution.yaml'), 'utf8'));
   const PORT = wanted ?? written.port;
   /** Outside systems may do everything but what is about the people: what the parts of a story put there first. */
@@ -157,6 +158,7 @@ export function liveApp({ app: name = 'penjualan', folder, split = false, apart 
       const context = page.context();
       context.on('response', async (res) => {
         const url = res.url().slice(base.length);
+        if (sites.some((s) => res.url().startsWith(`${s}/`))) return;
         if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
         // before anybody has signed in the portal has to ask who they are
         const said = `${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`;

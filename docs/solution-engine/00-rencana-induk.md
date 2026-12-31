@@ -152,7 +152,7 @@ Paling banyak **dua jalur bersamaan**, karena memori komputer sering tersisa 2 s
 | | sesudah RabbitMQ terpasang: 3.T12 | | Beberapa service terhubung lewat RabbitMQ sungguhan |
 | **4. Pembuktian** | 3.T14, 4.T13, 5.T13, satu per satu | tidak ada; jangan bersamaan | Kedua contoh, kedua bentuk, ke-12 kejadian. Lalu 5.T14: dicoba lima orang |
 
-Boleh ditunda: 1.T12 (menyalin data antar-database), 3.T15 (jadwal), 4.T14 (app terpisah).
+Boleh ditunda: 1.T12 (menyalin data antar-database), 3.T15 (jadwal), 4.T14 (app terpisah). Ketiganya selesai 31 Desember.
 
 **Yang tidak boleh dibalik:**
 

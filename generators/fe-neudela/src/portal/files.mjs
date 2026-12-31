@@ -3,7 +3,7 @@
 // depends on the spec. Pure and deterministic, like emitApp: the same spec gives the same bytes, and nothing is
 // written here.
 import {
-  configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs,
+  configTs, envExample, exposeTsx, gitignore, iconsTs, indexHtml, packageJson, packageLock, pageIndexTsx, pagesTs, remark, resourcePages, schemaText, summaryTs, themeCss, themeJs, themeKey, typesIndex, typesTs,
 } from '../emitApp.mjs';
 import { fixedFiles, readFixed } from '../scaffold.mjs';
 import { ICONS } from '../validate.mjs';
@@ -291,6 +291,48 @@ export const ACCESS: string | null = ${api.access ? quote(api.access) : 'null'};
 /** The first segments every request to a component begins with: what the dev server passes on. */
 const prefixes = (spec) => sorted([...(Object.values(spec.app.components).some((c) => Object.values(c.records ?? {}).some((r) => r.create?.door)) ? ['/bff'] : []), ...Object.values(spec.app.components).map((c) => `/${c.api.basePath.split('/')[1]}`)]);
 
+/** What the app of its own calls a page of a component that has one: `procurement/PurchaseOrder`. */
+function remoteOf(spec, key) {
+  const [id, name] = key.split('.');
+  const { remote } = spec.app.components[id];
+  return remote && `${id}/${remote.pages?.[name] ?? name.charAt(0).toUpperCase() + name.slice(1)}`;
+}
+const remotesOf = (spec) => Object.entries(spec.app.components).filter(([, c]) => c.remote);
+
+function remoteIndexTsx(spec, key, page) {
+  return `import { remotePage } from '../../portal/remote';
+
+// ${remark(page.comment.split(':')[0])}: from the app of its own that this component has. Its list for the tabs of other pages is config.ts.
+export default remotePage(${quote(key.split('.')[0])}, () => import(${quote(remoteOf(spec, key))}));
+`;
+}
+
+/** The apps whose pages are shown here; react and neudela are those of the portal. */
+function federationOf(spec) {
+  const remotes = remotesOf(spec);
+  if (!remotes.length) return '';
+  const { federation: { shared }, stack } = spec.template;
+  return `
+      federation({
+        name: ${quote(`${spec.app.meta.name.replace(/[^A-Za-z0-9]+/g, '_')}`)},
+        remotes: {
+${remotes.map(([id, { remote }]) => `          ${id}: { type: 'module', name: ${quote(id)}, entry: ${quote(remote.entry)} },`).join('\n')}
+        },
+        shared: {
+${shared.map((pkg) => `          ${/^[a-z]+$/.test(pkg) ? pkg : quote(pkg)}: { singleton: true, requiredVersion: ${quote(stack.dependencies[pkg])} },`).join('\n')}
+        },
+        dts: false,
+      }),`;
+}
+
+/** The modules of other apps, for the type check. */
+const remotesTs = (spec, merged) => `// The pages that come from apps of their own (portal.remotes of solution.yaml).
+${resourcePages(merged).map(([key]) => remoteOf(spec, key)).filter(Boolean).map((name) => `declare module ${quote(name)} {
+  const Page: import('react').ComponentType<{ host?: import('../federation/host').Host }>;
+  export default Page;
+}
+`).join('')}`;
+
 function viteConfig(spec, files) {
   const { environment, flow } = spec.app;
   const flowMock = !!flow && files.has('mock/flow.ts') && files.has('mock/flows.ts');
@@ -299,7 +341,7 @@ function viteConfig(spec, files) {
   const seeded = runs && files.has('mock/processes.ts');
   return `import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-${doors ? "import { DOORS } from './mock/does.ts';\nimport { doorsMock } from './mock/doors.ts';\n" : ''}${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
+${remotesOf(spec).length ? "import { federation } from '@module-federation/vite';\n" : ''}${doors ? "import { DOORS } from './mock/does.ts';\nimport { doorsMock } from './mock/doors.ts';\n" : ''}${flowMock ? "import { flowMock } from './mock/flow.ts';\nimport { FLOWS } from './mock/flows.ts';\n" : ''}import { mockApi } from './mock/mockApi.ts';
 import { portalGuard, unknownAddress } from './mock/portal.ts';
 ${seeded ? "import { PROCESSES } from './mock/processes.ts';\n" : ''}${runs ? "import { runsMock } from './mock/runs.ts';\n" : ''}import { MOCK } from './mock/seed.ts';
 import { layoutYaml } from './tools/layoutYaml.ts';
@@ -318,11 +360,11 @@ export default defineConfig(({ mode }) => {
     base: env.BASE_PATH || '/',
     plugins: [
       react(),
-      layoutYaml(),
+      layoutYaml(),${federationOf(spec)}
       // in this order: who asks and whether they may, the components, the processes, and last what nobody knows
       ...(useMock ? [portalGuard(MOCK${runs ? ', runs!' : ''}), ${doors ? 'doorsMock(MOCK, DOORS), ' : ''}...MOCK.components.map(mockApi)${flowMock ? `, flowMock(${runs ? '{ ...FLOWS, runs: runs?.count }' : 'FLOWS'})` : ''}${runs ? ', runs!' : ''}, unknownAddress(MOCK)] : []),
     ],
-    build: { target: 'es2022' },
+    build: { target: '${remotesOf(spec).length ? 'esnext' : 'es2022'}' },
     server: {
       host: '127.0.0.1',
       port: Number(env.PORT) || ${environment.port},
@@ -373,6 +415,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   put('src/app/services.ts', servicesTs(spec, merged));
   put('src/app/lookups.ts', lookupsTs(spec, merged));
   put('src/app/icons.ts', `${iconsTs(merged)}\n${figureIcons(layout)}`);
+  if (remotesOf(spec).length) put('src/app/remotes.d.ts', remotesTs(spec, merged));
   put('src/app/shell.tsx', shellTsx(spec, merged, files));
   put('src/app/summary.ts', summaryTs(merged));
   put('src/app/pages.ts', portalPagesTs(spec, merged, files));
@@ -380,7 +423,7 @@ export function portalFiles(spec, { layout = starterPortalLayout(spec), examples
   put('src/portal/components.ts', componentsTs(spec, flows));
   for (const [key, page] of resourcePages(merged)) {
     put(`src/pages/${page.dir}/config.ts`, configTs(merged, key, page));
-    put(`src/pages/${page.dir}/index.tsx`, pageIndexTsx(key, page));
+    put(`src/pages/${page.dir}/index.tsx`, remoteOf(spec, key) ? remoteIndexTsx(spec, key, page) : pageIndexTsx(key, page));
     put(`src/exposes/${page.expose.file}.tsx`, exposeTsx(page));
   }
   put('src/types/portal.ts', typesTs(merged));

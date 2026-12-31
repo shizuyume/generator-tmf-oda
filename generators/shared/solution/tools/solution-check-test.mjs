@@ -196,6 +196,9 @@ if (!fs.existsSync(DOCUMENTS)) {
     // files, ports, the last time
     ['a flow that is not there', swap('flows/order.flow.yaml', 'flows/nothing.flow.yaml'), 'nothing.flow', 'file flows/nothing.flow.yaml tidak ada', ''],
     ['a view that is not there', swap('bff/shop.bff.yaml', 'bff/nothing.yaml'), 'bff/nothing', 'file bff/nothing.yaml tidak ada', ''],
+    ['pages from another app, of a component there is not', swap('  layout: portal.layout.yaml\n', '  layout: portal.layout.yaml\n  remotes:\n    warehouse: { entry: https://apps.example.com/remoteEntry.js }\n'), 'warehouse:', 'tidak ada component "warehouse"', 'party, catalog'],
+    ['pages from another app, of the processes', swap('  layout: portal.layout.yaml\n', '  layout: portal.layout.yaml\n  remotes:\n    flow: { entry: https://apps.example.com/remoteEntry.js }\n'), '    flow: {', 'halaman flow milik portal ini sendiri', 'hapus baris ini'],
+    ['pages from another app, of a resource there is not', swap('  layout: portal.layout.yaml\n', '  layout: portal.layout.yaml\n  remotes:\n    stock: { entry: https://apps.example.com/remoteEntry.js, pages: { shelf: Shelf } }\n'), 'shelf', 'shelf', ''],
     ['flows without an orchestrator', both(swap('  - id: flow\n    builtin: orchestrator\n', ''), swap(', flow.run', ''), swap(', flow.run.start', ''), swap('[stock, flow]', '[stock]')), 'orchestration:', 'alur butuh component orchestrator', 'tambahkan'],
   ]) {
     if (only && !name.includes(only)) continue;

@@ -434,6 +434,11 @@ func TestPortal(t *testing.T) {
 			}
 		}
 	}
+	// pages of apps at other sites: only from there, and only what a page is made of
+	if h := headersWith([]string{"https://apps.example.com"}); !strings.Contains(h["Content-Security-Policy"], "script-src 'self' https://apps.example.com;") || !strings.Contains(h["Content-Security-Policy"], "frame-ancestors 'none'") ||
+		strings.Contains(h["Content-Security-Policy"], "default-src 'self' https") || strings.Contains(portalHeaders["Content-Security-Policy"], "example") {
+		t.Errorf("%s", h["Content-Security-Policy"])
+	}
 	// what is no page: a wrong address of the API would look like a broken service otherwise
 	for _, x := range []struct{ method, path string }{{"GET", "/tmf-api/nothing/v1/x"}, {"GET", "/api/nothing"}, {"GET", "/bff/nothing"}, {"POST", "/order"}} {
 		if res, body := w.send(x.method, x.path, nil); res.StatusCode != 404 || !strings.Contains(body, "Route not found") {

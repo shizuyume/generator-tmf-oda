@@ -98,6 +98,16 @@ const envOf = (text) => readEnv(text);
 const docs = (text) => yaml.loadAll(text).filter(Boolean);
 const credentials = (text) => [...text.matchAll(/[a-z][a-z0-9+.-]*:\/\/([^\s/@:]+):([^\s/@]+)@/gi)].filter(([, , pass]) => !/^(PASSWORD|<[^>]+>|\$\{[^}]+\})$/.test(pass));
 
+// ── pages from apps at other sites: the front door says so, whoever starts it; the others know nothing of it ──
+{
+  const model = await modelOf('custom');
+  model.portal = { layout: { file: 'portal.layout.yaml' }, remotes: { buy: { entry: 'https://apps.example.com/buy/remoteEntry.js' }, check: { entry: '/apps/check/remoteEntry.js' } } };
+  const procs = deploy.deployed(model, given(model, 'custom'));
+  const files = deploy.deployFiles(model, { procs, portal: false });
+  equal('the front door takes scripts from the sites the portal names, and nobody else does', [...files].filter(([, text]) => text.includes('PORTAL_REMOTES')).map(([f, text]) => [f, /PORTAL_REMOTES[^\n]*?(https?:[^\s"',}]+)/.exec(text)[1]]).sort(),
+    [['docker/shop.env', 'https://apps.example.com'], ['k8s/shop.yaml', 'https://apps.example.com'], ['local/shop.env', 'https://apps.example.com']]);
+}
+
 for (const shape of Object.keys(SHAPES)) {
   const model = await modelOf(shape);
   const g = given(model, shape);

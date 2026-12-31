@@ -204,6 +204,7 @@ export function portalSpec(model, capabilities, { actions = [] } = {}) {
     for (const name of Object.keys(made.block.pages)) icons[keyOf(component.id, name)] = made.icons?.[name] ?? iconOf(name);
   }
   relatedTabs(capabilities, blocks, pages, domains);
+  for (const [id, { entry, pages: called }] of Object.entries(model.portal?.remotes ?? {})) if (blocks[id]) blocks[id].remote = { entry, ...(called ? { pages: called } : {}) };
   for (const [id, caps] of Object.entries(capabilities)) {
     for (const [name, r] of Object.entries(caps.resources)) {
       for (const [key, f] of Object.entries(r.fields)) if (f.type === 'reference' && f.to === null && blocks[id]?.pages?.[name]) warnings.push(`${id}.${name}.${key}: nobody in this application has the records it refers to; it is only shown`);
