@@ -253,7 +253,7 @@ func TestNotReadyWithoutTheDatabase(t *testing.T) {
 		"it has fallen silent": {func(w *wire) { w.silent.Store(true) }, 5 * time.Second},
 	} {
 		t.Run(what, func(t *testing.T) {
-			elsewhere := map[string]string{"PEERS": "split=http://127.0.0.1:9,buy=http://127.0.0.1:9,check=http://127.0.0.1:9,note=http://127.0.0.1:9"}
+			elsewhere := map[string]string{"PEERS": "split=http://127.0.0.1:9,buy=http://127.0.0.1:9,check=http://127.0.0.1:9,note=http://127.0.0.1:9,depot=http://127.0.0.1:9"}
 			if err := migrateUp(processOf(t, "ready", "share", freePort(t), elsewhere)); err != nil {
 				t.Fatal(err)
 			}
