@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # References between components on a real database (01-yaml-aplikasi.md, 3.7): generates a small solution of
-# three APIs of TM Forum with tmfgen (people and organizations, offerings, and orders that name them), puts
+# four APIs of TM Forum with tmfgen (people and organizations, offerings, and orders and bills that name them), puts
 # scenarios/references/*.go into its internal/app, and runs them in both shapes of the application.
 #
 #   SOLUTION_TEST_DATABASE_URL=postgres://… scripts/references.sh <dir> [regular expression of test names]
@@ -21,8 +21,9 @@ fi
 out=${1:?usage: scripts/references.sh [--vet] <dir> [names]}
 here=$(pwd)
 mkdir -p "$out/refs" && out=$(cd "$out" && { pwd -W 2>/dev/null || pwd; })
-# orders are placed as the behavior of Penjualan says: a POST that is an action keeps its key in the journal
-mkdir -p "$out/refs/behaviors" && cp ../../specs/solutions/penjualan/behaviors/order.yaml "$out/refs/behaviors/"
+# orders are placed as the behavior of Penjualan says: a POST that is an action keeps its key in the journal; and
+# bills are issued at an address of their own
+mkdir -p "$out/refs/behaviors" && cp ../../specs/solutions/penjualan/behaviors/{order,bill}.yaml "$out/refs/behaviors/"
 cat > "$out/refs/solution.yaml" <<'YAML'
 apiVersion: oda-solution/v1
 kind: Solution
@@ -33,10 +34,12 @@ components:
   - { id: party, title: Pelanggan, spec: tmf632/5.0.0, resources: [individual, organization] }
   - { id: catalog, title: Katalog, spec: tmf620/5.0.0, resources: [category, productOffering, productOfferingPrice] }
   - { id: order, title: Pesanan, spec: tmf622/5.0.0, behavior: behaviors/order.yaml }
+  - { id: bill, title: Tagihan, spec: tmf678/5.0.0, behavior: behaviors/bill.yaml }
 references:
   - from: order.productOrder.relatedParty[role=Customer].partyOrPartyRole
     to: [party.individual, party.organization]
   - { from: order.productOrder.productOrderItem.productOffering, to: catalog.productOffering }
+  - { from: bill.customerBill.relatedParty.partyOrPartyRole, to: [party.individual, party.organization] }
 YAML
 # what an earlier run copied in is no file of the generator: begin from nothing
 app=$here/../../results/solutions/refs
@@ -45,7 +48,7 @@ node ../shared/cli.mjs solution generate "$out/refs/solution.yaml" > "$out/gener
 # the same components in another shape of the application say the same of themselves (02-daftar-kemampuan.md, T12)
 split=$out/refs-split
 rm -rf "$split" "$here/../../results/solutions/refs-split" && mkdir -p "$split/behaviors"
-cp "$out/refs/behaviors/order.yaml" "$split/behaviors/"
+cp "$out"/refs/behaviors/*.yaml "$split/behaviors/"
 sed -e 's/^name: refs$/name: refs-split/' -e 's/^port: 4790$/port: 4760/' "$out/refs/solution.yaml" > "$split/solution.yaml"
 printf 'topology:\n  mode: per-component\n' >> "$split/solution.yaml"
 node ../shared/cli.mjs solution generate "$split/solution.yaml" > "$out/generate-split.log" 2>&1 || { cat "$out/generate-split.log"; exit 1; }
@@ -57,7 +60,7 @@ for list in "$app"/backend/api/*/capabilities.json; do
     compared=$((compared + 1))
   done
 done
-[ "$compared" -ge 3 ] || { echo "only $compared lists of the other shape were found"; exit 1; }
+[ "$compared" -ge 4 ] || { echo "only $compared lists of the other shape were found"; exit 1; }
 echo "OK    every list is the same in both shapes ($compared compared)"
 cd "$app/backend"
 for f in "$here"/scenarios/references/*_test.go; do cp "$f" "internal/app/$(basename "$f" _test.go)_scenario_test.go"; done

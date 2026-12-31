@@ -11,7 +11,7 @@ export const split = ['party', 'stock'];
  * What the outside system may do (RBAC_FILE). It reads bills, and has nothing to do with the people. Of a process it sees
  * what everybody does who may read the order.
  */
-export const rights = ['party:*:*', 'catalog:*:*', 'order:*:*', 'stock:*:*', 'bill:*:list', 'bill:*:read'];
+export const rights = ['party:*:*', 'catalog:*:*', 'order:*:*', 'stock:*:*', 'bill:*:list', 'bill:*:read', 'bill:customerBill:issue'];
 
 const PARTY = '/tmf-api/partyManagement/v5';
 const CATALOG = '/tmf-api/productCatalogManagement/v5';
@@ -198,10 +198,14 @@ export async function story(t) {
   };
   const held = await t.step('stock reserved by hand', 201, 'POST', `${STOCK}/reserveProductStock`, { body: reserve, key: keyOf('reserve') });
   t.called(held.id, 'reservation');
+  const billOf = { '@type': 'CustomerBill', relatedParty: customerOf(customer), taxIncludedAmount: rupiah(50000), subject: 'Ongkos pasang' };
+  const issued = await t.step('a bill issued by hand', 201, 'POST', `${BILL}/customerBill/issue`, { body: billOf, key: keyOf('issue') });
+  t.called(issued.id, 'bill by hand');
   await t.step('the customer is deleted', 204, 'DELETE', `${PARTY}/organization/${customer.id}`);
   await t.step('the offering is deleted', 204, 'DELETE', `${CATALOG}/productOffering/${modem.id}`);
   await t.step('an old order still names its customer', 200, 'GET', order(small), { is: (body) => body.relatedParty?.[0]?.partyOrPartyRole?.name === customer.name });
   await t.step('a new order for that customer', 422, 'POST', `${ORDER}/productOrder`, { body: orderOf(customer, modem, 1, 850000), key: keyOf('too-late') });
+  await t.step('a new bill for that customer', 422, 'POST', `${BILL}/customerBill/issue`, { body: billOf, key: keyOf('too-late bill'), is: refused('relatedParty[0].partyOrPartyRole') });
   await t.settled();
   const before = t.tables();
   const again = await t.ask('POST', `${ORDER}/productOrder`, { body: orderOf(customer, modem, 2, 1700000), key: keyOf('small order') });
@@ -210,7 +214,10 @@ export async function story(t) {
   const twice = await t.ask('POST', `${STOCK}/reserveProductStock`, { body: reserve, key: keyOf('reserve') });
   t.answers.push({ step: 'the reservation sent again', status: twice.status, body: twice.body });
   t.check('a reservation sent again after its offering was deleted is answered as the first time', twice.status < 300 && twice.body.id === held.id, { status: twice.status, body: twice.body });
-  t.unchanged('and neither changed anything', before);
+  const bill = await t.ask('POST', `${BILL}/customerBill/issue`, { body: billOf, key: keyOf('issue') });
+  t.answers.push({ step: 'the bill issued again', status: bill.status, body: bill.body });
+  t.check('a bill sent again after its customer was deleted is answered as the first time', bill.status < 300 && bill.body.id === issued.id, { status: bill.status, body: bill.body });
+  t.unchanged('and none of them changed anything', before);
 
   // ── generated again, with what is in the database ──
   await t.stop();

@@ -37,13 +37,18 @@ type done struct {
 
 func (done) TableName() string { return "action_done" }
 
-// Known reports whether a request with this key was answered before, with a yes or a no.
-func Known(ctx context.Context, db *gorm.DB, component, caller, key string) (bool, error) {
+// Known reports whether a request with this key was answered before, with a yes or a no. action is the last part of
+// the name of the action it was sent to, because the same key at another action is another request; "" = any.
+func Known(ctx context.Context, db *gorm.DB, component, action, caller, key string) (bool, error) {
 	if key == "" {
 		return false, nil
 	}
+	q := db.WithContext(ctx).Model(&done{}).Where("key = ? AND caller = ? AND component = ?", key, caller, component)
+	if action != "" {
+		q = q.Where("split_part(action, '.', 3) = ?", action) // <component>.<resource>.<action>
+	}
 	var n int64
-	err := db.WithContext(ctx).Model(&done{}).Where("key = ? AND caller = ? AND component = ?", key, caller, component).Limit(1).Count(&n).Error
+	err := q.Limit(1).Count(&n).Error
 	return n > 0, err
 }
 

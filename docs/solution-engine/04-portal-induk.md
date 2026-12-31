@@ -491,5 +491,5 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Pesanan** dibuat lewat `/bff/do/place-order`: nilainya dihitung dan tampil selama mengisi, harga tampil di pemilih barang, dan harga bisa dipasang ke barang. Form sebuah halaman menjadi milik aksi BFF yang menulis `create` halaman itu.
 - **Yang juga ditemukan dan diperbaiki:** tugas yang tidak bisa dijawab siapa pun tertutup sehingga tidak bisa dialihkan (kini siapa pun yang mendapat perannya kemudian bisa menjawab); penolakan atas sebuah daftar tidak tampil; `undo-failed` tidak menyebut sebabnya; harga diminta tanpa hak melihatnya.
 - Alur manual bisa dimulai dari tab Proses sebuah record. Alur yang mulai dari kejadian hanya ditawarkan bila record itu belum pernah punya proses.
-- **Belum:** aplikasi B; alamat aksi `/<koleksi>/<aksi>` tidak memeriksa rujukan (tagihan bisa terbit untuk pelanggan yang sudah dihapus); permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
+- **Belum:** aplikasi B; permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
 - **Untuk pemilik:** pesanan contoh semuanya bertanggal hari ini, karena tanggal pesanan milik service, jadi grafik di Beranda baru berisi satu hari.

@@ -6,6 +6,7 @@ package refs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -196,14 +197,15 @@ type Config struct {
 	RBAC      *auth.RBAC
 	// Omit is MISSING_REFERENCES=omit: a reference to nothing is left out by the route, not refused here.
 	Omit bool
-	// Kept reports whether a POST with this Idempotency-Key has created a record already, in the scope of
-	// platform/idempotency (<component>:<segment>:<subject>). It is answered as it was then, whatever has
-	// happened to its references since.
-	Kept func(ctx context.Context, scope, key string) (bool, error)
+	// Kept reports whether a POST with this Idempotency-Key has been answered already, in the scope of
+	// platform/idempotency (<component>:<segment>:<subject>), or by the action whose address it was sent to
+	// ("" = the POST of the collection). It is answered as it was then, whatever has happened to its references
+	// since.
+	Kept func(ctx context.Context, scope, action, key string) (bool, error)
 }
 
-// Guard checks the references of what a POST or PATCH would store, in front of the routes of a component, after
-// whoever asks is known. It leaves alone what the route refuses anyway: a caller without the right, a body that
+// Guard checks the references of what a POST or PATCH would store, or an action would write into its record, in
+// front of the routes of a component, after whoever asks is known. It leaves alone what the route refuses anyway: a caller without the right, a body that
 // is no JSON. Nothing is stored before every owner has answered, and nothing is held while they are asked.
 func Guard(cfg Config) gin.HandlerFunc {
 	own := map[string][]Rule{}
@@ -213,32 +215,32 @@ func Guard(cfg Config) gin.HandlerFunc {
 		}
 	}
 	return func(c *gin.Context) {
-		segment, ok := cfg.route(c)
+		segment, action, ok := cfg.route(c)
 		rules := own[segment]
 		if !ok || len(rules) == 0 || cfg.Omit {
 			return
 		}
 		p, known := auth.FromContext(c.Request.Context())
-		op := map[string]string{http.MethodPost: "create", http.MethodPatch: "update"}[c.Request.Method]
+		op := cmp.Or(action, map[string]string{http.MethodPost: "create", http.MethodPatch: "update"}[c.Request.Method])
 		if !known || cfg.RBAC != nil && !cfg.RBAC.Allowed(p, cfg.Component+":"+segment+":"+op) {
 			return
 		}
 		data, err := io.ReadAll(c.Request.Body)
-		c.Request.Body = io.NopCloser(bytes.NewReader(data))
+		c.Request.Body = io.NopCloser(io.MultiReader(bytes.NewReader(data), c.Request.Body)) // with the error, if it ended in one
 		var body any
 		if err != nil || json.Unmarshal(data, &body) != nil {
 			return
 		}
 		ctx := entry.As(c.Request.Context(), p)
 		named := namedIn(body, rules)
-		if id := c.Param("id"); c.Request.Method == http.MethodPatch && id != "" {
+		if id := c.Param("id"); id != "" {
 			named = cfg.fresh(ctx, segment, id, rules, named)
 		}
 		missing, err := cfg.ask(ctx, named)
 		if err == nil && len(missing) == 0 {
 			return
 		}
-		if c.Request.Method == http.MethodPost && cfg.kept(ctx, c, segment, p) {
+		if c.Request.Method == http.MethodPost && cfg.kept(ctx, c, segment, action, p) {
 			return
 		}
 		var down *Down
@@ -259,21 +261,26 @@ func Guard(cfg Config) gin.HandlerFunc {
 	}
 }
 
-// route is the resource a POST to its collection or a PATCH of one of its records is about. The addresses of
-// actions, and taking them back, are left alone.
-func (cfg Config) route(c *gin.Context) (string, bool) {
+// route is the resource a request is about: a POST to its collection, a PATCH of one of its records, or an action, by
+// its name: POST <segment>/<action> makes a record, POST <segment>/:id/<action> changes one. What is sent to an action
+// lies where the record has it, so the same rules find what it names. Taking an action back names nothing.
+func (cfg Config) route(c *gin.Context) (segment, action string, ok bool) {
 	rest, ok := strings.CutPrefix(c.FullPath(), "/"+strings.Trim(cfg.Base, "/")+"/")
 	if !ok {
-		return "", false
+		return "", "", false
 	}
 	parts := strings.Split(rest, "/")
-	switch {
-	case c.Request.Method == http.MethodPost && len(parts) == 1:
-		return parts[0], true
+	switch post := c.Request.Method == http.MethodPost; {
+	case post && len(parts) == 1:
+		return parts[0], "", true
+	case post && len(parts) == 2 && parts[1] != ":id":
+		return parts[0], parts[1], true
+	case post && len(parts) == 3 && parts[1] == ":id":
+		return parts[0], parts[2], true
 	case c.Request.Method == http.MethodPatch && len(parts) == 2 && parts[1] == ":id":
-		return parts[0], true
+		return parts[0], "", true
 	}
-	return "", false
+	return "", "", false
 }
 
 // named is a record that a request names, at the place it does so.
@@ -360,7 +367,7 @@ func targets(all []Target, said any) []Target {
 	return out
 }
 
-// fresh are those of named that a record did not name before a PATCH: what it had is not asked again, so that it
+// fresh are those of named that a record did not name before a PATCH or an action: what it had is not asked again, so that it
 // can be changed while an owner is away or a record it names has gone. When the record cannot be read, every one
 // is asked.
 func (cfg Config) fresh(ctx context.Context, segment, id string, rules []Rule, now []named) []named {
@@ -405,12 +412,12 @@ func (cfg Config) ask(ctx context.Context, all []named) ([]named, error) {
 	return missing, nil
 }
 
-// kept reports whether the same POST has created a record already: then it gets the answer it got then.
-func (cfg Config) kept(ctx context.Context, c *gin.Context, segment string, p *auth.Principal) bool {
+// kept reports whether the same POST has been answered already: then it gets the answer it got then.
+func (cfg Config) kept(ctx context.Context, c *gin.Context, segment, action string, p *auth.Principal) bool {
 	key := c.GetHeader("Idempotency-Key")
 	if key == "" || cfg.Kept == nil {
 		return false
 	}
-	ok, err := cfg.Kept(ctx, cfg.Component+":"+segment+":"+p.Subject, key)
+	ok, err := cfg.Kept(ctx, cfg.Component+":"+segment+":"+p.Subject, action, key)
 	return err == nil && ok
 }
