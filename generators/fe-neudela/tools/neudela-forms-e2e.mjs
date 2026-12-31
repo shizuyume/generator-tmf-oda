@@ -30,9 +30,25 @@ const originals = new Map(FILES.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 const [LAYOUT, NAMES, CATALOG, ENV] = FILES;
 let edits = 0;
 /**
- * Writes a file of the app as it was, with every one of these texts replaced by another, and waits until the
- * server has noticed: a page opened before that still has the old one.
+ * Changes a file of the app and waits until the server gives it out as it is now. Nobody has the app open meanwhile: an
+ * open page is told to load again, and does so at its old address even when it has been sent to another one since.
  */
+async function change(file, text, address, sign) {
+  for (const p of visitors) if (!p.isClosed()) await p.goto('about:blank');
+  fs.writeFileSync(file, text);
+  for (const end = Date.now() + 20000; Date.now() < end;) {
+    if ((await fetch(`${BASE}/${address}`).then((r) => r.text(), () => '')).includes(sign)) {
+      await page.waitForTimeout(300); // word of it goes out to whoever has the app open
+      return;
+    }
+    await new Promise((r) => { setTimeout(r, 200); });
+  }
+  throw new Error(`${path.basename(file)} is not served as it is now`);
+}
+/** Every page that may have the app open. */
+const visitors = new Set([page]);
+
+/** Writes a file of the app as it was, with every one of these texts replaced by another. */
 async function rewrite(file, changes) {
   let text = originals.get(file);
   for (const [from, to] of changes) {
@@ -40,36 +56,27 @@ async function rewrite(file, changes) {
     text = text.replaceAll(from, to);
   }
   edits += 1;
-  fs.writeFileSync(file, `${text}\nexport const edit = ${edits};\n`);
-  const address = `${BASE}/${path.relative(APP, file).replaceAll('\\', '/')}`;
-  for (const end = Date.now() + 20000; Date.now() < end;) {
-    if ((await fetch(address).then((r) => r.text(), () => '')).includes(`edit = ${edits}`)) return;
-    await new Promise((r) => { setTimeout(r, 200); });
-  }
-  throw new Error(`${path.basename(file)} is not served as it is now`);
+  await change(file, `${text}\nexport const edit = ${edits};\n`, path.relative(APP, file).replaceAll('\\', '/'), `edit = ${edits}`);
 }
 
 let turn = 0;
-/** Gives the app a layout with these pages, and opens an address once it has it: a token nothing uses tells. */
+/** Gives the app a layout with these pages, and opens an address with it: a token nothing uses tells. */
 async function wear(pages, route, { on = page } = {}) {
   turn += 1;
   const marker = `0 0 0 ${turn}px #000`;
-  fs.writeFileSync(LAYOUT, yaml.dump({
+  visitors.add(on);
+  await change(LAYOUT, yaml.dump({
     apiVersion: 'neudela-layout/v1',
     kind: 'FrontendLayout',
     theme: { preset: 'forest', tokens: { light: { '--shadow-xl': marker } } },
     shell: { navigation: 'left' },
     defaults: { form: { mode: 'auto', afterCreate: 'list' } },
     pages,
-  }));
-  for (const end = Date.now() + 20000; Date.now() < end;) {
-    // the page may just be reloading by itself; a form that is a page hides the title of its list
-    const there = await on.goto(`${BASE}${route}`).then(() => on.locator('h1:visible').first().waitFor()).then(() => true, () => false);
-    const token = there && await on.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadow-xl').trim()).catch(() => '');
-    if (token === marker) return;
-    await on.waitForTimeout(300);
-  }
-  throw new Error('the app did not take the layout over');
+  }), 'spec/layout.yaml?theme.css', marker);
+  await on.goto(`${BASE}${route}`);
+  await on.locator('h1:visible').first().waitFor({ timeout: 20000 }); // a form that is a page hides the title of its list
+  const token = await on.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shadow-xl').trim());
+  if (token !== marker) throw new Error(`the app did not take the layout over: ${token}, not ${marker}`);
 }
 
 const dialog = page.locator('.fm-dialog');
