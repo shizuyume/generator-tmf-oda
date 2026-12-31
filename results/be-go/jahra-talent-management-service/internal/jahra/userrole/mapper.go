@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+	"example.com/tmf/jahra-talent-management-service/internal/platform/jsonx"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,24 +56,12 @@ func (in *userRoleInput) toModel(b *builder) *model.UserRole {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.ScopeType.Has() {
-		m.ScopeType = ptr(in.ScopeType.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.User.Has() && in.User.V.ID.Has() {
-		m.UserID = b.attach("app_user", in.User.V.ID.V, "user", true)
-	}
-	if in.Role.Has() && in.Role.V.ID.Has() {
-		m.RoleID = b.attach("role", in.Role.V.ID.V, "role", true)
-	}
-	if in.Client.Has() && in.Client.V.ID.Has() {
-		m.ClientID = b.attach("client_company", in.Client.V.ID.V, "client", false)
-	}
+	m.ScopeType = in.ScopeType.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.UserID = b.refer(in.User, "app_user", "user", true)
+	m.RoleID = b.refer(in.Role, "role", "role", true)
+	m.ClientID = b.refer(in.Client, "client_company", "client", false)
 	return m
 }
 

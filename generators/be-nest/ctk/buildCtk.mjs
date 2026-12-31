@@ -92,6 +92,9 @@ const PKG = version => ({
     newman: '^6.2.1',
     'newman-reporter-html': '^1.0.5',
   },
+  // the last release of the reporter still names newman 4 as its peer, over which npm 7 and later stop; npm reads
+  // this from 8.3 on, which comes with Node 16.14
+  overrides: { 'newman-reporter-html': { newman: '$newman' } },
 });
 
 function readme(ir, port) {

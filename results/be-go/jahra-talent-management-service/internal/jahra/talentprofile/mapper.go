@@ -9,6 +9,7 @@ import (
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/files"
+	"example.com/tmf/jahra-talent-management-service/internal/platform/jsonx"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -18,6 +19,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -32,53 +57,21 @@ func (in *talentProfileInput) toModel(b *builder) *model.TalentProfile {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Photo.Has() {
-		m.Photo = ptr(in.Photo.V)
-	}
-	if in.Bio.Has() {
-		m.Bio = ptr(in.Bio.V)
-	}
-	if in.City.Has() {
-		m.City = ptr(in.City.V)
-	}
-	if in.Specialization.Has() {
-		m.Specialization = ptr(in.Specialization.V)
-	}
-	if in.LastEducation.Has() {
-		m.LastEducation = ptr(in.LastEducation.V)
-	}
-	if in.YearsOfExperience.Has() {
-		m.YearsOfExperience = ptr(in.YearsOfExperience.V)
-	}
-	if in.PublicContact.Has() {
-		m.PublicContact = ptr(in.PublicContact.V)
-	}
-	if in.PortfolioFile.Has() {
-		m.PortfolioFile = ptr(in.PortfolioFile.V)
-	}
-	if in.ProfileCompleteness.Has() {
-		m.ProfileCompleteness = ptr(in.ProfileCompleteness.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("draft")
-	}
-	if in.RecruitedAt.Has() {
-		m.RecruitedAt = ptr(in.RecruitedAt.V)
-	}
-	if in.User.Has() && in.User.V.ID.Has() {
-		m.UserID = b.attach("app_user", in.User.V.ID.V, "user", true)
-	}
-	if in.Department.Has() && in.Department.V.ID.Has() {
-		m.DepartmentID = b.attach("department", in.Department.V.ID.V, "department", false)
-	}
-	if in.VisibleTo.Has() && in.VisibleTo.V.ID.Has() {
-		m.VisibleToID = b.attach("client_company", in.VisibleTo.V.ID.V, "visibleTo", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.Photo = in.Photo.Ptr()
+	m.Bio = in.Bio.Ptr()
+	m.City = in.City.Ptr()
+	m.Specialization = in.Specialization.Ptr()
+	m.LastEducation = in.LastEducation.Ptr()
+	m.YearsOfExperience = in.YearsOfExperience.Ptr()
+	m.PublicContact = in.PublicContact.Ptr()
+	m.PortfolioFile = in.PortfolioFile.Ptr()
+	m.ProfileCompleteness = in.ProfileCompleteness.Ptr()
+	m.Status = in.Status.Or("draft")
+	m.RecruitedAt = in.RecruitedAt.Ptr()
+	m.UserID = b.refer(in.User, "app_user", "user", true)
+	m.DepartmentID = b.refer(in.Department, "department", "department", false)
+	m.VisibleToID = b.refer(in.VisibleTo, "client_company", "visibleTo", false)
 	for i, ch := range in.Skill.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -191,12 +184,8 @@ func collectTalentProfileRefs(m *model.TalentProfile, acc map[string][]string) {
 func (in *talentProfileSkillInput) toModel(b *builder) *model.TalentProfileSkill {
 	m := &model.TalentProfileSkill{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
 	return m
 }
 
@@ -231,21 +220,11 @@ func collectTalentProfileSkillRefs(m *model.TalentProfileSkill, acc map[string][
 func (in *talentProfileExperienceInput) toModel(b *builder) *model.TalentProfileExperience {
 	m := &model.TalentProfileExperience{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Company.Has() {
-		m.Company = ptr(in.Company.V)
-	}
-	if in.Position.Has() {
-		m.Position = ptr(in.Position.V)
-	}
-	if in.Duration.Has() {
-		m.Duration = ptr(in.Duration.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Company = in.Company.Ptr()
+	m.Position = in.Position.Ptr()
+	m.Duration = in.Duration.Ptr()
+	m.Description = in.Description.Ptr()
 	return m
 }
 
@@ -283,18 +262,10 @@ func collectTalentProfileExperienceRefs(m *model.TalentProfileExperience, acc ma
 func (in *talentProfileEducationInput) toModel(b *builder) *model.TalentProfileEducation {
 	m := &model.TalentProfileEducation{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Institution.Has() {
-		m.Institution = ptr(in.Institution.V)
-	}
-	if in.Major.Has() {
-		m.Major = ptr(in.Major.V)
-	}
-	if in.GraduationYear.Has() {
-		m.GraduationYear = ptr(in.GraduationYear.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Institution = in.Institution.Ptr()
+	m.Major = in.Major.Ptr()
+	m.GraduationYear = in.GraduationYear.Ptr()
 	return m
 }
 
@@ -331,15 +302,9 @@ func collectTalentProfileEducationRefs(m *model.TalentProfileEducation, acc map[
 func (in *talentProfilePortfolioLinkInput) toModel(b *builder) *model.TalentProfilePortfolioLink {
 	m := &model.TalentProfilePortfolioLink{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Title.Has() {
-		m.Title = ptr(in.Title.V)
-	}
-	if in.URL.Has() {
-		m.URL = ptr(in.URL.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Title = in.Title.Ptr()
+	m.URL = in.URL.Ptr()
 	return m
 }
 

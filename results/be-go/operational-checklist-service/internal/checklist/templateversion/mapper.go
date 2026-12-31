@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,65 +56,23 @@ func (in *templateVersionInput) toModel(b *builder) *model.TemplateVersion {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.VersionNumber.Has() {
-		m.VersionNumber = ptr(in.VersionNumber.V)
-	} else {
-		m.VersionNumber = ptr(int64(1))
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("Draft")
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.Instruction.Has() {
-		m.Instruction = ptr(in.Instruction.V)
-	}
-	if in.VerificationMode.Has() {
-		m.VerificationMode = ptr(in.VerificationMode.V)
-	} else {
-		m.VerificationMode = ptr("single_level")
-	}
-	if in.FinalRejectionEnabled.Has() {
-		m.FinalRejectionEnabled = ptr(in.FinalRejectionEnabled.V)
-	}
-	if in.DraftAllowed.Has() {
-		m.DraftAllowed = ptr(in.DraftAllowed.V)
-	} else {
-		m.DraftAllowed = ptr(true)
-	}
-	if in.AdHocAllowed.Has() {
-		m.AdHocAllowed = ptr(in.AdHocAllowed.V)
-	}
-	if in.MaxRevision.Has() {
-		m.MaxRevision = ptr(in.MaxRevision.V)
-	}
-	if in.DefaultFrequency.Has() {
-		m.DefaultFrequency = ptr(in.DefaultFrequency.V)
-	}
-	if in.ChangeNote.Has() {
-		m.ChangeNote = ptr(in.ChangeNote.V)
-	}
-	if in.PublishedAt.Has() {
-		m.PublishedAt = ptr(in.PublishedAt.V)
-	}
-	if in.ChecklistTemplate.Has() && in.ChecklistTemplate.V.ID.Has() {
-		m.ChecklistTemplateID = b.attach("checklist_template", in.ChecklistTemplate.V.ID.V, "checklistTemplate", true)
-	}
-	if in.FormType.Has() && in.FormType.V.ID.Has() {
-		m.FormTypeID = b.attach("form_type", in.FormType.V.ID.V, "formType", false)
-	}
-	if in.WorkType.Has() && in.WorkType.V.ID.Has() {
-		m.WorkTypeID = b.attach("work_type", in.WorkType.V.ID.V, "workType", false)
-	}
-	if in.PublishedBy.Has() && in.PublishedBy.V.ID.Has() {
-		m.PublishedByID = b.attach("app_user", in.PublishedBy.V.ID.V, "publishedBy", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.VersionNumber = in.VersionNumber.Or(int64(1))
+	m.Status = in.Status.Or("Draft")
+	m.Description = in.Description.Ptr()
+	m.Instruction = in.Instruction.Ptr()
+	m.VerificationMode = in.VerificationMode.Or("single_level")
+	m.FinalRejectionEnabled = in.FinalRejectionEnabled.Ptr()
+	m.DraftAllowed = in.DraftAllowed.Or(true)
+	m.AdHocAllowed = in.AdHocAllowed.Ptr()
+	m.MaxRevision = in.MaxRevision.Ptr()
+	m.DefaultFrequency = in.DefaultFrequency.Ptr()
+	m.ChangeNote = in.ChangeNote.Ptr()
+	m.PublishedAt = in.PublishedAt.Ptr()
+	m.ChecklistTemplateID = b.refer(in.ChecklistTemplate, "checklist_template", "checklistTemplate", true)
+	m.FormTypeID = b.refer(in.FormType, "form_type", "formType", false)
+	m.WorkTypeID = b.refer(in.WorkType, "work_type", "workType", false)
+	m.PublishedByID = b.refer(in.PublishedBy, "app_user", "publishedBy", false)
 	for i, ch := range in.Section.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -231,18 +214,10 @@ func collectTemplateVersionRefs(m *model.TemplateVersion, acc map[string][]strin
 func (in *templateVersionSectionInput) toModel(b *builder) *model.TemplateVersionSection {
 	m := &model.TemplateVersionSection{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Code.Has() {
-		m.Code = ptr(in.Code.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Code = in.Code.Ptr()
+	m.Name = in.Name.Ptr()
+	m.Description = in.Description.Ptr()
 	return m
 }
 
@@ -279,60 +254,24 @@ func collectTemplateVersionSectionRefs(m *model.TemplateVersionSection, acc map[
 func (in *templateVersionFieldInput) toModel(b *builder) *model.TemplateVersionField {
 	m := &model.TemplateVersionField{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Code.Has() {
-		m.Code = ptr(in.Code.V)
-	}
-	if in.SectionCode.Has() {
-		m.SectionCode = ptr(in.SectionCode.V)
-	}
-	if in.Type.Has() {
-		m.Type = ptr(in.Type.V)
-	}
-	if in.Label.Has() {
-		m.Label = ptr(in.Label.V)
-	}
-	if in.Content.Has() {
-		m.Content = ptr(in.Content.V)
-	}
-	if in.Placeholder.Has() {
-		m.Placeholder = ptr(in.Placeholder.V)
-	}
-	if in.Required.Has() {
-		m.Required = ptr(in.Required.V)
-	}
-	if in.DefaultValue.Has() {
-		m.DefaultValue = ptr(in.DefaultValue.V)
-	}
-	if in.MinValue.Has() {
-		m.MinValue = ptr(in.MinValue.V)
-	}
-	if in.MaxValue.Has() {
-		m.MaxValue = ptr(in.MaxValue.V)
-	}
-	if in.Unit.Has() {
-		m.Unit = ptr(in.Unit.V)
-	}
-	if in.DecimalPlaces.Has() {
-		m.DecimalPlaces = ptr(in.DecimalPlaces.V)
-	}
-	if in.Format.Has() {
-		m.Format = ptr(in.Format.V)
-	}
-	if in.MinFiles.Has() {
-		m.MinFiles = ptr(in.MinFiles.V)
-	}
-	if in.MaxFiles.Has() {
-		m.MaxFiles = ptr(in.MaxFiles.V)
-	}
-	if in.MaxFileSizeKb.Has() {
-		m.MaxFileSizeKb = ptr(in.MaxFileSizeKb.V)
-	}
-	if in.PhotoStage.Has() {
-		m.PhotoStage = ptr(in.PhotoStage.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Code = in.Code.Ptr()
+	m.SectionCode = in.SectionCode.Ptr()
+	m.Type = in.Type.Ptr()
+	m.Label = in.Label.Ptr()
+	m.Content = in.Content.Ptr()
+	m.Placeholder = in.Placeholder.Ptr()
+	m.Required = in.Required.Ptr()
+	m.DefaultValue = in.DefaultValue.Ptr()
+	m.MinValue = in.MinValue.Ptr()
+	m.MaxValue = in.MaxValue.Ptr()
+	m.Unit = in.Unit.Ptr()
+	m.DecimalPlaces = in.DecimalPlaces.Ptr()
+	m.Format = in.Format.Ptr()
+	m.MinFiles = in.MinFiles.Ptr()
+	m.MaxFiles = in.MaxFiles.Ptr()
+	m.MaxFileSizeKb = in.MaxFileSizeKb.Ptr()
+	m.PhotoStage = in.PhotoStage.Ptr()
 	return m
 }
 
@@ -383,18 +322,10 @@ func collectTemplateVersionFieldRefs(m *model.TemplateVersionField, acc map[stri
 func (in *templateVersionOptionInput) toModel(b *builder) *model.TemplateVersionOption {
 	m := &model.TemplateVersionOption{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.FieldCode.Has() {
-		m.FieldCode = ptr(in.FieldCode.V)
-	}
-	if in.Value.Has() {
-		m.Value = ptr(in.Value.V)
-	}
-	if in.Label.Has() {
-		m.Label = ptr(in.Label.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.FieldCode = in.FieldCode.Ptr()
+	m.Value = in.Value.Ptr()
+	m.Label = in.Label.Ptr()
 	return m
 }
 
@@ -431,15 +362,9 @@ func collectTemplateVersionOptionRefs(m *model.TemplateVersionOption, acc map[st
 func (in *templateVersionAllowedFileTypeInput) toModel(b *builder) *model.TemplateVersionAllowedFileType {
 	m := &model.TemplateVersionAllowedFileType{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.FieldCode.Has() {
-		m.FieldCode = ptr(in.FieldCode.V)
-	}
-	if in.MimeType.Has() {
-		m.MimeType = ptr(in.MimeType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.FieldCode = in.FieldCode.Ptr()
+	m.MimeType = in.MimeType.Ptr()
 	return m
 }
 
@@ -475,24 +400,12 @@ func collectTemplateVersionAllowedFileTypeRefs(m *model.TemplateVersionAllowedFi
 func (in *templateVersionRuleInput) toModel(b *builder) *model.TemplateVersionRule {
 	m := &model.TemplateVersionRule{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Code.Has() {
-		m.Code = ptr(in.Code.V)
-	}
-	if in.Action.Has() {
-		m.Action = ptr(in.Action.V)
-	}
-	if in.TargetFieldCode.Has() {
-		m.TargetFieldCode = ptr(in.TargetFieldCode.V)
-	}
-	if in.TargetSectionCode.Has() {
-		m.TargetSectionCode = ptr(in.TargetSectionCode.V)
-	}
-	if in.Conjunction.Has() {
-		m.Conjunction = ptr(in.Conjunction.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Code = in.Code.Ptr()
+	m.Action = in.Action.Ptr()
+	m.TargetFieldCode = in.TargetFieldCode.Ptr()
+	m.TargetSectionCode = in.TargetSectionCode.Ptr()
+	m.Conjunction = in.Conjunction.Ptr()
 	return m
 }
 
@@ -531,24 +444,12 @@ func collectTemplateVersionRuleRefs(m *model.TemplateVersionRule, acc map[string
 func (in *templateVersionConditionInput) toModel(b *builder) *model.TemplateVersionCondition {
 	m := &model.TemplateVersionCondition{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.RuleCode.Has() {
-		m.RuleCode = ptr(in.RuleCode.V)
-	}
-	if in.TriggerFieldCode.Has() {
-		m.TriggerFieldCode = ptr(in.TriggerFieldCode.V)
-	}
-	if in.Operator.Has() {
-		m.Operator = ptr(in.Operator.V)
-	}
-	if in.Value.Has() {
-		m.Value = ptr(in.Value.V)
-	}
-	if in.ValueTo.Has() {
-		m.ValueTo = ptr(in.ValueTo.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.RuleCode = in.RuleCode.Ptr()
+	m.TriggerFieldCode = in.TriggerFieldCode.Ptr()
+	m.Operator = in.Operator.Ptr()
+	m.Value = in.Value.Ptr()
+	m.ValueTo = in.ValueTo.Ptr()
 	return m
 }
 

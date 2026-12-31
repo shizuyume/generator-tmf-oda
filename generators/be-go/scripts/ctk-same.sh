@@ -19,13 +19,12 @@ out=${1:?usage: scripts/ctk-same.sh <dir>}
 here=$(pwd)
 mkdir -p "$out" && out=$(cd "$out" && { pwd -W 2>/dev/null || pwd; })
 
-# newman once, for all six kits: they find it through NODE_PATH. Its html reporter still names newman 4 as its peer,
-# so npm takes the two together only as the kits of TM Forum were installed: without checking peers
-if [ ! -d "$out/newman/node_modules/newman" ]; then
-  mkdir -p "$out/newman"
-  (cd "$out/newman" && npm init -y > /dev/null && npm install --no-audit --no-fund --legacy-peer-deps newman@^6.2.1 newman-reporter-html@^1.0.5 > install.log 2>&1) ||
-    { tail -20 "$out/newman/install.log"; exit 1; }
-fi
+# newman is installed once, as the first kit says, for all six: they find it through NODE_PATH
+newman() {
+  if [ -d "$out/newman/node_modules/newman" ]; then return; fi
+  mkdir -p "$out/newman" && cp "$1/package.json" "$out/newman/"
+  (cd "$out/newman" && npm install --no-audit --no-fund > install.log 2>&1) || { tail -20 "$out/newman/install.log"; exit 1; }
+}
 export NODE_PATH=$out/newman/node_modules MIGRATE_DATABASE_URL=$DATABASE_URL AUTH_MODE=entry RBAC_FILE=none AUTO_MIGRATE=false
 export API_KEY=ctk-same-$RANDOM$RANDOM-a-key-for-one-run
 export ENTRY_SECRET=ctk-same-$RANDOM$RANDOM$RANDOM-what-the-processes-sign-with
@@ -78,6 +77,7 @@ YAML
   rm -rf "$app"
   node ../shared/cli.mjs solution generate "$dir/solution.yaml" > "$dir/generate.log" 2>&1 || { cat "$dir/generate.log"; exit 1; }
   cd "$app/backend"
+  newman "$app/backend/ctk/order/ctk"
   go build -o "$dir/service.exe" "./cmd/ctk-$kind"
   "$dir/service.exe" migrate down --all > "$dir/migrate.log" 2>&1 || { cat "$dir/migrate.log"; exit 1; }
   "$dir/service.exe" migrate up >> "$dir/migrate.log" 2>&1 || { cat "$dir/migrate.log"; exit 1; }

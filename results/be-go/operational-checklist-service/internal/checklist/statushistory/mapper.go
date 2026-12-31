@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,27 +56,13 @@ func (in *statusHistoryInput) toModel(b *builder) *model.StatusHistory {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.FromStatus.Has() {
-		m.FromStatus = ptr(in.FromStatus.V)
-	}
-	if in.ToStatus.Has() {
-		m.ToStatus = ptr(in.ToStatus.V)
-	}
-	if in.OccurredAt.Has() {
-		m.OccurredAt = ptr(in.OccurredAt.V)
-	}
-	if in.Reason.Has() {
-		m.Reason = ptr(in.Reason.V)
-	}
-	if in.Checklist.Has() && in.Checklist.V.ID.Has() {
-		m.ChecklistID = b.attach("checklist_instance", in.Checklist.V.ID.V, "checklist", true)
-	}
-	if in.Assignee.Has() && in.Assignee.V.ID.Has() {
-		m.AssigneeID = b.attach("app_user", in.Assignee.V.ID.V, "assignee", false)
-	}
-	if in.Actor.Has() && in.Actor.V.ID.Has() {
-		m.ActorID = b.attach("app_user", in.Actor.V.ID.V, "actor", false)
-	}
+	m.FromStatus = in.FromStatus.Ptr()
+	m.ToStatus = in.ToStatus.Ptr()
+	m.OccurredAt = in.OccurredAt.Ptr()
+	m.Reason = in.Reason.Ptr()
+	m.ChecklistID = b.refer(in.Checklist, "checklist_instance", "checklist", true)
+	m.AssigneeID = b.refer(in.Assignee, "app_user", "assignee", false)
+	m.ActorID = b.refer(in.Actor, "app_user", "actor", false)
 	return m
 }
 

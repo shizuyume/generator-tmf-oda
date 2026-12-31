@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -31,30 +32,12 @@ func (in *workShiftInput) toModel(b *builder) *model.WorkShift {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.StartTime.Has() {
-		m.StartTime = ptr(in.StartTime.V)
-	}
-	if in.EndTime.Has() {
-		m.EndTime = ptr(in.EndTime.V)
-	}
-	if in.EarlyCheckInMinutes.Has() {
-		m.EarlyCheckInMinutes = ptr(in.EarlyCheckInMinutes.V)
-	} else {
-		m.EarlyCheckInMinutes = ptr(int64(60))
-	}
-	if in.LateToleranceMinutes.Has() {
-		m.LateToleranceMinutes = ptr(in.LateToleranceMinutes.V)
-	} else {
-		m.LateToleranceMinutes = ptr(int64(120))
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("active")
-	}
+	m.Name = in.Name.Ptr()
+	m.StartTime = in.StartTime.Ptr()
+	m.EndTime = in.EndTime.Ptr()
+	m.EarlyCheckInMinutes = in.EarlyCheckInMinutes.Or(int64(60))
+	m.LateToleranceMinutes = in.LateToleranceMinutes.Or(int64(120))
+	m.Status = in.Status.Or("active")
 	for i, ch := range in.WorkDay.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -97,12 +80,8 @@ func collectWorkShiftRefs(m *model.WorkShift, acc map[string][]string) {
 func (in *workShiftWorkDayInput) toModel(b *builder) *model.WorkShiftWorkDay {
 	m := &model.WorkShiftWorkDay{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Day.Has() {
-		m.Day = ptr(in.Day.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Day = in.Day.Ptr()
 	return m
 }
 

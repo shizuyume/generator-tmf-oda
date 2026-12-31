@@ -4,7 +4,7 @@ package exportjob
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ExportJob, c Change) (*E
 	if err := tx.Model(&model.ExportJob{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,59 +132,15 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeExportJob(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Dataset.Set {
-		out["dataset"] = nil
-		if in.Dataset.Has() && strings.TrimSpace(in.Dataset.V) != "" {
-			out["dataset"], there["dataset"] = in.Dataset.V, true
-		}
-	}
-	if in.StartDate.Set {
-		out["start_date"] = nil
-		if in.StartDate.Has() && strings.TrimSpace(in.StartDate.V) != "" {
-			out["start_date"], there["startDate"] = in.StartDate.V, true
-		}
-	}
-	if in.EndDate.Set {
-		out["end_date"] = nil
-		if in.EndDate.Has() && strings.TrimSpace(in.EndDate.V) != "" {
-			out["end_date"], there["endDate"] = in.EndDate.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.FileName.Set {
-		out["file_name"] = nil
-		if in.FileName.Has() && strings.TrimSpace(in.FileName.V) != "" {
-			out["file_name"], there["fileName"] = in.FileName.V, true
-		}
-	}
-	if in.FileURL.Set {
-		out["file_url"] = nil
-		if in.FileURL.Has() && strings.TrimSpace(in.FileURL.V) != "" {
-			out["file_url"], there["fileUrl"] = in.FileURL.V, true
-		}
-	}
-	if in.FinishedAt.Set {
-		out["finished_at"] = nil
-		if in.FinishedAt.Has() {
-			out["finished_at"], there["finishedAt"] = in.FinishedAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Client.Set {
-		out["client_id"] = nil
-		if in.Client.Has() && in.Client.V.ID.Has() {
-			there["client"] = true
-			if id := attach("client_company", in.Client.V.ID.V, "client", true); id != nil {
-				out["client_id"] = *id
-			}
-		}
-	}
+	there["dataset"] = jsonx.Give(out, "dataset", in.Dataset)
+	there["startDate"] = jsonx.Give(out, "start_date", in.StartDate)
+	there["endDate"] = jsonx.Give(out, "end_date", in.EndDate)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["fileName"] = jsonx.Give(out, "file_name", in.FileName)
+	there["fileUrl"] = jsonx.Give(out, "file_url", in.FileURL)
+	there["finishedAt"] = jsonx.Give(out, "finished_at", in.FinishedAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["client"] = b.assign(out, "client_id", in.Client, "client_company", "client", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

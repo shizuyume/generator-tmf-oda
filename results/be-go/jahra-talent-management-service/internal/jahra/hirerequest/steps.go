@@ -4,11 +4,11 @@ package hirerequest
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.HireRequest, c Change) (
 	if err := tx.Model(&model.HireRequest{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,71 +132,16 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeHireRequest(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Notes.Set {
-		out["notes"] = nil
-		if in.Notes.Has() && strings.TrimSpace(in.Notes.V) != "" {
-			out["notes"], there["notes"] = in.Notes.V, true
-		}
-	}
-	if in.ProposedDuration.Set {
-		out["proposed_duration"] = nil
-		if in.ProposedDuration.Has() && strings.TrimSpace(in.ProposedDuration.V) != "" {
-			out["proposed_duration"], there["proposedDuration"] = in.ProposedDuration.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.ApprovedAt.Set {
-		out["approved_at"] = nil
-		if in.ApprovedAt.Has() {
-			out["approved_at"], there["approvedAt"] = in.ApprovedAt.V, true
-		}
-	}
-	if in.RejectedReason.Set {
-		out["rejected_reason"] = nil
-		if in.RejectedReason.Has() && strings.TrimSpace(in.RejectedReason.V) != "" {
-			out["rejected_reason"], there["rejectedReason"] = in.RejectedReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Talent.Set {
-		out["talent_id"] = nil
-		if in.Talent.Has() && in.Talent.V.ID.Has() {
-			there["talent"] = true
-			if id := attach("talent_profile", in.Talent.V.ID.V, "talent", true); id != nil {
-				out["talent_id"] = *id
-			}
-		}
-	}
-	if in.Client.Set {
-		out["client_id"] = nil
-		if in.Client.Has() && in.Client.V.ID.Has() {
-			there["client"] = true
-			if id := attach("client_company", in.Client.V.ID.V, "client", true); id != nil {
-				out["client_id"] = *id
-			}
-		}
-	}
-	if in.ApprovedBy.Set {
-		out["approved_by_id"] = nil
-		if in.ApprovedBy.Has() && in.ApprovedBy.V.ID.Has() {
-			there["approvedBy"] = true
-			if id := attach("app_user", in.ApprovedBy.V.ID.V, "approvedBy", true); id != nil {
-				out["approved_by_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["notes"] = jsonx.Give(out, "notes", in.Notes)
+	there["proposedDuration"] = jsonx.Give(out, "proposed_duration", in.ProposedDuration)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["approvedAt"] = jsonx.Give(out, "approved_at", in.ApprovedAt)
+	there["rejectedReason"] = jsonx.Give(out, "rejected_reason", in.RejectedReason)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["talent"] = b.assign(out, "talent_id", in.Talent, "talent_profile", "talent", true)
+	there["client"] = b.assign(out, "client_id", in.Client, "client_company", "client", true)
+	there["approvedBy"] = b.assign(out, "approved_by_id", in.ApprovedBy, "app_user", "approvedBy", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

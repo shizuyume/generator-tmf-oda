@@ -143,6 +143,9 @@ func (s *service) Get(ctx context.Context, id string) (*TemplateVersionResponse,
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -196,6 +199,29 @@ func matches(cur *model.TemplateVersion, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.TemplateVersion, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*TemplateVersionResponse, error) {
 	return s.create(ctx, body, key, false)
 }
@@ -204,451 +230,432 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*Temp
 // service writes: it may be at any point of its life, and nobody has brought it there.
 func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*TemplateVersionResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	props := createProps
+	if example {
+		props = seedProps
+	}
+	in, err := s.asked(ctx, body, props)
+	if err != nil {
+		return nil, err
+	}
+	var out *TemplateVersionResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request, example)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*templateVersionInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	props := createProps
-	if example {
-		props = seedProps
-	}
 	in := decodeTemplateVersion(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out TemplateVersionResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(tx, id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toTemplateVersionResponse(first, "")
-			return nil
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		if !example {
-			if err := choosable(tx, &model.TemplateVersion{}, m); err != nil {
-				return err
-			}
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		m.LastUpdate = &now
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toTemplateVersionResponse(saved, "")
-		if !example {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
-				return err
-			}
-		}
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	return in, nil
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *templateVersionInput, request idempotency.Request, example bool) (*TemplateVersionResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	if !example {
+		if err := choosable(tx, &model.TemplateVersion{}, m); err != nil {
+			return nil, err
+		}
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toTemplateVersionResponse(saved, "")
+	if err := begun(ctx, tx, saved, out, example); err != nil {
+		return nil, err
+	}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*TemplateVersionResponse, error) {
+	m, err := s.repo.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toTemplateVersionResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.TemplateVersion, now time.Time) {
+	m.CreatedDate = &now
+	m.LastUpdate = &now
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// begun is what follows from a new record, unless it is an example.
+func begun(ctx context.Context, tx *gorm.DB, saved *model.TemplateVersion, out TemplateVersionResponse, example bool) error {
+	if example {
+		return nil
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: saved.ID, Name: called(out), After: out}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.TemplateVersion, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*TemplateVersionResponse, error) {
-	var out TemplateVersionResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if st := text(cur.Status); st != "Draft" {
-			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeTemplateVersion(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toTemplateVersionResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.Name.Set {
-			if in.Name.Null {
-				upd["name"] = nil
-			} else {
-				upd["name"] = in.Name.V
-			}
-		}
-		if in.VersionNumber.Set {
-			if in.VersionNumber.Null {
-				upd["version_number"] = nil
-			} else {
-				upd["version_number"] = in.VersionNumber.V
-			}
-		}
-		if in.Status.Set {
-			if in.Status.Null {
-				upd["status"] = nil
-			} else {
-				upd["status"] = in.Status.V
-			}
-		}
-		if in.Description.Set {
-			if in.Description.Null {
-				upd["description"] = nil
-			} else {
-				upd["description"] = in.Description.V
-			}
-		}
-		if in.Instruction.Set {
-			if in.Instruction.Null {
-				upd["instruction"] = nil
-			} else {
-				upd["instruction"] = in.Instruction.V
-			}
-		}
-		if in.VerificationMode.Set {
-			if in.VerificationMode.Null {
-				upd["verification_mode"] = nil
-			} else {
-				upd["verification_mode"] = in.VerificationMode.V
-			}
-		}
-		if in.FinalRejectionEnabled.Set {
-			if in.FinalRejectionEnabled.Null {
-				upd["final_rejection_enabled"] = nil
-			} else {
-				upd["final_rejection_enabled"] = in.FinalRejectionEnabled.V
-			}
-		}
-		if in.DraftAllowed.Set {
-			if in.DraftAllowed.Null {
-				upd["draft_allowed"] = nil
-			} else {
-				upd["draft_allowed"] = in.DraftAllowed.V
-			}
-		}
-		if in.AdHocAllowed.Set {
-			if in.AdHocAllowed.Null {
-				upd["ad_hoc_allowed"] = nil
-			} else {
-				upd["ad_hoc_allowed"] = in.AdHocAllowed.V
-			}
-		}
-		if in.MaxRevision.Set {
-			if in.MaxRevision.Null {
-				upd["max_revision"] = nil
-			} else {
-				upd["max_revision"] = in.MaxRevision.V
-			}
-		}
-		if in.DefaultFrequency.Set {
-			if in.DefaultFrequency.Null {
-				upd["default_frequency"] = nil
-			} else {
-				upd["default_frequency"] = in.DefaultFrequency.V
-			}
-		}
-		if in.ChangeNote.Set {
-			if in.ChangeNote.Null {
-				upd["change_note"] = nil
-			} else {
-				upd["change_note"] = in.ChangeNote.V
-			}
-		}
-		if in.PublishedAt.Set {
-			if in.PublishedAt.Null {
-				upd["published_at"] = nil
-			} else {
-				upd["published_at"] = in.PublishedAt.V
-			}
-		}
-		if in.ChecklistTemplate.Set {
-			upd["checklist_template_id"] = nil
-			if in.ChecklistTemplate.Has() && in.ChecklistTemplate.V.ID.Has() {
-				if ref := b.attach("checklist_template", in.ChecklistTemplate.V.ID.V, "checklistTemplate", true); ref != nil {
-					upd["checklist_template_id"] = *ref
-				}
-			}
-		}
-		if in.FormType.Set {
-			upd["form_type_id"] = nil
-			if in.FormType.Has() && in.FormType.V.ID.Has() {
-				if ref := b.attach("form_type", in.FormType.V.ID.V, "formType", false); ref != nil {
-					upd["form_type_id"] = *ref
-				}
-			}
-		}
-		if in.WorkType.Set {
-			upd["work_type_id"] = nil
-			if in.WorkType.Has() && in.WorkType.V.ID.Has() {
-				if ref := b.attach("work_type", in.WorkType.V.ID.V, "workType", false); ref != nil {
-					upd["work_type_id"] = *ref
-				}
-			}
-		}
-		if in.PublishedBy.Set {
-			upd["published_by_id"] = nil
-			if in.PublishedBy.Has() && in.PublishedBy.V.ID.Has() {
-				if ref := b.attach("app_user", in.PublishedBy.V.ID.V, "publishedBy", false); ref != nil {
-					upd["published_by_id"] = *ref
-				}
-			}
-		}
-		if in.Section.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Section {
-				collectTemplateVersionSectionRefs(&cur.Section[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionSection{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionSection, 0, len(in.Section.V))
-			for i, ch := range in.Section.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Field.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Field {
-				collectTemplateVersionFieldRefs(&cur.Field[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionField{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionField, 0, len(in.Field.V))
-			for i, ch := range in.Field.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Option.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Option {
-				collectTemplateVersionOptionRefs(&cur.Option[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionOption{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionOption, 0, len(in.Option.V))
-			for i, ch := range in.Option.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.AllowedFileType.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.AllowedFileType {
-				collectTemplateVersionAllowedFileTypeRefs(&cur.AllowedFileType[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionAllowedFileType{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionAllowedFileType, 0, len(in.AllowedFileType.V))
-			for i, ch := range in.AllowedFileType.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Rule.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Rule {
-				collectTemplateVersionRuleRefs(&cur.Rule[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionRule{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionRule, 0, len(in.Rule.V))
-			for i, ch := range in.Rule.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Condition.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Condition {
-				collectTemplateVersionConditionRefs(&cur.Condition[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.TemplateVersionCondition{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.TemplateVersionCondition, 0, len(in.Condition.V))
-			for i, ch := range in.Condition.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["last_update"] = time.Now().UTC()
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.TemplateVersion{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toTemplateVersionResponse(after, "")
-		if err := choosable(tx, cur, after); err != nil {
-			return err
-		}
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
-				return err
-			}
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		if !samePtr(before.Status, out.Status) {
-			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *TemplateVersionResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*TemplateVersionResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	if st := text(cur.Status); st != "Draft" {
+		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toTemplateVersionResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toTemplateVersionResponse(after, "")
+	if err := accept(ctx, tx, cur, after); err != nil {
+		return nil, err
+	}
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.TemplateVersion, body jsonx.Obj) (*templateVersionInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeTemplateVersion(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *templateVersionInput) changes(cur *model.TemplateVersion, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "name", in.Name)
+	jsonx.Assign(c.set, "version_number", in.VersionNumber)
+	jsonx.Assign(c.set, "status", in.Status)
+	jsonx.Assign(c.set, "description", in.Description)
+	jsonx.Assign(c.set, "instruction", in.Instruction)
+	jsonx.Assign(c.set, "verification_mode", in.VerificationMode)
+	jsonx.Assign(c.set, "final_rejection_enabled", in.FinalRejectionEnabled)
+	jsonx.Assign(c.set, "draft_allowed", in.DraftAllowed)
+	jsonx.Assign(c.set, "ad_hoc_allowed", in.AdHocAllowed)
+	jsonx.Assign(c.set, "max_revision", in.MaxRevision)
+	jsonx.Assign(c.set, "default_frequency", in.DefaultFrequency)
+	jsonx.Assign(c.set, "change_note", in.ChangeNote)
+	jsonx.Assign(c.set, "published_at", in.PublishedAt)
+	b.assign(c.set, "checklist_template_id", in.ChecklistTemplate, "checklist_template", "checklistTemplate", true)
+	b.assign(c.set, "form_type_id", in.FormType, "form_type", "formType", false)
+	b.assign(c.set, "work_type_id", in.WorkType, "work_type", "workType", false)
+	b.assign(c.set, "published_by_id", in.PublishedBy, "app_user", "publishedBy", false)
+	c.replaceSection(cur, in, b)
+	c.replaceField(cur, in, b)
+	c.replaceOption(cur, in, b)
+	c.replaceAllowedFileType(cur, in, b)
+	c.replaceRule(cur, in, b)
+	c.replaceCondition(cur, in, b)
+	return c
+}
+
+// replaceSection: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceSection(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.Section.Set {
+		return
+	}
+	for i := range cur.Section {
+		collectTemplateVersionSectionRefs(&cur.Section[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionSection, 0, len(in.Section.V))
+	for i, ch := range in.Section.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceField: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceField(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.Field.Set {
+		return
+	}
+	for i := range cur.Field {
+		collectTemplateVersionFieldRefs(&cur.Field[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionField, 0, len(in.Field.V))
+	for i, ch := range in.Field.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceOption: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceOption(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.Option.Set {
+		return
+	}
+	for i := range cur.Option {
+		collectTemplateVersionOptionRefs(&cur.Option[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionOption, 0, len(in.Option.V))
+	for i, ch := range in.Option.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceAllowedFileType: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceAllowedFileType(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.AllowedFileType.Set {
+		return
+	}
+	for i := range cur.AllowedFileType {
+		collectTemplateVersionAllowedFileTypeRefs(&cur.AllowedFileType[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionAllowedFileType, 0, len(in.AllowedFileType.V))
+	for i, ch := range in.AllowedFileType.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceRule: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceRule(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.Rule.Set {
+		return
+	}
+	for i := range cur.Rule {
+		collectTemplateVersionRuleRefs(&cur.Rule[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionRule, 0, len(in.Rule.V))
+	for i, ch := range in.Rule.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceCondition: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceCondition(cur *model.TemplateVersion, in *templateVersionInput, b *builder) {
+	if !in.Condition.Set {
+		return
+	}
+	for i := range cur.Condition {
+		collectTemplateVersionConditionRefs(&cur.Condition[i], c.orphans)
+	}
+	items := make([]model.TemplateVersionCondition, 0, len(in.Condition.V))
+	for i, ch := range in.Condition.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.TemplateVersion, in *templateVersionInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["last_update"] = time.Now().UTC()
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.TemplateVersion{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// accept refuses a change that leaves the record, or what depends on it, in a state it may
+// not be in, and does what follows from it elsewhere.
+func accept(ctx context.Context, tx *gorm.DB, cur, after *model.TemplateVersion) error {
+	if err := choosable(tx, cur, after); err != nil {
+		return err
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.TemplateVersion, before TemplateVersionResponse, out *TemplateVersionResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: cur.ID, Name: called(*out), Before: before, After: *out}); err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	if !samePtr(before.Status, out.Status) {
+		return s.emit(ctx, tx, "StateChange", cur.ID, *out)
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if st := text(cur.Status); st != "Draft" {
-			return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.TemplateVersion{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		before := toTemplateVersionResponse(cur, "")
-		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
-			return err
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if st := text(cur.Status); st != "Draft" {
+		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	before := toTemplateVersionResponse(cur, "")
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.TemplateVersion{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // choosable refuses a reference that m has and old had not, to a record that cannot be

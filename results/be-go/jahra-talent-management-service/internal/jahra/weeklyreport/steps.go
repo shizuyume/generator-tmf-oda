@@ -4,7 +4,7 @@ package weeklyreport
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
@@ -91,9 +91,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.WeeklyReport, c Change) 
 	if err := tx.Model(&model.WeeklyReport{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -124,65 +124,15 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeWeeklyReport(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.WeekStart.Set {
-		out["week_start"] = nil
-		if in.WeekStart.Has() && strings.TrimSpace(in.WeekStart.V) != "" {
-			out["week_start"], there["weekStart"] = in.WeekStart.V, true
-		}
-	}
-	if in.Activity.Set {
-		out["activity"] = nil
-		if in.Activity.Has() && strings.TrimSpace(in.Activity.V) != "" {
-			out["activity"], there["activity"] = in.Activity.V, true
-		}
-	}
-	if in.Achievement.Set {
-		out["achievement"] = nil
-		if in.Achievement.Has() && strings.TrimSpace(in.Achievement.V) != "" {
-			out["achievement"], there["achievement"] = in.Achievement.V, true
-		}
-	}
-	if in.Obstacle.Set {
-		out["obstacle"] = nil
-		if in.Obstacle.Has() && strings.TrimSpace(in.Obstacle.V) != "" {
-			out["obstacle"], there["obstacle"] = in.Obstacle.V, true
-		}
-	}
-	if in.Attachment.Set {
-		out["attachment"] = nil
-		if in.Attachment.Has() && strings.TrimSpace(in.Attachment.V) != "" {
-			out["attachment"], there["attachment"] = in.Attachment.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Employee.Set {
-		out["employee_id"] = nil
-		if in.Employee.Has() && in.Employee.V.ID.Has() {
-			there["employee"] = true
-			if id := attach("app_user", in.Employee.V.ID.V, "employee", true); id != nil {
-				out["employee_id"] = *id
-			}
-		}
-	}
-	if in.Assignment.Set {
-		out["assignment_id"] = nil
-		if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-			there["assignment"] = true
-			if id := attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", true); id != nil {
-				out["assignment_id"] = *id
-			}
-		}
-	}
-	if in.Client.Set {
-		out["client_id"] = nil
-		if in.Client.Has() && in.Client.V.ID.Has() {
-			there["client"] = true
-			if id := attach("client_company", in.Client.V.ID.V, "client", true); id != nil {
-				out["client_id"] = *id
-			}
-		}
-	}
+	there["weekStart"] = jsonx.Give(out, "week_start", in.WeekStart)
+	there["activity"] = jsonx.Give(out, "activity", in.Activity)
+	there["achievement"] = jsonx.Give(out, "achievement", in.Achievement)
+	there["obstacle"] = jsonx.Give(out, "obstacle", in.Obstacle)
+	there["attachment"] = jsonx.Give(out, "attachment", in.Attachment)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["employee"] = b.assign(out, "employee_id", in.Employee, "app_user", "employee", true)
+	there["assignment"] = b.assign(out, "assignment_id", in.Assignment, "client_talent_assignment", "assignment", true)
+	there["client"] = b.assign(out, "client_id", in.Client, "client_company", "client", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -228,6 +228,10 @@
   bottom: calc(100% + 4px);
 }
 
+/* …and where there is room on neither side, the page is longer while it is open */
+[data-room][data-room]:has(.neuron-datepicker-dropdown, [role="listbox"]) { min-height: var(--lab-room); }
+[data-room]:has(.neuron-datepicker-dropdown, [role="listbox"]) > .fl-bar.fl-bar { margin-top: auto; }
+
 /* neudela swings a dialog in: not for whoever wants less movement */
 @media (prefers-reduced-motion: reduce) {
   .neuron-modal { animation: none; }

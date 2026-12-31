@@ -119,6 +119,11 @@ export async function story(t) {
     await t.step(`${code}: sent`, 200, 'POST', `${one}/submit`, { who: 'wawan', headers: { 'If-Match': begun.round.revision }, body: { answers: { sesuai: 'pass', jumlah: code === 'KRS-01' ? '8' : '2' } }, key: keyOf(`submit ${code}`) });
     await t.step(`${code}: wawan may not check his own work`, 403, 'POST', `${one}/approve`, { who: 'wawan', body: {} });
     await t.step(`${code}: cika agrees`, 200, 'POST', `${one}/approve`, { who: 'cika', body: { note: 'Sesuai' }, key: keyOf(`approve ${code}`) });
+    // the next one is only checked when the process of this one has ended: both shapes then hear of them in the same order
+    await t.until(`the process of checking ${code} has ended`, async () => {
+      const res = await t.ask('GET', `${FLOW}/run?flow=periksa-barang&status=completed`, { who: 'agus' });
+      return { ok: Array.isArray(res.body) && res.body.length > jobs.indexOf(job), status: res.status, body: res.body };
+    });
   }
   await at('the small purchase', small, 'Masa keluhan');
   t.comes('complaints');

@@ -4,11 +4,11 @@ package workshift
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.WorkShift, c Change) (*W
 	if err := tx.Model(&model.WorkShift{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toWorkShiftResponse(m, "")
 	changed := !sameJSON(before, after)
@@ -129,44 +129,12 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeWorkShift(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.StartTime.Set {
-		out["start_time"] = nil
-		if in.StartTime.Has() && strings.TrimSpace(in.StartTime.V) != "" {
-			out["start_time"], there["startTime"] = in.StartTime.V, true
-		}
-	}
-	if in.EndTime.Set {
-		out["end_time"] = nil
-		if in.EndTime.Has() && strings.TrimSpace(in.EndTime.V) != "" {
-			out["end_time"], there["endTime"] = in.EndTime.V, true
-		}
-	}
-	if in.EarlyCheckInMinutes.Set {
-		out["early_check_in_minutes"] = nil
-		if in.EarlyCheckInMinutes.Has() {
-			out["early_check_in_minutes"], there["earlyCheckInMinutes"] = in.EarlyCheckInMinutes.V, true
-		}
-	}
-	if in.LateToleranceMinutes.Set {
-		out["late_tolerance_minutes"] = nil
-		if in.LateToleranceMinutes.Has() {
-			out["late_tolerance_minutes"], there["lateToleranceMinutes"] = in.LateToleranceMinutes.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["startTime"] = jsonx.Give(out, "start_time", in.StartTime)
+	there["endTime"] = jsonx.Give(out, "end_time", in.EndTime)
+	there["earlyCheckInMinutes"] = jsonx.Give(out, "early_check_in_minutes", in.EarlyCheckInMinutes)
+	there["lateToleranceMinutes"] = jsonx.Give(out, "late_tolerance_minutes", in.LateToleranceMinutes)
+	there["status"] = jsonx.Give(out, "status", in.Status)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

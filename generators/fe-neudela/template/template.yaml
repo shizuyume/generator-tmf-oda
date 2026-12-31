@@ -161,6 +161,7 @@ generation:
       - src/components/list-table/format.ts
       - src/components/list-table/types.ts
       - src/federation/createProtectedPage.tsx
+      - src/federation/host.ts
       - src/fill/Answers.tsx
       - src/fill/Ask.tsx
       - src/fill/Checking.tsx
@@ -1464,6 +1465,13 @@ template:
             decl:
               top: "auto"
               bottom: "calc(100% + 4px)"
+          - select: "[data-room][data-room]:has(.neuron-datepicker-dropdown, [role=\"listbox\"])"
+            note: "…and where there is room on neither side, the page is longer while it is open"
+            decl:
+              min-height: "var(--lab-room)"
+          - select: "[data-room]:has(.neuron-datepicker-dropdown, [role=\"listbox\"]) > .fl-bar.fl-bar"
+            decl:
+              margin-top: "auto"
           - media: "(prefers-reduced-motion: reduce)"
             note: "neudela swings a dialog in: not for whoever wants less movement"
             rules:

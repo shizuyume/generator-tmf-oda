@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,27 +56,13 @@ func (in *templateAssignmentInput) toModel(b *builder) *model.TemplateAssignment
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Frequency.Has() {
-		m.Frequency = ptr(in.Frequency.V)
-	}
-	if in.DayOfMonth.Has() {
-		m.DayOfMonth = ptr(in.DayOfMonth.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.ChecklistTemplate.Has() && in.ChecklistTemplate.V.ID.Has() {
-		m.ChecklistTemplateID = b.attach("checklist_template", in.ChecklistTemplate.V.ID.V, "checklistTemplate", true)
-	}
-	if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-		m.DivisionBuildingID = b.attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", true)
-	}
+	m.Name = in.Name.Ptr()
+	m.Frequency = in.Frequency.Ptr()
+	m.DayOfMonth = in.DayOfMonth.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.ChecklistTemplateID = b.refer(in.ChecklistTemplate, "checklist_template", "checklistTemplate", true)
+	m.DivisionBuildingID = b.refer(in.DivisionBuilding, "division_building", "divisionBuilding", true)
 	for i, ch := range in.Weekday.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -121,12 +132,8 @@ func collectTemplateAssignmentRefs(m *model.TemplateAssignment, acc map[string][
 func (in *templateAssignmentWeekdayInput) toModel(b *builder) *model.TemplateAssignmentWeekday {
 	m := &model.TemplateAssignmentWeekday{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Day.Has() {
-		m.Day = ptr(in.Day.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Day = in.Day.Ptr()
 	return m
 }
 
@@ -161,21 +168,11 @@ func collectTemplateAssignmentWeekdayRefs(m *model.TemplateAssignmentWeekday, ac
 func (in *templateAssignmentTimeSlotInput) toModel(b *builder) *model.TemplateAssignmentTimeSlot {
 	m := &model.TemplateAssignmentTimeSlot{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.AvailableTime.Has() {
-		m.AvailableTime = ptr(in.AvailableTime.V)
-	}
-	if in.DueTime.Has() {
-		m.DueTime = ptr(in.DueTime.V)
-	}
-	if in.CutoffTime.Has() {
-		m.CutoffTime = ptr(in.CutoffTime.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.AvailableTime = in.AvailableTime.Ptr()
+	m.DueTime = in.DueTime.Ptr()
+	m.CutoffTime = in.CutoffTime.Ptr()
 	return m
 }
 

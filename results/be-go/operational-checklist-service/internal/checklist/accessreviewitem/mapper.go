@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,45 +56,19 @@ func (in *accessReviewItemInput) toModel(b *builder) *model.AccessReviewItem {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.UserSnapshot.Has() {
-		m.UserSnapshot = ptr(in.UserSnapshot.V)
-	}
-	if in.RoleSnapshot.Has() {
-		m.RoleSnapshot = ptr(in.RoleSnapshot.V)
-	}
-	if in.PermissionSnapshot.Has() {
-		m.PermissionSnapshot = ptr(in.PermissionSnapshot.V)
-	}
-	if in.ScopeSnapshot.Has() {
-		m.ScopeSnapshot = ptr(in.ScopeSnapshot.V)
-	}
-	if in.AssignmentSnapshot.Has() {
-		m.AssignmentSnapshot = ptr(in.AssignmentSnapshot.V)
-	}
-	if in.Decision.Has() {
-		m.Decision = ptr(in.Decision.V)
-	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
-	if in.DecidedAt.Has() {
-		m.DecidedAt = ptr(in.DecidedAt.V)
-	}
-	if in.FollowUpStatus.Has() {
-		m.FollowUpStatus = ptr(in.FollowUpStatus.V)
-	}
-	if in.FollowUpNote.Has() {
-		m.FollowUpNote = ptr(in.FollowUpNote.V)
-	}
-	if in.AccessReview.Has() && in.AccessReview.V.ID.Has() {
-		m.AccessReviewID = b.attach("access_review", in.AccessReview.V.ID.V, "accessReview", true)
-	}
-	if in.UserAccessMapping.Has() && in.UserAccessMapping.V.ID.Has() {
-		m.UserAccessMappingID = b.attach("user_access_mapping", in.UserAccessMapping.V.ID.V, "userAccessMapping", true)
-	}
-	if in.Reviewer.Has() && in.Reviewer.V.ID.Has() {
-		m.ReviewerID = b.attach("app_user", in.Reviewer.V.ID.V, "reviewer", true)
-	}
+	m.UserSnapshot = in.UserSnapshot.Ptr()
+	m.RoleSnapshot = in.RoleSnapshot.Ptr()
+	m.PermissionSnapshot = in.PermissionSnapshot.Ptr()
+	m.ScopeSnapshot = in.ScopeSnapshot.Ptr()
+	m.AssignmentSnapshot = in.AssignmentSnapshot.Ptr()
+	m.Decision = in.Decision.Ptr()
+	m.Note = in.Note.Ptr()
+	m.DecidedAt = in.DecidedAt.Ptr()
+	m.FollowUpStatus = in.FollowUpStatus.Ptr()
+	m.FollowUpNote = in.FollowUpNote.Ptr()
+	m.AccessReviewID = b.refer(in.AccessReview, "access_review", "accessReview", true)
+	m.UserAccessMappingID = b.refer(in.UserAccessMapping, "user_access_mapping", "userAccessMapping", true)
+	m.ReviewerID = b.refer(in.Reviewer, "app_user", "reviewer", true)
 	for i, ch := range in.Indicator.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -140,15 +139,9 @@ func collectAccessReviewItemRefs(m *model.AccessReviewItem, acc map[string][]str
 func (in *accessReviewItemIndicatorInput) toModel(b *builder) *model.AccessReviewItemIndicator {
 	m := &model.AccessReviewItemIndicator{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Code.Has() {
-		m.Code = ptr(in.Code.V)
-	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Code = in.Code.Ptr()
+	m.Note = in.Note.Ptr()
 	return m
 }
 

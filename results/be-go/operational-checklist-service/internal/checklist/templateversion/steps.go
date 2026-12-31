@@ -4,11 +4,11 @@ package templateversion
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.TemplateVersion, c Chang
 	if err := tx.Model(&model.TemplateVersion{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,122 +132,24 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeTemplateVersion(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.VersionNumber.Set {
-		out["version_number"] = nil
-		if in.VersionNumber.Has() {
-			out["version_number"], there["versionNumber"] = in.VersionNumber.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.Description.Set {
-		out["description"] = nil
-		if in.Description.Has() && strings.TrimSpace(in.Description.V) != "" {
-			out["description"], there["description"] = in.Description.V, true
-		}
-	}
-	if in.Instruction.Set {
-		out["instruction"] = nil
-		if in.Instruction.Has() && strings.TrimSpace(in.Instruction.V) != "" {
-			out["instruction"], there["instruction"] = in.Instruction.V, true
-		}
-	}
-	if in.VerificationMode.Set {
-		out["verification_mode"] = nil
-		if in.VerificationMode.Has() && strings.TrimSpace(in.VerificationMode.V) != "" {
-			out["verification_mode"], there["verificationMode"] = in.VerificationMode.V, true
-		}
-	}
-	if in.FinalRejectionEnabled.Set {
-		out["final_rejection_enabled"] = nil
-		if in.FinalRejectionEnabled.Has() {
-			out["final_rejection_enabled"], there["finalRejectionEnabled"] = in.FinalRejectionEnabled.V, true
-		}
-	}
-	if in.DraftAllowed.Set {
-		out["draft_allowed"] = nil
-		if in.DraftAllowed.Has() {
-			out["draft_allowed"], there["draftAllowed"] = in.DraftAllowed.V, true
-		}
-	}
-	if in.AdHocAllowed.Set {
-		out["ad_hoc_allowed"] = nil
-		if in.AdHocAllowed.Has() {
-			out["ad_hoc_allowed"], there["adHocAllowed"] = in.AdHocAllowed.V, true
-		}
-	}
-	if in.MaxRevision.Set {
-		out["max_revision"] = nil
-		if in.MaxRevision.Has() {
-			out["max_revision"], there["maxRevision"] = in.MaxRevision.V, true
-		}
-	}
-	if in.DefaultFrequency.Set {
-		out["default_frequency"] = nil
-		if in.DefaultFrequency.Has() && strings.TrimSpace(in.DefaultFrequency.V) != "" {
-			out["default_frequency"], there["defaultFrequency"] = in.DefaultFrequency.V, true
-		}
-	}
-	if in.ChangeNote.Set {
-		out["change_note"] = nil
-		if in.ChangeNote.Has() && strings.TrimSpace(in.ChangeNote.V) != "" {
-			out["change_note"], there["changeNote"] = in.ChangeNote.V, true
-		}
-	}
-	if in.PublishedAt.Set {
-		out["published_at"] = nil
-		if in.PublishedAt.Has() {
-			out["published_at"], there["publishedAt"] = in.PublishedAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.ChecklistTemplate.Set {
-		out["checklist_template_id"] = nil
-		if in.ChecklistTemplate.Has() && in.ChecklistTemplate.V.ID.Has() {
-			there["checklistTemplate"] = true
-			if id := attach("checklist_template", in.ChecklistTemplate.V.ID.V, "checklistTemplate", true); id != nil {
-				out["checklist_template_id"] = *id
-			}
-		}
-	}
-	if in.FormType.Set {
-		out["form_type_id"] = nil
-		if in.FormType.Has() && in.FormType.V.ID.Has() {
-			there["formType"] = true
-			if id := attach("form_type", in.FormType.V.ID.V, "formType", true); id != nil {
-				out["form_type_id"] = *id
-			}
-		}
-	}
-	if in.WorkType.Set {
-		out["work_type_id"] = nil
-		if in.WorkType.Has() && in.WorkType.V.ID.Has() {
-			there["workType"] = true
-			if id := attach("work_type", in.WorkType.V.ID.V, "workType", true); id != nil {
-				out["work_type_id"] = *id
-			}
-		}
-	}
-	if in.PublishedBy.Set {
-		out["published_by_id"] = nil
-		if in.PublishedBy.Has() && in.PublishedBy.V.ID.Has() {
-			there["publishedBy"] = true
-			if id := attach("app_user", in.PublishedBy.V.ID.V, "publishedBy", true); id != nil {
-				out["published_by_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["versionNumber"] = jsonx.Give(out, "version_number", in.VersionNumber)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["description"] = jsonx.Give(out, "description", in.Description)
+	there["instruction"] = jsonx.Give(out, "instruction", in.Instruction)
+	there["verificationMode"] = jsonx.Give(out, "verification_mode", in.VerificationMode)
+	there["finalRejectionEnabled"] = jsonx.Give(out, "final_rejection_enabled", in.FinalRejectionEnabled)
+	there["draftAllowed"] = jsonx.Give(out, "draft_allowed", in.DraftAllowed)
+	there["adHocAllowed"] = jsonx.Give(out, "ad_hoc_allowed", in.AdHocAllowed)
+	there["maxRevision"] = jsonx.Give(out, "max_revision", in.MaxRevision)
+	there["defaultFrequency"] = jsonx.Give(out, "default_frequency", in.DefaultFrequency)
+	there["changeNote"] = jsonx.Give(out, "change_note", in.ChangeNote)
+	there["publishedAt"] = jsonx.Give(out, "published_at", in.PublishedAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["checklistTemplate"] = b.assign(out, "checklist_template_id", in.ChecklistTemplate, "checklist_template", "checklistTemplate", true)
+	there["formType"] = b.assign(out, "form_type_id", in.FormType, "form_type", "formType", true)
+	there["workType"] = b.assign(out, "work_type_id", in.WorkType, "work_type", "workType", true)
+	there["publishedBy"] = b.assign(out, "published_by_id", in.PublishedBy, "app_user", "publishedBy", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

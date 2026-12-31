@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,30 +56,14 @@ func (in *checklistAttachmentInput) toModel(b *builder) *model.ChecklistAttachme
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.FileName.Has() {
-		m.FileName = ptr(in.FileName.V)
-	}
-	if in.FileType.Has() {
-		m.FileType = ptr(in.FileType.V)
-	}
-	if in.FileSize.Has() {
-		m.FileSize = ptr(in.FileSize.V)
-	}
-	if in.FileURL.Has() {
-		m.FileURL = ptr(in.FileURL.V)
-	}
-	if in.UploadedAt.Has() {
-		m.UploadedAt = ptr(in.UploadedAt.V)
-	}
-	if in.RemovedAt.Has() {
-		m.RemovedAt = ptr(in.RemovedAt.V)
-	}
-	if in.ChecklistAnswer.Has() && in.ChecklistAnswer.V.ID.Has() {
-		m.ChecklistAnswerID = b.attach("checklist_answer", in.ChecklistAnswer.V.ID.V, "checklistAnswer", true)
-	}
-	if in.UploadedBy.Has() && in.UploadedBy.V.ID.Has() {
-		m.UploadedByID = b.attach("app_user", in.UploadedBy.V.ID.V, "uploadedBy", true)
-	}
+	m.FileName = in.FileName.Ptr()
+	m.FileType = in.FileType.Ptr()
+	m.FileSize = in.FileSize.Ptr()
+	m.FileURL = in.FileURL.Ptr()
+	m.UploadedAt = in.UploadedAt.Ptr()
+	m.RemovedAt = in.RemovedAt.Ptr()
+	m.ChecklistAnswerID = b.refer(in.ChecklistAnswer, "checklist_answer", "checklistAnswer", true)
+	m.UploadedByID = b.refer(in.UploadedBy, "app_user", "uploadedBy", true)
 	return m
 }
 

@@ -4,11 +4,11 @@ package checklistinstance
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ChecklistInstance, c Cha
 	if err := tx.Model(&model.ChecklistInstance{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -143,110 +143,21 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeChecklistInstance(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.PeriodDate.Set {
-		out["period_date"] = nil
-		if in.PeriodDate.Has() && strings.TrimSpace(in.PeriodDate.V) != "" {
-			out["period_date"], there["periodDate"] = in.PeriodDate.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.SlotName.Set {
-		out["slot_name"] = nil
-		if in.SlotName.Has() && strings.TrimSpace(in.SlotName.V) != "" {
-			out["slot_name"], there["slotName"] = in.SlotName.V, true
-		}
-	}
-	if in.AvailableAt.Set {
-		out["available_at"] = nil
-		if in.AvailableAt.Has() {
-			out["available_at"], there["availableAt"] = in.AvailableAt.V, true
-		}
-	}
-	if in.DueAt.Set {
-		out["due_at"] = nil
-		if in.DueAt.Has() {
-			out["due_at"], there["dueAt"] = in.DueAt.V, true
-		}
-	}
-	if in.CutoffAt.Set {
-		out["cutoff_at"] = nil
-		if in.CutoffAt.Has() {
-			out["cutoff_at"], there["cutoffAt"] = in.CutoffAt.V, true
-		}
-	}
-	if in.CancelReason.Set {
-		out["cancel_reason"] = nil
-		if in.CancelReason.Has() && strings.TrimSpace(in.CancelReason.V) != "" {
-			out["cancel_reason"], there["cancelReason"] = in.CancelReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.TemplateVersion.Set {
-		out["template_version_id"] = nil
-		if in.TemplateVersion.Has() && in.TemplateVersion.V.ID.Has() {
-			there["templateVersion"] = true
-			if id := attach("template_version", in.TemplateVersion.V.ID.V, "templateVersion", true); id != nil {
-				out["template_version_id"] = *id
-			}
-		}
-	}
-	if in.TemplateAssignment.Set {
-		out["template_assignment_id"] = nil
-		if in.TemplateAssignment.Has() && in.TemplateAssignment.V.ID.Has() {
-			there["templateAssignment"] = true
-			if id := attach("template_assignment", in.TemplateAssignment.V.ID.V, "templateAssignment", true); id != nil {
-				out["template_assignment_id"] = *id
-			}
-		}
-	}
-	if in.DivisionBuilding.Set {
-		out["division_building_id"] = nil
-		if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-			there["divisionBuilding"] = true
-			if id := attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", true); id != nil {
-				out["division_building_id"] = *id
-			}
-		}
-	}
-	if in.Floor.Set {
-		out["floor_id"] = nil
-		if in.Floor.Has() && in.Floor.V.ID.Has() {
-			there["floor"] = true
-			if id := attach("floor", in.Floor.V.ID.V, "floor", true); id != nil {
-				out["floor_id"] = *id
-			}
-		}
-	}
-	if in.Area.Set {
-		out["area_id"] = nil
-		if in.Area.Has() && in.Area.V.ID.Has() {
-			there["area"] = true
-			if id := attach("area", in.Area.V.ID.V, "area", true); id != nil {
-				out["area_id"] = *id
-			}
-		}
-	}
-	if in.Assignee.Set {
-		out["assignee_id"] = nil
-		if in.Assignee.Has() && in.Assignee.V.ID.Has() {
-			there["assignee"] = true
-			if id := attach("app_user", in.Assignee.V.ID.V, "assignee", true); id != nil {
-				out["assignee_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["periodDate"] = jsonx.Give(out, "period_date", in.PeriodDate)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["slotName"] = jsonx.Give(out, "slot_name", in.SlotName)
+	there["availableAt"] = jsonx.Give(out, "available_at", in.AvailableAt)
+	there["dueAt"] = jsonx.Give(out, "due_at", in.DueAt)
+	there["cutoffAt"] = jsonx.Give(out, "cutoff_at", in.CutoffAt)
+	there["cancelReason"] = jsonx.Give(out, "cancel_reason", in.CancelReason)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["templateVersion"] = b.assign(out, "template_version_id", in.TemplateVersion, "template_version", "templateVersion", true)
+	there["templateAssignment"] = b.assign(out, "template_assignment_id", in.TemplateAssignment, "template_assignment", "templateAssignment", true)
+	there["divisionBuilding"] = b.assign(out, "division_building_id", in.DivisionBuilding, "division_building", "divisionBuilding", true)
+	there["floor"] = b.assign(out, "floor_id", in.Floor, "floor", "floor", true)
+	there["area"] = b.assign(out, "area_id", in.Area, "area", "area", true)
+	there["assignee"] = b.assign(out, "assignee_id", in.Assignee, "app_user", "assignee", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

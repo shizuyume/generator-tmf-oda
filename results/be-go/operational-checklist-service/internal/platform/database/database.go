@@ -84,7 +84,7 @@ func withTimeouts(dsn string, limits map[string]time.Duration) (string, error) {
 // again, so fn must not keep anything from a run that failed.
 func WithTx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
 	for try := 1; ; try++ {
-		err := db.WithContext(ctx).Transaction(fn)
+		err := ended(ctx, db.WithContext(ctx).Transaction(fn))
 		if code := pgCode(err); try == 3 || (code != "40001" && code != "40P01") {
 			return err
 		}
@@ -99,7 +99,16 @@ func WithTx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error 
 // ReadTx runs the queries of fn on one state of the database: what others commit
 // in between is not seen, so a record never comes back half changed.
 func ReadTx(ctx context.Context, db *gorm.DB, fn func(tx *gorm.DB) error) error {
-	return db.WithContext(ctx).Transaction(fn, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return ended(ctx, db.WithContext(ctx).Transaction(fn, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}))
+}
+
+// ended says why a transaction is over when that is because ctx is: database/sql rolls it back at that moment, and
+// whatever comes next, the commit too, hears only that it is done.
+func ended(ctx context.Context, err error) error {
+	if ctx.Err() != nil && errors.Is(err, sql.ErrTxDone) {
+		return fmt.Errorf("the transaction was rolled back: %w", ctx.Err())
+	}
+	return err
 }
 
 // Ping checks the connection (readiness probe).
@@ -149,6 +158,17 @@ func Exists(tx *gorm.DB, table, id string, softDelete bool) (bool, error) {
 	var found []string
 	err := q.Limit(1).Find(&found).Error
 	return len(found) > 0, err
+}
+
+// Replace puts items in the place of the rows that belong to owner by column.
+func Replace[T any](tx *gorm.DB, column, owner string, items []T) error {
+	if err := tx.Where(clause.Eq{Column: clause.Column{Name: column}, Value: owner}).Delete(new(T)).Error; err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	return tx.Create(&items).Error
 }
 
 type allowMissing struct{}

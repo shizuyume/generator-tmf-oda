@@ -4,11 +4,11 @@ package accessreview
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.AccessReview, c Change) 
 	if err := tx.Model(&model.AccessReview{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,77 +132,16 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeAccessReview(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.DueDate.Set {
-		out["due_date"] = nil
-		if in.DueDate.Has() && strings.TrimSpace(in.DueDate.V) != "" {
-			out["due_date"], there["dueDate"] = in.DueDate.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.ClosedAt.Set {
-		out["closed_at"] = nil
-		if in.ClosedAt.Has() {
-			out["closed_at"], there["closedAt"] = in.ClosedAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Division.Set {
-		out["division_id"] = nil
-		if in.Division.Has() && in.Division.V.ID.Has() {
-			there["division"] = true
-			if id := attach("division", in.Division.V.ID.V, "division", true); id != nil {
-				out["division_id"] = *id
-			}
-		}
-	}
-	if in.Building.Set {
-		out["building_id"] = nil
-		if in.Building.Has() && in.Building.V.ID.Has() {
-			there["building"] = true
-			if id := attach("building", in.Building.V.ID.V, "building", true); id != nil {
-				out["building_id"] = *id
-			}
-		}
-	}
-	if in.Role.Set {
-		out["role_id"] = nil
-		if in.Role.Has() && in.Role.V.ID.Has() {
-			there["role"] = true
-			if id := attach("role", in.Role.V.ID.V, "role", true); id != nil {
-				out["role_id"] = *id
-			}
-		}
-	}
-	if in.Reviewer.Set {
-		out["reviewer_id"] = nil
-		if in.Reviewer.Has() && in.Reviewer.V.ID.Has() {
-			there["reviewer"] = true
-			if id := attach("app_user", in.Reviewer.V.ID.V, "reviewer", true); id != nil {
-				out["reviewer_id"] = *id
-			}
-		}
-	}
-	if in.SecondReviewer.Set {
-		out["second_reviewer_id"] = nil
-		if in.SecondReviewer.Has() && in.SecondReviewer.V.ID.Has() {
-			there["secondReviewer"] = true
-			if id := attach("app_user", in.SecondReviewer.V.ID.V, "secondReviewer", true); id != nil {
-				out["second_reviewer_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["dueDate"] = jsonx.Give(out, "due_date", in.DueDate)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["closedAt"] = jsonx.Give(out, "closed_at", in.ClosedAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["division"] = b.assign(out, "division_id", in.Division, "division", "division", true)
+	there["building"] = b.assign(out, "building_id", in.Building, "building", "building", true)
+	there["role"] = b.assign(out, "role_id", in.Role, "role", "role", true)
+	there["reviewer"] = b.assign(out, "reviewer_id", in.Reviewer, "app_user", "reviewer", true)
+	there["secondReviewer"] = b.assign(out, "second_reviewer_id", in.SecondReviewer, "app_user", "secondReviewer", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -31,12 +32,8 @@ func (in *permissionInput) toModel(b *builder) *model.Permission {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Module.Has() {
-		m.Module = ptr(in.Module.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.Module = in.Module.Ptr()
 	return m
 }
 

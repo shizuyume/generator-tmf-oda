@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,48 +56,20 @@ func (in *checklistSubmissionInput) toModel(b *builder) *model.ChecklistSubmissi
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.RoundNumber.Has() {
-		m.RoundNumber = ptr(in.RoundNumber.V)
-	}
-	if in.StartedAt.Has() {
-		m.StartedAt = ptr(in.StartedAt.V)
-	}
-	if in.LastSavedAt.Has() {
-		m.LastSavedAt = ptr(in.LastSavedAt.V)
-	}
-	if in.SubmittedAt.Has() {
-		m.SubmittedAt = ptr(in.SubmittedAt.V)
-	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
-	if in.ContentHash.Has() {
-		m.ContentHash = ptr(in.ContentHash.V)
-	}
-	if in.DivisionSnapshot.Has() {
-		m.DivisionSnapshot = ptr(in.DivisionSnapshot.V)
-	}
-	if in.BuildingSnapshot.Has() {
-		m.BuildingSnapshot = ptr(in.BuildingSnapshot.V)
-	}
-	if in.FloorSnapshot.Has() {
-		m.FloorSnapshot = ptr(in.FloorSnapshot.V)
-	}
-	if in.AreaSnapshot.Has() {
-		m.AreaSnapshot = ptr(in.AreaSnapshot.V)
-	}
-	if in.ExecutorSnapshot.Has() {
-		m.ExecutorSnapshot = ptr(in.ExecutorSnapshot.V)
-	}
-	if in.Checklist.Has() && in.Checklist.V.ID.Has() {
-		m.ChecklistID = b.attach("checklist_instance", in.Checklist.V.ID.V, "checklist", true)
-	}
-	if in.Executor.Has() && in.Executor.V.ID.Has() {
-		m.ExecutorID = b.attach("app_user", in.Executor.V.ID.V, "executor", true)
-	}
+	m.Name = in.Name.Ptr()
+	m.RoundNumber = in.RoundNumber.Ptr()
+	m.StartedAt = in.StartedAt.Ptr()
+	m.LastSavedAt = in.LastSavedAt.Ptr()
+	m.SubmittedAt = in.SubmittedAt.Ptr()
+	m.Note = in.Note.Ptr()
+	m.ContentHash = in.ContentHash.Ptr()
+	m.DivisionSnapshot = in.DivisionSnapshot.Ptr()
+	m.BuildingSnapshot = in.BuildingSnapshot.Ptr()
+	m.FloorSnapshot = in.FloorSnapshot.Ptr()
+	m.AreaSnapshot = in.AreaSnapshot.Ptr()
+	m.ExecutorSnapshot = in.ExecutorSnapshot.Ptr()
+	m.ChecklistID = b.refer(in.Checklist, "checklist_instance", "checklist", true)
+	m.ExecutorID = b.refer(in.Executor, "app_user", "executor", true)
 	return m
 }
 

@@ -7,8 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 	"example.com/tmf/product-catalog-service/internal/tmf620/model"
+
+	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 )
 
 // builder carries what payload→model mapping needs beyond the payload:
@@ -31,47 +32,19 @@ func (in *productOfferingPriceInput) toModel(b *builder) *model.ProductOfferingP
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.Version.Has() {
-		m.Version = ptr(in.Version.V)
-	} else {
-		m.Version = ptr("1.0")
-	}
-	if in.RecurringChargePeriodType.Has() {
-		m.RecurringChargePeriodType = ptr(in.RecurringChargePeriodType.V)
-	}
-	if in.RecurringChargePeriodLength.Has() {
-		m.RecurringChargePeriodLength = ptr(in.RecurringChargePeriodLength.V)
-	}
-	if in.IsBundle.Has() {
-		m.IsBundle = ptr(in.IsBundle.V)
-	}
-	if in.Percentage.Has() {
-		m.Percentage = ptr(in.Percentage.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.PriceType.Has() {
-		m.PriceType = ptr(in.PriceType.V)
-	}
-	if in.LastUpdate.Has() {
-		m.LastUpdate = ptr(in.LastUpdate.V)
-	}
-	if in.LifecycleStatus.Has() {
-		m.LifecycleStatus = ptr(in.LifecycleStatus.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Description = in.Description.Ptr()
+	m.Version = in.Version.Or("1.0")
+	m.RecurringChargePeriodType = in.RecurringChargePeriodType.Ptr()
+	m.RecurringChargePeriodLength = in.RecurringChargePeriodLength.Ptr()
+	m.IsBundle = in.IsBundle.Ptr()
+	m.Percentage = in.Percentage.Ptr()
+	m.Name = in.Name.Ptr()
+	m.PriceType = in.PriceType.Ptr()
+	m.LastUpdate = in.LastUpdate.Ptr()
+	m.LifecycleStatus = in.LifecycleStatus.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.ValidFor.Has() {
 		m.ValidFor = in.ValidFor.V.toModel(b)
 	}
@@ -250,21 +223,11 @@ func collectProductOfferingPriceRefs(m *model.ProductOfferingPrice, acc map[stri
 func (in *timePeriodInput) toModel(b *builder) *model.TimePeriod {
 	m := &model.TimePeriod{}
 	m.ID = uuid.NewString()
-	if in.StartDateTime.Has() {
-		m.StartDateTime = ptr(in.StartDateTime.V)
-	}
-	if in.EndDateTime.Has() {
-		m.EndDateTime = ptr(in.EndDateTime.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.StartDateTime = in.StartDateTime.Ptr()
+	m.EndDateTime = in.EndDateTime.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -292,21 +255,11 @@ func collectTimePeriodRefs(m *model.TimePeriod, acc map[string][]string) {
 func (in *quantityInput) toModel(b *builder) *model.Quantity {
 	m := &model.Quantity{}
 	m.ID = uuid.NewString()
-	if in.Amount.Has() {
-		m.Amount = ptr(in.Amount.V)
-	}
-	if in.Units.Has() {
-		m.Units = ptr(in.Units.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Amount = in.Amount.Ptr()
+	m.Units = in.Units.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -334,21 +287,11 @@ func collectQuantityRefs(m *model.Quantity, acc map[string][]string) {
 func (in *moneyInput) toModel(b *builder) *model.Money {
 	m := &model.Money{}
 	m.ID = uuid.NewString()
-	if in.Unit.Has() {
-		m.Unit = ptr(in.Unit.V)
-	}
-	if in.Value.Has() {
-		m.Value = ptr(in.Value.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Unit = in.Unit.Ptr()
+	m.Value = in.Value.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -376,28 +319,14 @@ func collectMoneyRefs(m *model.Money, acc map[string][]string) {
 func (in *productOfferingPriceBundledPopRelationshipInput) toModel(b *builder) *model.ProductOfferingPriceBundledPopRelationship {
 	m := &model.ProductOfferingPriceBundledPopRelationship{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
 	m.Version = ptr("1.0") // server-managed (parity B-17)
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -428,34 +357,16 @@ func collectProductOfferingPriceBundledPopRelationshipRefs(m *model.ProductOffer
 func (in *productOfferingPricePopRelationshipInput) toModel(b *builder) *model.ProductOfferingPricePopRelationship {
 	m := &model.ProductOfferingPricePopRelationship{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Role.Has() {
-		m.Role = ptr(in.Role.V)
-	}
-	if in.RelationshipType.Has() {
-		m.RelationshipType = ptr(in.RelationshipType.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.Role = in.Role.Ptr()
+	m.RelationshipType = in.RelationshipType.Ptr()
 	m.Version = ptr("1.0") // server-managed (parity B-17)
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -488,33 +399,15 @@ func collectProductOfferingPricePopRelationshipRefs(m *model.ProductOfferingPric
 func (in *productOfferingPriceProdSpecCharValueUseInput) toModel(b *builder) *model.ProductOfferingPriceProdSpecCharValueUse {
 	m := &model.ProductOfferingPriceProdSpecCharValueUse{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.ValueType.Has() {
-		m.ValueType = ptr(in.ValueType.V)
-	}
-	if in.MinCardinality.Has() {
-		m.MinCardinality = ptr(in.MinCardinality.V)
-	}
-	if in.MaxCardinality.Has() {
-		m.MaxCardinality = ptr(in.MaxCardinality.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.Description = in.Description.Ptr()
+	m.ValueType = in.ValueType.Ptr()
+	m.MinCardinality = in.MinCardinality.Ptr()
+	m.MaxCardinality = in.MaxCardinality.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.ValidFor.Has() {
 		m.ValidFor = in.ValidFor.V.toModel(b)
 	}
@@ -590,33 +483,15 @@ func collectProductOfferingPriceProdSpecCharValueUseRefs(m *model.ProductOfferin
 func (in *productSpecificationRefInput) toModel(b *builder) *model.ProductSpecificationRef {
 	m := &model.ProductSpecificationRef{}
 	m.ID = uuid.NewString()
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Version.Has() {
-		m.Version = ptr(in.Version.V)
-	}
-	if in.TargetProductSchema.Has() {
-		m.TargetProductSchema = in.TargetProductSchema.V
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Version = in.Version.Ptr()
+	m.TargetProductSchema = in.TargetProductSchema.V
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -648,42 +523,18 @@ func collectProductSpecificationRefRefs(m *model.ProductSpecificationRef, acc ma
 func (in *characteristicValueSpecification2Input) toModel(b *builder) *model.CharacteristicValueSpecification2 {
 	m := &model.CharacteristicValueSpecification2{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.ValueType.Has() {
-		m.ValueType = ptr(in.ValueType.V)
-	}
-	if in.IsDefault.Has() {
-		m.IsDefault = ptr(in.IsDefault.V)
-	}
-	if in.UnitOfMeasure.Has() {
-		m.UnitOfMeasure = ptr(in.UnitOfMeasure.V)
-	}
-	if in.ValueFrom.Has() {
-		m.ValueFrom = ptr(in.ValueFrom.V)
-	}
-	if in.ValueTo.Has() {
-		m.ValueTo = ptr(in.ValueTo.V)
-	}
-	if in.RangeInterval.Has() {
-		m.RangeInterval = ptr(in.RangeInterval.V)
-	}
-	if in.Regex.Has() {
-		m.Regex = ptr(in.Regex.V)
-	}
-	if in.Value.Has() {
-		m.Value = ptr(in.Value.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.ValueType = in.ValueType.Ptr()
+	m.IsDefault = in.IsDefault.Ptr()
+	m.UnitOfMeasure = in.UnitOfMeasure.Ptr()
+	m.ValueFrom = in.ValueFrom.Ptr()
+	m.ValueTo = in.ValueTo.Ptr()
+	m.RangeInterval = in.RangeInterval.Ptr()
+	m.Regex = in.Regex.Ptr()
+	m.Value = in.Value.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.ValidFor.Has() {
 		m.ValidFor = in.ValidFor.V.toModel(b)
 	}
@@ -739,24 +590,12 @@ func collectCharacteristicValueSpecification2Refs(m *model.CharacteristicValueSp
 func (in *productOfferingPriceProductOfferingTermInput) toModel(b *builder) *model.ProductOfferingPriceProductOfferingTerm {
 	m := &model.ProductOfferingPriceProductOfferingTerm{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Description = in.Description.Ptr()
+	m.Name = in.Name.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.Duration.Has() {
 		m.Duration = in.Duration.V.toModel(b)
 	}
@@ -817,21 +656,11 @@ func collectProductOfferingPriceProductOfferingTermRefs(m *model.ProductOffering
 func (in *durationInput) toModel(b *builder) *model.Duration {
 	m := &model.Duration{}
 	m.ID = uuid.NewString()
-	if in.Amount.Has() {
-		m.Amount = ptr(in.Amount.V)
-	}
-	if in.Units.Has() {
-		m.Units = ptr(in.Units.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Amount = in.Amount.Ptr()
+	m.Units = in.Units.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -859,27 +688,13 @@ func collectDurationRefs(m *model.Duration, acc map[string][]string) {
 func (in *productOfferingPricePlaceRefInput) toModel(b *builder) *model.ProductOfferingPricePlaceRef {
 	m := &model.ProductOfferingPricePlaceRef{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -909,28 +724,14 @@ func collectProductOfferingPricePlaceRefRefs(m *model.ProductOfferingPricePlaceR
 func (in *productOfferingPricePolicyRefInput) toModel(b *builder) *model.ProductOfferingPricePolicyRef {
 	m := &model.ProductOfferingPricePolicyRef{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
 	m.Version = ptr("1.0") // server-managed (parity B-17)
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -961,27 +762,13 @@ func collectProductOfferingPricePolicyRefRefs(m *model.ProductOfferingPricePolic
 func (in *productOfferingPricePricingLogicAlgorithmInput) toModel(b *builder) *model.ProductOfferingPricePricingLogicAlgorithm {
 	m := &model.ProductOfferingPricePricingLogicAlgorithm{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.PlaSpecID.Has() {
-		m.PlaSpecID = ptr(in.PlaSpecID.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Description = in.Description.Ptr()
+	m.Name = in.Name.Ptr()
+	m.PlaSpecID = in.PlaSpecID.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.ValidFor.Has() {
 		m.ValidFor = in.ValidFor.V.toModel(b)
 	}
@@ -1032,24 +819,12 @@ func collectProductOfferingPricePricingLogicAlgorithmRefs(m *model.ProductOfferi
 func (in *productOfferingPriceTaxInput) toModel(b *builder) *model.ProductOfferingPriceTax {
 	m := &model.ProductOfferingPriceTax{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.TaxCategory.Has() {
-		m.TaxCategory = ptr(in.TaxCategory.V)
-	}
-	if in.TaxRate.Has() {
-		m.TaxRate = ptr(in.TaxRate.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.TaxCategory = in.TaxCategory.Ptr()
+	m.TaxRate = in.TaxRate.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.TaxAmount.Has() {
 		m.TaxAmount = in.TaxAmount.V.toModel(b)
 	}
@@ -1099,24 +874,12 @@ func collectProductOfferingPriceTaxRefs(m *model.ProductOfferingPriceTax, acc ma
 func (in *productOfferingPriceExternalIdentifierInput) toModel(b *builder) *model.ProductOfferingPriceExternalIdentifier {
 	m := &model.ProductOfferingPriceExternalIdentifier{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Owner.Has() {
-		m.Owner = ptr(in.Owner.V)
-	}
-	if in.ExternalIdentifierType.Has() {
-		m.ExternalIdentifierType = ptr(in.ExternalIdentifierType.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Owner = in.Owner.Ptr()
+	m.ExternalIdentifierType = in.ExternalIdentifierType.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 

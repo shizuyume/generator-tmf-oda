@@ -111,3 +111,47 @@ func TestCodes(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestAssign(t *testing.T) {
+	set := map[string]any{}
+	Assign(set, "absent", Field[string]{})
+	Assign(set, "null", Field[int64]{Set: true, Null: true})
+	Assign(set, "empty", Field[string]{Set: true})
+	Assign(set, "no", Field[bool]{Set: true})
+	Assign(set, "raw", Field[json.RawMessage]{Set: true, V: json.RawMessage(`{"a":1}`)})
+	if _, ok := set["absent"]; ok || len(set) != 4 {
+		t.Fatalf("what was not sent must stay as it is: %v", set)
+	}
+	if v, ok := set["null"]; !ok || v != nil {
+		t.Errorf("null = %v, %v", v, ok)
+	}
+	if set["empty"] != "" || set["no"] != false || set["raw"] != `{"a":1}` {
+		t.Errorf("got %#v", set)
+	}
+}
+
+func TestGive(t *testing.T) {
+	set := map[string]any{}
+	for column, f := range map[string]Field[string]{"absent": {}, "null": {Set: true, Null: true}, "blank": {Set: true, V: " "}} {
+		if Give(set, column, f) {
+			t.Errorf("%s is no value", column)
+		}
+	}
+	if v, ok := set["blank"]; len(set) != 2 || !ok || v != nil {
+		t.Errorf("blank clears, absent does nothing: %v", set)
+	}
+	if !Give(set, "text", Field[string]{Set: true, V: " a"}) || !Give(set, "zero", Field[int64]{Set: true}) || set["text"] != " a" || set["zero"] != int64(0) {
+		t.Errorf("got %#v", set)
+	}
+}
+
+func TestPtr(t *testing.T) {
+	for _, none := range []Field[int64]{{}, {Set: true, Null: true}} {
+		if none.Ptr() != nil || *none.Or(7) != 7 {
+			t.Errorf("%+v has no value", none)
+		}
+	}
+	if zero := (Field[int64]{Set: true}); zero.Ptr() == nil || *zero.Or(7) != 0 {
+		t.Error("zero is a value")
+	}
+}

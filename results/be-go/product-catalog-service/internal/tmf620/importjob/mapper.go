@@ -7,8 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 	"example.com/tmf/product-catalog-service/internal/tmf620/model"
+
+	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 )
 
 // builder carries what payload→model mapping needs beyond the payload:
@@ -31,36 +32,16 @@ func (in *importJobInput) toModel(b *builder) *model.ImportJob {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.CompletionDate.Has() {
-		m.CompletionDate = ptr(in.CompletionDate.V)
-	}
-	if in.ContentType.Has() {
-		m.ContentType = ptr(in.ContentType.V)
-	}
-	if in.CreationDate.Has() {
-		m.CreationDate = ptr(in.CreationDate.V)
-	}
-	if in.ErrorLog.Has() {
-		m.ErrorLog = ptr(in.ErrorLog.V)
-	}
-	if in.Path.Has() {
-		m.Path = ptr(in.Path.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	}
-	if in.URL.Has() {
-		m.URL = ptr(in.URL.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.CompletionDate = in.CompletionDate.Ptr()
+	m.ContentType = in.ContentType.Ptr()
+	m.CreationDate = in.CreationDate.Ptr()
+	m.ErrorLog = in.ErrorLog.Ptr()
+	m.Path = in.Path.Ptr()
+	m.Status = in.Status.Ptr()
+	m.URL = in.URL.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 

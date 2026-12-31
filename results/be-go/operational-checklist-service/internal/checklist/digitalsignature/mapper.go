@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,21 +56,11 @@ func (in *digitalSignatureInput) toModel(b *builder) *model.DigitalSignature {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.ImageURL.Has() {
-		m.ImageURL = ptr(in.ImageURL.V)
-	}
-	if in.SignedAt.Has() {
-		m.SignedAt = ptr(in.SignedAt.V)
-	}
-	if in.RemovedAt.Has() {
-		m.RemovedAt = ptr(in.RemovedAt.V)
-	}
-	if in.ChecklistAnswer.Has() && in.ChecklistAnswer.V.ID.Has() {
-		m.ChecklistAnswerID = b.attach("checklist_answer", in.ChecklistAnswer.V.ID.V, "checklistAnswer", true)
-	}
-	if in.Signer.Has() && in.Signer.V.ID.Has() {
-		m.SignerID = b.attach("app_user", in.Signer.V.ID.V, "signer", true)
-	}
+	m.ImageURL = in.ImageURL.Ptr()
+	m.SignedAt = in.SignedAt.Ptr()
+	m.RemovedAt = in.RemovedAt.Ptr()
+	m.ChecklistAnswerID = b.refer(in.ChecklistAnswer, "checklist_answer", "checklistAnswer", true)
+	m.SignerID = b.refer(in.Signer, "app_user", "signer", true)
 	return m
 }
 

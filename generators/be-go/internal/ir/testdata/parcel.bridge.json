@@ -14,7 +14,7 @@
   },
   {
    "path": "ctk/package.json",
-   "text": "{\n  \"name\": \"ctk-generated\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"description\": \"Generated Conformance Test Kit (tmfgen)\",\n  \"main\": \"index.js\",\n  \"scripts\": {\n    \"start\": \"node index.js\"\n  },\n  \"dependencies\": {\n    \"newman\": \"^6.2.1\",\n    \"newman-reporter-html\": \"^1.0.5\"\n  }\n}\n"
+   "text": "{\n  \"name\": \"ctk-generated\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"description\": \"Generated Conformance Test Kit (tmfgen)\",\n  \"main\": \"index.js\",\n  \"scripts\": {\n    \"start\": \"node index.js\"\n  },\n  \"dependencies\": {\n    \"newman\": \"^6.2.1\",\n    \"newman-reporter-html\": \"^1.0.5\"\n  },\n  \"overrides\": {\n    \"newman-reporter-html\": {\n      \"newman\": \"$newman\"\n    }\n  }\n}\n"
   }
  ],
  "bridgeVersion": 1,

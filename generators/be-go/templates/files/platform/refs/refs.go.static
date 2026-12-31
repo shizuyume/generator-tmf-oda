@@ -197,10 +197,10 @@ type Config struct {
 	RBAC      *auth.RBAC
 	// Omit is MISSING_REFERENCES=omit: a reference to nothing is left out by the route, not refused here.
 	Omit bool
-	// Kept reports whether a POST with this Idempotency-Key has been answered already, in the scope of
-	// platform/idempotency (<component>:<segment>:<subject>), or by the action whose address it was sent to
-	// ("" = the POST of the collection). It is answered as it was then, whatever has happened to its references
-	// since.
+	// Kept reports whether a POST with this Idempotency-Key has been answered already, at the same address: in the
+	// scope of platform/idempotency (<component>:<segment>:<subject>, for the steps of a form
+	// <component>:<segment>:<id>:<action>:<subject>), or by the action of that name ("" = the POST of the
+	// collection). It is answered as it was then, whatever has happened to its references since.
 	Kept func(ctx context.Context, scope, action, key string) (bool, error)
 }
 
@@ -418,6 +418,13 @@ func (cfg Config) kept(ctx context.Context, c *gin.Context, segment, action stri
 	if key == "" || cfg.Kept == nil {
 		return false
 	}
-	ok, err := cfg.Kept(ctx, cfg.Component+":"+segment+":"+p.Subject, action, key)
+	scope := []string{cfg.Component, segment}
+	if id := c.Param("id"); id != "" {
+		scope = append(scope, id)
+	}
+	if action != "" { // the same key at another address is another request
+		scope = append(scope, action)
+	}
+	ok, err := cfg.Kept(ctx, strings.Join(append(scope, p.Subject), ":"), action, key)
 	return err == nil && ok
 }

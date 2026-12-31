@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,24 +56,12 @@ func (in *verificationInput) toModel(b *builder) *model.Verification {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Decision.Has() {
-		m.Decision = ptr(in.Decision.V)
-	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
-	if in.DecidedAt.Has() {
-		m.DecidedAt = ptr(in.DecidedAt.V)
-	}
-	if in.Level.Has() {
-		m.Level = ptr(in.Level.V)
-	}
-	if in.ChecklistSubmission.Has() && in.ChecklistSubmission.V.ID.Has() {
-		m.ChecklistSubmissionID = b.attach("checklist_submission", in.ChecklistSubmission.V.ID.V, "checklistSubmission", true)
-	}
-	if in.Verifier.Has() && in.Verifier.V.ID.Has() {
-		m.VerifierID = b.attach("app_user", in.Verifier.V.ID.V, "verifier", true)
-	}
+	m.Decision = in.Decision.Ptr()
+	m.Note = in.Note.Ptr()
+	m.DecidedAt = in.DecidedAt.Ptr()
+	m.Level = in.Level.Ptr()
+	m.ChecklistSubmissionID = b.refer(in.ChecklistSubmission, "checklist_submission", "checklistSubmission", true)
+	m.VerifierID = b.refer(in.Verifier, "app_user", "verifier", true)
 	for i, ch := range in.FlaggedField.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -105,15 +118,9 @@ func collectVerificationRefs(m *model.Verification, acc map[string][]string) {
 func (in *verificationFlaggedFieldInput) toModel(b *builder) *model.VerificationFlaggedField {
 	m := &model.VerificationFlaggedField{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.FieldCode.Has() {
-		m.FieldCode = ptr(in.FieldCode.V)
-	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.FieldCode = in.FieldCode.Ptr()
+	m.Note = in.Note.Ptr()
 	return m
 }
 

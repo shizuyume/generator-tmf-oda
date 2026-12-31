@@ -7,8 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 	"example.com/tmf/product-catalog-service/internal/tmf620/model"
+
+	"example.com/tmf/product-catalog-service/internal/platform/tmf"
 )
 
 // builder carries what payload→model mapping needs beyond the payload:
@@ -31,35 +32,15 @@ func (in *categoryInput) toModel(b *builder) *model.Category {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.IsRoot.Has() {
-		m.IsRoot = ptr(in.IsRoot.V)
-	}
-	if in.Version.Has() {
-		m.Version = ptr(in.Version.V)
-	} else {
-		m.Version = ptr("1.0")
-	}
-	if in.LastUpdate.Has() {
-		m.LastUpdate = ptr(in.LastUpdate.V)
-	}
-	if in.LifecycleStatus.Has() {
-		m.LifecycleStatus = ptr(in.LifecycleStatus.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Description = in.Description.Ptr()
+	m.IsRoot = in.IsRoot.Ptr()
+	m.Version = in.Version.Or("1.0")
+	m.LastUpdate = in.LastUpdate.Ptr()
+	m.LifecycleStatus = in.LifecycleStatus.Ptr()
+	m.Name = in.Name.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.Parent.Has() {
 		m.Parent = in.Parent.V.toModel(b)
 	}
@@ -139,30 +120,14 @@ func collectCategoryRefs(m *model.Category, acc map[string][]string) {
 func (in *categoryRefInput) toModel(b *builder) *model.CategoryRef {
 	m := &model.CategoryRef{}
 	m.ID = uuid.NewString()
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Version.Has() {
-		m.Version = ptr(in.Version.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Version = in.Version.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -193,21 +158,11 @@ func collectCategoryRefRefs(m *model.CategoryRef, acc map[string][]string) {
 func (in *timePeriodInput) toModel(b *builder) *model.TimePeriod {
 	m := &model.TimePeriod{}
 	m.ID = uuid.NewString()
-	if in.StartDateTime.Has() {
-		m.StartDateTime = ptr(in.StartDateTime.V)
-	}
-	if in.EndDateTime.Has() {
-		m.EndDateTime = ptr(in.EndDateTime.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.StartDateTime = in.StartDateTime.Ptr()
+	m.EndDateTime = in.EndDateTime.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -235,28 +190,14 @@ func collectTimePeriodRefs(m *model.TimePeriod, acc map[string][]string) {
 func (in *productOfferingRefInput) toModel(b *builder) *model.ProductOfferingRef {
 	m := &model.ProductOfferingRef{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
 	m.Version = ptr("1.0") // server-managed (parity B-17)
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	if in.BundledProductOfferingOption.Has() {
 		m.BundledProductOfferingOption = in.BundledProductOfferingOption.V.toModel(b)
 	}
@@ -298,24 +239,12 @@ func collectProductOfferingRefRefs(m *model.ProductOfferingRef, acc map[string][
 func (in *bundledProductOfferingOptionInput) toModel(b *builder) *model.BundledProductOfferingOption {
 	m := &model.BundledProductOfferingOption{}
 	m.ID = uuid.NewString()
-	if in.NumberRelOfferDefault.Has() {
-		m.NumberRelOfferDefault = ptr(in.NumberRelOfferDefault.V)
-	}
-	if in.NumberRelOfferLowerLimit.Has() {
-		m.NumberRelOfferLowerLimit = ptr(in.NumberRelOfferLowerLimit.V)
-	}
-	if in.NumberRelOfferUpperLimit.Has() {
-		m.NumberRelOfferUpperLimit = ptr(in.NumberRelOfferUpperLimit.V)
-	}
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.NumberRelOfferDefault = in.NumberRelOfferDefault.Ptr()
+	m.NumberRelOfferLowerLimit = in.NumberRelOfferLowerLimit.Ptr()
+	m.NumberRelOfferUpperLimit = in.NumberRelOfferUpperLimit.Ptr()
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 
@@ -344,28 +273,14 @@ func collectBundledProductOfferingOptionRefs(m *model.BundledProductOfferingOpti
 func (in *categorySubCategoryRefInput) toModel(b *builder) *model.CategorySubCategoryRef {
 	m := &model.CategorySubCategoryRef{}
 	m.ID = uuid.NewString()
-	if in.ReferredType.Has() {
-		m.ReferredType = ptr(in.ReferredType.V)
-	}
-	if in.Href.Has() {
-		m.Href = ptr(in.Href.V)
-	}
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.ReferredType = in.ReferredType.Ptr()
+	m.Href = in.Href.Ptr()
+	m.RefID = in.RefID.Ptr()
+	m.Name = in.Name.Ptr()
 	m.Version = ptr("1.0") // server-managed (parity B-17)
-	if in.AtType.Has() {
-		m.AtType = ptr(in.AtType.V)
-	}
-	if in.AtSchemaLocation.Has() {
-		m.AtSchemaLocation = ptr(in.AtSchemaLocation.V)
-	}
-	if in.AtBaseType.Has() {
-		m.AtBaseType = ptr(in.AtBaseType.V)
-	}
+	m.AtType = in.AtType.Ptr()
+	m.AtSchemaLocation = in.AtSchemaLocation.Ptr()
+	m.AtBaseType = in.AtBaseType.Ptr()
 	return m
 }
 

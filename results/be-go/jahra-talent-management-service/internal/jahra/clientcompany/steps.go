@@ -4,11 +4,11 @@ package clientcompany
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ClientCompany, c Change)
 	if err := tx.Model(&model.ClientCompany{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,62 +132,15 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeClientCompany(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Kind.Set {
-		out["kind"] = nil
-		if in.Kind.Has() && strings.TrimSpace(in.Kind.V) != "" {
-			out["kind"], there["kind"] = in.Kind.V, true
-		}
-	}
-	if in.Address.Set {
-		out["address"] = nil
-		if in.Address.Has() && strings.TrimSpace(in.Address.V) != "" {
-			out["address"], there["address"] = in.Address.V, true
-		}
-	}
-	if in.Phone.Set {
-		out["phone"] = nil
-		if in.Phone.Has() && strings.TrimSpace(in.Phone.V) != "" {
-			out["phone"], there["phone"] = in.Phone.V, true
-		}
-	}
-	if in.Email.Set {
-		out["email"] = nil
-		if in.Email.Has() && strings.TrimSpace(in.Email.V) != "" {
-			out["email"], there["email"] = in.Email.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Pic.Set {
-		out["pic_id"] = nil
-		if in.Pic.Has() && in.Pic.V.ID.Has() {
-			there["pic"] = true
-			if id := attach("app_user", in.Pic.V.ID.V, "pic", true); id != nil {
-				out["pic_id"] = *id
-			}
-		}
-	}
-	if in.Registration.Set {
-		out["registration_id"] = nil
-		if in.Registration.Has() && in.Registration.V.ID.Has() {
-			there["registration"] = true
-			if id := attach("client_registration", in.Registration.V.ID.V, "registration", true); id != nil {
-				out["registration_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["kind"] = jsonx.Give(out, "kind", in.Kind)
+	there["address"] = jsonx.Give(out, "address", in.Address)
+	there["phone"] = jsonx.Give(out, "phone", in.Phone)
+	there["email"] = jsonx.Give(out, "email", in.Email)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["pic"] = b.assign(out, "pic_id", in.Pic, "app_user", "pic", true)
+	there["registration"] = b.assign(out, "registration_id", in.Registration, "client_registration", "registration", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

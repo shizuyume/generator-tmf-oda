@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -31,20 +32,10 @@ func (in *roleInput) toModel(b *builder) *model.Role {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.DataScope.Has() {
-		m.DataScope = ptr(in.DataScope.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("active")
-	}
+	m.Name = in.Name.Ptr()
+	m.Description = in.Description.Ptr()
+	m.DataScope = in.DataScope.Ptr()
+	m.Status = in.Status.Or("active")
 	return m
 }
 

@@ -4,11 +4,11 @@ package building
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.Building, c Change) (*Bu
 	if err := tx.Model(&model.Building{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toBuildingResponse(m, "")
 	changed := !sameJSON(before, after)
@@ -129,44 +129,12 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeBuilding(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Code.Set {
-		out["code"] = nil
-		if in.Code.Has() && strings.TrimSpace(in.Code.V) != "" {
-			out["code"], there["code"] = in.Code.V, true
-		}
-	}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Address.Set {
-		out["address"] = nil
-		if in.Address.Has() && strings.TrimSpace(in.Address.V) != "" {
-			out["address"], there["address"] = in.Address.V, true
-		}
-	}
-	if in.TimeZone.Set {
-		out["time_zone"] = nil
-		if in.TimeZone.Has() && strings.TrimSpace(in.TimeZone.V) != "" {
-			out["time_zone"], there["timeZone"] = in.TimeZone.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.StatusReason.Set {
-		out["status_reason"] = nil
-		if in.StatusReason.Has() && strings.TrimSpace(in.StatusReason.V) != "" {
-			out["status_reason"], there["statusReason"] = in.StatusReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
+	there["code"] = jsonx.Give(out, "code", in.Code)
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["address"] = jsonx.Give(out, "address", in.Address)
+	there["timeZone"] = jsonx.Give(out, "time_zone", in.TimeZone)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["statusReason"] = jsonx.Give(out, "status_reason", in.StatusReason)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -4,11 +4,11 @@ package clienttalentassignment
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ClientTalentAssignment, 
 	if err := tx.Model(&model.ClientTalentAssignment{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,92 +132,19 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeClientTalentAssignment(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Position.Set {
-		out["position"] = nil
-		if in.Position.Has() && strings.TrimSpace(in.Position.V) != "" {
-			out["position"], there["position"] = in.Position.V, true
-		}
-	}
-	if in.ContractType.Set {
-		out["contract_type"] = nil
-		if in.ContractType.Has() && strings.TrimSpace(in.ContractType.V) != "" {
-			out["contract_type"], there["contractType"] = in.ContractType.V, true
-		}
-	}
-	if in.StartDate.Set {
-		out["start_date"] = nil
-		if in.StartDate.Has() && strings.TrimSpace(in.StartDate.V) != "" {
-			out["start_date"], there["startDate"] = in.StartDate.V, true
-		}
-	}
-	if in.EndDate.Set {
-		out["end_date"] = nil
-		if in.EndDate.Has() && strings.TrimSpace(in.EndDate.V) != "" {
-			out["end_date"], there["endDate"] = in.EndDate.V, true
-		}
-	}
-	if in.OvertimeRoundingMinutes.Set {
-		out["overtime_rounding_minutes"] = nil
-		if in.OvertimeRoundingMinutes.Has() {
-			out["overtime_rounding_minutes"], there["overtimeRoundingMinutes"] = in.OvertimeRoundingMinutes.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.EndedAt.Set {
-		out["ended_at"] = nil
-		if in.EndedAt.Has() {
-			out["ended_at"], there["endedAt"] = in.EndedAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Client.Set {
-		out["client_id"] = nil
-		if in.Client.Has() && in.Client.V.ID.Has() {
-			there["client"] = true
-			if id := attach("client_company", in.Client.V.ID.V, "client", true); id != nil {
-				out["client_id"] = *id
-			}
-		}
-	}
-	if in.Talent.Set {
-		out["talent_id"] = nil
-		if in.Talent.Has() && in.Talent.V.ID.Has() {
-			there["talent"] = true
-			if id := attach("app_user", in.Talent.V.ID.V, "talent", true); id != nil {
-				out["talent_id"] = *id
-			}
-		}
-	}
-	if in.HireRequest.Set {
-		out["hire_request_id"] = nil
-		if in.HireRequest.Has() && in.HireRequest.V.ID.Has() {
-			there["hireRequest"] = true
-			if id := attach("hire_request", in.HireRequest.V.ID.V, "hireRequest", true); id != nil {
-				out["hire_request_id"] = *id
-			}
-		}
-	}
-	if in.ApprovedBy.Set {
-		out["approved_by_id"] = nil
-		if in.ApprovedBy.Has() && in.ApprovedBy.V.ID.Has() {
-			there["approvedBy"] = true
-			if id := attach("app_user", in.ApprovedBy.V.ID.V, "approvedBy", true); id != nil {
-				out["approved_by_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["position"] = jsonx.Give(out, "position", in.Position)
+	there["contractType"] = jsonx.Give(out, "contract_type", in.ContractType)
+	there["startDate"] = jsonx.Give(out, "start_date", in.StartDate)
+	there["endDate"] = jsonx.Give(out, "end_date", in.EndDate)
+	there["overtimeRoundingMinutes"] = jsonx.Give(out, "overtime_rounding_minutes", in.OvertimeRoundingMinutes)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["endedAt"] = jsonx.Give(out, "ended_at", in.EndedAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["client"] = b.assign(out, "client_id", in.Client, "client_company", "client", true)
+	there["talent"] = b.assign(out, "talent_id", in.Talent, "app_user", "talent", true)
+	there["hireRequest"] = b.assign(out, "hire_request_id", in.HireRequest, "hire_request", "hireRequest", true)
+	there["approvedBy"] = b.assign(out, "approved_by_id", in.ApprovedBy, "app_user", "approvedBy", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

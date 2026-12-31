@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+	"example.com/tmf/jahra-talent-management-service/internal/platform/jsonx"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,15 +56,9 @@ func (in *favoriteInput) toModel(b *builder) *model.Favorite {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Note.Has() {
-		m.Note = ptr(in.Note.V)
-	}
-	if in.Talent.Has() && in.Talent.V.ID.Has() {
-		m.TalentID = b.attach("talent_profile", in.Talent.V.ID.V, "talent", true)
-	}
-	if in.Client.Has() && in.Client.V.ID.Has() {
-		m.ClientID = b.attach("client_company", in.Client.V.ID.V, "client", true)
-	}
+	m.Note = in.Note.Ptr()
+	m.TalentID = b.refer(in.Talent, "talent_profile", "talent", true)
+	m.ClientID = b.refer(in.Client, "client_company", "client", true)
 	return m
 }
 
