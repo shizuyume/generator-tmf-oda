@@ -112,7 +112,8 @@ export function useExample(ctx: Ctx, on: boolean): Examples {
     if (!on || !about || !resource) return undefined;
     const request = new AbortController();
     // the newest first, where there is a moment to tell by
-    const newest = Object.entries(resource.fields).find(([k, f]) => f.type === 'datetime' && /creat|made|date|at$/i.test(k));
+    const moments = Object.entries(resource.fields).filter(([k, f]) => f.type === 'datetime' && /creat|made|date|at$/i.test(k));
+    const newest = moments.find(([k]) => /creat|made/i.test(k)) ?? moments[0];
     const first = [resource.nameField].flat()[0];
     const place = first && (resource.fields[first]?.at ?? first);
     const params = { offset: 0, limit: 10, ...(words && place ? { filter: `$[?(${contains(place, words)})]` } : {}) };

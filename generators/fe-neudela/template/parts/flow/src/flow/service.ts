@@ -16,7 +16,7 @@ export const FLOWS = { get path() { return at('/flow'); } };
 export const flows = {
   list: (params: { offset?: number; limit?: number; q?: string; origin?: string } = {}, signal?: AbortSignal): Promise<ListResponse<FlowInfo>> => apiGetList<FlowInfo>(at('/flow'), params, signal),
   get: (id: string, signal?: AbortSignal) => apiGet<FlowInfo>(flow(id), undefined, signal),
-  create: (body: { title: string; from: 'empty' | { flow: string; version?: number } }, key: string) => apiSend<FlowInfo>('POST', at('/flow'), body, { key }),
+  create: (body: { title: string; from: 'empty' | { flow: string; version: number } }, key: string) => apiSend<FlowInfo>('POST', at('/flow'), body, { key }),
   draft: (id: string, signal?: AbortSignal) => apiGet<Draft>(flow(id, '/draft'), undefined, signal),
   keep: (id: string, document: FlowDocument, seen: object) => apiSend<Answer>('PUT', flow(id, '/draft'), { document }, { seen }),
   drop: (id: string, seen?: object) => apiSend<unknown>('DELETE', flow(id, '/draft'), undefined, { seen }),

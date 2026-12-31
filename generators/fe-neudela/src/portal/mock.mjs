@@ -77,7 +77,8 @@ function featuresOf(spec) {
       const { form, list } = page.config;
       const collection = `${id}:${name}`;
       const inside = i === 0 ? parts.map((p) => `${id}:${p}`) : [];
-      const buttons = (c.mock?.steps ?? []).map((s) => ({ s, right: s.permission.split(':') })).filter(({ s }) => !s.makes || s.changes || !form).filter(({ s }) => (s.changes ? c.mock.collections.find((x) => x.path === s.changes.collection)?.name === name : i === 0));
+      // what makes a record that has a form is the right to create; one that is only part of a page has none
+      const buttons = (c.mock?.steps ?? []).map((s) => ({ s, right: s.permission.split(':') })).filter(({ s }) => !s.makes || s.changes || !form || parts.some((p) => c.pages[p].path === s.makes.collection || p === s.makes.collection.slice(1))).filter(({ s }) => (s.changes ? c.mock.collections.find((x) => x.path === s.changes.collection)?.name === name : i === 0));
       out.push({
         id: `${id}-${name}`, component: id, name: list.title, module: c.title,
         columns: { read: [collection, ...inside], ...(form && list.card.primaryAction ? { create: [collection] } : {}), ...(form?.edit ? { update: [collection] } : {}), ...(list.delete ? { delete: [collection] } : {}) },

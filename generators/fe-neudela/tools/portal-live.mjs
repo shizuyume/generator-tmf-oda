@@ -16,104 +16,23 @@
  * The database has to be disposable and its name has to end with _test: everything in it is removed. Needs Go,
  * documents/, psql, and the packages of neudela-lab, which are lent to the portal.
  */
-import { spawn, spawnSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLI, DOCUMENTS, NEUDELA_LAB, WORK } from '../../shared/paths.mjs';
-import { maskOf, secretsOf } from '../../shared/solution/env.mjs';
+import { secretsOf } from '../../shared/solution/env.mjs';
+import { forcibly, liveApp, needsAll, secret, sleep } from './portalLiveKit.mjs';
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const split = args.includes('--split');
-const DB = process.env.SOLUTION_TEST_DATABASE_URL || process.env.TEST_DATABASE_URL;
-for (const [there, what] of [
-  [DB, 'no SOLUTION_TEST_DATABASE_URL: the services need a database'], [fs.existsSync(DOCUMENTS), `no ${DOCUMENTS}`], [!spawnSync('go', ['version']).error, 'Go is not installed'],
-  [!spawnSync('psql', ['--version']).error, 'psql is not on the PATH'], [fs.existsSync(path.join(NEUDELA_LAB, 'node_modules', 'vite')), 'neudela-lab has no node_modules (npm ci in results/fe-neudela/neudela-lab)'],
-]) {
-  if (there) continue;
-  console.log(`SKIP  ${what}`);
-  process.exit(0);
-}
-if (!decodeURIComponent(new URL(DB).pathname).endsWith('_test')) {
-  console.log('FAIL  the name of the database has to end with _test: this test empties it');
-  process.exit(2);
-}
+needsAll();
 const { startBrowser } = await import('./portalE2eKit.mjs');
+const live = liveApp({ folder: 'portal-live', split });
+const { app, base, OUT, link, values, results, check, part, tmfgen, state, start, stop, api } = live;
 
-const app = 'penjualan';
-const base = 'http://127.0.0.1:4800';
-const ROOT = path.join(WORK, 'portal-live');
-const OUT = path.join(ROOT, 'results', app);
-const link = path.join(OUT, 'portal', 'node_modules');
-const ENV = { ...process.env, TMFGEN_SOLUTION_RESULTS: path.join(ROOT, 'results') };
-const secret = (name) => `${name}-${crypto.randomBytes(18).toString('hex')}`;
-const values = { DATABASE_URL: DB, API_KEY: secret('key'), SEED_PASSWORD: secret('word'), ENTRY_SECRET: secret('entry') };
-const mask = maskOf(secretsOf(values));
-
-const results = { passed: 0, failed: 0 };
-const say = (kind, label, info = '') => console.log(mask(`${kind}  ${label}${info === '' ? '' : ` — ${String(typeof info === 'string' ? info : JSON.stringify(info)).slice(0, 900)}`}`));
-const check = (label, ok, info = '') => { results[ok ? 'passed' : 'failed'] += 1; say(ok ? 'PASS' : 'FAIL', label, ok ? '' : info); return !!ok; };
-
-// ── the application, as a person runs it ──
-
-function psql(script) {
-  const u = new URL(DB);
-  const r = spawnSync('psql', ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', script], {
-    encoding: 'utf8', env: { ...process.env, PGHOST: u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: decodeURIComponent(u.pathname.slice(1)) },
-  });
-  if (r.status !== 0) throw new Error(mask(`psql: ${r.error?.message ?? r.stderr}`));
-}
-const tmfgen = (...given) => { const r = spawnSync(process.execPath, [CLI, 'solution', ...given], { env: ENV, encoding: 'utf8', timeout: 600_000 }); return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }; };
-const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const forcibly = (pid, tree = true) => (process.platform === 'win32' ? spawnSync('taskkill', ['/pid', String(pid), ...(tree ? ['/T'] : []), '/F'], { stdio: 'ignore' }) : process.kill(pid, 'SIGKILL'));
-const state = () => { try { return JSON.parse(fs.readFileSync(path.join(OUT, '.run', 'state.json'), 'utf8')); } catch { return null; } };
-
-let running = null;
-async function start(...more) {
-  const child = spawn(process.execPath, [CLI, 'solution', 'run', app, '--broker', 'none', ...(split ? ['--split', 'party,stock'] : []), ...more], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
-  running = { child, out: '' };
-  const mine = running;
-  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { mine.out += d; });
-  while (child.exitCode === null && !/Ctrl\+C menghentikan/.test(mine.out)) await sleep(200);
-  if (child.exitCode !== null) throw new Error(`run stopped:\n${mine.out}`);
-  return mine.out;
-}
-async function stop() {
-  const { child, out } = running;
-  const ended = new Promise((resolve) => { child.once('exit', resolve); });
-  const r = tmfgen('stop', app);
-  const code = await Promise.race([ended, sleep(40_000)]);
-  running = null;
-  check('stop ends it, and nothing of what run says is secret', r.code === 0 && code === 0 && mask(out) === out, `${r.out} ${code}`);
-}
-process.on('exit', () => {
-  if (running) forcibly(running.child.pid);
-  if (fs.existsSync(link)) fs.unlinkSync(link); // whoever clears the folder later must not follow it
-  fs.rmSync(path.join(OUT, '.env'), { force: true }); // it has the address of the database
-});
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
-
-/** What is there before anybody opens the portal is put there by an outside system. */
-async function api(method, at, body, key) {
-  const res = await fetch(base + at, { method, headers: { 'Content-Type': 'application/json', 'X-API-Key': values.API_KEY, ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const answer = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`${method} ${at}: ${res.status} ${JSON.stringify(answer)}`);
-  return answer;
-}
-
-// ── generated from nothing ──
-
-if (fs.existsSync(link)) fs.unlinkSync(link); // the link, never what it leads to
-for (const f of fs.existsSync(OUT) ? fs.readdirSync(OUT) : []) if (f !== '.run') fs.rmSync(path.join(OUT, f), { recursive: true, force: true });
-psql('drop schema public cascade; create schema public;');
-const made = tmfgen('generate', app);
-if (!check('the application is generated, with its portal', made.code === 0 && /portal\/\s+ditulis [1-9]/.test(made.out), made.out)) process.exit(1);
-fs.writeFileSync(path.join(OUT, 'outside.yaml'), 'roles:\n  api-key: ["party:*:*", "catalog:*:*", "order:*:*", "stock:*:*", "bill:*:*", "flow:*:*"]\n');
-fs.writeFileSync(path.join(OUT, '.env'), `${Object.entries(values).map(([k, v]) => `${k}='${v}'`).join('\n')}\nRBAC_FILE=outside.yaml\nRATE_LIMIT_RPS=0\n`);
+live.generate();
 const without = tmfgen('run', app, '--broker', 'none');
 check('without its packages run says which command installs them, and downloads nothing', without.code !== 0 && /npm ci --prefix /.test(without.out) && !fs.existsSync(link), without.out);
-fs.symlinkSync(path.join(NEUDELA_LAB, 'node_modules'), link, 'junction');
+live.lend();
 
 let browser;
 try {
@@ -127,10 +46,7 @@ try {
   check('a second run builds and compiles nothing', !/membangun|mengompilasi/.test(again), again);
   await stop();
 } catch (err) {
-  check('the story', false, err.stack);
-  const logs = path.join(OUT, '.run', 'logs');
-  for (const f of fs.existsSync(logs) ? fs.readdirSync(logs) : []) console.log(mask(`── ${f}\n${fs.readFileSync(path.join(logs, f), 'utf8').split('\n').filter((l) => /level=(WARN|ERROR)/.test(l)).slice(-10).join('\n')}`));
-  if (running) tmfgen('stop', app);
+  live.failed(err);
 } finally {
   await browser?.stop();
 }
@@ -141,8 +57,7 @@ process.exit(results.failed ? 1 : 0);
 // ── the story ──
 
 async function story({ visit, shot }) {
-  const received = []; // what the browser got, to look for secrets in it
-  const refused = []; // requests that were answered with an error nobody expected
+  const { received, refused, open, signIn, enter } = live.people({ visit });
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const rows = (page) => page.locator('.lt-table[aria-busy="false"] tbody tr');
   const heading = (page, name) => page.getByRole('heading', { level: 1, name });
@@ -157,34 +72,6 @@ async function story({ visit, shot }) {
     await box.fill(text);
     await page.getByRole('option', { name: new RegExp(text) }).first().click();
   };
-
-  /** What goes wrong in a part of the story is one failure; the next part goes on. */
-  const part = async (name, run) => {
-    try { await run(); } catch (e) { check(name, false, e.message.split('\n').slice(0, 5).join(' ')); }
-  };
-
-  /** A browser of its own, at the page where one signs in; `expected` = errors that belong to what is tried. */
-  async function open(route = '/', { expected = [] } = {}) {
-    const page = await visit(base);
-    const context = page.context();
-    context.on('response', async (res) => {
-      const url = res.url().slice(base.length);
-      if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
-      // before anybody has signed in the portal has to ask who they are
-      if (res.status() >= 400 && !(res.status() === 401 && url === '/api/people/v1/access') && !expected.some((x) => url.startsWith(x))) refused.push(`${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`);
-      const body = await res.text().catch(() => '');
-      received.push([url, `${body}\n${JSON.stringify(res.headers())}`]);
-    });
-    await page.goto(base + route);
-    await page.getByLabel('Nama login').waitFor();
-    return page;
-  }
-  async function signIn(page, login, password = values.SEED_PASSWORD) {
-    await page.getByLabel('Nama login').fill(login);
-    await page.getByLabel('Kata sandi', { exact: true }).fill(password);
-    await button(page, 'Masuk').click();
-  }
-  const enter = async (login, route = '/', given = {}) => { const page = await open(route, given); await signIn(page, login); await page.locator('.lab-shell').waitFor(); return page; };
 
   // ── what is there before ──
 

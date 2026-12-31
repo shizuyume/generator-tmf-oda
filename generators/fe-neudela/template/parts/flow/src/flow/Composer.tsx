@@ -294,7 +294,7 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
   const publish = publishing && (
     <Publish
       ctx={ctx} info={info} seen={keeping.basis} warnings={problems.filter((x) => x.level === 'warning')} onClose={() => setPublishing(false)}
-      onProblems={(all) => { setPublishing(false); keeping.found(all); setOpen({ kind: 'wrong' }); }}
+      onProblems={(all) => { setPublishing(false); keeping.found(all.map((x) => ({ ...x, step: x.step ?? null }))); setOpen({ kind: 'wrong' }); }}
       onChanged={() => { setPublishing(false); void keeping.refresh(); }}
       onChanges={() => { setPublishing(false); go({ id: info.id, form: 'build', tab: 'changes', item: undefined }, { still: true }); }}
       // the dialog stays until the new draft is on screen: what is written meanwhile would be written on the old one

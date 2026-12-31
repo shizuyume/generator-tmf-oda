@@ -28,7 +28,18 @@ func (a *api) listFlows(c *gin.Context) {
 		return
 	}
 	out, err := a.flows(c, full)
-	reads(c, out, -1, err)
+	a.paged(c, out, err)
+}
+
+// paged answers with the part of a list that was asked for.
+func (a *api) paged(c *gin.Context, all []any, err error) {
+	offset, limit, wrong := a.page(c)
+	if err = errors.Join(err, wrong); err != nil {
+		write(c, err)
+		return
+	}
+	from := min(offset, len(all))
+	a.list(c, all[from:min(from+limit, len(all))], int64(len(all)), offset)
 }
 
 func (a *api) flows(c *gin.Context, full bool) ([]any, error) {
@@ -36,6 +47,9 @@ func (a *api) flows(c *gin.Context, full bool) ([]any, error) {
 	where, args := []string{"true"}, []any{}
 	if v := c.Query("origin"); v != "" {
 		where, args = append(where, `f."origin" = ?`), append(args, v)
+	}
+	if v := strings.TrimSpace(c.Query("q")); v != "" {
+		where, args = append(where, `strpos(lower(f."title" || ' ' || coalesce(f."description", '')), lower(?)) > 0`), append(args, v)
 	}
 	if !full {
 		where = append(where, `f."current" IS NOT NULL AND NOT f."paused"`)
@@ -243,7 +257,14 @@ func (a *api) newFlow(r *request) (*response, error) {
 	}
 	var out *response
 	err = a.inTx(r.ctx, func(tx *gorm.DB) error {
-		id := name
+		var taken bool
+		if err := tx.Raw(`SELECT EXISTS (SELECT FROM "flow_flow" WHERE lower("title") = lower(?))`, cut(title, 200)).Row().Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return refuse(http.StatusConflict, "exists", "A flow with this title exists", detail{Path: "title", Code: "exists", Message: "exists"})
+		}
+		id := name // two titles can give the same name
 		for n := 2; ; n++ {
 			document["name"], document["title"] = id, title
 			draft, err := json.Marshal(document)
@@ -582,8 +603,13 @@ func (a *api) publish(r *request) (*response, error) {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(a.follow(tx, f.ID, n, d), tx.Exec(`UPDATE "flow_flow" SET "offered" = NULL WHERE "id" = ?`, f.ID).Error, a.noDraft(tx, f, nil)); err != nil {
+		if err := errors.Join(a.follow(tx, f.ID, n, d), tx.Exec(`UPDATE "flow_flow" SET "offered" = NULL WHERE "id" = ?`, f.ID).Error); err != nil {
 			return err
+		}
+		if !again(r) { // an older version once more is not what somebody is working on: that stays
+			if err := a.noDraft(tx, f, nil); err != nil {
+				return err
+			}
 		}
 		one, err := versionJSON(tx, f.ID, int64(n))
 		if err != nil {
@@ -602,19 +628,22 @@ func problemsError(problems []rules.Problem) error {
 		if p.Level != rules.LevelError {
 			continue
 		}
-		params := map[string]any{"step": null(p.Step), "field": null(p.Field)}
-		for k, v := range p.Params {
-			params[k] = v
-		}
-		details = append(details, detail{Path: strings.Trim(p.Step+"."+p.Field, "."), Code: p.Code, Message: p.Code, Params: params})
+		details = append(details, detail{Path: strings.Trim(p.Step+"."+p.Field, "."), Code: p.Code, Message: p.Code, Step: p.Step, Field: p.Field, Level: p.Level, Params: p.Params})
 	}
 	return refuse(http.StatusConflict, "problems", "The flow cannot run yet", details...)
+}
+
+// again says whether a version there is already is to be followed once more, instead of the draft.
+func again(r *request) bool {
+	raw, ok := r.body["version"]
+	return ok && string(raw) != "null"
 }
 
 // toPublish is the flow to be published. Whoever worked on an older version is told that there is a newer
 // one, unless they say that they know.
 func (a *api) toPublish(r *request, tx *gorm.DB, f *flowRow) (string, *rules.Document, error) {
-	if raw, ok := r.body["version"]; ok && string(raw) != "null" {
+	if again(r) {
+		raw := r.body["version"]
 		text, err := versionText(tx, f.ID, string(raw))
 		if err != nil {
 			return "", nil, err
@@ -759,7 +788,7 @@ func (a *api) listVersions(c *gin.Context) {
 			out = append(out, one)
 		}
 	}
-	reads(c, out, -1, err)
+	a.paged(c, out, err)
 }
 
 func (a *api) oneVersion(c *gin.Context) {

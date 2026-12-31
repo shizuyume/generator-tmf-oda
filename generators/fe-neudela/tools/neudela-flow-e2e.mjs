@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { canvasOf, stepOf, until } from './neudela-flow-page.mjs';
 import { FLOWS, RUNS, randomFlow, randomly } from './neudela-flow-samples.mjs';
 
 const argv = process.argv.slice(2);
@@ -31,7 +32,7 @@ if (!given) {
   app = { base: served.base, stop: () => { served.stop(); made.remove(); } };
 }
 const BASE = given ?? app.base;
-const API = option('--api') ?? (given ? '/api/flow/v1' : '/tmf-api/siteInspection/v1/of/flow');
+const API = option('--api') ?? '/api/flow/v1';
 /** The mock takes rights away when a cookie says so; a real service would need another person. */
 const mock = !given || await fetch(`${BASE}/__mock/state`).then((r) => r.ok, () => false);
 
@@ -51,9 +52,8 @@ const browser = await chromium.launch();
 const WIDTHS = { wide: { width: 1440, height: 900 }, middle: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
 
 async function enter(context) {
-  if (!given) return context.request.post(`${BASE}/tmf-api/siteInspection/v1/session`, { data: { login: 'ana', password: 'trial-password' } });
-  if (mock) return context.request.post(`${BASE}/__mock/enter`, { data: { login: process.env.FLOW_LOGIN ?? 'ana' } });
-  return context.request.post(`${BASE}/api/session`, { data: { login: process.env.FLOW_LOGIN, password: process.env.FLOW_PASSWORD } });
+  if (mock) return context.request.post(`${BASE}/__mock/enter`, { data: { login: process.env.FLOW_LOGIN ?? 'dewi' } });
+  return context.request.post(`${BASE}/api/people/v1/session`, { data: { login: process.env.FLOW_LOGIN, password: process.env.FLOW_PASSWORD } });
 }
 
 /** One part of the test: its own browser, its own flow, and what goes wrong on its pages. */
@@ -77,38 +77,20 @@ async function visitor({ width = 'wide', dark = false, may, lang } = {}) {
   };
   const v = {
     context, page, faults, allow, call,
-    panel: page.locator('.fw-panel'),
-    pop: page.locator('.fw-pop'),
-    dialog: page.locator('[role="dialog"][aria-modal="true"], .neuron-modal'),
-    /** A field of the panel, by its place in the step. */
-    field: (at) => page.locator(`.fw-panel [data-field="${at}"]`).first(),
-    /** What a value can be taken from, by its name: beside the name is what it is in the example. */
-    source: (name, within = page.locator('.fw-pop')) => within.locator('button.fw-pop__one', { has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) }).first(),
-    card: (id) => page.locator(`.fw-view [data-id="${id}"]`),
+    ...canvasOf(page),
     draft: async (id) => (await call('GET', `/flow/${id}/draft`)).body.document,
     /** Puts a flow into the draft behind the back of the page. */
     put: async (id, document) => { const { etag } = await call('GET', `/flow/${id}/draft`); await call('PUT', `/flow/${id}/draft`, { document: { ...document, name: id } }, { 'If-Match': etag }); },
-    create: async (title, from = { flow: FLOWS[0].name }) => (await call('POST', '/flow', { title, from }, { 'Idempotency-Key': crypto.randomUUID() })).body.id,
+    /** Without `from`: a copy of the first flow of the contract, as it is in force. */
+    create: async (title, from) => { const { version } = from ? {} : (await call('GET', `/flow/${FLOWS[0].name}`)).body; return (await call('POST', '/flow', { title, from: from ?? { flow: FLOWS[0].name, version: version.number } }, { 'Idempotency-Key': crypto.randomUUID() })).body.id; },
     publish: async (id, more = {}) => { const { etag } = await call('GET', `/flow/${id}/draft`); return (await call('POST', `/flow/${id}/publish`, { note: '', ...more }, { 'If-Match': etag, 'Idempotency-Key': crypto.randomUUID() })).body; },
     go: async (at) => { await page.goto(`${BASE}${at}`); await page.locator('.fw-card, .fw-row, .fw-flow, .fw-panel, .fw-empty').first().waitFor(); },
     build: async (id, more = '') => { await v.go(`/flow/${id}/build${more}`); },
-    button: (name, within = page) => within.getByRole('button', { name, exact: typeof name === 'string' }).first(),
-    /** The + on a way. */
-    plus: (spot) => page.locator(`[data-spot="${spot}"]`).first(),
-    /** Everything on screen is with the service. */
-    kept: async () => { await page.waitForTimeout(60); await page.locator('.fw-bar .fw-sign', { hasText: /^Tersimpan|^Saved|^Saves/ }).first().waitFor(); },
-    /** Chooses what the input at this place is filled with. */
-    from: async (at, name, group) => {
-      await v.field(at).locator('.fw-src').first().click();
-      await (group ? v.pop.locator(`section[aria-label="${group}"]`) : v.pop).locator('button.fw-pop__one', { has: page.locator(`span:text-is("${name}")`) }).first().click();
-    },
     shot: async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' }); },
     close: () => context.close(),
   };
   return v;
 }
-const until = async (ask, wanted, ms = 6000) => { const end = Date.now() + ms; for (;;) { const now = await ask(); if (wanted(now) || Date.now() > end) return now; await new Promise((r) => { setTimeout(r, 120); }); } };
-const stepOf = (d, id) => d.steps.find((s) => s.id === id);
 
 /**
  * A flow without what may differ between two people who put the same thing together: ids become titles, the order of
@@ -603,6 +585,7 @@ const parts = {
     await v.panel.getByText(/Langkah 1 dari/).waitFor();
     check('it begins with a real order', await v.panel.locator('.fw-pickone [aria-pressed="true"]').last().textContent().then((t) => /^ORD-/.test(t)));
     const chip = (name) => v.panel.locator('.fw-pickone button', { hasText: name }).first();
+    await v.example('ORD-202612-00066'); // a large one, of the examples of the application
     const end = async () => { await v.button('Sampai akhir').click().catch(() => {}); return title.textContent(); };
     same('approved: it comes to its end', await end(), 'Selesai');
     await v.button('Dari awal').click();
@@ -610,8 +593,9 @@ const parts = {
     check('…and says for whom it waits', /menunggu Manajer penjualan/.test(await v.panel.textContent()));
     await v.shot('trial');
     await chip('Tolak').click();
-    await until(async () => (await v.panel.textContent()), (t) => /Langkah 4 dari 7/.test(t));
+    await until(async () => (await v.panel.textContent()), (t) => /Langkah 4 dari 8/.test(t));
     same('turned down: another end', await until(end, (t) => t === 'Pesanan tidak disetujui'), 'Pesanan tidak disetujui');
+    check('…and what was done before is taken back, under a name of its own', /Lepas stok\s*Dikembalikan/.test(await v.panel.textContent()) && await v.card('reserve').evaluate((c) => c.classList.contains('is-undone')), await v.panel.textContent());
     await v.button('Dari awal').click();
     await next('Persetujuan manajer');
     await chip('Tidak dijawab').click();
@@ -620,13 +604,19 @@ const parts = {
     await next('Pesan stok');
     await chip('Stok tidak cukup').click();
     same('no stock: the order is held', await until(end, (t) => t === 'Pesanan ditahan'), 'Pesanan ditahan');
+    await v.button('Dari awal').click();
+    await next('Pesan stok');
+    await chip('Tidak ada jawaban').click();
+    await until(async () => (await v.panel.textContent()), (t) => /menunggu ditangani orang/.test(t));
+    check('no answer: it waits for somebody', /Langkah 2 dari 2/.test(await v.panel.textContent()), await v.panel.textContent());
     // a small order takes the other way
     await v.button('Dari awal').click();
     await next('Pesan stok');
     await chip('Berhasil').click();
-    await v.panel.locator('.fw-pickone button', { hasText: 'ORD-202612-00041' }).click();
+    await v.example('ORD-202612-00065');
     await until(async () => page.locator('.fw-card[data-id="approve"]').getAttribute('class'), (c) => /is-off/.test(c));
     check('a small order needs nobody', /is-off/.test(await v.card('approve').getAttribute('class')));
+    check('the record that was looked for is the one it is tried with', await chip('ORD-202612-00065').getAttribute('aria-pressed') === 'true');
     // one made up
     await v.button('Contoh lain').click();
     await v.panel.locator('.fw-field', { hasText: 'Nilai pesanan' }).locator('input').fill('99000000');
@@ -861,7 +851,7 @@ const parts = {
     await page.locator('.fw-row[data-id="make-bill"]').tap();
     await v.field('input.amount').locator('.fw-src').tap();
     const box = await v.pop.boundingBox();
-    check('what data comes from is at the bottom of the screen', box.width >= 388 && box.y + box.height > 820, box);
+    check('what data comes from is at the bottom of the screen, above the menu of the portal', box.width >= 388 && box.y + box.height > 760, box);
     await v.shot('phone-pick');
     await v.pop.locator('button.fw-pop__one', { has: page.locator('span:text-is("Nilai pesanan")') }).first().tap();
     await v.button('Selesai mengisi').tap();

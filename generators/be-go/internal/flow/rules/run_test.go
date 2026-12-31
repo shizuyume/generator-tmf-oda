@@ -490,11 +490,11 @@ func TestTry(t *testing.T) {
 		return out, trial
 	}
 	got, trial := try(5e6, map[string]TryAnswer{"reserve": {Refused: "not-enough"}})
-	if want := []string{"reserve refused PT0S → hold-order", "hold-order done PT0S → held", "held done PT0S → <nil>"}; !slices.Equal(got, want) || trial.End["as"] != "stopped" || trial.End["step"] != "held" {
+	if want := []string{"reserve refused PT0S → hold-order", "hold-order done PT0S → held"}; !slices.Equal(got, want) || trial.End["as"] != "stopped" || trial.End["step"] != "held" {
 		t.Errorf("%q %v", got, trial.End)
 	}
 	got, trial = try(12.5e6, map[string]TryAnswer{"approve": {Overdue: true}})
-	if want := []string{"reserve done PT0S → big-order", "big-order done PT0S → approve", "approve overdue P1D → put-back", "reserve done P1D → <nil>", "put-back done P1D → cancel-order", "cancel-order done P1D → refused", "refused done P1D → <nil>"}; !slices.Equal(got, want) {
+	if want := []string{"reserve done PT0S → big-order", "big-order done PT0S → approve", "approve overdue P1D → put-back", "reserve done P1D → <nil>", "put-back done P1D → cancel-order", "cancel-order done P1D → refused"}; !slices.Equal(got, want) || trial.End["step"] != "refused" {
 		t.Errorf("%q", got)
 	}
 	chose, _ := json.Marshal(trial.Steps[1]["chose"])
@@ -505,8 +505,20 @@ func TestTry(t *testing.T) {
 	if trial.End["as"] != "completed" || len(trial.Problems) != 0 {
 		t.Errorf("%v %v", trial.End, trial.Problems)
 	}
+	if outcome := fmt.Sprint(trial.Steps[2]["outcome"], trial.Steps[2]["row"]); outcome != "map[id:approved title:Setujui] <nil>" {
+		t.Errorf("%s", outcome)
+	}
 	purchase := Try(parse(t, flows(t)["pembelian-barang"]), catalog(t), purchase(), map[string]TryAnswer{"latest": {Rows: []any{object{"id": "po-7", "line": []any{object{"sku": "A"}}}}}}, began, jakarta, "id")
-	if purchase.End["as"] != "completed" {
+	if purchase.End["as"] != "completed" || !slices.ContainsFunc(purchase.Steps, func(s map[string]any) bool { return s["step"] == "check-line" && s["row"] == 1 }) {
 		t.Errorf("%v %+v", purchase.End, purchase.Problems)
+	}
+	if _, trial = try(5e6, map[string]TryAnswer{"make-bill": {Failed: true}}); trial.End != nil || len(trial.Problems) != 1 || trial.Problems[0].Code != "no-answer" || trial.Steps[3]["after"] != "PT1H" {
+		t.Errorf("nobody answers: %v %v %v", trial.End, trial.Problems, trial.Steps[3])
+	}
+	alone := clone(flows(t)["pesanan-sampai-tagihan"]).(map[string]any)
+	delete(alone["defaults"].(map[string]any), "refused")
+	delete(step(alone, "reserve"), "refused")
+	if undone := Try(parse(t, alone), catalog(t), order(5e6), map[string]TryAnswer{"reserve": {Refused: "no-stock"}}, began, jakarta, "id"); undone.End["as"] != Undone || undone.End["step"] != nil {
+		t.Errorf("everything is taken back, and there is no step it ends at: %v", undone.End)
 	}
 }

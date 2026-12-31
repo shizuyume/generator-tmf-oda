@@ -241,9 +241,11 @@ export interface Chose { branch: number | null; title?: string; because?: Becaus
 
 /** What a trial did, step by step. */
 export interface Tried {
-  end: { step: string | null; title: string; as: 'completed' | 'stopped' } | null;
+  /** `undone` = everything that was done is taken back, and it leads nowhere from there. */
+  end: { step: string | null; title: string; as: 'completed' | 'stopped' | 'undone' } | null;
   problems: Problem[];
-  steps: { step: string; title: string; type: string; result: string; refused?: Refusal; outcome?: { id: string; title: string }; chose?: Chose; input?: Shows[]; output?: Shows[]; after?: string; next?: string | null; row?: number | null }[];
+  /** `kind: undo` = the step is taken back, under the title of what does that. */
+  steps: { step: string; title: string; type: string; kind?: 'do' | 'undo'; result: string; refused?: Refusal; outcome?: { id: string; title: string }; chose?: Chose; input?: Shows[]; output?: Shows[]; after?: string; next?: string | null; row?: number | null }[];
 }
 /** What answers for what nobody can know beforehand: what an action does, what somebody decides, what is waited for. */
 export interface Answer { refused?: string; outcome?: string; overdue?: boolean; event?: Record<string, unknown>; output?: Record<string, unknown>; stopped?: boolean; none?: boolean; failed?: boolean }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleDot, CircleX, Info, Minus, Play, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleDot, CircleX, Info, Minus, Play, RotateCcw, Search, Undo2 } from 'lucide-react';
 import { NeuronButton } from 'neudela';
 import { ApiError, getErrorMessage, isAborted } from '../service/api';
 import { arrange, CARD_HEIGHT, SAYS_HEIGHT } from './arrange';
@@ -21,7 +21,7 @@ import type { Ctx } from './say';
 import { flows } from './service';
 import { actionOf } from './sources';
 import { START } from './types';
-import type { Answer, FlowInfo, Money, Step, Tried } from './types';
+import type { Answer, FlowInfo, Money, Problem, Step, Tried } from './types';
 import { WORDS, low } from './text';
 import { SCREEN } from './words';
 import type { View } from './useView';
@@ -31,6 +31,11 @@ import type { View } from './useView';
 
 const T = SCREEN.trial;
 type One = Tried['steps'][number];
+
+/** Where a process would wait for somebody (flow-api.md, 8), and what of that the flow itself has to put right. */
+const LACKS: Record<string, string> = { input: 'input-required', gone: 'action-gone' };
+const WAITS = new Set(['no-answer', 'refused', 'not-allowed', 'chosen', 'nobody', 'undo-failed', 'too-long', 'internal']);
+const lackWords = (ctx: Ctx, p: Problem) => (p.code === 'unclear' ? T.unclear(String(p.params?.title ?? '')) : problemWords(ctx, { ...p, code: LACKS[p.code] ?? p.code }));
 
 export default function Trial({ ctx, info, head, root, narrow, covering, shown, onShown, sample, onBack, onFix }: Readonly<{
   ctx: Ctx; info: FlowInfo; head: ReactNode; root: RefObject<HTMLDivElement | null>; narrow: boolean; covering: boolean; shown: 'picture' | 'list'; onShown: (to: 'picture' | 'list') => void;
@@ -81,6 +86,7 @@ export default function Trial({ ctx, info, head, root, narrow, covering, shown, 
     if (i === 0) return used?.name ?? '';
     const s = tried?.steps[i - 1];
     if (!s) return '';
+    if (s.kind === 'undo') return T.undone;
     if (s.refused) return `${WORDS.out.refused}: ${low(s.refused.title)}`;
     if (s.chose) return s.chose.title ?? WORDS.out.otherwise;
     if (s.outcome) return T.supposed(s.outcome.title);
@@ -88,22 +94,29 @@ export default function Trial({ ctx, info, head, root, narrow, covering, shown, 
     if (s.result === 'failed') return T.supposed(T.failed);
     if (s.result === 'none') return T.none2;
     if (s.result === 'stopped') return T.stopped;
+    if (s.result === 'stuck') return T.failed;
     return ctx.graph.steps.get(s.step)?.type === 'action' ? T.works : WORDS.run.doneOnly;
   }, [tried, used, ctx]);
   const mark = useCallback((x: string): Mark => {
     const i = passed.get(x);
     if (x === id) return stuck ? { is: 'wrong', icon: Info, words: SCREEN.trial.here } : { is: 'here', icon: Play, words: T.here };
+    if (i !== undefined && tried?.steps[i - 1]?.kind === 'undo') return { is: 'undone', icon: Undo2, words: said(i) };
     if (i !== undefined) return tried?.steps[i - 1]?.refused ? { is: 'refused', icon: CircleX, words: said(i) } : { is: 'done', icon: Check, words: said(i) };
     return ahead.has(x) ? { is: 'ahead', icon: CircleDot, words: WORDS.run.ahead } : { is: 'off', icon: Minus, words: WORDS.run.off };
   }, [passed, id, ahead, said, stuck, tried]);
   const p = useMemo(() => arrange(ctx.graph, { heightOf: () => CARD_HEIGHT + SAYS_HEIGHT }), [ctx.graph]);
+  /** Where on the way it is at a step of the flow: taking one back is none. */
+  const along = useMemo(() => way.map((_, i) => i).filter((i) => tried?.steps[i - 1]?.kind !== 'undo'), [way, tried]);
   const went = useCallback((line: Line): Went => {
-    const to = line.target;
-    for (let i = 1; i <= last; i += 1) if (way[i - 1] === line.from && way[i] === to && exitTaken(line, tried?.steps[i - 2])) return i <= here ? 'on' : undefined;
+    for (let k = 1; k < along.length; k += 1) {
+      const [from, to] = [along[k - 1], along[k]];
+      if (way[from] === line.from && way[to] === line.target && exitTaken(line, tried?.steps[from - 1])) return to <= here ? 'on' : undefined;
+    }
     // the last step leads to what every flow has: everything undone, or somebody
-    if (tried?.end && !tried.end.step && line.from === way[last] && line.target === tried.end.title && here === last) return 'on';
+    const leads = tried?.end?.as === 'undone' ? 'undo' : tried && !tried.end ? 'attention' : undefined;
+    if (leads && line.from === way[along.at(-1)!] && line.target === leads && here === last && exitTaken(line, tried?.steps[along.at(-1)! - 1])) return 'on';
     return 'off';
-  }, [way, last, here, tried]);
+  }, [way, along, last, here, tried]);
 
   const steps = way.slice(0, here + 1);
   const shared = { ctx, p, label: SCREEN.steps, onPick: (x: string) => { const i = way.lastIndexOf(x); if (i >= 0) goTo(i); }, mark };
@@ -114,10 +127,11 @@ export default function Trial({ ctx, info, head, root, narrow, covering, shown, 
     : (
       <>
         {here === 0 ? <ShownRows rows={fieldsRead(ctx).filter(([k]) => used?.data.start[k] !== undefined).map(([k, f]) => ({ title: f.title, type: f.type, value: used!.data.start[k] }))} fields={Object.fromEntries(fieldsRead(ctx).map(([, f]) => [f.title, f]))} /> : step && <Inside ctx={ctx} step={step} one={one} answer={answers[id]} onAnswer={answer} end={here === last ? tried?.end ?? null : undefined} />}
-        {stuck && tried.problems.slice(0, 3).map((problem, i) => (
-          <Box key={i} tone="warn">{T.stuck(titleOf(ctx.graph.steps.get(problem.step ?? '')) , problemWords(ctx, problem))}<span className="fw-box__acts">{fixesOf(ctx, problem).slice(0, 1).map((f) => <button key={f.label} type="button" className="fw-link" onClick={() => onFix(problem.step, f.field)}>{T.fix}</button>)}</span></Box>
+        {stuck && tried.problems.some((x) => WAITS.has(x.code)) && <Box tone="info">{T.ends.attention}</Box>}
+        {stuck && tried.problems.filter((x) => !WAITS.has(x.code)).slice(0, 3).map((problem, i) => (
+          <Box key={i} tone="warn">{T.stuck(titleOf(ctx.graph.steps.get(problem.step ?? '')), lackWords(ctx, problem))}<span className="fw-box__acts">{fixesOf(ctx, problem).slice(0, 1).map((f) => <button key={f.label} type="button" className="fw-link" onClick={() => onFix(problem.step, f.field)}>{T.fix}</button>)}</span></Box>
         ))}
-        {here === last && tried?.end && !tried.end.step && <Box tone="info">{T.ends[tried.end.title === 'attention' ? 'attention' : 'undo']}</Box>}
+        {here === last && tried?.end && !tried.end.step && <Box tone="info">{T.ends.undone}</Box>}
         <Section title={T.example}>
           <div className="fw-pickone">
             {[used, ...sample.all].filter((e, i, all): e is Example => !!e && all.findIndex((x) => x?.raw.id === e.raw.id && x?.own === e.own) === i).slice(0, 3).map((e) => <button key={`${String(e.own)}${e.raw.id}`} type="button" aria-pressed={e.raw.id === used?.raw.id && e.own === used?.own} onClick={() => { setExample(e); if (!e.own) sample.pick(e); }}>{[e.name, ...fieldsRead(ctx).filter(([k, f]) => f.type === 'money' && e.data.start[k] && !e.own).slice(0, 1).map(([k, f]) => shownWords(e.data.start[k], f))].join(', ')}</button>)}
@@ -128,8 +142,8 @@ export default function Trial({ ctx, info, head, root, narrow, covering, shown, 
           <ol className="fw-steps">
             {steps.map((x, i) => {
               const s = ctx.graph.steps.get(x);
-              const row = tried?.steps[i - 1]?.row;
-              return <li key={i} className={i === here ? 'is-now' : tried?.steps[i - 1]?.refused ? 'is-bad' : 'is-good'}><span>{i + 1}</span><div><button type="button" className="fw-link" onClick={() => goTo(i)}>{s ? titleOf(s) : startWords(ctx).title}</button>{row ? ` (${T.row(row)})` : ''}<small>{i === here ? T.here : s?.type === 'end' ? '' : said(i)}{later(tried?.steps, i)}</small></div></li>;
+              const { row, kind, title } = tried?.steps[i - 1] ?? {};
+              return <li key={i} className={i === here ? 'is-now' : tried?.steps[i - 1]?.refused ? 'is-bad' : 'is-good'}><span>{i + 1}</span><div><button type="button" className="fw-link" onClick={() => goTo(i)}>{kind === 'undo' ? title : s ? titleOf(s) : startWords(ctx).title}</button>{row ? ` (${T.row(row)})` : ''}<small>{i === here ? T.here : s?.type === 'end' ? '' : said(i)}{later(tried?.steps, i)}</small></div></li>;
             })}
           </ol>
         </Section>
@@ -152,7 +166,7 @@ export default function Trial({ ctx, info, head, root, narrow, covering, shown, 
         {shown === 'picture' ? <Picture {...shared} went={went} covered={covering && !narrow ? 388 : 0} viewRef={(v) => { view.current = v; }} /> : <Listing {...shared} picked={id} />}
         <Panel
           half={narrow}
-          title={picking ? T.pick : step ? titleOf(step) : id === START ? startWords(ctx).title : ''}
+          title={picking ? T.pick : one?.kind === 'undo' ? one.title : step ? titleOf(step) : id === START ? startWords(ctx).title : ''}
           sub={picking ? T.pickSub(sample.of || T.example) : tried ? T.step(here + 1, way.length) : undefined}
           sign={picking ? undefined : step ? <Tile ctx={ctx} step={step} /> : <TileOf type="start" icon="Zap" />}
           onClose={picking ? () => setPicking(false) : undefined}
@@ -177,6 +191,7 @@ const exitTaken = (line: Line, one: One | undefined) => {
   if (!one || line.exits.length === 0) return true;
   const names = line.exits.map((e) => e.name);
   if (one.refused) return names.includes(`refused.${one.refused.code}`) || names.includes('refused.other');
+  if (one.result === 'stuck') return names.some((n) => n === 'failed' || n.startsWith('refused.'));
   if (one.chose) return names.includes(one.chose.branch === null ? 'otherwise' : `branches.${one.chose.branch}`);
   if (one.result === 'overdue' || one.result === 'failed' || one.result === 'none' || one.result === 'stopped') return names.includes(one.result);
   return !names.some((n) => ['overdue', 'failed', 'none', 'stopped'].includes(n)) || names.length > 1;
@@ -199,6 +214,7 @@ function Inside({ ctx, step, one, answer, onAnswer, end }: Readonly<{ ctx: Ctx; 
       {!!one?.output?.length && <Section title={T.made}><ShownRows rows={one.output} /></Section>}
     </>
   );
+  if (one?.kind === 'undo') return rows;
   switch (step.type) {
     case 'action': {
       const refusals = actionOf(ctx.catalog, step.action)?.refusals ?? [];
