@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tmfoda/internal/flow/rules"
 )
 
 var update = flag.Bool("update", false, "write the copies the generated services get, and the flows the tests use")
@@ -61,6 +63,18 @@ func TestRulesUseTheContract(t *testing.T) {
 		text.WriteByte('\n')
 	}
 	same(t, "rules/testdata/flows.json", text.String())
+}
+
+// What GET /catalog says about the types of step, for the mock APIs of the portals.
+func TestTypesOfStepAreShared(t *testing.T) {
+	if _, err := os.Stat(shared); err != nil {
+		t.Skip(err)
+	}
+	data, err := json.MarshalIndent(map[string]any{"id": rules.Describe("id"), "en": rules.Describe("en")}, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, shared+"/steps.json", string(data)+"\n")
 }
 
 // The services have the rules too, word for word but for where the package `when` is. Not the tests:

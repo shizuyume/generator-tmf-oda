@@ -79,7 +79,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 
 | Permintaan | Guna |
 |---|---|
-| `GET /flow` · `GET /flow/{id}` | Daftar alur, atau satu alur. Saringan: `origin=yaml` (alur bawaan aplikasi, yang bisa disalin sebagai contoh), `start=manual`, dan `event=<nama kejadian>` |
+| `GET /flow` · `GET /flow/{id}` | Daftar alur, atau satu alur. Saringan: `origin=yaml` (alur bawaan aplikasi, yang bisa disalin sebagai contoh), `start=manual`, `event=<nama kejadian>`, dan `q` (kata di judul atau penjelasan) |
 | `POST /flow` | Alur baru: `{ title, from }` dengan `from` = `"empty"` atau `{ "flow", "version" }`. 201 |
 | `GET /flow/{id}/draft` · `PUT` · `DELETE` | Membaca, menyimpan, dan membuang draf |
 | `POST /flow/{id}/draft/check` | Memeriksa. Tanpa isi: draf yang tersimpan. Dengan `{ document }`: yang belum disimpan |
@@ -158,7 +158,12 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 
 `after` = waktu sejak proses dimulai (misalnya `P1D` setelah persetujuan yang tidak dijawab). Pada syarat ada `chose`, sama seperti di `GET /run/{id}`. Bila sebuah langkah tidak bisa dijalankan, `end` bernilai `null` dan `problems` menyebut sebabnya.
 
-**`POST /flow/{id}/publish`** dengan `If-Match` draf, dan `{ "note": "Batas jadi 10 juta" }` → 201 berisi versi. `{ "version": 2, "note": "…" }` menerbitkan lagi isi versi 2 sebagai versi baru. Bila ada versi yang lebih baru daripada yang disunting, 409 `behind`; kirim `"over": 4` untuk tetap menerbitkan di atas versi 4. Proses yang sedang berjalan tetap memakai versinya.
+- `start` = record seperti dijawab API component-nya, bukan dengan nama di daftar kemampuan. Untuk alur yang dimulai orang: jawaban atas `ask`.
+- Langkah selesai (`end`) tidak ada di `steps`; ia disebut di `end.step`. `end.as: undone` dengan `end.step: null` = semuanya dikembalikan, dan alurnya tidak menuju ke mana pun sesudah itu.
+- Pada persetujuan ada `outcome: { "id", "title" }`, di dalam `each` ada `row`, dan `kind: undo` = langkah itu dikembalikan, dengan judul pembatalannya.
+- `problems` memuat kode bagian 6, atau kode bagian 8 bila prosesnya akan menunggu orang (`no-answer`, `chosen`).
+
+**`POST /flow/{id}/publish`** dengan `If-Match` draf, dan `{ "note": "Batas jadi 10 juta" }` → 201 berisi versi. `{ "version": 2, "note": "…" }` menerbitkan lagi isi versi 2 sebagai versi baru; draf yang sedang disusun tetap ada. Bila ada versi yang lebih baru daripada yang disunting, 409 `behind`; kirim `"over": 4` untuk tetap menerbitkan di atas versi 4. Proses yang sedang berjalan tetap memakai versinya.
 
 ```json
 { "number": 4, "source": "canvas", "note": "Batas jadi 10 juta", "publishedAt": "2026-12-26T03:00:00Z", "publishedBy": { "id": "usr-sari", "name": "Sari" }, "runs": 0, "warnings": [ … ] }
@@ -270,6 +275,7 @@ Daftar yang sama untuk generator (`generators/shared/flow/access.json`). Tahap 1
 |---|---|
 | `waits: { "kind": "person" \| "time" \| "event" \| "flow", "who": [ … ], "title", "due" }` | `state: waiting` |
 | `lastAt`, `nextAt` | Aksi yang sedang diulang |
+| `refused: { "code", "title" }` | `state: refused`, bila component menyebut sebabnya |
 | `rows: { "total": 20, "done": 12, "stuck": 1 }` | Langkah `each` |
 | `skipped: { "by", "reason", "at" }` | Dilewati orang |
 | `undo.at`, `undo.why` | Sudah dikembalikan; tidak bisa dikembalikan |

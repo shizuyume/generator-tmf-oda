@@ -150,8 +150,9 @@ func (m *Machine) reply(v *Visit, s *Step, a TryAnswer) Answer {
 	case a.Refused != "":
 		return Answer{Kind: AnswerRefused, Code: a.Refused}
 	case a.Failed:
-		m.Now = m.Now.Add(40 * 24 * time.Hour) // longer than anything is repeated
-		return Answer{Kind: AnswerAway}
+		away := Answer{Kind: AnswerAway}
+		m.Now = m.Now.Add(m.patience(v, s, away)) // so long it is repeated
+		return away
 	case s.Type == "find":
 		rows := a.Rows
 		if rows == nil && a.Output != nil {

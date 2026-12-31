@@ -375,6 +375,12 @@ func TestDraftsAndPublishing(t *testing.T) {
 	if body := tried.json(t); tried.status != http.StatusOK || body["end"].(object)["as"] != "undone" {
 		t.Errorf("%d %s", tried.status, tried.body)
 	}
+	// what it begins with is a record as its own API has it, and the flow reads it by the names of the list
+	told := flow("tiga", onCreated, act("a", "note", "done", object{"input": object{"record": object{"from": "start"}, "text": object{"from": "start.maker"}}}), clone(done))
+	tried = s.asks(admin, "POST", "/flow/tiga/draft/try", object{"document": told, "start": object{"id": "t-1", "party": []any{object{"role": "maker", "name": "Rina"}}}})
+	if !strings.Contains(tried.body, `"value":"Rina"`) || tried.json(t)["end"].(object)["step"] != "done" {
+		t.Errorf("%d %s", tried.status, tried.body)
+	}
 	if g := s.asks(admin, "GET", "/flow/tiga/version/2/export", nil); g.status != http.StatusOK || !strings.Contains(g.body, "title: Tiga kali\n") {
 		t.Errorf("%d %s", g.status, g.body)
 	}

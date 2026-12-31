@@ -108,6 +108,8 @@ export default function Composer({ info, draft, catalog, failed, onCatalog, relo
     document.addEventListener('visibilitychange', seen);
     return () => { window.removeEventListener('online', now); document.removeEventListener('visibilitychange', seen); keeping.stop(); };
   }, [keeping, fixed]);
+  // a draft comes without what is wrong with it: it may have been left like that, or the app has changed since
+  useEffect(() => { if (!fixed) flows.check(info.id).then(({ problems: all }) => keeping.opened(all), () => {}); }, [keeping, fixed, info.id]);
   useUnsaved(!fixed && keeping.dirty);
   // the last change may still be on its way when somebody leaves: then there is nothing to ask
   useEffect(() => { if (question && !fixed) void keeping.flush().then((kept) => { if (kept) question.leave(); }); }, [question, keeping, fixed]);

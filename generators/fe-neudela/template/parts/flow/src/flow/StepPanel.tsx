@@ -178,7 +178,7 @@ function ActionFields({ step, onOther }: Readonly<{ step: Step; onOther: () => v
         <ul className="fw-rows">
           {action.refusals.map((r) => <li key={r.code} data-field="refused"><span>{r.title}</span><GoTo at={['refused', r.code]} to={step.refused?.[r.code]} label={r.title} usual={toUsual(step.refused?.other ?? defaults.refused ?? UNDO)} /></li>)}
           {step.refused?.other !== undefined && <li><span>{S.otherwise}</span><GoTo at={['refused', 'other']} to={step.refused.other} label={S.otherwise} usual={toUsual(defaults.refused ?? UNDO)} /></li>}
-          <li data-field="retry"><span>{S.silent}</span><span className="fw-muted">{S.again(spanWords(retry))}</span></li>
+          <li data-field="retry"><span>{S.silent}</span>{step.retry && !fixed ? <SpanInput label={S.silent} value={retry} onChange={(v) => set(['retry', 'for'], v, 'retry')} /> : <span className="fw-muted">{S.again(spanWords(retry))}</span>}</li>
           <li><span>{high(S.then)}</span><GoTo at={['failed']} to={step.failed} label={WORDS.out.failed} usual={toUsual(defaults.failed ?? 'attention')} /></li>
         </ul>
       </Section>
@@ -352,8 +352,8 @@ function ApprovalFields({ step }: Readonly<{ step: Step }>) {
               <div className="fw-goes"><span>{S.to}</span><GoTo at={['outcomes', i, 'next']} to={o.next} label={`${o.title ?? o.id}: ${S.goTo}`} /></div>
             </div>
           ))}
+          {!fixed && answers.length < MOST_WAYS.approval && <button type="button" className="fw-add" onClick={() => change(addWay(d, id))}><Plus size={16} aria-hidden="true" />{S.addAnswer}</button>}
         </div>
-        {!fixed && answers.length < MOST_WAYS.approval && <button type="button" className="fw-add" onClick={() => change(addWay(d, id))}><Plus size={16} aria-hidden="true" />{S.addAnswer}</button>}
       </Section>
       <Section title={S.aboutStep}><NameField step={step} /></Section>
     </>

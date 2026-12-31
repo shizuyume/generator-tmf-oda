@@ -29,6 +29,12 @@ export function canvasOf(page) {
       await panel.locator('input[type="search"]').fill(number);
       await panel.locator('.fw-opt', { hasText: number }).click();
     },
+    /** A step to add, by its name, while the panel offers them. */
+    offer: (name) => panel.locator('.fw-opt', { has: page.locator(`strong:text-is("${name}")`) }).first(),
+    /** The step that is open in the panel. */
+    picked: () => page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id),
+    /** How a step of a process or a trial looks on the picture, and what is said about it. */
+    looks: async (step) => { const c = page.locator(`.fw-view [data-id="${step}"]`); return { is: /is-(\w+)/.exec((await c.getAttribute('class')).replace(/is-(picked|long)/g, ''))?.[1], words: (await c.locator('.fw-card__say').textContent()).trim() }; },
     /** Chooses what the input at this place is filled with. */
     from: async (at, name, group) => {
       await field(at).locator('.fw-src').first().click();

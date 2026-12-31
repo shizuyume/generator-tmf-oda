@@ -54,7 +54,7 @@ var boxCapabilities = func() []byte {
 	list := object{
 		"apiVersion": "capabilities/v1", "component": "box", "title": "Kotak", "language": "id", "source": object{"domain": "box"}, "revision": "0123456789abcdef", "basePath": "/api/box/v1",
 		"resources": object{"thing": object{"title": "Benda", "nameField": []any{"name"}, "path": "/thing", "fields": object{
-			"name": field("text", "Nama", nil), "state": field("text", "Status", nil), "count": field("integer", "Jumlah", nil), "price": field("money", "Harga", nil), "secret": field("text", "Rahasia", nil),
+			"name": field("text", "Nama", nil), "state": field("text", "Status", nil), "count": field("integer", "Jumlah", nil), "price": field("money", "Harga", nil), "maker": field("text", "Pembuat", object{"at": "party[role=maker].name"}), "secret": field("text", "Rahasia", nil),
 			"owner": field("reference", "Pemilik", object{"to": nil, "personal": true}), "line": field("list", "Isi", object{"of": object{"sku": field("text", "Kode", nil), "count": field("integer", "Jumlah", nil)}})}}},
 		"events": object{"box.thing.created": event("Benda dibuat", "created", "Create"), "box.thing.changed": event("Benda berubah", "changed", "AttributeValueChange"),
 			"box.thing.stateChanged": event("Status benda berubah", "stateChanged", "StateChange")},

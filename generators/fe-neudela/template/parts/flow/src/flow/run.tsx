@@ -53,7 +53,8 @@ export function RunPicture({ run, picked, onPick, say }: Readonly<{ run: Run; pi
     const all = visits.get(id);
     if (!all) return ahead.has(id) ? mine('ahead', WORDS.run.ahead) : mine('off', WORDS.run.off);
     const { is, words } = stateOf(all);
-    return mine(is, say?.(all.at(-1)!) ?? words);
+    // the page of the process says what a step waits for; one that takes back others waits for nobody
+    return mine(is, (all.at(-1)!.type === 'undo' ? undefined : say?.(all.at(-1)!)) ?? words);
   }, [visits, ahead, run, say]);
 
   const went = useCallback((line: Line): Went => {
@@ -68,7 +69,8 @@ export function RunPicture({ run, picked, onPick, say }: Readonly<{ run: Run; pi
   }, [run, visits, over, now, ahead, ctx.graph]);
 
   const T = WORDS.run;
-  const first = now.find((id) => visits.get(id)!.at(-1)!.state === 'stuck') ?? now[0] ?? [...visits.keys()].filter((id) => p.places.has(id)).at(-1);
+  // what could not be taken back is over as a step, and is what somebody has to look at
+  const first = [...visits].find(([id, all]) => p.places.has(id) && stateOf(all).is === 'stuck')?.[0] ?? now[0] ?? [...visits.keys()].filter((id) => p.places.has(id)).at(-1);
   return (
     <div className="lab-page fw">
       <div className="fw-run">

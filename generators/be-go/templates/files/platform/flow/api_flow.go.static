@@ -568,6 +568,9 @@ func (a *api) tryDraft(r *request) (*response, error) {
 	if start == nil {
 		start = map[string]any{}
 	}
+	if d.Start.Event != "" { // a record as its own API gives it, as an event brings it
+		start = a.facts(d.Start.Event, start)
+	}
 	return said(http.StatusOK, rules.Try(d, cat, start, answers, time.Now().UTC().Truncate(time.Millisecond), a.Zone, a.Language))
 }
 

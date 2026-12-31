@@ -129,7 +129,7 @@ export function liveApp({ app = 'penjualan', folder, split = false }) {
   function people({ visit }) {
     const received = []; // what the browser got, to look for secrets in it
     const refused = []; // requests that were answered with an error nobody expected
-    /** At the page where one signs in; `expected` = the beginnings of addresses whose errors belong to what is tried. */
+    /** At the page where one signs in; `expected` = errors that belong to what is tried, by how their address begins, or `409 POST /address`. */
     async function open(route = '/', { expected = [], ...options } = {}) {
       const page = await visit(base, options);
       const context = page.context();
@@ -137,7 +137,8 @@ export function liveApp({ app = 'penjualan', folder, split = false }) {
         const url = res.url().slice(base.length);
         if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
         // before anybody has signed in the portal has to ask who they are
-        if (res.status() >= 400 && !(res.status() === 401 && url === '/api/people/v1/access') && !expected.some((x) => url.startsWith(x))) refused.push(`${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`);
+        const said = `${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`;
+        if (res.status() >= 400 && !(res.status() === 401 && url === '/api/people/v1/access') && !expected.some((x) => url.startsWith(x) || said.startsWith(x))) refused.push(said);
         const body = await res.text().catch(() => '');
         received.push([url, `${body}\n${JSON.stringify(res.headers())}`]);
       });
