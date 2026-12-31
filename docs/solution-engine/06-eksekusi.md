@@ -138,6 +138,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | 6.3 (4.T6) | Hak orang atas semua component di satu matriks, dengan hak awal dari `identity.grants`. Diuji di PostgreSQL dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 4.T3, 4.T7, 4.T13 (Penjualan) | Portal ikut dihasilkan, dijalankan, dan masuk image. Diuji di browser dengan service sungguhan dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 5.T12, 5.T13 (Penjualan) | Kanvas di portal hasil generate, terhadap mesin alur sungguhan di PostgreSQL, dalam satu proses dan terpisah. Rinciannya di [05-kanvas.md](05-kanvas.md) bagian 12 |
+| 4.T13 (Penjualan) dan uji penutup | Portal di service sungguhan: 136 pemeriksaan dalam satu proses, 153 terpisah. Keenam hal di bagian 7 terbukti di Penjualan |
 
 ## 7. Selesai bila pemilik bisa
 
@@ -147,3 +148,5 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 4. Melihat pesanan itu berjalan sendiri: stok ditahan, disetujui bila besar, tagihan terbit; dan dibatalkan dengan benar bila stok kurang atau ditolak.
 5. Mengubah batas persetujuan di kanvas, mencobanya, menerbitkannya, dan melihat akibatnya pada pesanan berikutnya.
 6. Memeriksa tabelnya di PostgreSQL: berawalan component, tanpa JSON di luar pengecualian.
+
+**Terbukti di Penjualan, 31 Desember,** di PostgreSQL tanpa RabbitMQ: 1 sampai 4 lewat `portal-live.mjs`, 5 lewat `flow-live.mjs`. Untuk 6, dari database kosong `run --seed` memasukkan 14 pesanan: 9 sampai tagihan, 3 menunggu persetujuan, 2 ditahan karena stok kurang. Tabel kelima component TMF berawalan namanya, dan ke-28 kolom `jsonb`-nya hanya `value_object`, pengecualian N8. Belum terbukti: aplikasi B, RabbitMQ, Docker, dan Keycloak sungguhan.
