@@ -4,7 +4,7 @@ package accessreviewitem
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
@@ -91,9 +91,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.AccessReviewItem, c Chan
 	if err := tx.Model(&model.AccessReviewItem{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toAccessReviewItemResponse(m, "")
 	changed := !sameJSON(before, after)
@@ -121,95 +121,20 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeAccessReviewItem(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.UserSnapshot.Set {
-		out["user_snapshot"] = nil
-		if in.UserSnapshot.Has() && strings.TrimSpace(in.UserSnapshot.V) != "" {
-			out["user_snapshot"], there["userSnapshot"] = in.UserSnapshot.V, true
-		}
-	}
-	if in.RoleSnapshot.Set {
-		out["role_snapshot"] = nil
-		if in.RoleSnapshot.Has() && strings.TrimSpace(in.RoleSnapshot.V) != "" {
-			out["role_snapshot"], there["roleSnapshot"] = in.RoleSnapshot.V, true
-		}
-	}
-	if in.PermissionSnapshot.Set {
-		out["permission_snapshot"] = nil
-		if in.PermissionSnapshot.Has() && strings.TrimSpace(in.PermissionSnapshot.V) != "" {
-			out["permission_snapshot"], there["permissionSnapshot"] = in.PermissionSnapshot.V, true
-		}
-	}
-	if in.ScopeSnapshot.Set {
-		out["scope_snapshot"] = nil
-		if in.ScopeSnapshot.Has() && strings.TrimSpace(in.ScopeSnapshot.V) != "" {
-			out["scope_snapshot"], there["scopeSnapshot"] = in.ScopeSnapshot.V, true
-		}
-	}
-	if in.AssignmentSnapshot.Set {
-		out["assignment_snapshot"] = nil
-		if in.AssignmentSnapshot.Has() && strings.TrimSpace(in.AssignmentSnapshot.V) != "" {
-			out["assignment_snapshot"], there["assignmentSnapshot"] = in.AssignmentSnapshot.V, true
-		}
-	}
-	if in.Decision.Set {
-		out["decision"] = nil
-		if in.Decision.Has() && strings.TrimSpace(in.Decision.V) != "" {
-			out["decision"], there["decision"] = in.Decision.V, true
-		}
-	}
-	if in.Note.Set {
-		out["note"] = nil
-		if in.Note.Has() && strings.TrimSpace(in.Note.V) != "" {
-			out["note"], there["note"] = in.Note.V, true
-		}
-	}
-	if in.DecidedAt.Set {
-		out["decided_at"] = nil
-		if in.DecidedAt.Has() {
-			out["decided_at"], there["decidedAt"] = in.DecidedAt.V, true
-		}
-	}
-	if in.FollowUpStatus.Set {
-		out["follow_up_status"] = nil
-		if in.FollowUpStatus.Has() && strings.TrimSpace(in.FollowUpStatus.V) != "" {
-			out["follow_up_status"], there["followUpStatus"] = in.FollowUpStatus.V, true
-		}
-	}
-	if in.FollowUpNote.Set {
-		out["follow_up_note"] = nil
-		if in.FollowUpNote.Has() && strings.TrimSpace(in.FollowUpNote.V) != "" {
-			out["follow_up_note"], there["followUpNote"] = in.FollowUpNote.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.AccessReview.Set {
-		out["access_review_id"] = nil
-		if in.AccessReview.Has() && in.AccessReview.V.ID.Has() {
-			there["accessReview"] = true
-			if id := attach("access_review", in.AccessReview.V.ID.V, "accessReview", true); id != nil {
-				out["access_review_id"] = *id
-			}
-		}
-	}
-	if in.UserAccessMapping.Set {
-		out["user_access_mapping_id"] = nil
-		if in.UserAccessMapping.Has() && in.UserAccessMapping.V.ID.Has() {
-			there["userAccessMapping"] = true
-			if id := attach("user_access_mapping", in.UserAccessMapping.V.ID.V, "userAccessMapping", true); id != nil {
-				out["user_access_mapping_id"] = *id
-			}
-		}
-	}
-	if in.Reviewer.Set {
-		out["reviewer_id"] = nil
-		if in.Reviewer.Has() && in.Reviewer.V.ID.Has() {
-			there["reviewer"] = true
-			if id := attach("app_user", in.Reviewer.V.ID.V, "reviewer", true); id != nil {
-				out["reviewer_id"] = *id
-			}
-		}
-	}
+	there["userSnapshot"] = jsonx.Give(out, "user_snapshot", in.UserSnapshot)
+	there["roleSnapshot"] = jsonx.Give(out, "role_snapshot", in.RoleSnapshot)
+	there["permissionSnapshot"] = jsonx.Give(out, "permission_snapshot", in.PermissionSnapshot)
+	there["scopeSnapshot"] = jsonx.Give(out, "scope_snapshot", in.ScopeSnapshot)
+	there["assignmentSnapshot"] = jsonx.Give(out, "assignment_snapshot", in.AssignmentSnapshot)
+	there["decision"] = jsonx.Give(out, "decision", in.Decision)
+	there["note"] = jsonx.Give(out, "note", in.Note)
+	there["decidedAt"] = jsonx.Give(out, "decided_at", in.DecidedAt)
+	there["followUpStatus"] = jsonx.Give(out, "follow_up_status", in.FollowUpStatus)
+	there["followUpNote"] = jsonx.Give(out, "follow_up_note", in.FollowUpNote)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["accessReview"] = b.assign(out, "access_review_id", in.AccessReview, "access_review", "accessReview", true)
+	there["userAccessMapping"] = b.assign(out, "user_access_mapping_id", in.UserAccessMapping, "user_access_mapping", "userAccessMapping", true)
+	there["reviewer"] = b.assign(out, "reviewer_id", in.Reviewer, "app_user", "reviewer", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -4,11 +4,11 @@ package clientregistration
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.ClientRegistration, c Ch
 	if err := tx.Model(&model.ClientRegistration{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toClientRegistrationResponse(m, "")
 	changed := !sameJSON(before, after)
@@ -129,71 +129,17 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeClientRegistration(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.PicName.Set {
-		out["pic_name"] = nil
-		if in.PicName.Has() && strings.TrimSpace(in.PicName.V) != "" {
-			out["pic_name"], there["picName"] = in.PicName.V, true
-		}
-	}
-	if in.Email.Set {
-		out["email"] = nil
-		if in.Email.Has() && strings.TrimSpace(in.Email.V) != "" {
-			out["email"], there["email"] = in.Email.V, true
-		}
-	}
-	if in.Phone.Set {
-		out["phone"] = nil
-		if in.Phone.Has() && strings.TrimSpace(in.Phone.V) != "" {
-			out["phone"], there["phone"] = in.Phone.V, true
-		}
-	}
-	if in.Address.Set {
-		out["address"] = nil
-		if in.Address.Has() && strings.TrimSpace(in.Address.V) != "" {
-			out["address"], there["address"] = in.Address.V, true
-		}
-	}
-	if in.DocumentProof.Set {
-		out["document_proof"] = nil
-		if in.DocumentProof.Has() && strings.TrimSpace(in.DocumentProof.V) != "" {
-			out["document_proof"], there["documentProof"] = in.DocumentProof.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.ValidatedAt.Set {
-		out["validated_at"] = nil
-		if in.ValidatedAt.Has() {
-			out["validated_at"], there["validatedAt"] = in.ValidatedAt.V, true
-		}
-	}
-	if in.RejectedReason.Set {
-		out["rejected_reason"] = nil
-		if in.RejectedReason.Has() && strings.TrimSpace(in.RejectedReason.V) != "" {
-			out["rejected_reason"], there["rejectedReason"] = in.RejectedReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.ValidatedBy.Set {
-		out["validated_by_id"] = nil
-		if in.ValidatedBy.Has() && in.ValidatedBy.V.ID.Has() {
-			there["validatedBy"] = true
-			if id := attach("app_user", in.ValidatedBy.V.ID.V, "validatedBy", true); id != nil {
-				out["validated_by_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["picName"] = jsonx.Give(out, "pic_name", in.PicName)
+	there["email"] = jsonx.Give(out, "email", in.Email)
+	there["phone"] = jsonx.Give(out, "phone", in.Phone)
+	there["address"] = jsonx.Give(out, "address", in.Address)
+	there["documentProof"] = jsonx.Give(out, "document_proof", in.DocumentProof)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["validatedAt"] = jsonx.Give(out, "validated_at", in.ValidatedAt)
+	there["rejectedReason"] = jsonx.Give(out, "rejected_reason", in.RejectedReason)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["validatedBy"] = b.assign(out, "validated_by_id", in.ValidatedBy, "app_user", "validatedBy", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

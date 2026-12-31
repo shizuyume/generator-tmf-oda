@@ -4,11 +4,11 @@ package notification
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.Notification, c Change) 
 	if err := tx.Model(&model.Notification{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toNotificationResponse(m, "")
 	changed := !sameJSON(before, after)
@@ -126,53 +126,14 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeNotification(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Message.Set {
-		out["message"] = nil
-		if in.Message.Has() && strings.TrimSpace(in.Message.V) != "" {
-			out["message"], there["message"] = in.Message.V, true
-		}
-	}
-	if in.Category.Set {
-		out["category"] = nil
-		if in.Category.Has() && strings.TrimSpace(in.Category.V) != "" {
-			out["category"], there["category"] = in.Category.V, true
-		}
-	}
-	if in.EmailedAt.Set {
-		out["emailed_at"] = nil
-		if in.EmailedAt.Has() {
-			out["emailed_at"], there["emailedAt"] = in.EmailedAt.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.ReadAt.Set {
-		out["read_at"] = nil
-		if in.ReadAt.Has() {
-			out["read_at"], there["readAt"] = in.ReadAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Recipient.Set {
-		out["recipient_id"] = nil
-		if in.Recipient.Has() && in.Recipient.V.ID.Has() {
-			there["recipient"] = true
-			if id := attach("app_user", in.Recipient.V.ID.V, "recipient", true); id != nil {
-				out["recipient_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["message"] = jsonx.Give(out, "message", in.Message)
+	there["category"] = jsonx.Give(out, "category", in.Category)
+	there["emailedAt"] = jsonx.Give(out, "emailed_at", in.EmailedAt)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["readAt"] = jsonx.Give(out, "read_at", in.ReadAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["recipient"] = b.assign(out, "recipient_id", in.Recipient, "app_user", "recipient", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

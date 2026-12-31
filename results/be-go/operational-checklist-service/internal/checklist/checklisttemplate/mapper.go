@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -31,17 +32,9 @@ func (in *checklistTemplateInput) toModel(b *builder) *model.ChecklistTemplate {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("new")
-	}
-	if in.StatusReason.Has() {
-		m.StatusReason = ptr(in.StatusReason.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.Status = in.Status.Or("new")
+	m.StatusReason = in.StatusReason.Ptr()
 	return m
 }
 

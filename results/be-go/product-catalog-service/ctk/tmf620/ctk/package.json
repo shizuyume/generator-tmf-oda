@@ -10,5 +10,10 @@
   "dependencies": {
     "newman": "^6.2.1",
     "newman-reporter-html": "^1.0.5"
+  },
+  "overrides": {
+    "newman-reporter-html": {
+      "newman": "$newman"
+    }
   }
 }

@@ -4,11 +4,11 @@ package floor
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.Floor, c Change) (*Floor
 	if err := tx.Model(&model.Floor{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,41 +132,12 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeFloor(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Sequence.Set {
-		out["sequence"] = nil
-		if in.Sequence.Has() {
-			out["sequence"], there["sequence"] = in.Sequence.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.StatusReason.Set {
-		out["status_reason"] = nil
-		if in.StatusReason.Has() && strings.TrimSpace(in.StatusReason.V) != "" {
-			out["status_reason"], there["statusReason"] = in.StatusReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Building.Set {
-		out["building_id"] = nil
-		if in.Building.Has() && in.Building.V.ID.Has() {
-			there["building"] = true
-			if id := attach("building", in.Building.V.ID.V, "building", true); id != nil {
-				out["building_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["sequence"] = jsonx.Give(out, "sequence", in.Sequence)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["statusReason"] = jsonx.Give(out, "status_reason", in.StatusReason)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["building"] = b.assign(out, "building_id", in.Building, "building", "building", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

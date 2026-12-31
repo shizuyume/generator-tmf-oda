@@ -9,6 +9,7 @@ import (
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/files"
+	"example.com/tmf/jahra-talent-management-service/internal/platform/jsonx"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -18,6 +19,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -32,68 +57,26 @@ func (in *employeeRequestInput) toModel(b *builder) *model.EmployeeRequest {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.RequestType.Has() {
-		m.RequestType = ptr(in.RequestType.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.StartTime.Has() {
-		m.StartTime = ptr(in.StartTime.V)
-	}
-	if in.EndTime.Has() {
-		m.EndTime = ptr(in.EndTime.V)
-	}
-	if in.ClockInTime.Has() {
-		m.ClockInTime = ptr(in.ClockInTime.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
-	if in.TotalDays.Has() {
-		m.TotalDays = ptr(in.TotalDays.V)
-	}
-	if in.TotalHours.Has() {
-		m.TotalHours = ptr(in.TotalHours.V)
-	}
-	if in.Document.Has() {
-		m.Document = ptr(in.Document.V)
-	}
-	if in.Photo.Has() {
-		m.Photo = ptr(in.Photo.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("pending")
-	}
-	if in.DecidedAt.Has() {
-		m.DecidedAt = ptr(in.DecidedAt.V)
-	}
-	if in.RejectedReason.Has() {
-		m.RejectedReason = ptr(in.RejectedReason.V)
-	}
-	if in.Employee.Has() && in.Employee.V.ID.Has() {
-		m.EmployeeID = b.attach("app_user", in.Employee.V.ID.V, "employee", true)
-	}
-	if in.Approver.Has() && in.Approver.V.ID.Has() {
-		m.ApproverID = b.attach("app_user", in.Approver.V.ID.V, "approver", false)
-	}
-	if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-		m.AssignmentID = b.attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", false)
-	}
-	if in.Client.Has() && in.Client.V.ID.Has() {
-		m.ClientID = b.attach("client_company", in.Client.V.ID.V, "client", false)
-	}
-	if in.DecidedBy.Has() && in.DecidedBy.V.ID.Has() {
-		m.DecidedByID = b.attach("app_user", in.DecidedBy.V.ID.V, "decidedBy", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.RequestType = in.RequestType.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.StartTime = in.StartTime.Ptr()
+	m.EndTime = in.EndTime.Ptr()
+	m.ClockInTime = in.ClockInTime.Ptr()
+	m.Description = in.Description.Ptr()
+	m.TotalDays = in.TotalDays.Ptr()
+	m.TotalHours = in.TotalHours.Ptr()
+	m.Document = in.Document.Ptr()
+	m.Photo = in.Photo.Ptr()
+	m.Status = in.Status.Or("pending")
+	m.DecidedAt = in.DecidedAt.Ptr()
+	m.RejectedReason = in.RejectedReason.Ptr()
+	m.EmployeeID = b.refer(in.Employee, "app_user", "employee", true)
+	m.ApproverID = b.refer(in.Approver, "app_user", "approver", false)
+	m.AssignmentID = b.refer(in.Assignment, "client_talent_assignment", "assignment", false)
+	m.ClientID = b.refer(in.Client, "client_company", "client", false)
+	m.DecidedByID = b.refer(in.DecidedBy, "app_user", "decidedBy", false)
 	return m
 }
 

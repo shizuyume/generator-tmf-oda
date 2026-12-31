@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,50 +56,20 @@ func (in *checklistInstanceInput) toModel(b *builder) *model.ChecklistInstance {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.PeriodDate.Has() {
-		m.PeriodDate = ptr(in.PeriodDate.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("Not Started")
-	}
-	if in.SlotName.Has() {
-		m.SlotName = ptr(in.SlotName.V)
-	}
-	if in.AvailableAt.Has() {
-		m.AvailableAt = ptr(in.AvailableAt.V)
-	}
-	if in.DueAt.Has() {
-		m.DueAt = ptr(in.DueAt.V)
-	}
-	if in.CutoffAt.Has() {
-		m.CutoffAt = ptr(in.CutoffAt.V)
-	}
-	if in.CancelReason.Has() {
-		m.CancelReason = ptr(in.CancelReason.V)
-	}
-	if in.TemplateVersion.Has() && in.TemplateVersion.V.ID.Has() {
-		m.TemplateVersionID = b.attach("template_version", in.TemplateVersion.V.ID.V, "templateVersion", true)
-	}
-	if in.TemplateAssignment.Has() && in.TemplateAssignment.V.ID.Has() {
-		m.TemplateAssignmentID = b.attach("template_assignment", in.TemplateAssignment.V.ID.V, "templateAssignment", false)
-	}
-	if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-		m.DivisionBuildingID = b.attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", true)
-	}
-	if in.Floor.Has() && in.Floor.V.ID.Has() {
-		m.FloorID = b.attach("floor", in.Floor.V.ID.V, "floor", false)
-	}
-	if in.Area.Has() && in.Area.V.ID.Has() {
-		m.AreaID = b.attach("area", in.Area.V.ID.V, "area", false)
-	}
-	if in.Assignee.Has() && in.Assignee.V.ID.Has() {
-		m.AssigneeID = b.attach("app_user", in.Assignee.V.ID.V, "assignee", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.PeriodDate = in.PeriodDate.Ptr()
+	m.Status = in.Status.Or("Not Started")
+	m.SlotName = in.SlotName.Ptr()
+	m.AvailableAt = in.AvailableAt.Ptr()
+	m.DueAt = in.DueAt.Ptr()
+	m.CutoffAt = in.CutoffAt.Ptr()
+	m.CancelReason = in.CancelReason.Ptr()
+	m.TemplateVersionID = b.refer(in.TemplateVersion, "template_version", "templateVersion", true)
+	m.TemplateAssignmentID = b.refer(in.TemplateAssignment, "template_assignment", "templateAssignment", false)
+	m.DivisionBuildingID = b.refer(in.DivisionBuilding, "division_building", "divisionBuilding", true)
+	m.FloorID = b.refer(in.Floor, "floor", "floor", false)
+	m.AreaID = b.refer(in.Area, "area", "area", false)
+	m.AssigneeID = b.refer(in.Assignee, "app_user", "assignee", false)
 	return m
 }
 

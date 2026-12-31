@@ -9,6 +9,7 @@ import (
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
 	"example.com/tmf/operational-checklist-service/internal/platform/files"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -32,32 +33,14 @@ func (in *appUserInput) toModel(b *builder) *model.AppUser {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.EmployeeNumber.Has() {
-		m.EmployeeNumber = ptr(in.EmployeeNumber.V)
-	}
-	if in.LoginName.Has() {
-		m.LoginName = ptr(in.LoginName.V)
-	}
-	if in.Email.Has() {
-		m.Email = ptr(in.Email.V)
-	}
-	if in.Photo.Has() {
-		m.Photo = ptr(in.Photo.V)
-	}
-	if in.Phone.Has() {
-		m.Phone = ptr(in.Phone.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("active")
-	}
-	if in.StatusReason.Has() {
-		m.StatusReason = ptr(in.StatusReason.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.EmployeeNumber = in.EmployeeNumber.Ptr()
+	m.LoginName = in.LoginName.Ptr()
+	m.Email = in.Email.Ptr()
+	m.Photo = in.Photo.Ptr()
+	m.Phone = in.Phone.Ptr()
+	m.Status = in.Status.Or("active")
+	m.StatusReason = in.StatusReason.Ptr()
 	return m
 }
 

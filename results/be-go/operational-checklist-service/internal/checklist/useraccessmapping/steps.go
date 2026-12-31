@@ -4,11 +4,11 @@ package useraccessmapping
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -95,9 +95,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.UserAccessMapping, c Cha
 	if err := tx.Model(&model.UserAccessMapping{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := complete(m); err != nil {
 		return nil, err
@@ -140,83 +140,17 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeUserAccessMapping(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.ScopeType.Set {
-		out["scope_type"] = nil
-		if in.ScopeType.Has() && strings.TrimSpace(in.ScopeType.V) != "" {
-			out["scope_type"], there["scopeType"] = in.ScopeType.V, true
-		}
-	}
-	if in.StartDate.Set {
-		out["start_date"] = nil
-		if in.StartDate.Has() {
-			out["start_date"], there["startDate"] = in.StartDate.V, true
-		}
-	}
-	if in.EndDate.Set {
-		out["end_date"] = nil
-		if in.EndDate.Has() {
-			out["end_date"], there["endDate"] = in.EndDate.V, true
-		}
-	}
-	if in.Reason.Set {
-		out["reason"] = nil
-		if in.Reason.Has() && strings.TrimSpace(in.Reason.V) != "" {
-			out["reason"], there["reason"] = in.Reason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.User.Set {
-		out["user_id"] = nil
-		if in.User.Has() && in.User.V.ID.Has() {
-			there["user"] = true
-			if id := attach("app_user", in.User.V.ID.V, "user", true); id != nil {
-				out["user_id"] = *id
-			}
-		}
-	}
-	if in.Role.Set {
-		out["role_id"] = nil
-		if in.Role.Has() && in.Role.V.ID.Has() {
-			there["role"] = true
-			if id := attach("role", in.Role.V.ID.V, "role", true); id != nil {
-				out["role_id"] = *id
-			}
-		}
-	}
-	if in.DivisionBuilding.Set {
-		out["division_building_id"] = nil
-		if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-			there["divisionBuilding"] = true
-			if id := attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", true); id != nil {
-				out["division_building_id"] = *id
-			}
-		}
-	}
-	if in.Division.Set {
-		out["division_id"] = nil
-		if in.Division.Has() && in.Division.V.ID.Has() {
-			there["division"] = true
-			if id := attach("division", in.Division.V.ID.V, "division", true); id != nil {
-				out["division_id"] = *id
-			}
-		}
-	}
-	if in.Building.Set {
-		out["building_id"] = nil
-		if in.Building.Has() && in.Building.V.ID.Has() {
-			there["building"] = true
-			if id := attach("building", in.Building.V.ID.V, "building", true); id != nil {
-				out["building_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["scopeType"] = jsonx.Give(out, "scope_type", in.ScopeType)
+	there["startDate"] = jsonx.Give(out, "start_date", in.StartDate)
+	there["endDate"] = jsonx.Give(out, "end_date", in.EndDate)
+	there["reason"] = jsonx.Give(out, "reason", in.Reason)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["user"] = b.assign(out, "user_id", in.User, "app_user", "user", true)
+	there["role"] = b.assign(out, "role_id", in.Role, "role", "role", true)
+	there["divisionBuilding"] = b.assign(out, "division_building_id", in.DivisionBuilding, "division_building", "divisionBuilding", true)
+	there["division"] = b.assign(out, "division_id", in.Division, "division", "division", true)
+	there["building"] = b.assign(out, "building_id", in.Building, "building", "building", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -31,9 +32,7 @@ func (in *departmentInput) toModel(b *builder) *model.Department {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
+	m.Name = in.Name.Ptr()
 	return m
 }
 

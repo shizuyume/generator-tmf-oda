@@ -134,6 +134,9 @@ func (s *service) Get(ctx context.Context, id string) (*AssessmentResponse, erro
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -166,6 +169,29 @@ func matches(cur *model.Assessment, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.Assessment, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*AssessmentResponse, error) {
 	return s.create(ctx, body, key, false)
 }
@@ -174,364 +200,335 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*Asse
 // service writes: it may be at any point of its life, and nobody has brought it there.
 func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*AssessmentResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	in, err := s.asked(ctx, body, createProps)
+	if err != nil {
+		return nil, err
+	}
+	var out *AssessmentResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request, example)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*assessmentInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
-	// about whoever asks, unless the request says otherwise
-	if me := access.Me(ctx); me != "" {
-		for _, attribute := range []string{"assessor"} {
-			if said := string(body[attribute]); said == "" || said == "null" {
-				body[attribute], _ = json.Marshal(map[string]string{"id": me})
-			}
-		}
-	}
+	mine(ctx, body)
 	var errs jsonx.Errs
-	in := decodeAssessment(jsonx.Keep(body, createProps), "", &errs)
+	in := decodeAssessment(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out AssessmentResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toAssessmentResponse(first, "")
-			return nil
+	return in, nil
+}
+
+// mine makes a new record one about whoever asks, unless the request says otherwise.
+func mine(ctx context.Context, body jsonx.Obj) {
+	me := access.Me(ctx)
+	if me == "" {
+		return
+	}
+	for _, attribute := range []string{"assessor"} {
+		if said := string(body[attribute]); said == "" || said == "null" {
+			body[attribute], _ = json.Marshal(map[string]string{"id": me})
 		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		if !example {
-			if err := choosable(tx, &model.Assessment{}, m); err != nil {
-				return err
-			}
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		m.LastUpdate = &now
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toAssessmentResponse(saved, "")
-		if err := within(ctx, tx, "create", m.ID); err != nil {
-			return err
-		}
-		if !example {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
-				return err
-			}
-		}
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	}
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *assessmentInput, request idempotency.Request, example bool) (*AssessmentResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	if !example {
+		if err := choosable(tx, &model.Assessment{}, m); err != nil {
+			return nil, err
+		}
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toAssessmentResponse(saved, "")
+	if err := within(ctx, tx, "create", m.ID); err != nil {
+		return nil, err
+	}
+	if err := begun(ctx, tx, saved, out, example); err != nil {
+		return nil, err
+	}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*AssessmentResponse, error) {
+	m, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toAssessmentResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.Assessment, now time.Time) {
+	m.CreatedDate = &now
+	m.LastUpdate = &now
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// begun is what follows from a new record, unless it is an example.
+func begun(ctx context.Context, tx *gorm.DB, saved *model.Assessment, out AssessmentResponse, example bool) error {
+	if example {
+		return nil
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: saved.ID, Name: called(out), After: out}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.Assessment, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	// now that nobody can move it any more
+	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
+		return nil, apperr.Internal(err)
+	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*AssessmentResponse, error) {
-	var out AssessmentResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "update", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeAssessment(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toAssessmentResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.Name.Set {
-			if in.Name.Null {
-				upd["name"] = nil
-			} else {
-				upd["name"] = in.Name.V
-			}
-		}
-		if in.StartDate.Set {
-			if in.StartDate.Null {
-				upd["start_date"] = nil
-			} else {
-				upd["start_date"] = in.StartDate.V
-			}
-		}
-		if in.EndDate.Set {
-			if in.EndDate.Null {
-				upd["end_date"] = nil
-			} else {
-				upd["end_date"] = in.EndDate.V
-			}
-		}
-		if in.WorkQuality.Set {
-			if in.WorkQuality.Null {
-				upd["work_quality"] = nil
-			} else {
-				upd["work_quality"] = in.WorkQuality.V
-			}
-		}
-		if in.Speed.Set {
-			if in.Speed.Null {
-				upd["speed"] = nil
-			} else {
-				upd["speed"] = in.Speed.V
-			}
-		}
-		if in.Comprehension.Set {
-			if in.Comprehension.Null {
-				upd["comprehension"] = nil
-			} else {
-				upd["comprehension"] = in.Comprehension.V
-			}
-		}
-		if in.ToolMastery.Set {
-			if in.ToolMastery.Null {
-				upd["tool_mastery"] = nil
-			} else {
-				upd["tool_mastery"] = in.ToolMastery.V
-			}
-		}
-		if in.ProblemSolving.Set {
-			if in.ProblemSolving.Null {
-				upd["problem_solving"] = nil
-			} else {
-				upd["problem_solving"] = in.ProblemSolving.V
-			}
-		}
-		if in.TechnicalNote.Set {
-			if in.TechnicalNote.Null {
-				upd["technical_note"] = nil
-			} else {
-				upd["technical_note"] = in.TechnicalNote.V
-			}
-		}
-		if in.Discipline.Set {
-			if in.Discipline.Null {
-				upd["discipline"] = nil
-			} else {
-				upd["discipline"] = in.Discipline.V
-			}
-		}
-		if in.Communication.Set {
-			if in.Communication.Null {
-				upd["communication"] = nil
-			} else {
-				upd["communication"] = in.Communication.V
-			}
-		}
-		if in.Teamwork.Set {
-			if in.Teamwork.Null {
-				upd["teamwork"] = nil
-			} else {
-				upd["teamwork"] = in.Teamwork.V
-			}
-		}
-		if in.Ethics.Set {
-			if in.Ethics.Null {
-				upd["ethics"] = nil
-			} else {
-				upd["ethics"] = in.Ethics.V
-			}
-		}
-		if in.Initiative.Set {
-			if in.Initiative.Null {
-				upd["initiative"] = nil
-			} else {
-				upd["initiative"] = in.Initiative.V
-			}
-		}
-		if in.NonTechnicalNote.Set {
-			if in.NonTechnicalNote.Null {
-				upd["non_technical_note"] = nil
-			} else {
-				upd["non_technical_note"] = in.NonTechnicalNote.V
-			}
-		}
-		if in.TechnicalAverage.Set {
-			if in.TechnicalAverage.Null {
-				upd["technical_average"] = nil
-			} else {
-				upd["technical_average"] = in.TechnicalAverage.V
-			}
-		}
-		if in.NonTechnicalAverage.Set {
-			if in.NonTechnicalAverage.Null {
-				upd["non_technical_average"] = nil
-			} else {
-				upd["non_technical_average"] = in.NonTechnicalAverage.V
-			}
-		}
-		if in.Employee.Set {
-			upd["employee_id"] = nil
-			if in.Employee.Has() && in.Employee.V.ID.Has() {
-				if ref := b.attach("app_user", in.Employee.V.ID.V, "employee", true); ref != nil {
-					upd["employee_id"] = *ref
-				}
-			}
-		}
-		if in.Assessor.Set {
-			upd["assessor_id"] = nil
-			if in.Assessor.Has() && in.Assessor.V.ID.Has() {
-				if ref := b.attach("app_user", in.Assessor.V.ID.V, "assessor", true); ref != nil {
-					upd["assessor_id"] = *ref
-				}
-			}
-		}
-		if in.Assignment.Set {
-			upd["assignment_id"] = nil
-			if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-				if ref := b.attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", false); ref != nil {
-					upd["assignment_id"] = *ref
-				}
-			}
-		}
-		if in.Client.Set {
-			upd["client_id"] = nil
-			if in.Client.Has() && in.Client.V.ID.Has() {
-				if ref := b.attach("client_company", in.Client.V.ID.V, "client", false); ref != nil {
-					upd["client_id"] = *ref
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["last_update"] = time.Now().UTC()
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.Assessment{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toAssessmentResponse(after, "")
-		if err := choosable(tx, cur, after); err != nil {
-			return err
-		}
-		if err := within(ctx, tx, "update", id); err != nil {
-			return err
-		}
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
-				return err
-			}
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *AssessmentResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*AssessmentResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toAssessmentResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toAssessmentResponse(after, "")
+	if err := accept(ctx, tx, cur, after); err != nil {
+		return nil, err
+	}
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.Assessment, body jsonx.Obj) (*assessmentInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeAssessment(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *assessmentInput) changes(cur *model.Assessment, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "name", in.Name)
+	jsonx.Assign(c.set, "start_date", in.StartDate)
+	jsonx.Assign(c.set, "end_date", in.EndDate)
+	jsonx.Assign(c.set, "work_quality", in.WorkQuality)
+	jsonx.Assign(c.set, "speed", in.Speed)
+	jsonx.Assign(c.set, "comprehension", in.Comprehension)
+	jsonx.Assign(c.set, "tool_mastery", in.ToolMastery)
+	jsonx.Assign(c.set, "problem_solving", in.ProblemSolving)
+	jsonx.Assign(c.set, "technical_note", in.TechnicalNote)
+	jsonx.Assign(c.set, "discipline", in.Discipline)
+	jsonx.Assign(c.set, "communication", in.Communication)
+	jsonx.Assign(c.set, "teamwork", in.Teamwork)
+	jsonx.Assign(c.set, "ethics", in.Ethics)
+	jsonx.Assign(c.set, "initiative", in.Initiative)
+	jsonx.Assign(c.set, "non_technical_note", in.NonTechnicalNote)
+	jsonx.Assign(c.set, "technical_average", in.TechnicalAverage)
+	jsonx.Assign(c.set, "non_technical_average", in.NonTechnicalAverage)
+	b.assign(c.set, "employee_id", in.Employee, "app_user", "employee", true)
+	b.assign(c.set, "assessor_id", in.Assessor, "app_user", "assessor", true)
+	b.assign(c.set, "assignment_id", in.Assignment, "client_talent_assignment", "assignment", false)
+	b.assign(c.set, "client_id", in.Client, "client_company", "client", false)
+	return c
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.Assessment, in *assessmentInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["last_update"] = time.Now().UTC()
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.Assessment{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// accept refuses a change that leaves the record, or what depends on it, in a state it may
+// not be in, and does what follows from it elsewhere.
+func accept(ctx context.Context, tx *gorm.DB, cur, after *model.Assessment) error {
+	if err := choosable(tx, cur, after); err != nil {
+		return err
+	}
+	if err := within(ctx, tx, "update", cur.ID); err != nil {
+		return err
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.Assessment, before AssessmentResponse, out *AssessmentResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: cur.ID, Name: called(*out), Before: before, After: *out}); err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "delete", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.Assessment{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		before := toAssessmentResponse(cur, "")
-		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
-			return err
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	before := toAssessmentResponse(cur, "")
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.Assessment{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // within refuses (place) a record that the caller could no longer reach themselves.

@@ -143,6 +143,9 @@ func (s *service) Get(ctx context.Context, id string) (*WorkShiftResponse, error
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -185,6 +188,29 @@ func matches(cur *model.WorkShift, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.WorkShift, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*WorkShiftResponse, error) {
 	return s.create(ctx, body, key, false)
 }
@@ -193,251 +219,303 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*Work
 // service writes: it may be at any point of its life, and nobody has brought it there.
 func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*WorkShiftResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	props := createProps
+	if example {
+		props = seedProps
+	}
+	in, err := s.asked(ctx, body, props)
+	if err != nil {
+		return nil, err
+	}
+	var out *WorkShiftResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request, example)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*workShiftInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	props := createProps
-	if example {
-		props = seedProps
-	}
 	in := decodeWorkShift(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out WorkShiftResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(tx, id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toWorkShiftResponse(first, "")
-			return nil
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		m.LastUpdate = &now
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toWorkShiftResponse(saved, "")
-		if !example {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
-				return err
-			}
-		}
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	return in, nil
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *workShiftInput, request idempotency.Request, example bool) (*WorkShiftResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toWorkShiftResponse(saved, "")
+	if err := begun(ctx, tx, saved, out, example); err != nil {
+		return nil, err
+	}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*WorkShiftResponse, error) {
+	m, err := s.repo.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toWorkShiftResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.WorkShift, now time.Time) {
+	m.CreatedDate = &now
+	m.LastUpdate = &now
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// begun is what follows from a new record, unless it is an example.
+func begun(ctx context.Context, tx *gorm.DB, saved *model.WorkShift, out WorkShiftResponse, example bool) error {
+	if example {
+		return nil
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: saved.ID, Name: called(out), After: out}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.WorkShift, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*WorkShiftResponse, error) {
-	var out WorkShiftResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeWorkShift(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toWorkShiftResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.Name.Set {
-			if in.Name.Null {
-				upd["name"] = nil
-			} else {
-				upd["name"] = in.Name.V
-			}
-		}
-		if in.StartTime.Set {
-			if in.StartTime.Null {
-				upd["start_time"] = nil
-			} else {
-				upd["start_time"] = in.StartTime.V
-			}
-		}
-		if in.EndTime.Set {
-			if in.EndTime.Null {
-				upd["end_time"] = nil
-			} else {
-				upd["end_time"] = in.EndTime.V
-			}
-		}
-		if in.EarlyCheckInMinutes.Set {
-			if in.EarlyCheckInMinutes.Null {
-				upd["early_check_in_minutes"] = nil
-			} else {
-				upd["early_check_in_minutes"] = in.EarlyCheckInMinutes.V
-			}
-		}
-		if in.LateToleranceMinutes.Set {
-			if in.LateToleranceMinutes.Null {
-				upd["late_tolerance_minutes"] = nil
-			} else {
-				upd["late_tolerance_minutes"] = in.LateToleranceMinutes.V
-			}
-		}
-		if in.Status.Set {
-			if in.Status.Null {
-				upd["status"] = nil
-			} else {
-				upd["status"] = in.Status.V
-			}
-		}
-		if in.WorkDay.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.WorkDay {
-				collectWorkShiftWorkDayRefs(&cur.WorkDay[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.WorkShiftWorkDay{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.WorkShiftWorkDay, 0, len(in.WorkDay.V))
-			for i, ch := range in.WorkDay.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["last_update"] = time.Now().UTC()
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.WorkShift{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toWorkShiftResponse(after, "")
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
-				return err
-			}
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		if !samePtr(before.Status, out.Status) {
-			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *WorkShiftResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*WorkShiftResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toWorkShiftResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toWorkShiftResponse(after, "")
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.WorkShift, body jsonx.Obj) (*workShiftInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeWorkShift(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *workShiftInput) changes(cur *model.WorkShift, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "name", in.Name)
+	jsonx.Assign(c.set, "start_time", in.StartTime)
+	jsonx.Assign(c.set, "end_time", in.EndTime)
+	jsonx.Assign(c.set, "early_check_in_minutes", in.EarlyCheckInMinutes)
+	jsonx.Assign(c.set, "late_tolerance_minutes", in.LateToleranceMinutes)
+	jsonx.Assign(c.set, "status", in.Status)
+	c.replaceWorkDay(cur, in, b)
+	return c
+}
+
+// replaceWorkDay: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceWorkDay(cur *model.WorkShift, in *workShiftInput, b *builder) {
+	if !in.WorkDay.Set {
+		return
+	}
+	for i := range cur.WorkDay {
+		collectWorkShiftWorkDayRefs(&cur.WorkDay[i], c.orphans)
+	}
+	items := make([]model.WorkShiftWorkDay, 0, len(in.WorkDay.V))
+	for i, ch := range in.WorkDay.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.WorkShift, in *workShiftInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["last_update"] = time.Now().UTC()
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.WorkShift{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.WorkShift, before WorkShiftResponse, out *WorkShiftResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: cur.ID, Name: called(*out), Before: before, After: *out}); err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	if !samePtr(before.Status, out.Status) {
+		return s.emit(ctx, tx, "StateChange", cur.ID, *out)
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.WorkShift{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		before := toWorkShiftResponse(cur, "")
-		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
-			return err
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	before := toWorkShiftResponse(cur, "")
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.WorkShift{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

@@ -4,11 +4,11 @@ package talentprofile
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.TalentProfile, c Change)
 	if err := tx.Model(&model.TalentProfile{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if moved(cur, m) {
 		if err := within(ctx, tx, c.Action, cur.ID); err != nil {
@@ -134,107 +134,22 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeTalentProfile(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.Photo.Set {
-		out["photo"] = nil
-		if in.Photo.Has() && strings.TrimSpace(in.Photo.V) != "" {
-			out["photo"], there["photo"] = in.Photo.V, true
-		}
-	}
-	if in.Bio.Set {
-		out["bio"] = nil
-		if in.Bio.Has() && strings.TrimSpace(in.Bio.V) != "" {
-			out["bio"], there["bio"] = in.Bio.V, true
-		}
-	}
-	if in.City.Set {
-		out["city"] = nil
-		if in.City.Has() && strings.TrimSpace(in.City.V) != "" {
-			out["city"], there["city"] = in.City.V, true
-		}
-	}
-	if in.Specialization.Set {
-		out["specialization"] = nil
-		if in.Specialization.Has() && strings.TrimSpace(in.Specialization.V) != "" {
-			out["specialization"], there["specialization"] = in.Specialization.V, true
-		}
-	}
-	if in.LastEducation.Set {
-		out["last_education"] = nil
-		if in.LastEducation.Has() && strings.TrimSpace(in.LastEducation.V) != "" {
-			out["last_education"], there["lastEducation"] = in.LastEducation.V, true
-		}
-	}
-	if in.YearsOfExperience.Set {
-		out["years_of_experience"] = nil
-		if in.YearsOfExperience.Has() {
-			out["years_of_experience"], there["yearsOfExperience"] = in.YearsOfExperience.V, true
-		}
-	}
-	if in.PublicContact.Set {
-		out["public_contact"] = nil
-		if in.PublicContact.Has() && strings.TrimSpace(in.PublicContact.V) != "" {
-			out["public_contact"], there["publicContact"] = in.PublicContact.V, true
-		}
-	}
-	if in.PortfolioFile.Set {
-		out["portfolio_file"] = nil
-		if in.PortfolioFile.Has() && strings.TrimSpace(in.PortfolioFile.V) != "" {
-			out["portfolio_file"], there["portfolioFile"] = in.PortfolioFile.V, true
-		}
-	}
-	if in.ProfileCompleteness.Set {
-		out["profile_completeness"] = nil
-		if in.ProfileCompleteness.Has() {
-			out["profile_completeness"], there["profileCompleteness"] = in.ProfileCompleteness.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.RecruitedAt.Set {
-		out["recruited_at"] = nil
-		if in.RecruitedAt.Has() {
-			out["recruited_at"], there["recruitedAt"] = in.RecruitedAt.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.User.Set {
-		out["user_id"] = nil
-		if in.User.Has() && in.User.V.ID.Has() {
-			there["user"] = true
-			if id := attach("app_user", in.User.V.ID.V, "user", true); id != nil {
-				out["user_id"] = *id
-			}
-		}
-	}
-	if in.Department.Set {
-		out["department_id"] = nil
-		if in.Department.Has() && in.Department.V.ID.Has() {
-			there["department"] = true
-			if id := attach("department", in.Department.V.ID.V, "department", true); id != nil {
-				out["department_id"] = *id
-			}
-		}
-	}
-	if in.VisibleTo.Set {
-		out["visible_to_id"] = nil
-		if in.VisibleTo.Has() && in.VisibleTo.V.ID.Has() {
-			there["visibleTo"] = true
-			if id := attach("client_company", in.VisibleTo.V.ID.V, "visibleTo", true); id != nil {
-				out["visible_to_id"] = *id
-			}
-		}
-	}
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["photo"] = jsonx.Give(out, "photo", in.Photo)
+	there["bio"] = jsonx.Give(out, "bio", in.Bio)
+	there["city"] = jsonx.Give(out, "city", in.City)
+	there["specialization"] = jsonx.Give(out, "specialization", in.Specialization)
+	there["lastEducation"] = jsonx.Give(out, "last_education", in.LastEducation)
+	there["yearsOfExperience"] = jsonx.Give(out, "years_of_experience", in.YearsOfExperience)
+	there["publicContact"] = jsonx.Give(out, "public_contact", in.PublicContact)
+	there["portfolioFile"] = jsonx.Give(out, "portfolio_file", in.PortfolioFile)
+	there["profileCompleteness"] = jsonx.Give(out, "profile_completeness", in.ProfileCompleteness)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["recruitedAt"] = jsonx.Give(out, "recruited_at", in.RecruitedAt)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["user"] = b.assign(out, "user_id", in.User, "app_user", "user", true)
+	there["department"] = b.assign(out, "department_id", in.Department, "department", "department", true)
+	there["visibleTo"] = b.assign(out, "visible_to_id", in.VisibleTo, "client_company", "visibleTo", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

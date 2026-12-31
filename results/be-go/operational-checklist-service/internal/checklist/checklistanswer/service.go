@@ -128,6 +128,9 @@ func (s *service) Get(ctx context.Context, id string) (*ChecklistAnswerResponse,
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -173,252 +176,321 @@ func matches(cur *model.ChecklistAnswer, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.ChecklistAnswer, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*ChecklistAnswerResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	in, err := s.asked(ctx, body, createProps)
+	if err != nil {
+		return nil, err
+	}
+	var out *ChecklistAnswerResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*checklistAnswerInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	in := decodeChecklistAnswer(jsonx.Keep(body, createProps), "", &errs)
+	in := decodeChecklistAnswer(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out ChecklistAnswerResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toChecklistAnswerResponse(first, "")
-			return nil
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		m.LastUpdate = &now
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toChecklistAnswerResponse(saved, "")
-		if err := within(ctx, tx, "create", m.ID); err != nil {
-			return err
-		}
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	return in, nil
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *checklistAnswerInput, request idempotency.Request) (*ChecklistAnswerResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toChecklistAnswerResponse(saved, "")
+	if err := within(ctx, tx, "create", m.ID); err != nil {
+		return nil, err
+	}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*ChecklistAnswerResponse, error) {
+	m, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toChecklistAnswerResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.ChecklistAnswer, now time.Time) {
+	m.CreatedDate = &now
+	m.LastUpdate = &now
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.ChecklistAnswer, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	// now that nobody can move it any more
+	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
+		return nil, apperr.Internal(err)
+	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*ChecklistAnswerResponse, error) {
-	var out ChecklistAnswerResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "update", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeChecklistAnswer(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toChecklistAnswerResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.FieldCode.Set {
-			if in.FieldCode.Null {
-				upd["field_code"] = nil
-			} else {
-				upd["field_code"] = in.FieldCode.V
-			}
-		}
-		if in.Value.Set {
-			if in.Value.Null {
-				upd["value"] = nil
-			} else {
-				upd["value"] = in.Value.V
-			}
-		}
-		if in.NotApplicable.Set {
-			if in.NotApplicable.Null {
-				upd["not_applicable"] = nil
-			} else {
-				upd["not_applicable"] = in.NotApplicable.V
-			}
-		}
-		if in.FilledAt.Set {
-			if in.FilledAt.Null {
-				upd["filled_at"] = nil
-			} else {
-				upd["filled_at"] = in.FilledAt.V
-			}
-		}
-		if in.ChecklistSubmission.Set {
-			upd["checklist_submission_id"] = nil
-			if in.ChecklistSubmission.Has() && in.ChecklistSubmission.V.ID.Has() {
-				if ref := b.attach("checklist_submission", in.ChecklistSubmission.V.ID.V, "checklistSubmission", true); ref != nil {
-					upd["checklist_submission_id"] = *ref
-				}
-			}
-		}
-		if in.FilledBy.Set {
-			upd["filled_by_id"] = nil
-			if in.FilledBy.Has() && in.FilledBy.V.ID.Has() {
-				if ref := b.attach("app_user", in.FilledBy.V.ID.V, "filledBy", false); ref != nil {
-					upd["filled_by_id"] = *ref
-				}
-			}
-		}
-		if in.SelectedOption.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.SelectedOption {
-				collectChecklistAnswerSelectedOptionRefs(&cur.SelectedOption[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ChecklistAnswerSelectedOption{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ChecklistAnswerSelectedOption, 0, len(in.SelectedOption.V))
-			for i, ch := range in.SelectedOption.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["last_update"] = time.Now().UTC()
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.ChecklistAnswer{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toChecklistAnswerResponse(after, "")
-		if err := within(ctx, tx, "update", id); err != nil {
-			return err
-		}
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *ChecklistAnswerResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*ChecklistAnswerResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toChecklistAnswerResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toChecklistAnswerResponse(after, "")
+	if err := accept(ctx, tx, cur, after); err != nil {
+		return nil, err
+	}
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.ChecklistAnswer, body jsonx.Obj) (*checklistAnswerInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeChecklistAnswer(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *checklistAnswerInput) changes(cur *model.ChecklistAnswer, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "field_code", in.FieldCode)
+	jsonx.Assign(c.set, "value", in.Value)
+	jsonx.Assign(c.set, "not_applicable", in.NotApplicable)
+	jsonx.Assign(c.set, "filled_at", in.FilledAt)
+	b.assign(c.set, "checklist_submission_id", in.ChecklistSubmission, "checklist_submission", "checklistSubmission", true)
+	b.assign(c.set, "filled_by_id", in.FilledBy, "app_user", "filledBy", false)
+	c.replaceSelectedOption(cur, in, b)
+	return c
+}
+
+// replaceSelectedOption: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceSelectedOption(cur *model.ChecklistAnswer, in *checklistAnswerInput, b *builder) {
+	if !in.SelectedOption.Set {
+		return
+	}
+	for i := range cur.SelectedOption {
+		collectChecklistAnswerSelectedOptionRefs(&cur.SelectedOption[i], c.orphans)
+	}
+	items := make([]model.ChecklistAnswerSelectedOption, 0, len(in.SelectedOption.V))
+	for i, ch := range in.SelectedOption.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.ChecklistAnswer, in *checklistAnswerInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["last_update"] = time.Now().UTC()
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.ChecklistAnswer{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// accept refuses a change that leaves the record, or what depends on it, in a state it may
+// not be in, and does what follows from it elsewhere.
+func accept(ctx context.Context, tx *gorm.DB, cur, after *model.ChecklistAnswer) error {
+	if err := within(ctx, tx, "update", cur.ID); err != nil {
+		return err
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.ChecklistAnswer, before ChecklistAnswerResponse, out *ChecklistAnswerResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "delete", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.ChecklistAnswer{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.ChecklistAnswer{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // within refuses (place) a record that the caller could no longer reach themselves.

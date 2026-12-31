@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+	"example.com/tmf/jahra-talent-management-service/internal/platform/jsonx"
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,69 +56,27 @@ func (in *assessmentInput) toModel(b *builder) *model.Assessment {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.WorkQuality.Has() {
-		m.WorkQuality = ptr(in.WorkQuality.V)
-	}
-	if in.Speed.Has() {
-		m.Speed = ptr(in.Speed.V)
-	}
-	if in.Comprehension.Has() {
-		m.Comprehension = ptr(in.Comprehension.V)
-	}
-	if in.ToolMastery.Has() {
-		m.ToolMastery = ptr(in.ToolMastery.V)
-	}
-	if in.ProblemSolving.Has() {
-		m.ProblemSolving = ptr(in.ProblemSolving.V)
-	}
-	if in.TechnicalNote.Has() {
-		m.TechnicalNote = ptr(in.TechnicalNote.V)
-	}
-	if in.Discipline.Has() {
-		m.Discipline = ptr(in.Discipline.V)
-	}
-	if in.Communication.Has() {
-		m.Communication = ptr(in.Communication.V)
-	}
-	if in.Teamwork.Has() {
-		m.Teamwork = ptr(in.Teamwork.V)
-	}
-	if in.Ethics.Has() {
-		m.Ethics = ptr(in.Ethics.V)
-	}
-	if in.Initiative.Has() {
-		m.Initiative = ptr(in.Initiative.V)
-	}
-	if in.NonTechnicalNote.Has() {
-		m.NonTechnicalNote = ptr(in.NonTechnicalNote.V)
-	}
-	if in.TechnicalAverage.Has() {
-		m.TechnicalAverage = ptr(in.TechnicalAverage.V)
-	}
-	if in.NonTechnicalAverage.Has() {
-		m.NonTechnicalAverage = ptr(in.NonTechnicalAverage.V)
-	}
-	if in.Employee.Has() && in.Employee.V.ID.Has() {
-		m.EmployeeID = b.attach("app_user", in.Employee.V.ID.V, "employee", true)
-	}
-	if in.Assessor.Has() && in.Assessor.V.ID.Has() {
-		m.AssessorID = b.attach("app_user", in.Assessor.V.ID.V, "assessor", true)
-	}
-	if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-		m.AssignmentID = b.attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", false)
-	}
-	if in.Client.Has() && in.Client.V.ID.Has() {
-		m.ClientID = b.attach("client_company", in.Client.V.ID.V, "client", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.WorkQuality = in.WorkQuality.Ptr()
+	m.Speed = in.Speed.Ptr()
+	m.Comprehension = in.Comprehension.Ptr()
+	m.ToolMastery = in.ToolMastery.Ptr()
+	m.ProblemSolving = in.ProblemSolving.Ptr()
+	m.TechnicalNote = in.TechnicalNote.Ptr()
+	m.Discipline = in.Discipline.Ptr()
+	m.Communication = in.Communication.Ptr()
+	m.Teamwork = in.Teamwork.Ptr()
+	m.Ethics = in.Ethics.Ptr()
+	m.Initiative = in.Initiative.Ptr()
+	m.NonTechnicalNote = in.NonTechnicalNote.Ptr()
+	m.TechnicalAverage = in.TechnicalAverage.Ptr()
+	m.NonTechnicalAverage = in.NonTechnicalAverage.Ptr()
+	m.EmployeeID = b.refer(in.Employee, "app_user", "employee", true)
+	m.AssessorID = b.refer(in.Assessor, "app_user", "assessor", true)
+	m.AssignmentID = b.refer(in.Assignment, "client_talent_assignment", "assignment", false)
+	m.ClientID = b.refer(in.Client, "client_company", "client", false)
 	return m
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,36 +56,16 @@ func (in *userAccessMappingInput) toModel(b *builder) *model.UserAccessMapping {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.ScopeType.Has() {
-		m.ScopeType = ptr(in.ScopeType.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.Reason.Has() {
-		m.Reason = ptr(in.Reason.V)
-	}
-	if in.User.Has() && in.User.V.ID.Has() {
-		m.UserID = b.attach("app_user", in.User.V.ID.V, "user", true)
-	}
-	if in.Role.Has() && in.Role.V.ID.Has() {
-		m.RoleID = b.attach("role", in.Role.V.ID.V, "role", true)
-	}
-	if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-		m.DivisionBuildingID = b.attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", false)
-	}
-	if in.Division.Has() && in.Division.V.ID.Has() {
-		m.DivisionID = b.attach("division", in.Division.V.ID.V, "division", false)
-	}
-	if in.Building.Has() && in.Building.V.ID.Has() {
-		m.BuildingID = b.attach("building", in.Building.V.ID.V, "building", false)
-	}
+	m.Name = in.Name.Ptr()
+	m.ScopeType = in.ScopeType.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.Reason = in.Reason.Ptr()
+	m.UserID = b.refer(in.User, "app_user", "user", true)
+	m.RoleID = b.refer(in.Role, "role", "role", true)
+	m.DivisionBuildingID = b.refer(in.DivisionBuilding, "division_building", "divisionBuilding", false)
+	m.DivisionID = b.refer(in.Division, "division", "division", false)
+	m.BuildingID = b.refer(in.Building, "building", "building", false)
 	return m
 }
 

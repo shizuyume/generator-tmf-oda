@@ -131,6 +131,9 @@ func (s *service) Get(ctx context.Context, id string) (*ProductSpecificationResp
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -173,635 +176,695 @@ func matches(cur *model.ProductSpecification, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.ProductSpecification, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*ProductSpecificationResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	in, err := s.asked(ctx, body, createProps)
+	if err != nil {
+		return nil, err
+	}
+	var out *ProductSpecificationResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*productSpecificationInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	in := decodeProductSpecification(jsonx.Keep(body, createProps), "", &errs)
+	in := decodeProductSpecification(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out ProductSpecificationResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(tx, id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toProductSpecificationResponse(first, "")
-			return nil
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		if m.AtType == nil || *m.AtType == "" {
-			m.AtType = ptr(Name) // parity B-14
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		if m.LastUpdate == nil {
-			m.LastUpdate = &now
-		}
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toProductSpecificationResponse(saved, "")
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	return in, nil
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *productSpecificationInput, request idempotency.Request) (*ProductSpecificationResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toProductSpecificationResponse(saved, "")
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*ProductSpecificationResponse, error) {
+	m, err := s.repo.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toProductSpecificationResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.ProductSpecification, now time.Time) {
+	if m.AtType == nil || *m.AtType == "" {
+		m.AtType = ptr(Name) // parity B-14
+	}
+	m.CreatedDate = &now
+	if m.LastUpdate == nil {
+		m.LastUpdate = &now
+	}
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.ProductSpecification, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*ProductSpecificationResponse, error) {
-	var out ProductSpecificationResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeProductSpecification(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toProductSpecificationResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.Brand.Set {
-			if in.Brand.Null {
-				upd["brand"] = nil
-			} else {
-				upd["brand"] = in.Brand.V
-			}
-		}
-		if in.Description.Set {
-			if in.Description.Null {
-				upd["description"] = nil
-			} else {
-				upd["description"] = in.Description.V
-			}
-		}
-		if in.IsBundle.Set {
-			if in.IsBundle.Null {
-				upd["is_bundle"] = nil
-			} else {
-				upd["is_bundle"] = in.IsBundle.V
-			}
-		}
-		if in.ProductNumber.Set {
-			if in.ProductNumber.Null {
-				upd["product_number"] = nil
-			} else {
-				upd["product_number"] = in.ProductNumber.V
-			}
-		}
-		if in.Version.Set {
-			if in.Version.Null {
-				upd["version"] = nil
-			} else {
-				upd["version"] = in.Version.V
-			}
-		}
-		if in.LastUpdate.Set {
-			if in.LastUpdate.Null {
-				upd["last_update"] = nil
-			} else {
-				upd["last_update"] = in.LastUpdate.V
-			}
-		}
-		if in.LifecycleStatus.Set {
-			if in.LifecycleStatus.Null {
-				upd["lifecycle_status"] = nil
-			} else {
-				upd["lifecycle_status"] = in.LifecycleStatus.V
-			}
-		}
-		if in.Name.Set {
-			if in.Name.Null {
-				upd["name"] = nil
-			} else {
-				upd["name"] = in.Name.V
-			}
-		}
-		if in.ValidFor.Set {
-			if cur.ValidFor != nil {
-				orphans["time_period"] = append(orphans["time_period"], cur.ValidFor.ID)
-				collectTimePeriodRefs(cur.ValidFor, orphans)
-			}
-			upd["valid_for_id"] = nil
-			if in.ValidFor.Has() {
-				nm := in.ValidFor.V.toModel(b)
-				if err := tx.Create(nm).Error; err != nil {
-					return apperr.Internal(err)
-				}
-				upd["valid_for_id"] = nm.ID
-			}
-		}
-		if in.TargetProductSchema.Set {
-			if cur.TargetProductSchema != nil {
-				orphans["target_product_schema"] = append(orphans["target_product_schema"], cur.TargetProductSchema.ID)
-				collectTargetProductSchemaRefs(cur.TargetProductSchema, orphans)
-			}
-			upd["target_product_schema_id"] = nil
-			if in.TargetProductSchema.Has() {
-				nm := in.TargetProductSchema.V.toModel(b)
-				if err := tx.Create(nm).Error; err != nil {
-					return apperr.Internal(err)
-				}
-				upd["target_product_schema_id"] = nm.ID
-			}
-		}
-		if in.IntentSpecification.Set {
-			if cur.IntentSpecification != nil {
-				orphans["intent_specification_ref"] = append(orphans["intent_specification_ref"], cur.IntentSpecification.ID)
-				collectIntentSpecificationRefRefs(cur.IntentSpecification, orphans)
-			}
-			upd["intent_specification_id"] = nil
-			if in.IntentSpecification.Has() {
-				nm := in.IntentSpecification.V.toModel(b)
-				if err := tx.Create(nm).Error; err != nil {
-					return apperr.Internal(err)
-				}
-				upd["intent_specification_id"] = nm.ID
-			}
-		}
-		if in.Category.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Category {
-				collectProductSpecificationCategoryRefRefs(&cur.Category[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationCategoryRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationCategoryRef, 0, len(in.Category.V))
-			for i, ch := range in.Category.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ProductSpecificationCategoryRef{}
-				for i := range cur.Category {
-					if id := cur.Category[i].RefID; id != nil {
-						prev[*id] = &cur.Category[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toProductSpecificationCategoryRefResponse(old, ""), toProductSpecificationCategoryRefResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.RelatedParty.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.RelatedParty {
-				collectProductSpecificationRelatedPartyRefRefs(&cur.RelatedParty[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationRelatedPartyRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationRelatedPartyRef, 0, len(in.RelatedParty.V))
-			for i, ch := range in.RelatedParty.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.ProductSpecCharacteristic.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.ProductSpecCharacteristic {
-				collectProductSpecificationProductSpecCharacteristicRefs(&cur.ProductSpecCharacteristic[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationProductSpecCharacteristic{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationProductSpecCharacteristic, 0, len(in.ProductSpecCharacteristic.V))
-			for i, ch := range in.ProductSpecCharacteristic.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.ServiceSpecification.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.ServiceSpecification {
-				collectServiceSpecificationRefRefs(&cur.ServiceSpecification[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ServiceSpecificationRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ServiceSpecificationRef, 0, len(in.ServiceSpecification.V))
-			for i, ch := range in.ServiceSpecification.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ServiceSpecificationRef{}
-				for i := range cur.ServiceSpecification {
-					if id := cur.ServiceSpecification[i].RefID; id != nil {
-						prev[*id] = &cur.ServiceSpecification[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toServiceSpecificationRefResponse(old, ""), toServiceSpecificationRefResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.BundledProductSpecification.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.BundledProductSpecification {
-				collectBundledProductSpecificationRefs(&cur.BundledProductSpecification[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.BundledProductSpecification{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.BundledProductSpecification, 0, len(in.BundledProductSpecification.V))
-			for i, ch := range in.BundledProductSpecification.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.BundledProductSpecification{}
-				for i := range cur.BundledProductSpecification {
-					if id := cur.BundledProductSpecification[i].RefID; id != nil {
-						prev[*id] = &cur.BundledProductSpecification[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toBundledProductSpecificationResponse(old, ""), toBundledProductSpecificationResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.ProductSpecificationRelationship.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.ProductSpecificationRelationship {
-				collectProductSpecificationRelationshipRefs(&cur.ProductSpecificationRelationship[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationRelationship{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationRelationship, 0, len(in.ProductSpecificationRelationship.V))
-			for i, ch := range in.ProductSpecificationRelationship.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ProductSpecificationRelationship{}
-				for i := range cur.ProductSpecificationRelationship {
-					if id := cur.ProductSpecificationRelationship[i].RefID; id != nil {
-						prev[*id] = &cur.ProductSpecificationRelationship[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toProductSpecificationRelationshipResponse(old, ""), toProductSpecificationRelationshipResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.ResourceSpecification.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.ResourceSpecification {
-				collectResourceSpecificationRefRefs(&cur.ResourceSpecification[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ResourceSpecificationRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ResourceSpecificationRef, 0, len(in.ResourceSpecification.V))
-			for i, ch := range in.ResourceSpecification.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ResourceSpecificationRef{}
-				for i := range cur.ResourceSpecification {
-					if id := cur.ResourceSpecification[i].RefID; id != nil {
-						prev[*id] = &cur.ResourceSpecification[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toResourceSpecificationRefResponse(old, ""), toResourceSpecificationRefResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Attachment.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Attachment {
-				collectProductSpecificationAttachmentRefs(&cur.Attachment[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationAttachment{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationAttachment, 0, len(in.Attachment.V))
-			for i, ch := range in.Attachment.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Policy.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Policy {
-				collectProductSpecificationPolicyRefRefs(&cur.Policy[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductSpecificationPolicyRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationPolicyRef, 0, len(in.Policy.V))
-			for i, ch := range in.Policy.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ProductSpecificationPolicyRef{}
-				for i := range cur.Policy {
-					if id := cur.Policy[i].RefID; id != nil {
-						prev[*id] = &cur.Policy[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toProductSpecificationPolicyRefResponse(old, ""), toProductSpecificationPolicyRefResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.ExternalIdentifier.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.ExternalIdentifier {
-				collectProductSpecificationExternalIdentifierRefs(&cur.ExternalIdentifier[i], orphans)
-			}
-			if err := tx.Where("owner_ref_id"+" = ?", id).Delete(&model.ProductSpecificationExternalIdentifier{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductSpecificationExternalIdentifier, 0, len(in.ExternalIdentifier.V))
-			for i, ch := range in.ExternalIdentifier.V {
-				cm := ch.toModel(b)
-				cm.OwnerRefID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toProductSpecificationResponse(after, "")
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
-			if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", id).Update("last_update", now).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			out.LastUpdate = &now
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		if !samePtr(before.LifecycleStatus, out.LifecycleStatus) {
-			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *ProductSpecificationResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*ProductSpecificationResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toProductSpecificationResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toProductSpecificationResponse(after, "")
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.ProductSpecification, body jsonx.Obj) (*productSpecificationInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeProductSpecification(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *productSpecificationInput) changes(cur *model.ProductSpecification, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "brand", in.Brand)
+	jsonx.Assign(c.set, "description", in.Description)
+	jsonx.Assign(c.set, "is_bundle", in.IsBundle)
+	jsonx.Assign(c.set, "product_number", in.ProductNumber)
+	jsonx.Assign(c.set, "version", in.Version)
+	jsonx.Assign(c.set, "last_update", in.LastUpdate)
+	jsonx.Assign(c.set, "lifecycle_status", in.LifecycleStatus)
+	jsonx.Assign(c.set, "name", in.Name)
+	c.replaceValidFor(cur, in, b)
+	c.replaceTargetProductSchema(cur, in, b)
+	c.replaceIntentSpecification(cur, in, b)
+	c.replaceCategory(cur, in, b)
+	c.replaceRelatedParty(cur, in, b)
+	c.replaceProductSpecCharacteristic(cur, in, b)
+	c.replaceServiceSpecification(cur, in, b)
+	c.replaceBundledProductSpecification(cur, in, b)
+	c.replaceProductSpecificationRelationship(cur, in, b)
+	c.replaceResourceSpecification(cur, in, b)
+	c.replaceAttachment(cur, in, b)
+	c.replacePolicy(cur, in, b)
+	c.replaceExternalIdentifier(cur, in, b)
+	return c
+}
+
+func (c *changes) replaceValidFor(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ValidFor.Set {
+		return
+	}
+	if cur.ValidFor != nil {
+		c.orphans["time_period"] = append(c.orphans["time_period"], cur.ValidFor.ID)
+		collectTimePeriodRefs(cur.ValidFor, c.orphans)
+	}
+	c.set["valid_for_id"] = nil
+	if !in.ValidFor.Has() {
+		return
+	}
+	m := in.ValidFor.V.toModel(b)
+	c.set["valid_for_id"] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+
+func (c *changes) replaceTargetProductSchema(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.TargetProductSchema.Set {
+		return
+	}
+	if cur.TargetProductSchema != nil {
+		c.orphans["target_product_schema"] = append(c.orphans["target_product_schema"], cur.TargetProductSchema.ID)
+		collectTargetProductSchemaRefs(cur.TargetProductSchema, c.orphans)
+	}
+	c.set["target_product_schema_id"] = nil
+	if !in.TargetProductSchema.Has() {
+		return
+	}
+	m := in.TargetProductSchema.V.toModel(b)
+	c.set["target_product_schema_id"] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+
+func (c *changes) replaceIntentSpecification(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.IntentSpecification.Set {
+		return
+	}
+	if cur.IntentSpecification != nil {
+		c.orphans["intent_specification_ref"] = append(c.orphans["intent_specification_ref"], cur.IntentSpecification.ID)
+		collectIntentSpecificationRefRefs(cur.IntentSpecification, c.orphans)
+	}
+	c.set["intent_specification_id"] = nil
+	if !in.IntentSpecification.Has() {
+		return
+	}
+	m := in.IntentSpecification.V.toModel(b)
+	c.set["intent_specification_id"] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+
+// replaceCategory: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceCategory(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.Category.Set {
+		return
+	}
+	for i := range cur.Category {
+		collectProductSpecificationCategoryRefRefs(&cur.Category[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationCategoryRef, 0, len(in.Category.V))
+	for i, ch := range in.Category.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionCategory(cur.Category, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionCategory: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionCategory(stored, items []model.ProductSpecificationCategoryRef) {
+	prev := map[string]*model.ProductSpecificationCategoryRef{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toProductSpecificationCategoryRefResponse(old, ""), toProductSpecificationCategoryRefResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceRelatedParty: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceRelatedParty(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.RelatedParty.Set {
+		return
+	}
+	for i := range cur.RelatedParty {
+		collectProductSpecificationRelatedPartyRefRefs(&cur.RelatedParty[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationRelatedPartyRef, 0, len(in.RelatedParty.V))
+	for i, ch := range in.RelatedParty.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceProductSpecCharacteristic: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceProductSpecCharacteristic(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ProductSpecCharacteristic.Set {
+		return
+	}
+	for i := range cur.ProductSpecCharacteristic {
+		collectProductSpecificationProductSpecCharacteristicRefs(&cur.ProductSpecCharacteristic[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationProductSpecCharacteristic, 0, len(in.ProductSpecCharacteristic.V))
+	for i, ch := range in.ProductSpecCharacteristic.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceServiceSpecification: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceServiceSpecification(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ServiceSpecification.Set {
+		return
+	}
+	for i := range cur.ServiceSpecification {
+		collectServiceSpecificationRefRefs(&cur.ServiceSpecification[i], c.orphans)
+	}
+	items := make([]model.ServiceSpecificationRef, 0, len(in.ServiceSpecification.V))
+	for i, ch := range in.ServiceSpecification.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionServiceSpecification(cur.ServiceSpecification, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionServiceSpecification: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionServiceSpecification(stored, items []model.ServiceSpecificationRef) {
+	prev := map[string]*model.ServiceSpecificationRef{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toServiceSpecificationRefResponse(old, ""), toServiceSpecificationRefResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceBundledProductSpecification: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceBundledProductSpecification(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.BundledProductSpecification.Set {
+		return
+	}
+	for i := range cur.BundledProductSpecification {
+		collectBundledProductSpecificationRefs(&cur.BundledProductSpecification[i], c.orphans)
+	}
+	items := make([]model.BundledProductSpecification, 0, len(in.BundledProductSpecification.V))
+	for i, ch := range in.BundledProductSpecification.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionBundledProductSpecification(cur.BundledProductSpecification, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionBundledProductSpecification: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionBundledProductSpecification(stored, items []model.BundledProductSpecification) {
+	prev := map[string]*model.BundledProductSpecification{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toBundledProductSpecificationResponse(old, ""), toBundledProductSpecificationResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceProductSpecificationRelationship: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceProductSpecificationRelationship(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ProductSpecificationRelationship.Set {
+		return
+	}
+	for i := range cur.ProductSpecificationRelationship {
+		collectProductSpecificationRelationshipRefs(&cur.ProductSpecificationRelationship[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationRelationship, 0, len(in.ProductSpecificationRelationship.V))
+	for i, ch := range in.ProductSpecificationRelationship.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionProductSpecificationRelationship(cur.ProductSpecificationRelationship, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionProductSpecificationRelationship: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionProductSpecificationRelationship(stored, items []model.ProductSpecificationRelationship) {
+	prev := map[string]*model.ProductSpecificationRelationship{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toProductSpecificationRelationshipResponse(old, ""), toProductSpecificationRelationshipResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceResourceSpecification: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceResourceSpecification(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ResourceSpecification.Set {
+		return
+	}
+	for i := range cur.ResourceSpecification {
+		collectResourceSpecificationRefRefs(&cur.ResourceSpecification[i], c.orphans)
+	}
+	items := make([]model.ResourceSpecificationRef, 0, len(in.ResourceSpecification.V))
+	for i, ch := range in.ResourceSpecification.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionResourceSpecification(cur.ResourceSpecification, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionResourceSpecification: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionResourceSpecification(stored, items []model.ResourceSpecificationRef) {
+	prev := map[string]*model.ResourceSpecificationRef{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toResourceSpecificationRefResponse(old, ""), toResourceSpecificationRefResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceAttachment: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceAttachment(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.Attachment.Set {
+		return
+	}
+	for i := range cur.Attachment {
+		collectProductSpecificationAttachmentRefs(&cur.Attachment[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationAttachment, 0, len(in.Attachment.V))
+	for i, ch := range in.Attachment.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replacePolicy: a present collection replaces the stored one (null = empty).
+func (c *changes) replacePolicy(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.Policy.Set {
+		return
+	}
+	for i := range cur.Policy {
+		collectProductSpecificationPolicyRefRefs(&cur.Policy[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationPolicyRef, 0, len(in.Policy.V))
+	for i, ch := range in.Policy.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionPolicy(cur.Policy, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionPolicy: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionPolicy(stored, items []model.ProductSpecificationPolicyRef) {
+	prev := map[string]*model.ProductSpecificationPolicyRef{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toProductSpecificationPolicyRefResponse(old, ""), toProductSpecificationPolicyRefResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// replaceExternalIdentifier: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceExternalIdentifier(cur *model.ProductSpecification, in *productSpecificationInput, b *builder) {
+	if !in.ExternalIdentifier.Set {
+		return
+	}
+	for i := range cur.ExternalIdentifier {
+		collectProductSpecificationExternalIdentifierRefs(&cur.ExternalIdentifier[i], c.orphans)
+	}
+	items := make([]model.ProductSpecificationExternalIdentifier, 0, len(in.ExternalIdentifier.V))
+	for i, ch := range in.ExternalIdentifier.V {
+		m := ch.toModel(b)
+		m.OwnerRefID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_ref_id", cur.ID, items) })
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.ProductSpecification, in *productSpecificationInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.ProductSpecification, before ProductSpecificationResponse, out *ProductSpecificationResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
+		if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", cur.ID).Update("last_update", now).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		out.LastUpdate = &now
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	if !samePtr(before.LifecycleStatus, out.LifecycleStatus) {
+		return s.emit(ctx, tx, "StateChange", cur.ID, *out)
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.ProductSpecification{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.ProductSpecification{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

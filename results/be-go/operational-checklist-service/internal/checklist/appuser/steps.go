@@ -4,11 +4,11 @@ package appuser
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -95,9 +95,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.AppUser, c Change) (*App
 	if err := tx.Model(&model.AppUser{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	after := toAppUserResponse(m, "")
 	// whoever signs in with that name is this person
@@ -150,56 +150,14 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeAppUser(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.Name.Set {
-		out["name"] = nil
-		if in.Name.Has() && strings.TrimSpace(in.Name.V) != "" {
-			out["name"], there["name"] = in.Name.V, true
-		}
-	}
-	if in.EmployeeNumber.Set {
-		out["employee_number"] = nil
-		if in.EmployeeNumber.Has() && strings.TrimSpace(in.EmployeeNumber.V) != "" {
-			out["employee_number"], there["employeeNumber"] = in.EmployeeNumber.V, true
-		}
-	}
-	if in.LoginName.Set {
-		out["login_name"] = nil
-		if in.LoginName.Has() && strings.TrimSpace(in.LoginName.V) != "" {
-			out["login_name"], there["loginName"] = in.LoginName.V, true
-		}
-	}
-	if in.Email.Set {
-		out["email"] = nil
-		if in.Email.Has() && strings.TrimSpace(in.Email.V) != "" {
-			out["email"], there["email"] = in.Email.V, true
-		}
-	}
-	if in.Photo.Set {
-		out["photo"] = nil
-		if in.Photo.Has() && strings.TrimSpace(in.Photo.V) != "" {
-			out["photo"], there["photo"] = in.Photo.V, true
-		}
-	}
-	if in.Phone.Set {
-		out["phone"] = nil
-		if in.Phone.Has() && strings.TrimSpace(in.Phone.V) != "" {
-			out["phone"], there["phone"] = in.Phone.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.StatusReason.Set {
-		out["status_reason"] = nil
-		if in.StatusReason.Has() && strings.TrimSpace(in.StatusReason.V) != "" {
-			out["status_reason"], there["statusReason"] = in.StatusReason.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
+	there["name"] = jsonx.Give(out, "name", in.Name)
+	there["employeeNumber"] = jsonx.Give(out, "employee_number", in.EmployeeNumber)
+	there["loginName"] = jsonx.Give(out, "login_name", in.LoginName)
+	there["email"] = jsonx.Give(out, "email", in.Email)
+	there["photo"] = jsonx.Give(out, "photo", in.Photo)
+	there["phone"] = jsonx.Give(out, "phone", in.Phone)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["statusReason"] = jsonx.Give(out, "status_reason", in.StatusReason)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

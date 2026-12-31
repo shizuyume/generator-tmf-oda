@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -31,18 +32,10 @@ func (in *notificationRuleInput) toModel(b *builder) *model.NotificationRule {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.EventCode.Has() {
-		m.EventCode = ptr(in.EventCode.V)
-	}
-	if in.Enabled.Has() {
-		m.Enabled = ptr(in.Enabled.V)
-	}
-	if in.ReminderMinutes.Has() {
-		m.ReminderMinutes = ptr(in.ReminderMinutes.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.EventCode = in.EventCode.Ptr()
+	m.Enabled = in.Enabled.Ptr()
+	m.ReminderMinutes = in.ReminderMinutes.Ptr()
 	for i, ch := range in.RecipientType.V {
 		cm := ch.toModel(b)
 		cm.SortOrder = ptr(int64(i))
@@ -83,12 +76,8 @@ func collectNotificationRuleRefs(m *model.NotificationRule, acc map[string][]str
 func (in *notificationRuleRecipientTypeInput) toModel(b *builder) *model.NotificationRuleRecipientType {
 	m := &model.NotificationRuleRecipientType{}
 	m.ID = uuid.NewString()
-	if in.RefID.Has() {
-		m.RefID = ptr(in.RefID.V)
-	}
-	if in.Type.Has() {
-		m.Type = ptr(in.Type.V)
-	}
+	m.RefID = in.RefID.Ptr()
+	m.Type = in.Type.Ptr()
 	return m
 }
 

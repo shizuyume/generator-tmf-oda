@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -31,26 +32,12 @@ func (in *buildingInput) toModel(b *builder) *model.Building {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Code.Has() {
-		m.Code = ptr(in.Code.V)
-	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.Address.Has() {
-		m.Address = ptr(in.Address.V)
-	}
-	if in.TimeZone.Has() {
-		m.TimeZone = ptr(in.TimeZone.V)
-	}
-	if in.Status.Has() {
-		m.Status = ptr(in.Status.V)
-	} else {
-		m.Status = ptr("active")
-	}
-	if in.StatusReason.Has() {
-		m.StatusReason = ptr(in.StatusReason.V)
-	}
+	m.Code = in.Code.Ptr()
+	m.Name = in.Name.Ptr()
+	m.Address = in.Address.Ptr()
+	m.TimeZone = in.TimeZone.Ptr()
+	m.Status = in.Status.Or("active")
+	m.StatusReason = in.StatusReason.Ptr()
 	return m
 }
 

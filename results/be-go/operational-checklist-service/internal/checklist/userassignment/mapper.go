@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+	"example.com/tmf/operational-checklist-service/internal/platform/jsonx"
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -17,6 +18,30 @@ type builder struct {
 	// attach resolves a reference to another resource: it returns the id to
 	// store, or nil to drop an optional reference to a missing row.
 	attach func(table, id, path string, required bool) *string
+}
+
+// refer is the id of the record a reference names; nil = none, or one that is not there.
+func (b *builder) refer(ref jsonx.Field[*resourceRefInput], table, path string, required bool) *string {
+	if !ref.Has() || !ref.V.ID.Has() {
+		return nil
+	}
+	return b.attach(table, ref.V.ID.V, path, required)
+}
+
+// assign notes in set what a PATCH says about a reference: the id it refers to now, NULL, or
+// nothing when it was not sent. It reports whether the request names a record.
+func (b *builder) assign(set map[string]any, column string, ref jsonx.Field[*resourceRefInput], table, path string, required bool) bool {
+	if !ref.Set {
+		return false
+	}
+	set[column] = nil
+	if !ref.Has() || !ref.V.ID.Has() {
+		return false
+	}
+	if id := b.attach(table, ref.V.ID.V, path, required); id != nil {
+		set[column] = *id
+	}
+	return true
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -31,27 +56,13 @@ func (in *userAssignmentInput) toModel(b *builder) *model.UserAssignment {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.User.Has() && in.User.V.ID.Has() {
-		m.UserID = b.attach("app_user", in.User.V.ID.V, "user", true)
-	}
-	if in.OperationalDomain.Has() && in.OperationalDomain.V.ID.Has() {
-		m.OperationalDomainID = b.attach("operational_domain", in.OperationalDomain.V.ID.V, "operationalDomain", true)
-	}
-	if in.DivisionBuilding.Has() && in.DivisionBuilding.V.ID.Has() {
-		m.DivisionBuildingID = b.attach("division_building", in.DivisionBuilding.V.ID.V, "divisionBuilding", true)
-	}
-	if in.Floor.Has() && in.Floor.V.ID.Has() {
-		m.FloorID = b.attach("floor", in.Floor.V.ID.V, "floor", false)
-	}
-	if in.Area.Has() && in.Area.V.ID.Has() {
-		m.AreaID = b.attach("area", in.Area.V.ID.V, "area", false)
-	}
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.UserID = b.refer(in.User, "app_user", "user", true)
+	m.OperationalDomainID = b.refer(in.OperationalDomain, "operational_domain", "operationalDomain", true)
+	m.DivisionBuildingID = b.refer(in.DivisionBuilding, "division_building", "divisionBuilding", true)
+	m.FloorID = b.refer(in.Floor, "floor", "floor", false)
+	m.AreaID = b.refer(in.Area, "area", "area", false)
 	return m
 }
 

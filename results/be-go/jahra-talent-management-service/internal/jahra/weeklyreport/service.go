@@ -140,6 +140,9 @@ func (s *service) Get(ctx context.Context, id string) (*WeeklyReportResponse, er
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -185,6 +188,29 @@ func matches(cur *model.WeeklyReport, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.WeeklyReport, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*WeeklyReportResponse, error) {
 	return s.create(ctx, body, key, false)
 }
@@ -193,281 +219,334 @@ func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*Week
 // service writes: it may be at any point of its life, and nobody has brought it there.
 func (s *service) create(ctx context.Context, body jsonx.Obj, key string, example bool) (*WeeklyReportResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
-	body, err := s.hooks.BeforeCreate(ctx, body)
-	if err != nil {
-		return nil, err
-	}
-	// about whoever asks, unless the request says otherwise
-	if me := access.Me(ctx); me != "" {
-		for _, attribute := range []string{"employee"} {
-			if said := string(body[attribute]); said == "" || said == "null" {
-				body[attribute], _ = json.Marshal(map[string]string{"id": me})
-			}
-		}
-	}
-	var errs jsonx.Errs
 	props := createProps
 	if example {
 		props = seedProps
 	}
+	in, err := s.asked(ctx, body, props)
+	if err != nil {
+		return nil, err
+	}
+	var out *WeeklyReportResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request, example)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*weeklyReportInput, error) {
+	body, err := s.hooks.BeforeCreate(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	mine(ctx, body)
+	var errs jsonx.Errs
 	in := decodeWeeklyReport(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out WeeklyReportResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toWeeklyReportResponse(first, "")
-			return nil
+	return in, nil
+}
+
+// mine makes a new record one about whoever asks, unless the request says otherwise.
+func mine(ctx context.Context, body jsonx.Obj) {
+	me := access.Me(ctx)
+	if me == "" {
+		return
+	}
+	for _, attribute := range []string{"employee"} {
+		if said := string(body[attribute]); said == "" || said == "null" {
+			body[attribute], _ = json.Marshal(map[string]string{"id": me})
 		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		if !example {
-			if err := choosable(tx, &model.WeeklyReport{}, m); err != nil {
-				return err
-			}
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		m.LastUpdate = &now
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toWeeklyReportResponse(saved, "")
-		if err := within(ctx, tx, "create", m.ID); err != nil {
-			return err
-		}
-		if !example {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: m.ID, Name: called(out), After: out}); err != nil {
-				return err
-			}
-		}
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	}
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *weeklyReportInput, request idempotency.Request, example bool) (*WeeklyReportResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	if !example {
+		if err := choosable(tx, &model.WeeklyReport{}, m); err != nil {
+			return nil, err
+		}
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toWeeklyReportResponse(saved, "")
+	if err := within(ctx, tx, "create", m.ID); err != nil {
+		return nil, err
+	}
+	if err := begun(ctx, tx, saved, out, example); err != nil {
+		return nil, err
+	}
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*WeeklyReportResponse, error) {
+	m, err := s.repo.get(access.Visible(ctx, tx, Segment, "create"), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toWeeklyReportResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.WeeklyReport, now time.Time) {
+	m.CreatedDate = &now
+	m.LastUpdate = &now
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// begun is what follows from a new record, unless it is an example.
+func begun(ctx context.Context, tx *gorm.DB, saved *model.WeeklyReport, out WeeklyReportResponse, example bool) error {
+	if example {
+		return nil
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "create", Type: Segment, Key: saved.ID, Name: called(out), After: out}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.WeeklyReport, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	// now that nobody can move it any more
+	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
+		return nil, apperr.Internal(err)
+	} else if !ok {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*WeeklyReportResponse, error) {
-	var out WeeklyReportResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "update", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeWeeklyReport(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toWeeklyReportResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.WeekStart.Set {
-			if in.WeekStart.Null {
-				upd["week_start"] = nil
-			} else {
-				upd["week_start"] = in.WeekStart.V
-			}
-		}
-		if in.Activity.Set {
-			if in.Activity.Null {
-				upd["activity"] = nil
-			} else {
-				upd["activity"] = in.Activity.V
-			}
-		}
-		if in.Achievement.Set {
-			if in.Achievement.Null {
-				upd["achievement"] = nil
-			} else {
-				upd["achievement"] = in.Achievement.V
-			}
-		}
-		if in.Obstacle.Set {
-			if in.Obstacle.Null {
-				upd["obstacle"] = nil
-			} else {
-				upd["obstacle"] = in.Obstacle.V
-			}
-		}
-		if in.Attachment.Set {
-			if in.Attachment.Null {
-				upd["attachment"] = nil
-			} else {
-				upd["attachment"] = in.Attachment.V
-			}
-		}
-		if in.Employee.Set {
-			upd["employee_id"] = nil
-			if in.Employee.Has() && in.Employee.V.ID.Has() {
-				if ref := b.attach("app_user", in.Employee.V.ID.V, "employee", true); ref != nil {
-					upd["employee_id"] = *ref
-				}
-			}
-		}
-		if in.Assignment.Set {
-			upd["assignment_id"] = nil
-			if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-				if ref := b.attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", false); ref != nil {
-					upd["assignment_id"] = *ref
-				}
-			}
-		}
-		if in.Client.Set {
-			upd["client_id"] = nil
-			if in.Client.Has() && in.Client.V.ID.Has() {
-				if ref := b.attach("client_company", in.Client.V.ID.V, "client", false); ref != nil {
-					upd["client_id"] = *ref
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["last_update"] = time.Now().UTC()
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.WeeklyReport{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toWeeklyReportResponse(after, "")
-		if err := choosable(tx, cur, after); err != nil {
-			return err
-		}
-		if err := within(ctx, tx, "update", id); err != nil {
-			return err
-		}
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: id, Name: called(out), Before: before, After: out}); err != nil {
-				return err
-			}
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *WeeklyReportResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*WeeklyReportResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toWeeklyReportResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toWeeklyReportResponse(after, "")
+	if err := accept(ctx, tx, cur, after); err != nil {
+		return nil, err
+	}
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.WeeklyReport, body jsonx.Obj) (*weeklyReportInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeWeeklyReport(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *weeklyReportInput) changes(cur *model.WeeklyReport, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "week_start", in.WeekStart)
+	jsonx.Assign(c.set, "activity", in.Activity)
+	jsonx.Assign(c.set, "achievement", in.Achievement)
+	jsonx.Assign(c.set, "obstacle", in.Obstacle)
+	jsonx.Assign(c.set, "attachment", in.Attachment)
+	b.assign(c.set, "employee_id", in.Employee, "app_user", "employee", true)
+	b.assign(c.set, "assignment_id", in.Assignment, "client_talent_assignment", "assignment", false)
+	b.assign(c.set, "client_id", in.Client, "client_company", "client", false)
+	return c
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.WeeklyReport, in *weeklyReportInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["last_update"] = time.Now().UTC()
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.WeeklyReport{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// accept refuses a change that leaves the record, or what depends on it, in a state it may
+// not be in, and does what follows from it elsewhere.
+func accept(ctx context.Context, tx *gorm.DB, cur, after *model.WeeklyReport) error {
+	if err := choosable(tx, cur, after); err != nil {
+		return err
+	}
+	if err := within(ctx, tx, "update", cur.ID); err != nil {
+		return err
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.WeeklyReport, before WeeklyReportResponse, out *WeeklyReportResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		if err := audit.Record(ctx, tx, audit.Entry{Action: "update", Type: Segment, Key: cur.ID, Name: called(*out), Before: before, After: *out}); err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	for _, file := range []*string{cur.Attachment} {
+		if file == nil {
+			continue
+		}
+		if err := s.files.Remove(ctx, tx, *file); err != nil {
 			return apperr.Internal(err)
 		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		// now that nobody can move it any more
-		if ok, err := access.CanSee(ctx, tx, Segment, "delete", id); err != nil {
-			return apperr.Internal(err)
-		} else if !ok {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.WeeklyReport{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		if cur.Attachment != nil {
-			if err := s.files.Remove(ctx, tx, *cur.Attachment); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		before := toWeeklyReportResponse(cur, "")
-		if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
-			return err
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	}
+	before := toWeeklyReportResponse(cur, "")
+	if err := audit.Record(ctx, tx, audit.Entry{Action: "delete", Type: Segment, Key: id, Name: called(before), Before: before}); err != nil {
+		return err
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.WeeklyReport{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // within refuses (place) a record that the caller could no longer reach themselves.

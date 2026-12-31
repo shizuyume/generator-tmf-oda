@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/jahra-talent-management-service/internal/jahra/model"
+
 	"example.com/tmf/jahra-talent-management-service/internal/platform/tmf"
 )
 
@@ -31,21 +32,11 @@ func (in *calendarEventInput) toModel(b *builder) *model.CalendarEvent {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.EventType.Has() {
-		m.EventType = ptr(in.EventType.V)
-	}
-	if in.StartDate.Has() {
-		m.StartDate = ptr(in.StartDate.V)
-	}
-	if in.EndDate.Has() {
-		m.EndDate = ptr(in.EndDate.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.EventType = in.EventType.Ptr()
+	m.StartDate = in.StartDate.Ptr()
+	m.EndDate = in.EndDate.Ptr()
+	m.Description = in.Description.Ptr()
 	return m
 }
 

@@ -28,6 +28,47 @@ type Field[T any] struct {
 // Has reports whether the property carries a non-null value.
 func (f Field[T]) Has() bool { return f.Set && !f.Null }
 
+// Ptr is the value as a nullable column keeps it: nil when there is none.
+func (f Field[T]) Ptr() *T {
+	if !f.Has() {
+		return nil
+	}
+	return &f.V
+}
+
+// Or is Ptr with a value for when there is none.
+func (f Field[T]) Or(initial T) *T {
+	if !f.Has() {
+		return &initial
+	}
+	return &f.V
+}
+
+// Assign notes in set what a PATCH says about a column: its value, NULL, or nothing when the
+// property was not sent.
+func Assign[T any](set map[string]any, column string, f Field[T]) {
+	if !f.Set {
+		return
+	}
+	if f.Null {
+		set[column] = nil
+		return
+	}
+	set[column] = f.V
+	if raw, ok := any(f.V).(json.RawMessage); ok {
+		set[column] = string(raw) // as text, which the driver takes for jsonb
+	}
+}
+
+// Give is Assign for a step, where a blank text is none. It reports whether there is a value.
+func Give[T any](set map[string]any, column string, f Field[T]) bool {
+	if text, ok := any(f.V).(string); ok && strings.TrimSpace(text) == "" {
+		f.Null = true
+	}
+	Assign(set, column, f)
+	return f.Has()
+}
+
 // Problem is what is wrong with one property.
 type Problem struct {
 	Path    string `json:"path"`

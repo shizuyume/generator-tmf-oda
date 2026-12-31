@@ -131,6 +131,9 @@ func (s *service) Get(ctx context.Context, id string) (*ProductCatalogResponse, 
 func attacher(tx *gorm.DB, errs *jsonx.Errs, dbErr *error) func(table, id, path string, required bool) *string {
 	lenient := database.MissingAllowed(tx.Statement.Context)
 	return func(table, id, path string, required bool) *string {
+		if *dbErr != nil {
+			return nil // the transaction is lost; the first error is the one that says why
+		}
 		ok, err := database.Exists(tx, table, id, true)
 		if err != nil {
 			*dbErr = err
@@ -163,305 +166,375 @@ func matches(cur *model.ProductCatalog, match []int64) error {
 	return apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", Name, cur.ID))
 }
 
+// unresolved is what came of the references an attacher was asked for; nil = all are there.
+func unresolved(errs *jsonx.Errs, dbErr error) error {
+	if dbErr != nil {
+		return apperr.Internal(dbErr)
+	}
+	if !errs.Empty() {
+		return apperr.Problems(http.StatusUnprocessableEntity, errs)
+	}
+	return nil
+}
+
+// reread is a record as the database has it after it was written in tx.
+func reread(tx *gorm.DB, id string) (*model.ProductCatalog, error) {
+	m, err := repository{}.get(tx, id, false)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("read again after writing: %w", err))
+	}
+	if m == nil {
+		return nil, apperr.Internal(fmt.Errorf("%s %s is not there after writing it", Name, id))
+	}
+	return m, nil
+}
+
 func (s *service) Create(ctx context.Context, body jsonx.Obj, key string) (*ProductCatalogResponse, error) {
 	request := idempotency.Request{Key: key, Scope: component + ":" + Segment, Body: body}
+	in, err := s.asked(ctx, body, createProps)
+	if err != nil {
+		return nil, err
+	}
+	var out *ProductCatalogResponse
+	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.insert(ctx, tx, in, request)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// asked is the checked payload of a new record, as far as props are concerned.
+func (s *service) asked(ctx context.Context, body jsonx.Obj, props []string) (*productCatalogInput, error) {
 	body, err := s.hooks.BeforeCreate(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	var errs jsonx.Errs
-	in := decodeProductCatalog(jsonx.Keep(body, createProps), "", &errs)
+	in := decodeProductCatalog(jsonx.Keep(body, props), "", &errs)
 	in.validate("", true, &errs)
 	if !errs.Empty() {
 		return nil, apperr.Problems(http.StatusBadRequest, &errs)
 	}
-	var out ProductCatalogResponse
-	err = database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		if id, again, err := idempotency.Begin(ctx, tx, request); err != nil {
-			return err
-		} else if again {
-			first, err := s.repo.get(tx, id, false)
-			if err != nil {
-				return apperr.Internal(err)
-			}
-			if first == nil {
-				return apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
-			}
-			out = toProductCatalogResponse(first, "")
-			return nil
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		if m.AtType == nil || *m.AtType == "" {
-			m.AtType = ptr(Name) // parity B-14
-		}
-		now := time.Now().UTC()
-		_ = now
-		m.CreatedDate = &now
-		if m.LastUpdate == nil {
-			m.LastUpdate = &now
-		}
-		exists, deleted, err := s.repo.state(tx, m.ID)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if exists && !deleted {
-			return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, m.ID))
-		}
-		if deleted {
-			// Re-creating a soft-deleted id replaces it (parity B-12).
-			if err := s.repo.purge(tx, m.ID); err != nil {
-				return apperr.Internal(err)
-			}
-		}
-		if err := tx.Create(m).Error; err != nil {
-			return refused(err, m.ID)
-		}
-		if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
-			return apperr.Internal(err)
-		}
-		saved, err := s.repo.get(tx, m.ID, false)
-		if err != nil || saved == nil {
-			return apperr.Internal(fmt.Errorf("re-read after create: %v", err))
-		}
-		out = toProductCatalogResponse(saved, "")
-		return s.emit(ctx, tx, "Create", m.ID, out)
-	})
+	return in, nil
+}
+
+// insert stores a new record in tx, or finds the one the same request has made before.
+func (s *service) insert(ctx context.Context, tx *gorm.DB, in *productCatalogInput, request idempotency.Request) (*ProductCatalogResponse, error) {
+	id, again, err := idempotency.Begin(ctx, tx, request)
 	if err != nil {
 		return nil, err
 	}
+	if again {
+		return s.made(ctx, tx, id)
+	}
+	var refErrs jsonx.Errs
+	var dbErr error
+	m := in.toModel(&builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	stamp(m, now)
+	if err := s.vacate(tx, m.ID); err != nil {
+		return nil, err
+	}
+	if err := tx.Create(m).Error; err != nil {
+		return nil, refused(err, m.ID)
+	}
+	if err := idempotency.Done(ctx, tx, request, m.ID); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	saved, err := reread(tx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := toProductCatalogResponse(saved, "")
+	return &out, s.emit(ctx, tx, "Create", m.ID, out)
+}
+
+// made is the record an earlier request with the same key has created.
+func (s *service) made(ctx context.Context, tx *gorm.DB, id string) (*ProductCatalogResponse, error) {
+	m, err := s.repo.get(tx.WithContext(ctx), id, false)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if m == nil {
+		return nil, apperr.Conflict(fmt.Sprintf("%s %s was created by this request and has been deleted since", Name, id))
+	}
+	out := toProductCatalogResponse(m, "")
 	return &out, nil
+}
+
+// stamp sets what the service itself knows about a new record.
+func stamp(m *model.ProductCatalog, now time.Time) {
+	if m.AtType == nil || *m.AtType == "" {
+		m.AtType = ptr(Name) // parity B-14
+	}
+	m.CreatedDate = &now
+	if m.LastUpdate == nil {
+		m.LastUpdate = &now
+	}
+}
+
+// vacate makes sure that no record has the id of a new one.
+func (s *service) vacate(tx *gorm.DB, id string) error {
+	exists, deleted, err := s.repo.state(tx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !exists {
+		return nil
+	}
+	if !deleted {
+		return apperr.Conflict(fmt.Sprintf("%s %s already exists", Name, id))
+	}
+	// Re-creating a soft-deleted id replaces it (parity B-12).
+	if err := s.repo.purge(tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// hold reads a record that is about to change, and keeps others from changing it until tx
+// ends. One the caller may not do action with is not found.
+func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, match []int64) (*model.ProductCatalog, error) {
+	cur, err := s.repo.get(tx.WithContext(ctx), id, true)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if cur == nil {
+		return nil, apperr.NotFound(Name, id)
+	}
+	return cur, matches(cur, match)
 }
 
 func (s *service) Patch(ctx context.Context, id string, body jsonx.Obj, match []int64) (*ProductCatalogResponse, error) {
-	var out ProductCatalogResponse
-	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		// The hook runs after the 404 check, with the loaded row (parity X-12).
-		body, err := s.hooks.BeforeUpdate(ctx, cur, body)
-		if err != nil {
-			return err
-		}
-		var errs jsonx.Errs
-		in := decodeProductCatalog(jsonx.Keep(body, updateProps), "", &errs)
-		in.validate("", false, &errs)
-		if !errs.Empty() {
-			return apperr.Problems(http.StatusBadRequest, &errs)
-		}
-		var refErrs jsonx.Errs
-		var dbErr error
-		b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
-		_ = b
-		before := toProductCatalogResponse(cur, "")
-		upd := map[string]any{}
-		orphans := map[string][]string{}
-		if in.Description.Set {
-			if in.Description.Null {
-				upd["description"] = nil
-			} else {
-				upd["description"] = in.Description.V
-			}
-		}
-		if in.CatalogType.Set {
-			if in.CatalogType.Null {
-				upd["catalog_type"] = nil
-			} else {
-				upd["catalog_type"] = in.CatalogType.V
-			}
-		}
-		if in.Version.Set {
-			if in.Version.Null {
-				upd["version"] = nil
-			} else {
-				upd["version"] = in.Version.V
-			}
-		}
-		if in.LastUpdate.Set {
-			if in.LastUpdate.Null {
-				upd["last_update"] = nil
-			} else {
-				upd["last_update"] = in.LastUpdate.V
-			}
-		}
-		if in.LifecycleStatus.Set {
-			if in.LifecycleStatus.Null {
-				upd["lifecycle_status"] = nil
-			} else {
-				upd["lifecycle_status"] = in.LifecycleStatus.V
-			}
-		}
-		if in.Name.Set {
-			if in.Name.Null {
-				upd["name"] = nil
-			} else {
-				upd["name"] = in.Name.V
-			}
-		}
-		if in.ValidFor.Set {
-			if cur.ValidFor != nil {
-				orphans["time_period"] = append(orphans["time_period"], cur.ValidFor.ID)
-				collectTimePeriodRefs(cur.ValidFor, orphans)
-			}
-			upd["valid_for_id"] = nil
-			if in.ValidFor.Has() {
-				nm := in.ValidFor.V.toModel(b)
-				if err := tx.Create(nm).Error; err != nil {
-					return apperr.Internal(err)
-				}
-				upd["valid_for_id"] = nm.ID
-			}
-		}
-		if in.RelatedParty.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.RelatedParty {
-				collectRelatedPartyRefOrPartyRoleRefRefs(&cur.RelatedParty[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.RelatedPartyRefOrPartyRoleRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.RelatedPartyRefOrPartyRoleRef, 0, len(in.RelatedParty.V))
-			for i, ch := range in.RelatedParty.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if in.Category.Set {
-			// A present collection replaces the stored one (null = empty).
-			for i := range cur.Category {
-				collectProductCatalogCategoryRefRefs(&cur.Category[i], orphans)
-			}
-			if err := tx.Where("owner_id"+" = ?", id).Delete(&model.ProductCatalogCategoryRef{}).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			items := make([]model.ProductCatalogCategoryRef, 0, len(in.Category.V))
-			for i, ch := range in.Category.V {
-				cm := ch.toModel(b)
-				cm.OwnerID = id
-				cm.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
-				items = append(items, *cm)
-			}
-			{
-				prev := map[string]*model.ProductCatalogCategoryRef{}
-				for i := range cur.Category {
-					if id := cur.Category[i].RefID; id != nil {
-						prev[*id] = &cur.Category[i]
-					}
-				}
-				for i := range items {
-					// A reference keeps its version when unchanged and gets a minor
-					// bump otherwise (parity B-26).
-					if items[i].RefID == nil {
-						continue
-					}
-					old, ok := prev[*items[i].RefID]
-					if !ok || old.Version == nil {
-						continue
-					}
-					if sameJSON(toProductCatalogCategoryRefResponse(old, ""), toProductCatalogCategoryRefResponse(&items[i], ""), "version") {
-						items[i].Version = old.Version
-					} else {
-						items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
-					}
-				}
-			}
-			if len(items) > 0 {
-				if err := tx.Create(&items).Error; err != nil {
-					return apperr.Internal(err)
-				}
-			}
-		}
-		if dbErr != nil {
-			return apperr.Internal(dbErr)
-		}
-		if !refErrs.Empty() {
-			return apperr.Problems(http.StatusUnprocessableEntity, &refErrs)
-		}
-		upd["row_version"] = gorm.Expr("row_version + 1")
-		if err := tx.Model(&model.ProductCatalog{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return refused(err, id)
-		}
-		if err := deleteRows(tx, orphans); err != nil {
-			return apperr.Internal(err)
-		}
-		after, err := s.repo.get(tx, id, false)
-		if err != nil || after == nil {
-			return apperr.Internal(fmt.Errorf("re-read after patch: %v", err))
-		}
-		out = toProductCatalogResponse(after, "")
-		// Events only for a real change (parity X-16, X-17).
-		if !sameJSON(before, out) {
-			now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
-			if err := tx.Model(&model.ProductCatalog{}).Where("id = ?", id).Update("last_update", now).Error; err != nil {
-				return apperr.Internal(err)
-			}
-			out.LastUpdate = &now
-			if err := s.emit(ctx, tx, "AttributeValueChange", id, out); err != nil {
-				return err
-			}
-		}
-		if !samePtr(before.LifecycleStatus, out.LifecycleStatus) {
-			if err := s.emit(ctx, tx, "StateChange", id, out); err != nil {
-				return err
-			}
-		}
-		return nil
+	var out *ProductCatalogResponse
+	err := database.WithTx(ctx, s.db, func(tx *gorm.DB) (err error) {
+		out, err = s.patch(ctx, tx, id, body, match)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return out, nil
+}
+
+// patch is Patch in tx.
+func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.Obj, match []int64) (*ProductCatalogResponse, error) {
+	cur, err := s.hold(ctx, tx, "update", id, match)
+	if err != nil {
+		return nil, err
+	}
+	in, err := s.revised(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	before := toProductCatalogResponse(cur, "")
+	if err := store(tx, cur, in); err != nil {
+		return nil, err
+	}
+	after, err := reread(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toProductCatalogResponse(after, "")
+	return &out, s.changed(ctx, tx, cur, after, before, &out)
+}
+
+// revised is the checked payload of a PATCH.
+func (s *service) revised(ctx context.Context, cur *model.ProductCatalog, body jsonx.Obj) (*productCatalogInput, error) {
+	// The hook runs after the 404 check, with the loaded row (parity X-12).
+	body, err := s.hooks.BeforeUpdate(ctx, cur, body)
+	if err != nil {
+		return nil, err
+	}
+	var errs jsonx.Errs
+	in := decodeProductCatalog(jsonx.Keep(body, updateProps), "", &errs)
+	in.validate("", false, &errs)
+	if !errs.Empty() {
+		return nil, apperr.Problems(http.StatusBadRequest, &errs)
+	}
+	return in, nil
+}
+
+// changes are what a PATCH does to a record.
+type changes struct {
+	set     map[string]any            // column → value
+	orphans map[string][]string       // rows nothing refers to afterwards: table → ids
+	rows    []func(tx *gorm.DB) error // stores the rows of the record that are replaced
+}
+
+// changes sorts out what in says about cur. It only reads: nothing is stored before every
+// reference is known to be there.
+func (in *productCatalogInput) changes(cur *model.ProductCatalog, b *builder) *changes {
+	c := &changes{set: map[string]any{}, orphans: map[string][]string{}}
+	jsonx.Assign(c.set, "description", in.Description)
+	jsonx.Assign(c.set, "catalog_type", in.CatalogType)
+	jsonx.Assign(c.set, "version", in.Version)
+	jsonx.Assign(c.set, "last_update", in.LastUpdate)
+	jsonx.Assign(c.set, "lifecycle_status", in.LifecycleStatus)
+	jsonx.Assign(c.set, "name", in.Name)
+	c.replaceValidFor(cur, in, b)
+	c.replaceRelatedParty(cur, in, b)
+	c.replaceCategory(cur, in, b)
+	return c
+}
+
+func (c *changes) replaceValidFor(cur *model.ProductCatalog, in *productCatalogInput, b *builder) {
+	if !in.ValidFor.Set {
+		return
+	}
+	if cur.ValidFor != nil {
+		c.orphans["time_period"] = append(c.orphans["time_period"], cur.ValidFor.ID)
+		collectTimePeriodRefs(cur.ValidFor, c.orphans)
+	}
+	c.set["valid_for_id"] = nil
+	if !in.ValidFor.Has() {
+		return
+	}
+	m := in.ValidFor.V.toModel(b)
+	c.set["valid_for_id"] = m.ID
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return tx.Create(m).Error })
+}
+
+// replaceRelatedParty: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceRelatedParty(cur *model.ProductCatalog, in *productCatalogInput, b *builder) {
+	if !in.RelatedParty.Set {
+		return
+	}
+	for i := range cur.RelatedParty {
+		collectRelatedPartyRefOrPartyRoleRefRefs(&cur.RelatedParty[i], c.orphans)
+	}
+	items := make([]model.RelatedPartyRefOrPartyRoleRef, 0, len(in.RelatedParty.V))
+	for i, ch := range in.RelatedParty.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// replaceCategory: a present collection replaces the stored one (null = empty).
+func (c *changes) replaceCategory(cur *model.ProductCatalog, in *productCatalogInput, b *builder) {
+	if !in.Category.Set {
+		return
+	}
+	for i := range cur.Category {
+		collectProductCatalogCategoryRefRefs(&cur.Category[i], c.orphans)
+	}
+	items := make([]model.ProductCatalogCategoryRef, 0, len(in.Category.V))
+	for i, ch := range in.Category.V {
+		m := ch.toModel(b)
+		m.OwnerID = cur.ID
+		m.SortOrder = ptr(int64(i)) // keep the request order (parity X-10)
+		items = append(items, *m)
+	}
+	versionCategory(cur.Category, items)
+	c.rows = append(c.rows, func(tx *gorm.DB) error { return database.Replace(tx, "owner_id", cur.ID, items) })
+}
+
+// versionCategory: a reference keeps its version when unchanged and gets a minor bump
+// otherwise (parity B-26).
+func versionCategory(stored, items []model.ProductCatalogCategoryRef) {
+	prev := map[string]*model.ProductCatalogCategoryRef{}
+	for i := range stored {
+		if id := stored[i].RefID; id != nil {
+			prev[*id] = &stored[i]
+		}
+	}
+	for i := range items {
+		if items[i].RefID == nil {
+			continue
+		}
+		old, ok := prev[*items[i].RefID]
+		if !ok || old.Version == nil {
+			continue
+		}
+		if sameJSON(toProductCatalogCategoryRefResponse(old, ""), toProductCatalogCategoryRefResponse(&items[i], ""), "version") {
+			items[i].Version = old.Version
+		} else {
+			items[i].Version = ptr(tmf.NextVersion(*old.Version, false))
+		}
+	}
+}
+
+// store writes what in says about cur.
+func store(tx *gorm.DB, cur *model.ProductCatalog, in *productCatalogInput) error {
+	var refErrs jsonx.Errs
+	var dbErr error
+	c := in.changes(cur, &builder{attach: attacher(tx, &refErrs, &dbErr)})
+	if err := unresolved(&refErrs, dbErr); err != nil {
+		return err
+	}
+	for _, write := range c.rows {
+		if err := write(tx); err != nil {
+			return apperr.Internal(err)
+		}
+	}
+	c.set["row_version"] = gorm.Expr("row_version + 1")
+	if err := tx.Model(&model.ProductCatalog{}).Where("id = ?", cur.ID).Updates(c.set).Error; err != nil {
+		return refused(err, cur.ID)
+	}
+	if err := deleteRows(tx, c.orphans); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// changed writes down what a PATCH has changed and tells others.
+func (s *service) changed(ctx context.Context, tx *gorm.DB, cur, after *model.ProductCatalog, before ProductCatalogResponse, out *ProductCatalogResponse) error {
+	// Events only for a real change (parity X-16, X-17).
+	if !sameJSON(before, out) {
+		now := time.Now().UTC().Truncate(time.Microsecond) // as PostgreSQL keeps it
+		if err := tx.Model(&model.ProductCatalog{}).Where("id = ?", cur.ID).Update("last_update", now).Error; err != nil {
+			return apperr.Internal(err)
+		}
+		out.LastUpdate = &now
+		if err := s.emit(ctx, tx, "AttributeValueChange", cur.ID, *out); err != nil {
+			return err
+		}
+	}
+	if !samePtr(before.LifecycleStatus, out.LifecycleStatus) {
+		return s.emit(ctx, tx, "StateChange", cur.ID, *out)
+	}
+	return nil
 }
 
 func (s *service) Delete(ctx context.Context, id string, match []int64) error {
-	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error {
-		cur, err := s.repo.get(tx, id, true)
-		if err != nil {
-			return apperr.Internal(err)
-		}
-		if cur == nil {
-			return apperr.NotFound(Name, id)
-		}
-		if err := matches(cur, match); err != nil {
-			return err
-		}
-		if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
-			return err
-		}
-		by := "system"
-		if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
-			by = p.Subject // parity X-15
-		}
-		upd := map[string]any{"deleted_at": time.Now().UTC()}
-		upd["deleted_by"] = by
-		upd["deleted_reason"] = "Deleted via API"
-		if err := tx.Model(&model.ProductCatalog{}).Where("id = ?", id).Updates(upd).Error; err != nil {
-			return apperr.Internal(err)
-		}
-		return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
-	})
+	return database.WithTx(ctx, s.db, func(tx *gorm.DB) error { return s.remove(ctx, tx, id, match) })
+}
+
+// remove is Delete in tx.
+func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []int64) error {
+	cur, err := s.hold(ctx, tx, "delete", id, match)
+	if err != nil {
+		return err
+	}
+	if err := s.hooks.BeforeDelete(ctx, tx, cur); err != nil {
+		return err
+	}
+	if err := hide(ctx, tx, id); err != nil {
+		return apperr.Internal(err)
+	}
+	return s.emit(ctx, tx, "Delete", id, map[string]string{"id": id, "href": tmf.Href(BasePath, Segment, id)})
+}
+
+// hide deletes a record softly: the row stays, and nobody finds it any more.
+func hide(ctx context.Context, tx *gorm.DB, id string) error {
+	by := "system"
+	if p, ok := auth.FromContext(ctx); ok && p.Subject != "" && p.Subject != auth.AnonymousSubject {
+		by = p.Subject // parity X-15
+	}
+	return tx.WithContext(ctx).Model(&model.ProductCatalog{}).Where("id = ?", id).Updates(map[string]any{
+		"deleted_at":     time.Now().UTC(),
+		"deleted_by":     by,
+		"deleted_reason": "Deleted via API",
+	}).Error
 }
 
 // emit records a notification in the outbox, in the caller's transaction.

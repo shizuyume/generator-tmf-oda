@@ -4,7 +4,7 @@ package attendance
 
 import (
 	"context"
-	"fmt"
+
 	"maps"
 	"net/http"
 	"slices"
@@ -94,9 +94,9 @@ func Apply(ctx context.Context, tx *gorm.DB, cur *model.Attendance, c Change) (*
 	if err := tx.Model(&model.Attendance{}).Where("id = ?", cur.ID).Updates(upd).Error; err != nil {
 		return nil, refused(err, cur.ID)
 	}
-	m, err := repository{}.get(tx, cur.ID, false)
-	if err != nil || m == nil {
-		return nil, apperr.Internal(fmt.Errorf("re-read after %s: %v", c.Action, err))
+	m, err := reread(tx, cur.ID)
+	if err != nil {
+		return nil, err
 	}
 	if err := choosable(tx, cur, m); err != nil {
 		return nil, err
@@ -132,74 +132,16 @@ func Given(ctx context.Context, tx *gorm.DB, body jsonx.Obj, required, optional 
 	in := decodeAttendance(jsonx.Keep(body, slices.Concat(required, optional)), "", &errs)
 	in.validate("", false, &errs)
 	out, there := map[string]any{}, map[string]bool{}
-	if in.WorkDate.Set {
-		out["work_date"] = nil
-		if in.WorkDate.Has() && strings.TrimSpace(in.WorkDate.V) != "" {
-			out["work_date"], there["workDate"] = in.WorkDate.V, true
-		}
-	}
-	if in.WorkType.Set {
-		out["work_type"] = nil
-		if in.WorkType.Has() && strings.TrimSpace(in.WorkType.V) != "" {
-			out["work_type"], there["workType"] = in.WorkType.V, true
-		}
-	}
-	if in.CheckInAt.Set {
-		out["check_in_at"] = nil
-		if in.CheckInAt.Has() {
-			out["check_in_at"], there["checkInAt"] = in.CheckInAt.V, true
-		}
-	}
-	if in.Status.Set {
-		out["status"] = nil
-		if in.Status.Has() && strings.TrimSpace(in.Status.V) != "" {
-			out["status"], there["status"] = in.Status.V, true
-		}
-	}
-	if in.LateMinutes.Set {
-		out["late_minutes"] = nil
-		if in.LateMinutes.Has() {
-			out["late_minutes"], there["lateMinutes"] = in.LateMinutes.V, true
-		}
-	}
-	attach := attacher(tx, &refErrs, &dbErr)
-	_ = attach
-	if in.Employee.Set {
-		out["employee_id"] = nil
-		if in.Employee.Has() && in.Employee.V.ID.Has() {
-			there["employee"] = true
-			if id := attach("app_user", in.Employee.V.ID.V, "employee", true); id != nil {
-				out["employee_id"] = *id
-			}
-		}
-	}
-	if in.Assignment.Set {
-		out["assignment_id"] = nil
-		if in.Assignment.Has() && in.Assignment.V.ID.Has() {
-			there["assignment"] = true
-			if id := attach("client_talent_assignment", in.Assignment.V.ID.V, "assignment", true); id != nil {
-				out["assignment_id"] = *id
-			}
-		}
-	}
-	if in.Client.Set {
-		out["client_id"] = nil
-		if in.Client.Has() && in.Client.V.ID.Has() {
-			there["client"] = true
-			if id := attach("client_company", in.Client.V.ID.V, "client", true); id != nil {
-				out["client_id"] = *id
-			}
-		}
-	}
-	if in.Correction.Set {
-		out["correction_id"] = nil
-		if in.Correction.Has() && in.Correction.V.ID.Has() {
-			there["correction"] = true
-			if id := attach("employee_request", in.Correction.V.ID.V, "correction", true); id != nil {
-				out["correction_id"] = *id
-			}
-		}
-	}
+	there["workDate"] = jsonx.Give(out, "work_date", in.WorkDate)
+	there["workType"] = jsonx.Give(out, "work_type", in.WorkType)
+	there["checkInAt"] = jsonx.Give(out, "check_in_at", in.CheckInAt)
+	there["status"] = jsonx.Give(out, "status", in.Status)
+	there["lateMinutes"] = jsonx.Give(out, "late_minutes", in.LateMinutes)
+	b := &builder{attach: attacher(tx, &refErrs, &dbErr)}
+	there["employee"] = b.assign(out, "employee_id", in.Employee, "app_user", "employee", true)
+	there["assignment"] = b.assign(out, "assignment_id", in.Assignment, "client_talent_assignment", "assignment", true)
+	there["client"] = b.assign(out, "client_id", in.Client, "client_company", "client", true)
+	there["correction"] = b.assign(out, "correction_id", in.Correction, "employee_request", "correction", true)
 	for _, name := range required {
 		if !there[name] && !slices.ContainsFunc(errs.Problems(), func(p jsonx.Problem) bool { return p.Path == name }) {
 			errs.AddCode(name, "required", nil, "is required")

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"example.com/tmf/operational-checklist-service/internal/checklist/model"
+
 	"example.com/tmf/operational-checklist-service/internal/platform/tmf"
 )
 
@@ -31,27 +32,13 @@ func (in *appConfigurationInput) toModel(b *builder) *model.AppConfiguration {
 	} else {
 		m.ID = uuid.NewString()
 	}
-	if in.Name.Has() {
-		m.Name = ptr(in.Name.V)
-	}
-	if in.ParameterKey.Has() {
-		m.ParameterKey = ptr(in.ParameterKey.V)
-	}
-	if in.Value.Has() {
-		m.Value = ptr(in.Value.V)
-	}
-	if in.Unit.Has() {
-		m.Unit = ptr(in.Unit.V)
-	}
-	if in.MinValue.Has() {
-		m.MinValue = ptr(in.MinValue.V)
-	}
-	if in.MaxValue.Has() {
-		m.MaxValue = ptr(in.MaxValue.V)
-	}
-	if in.Description.Has() {
-		m.Description = ptr(in.Description.V)
-	}
+	m.Name = in.Name.Ptr()
+	m.ParameterKey = in.ParameterKey.Ptr()
+	m.Value = in.Value.Ptr()
+	m.Unit = in.Unit.Ptr()
+	m.MinValue = in.MinValue.Ptr()
+	m.MaxValue = in.MaxValue.Ptr()
+	m.Description = in.Description.Ptr()
 	return m
 }
 
