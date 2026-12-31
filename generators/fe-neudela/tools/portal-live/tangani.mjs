@@ -1,7 +1,7 @@
 // A process that needs somebody, for reasons the services really have: an amount nobody filled in, an order somebody
 // closed by hand, a decision nobody may take, stock that cannot be put back, and (with --split) a component that does not answer. What
 // each button says before it is pressed is what happens after it.
-import { ORDER, STOCK } from './kit.mjs';
+import { FLOW, ORDER, STOCK } from './kit.mjs';
 
 export default async function run({ base, split, check, api, until, part, enter, go, dialog, content, shot, customer, product, place, orderAt, runOf, taskOf, billsOf, level, flowWith, down, again }) {
   const approve = (order) => taskOf(order).then((t) => decided(t, 'approved'));
@@ -143,6 +143,8 @@ export default async function run({ base, split, check, api, until, part, enter,
     const offered = await buttons(page);
     const why = await page.locator('.pr-cause').innerText();
     check('what cannot be taken back waits for somebody, with the words of the component', run.attention?.code === 'undo-failed' && offered === 'Ulangi sekarang|Lewati…' && /Catatan stok asalnya sudah dihapus/.test(why), [run.attention, why, offered]);
+    const steps = await page.locator('.pr-steps').innerText();
+    check('and the step that waits for it reads as a sentence', /[Ss]edang dikembalikan/.test(steps) && !/Menunggu batalkan/.test(steps), steps);
     await shot(page, 'live-undo-failed');
     const asked = await press(page, 'Lewati…', { reason: 'Barangnya sudah dihitung ulang' });
     const after = await runOf(order, 'completed');
@@ -154,7 +156,7 @@ export default async function run({ base, split, check, api, until, part, enter,
     await part('a component that does not answer', async () => {
       const restore = await flowWith((d) => ({ ...d, defaults: { ...d.defaults, retry: { for: '1m' } } }), 'Satu menit');
       const [who, thing] = [await customer(), await product({ stock: 10 })];
-      const page = await enter('agus', '/run', { expected: [STOCK, '/engine'] });
+      const page = await enter('agus', '/run', { expected: [STOCK, `${FLOW}/engine`] });
       down('stock');
       const orders = [await place(who, thing, 1), await place(who, thing, 2)];
       await Promise.all(orders.map((o) => runOf(o, 'running', 'waiting', 'attention')));

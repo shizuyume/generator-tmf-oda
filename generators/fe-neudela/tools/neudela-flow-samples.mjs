@@ -11,8 +11,8 @@ export const TESTDATA = path.join(FE_NEUDELA, 'testdata', 'flow');
 /** The three flows of the contract: an order that becomes a bill, a purchase, and an inspection. */
 export const FLOWS = yaml.loadAll(fs.readFileSync(path.join(GENERATORS, 'shared', 'flow', 'testdata', 'examples.flow.yaml'), 'utf8'));
 
-/** What GET /catalog answers for these three: the parts of the app, its roles, its flows. */
-export const CATALOG = JSON.parse(fs.readFileSync(path.join(TESTDATA, 'catalog.json'), 'utf8'));
+/** What GET /catalog answers for these three: the parts of the app, its roles, its flows, and the types of step as the engine describes them. */
+export const CATALOG = { ...JSON.parse(fs.readFileSync(path.join(TESTDATA, 'catalog.json'), 'utf8')), steps: JSON.parse(fs.readFileSync(path.join(GENERATORS, 'shared', 'flow', 'steps.json'), 'utf8')).id };
 
 export function randomly(seed) {
   let now = seed;

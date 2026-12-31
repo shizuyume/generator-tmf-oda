@@ -12,7 +12,7 @@ export default async function run({ check, api, until, part, enter, go, button, 
     const thing = await product({ price: 4_000_000, stock: 10 });
     const order = await place(who, thing, 3);
     const task = await taskOf(order);
-    const [budi, page] = [await enter('budi', `/task/${task.id}`, { expected: ['/decide'] }), await enter('rina', `/order-product-order/${order}`)];
+    const [budi, page] = [await enter('budi', `/task/${task.id}`, { expected: [`409 POST ${FLOW}/task/`] }), await enter('rina', `/order-product-order/${order}`)];
     await budi.locator('.pr-decide').waitFor();
     await page.locator('.pr-record').getByText(/Menunggu/).waitFor();
     check('its stock is on hold', await level(thing) === 7, await level(thing));

@@ -127,15 +127,18 @@ const wayTitle = (step: Step, at: (string | number)[]) => {
   return own || (part === 'branches' ? WORDS.way(Number(i) + 1) : titleOf(step));
 };
 
-/** What this canvas finds by itself: for these the last word of the service is out of date as soon as something changes. */
+/** What this canvas looks for by itself: for these the last word of the service is out of date as soon as something changes. */
 const OWN = new Set(['start-missing', 'next-missing', 'step-missing', 'branch-missing', 'outcome-missing', 'action-missing', 'event-missing', 'find-missing', 'flow-missing', 'action-gone', 'event-gone', 'find-gone', 'flow-gone', 'input-required', 'match-missing', 'who-missing', 'title-missing', 'no-join']);
 
 /** Both together: what is empty now, and what the service found in what was saved last (`about`), where that is still as it was. */
 export function problemsOf(ctx: Ctx, service: Problem[] = [], about?: FlowDocument): Problem[] {
   const own = missing(ctx);
   const same = (id: string) => about === undefined || about === ctx.graph.document || JSON.stringify(about.steps.find((s) => s.id === id)) === JSON.stringify(ctx.graph.steps.get(id));
-  // without a catalog this canvas cannot tell what an action asks for
-  const more = service.filter((p) => (!OWN.has(p.code) || !ctx.catalog) && (p.step === null || (ctx.graph.steps.has(p.step) && same(p.step))) && !own.some((o) => o.step === p.step && o.code === p.code && o.field === p.field));
+  // without a catalog this canvas cannot tell what an action asks for. What the service finds where this canvas does not
+  // look (what stops the flow, where branches meet) keeps it from being published all the same, so it is shown while
+  // the flow is as the service saw it
+  const seen = about === undefined || about === ctx.graph.document;
+  const more = service.filter((p) => (!OWN.has(p.code) || !ctx.catalog || (seen && !own.some((o) => o.step === p.step && o.code === p.code))) && (p.step === null || (ctx.graph.steps.has(p.step) && same(p.step))) && !own.some((o) => o.step === p.step && o.code === p.code && o.field === p.field));
   const order = new Map([null, ...ctx.graph.document.steps.map((s) => s.id)].map((id, i) => [id, i]));
   return [...own, ...more].sort((a, b) => Number(a.level === 'warning') - Number(b.level === 'warning') || order.get(a.step)! - order.get(b.step)!);
 }

@@ -269,15 +269,6 @@ func (m *Machine) told(v *Visit, a Answer) map[string]any {
 	return out
 }
 
-// Refusal is why a component refused a step: the code of it, and as people read it.
-func (m *Machine) Refusal(v *Visit) (code, title string) {
-	if v.State != Refused || v.Call == nil {
-		return "", ""
-	}
-	code, _ = v.Output["refused"].(string)
-	return code, either(m.reason(v, Answer{Code: code}), code)
-}
-
 func (m *Machine) reason(v *Visit, a Answer) string {
 	if action := m.Cat.Action(v.Call.Action); action != nil {
 		if r := action.Refusal(a.Code); r != nil {

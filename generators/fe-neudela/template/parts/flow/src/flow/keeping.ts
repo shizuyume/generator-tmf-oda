@@ -100,6 +100,14 @@ export class Keeping {
   /** What a request about the draft is based on. */
   get basis(): object { return this.seen; }
 
+  /** What the service finds in the draft as it was opened; a save has a newer answer. */
+  opened(problems: Problem[]) {
+    if (this.answer || this.dirty) return;
+    this.answer = { differs: false, problems };
+    this.about = this.there;
+    this.set({ ...this.state });
+  }
+
   /** What the service found when it was asked for something else than a save. */
   found(problems: Problem[]) {
     this.answer = { differs: true, ...this.answer, problems };

@@ -438,6 +438,9 @@ func (a *api) stepJSON(p *process, v *rules.Visit) map[string]any {
 	if chose := m.Chosen(v, a.Language); chose != nil {
 		out["chose"] = chose
 	}
+	if refused := m.RefusedWith(v); refused != nil {
+		out["refused"] = refused
+	}
 	if by := ref(v.Output["by"]); s.Type == "approval" && by != nil {
 		out["decided"] = map[string]any{"outcome": v.Output["outcome"], "title": outcomeTitle(p, v), "by": by, "insteadOf": v.Output["insteadOf"], "note": v.Output["note"], "at": v.Output["at"]}
 	}
@@ -453,9 +456,6 @@ func (a *api) stepJSON(p *process, v *rules.Visit) map[string]any {
 		}
 		out["rows"] = map[string]any{"total": v.Rows.Total, "done": len(v.Rows.Done), "stuck": stuck}
 	}
-	if code, title := m.Refusal(v); code != "" {
-		out["refused"] = map[string]any{"code": code, "title": title}
-	}
 	if v.Problem != nil {
 		out["problem"] = map[string]any{"code": v.Problem.Code, "params": paramsOf(v.Problem.Params)}
 	}
@@ -470,16 +470,10 @@ func (a *api) stepJSON(p *process, v *rules.Visit) map[string]any {
 
 // rowOf is the number of the row a step is in, from 1; nil outside of a list.
 func rowOf(p *process, v *rules.Visit) any {
-	last := v.Place[strings.LastIndex(v.Place, "/")+1:]
-	step, n, ok := strings.Cut(last, "#")
-	if s := p.doc.Step(step); !ok || s == nil || s.Type != "each" {
-		return nil
+	if n := p.doc.Row(v); n > 0 {
+		return n
 	}
-	i, err := strconv.Atoi(n)
-	if err != nil {
-		return nil
-	}
-	return i + 1
+	return nil
 }
 
 func undoJSON(p *process, v *rules.Visit) map[string]any {

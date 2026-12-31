@@ -230,6 +230,14 @@ parts.empty = async () => {
   const found = (d, change) => { const x = structuredClone(d); change(x, (id) => x.steps.find((s) => s.id === id)); return missing(ctxOf(x)).filter((p) => p.level === 'error').map((p) => `${p.step ?? '-'} ${p.field} ${p.code}`); };
   const [order, purchase] = FLOWS;
   for (const d of FLOWS) same(`${d.name}: nothing is empty`, found(d, () => {}), []);
+  // what the service finds where the canvas does not look is shown while the flow is as the service saw it
+  const { problemsOf } = await runtime('flow/check.ts');
+  const theirs = [{ step: null, field: 'stop.0.next', code: 'step-missing', level: 'error' }, { step: 'approve', field: 'branches.1.next', code: 'no-join', level: 'error' }];
+  const shown = (d, about) => problemsOf(ctxOf(d), theirs, about).map((p) => p.code);
+  same('what only the service finds is shown', [shown(order, order), shown({ ...order, title: 'x' }, order)], [['step-missing', 'no-join'], []]);
+  const lacks = structuredClone(order);
+  delete lacks.steps.find((s) => s.id === 'make-bill').input.customer;
+  same('…and what both find only once', problemsOf(ctxOf(lacks), [{ step: 'make-bill', field: 'input.customer', code: 'input-required', level: 'error' }], lacks).map((p) => p.code), ['input-required']);
   same('an input inside of a list', found(order, (d, s) => { delete s('reserve').input.items.as.quantity; }), ['reserve input.items.as.quantity input-required']);
   same('a sentence without words', found(order, (d, s) => { s('make-bill').input.subject = { text: ' ' }; }), ['make-bill input.subject input-required']);
   same('a condition without a value', found(order, (d, s) => { s('big-order').branches[0].when = { all: [{ field: 'start.total', atLeast: '' }] }; }), ['big-order branches.0.when input-required']);
@@ -539,10 +547,11 @@ parts.mock = async () => {
   const looks = C.fold(draft.body.document, 'big-order', true);
   r = await ask('PUT', `${id}/draft`, { document: looks }, { 'If-Match': '"0"' });
   same('how it is shown makes no draft', [r.status, r.body.differs, (await ask('GET', id)).body.draft, (await ask('GET', `${id}/draft`)).body.document.view.folded], [200, false, null, ['big-order']]);
-  same('a save on old ground is refused', [(await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': '"0"' })).body.problem], ['changed']);
+  same('…and without a draft the number is still 0', [r.etag, (await ask('GET', `${id}/draft`)).etag], ['"0"', '"0"']);
   r = await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': r.etag });
   same('a change makes one', [r.status, r.body.differs, r.body.problems, (await ask('GET', id)).body.draft.changedBy.name], [200, true, [], 'Budi']);
   const kept = r.etag;
+  same('a save on old ground is refused', [(await ask('PUT', `${id}/draft`, { document: edited }, { 'If-Match': '"0"' })).body.problem], ['changed']);
   same('what has no shape is refused', (await ask('PUT', `${id}/draft`, { document: { ...edited, steps: [{ id: 'A B', type: 'x' }] } }, { 'If-Match': kept })).body.problem, 'shape');
   const half = C.write(edited, 'approve', ['who'], undefined);
   const wrong = await ask('PUT', `${id}/draft`, { document: half }, { 'If-Match': kept });
@@ -552,6 +561,13 @@ parts.mock = async () => {
   same('checked without being kept', [(await ask('POST', `${id}/draft/check`)).body.ok, (await ask('POST', `${id}/draft/check`, { document: half })).body.ok], [true, false]);
   const tried = await ask('POST', `${id}/draft/try`, { document: edited, start: RECORDS['order.productOrder'][0], answers: { approve: { overdue: true } } });
   same('tried with what is on screen', [tried.body.end.step, tried.body.steps.at(-1).after], ['refused', 'P2D']);
+  const lines = (t) => t.body.steps.map((s) => `${s.kind} ${s.step} ${s.result} ${s.after}`);
+  same('what is taken back is a line of its own, before the step that asks for it is over', lines(tried).slice(2), ['do approve overdue P2D', 'undo reserve done P2D', 'do put-back done P2D', 'do cancel-order done P2D']);
+  const plainOrder = { ...edited, defaults: {}, steps: edited.steps.map(({ refused: _refused, ...s }) => s) };
+  const alone = await ask('POST', `${id}/draft/try`, { document: plainOrder, start: RECORDS['order.productOrder'][0], answers: { reserve: { refused: 'no-stock' } } });
+  same('a refusal nobody thought of: everything is undone, and there is no step it ends at', [alone.body.end.step, alone.body.end.as], [null, 'undone']);
+  const silent = await ask('POST', `${id}/draft/try`, { document: edited, start: RECORDS['order.productOrder'][0], answers: { reserve: { failed: true } } });
+  same('no answer: somebody has to look at it, after the time it is asked again', [silent.body.end, silent.body.problems.map((p) => [p.step, p.code]), lines(silent)], [null, [['reserve', 'no-answer']], ['do reserve stuck PT1H']]);
   const key = { 'If-Match': right.etag, 'Idempotency-Key': 'k-1' };
   r = await ask('POST', `${id}/publish`, { note: 'Dua hari' }, key);
   same('published as the next version, once for the same key', [r.status, r.body.number, (await ask('POST', `${id}/publish`, { note: 'Dua hari' }, key)).body.number, (await ask('GET', id)).body.version.number, (await ask('GET', id)).body.draft], [201, 4, 4, 4, null]);
@@ -566,7 +582,7 @@ parts.mock = async () => {
   check('a version as YAML', /^apiVersion: flow\/v1/.test((await ask('GET', `${id}/version/2/export`)).text));
   same('a newer one from the app can be looked at', (await ask('GET', `/flow/${purchase.name}/version/2`)).body.source, 'yaml');
   same('paused, and going on', [(await ask('POST', `${id}/pause`)).body.state, (await ask('POST', `${id}/resume`, { held: 'drop' })).body.problem, (await ask('POST', `${id}/resume`)).body.state], ['paused', 'reason', 'active']);
-  r = await ask('POST', '/flow', { title: 'Pesanan khusus', from: { flow: order.name } });
+  r = await ask('POST', '/flow', { title: 'Pesanan khusus', from: { flow: order.name, version: 2 } });
   same('a flow made from another', [r.status, r.body.id, r.body.state, (await ask('GET', '/flow/pesanan-khusus/draft')).body.document.title], [201, 'pesanan-khusus', 'draft', 'Pesanan khusus']);
   same('…not twice', (await ask('POST', '/flow', { title: 'Pesanan khusus', from: 'empty' })).body.problem, 'exists');
   same('a draft that is thrown away', [(await ask('DELETE', '/flow/pesanan-khusus/draft')).status, (await ask('GET', '/flow/pesanan-khusus')).status], [204, 404]);
@@ -632,6 +648,9 @@ parts.portal = async () => {
   same('a portal can put flows together from its own components', [catalog.components.map((c) => c.component), catalog.roles.length > 2], [['party', 'catalog', 'order', 'stock', 'bill', 'people'], true]);
   same('its flows are right for them', documents.map((d) => [d.name, checkFlow(d, catalog).map((p) => `${p.step} ${p.code}`)]), [['pesanan-sampai-tagihan', []]]);
   check('they are in its mock API, and behind its menu', /flowMock\(/.test(files.get('vite.config.ts')) && files.has('mock/flows.ts') && /page: FlowPage/.test(files.get('src/app/shell.tsx')));
+
+  const without = portalOf('directory');
+  same('an application without flows has nothing of them', [without.spec.app.flow, [...without.files].filter(([rel, text2]) => /(^|\/)flow/i.test(rel) || /from '[^']*\/flow['/]/.test(text2)).map(([rel]) => rel)], [undefined, []]);
 
   // the part is the same in every portal: nothing of one application is in it
   const own = ['order', 'stock', 'bill', 'party', 'procurement', 'inspection', 'productOrder', 'customerBill', 'productStock', 'penjualan'];

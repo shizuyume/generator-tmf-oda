@@ -218,7 +218,8 @@ export function startWords(ctx: Here): { title: string; sub: string } {
   const { event, manual, schedule, when } = ctx.graph.document.start ?? {};
   const here = { ...ctx, step: START };
   const said = rule(here, when);
-  const only = said && WORDS.sub.only(said);
+  // without the catalog a rule cannot be told: then it is not said either, nor that there is none
+  const only = said && (ctx.catalog ? WORDS.sub.only(said) : '');
   if (event) return { title: eventOf(ctx.catalog, event)?.title ?? WORDS.data.start, sub: only ?? WORDS.sub.event };
   if (schedule) return { title: WORDS.kinds.wait.title, sub: scheduleWords(schedule) };
   if (manual) return { title: WORDS.sub.manual, sub: only ?? ((manual.ask ?? []).map((a) => a.title ?? a.name).join(', ') || WORDS.sub.event) };
@@ -234,6 +235,8 @@ export const stopWords = (ctx: Here): string | undefined => {
 export function subWords(ctx: Ctx, step: Step): string {
   const here = at(ctx, step.id);
   const T = WORDS.sub;
+  // whoever may not read the catalog is not told that something is not chosen: only what kind of step it is
+  if (!ctx.catalog && ['action', 'find', 'decision', 'approval', 'waitEvent', 'each', 'flow'].includes(step.type)) return T.who(WORDS.kinds[step.type as 'action'].title, step.due && spanWords(step.due));
   switch (step.type) {
     case 'action': {
       const action = actionOf(ctx.catalog, step.action);

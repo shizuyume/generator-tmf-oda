@@ -1,7 +1,7 @@
 // Deciding, over the real engine: a task with what each answer leads to, answered from a phone; two people at the same
 // task; an order one placed oneself; somebody who stands in for another; a record changed after it was asked about; and a
 // deadline that passes, with an answer that comes too late.
-import { ORDER } from './kit.mjs';
+import { FLOW, ORDER } from './kit.mjs';
 
 export default async function run({ check, api, until, part, sleep, enter, go, button, dialog, rows, content, settled, shot, customer, product, place, orderAt, runOf, taskOf, level, flowWith }) {
   const who = await customer();
@@ -64,7 +64,7 @@ export default async function run({ check, api, until, part, sleep, enter, go, b
   await part('two people at the same task', async () => {
     const order = await large();
     const task = await taskOf(order);
-    const [budi, sari] = [await enter('budi', `/task/${task.id}`, { expected: ['/decide'] }), await enter('sari', `/task/${task.id}`)];
+    const [budi, sari] = [await enter('budi', `/task/${task.id}`, { expected: [`409 POST ${FLOW}/task/`] }), await enter('sari', `/task/${task.id}`)];
     for (const page of [budi, sari]) await page.locator('.pr-decide').waitFor();
     await decide(sari, 'Tolak…', 'Melebihi anggaran');
     await sari.getByText(/Anda sudah memutuskan: Tolak/).first().waitFor();
@@ -153,7 +153,7 @@ export default async function run({ check, api, until, part, sleep, enter, go, b
     const order = await large();
     const task = await taskOf(order); // it has begun, with this version
     await restore();
-    const page = await enter('budi', `/task/${task.id}`, { expected: ['/decide'] });
+    const page = await enter('budi', `/task/${task.id}`, { expected: [`409 POST ${FLOW}/task/`] });
     await page.locator('.pr-decide').waitFor();
     check('a task says by when, and what happens then', /^Paling lambat hari ini \d\d\.\d\d/.test(await page.locator('.pr-due').innerText()) && /lewat batas/i.test(await page.locator('.pr-task').innerText()), await page.locator('.pr-task').innerText());
     await page.locator('.pr-decide').getByRole('button', { name: 'Setujui' }).click(); // and then they go for a coffee

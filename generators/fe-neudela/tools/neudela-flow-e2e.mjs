@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { canvasOf, stepOf, until } from './neudela-flow-page.mjs';
 import { FLOWS, RUNS, randomFlow, randomly } from './neudela-flow-samples.mjs';
 
 const argv = process.argv.slice(2);
@@ -31,7 +32,7 @@ if (!given) {
   app = { base: served.base, stop: () => { served.stop(); made.remove(); } };
 }
 const BASE = given ?? app.base;
-const API = option('--api') ?? (given ? '/api/flow/v1' : '/tmf-api/siteInspection/v1/of/flow');
+const API = option('--api') ?? '/api/flow/v1';
 /** The mock takes rights away when a cookie says so; a real service would need another person. */
 const mock = !given || await fetch(`${BASE}/__mock/state`).then((r) => r.ok, () => false);
 
@@ -51,9 +52,8 @@ const browser = await chromium.launch();
 const WIDTHS = { wide: { width: 1440, height: 900 }, middle: { width: 1024, height: 768 }, phone: { width: 390, height: 844 } };
 
 async function enter(context) {
-  if (!given) return context.request.post(`${BASE}/tmf-api/siteInspection/v1/session`, { data: { login: 'ana', password: 'trial-password' } });
-  if (mock) return context.request.post(`${BASE}/__mock/enter`, { data: { login: process.env.FLOW_LOGIN ?? 'ana' } });
-  return context.request.post(`${BASE}/api/session`, { data: { login: process.env.FLOW_LOGIN, password: process.env.FLOW_PASSWORD } });
+  if (mock) return context.request.post(`${BASE}/__mock/enter`, { data: { login: process.env.FLOW_LOGIN ?? 'dewi' } });
+  return context.request.post(`${BASE}/api/people/v1/session`, { data: { login: process.env.FLOW_LOGIN, password: process.env.FLOW_PASSWORD } });
 }
 
 /** One part of the test: its own browser, its own flow, and what goes wrong on its pages. */
@@ -77,38 +77,20 @@ async function visitor({ width = 'wide', dark = false, may, lang } = {}) {
   };
   const v = {
     context, page, faults, allow, call,
-    panel: page.locator('.fw-panel'),
-    pop: page.locator('.fw-pop'),
-    dialog: page.locator('[role="dialog"][aria-modal="true"], .neuron-modal'),
-    /** A field of the panel, by its place in the step. */
-    field: (at) => page.locator(`.fw-panel [data-field="${at}"]`).first(),
-    /** What a value can be taken from, by its name: beside the name is what it is in the example. */
-    source: (name, within = page.locator('.fw-pop')) => within.locator('button.fw-pop__one', { has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) }).first(),
-    card: (id) => page.locator(`.fw-view [data-id="${id}"]`),
+    ...canvasOf(page),
     draft: async (id) => (await call('GET', `/flow/${id}/draft`)).body.document,
     /** Puts a flow into the draft behind the back of the page. */
     put: async (id, document) => { const { etag } = await call('GET', `/flow/${id}/draft`); await call('PUT', `/flow/${id}/draft`, { document: { ...document, name: id } }, { 'If-Match': etag }); },
-    create: async (title, from = { flow: FLOWS[0].name }) => (await call('POST', '/flow', { title, from }, { 'Idempotency-Key': crypto.randomUUID() })).body.id,
+    /** Without `from`: a copy of the first flow of the contract, as it is in force. */
+    create: async (title, from) => { const { version } = from ? {} : (await call('GET', `/flow/${FLOWS[0].name}`)).body; return (await call('POST', '/flow', { title, from: from ?? { flow: FLOWS[0].name, version: version.number } }, { 'Idempotency-Key': crypto.randomUUID() })).body.id; },
     publish: async (id, more = {}) => { const { etag } = await call('GET', `/flow/${id}/draft`); return (await call('POST', `/flow/${id}/publish`, { note: '', ...more }, { 'If-Match': etag, 'Idempotency-Key': crypto.randomUUID() })).body; },
     go: async (at) => { await page.goto(`${BASE}${at}`); await page.locator('.fw-card, .fw-row, .fw-flow, .fw-panel, .fw-empty').first().waitFor(); },
     build: async (id, more = '') => { await v.go(`/flow/${id}/build${more}`); },
-    button: (name, within = page) => within.getByRole('button', { name, exact: typeof name === 'string' }).first(),
-    /** The + on a way. */
-    plus: (spot) => page.locator(`[data-spot="${spot}"]`).first(),
-    /** Everything on screen is with the service. */
-    kept: async () => { await page.waitForTimeout(60); await page.locator('.fw-bar .fw-sign', { hasText: /^Tersimpan|^Saved|^Saves/ }).first().waitFor(); },
-    /** Chooses what the input at this place is filled with. */
-    from: async (at, name, group) => {
-      await v.field(at).locator('.fw-src').first().click();
-      await (group ? v.pop.locator(`section[aria-label="${group}"]`) : v.pop).locator('button.fw-pop__one', { has: page.locator(`span:text-is("${name}")`) }).first().click();
-    },
     shot: async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' }); },
     close: () => context.close(),
   };
   return v;
 }
-const until = async (ask, wanted, ms = 6000) => { const end = Date.now() + ms; for (;;) { const now = await ask(); if (wanted(now) || Date.now() > end) return now; await new Promise((r) => { setTimeout(r, 120); }); } };
-const stepOf = (d, id) => d.steps.find((s) => s.id === id);
 
 /**
  * A flow without what may differ between two people who put the same thing together: ids become titles, the order of
@@ -191,14 +173,13 @@ const parts = {
   /** The flow of the contract, put together from nothing with a mouse. */
   async compose() {
     const v = await visitor();
-    const { page, panel, field, plus, card } = v;
+    const { page, panel, field, plus, card, offer } = v;
     await v.go('/flow');
     await v.button('Buat alur').click();
     await v.dialog.locator('input').first().fill(`${TITLE} dari kosong`);
     await v.dialog.getByRole('button', { name: 'Buat', exact: true }).click();
     await page.waitForURL(/\/build/);
     const id = new URL(page.url()).pathname.split('/').at(-2);
-    const offer = (name) => panel.locator('.fw-opt', { has: page.locator(`strong:text-is("${name}")`) }).first();
     const name = (text) => field('title').locator('input').fill(text);
     /** Leads a way to a step that is there, or to one of the ends. */
     const lead = (at, label) => field(at).locator('select').first().selectOption(['undo', 'attention'].includes(label) ? label : { label });
@@ -232,7 +213,7 @@ const parts = {
     await offer('Tahan pesanan').click();
     await name('Tahan pesanan karena stok kurang');
     await field('input.reason').locator('.fw-mix').fill('Stok tidak cukup');
-    const hold = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const hold = await v.picked();
     await plus(`${hold}|next`).click();
     await offer('Berhenti di sini').click();
     await v.button(/^Berhenti|^Dihentikan/, page.locator('.fw-origin')).click();
@@ -257,7 +238,7 @@ const parts = {
     if ((await v.panel.locator('.fw-cond').count()) < 3) await v.button('Tambah jalur').click();
     await way(1).fill('Nilainya belum diisi');
     await rule(1, 'belum diisi');
-    const decide = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const decide = await v.picked();
 
     // …and who that is
     await field('branches.0.next').getByRole('button').last().click();
@@ -272,7 +253,7 @@ const parts = {
     for (const old of await field('show').locator('.fw-chip .fw-tool').all()) await old.click().catch(() => {});
     while (await field('show').locator('.fw-chip .fw-tool').count()) await field('show').locator('.fw-chip .fw-tool').first().click();
     for (const label of ['Pelanggan', 'Nilai pesanan', 'Barang di pesanan']) await shown(label);
-    const approve = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const approve = await v.picked();
     await panel.locator('[data-field="outcomes"] .fw-cond').nth(1).locator('input[type="checkbox"]').check();
     await card(decide).locator('.fw-card__main').click();
     await lead('branches.1.next', 'Persetujuan manajer');
@@ -282,12 +263,12 @@ const parts = {
     await field('outcomes.1.next').getByRole('button').last().click();
     await offer('Batalkan yang sudah dikerjakan').click();
     await name('Batalkan yang sudah dikerjakan');
-    const back = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const back = await v.picked();
     await plus(`${back}|next`).click();
     await offer('Batalkan pesanan').click();
     await name('Batalkan pesanan');
     await field('input.reason').locator('.fw-mix').fill('Tidak disetujui');
-    const cancel = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const cancel = await v.picked();
     await plus(`${cancel}|next`).click();
     await offer('Berhenti di sini').click();
     await v.button(/^Berhenti|^Dihentikan/, page.locator('.fw-origin')).click();
@@ -300,7 +281,7 @@ const parts = {
     await offer('Setujui pesanan').click();
     await name('Terima pesanan');
     await field('undo').locator('select').first().selectOption({ label: 'Dibiarkan' });
-    const accept = await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id);
+    const accept = await v.picked();
     await card(approve).locator('.fw-card__main').click();
     await lead('outcomes.0.next', 'Terima pesanan');
     await plus(`${accept}|next`).click();
@@ -425,7 +406,7 @@ const parts = {
     await press('Enter');
     await v.pop.waitFor({ state: 'detached' });
 
-    await v.card(await page.evaluate(() => document.querySelector('.fw-card.is-picked').dataset.id)).locator('.fw-card__main').focus();
+    await v.card(await v.picked()).locator('.fw-card__main').focus();
     await press('Insert');
     await page.keyboard.type('terbitkan tagihan');
     await press('Enter');
@@ -603,6 +584,7 @@ const parts = {
     await v.panel.getByText(/Langkah 1 dari/).waitFor();
     check('it begins with a real order', await v.panel.locator('.fw-pickone [aria-pressed="true"]').last().textContent().then((t) => /^ORD-/.test(t)));
     const chip = (name) => v.panel.locator('.fw-pickone button', { hasText: name }).first();
+    await v.example('ORD-202612-00066'); // a large one, of the examples of the application
     const end = async () => { await v.button('Sampai akhir').click().catch(() => {}); return title.textContent(); };
     same('approved: it comes to its end', await end(), 'Selesai');
     await v.button('Dari awal').click();
@@ -610,8 +592,9 @@ const parts = {
     check('…and says for whom it waits', /menunggu Manajer penjualan/.test(await v.panel.textContent()));
     await v.shot('trial');
     await chip('Tolak').click();
-    await until(async () => (await v.panel.textContent()), (t) => /Langkah 4 dari 7/.test(t));
+    await until(async () => (await v.panel.textContent()), (t) => /Langkah 4 dari 8/.test(t));
     same('turned down: another end', await until(end, (t) => t === 'Pesanan tidak disetujui'), 'Pesanan tidak disetujui');
+    check('…and what was done before is taken back, under a name of its own', /Lepas stok\s*Dikembalikan/.test(await v.panel.textContent()) && await v.card('reserve').evaluate((c) => c.classList.contains('is-undone')), await v.panel.textContent());
     await v.button('Dari awal').click();
     await next('Persetujuan manajer');
     await chip('Tidak dijawab').click();
@@ -620,20 +603,26 @@ const parts = {
     await next('Pesan stok');
     await chip('Stok tidak cukup').click();
     same('no stock: the order is held', await until(end, (t) => t === 'Pesanan ditahan'), 'Pesanan ditahan');
+    await v.button('Dari awal').click();
+    await next('Pesan stok');
+    await chip('Tidak ada jawaban').click();
+    await until(async () => (await v.panel.textContent()), (t) => /menunggu ditangani orang/.test(t));
+    check('no answer: it waits for somebody', /Langkah 2 dari 2/.test(await v.panel.textContent()), await v.panel.textContent());
     // a small order takes the other way
     await v.button('Dari awal').click();
     await next('Pesan stok');
     await chip('Berhasil').click();
-    await v.panel.locator('.fw-pickone button', { hasText: 'ORD-202612-00041' }).click();
+    await v.example('ORD-202612-00065');
     await until(async () => page.locator('.fw-card[data-id="approve"]').getAttribute('class'), (c) => /is-off/.test(c));
     check('a small order needs nobody', /is-off/.test(await v.card('approve').getAttribute('class')));
+    check('the record that was looked for is the one it is tried with', await chip('ORD-202612-00065').getAttribute('aria-pressed') === 'true');
     // one made up
     await v.button('Contoh lain').click();
     await v.panel.locator('.fw-field', { hasText: 'Nilai pesanan' }).locator('input').fill('99000000');
     await v.button('Coba dengan ini').click();
     await until(async () => page.locator('.fw-card[data-id="approve"]').getAttribute('class'), (c) => !/is-off/.test(c));
     check('a made-up example works as well', !/is-off/.test(await v.card('approve').getAttribute('class')));
-    same('nothing is asked for but trials', [...new Set(asked)], ['POST draft/try']);
+    same('nothing is asked for but what is wrong with it, and trials', [...new Set(asked)].sort(), ['POST draft/check', 'POST draft/try']);
     return v;
   },
 
@@ -791,6 +780,16 @@ const parts = {
     const kept = sent && stepOf(sent, unknown.id);
     check('a kind of step this portal does not know stays as it is', kept && !differs(kept, unknown), kept ? differs(kept, unknown) : 'it was not sent back');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+    // what only the service finds, in a draft somebody left like that: it is said as soon as the flow is opened
+    const left = await v.draft(id);
+    stepOf(left, 'make-bill').input.customer = { from: 'start.customer' };
+    stepOf(left, 'approve').who = { role: 'raja' };
+    stepOf(left, 'cancel-order').next = 'refused';
+    await v.put(id, left);
+    await v.build(id);
+    await page.locator('.fw-warn').waitFor();
+    check('a draft that was left with a fault says so when it is opened', /^1 /.test((await page.locator('.fw-warn').textContent()).trim()), await page.locator('.fw-warn').textContent());
     return v;
   },
 
@@ -799,7 +798,6 @@ const parts = {
     if (given) return console.log('SKIP  runs: they have a page of their own here'), null;
     const v = await visitor();
     const { page } = v;
-    const at = async (step) => { const c = v.card(step); return { is: /is-(\w+)/.exec((await c.getAttribute('class')).replace(/is-(picked|long)/g, ''))?.[1], words: (await c.locator('.fw-card__say').textContent()).trim() }; };
     const wanted = {
       waiting: { reserve: ['done', /09\.12/], 'big-order': ['done', /Di atas 10 juta/], approve: ['waiting', /Menunggu Manajer penjualan/], 'accept-order': ['ahead', /Belum sampai/], 'hold-order': ['off', /Tidak dilewati/] },
       running: { 'big-order': ['done', /Lainnya/], approve: ['off', /./], 'make-bill': ['here', /sudah 2 kali/] },
@@ -824,7 +822,7 @@ const parts = {
       await page.locator('.fw-card').first().waitFor();
       await page.waitForTimeout(150);
       const wrong = [];
-      for (const [step, [is, words]] of Object.entries(steps)) { const now = await at(step); if (now.is !== is || !words.test(now.words)) wrong.push(`${step}: ${now.is} “${now.words}”`); }
+      for (const [step, [is, words]] of Object.entries(steps)) { const now = await v.looks(step); if (now.is !== is || !words.test(now.words)) wrong.push(`${step}: ${now.is} “${now.words}”`); }
       check(`a process: ${name}`, wrong.length === 0, wrong.join('; '));
       await v.shot(`run-${name}`);
     }
@@ -861,7 +859,7 @@ const parts = {
     await page.locator('.fw-row[data-id="make-bill"]').tap();
     await v.field('input.amount').locator('.fw-src').tap();
     const box = await v.pop.boundingBox();
-    check('what data comes from is at the bottom of the screen', box.width >= 388 && box.y + box.height > 820, box);
+    check('what data comes from is at the bottom of the screen, above the menu of the portal', box.width >= 388 && box.y + box.height > 760, box);
     await v.shot('phone-pick');
     await v.pop.locator('button.fw-pop__one', { has: page.locator('span:text-is("Nilai pesanan")') }).first().tap();
     await v.button('Selesai mengisi').tap();

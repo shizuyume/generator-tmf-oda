@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, CircleDot, CircleSlash, CircleX, Hourglass, LoaderCircle, Minus, SkipForward, TriangleAlert, Undo2 } from 'lucide-react';
 import { CURRENCY } from '../portal/components';
+import { useAccess } from '../service/access';
 import { arrange, CARD_HEIGHT, SAYS_HEIGHT } from './arrange';
 import type { Line } from './arrange';
 import { contextOf } from './check';
@@ -10,7 +11,7 @@ import Picture from './Picture';
 import type { Mark, Went } from './Picture';
 import { exitsTaken, momentWords, stateOf, visitsOf } from './progress';
 import type { Is } from './progress';
-import { catalog as readCatalog } from './service';
+import { FLOWS, catalog as readCatalog } from './service';
 import { START } from './types';
 import type { Catalog, Run, RunStep } from './types';
 import { WORDS } from './text';
@@ -24,12 +25,15 @@ const ICON = { done: Check, here: LoaderCircle, waiting: Hourglass, stuck: Trian
 
 export function RunPicture({ run, picked, onPick, say }: Readonly<{ run: Run; picked?: string; onPick?: (step: string) => void; /** What is said about a step on its page: the picture then says the same. */ say?: (step: RunStep) => string | undefined }>) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const { may, known } = useAccess();
+  // whoever may only look at processes does not get it: then the names of the steps have to do
+  const allowed = known && may(FLOWS, 'read');
   useEffect(() => {
+    if (!allowed) return undefined;
     let there = true;
-    // whoever may only look at processes does not get it: then the names of the steps have to do
     readCatalog().then((c) => { if (there) setCatalog(c); }, () => {});
     return () => { there = false; };
-  }, []);
+  }, [allowed]);
   const kinds = useMemo(() => kindsOf([], catalog), [catalog]);
   const ctx = useMemo(() => contextOf(catalog, run.document, { kinds, currency: CURRENCY }), [catalog, run.document, kinds]);
   const p = useMemo(() => arrange(ctx.graph, { heightOf: () => CARD_HEIGHT + SAYS_HEIGHT }), [ctx.graph]);
@@ -49,7 +53,8 @@ export function RunPicture({ run, picked, onPick, say }: Readonly<{ run: Run; pi
     const all = visits.get(id);
     if (!all) return ahead.has(id) ? mine('ahead', WORDS.run.ahead) : mine('off', WORDS.run.off);
     const { is, words } = stateOf(all);
-    return mine(is, say?.(all.at(-1)!) ?? words);
+    // the page of the process says what a step waits for; one that takes back others waits for nobody
+    return mine(is, (all.at(-1)!.type === 'undo' ? undefined : say?.(all.at(-1)!)) ?? words);
   }, [visits, ahead, run, say]);
 
   const went = useCallback((line: Line): Went => {
@@ -64,7 +69,8 @@ export function RunPicture({ run, picked, onPick, say }: Readonly<{ run: Run; pi
   }, [run, visits, over, now, ahead, ctx.graph]);
 
   const T = WORDS.run;
-  const first = now.find((id) => visits.get(id)!.at(-1)!.state === 'stuck') ?? now[0] ?? [...visits.keys()].filter((id) => p.places.has(id)).at(-1);
+  // what could not be taken back is over as a step, and is what somebody has to look at
+  const first = [...visits].find(([id, all]) => p.places.has(id) && stateOf(all).is === 'stuck')?.[0] ?? now[0] ?? [...visits.keys()].filter((id) => p.places.has(id)).at(-1);
   return (
     <div className="lab-page fw">
       <div className="fw-run">

@@ -28,6 +28,10 @@ type detail struct {
 	Message string         `json:"message"`
 	Code    string         `json:"code,omitempty"`
 	Params  map[string]any `json:"params,omitempty"`
+	// of what is wrong with a flow: as in the answer to a check
+	Step  string `json:"step,omitempty"`
+	Field string `json:"field,omitempty"`
+	Level string `json:"level,omitempty"`
 }
 
 func (r *refused) Error() string { return r.problem + ": " + r.message }

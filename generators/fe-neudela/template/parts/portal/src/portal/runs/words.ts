@@ -606,7 +606,7 @@ export function runSentence(run: RunLine): string {
     case 'held': return R.held;
     case 'attention': return R.stuckAt(stuck?.title ?? run.now[0]?.title ?? '');
     case 'running': return R.working(run.now.find((n) => n.state === 'working' || n.state === 'ready')?.title ?? run.now[0]?.title ?? '');
-    case 'undoing': { const n = run.now.find((x) => x.state === 'working') ?? run.now[0]; return n ? R.takingBack(n.title) : C.status.undoing; }
+    case 'undoing': { const n = run.now.find((x) => x.state === 'working') ?? run.now.find((x) => x.state === 'ready') ?? run.now[0]; return n ? R.takingBack(n.title) : C.status.undoing; }
     case 'waiting': { const n = run.now.find((x) => x.waits) ?? run.now[0]; return n ? waitsText(n.waits, n.title) : C.status.waiting; }
     case 'completed': return run.ended?.as === 'stopped' && run.ended.title ? R.stoppedAs(run.ended.title) : R.doneAt(at(run.endedAt));
     case 'undone': return R.undoneAt(at(run.endedAt), run.ended?.title ?? null);
@@ -643,7 +643,7 @@ export function stepSentence(step: RunStep): string | undefined {
       return R.doneAt(at(step.endedAt) ?? '');
     }
     case 'ready': case 'working': return (step.attempts ?? 0) > 1 ? R.tries(step.attempts!, at(step.lastAt)) : stateWord('working');
-    case 'waiting': return step.rows ? R.rows(step.title, step.rows.done, step.rows.total) : waitsText(step.waits, step.title);
+    case 'waiting': return step.rows ? R.rows(step.title, step.rows.done, step.rows.total) : step.type === 'undo' && !step.waits ? C.undo.working : waitsText(step.waits, step.title); // it waits for what it takes back
     case 'stuck': return step.attempts && step.attempts > 1 ? R.tries(step.attempts, at(step.lastAt)) : stateWord('stuck');
     case 'refused': return step.refused ? R.refused(step.refused.title) : stateWord('refused');
     case 'skipped': return R.skipped(step.skipped?.by?.name ?? null, step.skipped?.reason ?? null);

@@ -148,9 +148,11 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
 
   const need = (caller: Caller, action: string) => { if (!caller.may(action)) throw new Refusal(403, `This needs flow:flow:${action}`); };
   const find = (id: string) => { const k = known.get(id); if (!k) throw new Refusal(404, `Flow ${id} not found`); return k; };
+  /** 0 while there is no draft: then what comes is the version in force. */
+  const revisionOf = (k: Kept) => `"${k.draft ? k.revision : 0}"`;
   const matches = (req: IncomingMessage, k: Kept) => {
     const seen = req.headers['if-match'];
-    if (seen !== undefined && seen !== `"${k.revision}"`) throw new Refusal(412, 'The draft has been changed in the meantime', 'changed');
+    if (seen !== undefined && seen !== revisionOf(k)) throw new Refusal(412, 'The draft has been changed in the meantime', 'changed');
   };
   /** Actions of a flow the caller may not do themselves. */
   const beyond = (d: FlowDocument, { components }: Caller) => (!components ? [] : d.steps.filter((s) => s.type === 'action').flatMap((s) => {
@@ -181,7 +183,8 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
         const title = String(body?.title ?? '').trim();
         if (!title) throw new Refusal(400, 'title is required', 'input', [{ path: 'title', code: 'required', message: 'is required' }]);
         const from = body.from && body.from !== 'empty' ? find(body.from.flow) : null;
-        const model = from && (body.from.version ? from.versions.find((v) => v.number === body.from.version) : from.versions.at(-1) ?? from.draft)?.document;
+        const model = from && from.versions.find((v) => v.number === body.from.version)?.document;
+        if (from && !model) throw new Refusal(404, 'Which version?');
         const name = idFor(blank('x', title), title).replace(/-\d+$/, (n) => (title.endsWith(n.slice(1)) ? n : ''));
         if (known.has(name) || [...known.values()].some((k) => info(k).title.toLowerCase() === title.toLowerCase())) throw new Refusal(409, `Flow ${name} exists`, 'exists', [{ path: 'title', code: 'exists', message: 'is taken' }]);
         const document: FlowDocument = model ? { ...structuredClone(model), name, title } : blank(name, title);
@@ -200,7 +203,7 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
     const newest = k.versions.at(-1);
     switch (route) {
       case 'GET': need(caller, 'read'); return ok(info(k));
-      case 'GET draft': need(caller, 'read'); return req.headers['if-none-match'] === `"${k.revision}"` ? { status: 304 } : ok(draftOf(k), { ETag: `"${k.revision}"` });
+      case 'GET draft': need(caller, 'read'); return req.headers['if-none-match'] === revisionOf(k) ? { status: 304 } : ok(draftOf(k), { ETag: revisionOf(k) });
       case 'PUT draft': {
         need(caller, 'update');
         const wrong = shapeOf(body?.document);
@@ -212,7 +215,7 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
         k.view = document.view;
         k.draft = differs ? { document, basedOn: k.draft ? k.draft.basedOn : newest?.number ?? null, changedAt: now(), changedBy: caller.person } : null;
         k.revision += 1;
-        return ok({ differs, problems: checkFlow(document, catalog) }, { ETag: `"${k.revision}"` });
+        return ok({ differs, problems: checkFlow(document, catalog) }, { ETag: revisionOf(k) });
       }
       case 'DELETE draft':
         need(caller, 'update');
@@ -237,7 +240,7 @@ export function flowMock({ basePath, access, component = 'flow', catalog, flows,
         if (newest && same(document, newest.document)) throw new Refusal(409, 'Nothing has changed', 'unchanged');
         if (newest && basedOn !== newest.number && body?.over !== newest.number) throw new Refusal(409, `Version ${newest.number} is newer`, 'behind', [{ path: 'version', code: 'behind', message: 'is newer', params: { newest: newest.number, by: newest.publishedBy, at: newest.publishedAt } }]);
         const problems = checkFlow(document, catalog);
-        if (problems.some((p) => p.level === 'error')) throw new Refusal(409, 'The flow is not complete', 'problems', problems);
+        if (problems.some((p) => p.level === 'error')) throw new Refusal(409, 'The flow is not complete', 'problems', problems.filter((p) => p.level === 'error').map((p) => ({ ...p, path: [p.step, p.field].filter(Boolean).join('.'), message: p.code })));
         const rights = beyond(document, caller);
         if (rights.length) throw new Refusal(403, 'Some of its actions are not yours to do', 'rights', rights);
         const version = { number: (newest?.number ?? 0) + 1, source: 'canvas', note: body?.note || null, publishedAt: now(), publishedBy: caller.person, document };

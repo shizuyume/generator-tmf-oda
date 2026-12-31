@@ -137,6 +137,7 @@ Trunk: cabang `solution-engine`. Tiap sesi bekerja di worktree dan cabangnya sen
 | Tahap 4: T9 sampai T12 | Tugas saya, daftar dan garis waktu proses, tindakan atas proses, dan proses di halaman record serta Beranda. Uji browser portal 145 dari 145, dengan data tiruan; dengan mesin sungguhan menyusul di T13. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 6.3 (4.T6) | Hak orang atas semua component di satu matriks, dengan hak awal dari `identity.grants`. Diuji di PostgreSQL dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
 | 4.T3, 4.T7, 4.T13 (Penjualan) | Portal ikut dihasilkan, dijalankan, dan masuk image. Diuji di browser dengan service sungguhan dalam satu proses dan terpisah. Rinciannya di [04-portal-induk.md](04-portal-induk.md) bagian 12 |
+| 5.T12, 5.T13 (Penjualan) | Kanvas di portal hasil generate, terhadap mesin alur sungguhan di PostgreSQL, dalam satu proses dan terpisah. Rinciannya di [05-kanvas.md](05-kanvas.md) bagian 12 |
 
 ## 7. Selesai bila pemilik bisa
 

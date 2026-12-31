@@ -52,11 +52,17 @@ export function tryFlow(catalog: Catalog, document: FlowDocument, start: Record<
     return [{ ...shows(field, resolve(scope(item).data, when.field)[0]), is, than, holds: holds(when, scope(item)) === true }];
   };
 
+  /** What was done and can be undone is taken back, the last one first: each of them is a line of its own. */
+  const undoable: { step: Step; title: string; row: number | null }[] = [];
+  const takeBack = () => {
+    for (const { step, title, row } of undoable.splice(0).reverse()) out.steps.push({ step: step.id, title, type: step.type, kind: 'undo', result: 'done', after: lasting(passed), ...(row === null ? {} : { row }), next: null });
+  };
+
   /** One step; where the process goes on, or null when it cannot. */
   function one(step: Step, item: unknown, row: number | null): string | undefined | null {
     const answer = answers[step.id] ?? {};
-    const told = { step: step.id, title: step.title ?? '', type: step.type, after: lasting(passed), ...(row === null ? {} : { row }) };
-    const say = (result: string, next: string | undefined, more: Partial<Tried['steps'][number]> = {}) => { out.steps.push({ ...told, result, ...more, next: next ?? null }); return next; };
+    const told = { kind: 'do' as const, step: step.id, title: step.title ?? '', type: step.type, ...(row === null ? {} : { row }) };
+    const say = (result: string, next: string | undefined, more: Partial<Tried['steps'][number]> = {}) => { out.steps.push({ ...told, result, after: lasting(passed), ...more, next: next ?? null }); return next; };
     const { refused: refusedTo = 'undo', failed: failedTo = 'attention' } = document.defaults ?? {};
     switch (step.type) {
       case 'action': {
@@ -64,18 +70,26 @@ export function tryFlow(catalog: Catalog, document: FlowDocument, start: Record<
         if (!action) return problem(step, step.action ? 'action-gone' : 'action-missing', 'action');
         const input = (valueOf((step.input ?? {}) as Inputs, scope(item)) ?? {}) as Record<string, any>;
         const lacks = Object.entries(action.input).find(([name, f]) => f.required && !f.hidden && isEmpty(input[name]));
-        if (lacks) return problem(step, 'input-required', `input.${lacks[0]}`, { title: lacks[1].title });
+        if (lacks) return problem(step, 'input', `input.${lacks[0]}`, { title: lacks[1].title });
         const given = shown(action.input, input);
         if (answer.refused) {
           const refusal = action.refusals.find((r) => r.code === answer.refused) ?? { code: answer.refused, title: answer.refused };
           return say('refused', step.refused?.[answer.refused] ?? step.refused?.other ?? refusedTo, { input: given, refused: refusal });
         }
-        if (answer.failed) return say('failed', step.failed ?? failedTo, { input: given });
+        if (answer.failed) {
+          passed += minutes(step.retry?.for ?? document.defaults?.retry?.for ?? '1h'); // so long it is asked again
+          const to = step.failed ?? failedTo;
+          if (to !== 'attention') return say('failed', to, { input: given });
+          say('stuck', undefined, { input: given });
+          return problem(step, 'no-answer', 'failed');
+        }
         const about = `${step.action!.split('.')[0]}.${action.output.record?.to?.toString().split('.')[1] ?? action.resource}`;
         const resource = resourceOf(catalog, about);
         const same = action.kind === 'change' ? resolve(scope(item).data, (step.input?.record as { from?: string } | undefined)?.from ?? '')[0] ?? {} : {};
         const record = { id: `contoh-${out.steps.length + 1}`, ...same, ...(resource?.states && action.to ? { [resource.states.field]: action.to } : {}), ...answer.output };
         data.steps[step.id] = { record };
+        const back = 'action' in action.undo ? action.undo : undefined;
+        if (step.undo === undefined && back) undoable.push({ step, title: back.title ?? actionOf(catalog, back.action)?.title ?? step.title ?? '', row });
         return say('done', step.next, { input: given, output: action.output.record ? [shows(action.output.record, { id: record.id, name: record.number ?? record.name ?? action.output.record.title })] : [] });
       }
       case 'find': {
@@ -123,7 +137,7 @@ export function tryFlow(catalog: Catalog, document: FlowDocument, start: Record<
         const asked = catalog.flows.find((f) => f.id === step.flow)?.ask ?? [];
         return say('done', step.next, { input: shown(Object.fromEntries(asked.map((a) => [a.name, { ...a, title: a.title ?? a.name } as Field])), valueOf((step.input ?? {}) as Inputs, scope(item))) });
       }
-      case 'undo': return say('done', step.next);
+      case 'undo': takeBack(); return say('done', step.next);
       default: return say('done', step.next);
     }
   }
@@ -133,7 +147,8 @@ export function tryFlow(catalog: Catalog, document: FlowDocument, start: Record<
     for (let id = first; ;) {
       if (id === until && until !== undefined) return true;
       if (id === undefined) { out.problems.push({ step: out.steps.at(-1)?.step ?? null, field: 'next', code: 'next-missing', level: 'error' }); return false; }
-      if (id === 'undo' || id === 'attention') { out.end = { step: null, title: id, as: 'stopped' }; return false; }
+      if (id === 'attention') { problem(stepOf(document, out.steps.at(-1)?.step) ?? document.steps[0], 'chosen', 'next'); return false; }
+      if (id === 'undo') { const at = out.steps.at(-1); takeBack(); out.end = { step: null, title: at?.title ?? '', as: 'undone' }; return false; }
       if (out.steps.length >= MOST) { out.problems.push({ step: id, code: 'loop', level: 'error', params: {} }); return false; }
       const step = stepOf(document, id);
       if (!step) { out.problems.push({ step: id, code: 'step-missing', level: 'error' }); return false; }

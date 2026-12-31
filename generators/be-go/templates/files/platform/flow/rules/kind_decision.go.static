@@ -10,7 +10,7 @@ import (
 // A decision: the first branch whose condition holds is the way.
 func init() {
 	register("decision", &kind{
-		about: About{Icon: "Split", Group: "decide", Title: words("Syarat", "Condition"), Hint: words("Memilih satu jalan menurut isian.", "Chooses one way by what is filled in."),
+		about: About{Icon: "Split", Group: "decide", Title: words("Keputusan", "Decision"), Hint: words("Memilih satu jalan menurut isian.", "Chooses one way by what is filled in."),
 			Says: words("Pilih jalan", "Choose the way"), Parts: []Part{{At: "branches", Kind: "branches", Title: words("Jalan", "Ways"), Required: true}},
 			Exits: []AboutExit{{At: "branches", Many: true}, {At: "otherwise", Main: true}}},
 		exits: func(s *Step) []Exit {

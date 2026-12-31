@@ -1,8 +1,9 @@
-// kit.mjs — what the parts of portal-live.mjs share: a browser of its own for everybody, what an outside system puts
-// there with its API key, and the records and processes of Penjualan as its services have them.
+// kit.mjs — what the parts of portal-live.mjs share besides ../portalLiveKit.mjs: the records and processes of Penjualan as
+// its services have them, put there by an outside system, and the pages of the portal as people use them.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sleep } from '../portalLiveKit.mjs';
 
 export const PARTY = '/tmf-api/partyManagement/v5';
 export const CATALOG = '/tmf-api/productCatalogManagement/v5';
@@ -13,11 +14,11 @@ export const PEOPLE = '/api/people/v1';
 export const FLOW = '/api/flow/v1';
 const FLOW_ID = 'pesanan-sampai-tagihan';
 
-export function tools({ base, values, check, browser, sleep, psql, split }) {
-  const received = []; // what browsers got, to look for secrets in it
-  let refused = []; // requests that were answered with an error nobody expected
+export function tools({ live, browser }) {
+  const { base, values, check, part, psql, split } = live;
+  const { shot } = browser;
+  const { received, refused, open, signIn, enter } = live.people(browser);
   let faults = 0;
-  const { visit, shot } = browser;
 
   // ── asked without a browser ──
 
@@ -102,39 +103,13 @@ export function tools({ base, values, check, browser, sleep, psql, split }) {
   };
   /** One of the few there are to choose from, by its name. */
   const choose = async (page, group, name) => { await page.getByRole('group', { name: group }).locator('button, [tabindex]').first().click(); await page.getByRole('option', { name, exact: true }).click(); };
-  /** What goes wrong in a part of the story is one failure; the next part goes on. */
-  const part = async (name, run) => {
-    try { await run(); } catch (e) { check(name, false, e.message.split('\n').slice(0, 6).join(' ')); }
-  };
-  /** A browser of its own, at the page where one signs in; `expected` = errors that belong to what is tried. */
-  async function open(route = '/', { expected = [], ...options } = {}) {
-    const page = await visit(base, options);
-    page.context().on('response', async (res) => {
-      const url = res.url().slice(base.length);
-      if (!res.url().startsWith(base)) { refused.push(`another site: ${res.url()}`); return; }
-      // before anybody has signed in the portal has to ask who they are
-      if (res.status() >= 400 && !(res.status() === 401 && url === `${PEOPLE}/access`) && !expected.some((x) => url.includes(x))) refused.push(`${res.status()} ${res.request().method()} ${decodeURIComponent(url)}`);
-      const body = await res.text().catch(() => '');
-      received.push([url, `${body}\n${JSON.stringify(res.headers())}`]);
-    });
-    await page.goto(base + route);
-    await page.getByLabel('Nama login').waitFor();
-    return page;
-  }
-  async function signIn(page, login, password = values.SEED_PASSWORD) {
-    await page.getByLabel('Nama login').fill(login);
-    await page.getByLabel('Kata sandi', { exact: true }).fill(password);
-    await button(page, 'Masuk').click();
-  }
-  const enter = async (login, route = '/', given = {}) => { const page = await open(route, given); await signIn(page, login); await page.locator('.lab-shell').waitFor(); return page; };
-
   return {
     base, values, check, sleep, psql, split, shot, api, until, named, customer, product, level, orderOf, place, orderAt, runsOf, runOf, taskOf, billsOf, flowWith,
     button, dialog, rows, heading, content, settled, go, at, toast, pick, choose, part, open, signIn, enter,
     /** After every part: nothing was refused that should not have been, and the console is clean. */
     after(name) {
       check(`${name}: no request was refused that the portal could have known about, and none went to another site`, refused.length === 0, [...new Set(refused)].slice(0, 12));
-      refused = [];
+      refused.length = 0;
       const news = [...new Set(browser.faults.slice(faults))];
       faults = browser.faults.length;
       check(`${name}: no error in the browser`, news.length === 0, news.join(' | '));

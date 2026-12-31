@@ -94,8 +94,9 @@ function NewFlow({ onClose, onMade }: Readonly<{ onClose: () => void; onMade: (i
   const make = async () => {
     if (!title.trim()) { setState({ busy: false, error: F.nameless }); name.current?.focus(); return; }
     setState({ busy: true });
+    const model = examples.find((f) => f.id === from);
     try {
-      const made = await flows.create({ title: title.trim(), from: from ? { flow: from } : 'empty' }, key.current);
+      const made = await flows.create({ title: title.trim(), from: model ? { flow: model.id, version: model.version!.number } : 'empty' }, key.current);
       onMade(made.id);
     } catch (err) {
       key.current = crypto.randomUUID();

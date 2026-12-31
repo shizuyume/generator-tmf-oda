@@ -354,7 +354,10 @@ func TestDraftsAndPublishing(t *testing.T) {
 		t.Errorf("%s", saved.body)
 	}
 	s.refuses(http.StatusPreconditionFailed, "changed", admin, "PUT", "/flow/tiga/draft", object{"document": document}, "If-Match", `"0"`)
-	s.refuses(http.StatusConflict, "problems", admin, "POST", "/flow/tiga/publish", object{}, "If-Match", saved.header.Get("ETag"))
+	wrong := s.refuses(http.StatusConflict, "problems", admin, "POST", "/flow/tiga/publish", object{}, "If-Match", saved.header.Get("ETag"))
+	if first, _ := first1(wrong["errors"]).(object); first["code"] != "step-missing" || first["field"] != "next" || first["step"] == nil || first["level"] != "error" {
+		t.Errorf("%v", wrong)
+	}
 	s.refuses(http.StatusBadRequest, "shape", admin, "PUT", "/flow/tiga/draft", object{"document": object{"apiVersion": "flow/v1", "kind": "Flow", "name": "tiga", "steps": []any{object{"id": "x", "type": "vote"}}}})
 	steps[2].(object)["next"] = "done"
 	document["title"] = "Tiga kali"
@@ -369,8 +372,18 @@ func TestDraftsAndPublishing(t *testing.T) {
 		t.Errorf("%d %s", out.status, out.body)
 	}
 	s.refuses(http.StatusConflict, "unchanged", admin, "POST", "/flow/tiga/publish", object{})
+	document["title"] = "Belum selesai"
+	mine := s.asks(admin, "PUT", "/flow/tiga/draft", object{"document": document})
 	if back := s.asks(admin, "POST", "/flow/tiga/publish", object{"version": 1, "note": "kembali"}); back.status != http.StatusCreated || back.json(t)["number"] != 3.0 {
 		t.Errorf("%d %s", back.status, back.body)
+	}
+	// what somebody was working on is still there, and is based on what is no longer the newest
+	if left := s.asks(admin, "GET", "/flow/tiga/draft", nil); left.header.Get("ETag") != mine.header.Get("ETag") || left.json(t)["document"].(object)["title"] != "Belum selesai" {
+		t.Errorf("an older version took the draft away: %v %s", left.header, left.body)
+	}
+	s.refuses(http.StatusConflict, "behind", admin, "POST", "/flow/tiga/publish", object{}, "If-Match", mine.header.Get("ETag"))
+	if gone := s.asks(admin, "DELETE", "/flow/tiga/draft", nil); gone.status != http.StatusNoContent {
+		t.Errorf("%d %s", gone.status, gone.body)
 	}
 	one := s.asks(admin, "GET", "/flow/tiga", nil).json(t)
 	if one["version"].(object)["number"] != 3.0 || one["draft"] != nil || one["state"] != "active" {
@@ -379,12 +392,25 @@ func TestDraftsAndPublishing(t *testing.T) {
 	if versions := s.asks(admin, "GET", "/flow/tiga/version", nil).list(t); len(versions) != 3 {
 		t.Errorf("%v", versions)
 	}
+	if page := s.asks(admin, "GET", "/flow/tiga/version?limit=1&offset=1", nil); page.header.Get("X-Total-Count") != "3" || len(page.list(t)) != 1 || page.list(t)[0]["number"] != 2.0 {
+		t.Errorf("%v %s", page.header, page.body)
+	}
 	made := s.asks(admin, "POST", "/flow", object{"title": "Pesanan Khusus", "from": object{"flow": "tiga", "version": 2}})
 	if m := made.json(t); made.status != http.StatusCreated || m["id"] != "pesanan-khusus" || m["state"] != "draft" || m["origin"] != "canvas" {
 		t.Errorf("%d %s", made.status, made.body)
 	}
+	s.refuses(http.StatusConflict, "exists", admin, "POST", "/flow", object{"title": "pesanan khusus", "from": "empty"})
+	if found := s.asks(admin, "GET", "/flow?q=KHUSUS&limit=1", nil); found.header.Get("X-Total-Count") != "1" || found.list(t)[0]["id"] != "pesanan-khusus" {
+		t.Errorf("%v %s", found.header, found.body)
+	}
 	tried := s.asks(admin, "POST", "/flow/tiga/draft/try", object{"start": object{"id": "t-1"}, "answers": object{"b": object{"refused": "not-enough"}}})
 	if body := tried.json(t); tried.status != http.StatusOK || body["end"].(object)["as"] != "undone" {
+		t.Errorf("%d %s", tried.status, tried.body)
+	}
+	// what it begins with is a record as its own API has it, and the flow reads it by the names of the list
+	told := flow("tiga", onCreated, act("a", "note", "done", object{"input": object{"record": object{"from": "start"}, "text": object{"from": "start.maker"}}}), clone(done))
+	tried = s.asks(admin, "POST", "/flow/tiga/draft/try", object{"document": told, "start": object{"id": "t-1", "party": []any{object{"role": "maker", "name": "Rina"}}}})
+	if !strings.Contains(tried.body, `"value":"Rina"`) || tried.json(t)["end"].(object)["step"] != "done" {
 		t.Errorf("%d %s", tried.status, tried.body)
 	}
 	if g := s.asks(admin, "GET", "/flow/tiga/version/2/export", nil); g.status != http.StatusOK || !strings.Contains(g.body, "title: Tiga kali\n") {

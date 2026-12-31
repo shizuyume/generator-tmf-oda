@@ -1,0 +1,718 @@
+{
+ "en": [
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "refused",
+     "many": true
+    },
+    {
+     "at": "failed"
+    }
+   ],
+   "group": "do",
+   "hint": "Asks a part of the application to do something.",
+   "icon": "Zap",
+   "parts": [
+    {
+     "at": "action",
+     "kind": "action",
+     "required": true,
+     "title": "What to do"
+    },
+    {
+     "at": "input",
+     "kind": "value",
+     "title": "Inputs"
+    },
+    {
+     "at": "retry",
+     "kind": "span",
+     "title": "Tried again for"
+    },
+    {
+     "at": "undo",
+     "kind": "choice",
+     "title": "When taken back"
+    }
+   ],
+   "says": "{action}",
+   "title": "Action",
+   "type": "action"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "none"
+    },
+    {
+     "at": "failed"
+    }
+   ],
+   "group": "do",
+   "hint": "Reads the newest data without changing it.",
+   "icon": "Search",
+   "parts": [
+    {
+     "at": "find",
+     "kind": "find",
+     "required": true,
+     "title": "What to find"
+    },
+    {
+     "at": "where",
+     "kind": "value",
+     "title": "Matching"
+    },
+    {
+     "at": "take",
+     "kind": "choice",
+     "options": [
+      {
+       "title": "One record",
+       "value": "one"
+      },
+      {
+       "title": "All that match",
+       "value": "list"
+      }
+     ],
+     "title": "Taken"
+    }
+   ],
+   "says": "{find}",
+   "title": "Find data",
+   "type": "find"
+  },
+  {
+   "exits": [
+    {
+     "at": "branches",
+     "many": true
+    },
+    {
+     "at": "otherwise",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "Chooses one way by what is filled in.",
+   "icon": "Split",
+   "parts": [
+    {
+     "at": "branches",
+     "kind": "branches",
+     "required": true,
+     "title": "Ways"
+    }
+   ],
+   "says": "Choose the way",
+   "title": "Decision",
+   "type": "decision"
+  },
+  {
+   "exits": [
+    {
+     "at": "outcomes",
+     "main": true,
+     "many": true
+    },
+    {
+     "at": "overdue"
+    }
+   ],
+   "group": "wait",
+   "hint": "Waits for somebody to decide.",
+   "icon": "UserCheck",
+   "parts": [
+    {
+     "at": "who",
+     "kind": "who",
+     "required": true,
+     "title": "Who decides"
+    },
+    {
+     "at": "due",
+     "kind": "span",
+     "title": "Time limit"
+    },
+    {
+     "at": "show",
+     "kind": "rows",
+     "title": "What is shown"
+    },
+    {
+     "at": "outcomes",
+     "kind": "outcomes",
+     "required": true,
+     "title": "Answers"
+    }
+   ],
+   "says": "Decided by {who}",
+   "title": "Approval",
+   "type": "approval"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    }
+   ],
+   "group": "wait",
+   "hint": "Stops for some time.",
+   "icon": "Hourglass",
+   "parts": [
+    {
+     "at": "for",
+     "kind": "span",
+     "title": "How long"
+    },
+    {
+     "at": "until",
+     "kind": "value",
+     "title": "Until"
+    }
+   ],
+   "says": "Wait {for}",
+   "title": "Wait",
+   "type": "wait"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "overdue"
+    }
+   ],
+   "group": "wait",
+   "hint": "Stops until something happens to a record.",
+   "icon": "Radio",
+   "parts": [
+    {
+     "at": "event",
+     "kind": "event",
+     "required": true,
+     "title": "Event"
+    },
+    {
+     "at": "match",
+     "kind": "rows",
+     "required": true,
+     "title": "Of which record"
+    },
+    {
+     "at": "when",
+     "kind": "when",
+     "title": "Only when"
+    },
+    {
+     "at": "due",
+     "kind": "span",
+     "title": "Time limit"
+    }
+   ],
+   "says": "Wait for: {event}",
+   "title": "Wait for an event",
+   "type": "waitEvent"
+  },
+  {
+   "exits": [
+    {
+     "at": "branches",
+     "inside": true,
+     "many": true
+    },
+    {
+     "at": "join",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "Several parts run together and meet again.",
+   "icon": "GitFork",
+   "parts": [
+    {
+     "at": "branches",
+     "kind": "branches",
+     "required": true,
+     "title": "Parts"
+    }
+   ],
+   "says": "{branches} parts at the same time",
+   "title": "At the same time",
+   "type": "parallel"
+  },
+  {
+   "exits": [
+    {
+     "at": "do",
+     "inside": true
+    },
+    {
+     "at": "join",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "The same steps for each entry of a list.",
+   "icon": "ListChecks",
+   "parts": [
+    {
+     "at": "rows",
+     "kind": "value",
+     "required": true,
+     "title": "List"
+    },
+    {
+     "at": "atOnce",
+     "kind": "choice",
+     "title": "How many at once"
+    }
+   ],
+   "says": "For each {rows}",
+   "title": "For each row",
+   "type": "each"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "stopped"
+    }
+   ],
+   "group": "do",
+   "hint": "Runs another flow and waits for its end.",
+   "icon": "Workflow",
+   "parts": [
+    {
+     "at": "flow",
+     "kind": "flow",
+     "required": true,
+     "title": "Flow"
+    },
+    {
+     "at": "input",
+     "kind": "value",
+     "title": "Inputs"
+    }
+   ],
+   "says": "{flow}",
+   "title": "Another flow",
+   "type": "flow"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    }
+   ],
+   "group": "end",
+   "hint": "Takes the finished steps back, from the last one.",
+   "icon": "Undo2",
+   "parts": [],
+   "says": "Take everything back",
+   "title": "Take back what was done",
+   "type": "undo"
+  },
+  {
+   "exits": [],
+   "group": "end",
+   "hint": "The process ends here.",
+   "icon": "Flag",
+   "parts": [
+    {
+     "at": "as",
+     "kind": "choice",
+     "options": [
+      {
+       "title": "Completed",
+       "value": "completed"
+      },
+      {
+       "title": "Stopped",
+       "value": "stopped"
+      }
+     ],
+     "title": "Ends as"
+    }
+   ],
+   "says": "The end",
+   "title": "The end",
+   "type": "end"
+  }
+ ],
+ "id": [
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "refused",
+     "many": true
+    },
+    {
+     "at": "failed"
+    }
+   ],
+   "group": "do",
+   "hint": "Meminta sebuah bagian aplikasi melakukan sesuatu.",
+   "icon": "Zap",
+   "parts": [
+    {
+     "at": "action",
+     "kind": "action",
+     "required": true,
+     "title": "Yang dilakukan"
+    },
+    {
+     "at": "input",
+     "kind": "value",
+     "title": "Isian"
+    },
+    {
+     "at": "retry",
+     "kind": "span",
+     "title": "Diulang selama"
+    },
+    {
+     "at": "undo",
+     "kind": "choice",
+     "title": "Bila dibatalkan"
+    }
+   ],
+   "says": "{action}",
+   "title": "Aksi",
+   "type": "action"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "none"
+    },
+    {
+     "at": "failed"
+    }
+   ],
+   "group": "do",
+   "hint": "Membaca data terbaru tanpa mengubahnya.",
+   "icon": "Search",
+   "parts": [
+    {
+     "at": "find",
+     "kind": "find",
+     "required": true,
+     "title": "Yang dicari"
+    },
+    {
+     "at": "where",
+     "kind": "value",
+     "title": "Yang cocok dengan"
+    },
+    {
+     "at": "take",
+     "kind": "choice",
+     "options": [
+      {
+       "title": "Satu data",
+       "value": "one"
+      },
+      {
+       "title": "Semua yang cocok",
+       "value": "list"
+      }
+     ],
+     "title": "Diambil"
+    }
+   ],
+   "says": "{find}",
+   "title": "Cari data",
+   "type": "find"
+  },
+  {
+   "exits": [
+    {
+     "at": "branches",
+     "many": true
+    },
+    {
+     "at": "otherwise",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "Memilih satu jalan menurut isian.",
+   "icon": "Split",
+   "parts": [
+    {
+     "at": "branches",
+     "kind": "branches",
+     "required": true,
+     "title": "Jalan"
+    }
+   ],
+   "says": "Pilih jalan",
+   "title": "Keputusan",
+   "type": "decision"
+  },
+  {
+   "exits": [
+    {
+     "at": "outcomes",
+     "main": true,
+     "many": true
+    },
+    {
+     "at": "overdue"
+    }
+   ],
+   "group": "wait",
+   "hint": "Menunggu keputusan seseorang.",
+   "icon": "UserCheck",
+   "parts": [
+    {
+     "at": "who",
+     "kind": "who",
+     "required": true,
+     "title": "Siapa yang memutuskan"
+    },
+    {
+     "at": "due",
+     "kind": "span",
+     "title": "Batas waktu"
+    },
+    {
+     "at": "show",
+     "kind": "rows",
+     "title": "Yang ditampilkan"
+    },
+    {
+     "at": "outcomes",
+     "kind": "outcomes",
+     "required": true,
+     "title": "Pilihan jawaban"
+    }
+   ],
+   "says": "Diputuskan {who}",
+   "title": "Persetujuan",
+   "type": "approval"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    }
+   ],
+   "group": "wait",
+   "hint": "Berhenti selama waktu tertentu.",
+   "icon": "Hourglass",
+   "parts": [
+    {
+     "at": "for",
+     "kind": "span",
+     "title": "Berapa lama"
+    },
+    {
+     "at": "until",
+     "kind": "value",
+     "title": "Sampai"
+    }
+   ],
+   "says": "Tunggu {for}",
+   "title": "Tunggu waktu",
+   "type": "wait"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "overdue"
+    }
+   ],
+   "group": "wait",
+   "hint": "Berhenti sampai sesuatu terjadi pada sebuah data.",
+   "icon": "Radio",
+   "parts": [
+    {
+     "at": "event",
+     "kind": "event",
+     "required": true,
+     "title": "Kejadian"
+    },
+    {
+     "at": "match",
+     "kind": "rows",
+     "required": true,
+     "title": "Milik data yang mana"
+    },
+    {
+     "at": "when",
+     "kind": "when",
+     "title": "Hanya bila"
+    },
+    {
+     "at": "due",
+     "kind": "span",
+     "title": "Batas waktu"
+    }
+   ],
+   "says": "Tunggu: {event}",
+   "title": "Tunggu kejadian",
+   "type": "waitEvent"
+  },
+  {
+   "exits": [
+    {
+     "at": "branches",
+     "inside": true,
+     "many": true
+    },
+    {
+     "at": "join",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "Beberapa bagian berjalan bersama, lalu bertemu lagi.",
+   "icon": "GitFork",
+   "parts": [
+    {
+     "at": "branches",
+     "kind": "branches",
+     "required": true,
+     "title": "Bagian"
+    }
+   ],
+   "says": "{branches} bagian bersamaan",
+   "title": "Bersamaan",
+   "type": "parallel"
+  },
+  {
+   "exits": [
+    {
+     "at": "do",
+     "inside": true
+    },
+    {
+     "at": "join",
+     "main": true
+    }
+   ],
+   "group": "decide",
+   "hint": "Langkah yang sama untuk setiap isi sebuah daftar.",
+   "icon": "ListChecks",
+   "parts": [
+    {
+     "at": "rows",
+     "kind": "value",
+     "required": true,
+     "title": "Daftar"
+    },
+    {
+     "at": "atOnce",
+     "kind": "choice",
+     "title": "Berapa sekaligus"
+    }
+   ],
+   "says": "Untuk setiap {rows}",
+   "title": "Untuk setiap baris",
+   "type": "each"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    },
+    {
+     "at": "stopped"
+    }
+   ],
+   "group": "do",
+   "hint": "Menjalankan alur lain dan menunggu sampai selesai.",
+   "icon": "Workflow",
+   "parts": [
+    {
+     "at": "flow",
+     "kind": "flow",
+     "required": true,
+     "title": "Alur"
+    },
+    {
+     "at": "input",
+     "kind": "value",
+     "title": "Isian"
+    }
+   ],
+   "says": "{flow}",
+   "title": "Alur lain",
+   "type": "flow"
+  },
+  {
+   "exits": [
+    {
+     "at": "next",
+     "main": true
+    }
+   ],
+   "group": "end",
+   "hint": "Mengembalikan langkah yang sudah selesai, dari yang terakhir.",
+   "icon": "Undo2",
+   "parts": [],
+   "says": "Kembalikan semuanya",
+   "title": "Batalkan yang sudah dikerjakan",
+   "type": "undo"
+  },
+  {
+   "exits": [],
+   "group": "end",
+   "hint": "Proses berakhir di sini.",
+   "icon": "Flag",
+   "parts": [
+    {
+     "at": "as",
+     "kind": "choice",
+     "options": [
+      {
+       "title": "Selesai",
+       "value": "completed"
+      },
+      {
+       "title": "Berhenti",
+       "value": "stopped"
+      }
+     ],
+     "title": "Berakhir sebagai"
+    }
+   ],
+   "says": "Selesai",
+   "title": "Selesai",
+   "type": "end"
+  }
+ ]
+}

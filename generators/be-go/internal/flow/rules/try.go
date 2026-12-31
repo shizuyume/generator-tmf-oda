@@ -44,11 +44,16 @@ func Try(d *Document, cat *Catalog, start map[string]any, answers map[string]Try
 	}
 	visits := slices.Clone(m.Run.Visits)
 	slices.SortStableFunc(visits, func(a, b *Visit) int { return cmp.Compare(ended(a), ended(b)) })
+	var end any
 	for _, v := range visits {
+		if d.Step(v.Step).Type == "end" { // it is where the way leads, not a step on it
+			end = v.Step
+			continue
+		}
 		out.Steps = append(out.Steps, m.tried(v, language))
 	}
 	if e := m.Run.Ended; e != nil {
-		out.End = map[string]any{"title": e.Title, "as": e.As, "step": lastStep(visits)}
+		out.End = map[string]any{"title": e.Title, "as": e.As, "step": end}
 		return out
 	}
 	for _, v := range m.Run.active() {
@@ -64,15 +69,6 @@ func ended(v *Visit) int {
 		return 1 << 30
 	}
 	return v.End
-}
-
-func lastStep(visits []*Visit) any {
-	for _, v := range slices.Backward(visits) {
-		if v.Kind == kindDo && !v.Active() {
-			return v.Step
-		}
-	}
-	return nil
 }
 
 // advance does the next thing: what can be done now, or else what comes first in time.
@@ -154,8 +150,9 @@ func (m *Machine) reply(v *Visit, s *Step, a TryAnswer) Answer {
 	case a.Refused != "":
 		return Answer{Kind: AnswerRefused, Code: a.Refused}
 	case a.Failed:
-		m.Now = m.Now.Add(40 * 24 * time.Hour) // longer than anything is repeated
-		return Answer{Kind: AnswerAway}
+		away := Answer{Kind: AnswerAway}
+		m.Now = m.Now.Add(m.patience(v, s, away)) // so long it is repeated
+		return away
 	case s.Type == "find":
 		rows := a.Rows
 		if rows == nil && a.Output != nil {
@@ -191,6 +188,9 @@ func (m *Machine) tried(v *Visit, language string) map[string]any {
 	in, _ := m.Fields(s)
 	out := map[string]any{"step": v.Step, "title": s.Called(), "type": s.Type, "result": v.State, "kind": v.Kind,
 		"input": m.Cat.ShownAll(v.Input, in, true), "after": Span(m.Now.Sub(m.Run.StartedAt))}
+	if row := m.Doc.Row(v); row > 0 {
+		out["row"] = row
+	}
 	if v.EndedAt != nil {
 		out["after"] = Span(v.EndedAt.Sub(m.Run.StartedAt))
 	}
@@ -207,18 +207,20 @@ func (m *Machine) tried(v *Visit, language string) map[string]any {
 	case "none", "failed", "stopped":
 		out["result"] = v.Exit
 	}
-	if code, ok := v.Output["refused"].(string); ok && v.State == Refused {
-		one := map[string]any{"code": code, "title": code}
-		if a := m.Cat.Action(s.Action); a != nil && a.Refusal(code) != nil {
-			one["title"] = a.Refusal(code).Title
-		}
-		out["refused"] = one
+	if refused := m.RefusedWith(v); refused != nil {
+		out["refused"] = refused
 	}
 	if chose := m.Chosen(v, language); chose != nil {
 		out["chose"] = chose
 	}
 	if outcome, ok := v.Output["outcome"].(string); ok && s.Type == "approval" && !when.Empty(outcome) {
-		out["outcome"] = outcome
+		one := map[string]any{"id": outcome, "title": outcome}
+		for _, o := range s.Outcomes {
+			if o.ID == outcome {
+				one["title"] = either(o.Title, o.ID)
+			}
+		}
+		out["outcome"] = one
 	}
 	if v.Problem != nil {
 		out["problem"] = v.Problem
@@ -227,6 +229,29 @@ func (m *Machine) tried(v *Visit, language string) map[string]any {
 		out["next"] = next
 	}
 	return out
+}
+
+// RefusedWith is the reason a component gave, when a visit went the way of a refusal.
+func (m *Machine) RefusedWith(v *Visit) map[string]any {
+	code, ok := v.Output["refused"].(string)
+	if !ok || v.State != Refused {
+		return nil
+	}
+	out := map[string]any{"code": code, "title": code}
+	if a := m.Cat.Action(m.Doc.Step(v.Step).Action); a != nil && a.Refusal(code) != nil {
+		out["title"] = a.Refusal(code).Title
+	}
+	return out
+}
+
+// Row is the number of the row a visit is for, from 1; 0 outside of a list.
+func (d *Document) Row(v *Visit) int {
+	_, last := cutLast(v.Place)
+	step, n := cutPlace(last)
+	if s := d.Step(step); s == nil || s.Type != "each" {
+		return 0
+	}
+	return n + 1
 }
 
 // nextOf is where a visit went.

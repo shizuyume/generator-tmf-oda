@@ -42,6 +42,7 @@ function wordsOf(s: RunStep): { is: Is; words: string } {
     }
     case 'ready': case 'working': return { is: 'here', words: (s.attempts ?? 1) > 1 ? T.trying(s.attempts!) : T.working };
     case 'waiting': {
+      if (s.type === 'undo') return { is: 'undoing', words: T.undoing };
       const until = at(s.waits?.due);
       switch (s.waits?.kind) {
         case 'person': return { is: 'waiting', words: T.waiting(personWords(s), until) };
