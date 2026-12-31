@@ -26,7 +26,7 @@ import { STEPS } from './steps/index.mjs';
  * process by its number, which another program may have by then.
  */
 
-const RUN = '.run';
+export const RUN = '.run';
 const BEAT = 2000; // state.json is touched this often while run is there
 const GONE = 10000; // older than this: run ended without cleaning up
 const PER_PROCESS = 90; // MB of memory for each process, and what has to be left besides (3.12)
@@ -48,7 +48,7 @@ function exists(pid) {
 }
 
 /** What state.json says, and whether run is still there; null when nothing runs. */
-function stateOf(dir) {
+export function stateOf(dir) {
   const file = path.join(dir, 'state.json');
   try {
     const at = fs.statSync(file).mtimeMs;

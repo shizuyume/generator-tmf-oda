@@ -494,3 +494,9 @@ Sesudah itu `{ id: mail, builtin: notifier }` berlaku di solution mana pun, dan 
   - Berbeda dari contoh di 3.3: rujukannya `procurement.purchaseOrder.supplier`, karena `procurement` tidak menyimpan salinan pemasok; dan `topology.mode` `single`, supaya perintah pertamanya sama dengan Penjualan.
   - `solution-live.mjs` menerima aplikasi mana pun yang punya cerita. Waktu yang ditunggu alur dimajukan lewat `t.comes(<langkah>)`.
 - **Yang belum dari contoh B:** RabbitMQ, dan dua service dengan dua database.
+- **T12 (31 Desember): `tmfgen solution move <app> <id>`.** Dijalankan sesudah `topology` diubah dan sebelum `generate --moved <id>`; `plan` menyebut perintahnya. Tabel component dan riwayat migrasinya disalin dengan `pg_dump`, lalu barisnya di tabel bersama, dalam satu transaksi di database baru. Yang lama tidak diubah.
+  - Ditolak bila: aplikasinya berjalan, port lamanya menjawab, ada program lain yang tersambung ke salah satu database (pgAdmin, psql, dan sejenisnya tidak dihitung), masih ada kejadian atau pemberitahuan yang belum terkirim, atau tabelnya sudah ada di sana.
+  - Baris bersama: `outbox`, `hub_subscription`, `webhook_delivery`, `action_done`, dan `stored_file` hanya yang milik component itu; kata sandi dan sesi hanya bila orang masuk di component itu. `number_series`, `idempotency_key`, dan `inbox` tidak menyebut pemiliknya, jadi disalin semua; nomor terakhir yang terbesar yang berlaku.
+  - File yang dikirim orang ikut disalin, karena folder filenya per database.
+  - Butuh `psql` dan `pg_dump`.
+  - Uji: `tools/solution-move-test.mjs` memindahkan keempat component Pengadaan: 106 tabel sama persis, database lama tidak berubah, dan aplikasinya jalan di atas salinan itu dengan kata sandi dan nomor yang berlanjut.
