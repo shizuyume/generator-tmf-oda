@@ -364,9 +364,7 @@ func (l *list) field(r *gen.Resource, p place, s *gen.Spot, full string) *object
 		}
 		out.set("of", of)
 	}
-	if p.said != nil {
-		out.set("personal", p.said.Personal)
-	}
+	out.set("personal", p.said != nil && p.said.Personal || s.Field != nil && s.Field.Personal)
 	return out
 }
 
@@ -855,7 +853,12 @@ func (l *list) undo(d *gen.Doing, name string) (undo, hidden *object) {
 		set("emits", d.Emits).
 		force("refusals", []any{newObject().set("code", "changed-since").set("title", l.Model.Behavior.Words["changed-since"])}).
 		set("undo", newObject().set("never", l.say.isUndo)).set("permission", l.permission(d.Res, d.Name)).set("hidden", true)
-	return newObject().set("action", back).set("input", newObject().set("record", "input.record").set("done", "output.done")).set("title", title), hidden
+	of, emits := "input.record", d.Emits
+	if d.Creates { // the record is the one it has made, and there is none afterwards
+		of, emits = "output.record", l.Model.Gone(d)
+	}
+	hidden.set("emits", emits)
+	return newObject().set("action", back).set("input", newObject().set("record", of).set("done", "output.done")).set("title", title), hidden
 }
 
 func (l *list) example(d *gen.Doing) *object {

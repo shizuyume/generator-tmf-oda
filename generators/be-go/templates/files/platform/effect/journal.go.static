@@ -90,7 +90,7 @@ func (d *done) claim(tx *gorm.DB) (before *done, err error) {
 	return &first, nil
 }
 
-// finish notes what has come of it.
+// finish notes what has come of it, at the time it is done (Step.Done).
 func (d *done) finish(tx *gorm.DB, record string, log []Entry) error {
 	changes, err := json.Marshal(log)
 	if err != nil {
@@ -99,7 +99,7 @@ func (d *done) finish(tx *gorm.DB, record string, log []Entry) error {
 	if log == nil {
 		changes = []byte("[]")
 	}
-	if err := tx.Model(&done{}).Where("id = ?", d.ID).Updates(map[string]any{"record_id": record, "changes": string(changes)}).Error; err != nil {
+	if err := tx.Model(&done{}).Where("id = ?", d.ID).Updates(map[string]any{"record_id": record, "changes": string(changes), "created_at": gorm.Expr("clock_timestamp()")}).Error; err != nil {
 		return apperr.Internal(err)
 	}
 	return nil

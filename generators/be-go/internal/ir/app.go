@@ -1,5 +1,7 @@
 package ir
 
+import "encoding/json"
+
 // App is what a domain definition says beyond its data: who may sign in and do
 // what, the steps a record goes through, and screens that are made from records.
 // The blocks are described in docs/app-contract.md, 1. nil for a TMF spec.
@@ -21,6 +23,7 @@ type AppResource struct {
 	Actions    []ActionSpec
 	History    *HistorySpec
 	Audit      *bool
+	Offers     []string            // of a solution: create = making a record is an action
 	Fields     map[string]AppField // by attribute
 	References map[string]AppReference
 	// Collections are the same for the entries of its lists.
@@ -45,6 +48,7 @@ type AppField struct {
 	Accept     []string
 	MaxSizeKb  int
 	Public     bool
+	Personal   bool // the history of a process does not show it
 }
 
 // AppReference limits which records may be referred to.
@@ -165,10 +169,17 @@ type VisibleSpec struct {
 	Kind  string `json:"kind"`
 }
 
-// AskSpec is an attribute the user fills in for an action.
+// AskSpec is an attribute the user fills in for an action. One with a Type is no attribute: only the effects of the
+// action use it, as ask.<Name>, and the rest of the block is about such a one.
 type AskSpec struct {
-	Name     string `json:"name"`
-	Optional bool   `json:"optional"`
+	Name      string       `json:"name"`
+	Optional  bool         `json:"optional"`
+	Type      string       `json:"type"`
+	Label     string       `json:"label"`
+	Help      string       `json:"help"`
+	Min       *json.Number `json:"min"`
+	Max       *json.Number `json:"max"`
+	MaxLength int          `json:"maxLength"`
 }
 
 // ActionSpec is one step a record can take.
@@ -195,6 +206,7 @@ type ActionSpec struct {
 	Confirm string `json:"confirm"`
 	Done    string `json:"done"`
 	// What only a solution makes something of (02-daftar-kemampuan.md, 3.3 and 3.5).
+	Effects  []BehaviorEffect    `json:"effects"`
 	Hint     string              `json:"hint"`
 	Refusals map[string]string   `json:"refusals"`
 	Undo     *BehaviorUndo       `json:"undo"`
@@ -364,7 +376,7 @@ type FormSpec struct {
 	} `json:"decision"`
 }
 
-// Asks reads the short form (a name) and the long one ({name, optional}).
+// Asks reads the short form (a name) and the long one ({name, optional}, or what is said of one that is no attribute).
 func Asks(raw []any) []AskSpec {
 	var out []AskSpec
 	for _, r := range raw {
@@ -372,9 +384,11 @@ func Asks(raw []any) []AskSpec {
 		case string:
 			out = append(out, AskSpec{Name: v})
 		case map[string]any:
-			name, _ := v["name"].(string)
-			optional, _ := v["optional"].(bool)
-			out = append(out, AskSpec{Name: name, Optional: optional})
+			var ask AskSpec
+			if text, err := json.Marshal(v); err == nil {
+				_ = json.Unmarshal(text, &ask) // the schema has checked it
+			}
+			out = append(out, ask)
 		}
 	}
 	return out

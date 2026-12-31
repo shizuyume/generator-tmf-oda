@@ -57,6 +57,8 @@ function shapeProblems(definition) {
 const listOf = (v) => (v === undefined ? [] : [v].flat());
 /** `ask` in its short form (a name) and its long one ({ name, optional }). */
 export const asks = (ask) => listOf(ask).map((a) => (typeof a === 'string' ? { name: a, optional: false } : { optional: false, ...a }));
+/** Those that are attributes of the record; one with a type is only for the effects of the action. */
+const ofRecord = (ask) => asks(ask).filter((q) => !q.type);
 
 /** A path over references, from a resource: where it ends, or null when it leads nowhere. */
 function along(byName, r, text) {
@@ -117,7 +119,7 @@ function nameProblems({ resources, access, audit, forms = [] }) {
       if (ref.initial === 'me' && (ref.managed || ref.resource !== access?.login.resource)) say(`${at}.references.${ref.name}`, 'initial: me needs a reference to the resource access.login names, and one that is not managed');
       if (to) problems.push(...choiceProblems(`${at}.references.${ref.name}`, r, ref, byName));
     }
-    for (const a of r.actions ?? []) inside(`${at}.actions.${a.name}`, { resource: r.name, ask: asks(a.ask).map((q) => q.name) }, 'attribute', 'ask');
+    for (const a of r.actions ?? []) inside(`${at}.actions.${a.name}`, { resource: r.name, ask: ofRecord(a.ask).map((q) => q.name) }, 'attribute', 'ask');
     inside(`${at}.history`, r.history, 'reference', 'of', 'by');
   }
   if (access) {
@@ -183,6 +185,9 @@ const fieldOf = (f) => ({
   ...(f.type === 'file' ? { file: { accept: f.accept, ...(f.maxSizeKb ? { maxSizeKb: f.maxSizeKb } : {}) } } : {}),
 });
 
+/** What an action asks for that is no attribute, as one: only its effects use it. */
+export const looseField = ({ name, type, label, help, maxLength }) => fieldOf({ name, type: type === 'text' ? 'string' : type, label: label ?? cap(words(name).join(' ')), description: help, ...(maxLength ? { maxLength } : {}) });
+
 // ── resources ──
 
 const OPERATION = { list: ['List', '200'], create: ['Create', '201'], retrieve: ['Retrieve', '200'], update: ['Update', '200'], delete: ['Delete', '204'] };
@@ -218,7 +223,7 @@ function resourceOf(r, definition) {
   const required = [...r.fields, ...references].filter((x) => x.required && !isManaged(x) && !isMine(x)).map((x) => x.name);
   const taken = [...[...r.fields, ...references].filter((x) => !isManaged(x)), ...lists].map((x) => x.name);
   // what an action asks for is given when a record is made, and after that only that way
-  const asked = (r.actions ?? []).filter((a) => a.kind !== 'copy').flatMap((a) => asks(a.ask)).map((q) => q.name);
+  const asked = (r.actions ?? []).filter((a) => a.kind !== 'copy').flatMap((a) => ofRecord(a.ask)).map((q) => q.name);
   const spoken = words(r.name).join(' ');
   return {
     name: r.name,
@@ -281,6 +286,7 @@ function bare(definition) {
     resources: definition.resources.map((r) => ({
       ...without(r, 'examples', 'description'),
       fields: fields(r.fields),
+      ...(r.actions ? { actions: r.actions.map((a) => (asks(a.ask).some((q) => q.type) ? { ...a, ask: ofRecord(a.ask) } : a)) } : {}), // it carries no effects out
       ...(r.collections ? { collections: r.collections.map((c) => ({ ...without(c, 'description'), fields: fields(c.fields) })) } : {}),
     })),
   };

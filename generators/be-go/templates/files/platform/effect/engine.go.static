@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,6 +49,12 @@ type Records interface {
 	Drop(ctx context.Context, tx *gorm.DB, id string) error
 }
 
+// Limited are Records of which not everybody may do everything to all: May refuses a record the caller may not do
+// an action to, as one that is not there.
+type Limited interface {
+	May(ctx context.Context, tx *gorm.DB, action, id string) error
+}
+
 // Stored is a record as the API answers with it.
 type Stored struct {
 	Doc      Doc
@@ -64,6 +71,8 @@ type Engine struct {
 	Nobody    string         // what whoever acts is called when that is no person
 	Resources map[string]*Resource
 	Records   map[string]Records
+	// Self is who acts, where the component itself keeps its people; nil = as the request says.
+	Self func(ctx context.Context) Person
 }
 
 // Call is a request for an action.
@@ -79,6 +88,7 @@ type Call struct {
 type Answer struct {
 	Done   string // the number of what was done, to take it back with
 	Record *Stored
+	Gone   bool // the record is not there any more: only which one it was
 }
 
 // candidates is how many records are looked at for one that will do.
@@ -154,7 +164,18 @@ func (e *Engine) before(ctx context.Context, tx *gorm.DB, a *Action, d *done) (*
 	if r == nil {
 		return nil, apperr.Conflict(fmt.Sprintf("%s %s has been deleted since this request was carried out", a.Resource, *d.RecordID))
 	}
+	if err := e.may(ctx, tx, a, r.ID); err != nil {
+		return nil, err
+	}
 	return &Answer{Done: d.ID, Record: r}, nil
+}
+
+// may refuses a record the caller may not do an action to.
+func (e *Engine) may(ctx context.Context, tx *gorm.DB, a *Action, id string) error {
+	if x, ok := e.Records[a.Resource].(Limited); ok {
+		return x.May(ctx, tx, a.Name, id)
+	}
+	return nil
 }
 
 // refused remembers a no with its key, so that the same request never gets a yes later: whoever
@@ -276,6 +297,9 @@ func (e *Engine) carryOut(ctx context.Context, tx *gorm.DB, a *Action, c Call, d
 		if r == nil {
 			return nil, apperr.NotFound(a.Resource, c.ID)
 		}
+		if err := e.may(ctx, tx, a, c.ID); err != nil { // now that nobody can move it any more
+			return nil, err
+		}
 		if c.Match != nil && !slices.Contains(c.Match, r.Revision) {
 			return nil, apperr.New(http.StatusPreconditionFailed, fmt.Sprintf("%s %s has been changed in the meantime", a.Resource, c.ID))
 		}
@@ -292,7 +316,10 @@ func (e *Engine) carryOut(ctx context.Context, tx *gorm.DB, a *Action, c Call, d
 		}
 	}
 	own.ID = w.ID
-	return e.write(ctx, tx, a, own, was, r, line)
+	if a.Creates && a.Undo { // taken back last, after what followed from it
+		r.Log = slices.Insert(r.Log, 0, Entry{Resource: own.Resource, ID: own.ID, Made: "-"})
+	}
+	return e.write(because(ctx, Why{Key: own, Action: a.Name, Reason: text(ask["reason"])}), tx, a, own, was, r, line)
 }
 
 // hold locks records, by table and then by id.
@@ -323,7 +350,7 @@ func (e *Engine) write(ctx context.Context, tx *gorm.DB, a *Action, own Key, was
 			if m.After != after {
 				continue
 			}
-			s, err := e.Records[m.Resource].Make(ctx, tx, m.Doc)
+			s, err := e.Records[m.Resource].Make(follows(ctx), tx, m.Doc)
 			if err != nil {
 				return err
 			}
@@ -417,9 +444,7 @@ func (e *Engine) zone() *time.Location {
 // Undo takes back what an action has done, as far as nobody has changed it since. Doing it twice
 // is doing it once.
 func (e *Engine) Undo(ctx context.Context, a *Action, id, number, key string) (*Answer, error) {
-	undo := *a
-	undo.Full += ".undo"
-	line, err := e.entry(ctx, undo.Full, id, number, key)
+	line, err := e.entry(ctx, a.Full+".undo", id, number, key)
 	if err != nil {
 		return nil, err
 	}
@@ -428,6 +453,10 @@ func (e *Engine) Undo(ctx context.Context, a *Action, id, number, key string) (*
 		before, err := line.claim(tx)
 		if err != nil {
 			return err
+		}
+		if before != nil && before.Refused == nil && a.Creates {
+			out = e.gone(a, before.ID, id)
+			return nil
 		}
 		if before != nil {
 			out, err = e.before(ctx, tx, a, before)
@@ -441,6 +470,15 @@ func (e *Engine) Undo(ctx context.Context, a *Action, id, number, key string) (*
 		return e.refused(ctx, a, line, no)
 	}
 	return out, err
+}
+
+// gone is the answer to taking a new record back: there is no record any more, only which one it was.
+func (e *Engine) gone(a *Action, done, id string) *Answer {
+	body := Doc{"id": id}
+	if res := e.Resources[a.Resource]; res != nil && res.Href != "" {
+		body["href"] = res.Href + "/" + id
+	}
+	return &Answer{Done: done, Record: &Stored{Doc: body, Body: body, ID: id}, Gone: true}
 }
 
 func (e *Engine) takeBack(ctx context.Context, tx *gorm.DB, a *Action, id, number string, line *done) (*Answer, error) {
@@ -458,12 +496,26 @@ func (e *Engine) takeBack(ctx context.Context, tx *gorm.DB, a *Action, id, numbe
 		return nil, err
 	}
 	if was.UndoneAt == nil {
-		if err := e.putBack(ctx, tx, log); err != nil {
+		if err := e.hold(ctx, tx, append(Of(log), Key{a.Resource, id})); err != nil {
+			return nil, err
+		}
+		if there, err := e.Records[a.Resource].Read(ctx, tx, id); err != nil {
+			return nil, err
+		} else if there != nil { // one that is gone is refused below, with its code
+			if err := e.may(ctx, tx, a, id); err != nil {
+				return nil, err
+			}
+		}
+		why := Why{Key: Key{a.Resource, id}, Action: "undo" + strings.ToUpper(a.Name[:1]) + a.Name[1:]}
+		if err := e.putBack(because(ctx, why), tx, log); err != nil {
 			return nil, err
 		}
 		if err := tx.Model(&done{}).Where("id = ?", was.ID).Update("undone_at", time.Now().UTC()).Error; err != nil {
 			return nil, apperr.Internal(err)
 		}
+	}
+	if a.Creates {
+		return e.gone(a, line.ID, id), line.finish(tx, id, nil)
 	}
 	r, err := e.Records[a.Resource].Read(ctx, tx, id)
 	if err != nil {
@@ -475,10 +527,8 @@ func (e *Engine) takeBack(ctx context.Context, tx *gorm.DB, a *Action, id, numbe
 	return &Answer{Done: line.ID, Record: r}, line.finish(tx, id, nil)
 }
 
+// putBack writes what was there before; the records are held.
 func (e *Engine) putBack(ctx context.Context, tx *gorm.DB, log []Entry) error {
-	if err := e.hold(ctx, tx, Of(log)); err != nil {
-		return err
-	}
 	back, err := TakeBack(log, e.Resources, func(k Key) (Doc, error) {
 		r, err := e.Records[k.Resource].Read(ctx, tx, k.ID)
 		if err != nil || r == nil {
@@ -495,7 +545,7 @@ func (e *Engine) putBack(ctx context.Context, tx *gorm.DB, log []Entry) error {
 		}
 	}
 	for _, k := range back.Gone {
-		if err := e.Records[k.Resource].Drop(ctx, tx, k.ID); err != nil {
+		if err := e.Records[k.Resource].Drop(follows(ctx), tx, k.ID); err != nil {
 			return err
 		}
 	}
@@ -648,6 +698,9 @@ func StoredAs(body any, id, href string, revision int64) (*Stored, error) {
 
 // me is who acts, as it is written into records.
 func (e *Engine) me(ctx context.Context) Person {
+	if e.Self != nil {
+		return e.Self(ctx)
+	}
 	who, ok := entry.Who(ctx)
 	if !ok {
 		return Person{}

@@ -532,7 +532,9 @@ func (w *behaving) path(where, path string, s scoped) string {
 	case "ask":
 		return w.answer(where, rest, s)
 	case "item":
-		return in(s.item, "item; that is a row of each")
+		if s.item != nil || !s.res.Root.hasItem() {
+			return in(s.item, "item; that is a row of each")
+		}
 	case "record":
 		if s.record != nil {
 			return in(s.record.Root, "record")
@@ -547,6 +549,12 @@ func (w *behaving) path(where, path string, s scoped) string {
 		return spot.Kind()
 	}
 	return ""
+}
+
+// hasItem reports whether a record has an attribute item itself: outside of each, that is what item means.
+func (m *Model) hasItem() bool {
+	_, err := m.Spot("item")
+	return err == nil
 }
 
 // answer is the kind of something that is asked for.
@@ -844,9 +852,11 @@ func (c *Component) Given(r *Resource) []string {
 
 // Effects are the actions as the engine knows them, Kinds the records it works with, both as Go.
 func (b *Behavior) Effects() string {
-	actions := make([]*effect.Action, len(b.Actions))
-	for i, d := range b.Actions {
-		actions[i] = d.Action
+	actions := make([]*effect.Action, 0, len(b.Actions))
+	for _, d := range b.Actions {
+		if d.Step == nil { // the code of its resource carries a step out
+			actions = append(actions, d.Action)
+		}
 	}
 	return Literal(actions, "effect")
 }

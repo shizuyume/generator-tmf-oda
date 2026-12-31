@@ -77,6 +77,7 @@ type Field struct {
 	AutoNumber string            // pattern of its numbers
 	Label      string            // what it is called; may be empty, as for the others
 	Labels     map[string]string // what its values are called
+	Personal   bool              // somebody's own data (of a domain definition)
 	Format     string            // date, time or file: how the text is to be read
 	File       *FileRule
 }
@@ -381,6 +382,8 @@ func Build(doc *ir.Document) (*Component, error) {
 		if err := c.applySteps(doc); err != nil {
 			return nil, err
 		}
+	} else if err := alone(doc.App); err != nil {
+		return nil, err
 	}
 	c.SeedOrder = seedOrder(c.Resources)
 	// A spec resource whose path is "hub" or "listener" owns that route; the

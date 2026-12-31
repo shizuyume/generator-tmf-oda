@@ -17,7 +17,7 @@ import path from 'node:path';
 import url from 'node:url';
 import crypto from 'node:crypto';
 import yaml from 'js-yaml';
-import { identifierOf } from '../../shared/ir/domain.mjs';
+import { identifierOf, looseField } from '../../shared/ir/domain.mjs';
 import { FIELDS } from '../template/files/tools/layoutRegistry.mjs';
 import {
   AUTOMATIC, BOOL, DATE, DAY, DOMAIN, EDITABLE, ENUM, FORMABLE, INTEGER, JSONF, LONG, MANAGED, NUMBER, RAW_ID, STRING, T, TECHNICAL, TIME,
@@ -1231,7 +1231,8 @@ function withFlatRoutes(ir, warnings) {
 /** What the pages of a domain have besides a list, a form and a record page. */
 function domainExtras(ir, m, relations, pages) {
   const { r } = m;
-  const controlOf = (name, req) => {
+  const controlOf = (name, req, asked = {}) => {
+    if (asked.type) return scalarControl(looseField(asked), { req });
     const ref = ownReferences(r).find((x) => x.name === name);
     // the first value of a new record is no answer to what is asked now
     return ref ? refField(ref, req, relations) : scalarControl({ ...r.fields.find((f) => f.name === name), initial: undefined }, { req, text: 'textarea' });

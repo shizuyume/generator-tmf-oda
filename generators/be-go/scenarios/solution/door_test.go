@@ -79,7 +79,7 @@ func build(t *testing.T, apart bool, more map[string]string) *house {
 		h.procs["all"] = h.start(all, serve)
 		return h
 	}
-	const rest = "share,split,buy,note"
+	const rest = "share,split,buy,depot,note"
 	at, away := freePort(t), freePort(t)
 	peers := func(names string, port int) string {
 		var out []string

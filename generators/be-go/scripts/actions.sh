@@ -10,18 +10,21 @@
 #       stock, orders and bills of the application Penjualan (TMF687, 622 and 678 with
 #       specs/solutions/penjualan/behaviors), generated with tmfgen into results/solutions/penjualan-aksi;
 #       needs documents/ and the packages of generators/ (npm ci)
-#   scripts/actions.sh --vet [--penjualan] <dir>      only generate, format and vet: no database needed
+#   SOLUTION_TEST_DATABASE_URL=postgres://… scripts/actions.sh --demo <dir> [regular expression of actions]
+#       the domains of the demo solution of the tests (internal/domain/testdata), with steps and with effects
+#   scripts/actions.sh --vet [--penjualan | --demo] <dir>      only generate, format and vet: no database needed
 #
 # The database must be disposable, and its name has to end with _test: every action begins by emptying its
 # tables.
 set -eu
 cd "$(dirname "$0")/.."
 export GOTOOLCHAIN=local GOFLAGS=${GOFLAGS:--p=2} HOST=127.0.0.1
-vet_only= penjualan=
+vet_only= penjualan= golden=parts dir=parts
 while :; do
   case "${1:-}" in
     --vet) vet_only=1; shift ;;
     --penjualan) penjualan=1; shift ;;
+    --demo) golden=solution dir=demo; shift ;;
     *) break ;;
   esac
 done
@@ -30,7 +33,7 @@ if [ -z "$vet_only" ]; then
   name=${TEST_DATABASE_URL%%\?*}
   [[ "$name" == *_test ]] || { echo "the name of the database has to end with _test"; exit 2; }
 fi
-out=${1:?usage: scripts/actions.sh [--vet] [--penjualan] <dir> [actions]}
+out=${1:?usage: scripts/actions.sh [--vet] [--penjualan | --demo] <dir> [actions]}
 here=$(pwd)
 mkdir -p "$out" && out=$(cd "$out" && { pwd -W 2>/dev/null || pwd; })
 if [ -n "$penjualan" ]; then
@@ -54,9 +57,9 @@ YAML
   cd "$app/backend"
 else
   # a file changed by hand stops generate from writing anything: begin from nothing
-  rm -rf "$out/parts"
-  TMFODA_KEEP=$out go test -count=1 ./internal/emit -run 'TestGolden/parts'
-  cd "$out/parts"
+  rm -rf "${out:?}/$dir"
+  TMFODA_KEEP=$out go test -count=1 ./internal/emit -run "TestGolden/$golden"
+  cd "$out/$dir"
 fi
 [ -z "$(gofmt -l .)" ] || { echo "gofmt: $(gofmt -l .)"; exit 1; }
 go vet -tags integration ./test/integration

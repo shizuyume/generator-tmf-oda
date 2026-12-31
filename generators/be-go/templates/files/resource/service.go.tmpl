@@ -37,6 +37,9 @@ import (
 	"{{.Module}}/internal/platform/apperr"
 	"{{.Module}}/internal/platform/auth"
 	"{{.Module}}/internal/platform/database"
+{{- if and .R.Visible (.C.InEngine .R)}}
+	"{{.Module}}/internal/platform/effect"
+{{- end}}
 {{- if .Solution}}
 	"{{.Module}}/internal/platform/entry"
 {{- end}}
@@ -402,9 +405,17 @@ func (s *service) insert(ctx context.Context, tx *gorm.DB, in *{{.R.Root.InputNa
 	}
 	out := to{{$class}}Response(saved, "")
 {{- if .R.Visible}}
+{{- if .C.InEngine .R}}
+	if !effect.Follows(ctx) {
+		if err := within(ctx, tx, "create", m.ID); err != nil {
+			return nil, err
+		}
+	}
+{{- else}}
 	if err := within(ctx, tx, "create", m.ID); err != nil {
 		return nil, err
 	}
+{{- end}}
 {{- end}}
 {{- if .C.RightsOf .R}}
 	if err := access.Own(ctx, tx, Segment, m.ID); err != nil {
@@ -546,6 +557,11 @@ func (s *service) hold(ctx context.Context, tx *gorm.DB, action, id string, matc
 		return nil, apperr.NotFound(Name, id)
 	}
 {{- if .R.Visible}}
+{{- if .C.InEngine .R}}
+	if effect.Follows(ctx) {
+		return cur, matches(cur, match)
+	}
+{{- end}}
 	// now that nobody can move it any more
 	if ok, err := access.CanSee(ctx, tx, Segment, action, id); err != nil {
 		return nil, apperr.Internal(err)

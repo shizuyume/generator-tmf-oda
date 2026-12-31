@@ -60,6 +60,7 @@ type Resource struct {
 	Actions []ir.ActionSpec `json:"actions"`
 	History *ir.HistorySpec `json:"history"`
 	Audit   *bool           `json:"audit"`
+	Offers  []string        `json:"offers"` // create: making one is an action of a solution
 }
 
 // Field is a scalar or free-form property.
@@ -82,6 +83,7 @@ type Field struct {
 	Accept     []string          `json:"accept"` // type file
 	MaxSizeKb  int               `json:"maxSizeKb"`
 	Public     bool              `json:"public"`
+	Personal   bool              `json:"personal"`
 }
 
 // Collection is an owned list of rows.
@@ -240,14 +242,14 @@ func (d *Definition) app() *ir.App {
 		p.Ask = ir.Asks(p.RawAsk)
 	}
 	for _, r := range d.Resources {
-		res := ir.AppResource{Label: r.Label, Plural: r.Plural, Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit,
+		res := ir.AppResource{Label: r.Label, Plural: r.Plural, Unique: r.Unique, Visible: r.Visible, Actions: r.Actions, History: r.History, Audit: r.Audit, Offers: r.Offers,
 			Fields: map[string]ir.AppField{}, References: map[string]ir.AppReference{}, Collections: map[string]ir.AppCollection{}}
 		for i := range res.Actions {
 			res.Actions[i].Ask = ir.Asks(res.Actions[i].RawAsk)
 		}
 		for _, f := range r.Fields {
 			own := ir.AppField{Unique: f.Unique, Managed: f.Managed || f.AutoNumber != "" || f.Type == "file", Initial: f.Initial,
-				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Label: f.Label, Labels: f.Labels}
+				AutoNumber: f.AutoNumber, Accept: f.Accept, MaxSizeKb: f.MaxSizeKb, Public: f.Public, Label: f.Label, Labels: f.Labels, Personal: f.Personal}
 			if f.Type == "date" || f.Type == "time" || f.Type == "file" {
 				own.Format = f.Type
 			}
@@ -259,7 +261,7 @@ func (d *Definition) app() *ir.App {
 		for _, c := range r.Collections {
 			own := ir.AppCollection{Label: c.Label, Fields: map[string]ir.AppField{}}
 			for _, f := range c.Fields {
-				own.Fields[f.Name] = ir.AppField{Label: f.Label, Labels: f.Labels}
+				own.Fields[f.Name] = ir.AppField{Label: f.Label, Labels: f.Labels, Personal: f.Personal}
 			}
 			res.Collections[c.Name] = own
 		}

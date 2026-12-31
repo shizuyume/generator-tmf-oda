@@ -1,11 +1,18 @@
 package {{.C.Package}}
 
 import (
+{{- if .C.DomainEngine}}
+	"context"
+{{- end}}
 {{- if .C.Behavior.UsesJSON}}
 	"encoding/json"
+{{- end}}
+{{- if or .C.DomainEngine .C.Behavior.UsesJSON}}
 {{end}}
 	"github.com/gin-gonic/gin"
-
+{{if and .C.DomainEngine (.C.Has "access")}}
+	"{{.Module}}/internal/{{.C.Package}}/access"
+{{- end}}
 {{- range .C.EngineResources}}
 	"{{$.Module}}/internal/{{$.C.Package}}/{{.Package}}"
 {{- end}}
@@ -30,9 +37,14 @@ func engine(d runtime.Deps) *effect.Engine {
 {{- range .C.EngineResources}}
 		{{quote .Name}}: {{.Package}}.NewRecords(d),
 {{- end}}
-	}}
+	}{{if .C.DomainEngine}}, Self: self{{end}}}
 }
 
+{{if .C.DomainEngine -}}
+// self is who acts, as far as {{if .C.Has "access"}}there is a record of them here{{else}}the component knows: it keeps no people{{end}}.
+func self({{if .C.Has "access"}}ctx{{else}}_{{end}} context.Context) effect.Person { return effect.Person{ {{- if .C.Has "access"}}ID: access.Me(ctx){{end}}} }
+
+{{end -}}
 // actionRoutes adds the actions, what takes them back, and what can be done to a record now.
 func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 	(&effect.API{
@@ -52,5 +64,8 @@ func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 		},
 		Editable:  []string{ {{- range .C.EngineResources}}{{if .Ops.Update}}{{quote .Name}}, {{end}}{{end -}} },
 		Deletable: []string{ {{- range .C.EngineResources}}{{if .Ops.Delete}}{{quote .Name}}, {{end}}{{end -}} },
+{{- if .C.DomainEngine}}
+		Told:      true,
+{{- end}}
 	}).Register(rg)
 }

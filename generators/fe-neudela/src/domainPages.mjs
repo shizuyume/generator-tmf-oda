@@ -367,12 +367,12 @@ const FORM_ICONS = { start: 'Play', fill: 'PenLine', submit: 'Send', approve: 'C
 /**
  * The steps a record can take, in the order of the definition: its own, those of the screens made from records
  * (which offer them themselves), and a new password for somebody who signs in. `controlOf` makes the field and
- * the payload of one attribute.
+ * the payload of one attribute, or of what only the effects of a step use.
  */
 export function actionsOf(ir, r, controlOf) {
   const { form, access } = DOMAIN;
   const formOf = (ask) => {
-    const asked = asks(ask).map((q) => ({ name: q.name, ...controlOf(q.name, !q.optional) }));
+    const asked = asks(ask).map((q) => ({ name: q.name, ...controlOf(q.name, !q.optional, q) }));
     return asked.length ? { form: { fields: asked.map((x) => x.field), payload: Object.fromEntries(asked.map((x) => [x.name, x.node])) } } : {};
   };
   const own = r.actions.map((a) => ({

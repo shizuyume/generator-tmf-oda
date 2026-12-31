@@ -1,0 +1,84 @@
+# Example domain of a solution: goods that come in and go out. What is done to one record changes others here
+# (effects), so it is a component of a solution and nothing by itself (docs/app-contract.md, 1.7).
+domain: depot
+title: Depot
+version: 1.0.0
+basePath: api/depot/v1
+language: id
+timeZone: Asia/Jakarta
+resources:
+  - name: Item
+    label: Barang
+    offers: [create]
+    fields:
+      - { name: code, type: string, required: true, maxLength: 20, unique: true, label: Kode }
+      - { name: name, type: string, required: true, maxLength: 200, label: Nama }
+      - { name: status, type: string, enum: [active, retired], managed: true, initial: active, label: Status, labels: { active: Dipakai, retired: Tidak dipakai } }
+      - { name: stock, type: decimal, precision: 18, scale: 3, managed: true, initial: 0, label: Jumlah tersedia }
+    actions:
+      - { name: retire, label: Hentikan, from: [active], to: retired, tone: danger }
+    examples:
+      - { id: item-bolt, code: BOLT, name: Baut 10 mm, status: active, stock: 100 }
+      - { id: item-nut, code: NUT, name: Mur 10 mm, status: active, stock: 40.5 }
+  - name: Delivery
+    label: Kiriman
+    offers: [create]
+    fields:
+      - { name: number, type: string, maxLength: 30, unique: true, autoNumber: "KRM-{yyyy}-{0000}", label: Nomor }
+      - { name: status, type: string, enum: [planned, received, rejected], managed: true, initial: planned, label: Status, labels: { planned: Direncanakan, received: Diterima, rejected: Ditolak } }
+      - { name: quantity, type: decimal, precision: 18, scale: 3, required: true, label: Jumlah }
+      - { name: counted, type: decimal, precision: 18, scale: 3, managed: true, label: Jumlah yang dihitung }
+      - { name: sender, type: string, maxLength: 100, label: Pengirim, personal: true }
+      - { name: receivedAt, type: datetime, managed: true, label: Diterima pada }
+    references:
+      - { name: item, resource: Item, required: true, label: Barang }
+    actions:
+      - name: receive
+        label: Terima kiriman
+        hint: Menambah jumlah barang yang tersedia
+        from: [planned]
+        to: received
+        ask:
+          - { name: found, type: number, label: Jumlah yang diterima, min: 0 }
+        set: { receivedAt: now }
+        effects:
+          - { do: add, record: item, field: stock, amount: { from: ask.found }, from: [active], refuse: retired }
+          - { do: create, resource: Movement, set: { item: { from: item }, delivery: { from: this }, quantity: { from: ask.found }, at: now }, fill: { counted: { from: ask.found } } }
+        refusals: { retired: Barangnya tidak dipakai lagi }
+        example: { record: dlv-1, input: { found: 25 } }
+      - { name: reject, label: Tolak, from: [planned], to: rejected, tone: danger, reason: { label: Mengapa ditolak, optional: true } }
+    examples:
+      - { id: dlv-1, number: KRM-2026-9001, status: planned, quantity: 25, sender: Budi, item: { id: item-bolt } }
+  - name: Pick
+    label: Pengambilan
+    fields:
+      - { name: status, type: string, enum: [open, picked], managed: true, initial: open, label: Status, labels: { open: Terbuka, picked: Diambil } }
+      - { name: purpose, type: string, required: true, maxLength: 200, label: Untuk }
+    collections:
+      - name: line
+        label: Barang
+        minItems: 1
+        fields:
+          - { name: code, type: string, required: true, maxLength: 20, label: Kode }
+          - { name: quantity, type: decimal, precision: 18, scale: 3, required: true, label: Jumlah }
+          - { name: from, type: string, maxLength: 200, label: Diambil dari }
+    actions:
+      - name: pick
+        label: Ambil barang
+        from: [open]
+        to: picked
+        effects:
+          - { do: subtract, each: line, record: { find: Item, where: { code: { from: item.code }, status: active }, none: no-item }, field: stock, amount: { from: item.quantity }, min: 0,
+              refuse: too-few, fill: { from: { from: record.name } } }
+        refusals: { no-item: Tidak ada barang dengan kode itu, too-few: Barangnya tidak cukup }
+    examples:
+      - { id: pick-1, status: open, purpose: Perbaikan pagar, line: [{ code: BOLT, quantity: 10 }, { code: NUT, quantity: 2.5 }] }
+  - name: Movement
+    label: Keluar masuk
+    operations: [list, retrieve, delete]
+    fields:
+      - { name: quantity, type: decimal, precision: 18, scale: 3, required: true, label: Jumlah }
+      - { name: at, type: datetime, required: true, label: Pada }
+    references:
+      - { name: item, resource: Item, required: true, label: Barang }
+      - { name: delivery, resource: Delivery, label: Kiriman }

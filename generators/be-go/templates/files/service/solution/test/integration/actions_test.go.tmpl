@@ -191,7 +191,11 @@ func (c *actCase) carriedOut(before actAll) {
 			t.Fatal(err)
 		}
 	}
-	if later := c.send(c.r, c.key); later.Code != first.Code || actIDOf(later) != actIDOf(first) {
+	if later := c.send(c.r, c.key); was[c.d.segment][actIDOf(first)] == nil { // taking it back has deleted what it made
+		if later.Code != http.StatusConflict {
+			t.Errorf("a month later, and what it made is gone: %d %.300s", later.Code, later.Body)
+		}
+	} else if later.Code != first.Code || actIDOf(later) != actIDOf(first) {
 		t.Errorf("a month later: %d %.300s", later.Code, later.Body)
 	}
 	if changed := actDiffer(was, c.records(), nil); len(changed) > 0 {
@@ -332,7 +336,7 @@ func (c *actCase) tooMuch() {
 			c.t.Errorf("%s, and still changed %v", much.what, changed)
 		}
 	}
-	if c.d.failed == "" {
+	if c.d.failed == "" || actScaled(c.input, false) == nil {
 		return
 	}
 	// a client of TM Forum asks without Prefer: handling=strict, and expects a record: it gets one that says it failed
@@ -712,10 +716,10 @@ func actAmount(v any) (float64, bool) {
 }
 
 // actScaled is the same input with its numbers a million times larger: all of them, or only those of the last
-// row of every list of two rows or more (nil when there is none).
+// row of every list of two rows or more. nil when there is none: what it takes away is said by its record then.
 func actScaled(v any, last bool) any {
 	out, found := actScale(v, !last)
-	if last && !found {
+	if !found {
 		return nil
 	}
 	return out

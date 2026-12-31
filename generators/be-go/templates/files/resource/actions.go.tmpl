@@ -35,16 +35,16 @@ import (
 	"{{.Module}}/internal/platform/tmf"
 )
 {{$r := .R}}{{$class := .R.Root.Class}}{{$me := "\"\""}}{{if .C.Has "access"}}{{$me = "access.Me(ctx)"}}{{end}}
-{{- $copies := false}}{{$changes := false}}{{$together := false}}{{range .R.Actions}}{{if .Copy}}{{$copies = true}}{{if .Same}}{{$together = true}}{{end}}{{else}}{{$changes = true}}{{end}}{{end}}
+{{- $copies := false}}{{$changes := false}}{{$together := false}}{{range .R.OwnSteps}}{{if .Copy}}{{$copies = true}}{{if .Same}}{{$together = true}}{{end}}{{else}}{{$changes = true}}{{end}}{{end}}
 {{- $item := false}}{{$period := false}}{{with .C.Security}}{{with .Review}}{{$item = eq .Item.Res.Segment $r.Segment}}{{$period = eq .Period.Res.Segment $r.Segment}}{{end}}{{end}}
-{{- $undoes := false}}{{range .R.Actions}}{{if .Undo}}{{$undoes = true}}{{end}}{{end}}
+{{- $undoes := false}}{{range .R.OwnSteps}}{{if .Undo}}{{$undoes = true}}{{end}}{{end}}
 // actionRoutes are the steps a record of {{.R.Segment}} can take (docs/app-contract.md, 5).
 func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 	a := actions{d}
 	guard := func(action string) gin.HandlerFunc { return d.Guard(component + ":" + Segment + ":" + action) }
 	g := rg.Group("/" + Segment + "/:id")
 	g.GET("/actions", guard("read"), a.possible)
-{{- if .R.Actions}}
+{{- if .R.OwnSteps}}
 	for _, s := range steps {
 		g.POST("/"+s.name, guard(s.name), a.take(s))
 {{- if $undoes}}
@@ -57,7 +57,7 @@ func actionRoutes(rg *gin.RouterGroup, d runtime.Deps) {
 }
 
 type actions struct{ d runtime.Deps }
-{{- if .R.Actions}}
+{{- if .R.OwnSteps}}
 
 // step is one thing that can be done with a record, besides changing its attributes.
 type step struct {
@@ -87,7 +87,7 @@ type step struct {
 }
 
 var steps = []step{
-{{- range .R.Actions}}
+{{- range .R.OwnSteps}}
 	{name: {{quote .Name}}{{with .From}}, from: []string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }{{end}}{{if not .Copy}}{{with .To}}, to: {{quote .}}{{end}}{{end}}
 {{- with .Requires false}}, required: []string{ {{- range $i, $q := .}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
 {{- with .Requires true}}, optional: []string{ {{- range $i, $q := .}}{{if $i}}, {{end}}{{quote $q.Wire}}{{end -}} }{{end}}
