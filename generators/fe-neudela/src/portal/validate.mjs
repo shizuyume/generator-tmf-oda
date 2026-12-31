@@ -81,7 +81,7 @@ export function validatePortal(spec) {
       const place = `${at}.pages.${name}`;
       if (!services.some((s) => s.name === page.service)) err(`${place}.service`, `there is no service "${page.service}"`);
       const steps = records[name]?.steps;
-      for (const [i, a] of (page.config.actions ?? []).entries()) if (records[name] && !steps?.[a.name]) err(`${place}.config.actions[${i}].name`, `records.${name}.steps does not say how "${a.name}" is sent`);
+      for (const [i, a] of (page.config.actions ?? []).entries()) if (records[name]?.shape && !steps?.[a.name]) err(`${place}.config.actions[${i}].name`, `records.${name}.steps does not say how "${a.name}" is sent`);
       // people never type what a program reads
       walk(page.config, `${place}.config`, (v, p) => {
         if (v?.kind === 'json') err(p, 'nobody fills in JSON: give its parts a name in the capabilities');

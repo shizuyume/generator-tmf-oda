@@ -251,6 +251,7 @@ type Resource struct {
 	History   *History
 	Visible   *Visible
 	Audited   bool
+	Editable  []string // the statuses in which PATCH and DELETE take a record; none = all
 }
 
 // Preload is one GORM preload path, ordered by sort_order for collections.
@@ -763,7 +764,7 @@ func buildResource(c *Component, r ir.Resource, root *Model) (*Resource, error) 
 	walk(root, "", "", 0)
 	for _, rr := range r.ResourceRefs {
 		for _, rf := range root.Refs {
-			if rf.Resource && rf.Wire == rr.Name {
+			if (rf.Resource || rr.External) && rf.Wire == rr.Name {
 				rf.Required = rr.Required
 			}
 		}

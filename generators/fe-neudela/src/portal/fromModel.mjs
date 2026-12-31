@@ -42,27 +42,76 @@ function forPeople(form, lost) {
   return { ...form, fields, payload, ...(form.edit?.fields ? { edit: { ...form.edit, fields: form.edit.fields.filter((n) => names.has(n)), payload: form.edit.payload.filter((k) => k in payload) } } : {}) };
 }
 
+/**
+ * The records of other components that a domain definition refers to (`external`): the pickers its app of its own cannot
+ * fill, by the name such an app gives them. references are those of the model; pages says which records have a page.
+ */
+function borrowed(component, references, pages, lang) {
+  const out = new Map();
+  for (const r of component.ir.resources) {
+    for (const x of r.flattenedRefs.filter((f) => f.external)) {
+      const to = references.find((ref) => ref.component === component.id && ref.resource === r.pathSegment && ref.path === x.name)?.to ?? [];
+      const known = to.filter((t) => pages(`${t.component}.${t.resource}`));
+      if (known.length) out.set(x.targetRef, { to: known.map((t) => `${t.component}.${t.resource}`), types: known.map((t) => t.type), noun: known.map((t) => inside(pages(`${t.component}.${t.resource}`).title)).join(PORTAL_WORDS[lang].or) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The pages of a domain definition that people look for something in: records with a name, but for those that say who may
+ * do what, and what the service itself writes down about others.
+ */
+function soughtIn({ app: { definition: { access, audit, forms = [], resources } }, resources: all }) {
+  const { login, role, grant, matrix, narrow, review } = access ?? {};
+  const features = matrix && resources.find((r) => r.name === matrix.resource)?.references?.find((x) => x.name === matrix.feature)?.resource;
+  const own = [login, role, grant, matrix, narrow, review?.period, review?.item, audit, ...resources.map((r) => r.history), ...forms.flatMap((f) => [f.round, f.answer, f.photo, f.signature, f.decision])];
+  const skip = new Set([features, ...own.map((b) => b?.resource)]);
+  return all.filter((r) => !skip.has(r.name) && r.operations.list && r.operations.retrieve && r.fields.some((f) => f.name === 'name')).map((r) => r.pathSegment);
+}
+
 /** The blocks of a component made from a domain definition: those of an app of its own, under the names of the portal. */
-function domainBlock(component, caps) {
+function domainBlock(component, caps, others) {
   const { spec, warnings } = emitNeudelaSpec(component.ir);
   const { app } = spec;
   const { home: _home, ...pages } = app.pages;
   const pageAt = Object.fromEntries(Object.entries(pages).map(([name, page]) => [app.services.find((s) => s.name === page.service).path, name]));
   const title = caps?.title ?? component.title;
   const unasked = [];
+  /** A picked record says which kind it is: the kind of its own component, not a name made of the attribute. */
+  const kinds = (payload) => {
+    for (const node of Object.values(payload ?? {})) {
+      const known = others.get(node.type);
+      if ('lovRef' in node && known) Object.assign(node, { type: 'Ref', referredType: known.types[0] });
+      if (node.item) kinds(node.item);
+    }
+  };
   for (const [name, { config }] of Object.entries(pages)) {
     const lost = (label) => unasked.push(`${component.id}.${name}: ${label} is JSON, which nobody fills in; it is only shown`);
     if (config.form) config.form = forPeople(config.form, lost);
     for (const a of config.actions ?? []) if (a.form) a.form = forPeople(a.form, lost);
+    for (const form of [config.form, ...(config.actions ?? []).map((a) => a.form)]) kinds(form?.payload);
+    // a record of another component is a way to its page, where it has one kind of them
+    for (const block of config.detail?.overview?.main ?? []) {
+      for (const fact of block.items ?? []) {
+        const known = component.ir.resources.find((r) => r.pathSegment === name)?.flattenedRefs.find((f) => f.external && f.name === fact.path);
+        const to = known && others.get(known.targetRef)?.to;
+        if (to?.length === 1) [fact.page] = to;
+      }
+    }
   }
   return {
-    warnings: [...warnings.filter((w) => !/^basePath /.test(w)), ...unasked], // the entry of the app passes every address on
+    warnings: [...warnings.filter((w) => !/^basePath /.test(w) && ![...others.keys()].some((ref) => w.startsWith(`${ref}: `))), ...unasked], // the entry of the app passes every address on
     block: {
       title,
       api: { basePath: caps?.basePath ?? component.basePath ?? app.api.basePath },
       pages: Object.fromEntries(Object.entries(pages).map(([name, { kind, comment, service, lookups, config }]) => [name, { kind, comment, service, lookups, config: { ...config, list: { ...config.list, breadcrumb: [title, config.list.title] } } }])),
       services: app.services,
-      lookups: Object.fromEntries(Object.entries(app.lookups.items).filter(([, l]) => pageAt[l.path]).map(([name, { noun, path, ref, labelFields, detail, where }]) => [name, { noun, to: [pageAt[path]], ref, ...(labelFields ? { labelFields } : {}), ...(detail === undefined ? {} : { detail }), ...(where ? { where } : {}) }])),
+      lookups: Object.fromEntries(Object.entries(app.lookups.items).flatMap(([name, { noun, path, ref, labelFields, detail, where }]) => {
+        const known = others.get(ref);
+        if (known) return [[name, { noun: known.noun, to: known.to, ref: known.types.join('Or') }]];
+        return pageAt[path] ? [[name, { noun, to: [pageAt[path]], ref, ...(labelFields ? { labelFields } : {}), ...(detail === undefined ? {} : { detail }), ...(where ? { where } : {}) }]] : [];
+      })),
       schemas: Object.fromEntries(Object.entries(app.schemas).filter(([, s]) => s.kind !== 'error')),
       mock: app.mock,
     },
@@ -70,16 +119,37 @@ function domainBlock(component, caps) {
   };
 }
 
+/**
+ * A page of a domain definition whose records the front door makes (a simple action of bff/v1): the form of a new one is
+ * that action's, which asks for less because it works out the rest. What is changed later is asked for as the definition
+ * has it. `asked` = the block the same component would have from its capabilities, where such forms are made.
+ */
+function throughDoors(block, asked) {
+  for (const [name, page] of Object.entries(block.pages)) {
+    const create = asked.records[name]?.create;
+    if (!create?.door) continue;
+    const { edit: _edit, ...making } = asked.pages[name].config.form;
+    const { config } = page;
+    config.form = { ...(config.form ?? making), making };
+    page.lookups ||= asked.pages[name].lookups;
+    const { primaryAction } = asked.pages[name].config.list.card;
+    if (primaryAction) config.list.card.primaryAction = primaryAction;
+    (block.records ??= {})[name] = { create };
+    for (const [key, lookup] of Object.entries(asked.lookups)) block.lookups[key] ??= lookup;
+  }
+}
+
 /** Which records of other pages refer to one of this page, and by what: a tab each. */
-function relatedTabs(capabilities, blocks, pages) {
+function relatedTabs(capabilities, blocks, pages, domains) {
   const found = [];
   for (const [id, caps] of Object.entries(capabilities)) {
     for (const [name, resource] of Object.entries(caps.resources)) {
-      if (!blocks[id]?.pages?.[name] || !blocks[id].records) continue; // a domain component knows its own
+      if (!blocks[id]?.pages?.[name]) continue;
       const filters = (caps.queries[`${id}.${name}.find`]?.filters ?? []).map(identifierAt);
       for (const a of attributesOf(resource.fields)) {
         if (a.type !== 'reference' || !filters.includes(a.name)) continue;
-        for (const target of a.targets.filter((t) => pages(t))) found.push({ target, from: `${id}.${name}`, by: a.name, title: a.title });
+        // a domain component knows its own already
+        for (const target of a.targets.filter((t) => pages(t) && (!domains.has(id) || !t.startsWith(`${id}.`)))) found.push({ target, from: `${id}.${name}`, by: a.name, title: a.title });
       }
     }
   }
@@ -114,18 +184,26 @@ export function portalSpec(model, capabilities, { actions = [] } = {}) {
   const pages = (key) => listed.get(key);
 
   const blocks = {};
+  const domains = new Set(); // the components made from a definition of their own
   const icons = {};
   const nameless = new Set();
+  const sought = []; // pages of domain definitions that the search looks in
   for (const component of withPages) {
     const caps = capabilities[component.id];
     const isDomain = !!component.ir?.app;
-    const made = isDomain ? domainBlock(component, caps) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir, doors: actions });
+    const made = isDomain ? domainBlock(component, caps, borrowed(component, model.references ?? [], pages, lang)) : componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir, doors: actions });
+    if (isDomain) {
+      domains.add(component.id);
+      const id = `${component.id}.`;
+      if (caps && actions.some((a) => a.write.action.startsWith(id))) throughDoors(made.block, componentBlock(caps, { lang, symbol: symbolOf(model.currency ?? 'IDR', lang), pages, ir: component.ir, doors: actions }).block);
+    }
     blocks[component.id] = isDomain ? made.block : { ...made.block, mock: componentMock(caps, component.ir) };
+    if (isDomain) sought.push(...soughtIn(component.ir).filter((name) => made.block.pages[name]).map((name) => keyOf(component.id, name)));
     warnings.push(...made.warnings);
     for (const name of made.nameless ?? []) nameless.add(keyOf(component.id, name));
     for (const name of Object.keys(made.block.pages)) icons[keyOf(component.id, name)] = made.icons?.[name] ?? iconOf(name);
   }
-  relatedTabs(capabilities, blocks, pages);
+  relatedTabs(capabilities, blocks, pages, domains);
   for (const [id, caps] of Object.entries(capabilities)) {
     for (const [name, r] of Object.entries(caps.resources)) {
       for (const [key, f] of Object.entries(r.fields)) if (f.type === 'reference' && f.to === null && blocks[id]?.pages?.[name]) warnings.push(`${id}.${name}.${key}: nobody in this application has the records it refers to; it is only shown`);
@@ -146,7 +224,7 @@ export function portalSpec(model, capabilities, { actions = [] } = {}) {
     screen('menu', P.menu, 'Menu'),
   ];
   // what people look for; a record that only belongs to another one is found there
-  const search = navigation.map((n) => n.page.split('.')).filter(([id, name]) => name && blocks[id].records && !blocks[id].pages[name].part).map((p) => p.join('.')).filter((key) => !nameless.has(key));
+  const search = navigation.map((n) => n.page.split('.')).filter(([id, name]) => name && (!domains.has(id) ? !blocks[id].pages[name].part : sought.includes(`${id}.${name}`))).map((p) => p.join('.')).filter((key) => !nameless.has(key));
   const port = model.port ?? 4800;
   const spec = {
     apiVersion: 'neudela-fe/v2',

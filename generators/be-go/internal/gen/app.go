@@ -568,7 +568,12 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 			res.Files = append(res.Files, f)
 			r.c.addPart(PartFiles)
 		}
-		if spec.Initial != nil {
+		if spec.Initial == "now" && f.Base == TTime {
+			if !spec.Managed {
+				return fmt.Errorf("%s: initial: now is for what the service writes itself (managed: true); somebody who sends a time says which", f.Wire)
+			}
+			f.Initial = "now"
+		} else if spec.Initial != nil {
 			v, err := valueFor(Attr{Field: f}, spec.Initial)
 			if err != nil {
 				return fmt.Errorf("%s: initial: %w", f.Wire, err)
@@ -655,6 +660,12 @@ func (r *resolver) resource(res *Resource, own ir.AppResource) error {
 		}
 		res.Actions = append(res.Actions, a)
 	}
+	if len(own.Editable) > 0 {
+		if err := status("editable", res, own.Editable...); err != nil {
+			return err
+		}
+		res.Editable = own.Editable
+	}
 	if h := own.History; h != nil {
 		hist, err := r.history(res, h)
 		if err != nil {
@@ -690,6 +701,9 @@ func (r *resolver) action(res *Resource, spec ir.ActionSpec) (*Action, error) {
 	for _, q := range a.Ask {
 		if q.Field != nil && q.Field.File != nil {
 			return nil, fmt.Errorf("ask: %s is a file, which has an address of its own", q.Wire())
+		}
+		if q.Ref != nil && !q.Ref.Resource && len(spec.Effects) == 0 {
+			return nil, fmt.Errorf("ask: %s is a record of another component; only an action with effects can ask for one", q.Wire())
 		}
 	}
 	if a.Set, err = r.sets("set", m, spec.Set); err != nil {
@@ -854,6 +868,9 @@ func (r *resolver) check() error {
 		}
 	}
 	for _, res := range r.c.Resources {
+		if len(res.Editable) > 0 && (r.c.FilledIn(res) != nil || r.c.Defines(res) != nil) {
+			return fmt.Errorf("%s.editable: its form says already when it can be changed", res.Name)
+		}
 		if r.c.Has(PartForms) && r.c.Security == nil {
 			return fmt.Errorf("forms need access: they ask who is filling them in")
 		}
@@ -986,6 +1003,9 @@ func (c *Component) Offers(r *Resource) []Offer {
 		return "is(" + strings.Join(quoted, ", ") + ")"
 	}
 	when := map[string]string{"update": "true", "delete": "true"}
+	if len(r.Editable) > 0 {
+		when["update"], when["delete"] = in(r.Editable...), in(r.Editable...)
+	}
 	for _, a := range r.Actions {
 		when[a.Name] = "true"
 		if len(a.From) > 0 {
@@ -1080,7 +1100,7 @@ func (c *Component) RightsOf(r *Resource) bool {
 
 // StepsOf reports whether r takes steps: something other than its own form changes it.
 func (c *Component) StepsOf(r *Resource) bool {
-	return len(r.Actions) > 0 || len(r.Files) > 0 || c.Language != "" && c.InEngine(r) || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
+	return len(r.Actions) > 0 || len(r.Files) > 0 || len(r.Editable) > 0 || c.Language != "" && c.InEngine(r) || c.Security != nil && c.Security.User.Res == r || slices.ContainsFunc(c.Forms, func(f *Form) bool {
 		return f.Record == r || f.Definition.Res == r || f.Definition.Activate != nil && f.Definition.Activate.Model == r.Root
 	})
 }
@@ -1159,6 +1179,8 @@ func (r *Resource) Action(name string) *Action {
 // InitialExpr is the first value of a new record as a Go expression.
 func (f *Field) InitialExpr() string {
 	switch f.Base {
+	case TTime: // now
+		return "time.Now().UTC()"
 	case TInt:
 		return "int64(" + f.Initial + ")"
 	case TFloat:

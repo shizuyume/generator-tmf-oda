@@ -73,7 +73,7 @@ func TestStepsWithEffects(t *testing.T) {
 			t.Errorf("%s: %+v", q.Name, q)
 		}
 	}
-	if !slices.Equal(asked, []string{"quantity", "sender", "item"}) {
+	if !slices.Equal(asked, []string{"quantity", "sender", "item", "supplier"}) {
 		t.Errorf("making a delivery asks for %v", asked)
 	}
 	// a text no two records share gets an ending of its own, or the example could not be made twice
@@ -100,6 +100,7 @@ func TestStepsWithEffectsRefuse(t *testing.T) {
 		"made, and never deleted":      {"operations: [list, retrieve, delete]", "operations: [list, retrieve]", "a Movement cannot be deleted"},
 		"a question of a plain step":   {"to: rejected, tone: danger,", "to: rejected, tone: danger, ask: [{ name: many, type: number }],", "only effects use it"},
 		"a record nobody can make":     {"operations: [list, retrieve, delete]", "operations: [list, retrieve, delete]\n    offers: [create]", "nobody can make a record of it"},
+		"now, of what is sent":         {"managed: true, initial: now", "initial: now", "initial: now is for what the service writes itself"},
 		"without an example":           {"        example: { record: dlv-1, input: { found: 25 } }\n", "", "give it an example"},
 		"a status that is not managed": {"enum: [planned, received, rejected], managed: true, initial: planned", "enum: [planned, received, rejected]", "has to be managed: true"},
 	} {

@@ -575,7 +575,15 @@ func (s step) add(ctx context.Context, tx *gorm.DB, cur *model.{{$class}}, given
 {{- with .R.Root.Refs}}
 	// what it refers to is said by the ids; the rows themselves are not written again
 {{- range .}}
+{{- if .Resource}}
 	m.{{.Name}} = nil
+{{- else}}
+	if cur.{{.Name}} != nil { // of another component: a row that belongs to one record
+		row := *cur.{{.Name}}
+		row.ID = uuid.NewString()
+		m.{{.FK.Name}}, m.{{.Name}} = &row.ID, &row
+	}
+{{- end}}
 {{- end}}
 {{- end}}
 {{- range .R.Files}}

@@ -24,6 +24,7 @@ type AppResource struct {
 	History    *HistorySpec
 	Audit      *bool
 	Offers     []string            // of a solution: create = making a record is an action
+	Editable   []string            // the statuses in which a record can be changed and deleted; none = all
 	Fields     map[string]AppField // by attribute
 	References map[string]AppReference
 	// Collections are the same for the entries of its lists.

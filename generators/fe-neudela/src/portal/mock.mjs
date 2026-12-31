@@ -3,7 +3,7 @@
 // of it, as the component people sign in to keeps it.
 import { tsLiteral } from '../tsLiteral.mjs';
 import { attributesOf, shapeOf } from './component.mjs';
-import { identifierAt, keyOf, slugOf, topOf } from './names.mjs';
+import { identifierAt, keyOf, ofSpec, slugOf, topOf } from './names.mjs';
 
 const pascal = (name) => name.charAt(0).toUpperCase() + name.slice(1);
 /** Attributes a service gives the time a record is made. */
@@ -71,7 +71,7 @@ function featuresOf(spec) {
       );
       continue;
     }
-    if (!c.records) continue; // of a domain definition: its own features come with it
+    if (!ofSpec(c)) continue; // of a domain definition: its own features come with it
     const parts = Object.keys(c.pages).filter((name) => c.pages[name].part);
     Object.entries(c.pages).filter(([, page]) => !page.part).forEach(([name, page], i) => {
       const { form, list } = page.config;
@@ -96,7 +96,7 @@ function needsOf(spec, features) {
   const { components } = spec.app;
   const readers = (page) => features.filter((f) => f.columns.read?.includes(page.replace('.', ':'))).map((f) => f.id);
   const lookupsIn = (v) => (v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (k === 'lookup' && typeof x === 'string' ? [x] : lookupsIn(x))) : []);
-  return Object.fromEntries(features.filter((f) => f.columns.create && components[f.component].records).map((f) => {
+  return Object.fromEntries(features.filter((f) => f.columns.create && ofSpec(components[f.component])).map((f) => {
     const { pages, lookups } = components[f.component];
     const needs = [...new Set(lookupsIn(pages[f.id.slice(f.component.length + 1)].config.form))]
       .map((name) => [...new Set((lookups[name]?.to ?? []).flatMap((to) => readers(to.includes('.') ? to : keyOf(f.component, to))))].sort())
@@ -168,8 +168,8 @@ function peopleMock(spec, block) {
 /** @returns [path, content][] of mock/ that depends on the application. */
 export function mockFiles(spec, { examples = {} } = {}) {
   const { app } = spec;
-  const domain = Object.entries(app.components).filter(([, c]) => c.pages && !c.records);
-  const tmf = Object.entries(app.components).filter(([, c]) => c.records && c.mock);
+  const domain = Object.entries(app.components).filter(([, c]) => c.pages && !ofSpec(c));
+  const tmf = Object.entries(app.components).filter(([, c]) => ofSpec(c) && c.mock);
   const collections = tmf.map(([id, c]) => ({
     id, title: c.title, base: c.api.basePath,
     collections: c.mock.collections.filter((x) => c.records[x.name]).map(({ name, update: _update, operations: _operations, ...x }) => ({ page: keyOf(id, name), ...x, type: pascal(name) })),

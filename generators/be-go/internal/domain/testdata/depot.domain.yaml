@@ -29,9 +29,11 @@ resources:
       - { name: quantity, type: decimal, precision: 18, scale: 3, required: true, label: Jumlah }
       - { name: counted, type: decimal, precision: 18, scale: 3, managed: true, label: Jumlah yang dihitung }
       - { name: sender, type: string, maxLength: 100, label: Pengirim, personal: true }
+      - { name: plannedAt, type: datetime, managed: true, initial: now, label: Direncanakan pada }
       - { name: receivedAt, type: datetime, managed: true, label: Diterima pada }
     references:
       - { name: item, resource: Item, required: true, label: Barang }
+      - { name: supplier, external: true, label: Pemasok }
     actions:
       - name: receive
         label: Terima kiriman
@@ -51,6 +53,7 @@ resources:
       - { id: dlv-1, number: KRM-2026-9001, status: planned, quantity: 25, sender: Budi, item: { id: item-bolt } }
   - name: Pick
     label: Pengambilan
+    editable: [open]
     fields:
       - { name: status, type: string, enum: [open, picked], managed: true, initial: open, label: Status, labels: { open: Terbuka, picked: Diambil } }
       - { name: purpose, type: string, required: true, maxLength: 200, label: Untuk }

@@ -115,6 +115,7 @@ function nameProblems({ resources, access, audit, forms = [] }) {
   for (const r of resources) {
     const at = `resources.${r.name}`;
     for (const ref of r.references ?? []) {
+      if (ref.external) continue; // of another component: references in solution.yaml say which
       const to = find(`${at}.references.${ref.name}`, ref.resource);
       if (ref.initial === 'me' && (ref.managed || ref.resource !== access?.login.resource)) say(`${at}.references.${ref.name}`, 'initial: me needs a reference to the resource access.login names, and one that is not managed');
       if (to) problems.push(...choiceProblems(`${at}.references.${ref.name}`, r, ref, byName));
@@ -216,12 +217,13 @@ function resourceOf(r, definition) {
   const segment = r.path ?? lowerFirst(r.name);
   const operations = r.operations ?? OPERATIONS;
   const fields = r.fields.map(fieldOf);
-  const references = r.references ?? [];
+  const references = (r.references ?? []).filter((x) => !x.external);
+  const others = (r.references ?? []).filter((x) => x.external);
   const lists = r.collections ?? [];
   // whoever makes the record, when nothing else is said: the service fills it in, so nobody is asked
   const isMine = (x) => x.resource && x.initial === 'me';
-  const required = [...r.fields, ...references].filter((x) => x.required && !isManaged(x) && !isMine(x)).map((x) => x.name);
-  const taken = [...[...r.fields, ...references].filter((x) => !isManaged(x)), ...lists].map((x) => x.name);
+  const required = [...r.fields, ...references, ...others].filter((x) => x.required && !isManaged(x) && !isMine(x)).map((x) => x.name);
+  const taken = [...[...r.fields, ...references, ...others].filter((x) => !isManaged(x)), ...lists].map((x) => x.name);
   // what an action asks for is given when a record is made, and after that only that way
   const asked = (r.actions ?? []).filter((a) => a.kind !== 'copy').flatMap((a) => ofRecord(a.ask)).map((q) => q.name);
   const spoken = words(r.name).join(' ');
@@ -237,7 +239,16 @@ function resourceOf(r, definition) {
     description: r.description ?? '',
     required,
     fields,
-    flattenedRefs: [],
+    // records of other components are kept as an API of TM Forum keeps them
+    flattenedRefs: others.map((x) => ({
+      name: x.name,
+      targetRef: `${pascal(x.name)}Ref`,
+      external: true,
+      ...(x.label ? { label: x.label } : {}),
+      managed: !!x.managed,
+      columns: [['refId', 'id', 100], ['name', 'name', 255], ['href', 'href', 1000], ['referredType', '@referredType', 100]]
+        .map(([name, sourceProp, length]) => ({ name, sourceProp, tsType: 'string', optional: true, column: { type: 'varchar', length, nullable: true } })),
+    })),
     resourceRefs: references.map((x) => ({
       name: x.name,
       targetResource: x.resource,
@@ -280,12 +291,15 @@ function resourceOf(r, definition) {
 
 /** The definition without what is only there to read or to start with, for the mock API. */
 function bare(definition) {
-  const fields = (list) => list.map((f) => without(f, 'description'));
+  // the time a record is made is the service's to say: the mock leaves it open
+  const fields = (list) => list.map((f) => without(f, 'description', ...(f.initial === 'now' ? ['initial'] : [])));
   return {
     ...definition,
     resources: definition.resources.map((r) => ({
       ...without(r, 'examples', 'description'),
-      fields: fields(r.fields),
+      // it knows no other component: a record of one is what was sent
+      fields: [...fields(r.fields), ...(r.references ?? []).filter((x) => x.external).map(({ name, required, label }) => ({ name, type: 'object', ...(required ? { required } : {}), ...(label ? { label } : {}) }))],
+      ...(r.references ? { references: r.references.filter((x) => !x.external) } : {}),
       ...(r.actions ? { actions: r.actions.map((a) => (asks(a.ask).some((q) => q.type) ? { ...a, ask: ofRecord(a.ask) } : a)) } : {}), // it carries no effects out
       ...(r.collections ? { collections: r.collections.map((c) => ({ ...without(c, 'description'), fields: fields(c.fields) })) } : {}),
     })),

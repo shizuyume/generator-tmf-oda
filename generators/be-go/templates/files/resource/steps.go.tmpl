@@ -295,8 +295,8 @@ func called(r {{.R.Root.Class}}Response) string {
 {{- $item := false}}{{with .C.Security}}{{with .Review}}{{if and (eq .Item.Res.Segment $.R.Segment) .Item.Person .Item.Role}}{{$item = true}}
 	names = append(names, text(r.{{.Item.Person.Name}}), text(r.{{.Item.Role.Name}}))
 {{- end}}{{end}}{{end}}
-{{- if and .R.Root.Refs (not $item)}}
-	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .R.Root.Refs}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
+{{- if and .R.Root.ToResources (not $item)}}
+	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .R.Root.ToResources}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
 		if about != nil && about.Name != nil {
 			names = append(names, *about.Name)
 		}

@@ -71,6 +71,7 @@ type Action struct {
 	Resource string // whose record it is about
 	Creates  bool   // it happens when a record is made
 	Address  bool   // Creates: at an address of its own, not at the POST of the spec
+	Checked  bool   // Creates: what it asks for is checked at the POST too, because no spec says otherwise (a domain definition)
 	From     []string
 	To       string
 	Ask      []Ask

@@ -570,7 +570,7 @@ func (e *Engine) asked(ctx context.Context, a *Action, body jsonx.Obj, said Doc)
 				ask[q.Name] = v
 			}
 		}
-		if !a.Creates || a.Address { // the POST of the spec asks for what the spec asks for
+		if !a.Creates || a.Address || a.Checked { // the POST of the spec asks for what the spec asks for
 			q.check(place, v, &errs)
 		}
 	}

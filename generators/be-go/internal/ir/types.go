@@ -170,6 +170,7 @@ type Field struct {
 type ResourceRef struct {
 	Name           string `json:"name"`
 	TargetResource string `json:"targetResource"`
+	External       bool   `json:"-"` // of a domain definition: to a record of another component, kept in a row of its own
 	TargetTable    string `json:"targetTable"`
 	JoinColumn     string `json:"joinColumn"`
 	Required       bool   `json:"required"`

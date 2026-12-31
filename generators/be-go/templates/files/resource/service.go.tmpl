@@ -595,6 +595,11 @@ func (s *service) patch(ctx context.Context, tx *gorm.DB, id string, body jsonx.
 		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be changed")
 	}
 {{- end}}
+{{- with .R.Editable}}
+	if st := text(cur.{{$.R.StateField.Name}}); !slices.Contains([]string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }, st) {
+		return nil, apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and cannot be changed")
+	}
+{{- end}}
 {{- if and (.C.RightsOf .R) (not (.C.IsUser .R))}}
 	// here and after the change: whose rights these are may be what changes
 	if err := access.Own(ctx, tx, Segment, id); err != nil {
@@ -906,6 +911,11 @@ func (s *service) remove(ctx context.Context, tx *gorm.DB, id string, match []in
 		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and can no longer be deleted")
 	}
 {{- end}}
+{{- with .R.Editable}}
+	if st := text(cur.{{$.R.StateField.Name}}); !slices.Contains([]string{ {{- range $i, $s := .}}{{if $i}}, {{end}}{{quote $s}}{{end -}} }, st) {
+		return apperr.Refuse(http.StatusConflict, "status", Name+" "+id+" is "+st+" and cannot be deleted")
+	}
+{{- end}}
 {{- if .C.RightsOf .R}}
 	if err := access.Own(ctx, tx, Segment, id); err != nil {
 		return err
@@ -1172,7 +1182,7 @@ func within(ctx context.Context, tx *gorm.DB, action, id string) error {
 // chosen (package choice), and one that no longer goes with what else m refers to.
 func choosable(tx *gorm.DB, old, m *model.{{.R.Root.Class}}) error {
 	refers := func(m *model.{{.R.Root.Class}}) map[string]*string {
-		return map[string]*string{ {{- range $i, $rf := .R.Root.Refs}}{{if $i}}, {{end}}{{quote .Wire}}: m.{{.FK.Name}}{{end -}} }
+		return map[string]*string{ {{- range $i, $rf := .R.Root.ToResources}}{{if $i}}, {{end}}{{quote .Wire}}: m.{{.FK.Name}}{{end -}} }
 	}
 	return choice.Check(tx, Segment, refers(old), refers(m))
 }
@@ -1237,7 +1247,7 @@ func called(r {{.R.Root.Class}}Response) string {
 	return text(r.{{.Name}})
 {{- else}}
 	name := ""
-{{- with .R.Root.Refs}}
+{{- with .R.Root.ToResources}}
 	for _, about := range []*resourceRefResponse{ {{- range $i, $rf := .}}{{if $i}}, {{end}}r.{{.Name}}{{end -}} } {
 		if about != nil && about.Name != nil {
 			if name != "" {

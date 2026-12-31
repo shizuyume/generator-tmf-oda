@@ -182,6 +182,10 @@ Isi `changes` memakai kata yang dibaca orang, seperti pada saat dicatat: atribut
 
 Atribut yang ditanyakan sebuah aksi (`ask`) hanya bisa diisi saat record dibuat. Sesudah itu PATCH mengabaikannya, dan hanya aksi itu yang mengubahnya.
 
+`initial: now` pada field `datetime` yang `managed` mencatat waktu record dibuat.
+
+`editable: [Draft]` pada resource: `PATCH` dan `DELETE` hanya diterima pada status itu; pada status lain dijawab `409 status`, dan `GET …/actions` tidak menawarkannya. Tanpa kunci ini record selalu bisa diubah. Resource yang diisi lewat form sudah punya aturannya sendiri (1.5).
+
 Atribut status adalah `status`, `state`, atau `lifecycleStatus`. Bila resource punya aksi yang mengubahnya, atribut itu harus `managed`.
 `kind: copy` membuat record baru dari yang ini. `ask`, `reason`, `set`, dan `to` berlaku untuk salinannya. `next` mengisi nomor berikutnya di antara record dengan referensi yang sama. `once` menolak bila record seperti itu sudah ada (`problem: exists`); unique index menjaganya juga untuk record yang dibuat atau diubah tanpa aksi ini. Salinannya harus mendapat status itu lewat `set` atau `to`.
 
@@ -213,6 +217,8 @@ Dua kunci lagi hanya ada di component sebuah solution. Service sendiri dengan `e
 ```
 
 `effects` ditulis dan berarti sama dengan milik `behavior` (1.7). Bedanya hanya cara menulisnya ke record: seperti sebuah aksi, jadi atribut `managed`, riwayat, dan audit ikut. Di audit, record yang disebut permintaan dicatat dengan nama aksinya, record lain dengan `update` atau `create`. Yang tidak boleh diubah efek: record hak akses, tinjauan akses, riwayat, audit, dan record yang perubahannya melepas pekerjaan orang. Hak atas aksi mencakup akibatnya; batas data pemanggil (`visible`) diperiksa pada record yang ia sebut. Aksi ber-`effects` tidak bisa `kind: copy`.
+
+Rujukan `{ name: supplier, external: true, required: true }` menunjuk record component lain. `references` di `solution.yaml` menyebut component mana (`{ from: procurement.purchaseOrder.supplier, to: supplier.organization }`); tanpa itu `check` berhenti. Ia disimpan sebagai `{ id, name, href, @referredType }` seperti di API TMF, dan pemiliknya ditanya sebelum record disimpan. Aksi biasa tidak bisa menanyakannya; aksi ber-`effects` bisa.
 
 `personal: true` pada field menandai data pribadi: riwayat proses tidak menampilkannya.
 

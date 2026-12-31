@@ -159,7 +159,7 @@
     "records": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["shape"],
+      "anyOf": [{ "required": ["shape"] }, { "required": ["create"] }],
       "properties": {
         "shape": { "$ref": "#/$defs/shape" },
         "fixed": { "$ref": "#/$defs/fixed" },

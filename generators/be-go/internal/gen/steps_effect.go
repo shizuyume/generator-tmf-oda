@@ -172,7 +172,7 @@ func (w *behaving) offer(r *Resource, label string, words map[string]string) *Do
 	spec.Example = c.exampleOf(r, spec.Ask)
 	d := w.carried(r, spec)
 	if d != nil {
-		d.Undo = undo.Action == ir.UndoAuto
+		d.Undo, d.Checked = undo.Action == ir.UndoAuto, true
 	}
 	return d
 }
@@ -213,7 +213,7 @@ func (c *Component) questionsOf(m *Model) []ir.BehaviorAsk {
 		}
 	}
 	for _, rf := range m.Refs {
-		if rf.Resource && !rf.Managed {
+		if !rf.Managed { // also a record of another component
 			add(Attr{Ref: rf}, rf.Required && !rf.Mine)
 		}
 	}

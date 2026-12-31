@@ -79,8 +79,11 @@ function Page({ config: whole, embedded = false, onOpen, onChange }: Readonly<Pr
   const nowhere = (place.form === 'new' && !canCreate) || (place.form === 'fill' && !filling) || (place.form === 'build' && !building) || (!!place.id && !canOpen && !editing && !filling);
   useEffect(() => { if (nowhere) go({}, { replace: true }); }, [nowhere, go]);
 
+  const making = form?.making;
+  // the layout is about the fields of the other form
+  const newOne = useMemo(() => (making ? { ...config, form: making, layout: undefined } : config), [config, making]);
   const formProps = { config, onClose: up, onSaved: saved, onError: fail };
-  const formHere = creating ? <ResourceFormDialog {...formProps} open /> : editing ? <RecordForm {...formProps} id={place.id!} /> : null;
+  const formHere = creating ? <ResourceFormDialog {...formProps} config={newOne} open /> : editing ? <RecordForm {...formProps} id={place.id!} /> : null;
   const showsRecord = canOpen && !!place.id && !place.fromList;
 
   if (filling || building) {

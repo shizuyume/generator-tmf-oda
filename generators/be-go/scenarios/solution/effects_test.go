@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -63,6 +64,14 @@ func TestGoodsComeInAndGoOut(t *testing.T) {
 		}
 		if a, b := stock("item-bolt"), stock("item-nut"); a != "120" || b != "40.2" {
 			t.Errorf("in stock after picking: %s and %s", a, b)
+		}
+		// once it is picked nobody changes or deletes it by hand (editable)
+		if got := v.want(409, "PATCH", depot+"pick/"+id, `{"purpose":"Lain"}`); got["problem"] != "status" {
+			t.Errorf("changed after it was picked: %v", got)
+		}
+		v.want(409, "DELETE", depot+"pick/"+id, "")
+		if got := fmt.Sprint(v.want(200, "GET", depot+"pick/"+id+"/actions", "")["list"]); got != "[]" {
+			t.Errorf("what can be done after it was picked: %s", got)
 		}
 		short := pick(`{"code":"BOLT","quantity":1},{"code":"NUT","quantity":40.3}`)
 		if got := v.want(409, "POST", depot+"pick/"+short+"/pick", "", "Idempotency-Key", "short"); got["problem"] != "too-few" || got["message"] != "Barangnya tidak cukup" && got["detail"] != "Barangnya tidak cukup" {
@@ -129,7 +138,7 @@ func TestMakingARecordIsAnAction(t *testing.T) {
 		body := `{"item":{"id":"item-nut"},"quantity":3,"status":"received","counted":99}`
 		out, made := v.step(201, depot+"delivery", body, "make")
 		id := fmt.Sprint(out["id"])
-		if out["status"] != "planned" || out["counted"] != nil || !strings.HasPrefix(fmt.Sprint(out["number"]), "KRM-") || made == "" {
+		if out["status"] != "planned" || out["counted"] != nil || out["plannedAt"] == nil || !strings.HasPrefix(fmt.Sprint(out["number"]), "KRM-") || made == "" {
 			t.Fatalf("made: %v, line %q", out, made)
 		}
 		if again, line := v.step(201, depot+"delivery", body, "make"); line != made || again["id"] != id {
@@ -140,7 +149,9 @@ func TestMakingARecordIsAnAction(t *testing.T) {
 		if again, _ := v.step(201, depot+"delivery", body, "make"); again["id"] != id {
 			t.Errorf("a month later: %v", again)
 		}
-		v.want(400, "POST", depot+"delivery", `{"quantity":3}`)
+		if got := v.want(400, "POST", depot+"delivery", `{"quantity":3}`); len(got["errors"].([]any)) != 1 {
+			t.Errorf("without a thing: %v", got)
+		}
 		v.want(422, "POST", depot+"delivery", `{"item":{"id":"item-none"},"quantity":3}`)
 
 		gone, line := v.step(200, depot+"delivery/"+id+"/create/undo", `{"done":"`+made+`"}`, "unmake")
@@ -152,6 +163,25 @@ func TestMakingARecordIsAnAction(t *testing.T) {
 			t.Errorf("taken back again: %v %q", again, same)
 		}
 		v.step(200, depot+"delivery/"+id+"/create/undo", `{"done":"`+made+`"}`, "unmake-again")
+
+		// the supplier is a record of another component: it has to be there, and is kept with its name
+		seller := rows(t, db, `SELECT id FROM buy_supplier LIMIT 1`)[0]
+		v.want(422, "POST", depot+"delivery", `{"item":{"id":"item-nut"},"quantity":3,"supplier":{"id":"nobody","@referredType":"Supplier"}}`)
+		sent, _ := v.step(201, depot+"delivery", `{"item":{"id":"item-nut"},"quantity":3,"supplier":{"id":"`+seller+`","name":"Acme Industrial","@referredType":"Supplier"}}`, "of-somebody")
+		if ref, _ := sent["supplier"].(map[string]any); ref["id"] != seller || ref["name"] != "Acme Industrial" || ref["@referredType"] != "Supplier" {
+			t.Errorf("a delivery of a supplier: %v", sent)
+		}
+		if got := v.want(200, "GET", depot+"delivery?filter="+url.QueryEscape(`$[?(@.supplier.id=='`+seller+`')]`), ""); len(got["list"].([]any)) != 1 {
+			t.Errorf("deliveries of that supplier: %v", got)
+		}
+		again := fmt.Sprint(sent["id"])
+		v.want(200, "PATCH", depot+"delivery/"+again, `{"supplier":null}`)
+		if got := v.want(200, "GET", depot+"delivery/"+again, ""); got["supplier"] != nil {
+			t.Errorf("without a supplier: %v", got)
+		}
+		if got := rows(t, db, `SELECT count(*)::text FROM depot_delivery_supplier`); got[0] != "0" {
+			t.Errorf("rows nothing refers to: %v", got)
+		}
 
 		// one that somebody has worked with since stays
 		out, made = v.step(201, depot+"delivery", body, "make-another")

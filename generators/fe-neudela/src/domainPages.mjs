@@ -13,7 +13,11 @@ const TABLE_COLUMNS = 6;
 /** Pixels a list has next to the menu on a laptop, what its number and its menu take of them, and the least for the name of a record. */
 const LIST = { width: 1126, frame: 144, name: 180 };
 
-const targetOf = (ir, ref) => ir.resources.find((r) => r.name === ref.targetResource);
+/** A record of another component (`external`): it is kept with its name, and nothing else of it is known here. */
+const BORROWED = { fields: [{ name: 'name' }] };
+const targetOf = (ir, ref) => (ref.external ? BORROWED : ir.resources.find((r) => r.name === ref.targetResource));
+/** The records a record names: those of this definition, and those of other components. */
+const relationsOf = (r) => [...r.resourceRefs, ...r.flattenedRefs.filter((x) => x.external).map((x) => ({ ...x, targetResource: null, required: r.required.includes(x.name) }))];
 const hasName = (r) => r.fields.some((f) => f.name === 'name');
 /** What a record looks like; a letter or a plan, which may be a PDF as well, does not say that. */
 const isPicture = (f) => FILE(f) && f.file.accept.every((type) => type.startsWith('image/'));
@@ -86,7 +90,7 @@ export function titleOf(ir, r) {
   const texts = r.fields.filter(STRING);
   const text = texts.find((f) => f.name === 'name') ?? texts.find((f) => r.required.includes(f.name));
   if (text) return [text.name];
-  const owners = r.resourceRefs.filter((x) => x.required && hasName(targetOf(ir, x)));
+  const owners = relationsOf(r).filter((x) => x.required && hasName(targetOf(ir, x)));
   if (owners.length) return owners.slice(0, 2).map((x) => `${x.name}.name`);
   return [texts[0]?.name ?? 'id'];
 }
@@ -101,10 +105,10 @@ export function apartBy(ir, r) {
   const found = [
     r.unique.filter((set) => set.length === 2 && set.includes(name)).map((set) => set.find((n) => n !== name)),
     r.fields.filter((f) => f.unique && STRING(f)).map((f) => f.name),
-    r.resourceRefs.filter((x) => x.required).map((x) => x.name),
+    relationsOf(r).filter((x) => x.required).map((x) => x.name),
   ].find((names) => names.length);
   if (found?.length !== 1) return null;
-  const ref = r.resourceRefs.find((x) => x.name === found[0]);
+  const ref = relationsOf(r).find((x) => x.name === found[0]);
   if (ref) return hasName(targetOf(ir, ref)) ? `${ref.name}.name` : null;
   return r.fields.some((f) => f.name === found[0] && STRING(f)) ? found[0] : null;
 }
@@ -164,7 +168,7 @@ function searchOf(ir, r, plural, Label) {
   const titles = titleOf(ir, r);
   const numbered = r.fields.find((f) => f.name === titles[0])?.numbered;
   if (!numbered && !titles[0].includes('.')) return { searchParam: titles[0], searchPlaceholder: T.searchBy(plural, Label) };
-  const refs = r.resourceRefs.filter((x) => !x.managed && hasName(targetOf(ir, x)));
+  const refs = relationsOf(r).filter((x) => !x.managed && hasName(targetOf(ir, x)));
   const params = [...(numbered ? [titles[0]] : []), ...refs.map((x) => `${x.name}.name`)];
   // what every record has says best what can be typed; "by" on its own, or two things in one, does not
   const told = [...refs].sort((a, b) => weightOf(ir, r, b) - weightOf(ir, r, a)).map((x) => inside(labelled(x))).filter((label) => !/ (dan|and|atau|or) |^(oleh|by)$/i.test(label));
@@ -180,7 +184,7 @@ export function domainList(ir, m) {
   const { r, label, plural, Title, Plural } = m;
   const [title] = titleOf(ir, r);
   const key = title.split('.')[0];
-  const parts = [...r.resourceRefs, ...r.fields];
+  const parts = [...relationsOf(r), ...r.fields];
   const picture = r.fields.find(isPicture);
   const weighed = parts.filter((x) => ![key, r.statusField].includes(x.name)).map((x) => [x, weightOf(ir, r, x)]).filter(([, w]) => w >= 1).sort(([, a], [, b]) => b - a);
   const status = r.fields.find((f) => f.name === r.statusField);
@@ -307,7 +311,7 @@ export function domainDetail(ir, m, pageOf) {
   const icon = { icon: 'ListTree', size: 15 };
   const spelled = r.fields.find((f) => f.name === title[0] && ENUM(f));
   const facts = [
-    ...r.resourceRefs.map((x) => ({ label: labelled(x), path: x.name, value: relationText(ir, x), ...pageOf(x.refSchema) })),
+    ...relationsOf(r).map((x) => ({ label: labelled(x), path: x.name, value: relationText(ir, x), ...(x.external ? {} : pageOf(x.refSchema)) })),
     ...r.fields.filter((f) => ![...title, 'description'].includes(f.name) && !DATE(f) && !FILE(f)).map((f) => {
       const { label: text, value } = attributeFact(f);
       return { label: text, path: f.name, ...('path' in value ? {} : { value }) };

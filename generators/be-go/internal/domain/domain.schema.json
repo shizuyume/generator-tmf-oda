@@ -767,10 +767,18 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["name", "resource"],
+              "required": ["name"],
+              "oneOf": [
+                { "required": ["resource"] },
+                { "required": ["external"], "not": { "anyOf": [{ "required": ["where"] }, { "required": ["from"] }, { "required": ["until"] }, { "required": ["has"] }, { "required": ["initial"] }] } }
+              ],
               "properties": {
                 "name": { "$ref": "#/$defs/ident" },
                 "resource": { "type": "string" },
+                "external": {
+                  "description": "In a solution: a record of another component, which references in solution.yaml names. It is kept with its id, name and address.",
+                  "const": true
+                },
                 "required": { "type": "boolean" },
                 "label": { "type": "string", "minLength": 1 },
                 "where": { "$ref": "#/$defs/fitting" },
@@ -797,6 +805,13 @@
           "operations": { "type": "array", "items": { "enum": ["list", "create", "retrieve", "update", "delete"] }, "uniqueItems": true },
           "events": { "type": "array", "items": { "enum": ["Create", "AttributeValueChange", "StateChange", "Delete"] }, "uniqueItems": true },
           "examples": { "type": "array", "items": { "type": "object" } },
+          "editable": {
+            "description": "The statuses in which a record can be changed and deleted; in the others only its actions change it (409 status). Without it: always.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          },
           "offers": {
             "description": "In a solution: create = making a record is an action that flows can choose; taking it back deletes the record.",
             "type": "array",
