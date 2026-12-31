@@ -1,0 +1,75 @@
+# Susunan tampilan portal Pengadaan (neudela-layout/v2). Nama halaman: <component>.<resource>. Nama yang boleh dipakai ada di
+# spec/layout.names.json portal; nama yang salah menggagalkan dev dan build.
+#
+# Dua tampilan bisa dipilih di kanan atas:
+#   Kantor     menu di kiri, dashboard lengkap                 untuk yang mengajukan dan menyetujui
+#   Gudang     besar dan sederhana, tugas dan pemeriksaan dulu  untuk yang bekerja di lapangan
+apiVersion: neudela-layout/v2
+kind: FrontendLayout
+
+themes:
+  - name: Kantor
+    primary: "#1d4f91"
+    neutral: slate
+    radius: md
+    components: { card: { shadow: sm }, badge: { radius: full }, chart: { palette: brand } }
+
+  - name: Gudang
+    primary: "#b45309"
+    neutral: warm
+    radius: xl
+    density: roomy
+    components: { topbar: { tone: brand }, card: { shadow: md, border: false }, badge: { radius: full }, chart: { palette: brand } }
+    pages:
+      home:
+        rows:
+          - - { span: { base: 12, lg: 7 }, blocks: [{ block: tasks, limit: 5 }] }
+            - { span: { base: 12, lg: 5 }, blocks: [{ block: todo, page: inspection.inspection, where: { status: [Not Started, In Progress, Changes Needed] }, due: dueAt, title: Barang yang harus diperiksa, limit: 5 }] }
+          - - { span: { base: 12, md: 6 }, blocks: [{ block: metric, look: ring, page: procurement.purchaseOrder, title: Dalam pengiriman, where: { status: sent } }] }
+            - { span: { base: 12, md: 6 }, blocks: [{ block: metric, look: ring, page: inspection.inspection, title: Selesai diperiksa, where: { status: Completed } }] }
+
+# ── bersama ──
+
+shell:
+  navigation: left
+  aboutApi: false
+  menu:
+    - { pages: [home, task, search] }
+    - { group: Pembelian, pages: [procurement.purchaseOrder, procurement.item, supplier.organization] }
+    - { group: Pemeriksaan, pages: [inspection.inspection, inspection.sheet, inspection.sheetVersion, inspection.site, inspection.region] }
+    - { group: Proses, pages: [run, flow] }
+    - { group: Pengguna dan hak, pages: [inspection.person, inspection.role, inspection.roleGrant, inspection.auditLog] }
+    - { pages: [menu] }
+  # isinya sudah menjadi tab di halaman yang memilikinya, atau diatur di layar hak
+  hidden: [inspection.feature, inspection.roleRight, inspection.inspectionRound, inspection.inspectionAnswer, inspection.inspectionPhoto, inspection.inspectionDecision, inspection.inspectionHistory]
+
+defaults: { form: { mode: auto, afterCreate: record } }
+
+pages:
+  home:
+    rows:
+      # yang menunggu keputusan dan proses yang perlu ditangani; hilang bila kosong atau tidak berhak
+      - - { span: { base: 12, lg: 7 }, blocks: [{ block: tasks }] }
+        - { span: { base: 12, lg: 5 }, blocks: [{ block: attention }] }
+      - - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: procurement.purchaseOrder, where: { status: revision }, title: Pembelian yang perlu diperbaiki, show: totalAmount }] }
+        - { span: { base: 12, lg: 6 }, blocks: [{ block: todo, page: inspection.inspection, where: { status: [Not Started, In Progress, Changes Needed] }, due: dueAt, title: Barang yang harus diperiksa }] }
+      - - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, look: filled, page: procurement.purchaseOrder, title: Nilai pembelian, sum: totalAmount, date: orderDate, icon: TrendingUp }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: procurement.purchaseOrder, title: Pembelian diajukan, date: orderDate, icon: ShoppingCart }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: procurement.purchaseOrder, title: Menunggu persetujuan, where: { status: submitted }, icon: Clock3 }] }
+        - { span: { base: 12, md: 6, lg: 3 }, blocks: [{ block: metric, page: procurement.purchaseOrder, title: Dalam pengiriman, where: { status: sent }, icon: Truck }] }
+      - - { span: { base: 12, lg: 8 }, blocks: [{ block: trend, page: procurement.purchaseOrder, by: orderDate, sum: totalAmount, chart: area, compare: true, total: true, title: Nilai pembelian }] }
+        - { span: { base: 12, lg: 4 }, blocks: [{ block: breakdown, page: procurement.purchaseOrder, by: status, title: Pembelian menurut status }] }
+      - - { span: { base: 12, lg: 6 }, blocks: [{ block: ranking, page: procurement.purchaseOrder, by: supplier, sum: totalAmount, date: orderDate, title: Pemasok terbesar }] }
+        - { span: { base: 12, lg: 6 }, blocks: [{ block: recent, page: procurement.purchaseOrder, by: orderDate, show: totalAmount, limit: 5, title: Pembelian terbaru }] }
+
+  procurement.purchaseOrder:
+    statusField: status
+    list: { columns: [name, status, supplier, purpose, totalAmount, orderDate], sort: -orderDate }
+  procurement.item:
+    statusField: status
+    list: { columns: [code, name, status, unit, unitPrice, stock] }
+
+  inspection.inspection:
+    statusField: status
+    list: { sort: -dueAt }
+  inspection.auditLog: { list: { sort: -occurredAt } }

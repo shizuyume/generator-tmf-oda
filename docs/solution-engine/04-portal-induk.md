@@ -484,12 +484,18 @@ Permintaan pertama sudah diputuskan di rencana induk bagian 9, dan yang disepaka
 - **Yang ditemukan dan diperbaiki:** `GET /<koleksi>/stats` punya mesin tetapi tidak punya rute, jadi semua angka Beranda `404`; daftar berisi rujukan tampil "—"; pencarian mencari teks di dalam tanggal (`400`); portal meminta daftar alur tanpa hak (`403`); pesanan baru memperingatkan isinya tidak tersimpan; domain dengan atribut JSON opsional tidak bisa punya portal.
 - **Data tiruan** kini direkam dari aplikasinya sendiri. Sesudah perubahan yang disengaja: `solution-example.mjs --update`, lalu `portal-check.mjs --update`.
 - Isian JSON opsional di YAML domain tidak ditanyakan di portal. Harga tidak tampil di daftar dan pemilih barang, karena service menyimpannya sebagai rujukan.
-- **Belum:** aplikasi B; kejadian sulit di bagian 5 selain component yang mati; memasang harga ke barang; membuat pesanan lewat `/bff/do/place-order`, jadi nilai pesanan masih diketik.
+- **Belum** (saat itu; aplikasi B ada di bawah): kejadian sulit di bagian 5 selain component yang mati; memasang harga ke barang; membuat pesanan lewat `/bff/do/place-order`, jadi nilai pesanan masih diketik.
 
 **T13, Penjualan (31 Desember).** `portal-live.mjs` kini tujuh bagian (`contoh, masuk, jual, putuskan, batal, tangani, sesi`; `--part`, `--split`, `--port`): 136 pemeriksaan dalam satu proses, 153 dengan pelanggan, stok, dan alur terpisah, termasuk orchestrator yang berhenti dan 5.000 proses. Tiga hal yang ditinggalkan T9 sampai T12 diselesaikan di mesin: "Tugas saya" hanya memuat yang boleh dijawab, juga untuk pengganti; `needs-output` membawa `params`; daftar proses dan tugas membawa `ended` dan pilihan jawaban.
 
 - **Pesanan** dibuat lewat `/bff/do/place-order`: nilainya dihitung dan tampil selama mengisi, harga tampil di pemilih barang, dan harga bisa dipasang ke barang. Form sebuah halaman menjadi milik aksi BFF yang menulis `create` halaman itu.
 - **Yang juga ditemukan dan diperbaiki:** tugas yang tidak bisa dijawab siapa pun tertutup sehingga tidak bisa dialihkan (kini siapa pun yang mendapat perannya kemudian bisa menjawab); penolakan atas sebuah daftar tidak tampil; `undo-failed` tidak menyebut sebabnya; harga diminta tanpa hak melihatnya.
 - Alur manual bisa dimulai dari tab Proses sebuah record. Alur yang mulai dari kejadian hanya ditawarkan bila record itu belum pernah punya proses.
-- **Belum:** aplikasi B; alamat aksi `/<koleksi>/<aksi>` tidak memeriksa rujukan (tagihan bisa terbit untuk pelanggan yang sudah dihapus); permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
+- **Belum:** aplikasi B; permintaan yang diputus browser tercatat sebagai 500 di log (belum diselidiki).
 - **Untuk pemilik:** pesanan contoh semuanya bertanggal hari ini, karena tanggal pesanan milik service, jadi grafik di Beranda baru berisi satu hari.
+
+**Aplikasi B, Pengadaan (31 Desember).** `portal-live.mjs --app pengadaan` (`contoh, masuk, beli, periksa`). Yang dipakai bersama kedua aplikasi pindah ke `portal-live/pages.mjs`, dan `portalLiveKit.mjs` membaca port dan component dari `solution.yaml`.
+
+- **Record baru di halaman domain bisa dibuat aksi BFF** (`form.making`): form barunya milik aksi itu dan menanyakan lebih sedikit, form ubahnya tetap milik domain. Sebelumnya hanya untuk halaman TMF.
+- Pencarian juga mencari di halaman domain, dan `portal.layout.yaml` boleh mengelompokkan angka menurut rujukan domain.
+- **Belum:** API tiruan (`dev:mock`) tidak menjalankan `effects` dan `editable`.

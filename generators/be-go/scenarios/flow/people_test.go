@@ -73,7 +73,7 @@ func TestOverdueAskedAgain(t *testing.T) {
 	w.later(25 * time.Hour).work()
 	s := w.serves()
 	run := "/run/" + w.only().run.ID
-	if a, _ := s.asks(admin, "GET", run, nil).json(t)["attention"].(object); a["code"] != "overdue" {
+	if a, _ := s.asks(admin, "GET", run, nil).json(t)["attention"].(object); a["code"] != "chosen" || fmt.Sprint(a["params"]) != "map[exit:overdue]" {
 		t.Fatalf("%v", a)
 	}
 	if g := s.asks(admin, "POST", run+"/retry", object{}); g.status != http.StatusOK {

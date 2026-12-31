@@ -16,16 +16,17 @@ import (
 )
 
 // References between components on a real database (01-yaml-aplikasi.md, 3.7), in both shapes of the
-// application: every component in one process, and the orders in a process of their own that asks the other one
-// over HTTP. The application is the one scripts/references.sh generates.
+// application: every component in one process, and orders and bills in a process of their own that asks the other
+// one over HTTP. The application is the one scripts/references.sh generates.
 
 const (
 	partyAt   = "/tmf-api/partyManagement/v5"
 	catalogAt = "/tmf-api/productCatalogManagement/v5"
 	orderAt   = "/tmf-api/productOrdering/v5"
+	billAt    = "/tmf-api/customerBill/v5"
 )
 
-// shape is the application one way or the other: where people and offerings are made, and where orders go.
+// shape is the application one way or the other: where people and offerings are made, and where orders and bills go.
 type shape struct {
 	name           string
 	owners, orders *gin.Engine
@@ -36,10 +37,10 @@ func shapes(t *testing.T) []shape {
 	t.Helper()
 	one := stack(t, map[string]string{"RATE_LIMIT_RPS": "0"})
 	// the owners never ask for orders here, but every process has to know where every component is
-	owners := stack(t, map[string]string{"RATE_LIMIT_RPS": "0", "COMPONENTS": "party,catalog", "PEERS": "order=http://127.0.0.1:9"})
+	owners := stack(t, map[string]string{"RATE_LIMIT_RPS": "0", "COMPONENTS": "party,catalog", "PEERS": "order=http://127.0.0.1:9,bill=http://127.0.0.1:9"})
 	server := httptest.NewServer(owners)
 	t.Cleanup(server.Close)
-	orders := stack(t, map[string]string{"RATE_LIMIT_RPS": "0", "COMPONENTS": "order", "PEERS": "party=" + server.URL + ",catalog=" + server.URL})
+	orders := stack(t, map[string]string{"RATE_LIMIT_RPS": "0", "COMPONENTS": "order,bill", "PEERS": "party=" + server.URL + ",catalog=" + server.URL})
 	return []shape{{name: "in one process", owners: one, orders: one}, {name: "in two processes", owners: owners, orders: orders, away: server.Close}}
 }
 
@@ -66,6 +67,12 @@ func orderOf(customer, kind, offering string) string {
 	}
 	return `{"@type":"ProductOrder","relatedParty":[{"@type":"RelatedPartyRefOrPartyRoleRef","role":"Seller","partyOrPartyRole":{"@type":"PartyRef","id":"nobody"}},` +
 		`{"@type":"RelatedPartyRefOrPartyRoleRef","role":"Customer","partyOrPartyRole":` + party + `}],"productOrderItem":[` + line + `]}`
+}
+
+// billOf is what the address of the action "issue" is sent.
+func billOf(customer, kind string) string {
+	return fmt.Sprintf(`{"@type":"CustomerBill","relatedParty":[{"@type":"RelatedPartyRefOrPartyRoleRef","role":"Customer","partyOrPartyRole":{"@type":"PartyRef","id":%q,"name":"Ani","@referredType":%q}}],`+
+		`"taxIncludedAmount":{"unit":"IDR","value":1700000},"subject":"Pesanan"}`, customer, kind)
 }
 
 type answer struct {
@@ -107,11 +114,31 @@ func TestReferencesInBothShapes(t *testing.T) {
 				}
 			}
 
+			// the address of an action says the same of a customer as the POST of a collection
+			for _, c := range []struct {
+				what, body string
+				status     int
+			}{
+				{"there", billOf(ani, "Individual"), http.StatusCreated},
+				{"not there", billOf("par-none", "Individual"), http.StatusUnprocessableEntity},
+				{"a person said to be an organization", billOf(ani, "Organization"), http.StatusUnprocessableEntity},
+			} {
+				w := send(s.orders, http.MethodPost, billAt+"/customerBill/issue", testKey, c.body)
+				got := read(w)
+				if w.Code != c.status || w.Code >= 300 && (len(got.Errors) != 1 || got.Errors[0].Path != "relatedParty[0].partyOrPartyRole" || got.Errors[0].Code != "reference") {
+					t.Errorf("a bill for a customer %s: %d %.400s", c.what, w.Code, w.Body)
+				}
+			}
+
 			// the same POST once more gets the first answer, even after the record it names has gone
 			key := fmt.Sprintf("refs-%s-%d", strings.Fields(s.name)[1], stamp)
 			first := sendKeyed(s.orders, orderAt+"/productOrder", key, orderOf(ani, "Individual", ""))
 			if first.Code != http.StatusCreated {
 				t.Fatalf("with a key: %d %s", first.Code, first.Body)
+			}
+			billed := sendKeyed(s.orders, billAt+"/customerBill/issue", key, billOf(ani, "Individual"))
+			if billed.Code != http.StatusCreated {
+				t.Fatalf("a bill with a key: %d %s", billed.Code, billed.Body)
 			}
 			if w := send(s.owners, http.MethodDelete, partyAt+"/individual/"+ani, testKey, ""); w.Code != http.StatusNoContent {
 				t.Fatalf("delete: %d %s", w.Code, w.Body)
@@ -122,6 +149,19 @@ func TestReferencesInBothShapes(t *testing.T) {
 			if w := send(s.orders, http.MethodPost, orderAt+"/productOrder", testKey, orderOf(ani, "Individual", "")); w.Code != http.StatusUnprocessableEntity {
 				t.Errorf("a new order for whom is gone: %d %s", w.Code, w.Body)
 			}
+			if again := sendKeyed(s.orders, billAt+"/customerBill/issue", key, billOf(ani, "Individual")); again.Code >= 300 || read(again).ID != read(billed).ID {
+				t.Errorf("the bill again: %d %s", again.Code, again.Body)
+			}
+			bill := read(billed).ID
+			for _, k := range []string{"", key + "-new"} {
+				if w := sendKeyed(s.orders, billAt+"/customerBill/issue", k, billOf(ani, "Individual")); w.Code != http.StatusUnprocessableEntity || len(read(w).Errors) != 1 {
+					t.Errorf("a new bill for whom is gone, key %q: %d %s", k, w.Code, w.Body)
+				}
+			}
+			// what names nobody anew goes on: the credit note gets the customer of the bill, who is gone
+			if w := send(s.orders, http.MethodPost, billAt+"/customerBill/"+bill+"/withdraw", testKey, ""); w.Code != http.StatusOK {
+				t.Errorf("the bill of whom is gone is withdrawn: %d %s", w.Code, w.Body)
+			}
 
 			if s.away == nil {
 				return
@@ -131,6 +171,10 @@ func TestReferencesInBothShapes(t *testing.T) {
 			if w := send(s.orders, http.MethodPost, orderAt+"/productOrder", testKey, orderOf(toko, "Organization", "")); w.Code != http.StatusServiceUnavailable ||
 				read(w).Problem != "component-down" || read(w).Component != "party" || w.Header().Get("Retry-After") == "" {
 				t.Errorf("the owner away: %d %s", w.Code, w.Body)
+			}
+			if w := send(s.orders, http.MethodPost, billAt+"/customerBill/issue", testKey, billOf(toko, "Organization")); w.Code != http.StatusServiceUnavailable ||
+				read(w).Problem != "component-down" || read(w).Component != "party" || w.Header().Get("Retry-After") == "" {
+				t.Errorf("a bill, the owner away: %d %s", w.Code, w.Body)
 			}
 			if w := send(s.orders, http.MethodPatch, orderAt+"/productOrder/"+kept, testKey, `{"description":"tetap bisa diubah"}`); w.Code != http.StatusOK {
 				t.Errorf("a change that names nothing new: %d %s", w.Code, w.Body)
@@ -173,7 +217,9 @@ func sendKeyed(e *gin.Engine, path, key, body string) *httptest.ResponseRecorder
 	r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	r.Header.Set("X-API-Key", testKey)
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Idempotency-Key", key)
+	if key != "" {
+		r.Header.Set("Idempotency-Key", key)
+	}
 	w := httptest.NewRecorder()
 	e.ServeHTTP(w, r)
 	return w

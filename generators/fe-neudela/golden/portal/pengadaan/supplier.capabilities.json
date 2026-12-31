@@ -1,0 +1,138 @@
+{
+ "apiVersion": "capabilities/v1",
+ "component": "supplier",
+ "title": "Pemasok",
+ "language": "id",
+ "source": {
+  "spec": "tmf632/5.0.0"
+ },
+ "revision": "0",
+ "basePath": "/tmf-api/partyManagement/v5",
+ "resources": {
+  "organization": {
+   "title": "Perusahaan",
+   "plural": "Perusahaan",
+   "nameField": "name",
+   "path": "/organization",
+   "fields": {
+    "name": {
+     "type": "text",
+     "title": "Nama"
+    },
+    "tradingName": {
+     "type": "text",
+     "title": "Nama dagang"
+    },
+    "organizationType": {
+     "type": "text",
+     "title": "Jenis usaha"
+    },
+    "status": {
+     "type": "choice",
+     "title": "Status",
+     "options": [
+      {
+       "value": "initialized",
+       "title": "Baru"
+      },
+      {
+       "value": "validated",
+       "title": "Diperiksa"
+      },
+      {
+       "value": "closed",
+       "title": "Tutup"
+      }
+     ]
+    },
+    "isHeadOffice": {
+     "type": "boolean",
+     "title": "Kantor pusat"
+    },
+    "contactMedium": {
+     "type": "list",
+     "title": "Kontak",
+     "of": {
+      "contactType": {
+       "type": "text",
+       "title": "Jenis"
+      },
+      "emailAddress": {
+       "type": "text",
+       "title": "Email"
+      },
+      "phoneNumber": {
+       "type": "text",
+       "title": "Telepon"
+      },
+      "street1": {
+       "type": "text",
+       "title": "Alamat"
+      },
+      "city": {
+       "type": "text",
+       "title": "Kota"
+      },
+      "preferred": {
+       "type": "boolean",
+       "title": "Utama"
+      }
+     }
+    }
+   },
+   "states": {
+    "field": "status",
+    "moves": []
+   }
+  }
+ },
+ "events": {
+  "supplier.organization.created": {
+   "title": "Perusahaan dibuat",
+   "resource": "organization",
+   "eventType": "OrganizationCreateEvent",
+   "exchange": "supplier.events",
+   "permission": "supplier:organization:read"
+  },
+  "supplier.organization.changed": {
+   "title": "Perusahaan berubah",
+   "resource": "organization",
+   "eventType": "OrganizationAttributeValueChangeEvent",
+   "exchange": "supplier.events",
+   "permission": "supplier:organization:read"
+  },
+  "supplier.organization.stateChanged": {
+   "title": "Status perusahaan berubah",
+   "resource": "organization",
+   "eventType": "OrganizationStateChangeEvent",
+   "exchange": "supplier.events",
+   "permission": "supplier:organization:read"
+  },
+  "supplier.organization.deleted": {
+   "title": "Perusahaan dihapus",
+   "resource": "organization",
+   "eventType": "OrganizationDeleteEvent",
+   "exchange": "supplier.events",
+   "permission": "supplier:organization:read"
+  }
+ },
+ "actions": {},
+ "queries": {
+  "supplier.organization.find": {
+   "title": "Cari perusahaan",
+   "resource": "organization",
+   "call": {
+    "method": "GET",
+    "path": "/organization"
+   },
+   "filters": [
+    "name",
+    "tradingName",
+    "organizationType",
+    "status",
+    "isHeadOffice"
+   ],
+   "permission": "supplier:organization:list"
+  }
+ }
+}

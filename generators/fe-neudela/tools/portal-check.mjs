@@ -83,7 +83,9 @@ for (const name of CASES) {
     for (const [action, a] of Object.entries(caps.actions)) {
       for (const x of attributesOf(a.input).flatMap((f) => [f, ...(f.of ?? [])]).filter((f) => f.type === 'reference' && f.targets.some(pageAt))) {
         const forms = JSON.stringify(Object.values(spec.app.components[id].pages ?? {}).map(({ config }) => [config.form?.fields, config.actions?.map((s) => s.form?.fields)]));
-        const isRecord = Object.values(spec.app.components[id].records ?? {}).some((r) => Object.values(r.steps ?? {}).some((s) => s.record === x.name));
+        const { records = {} } = spec.app.components[id];
+        // a page of a domain definition takes its steps at the address of the record itself
+        const isRecord = Object.values(records).some((r) => Object.values(r.steps ?? {}).some((s) => s.record === x.name)) || (x.name === 'record' && !Object.values(records).some((r) => r.shape));
         if (!isRecord && !forms.includes(`"kind":"ref","name":"${x.name}"`)) lost.push(`${action}: ${x.name}`);
       }
     }

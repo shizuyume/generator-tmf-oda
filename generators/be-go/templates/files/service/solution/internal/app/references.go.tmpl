@@ -53,8 +53,8 @@ func guardOf(c component, cfg *config.Config, d runtime.Deps, engine http.Handle
 
 // keysKept reports whether a POST with an Idempotency-Key has created a record already (platform/idempotency){{if .Has "actions"}},
 // or was answered as an action, whose key the journal keeps for ever with whoever asked (platform/effect){{end}}.
-func keysKept(db *gorm.DB) func(context.Context, string, string) (bool, error) {
-	return func(ctx context.Context, scope, key string) (bool, error) {
+func keysKept(db *gorm.DB) func(context.Context, string, string, string) (bool, error) {
+	return func(ctx context.Context, scope, {{if .Has "actions"}}action{{else}}_{{end}}, key string) (bool, error) {
 		var n int64
 		err := db.WithContext(ctx).Table("idempotency_key").Where("scope = ? AND key = ? AND resource_id IS NOT NULL", scope, key).Count(&n).Error
 {{- if .Has "actions"}}
@@ -63,7 +63,7 @@ func keysKept(db *gorm.DB) func(context.Context, string, string) (bool, error) {
 		}
 		component, _, _ := strings.Cut(scope, ":")
 		who, _ := entry.Who(ctx)
-		return effect.Known(ctx, db, component, who.ID, key)
+		return effect.Known(ctx, db, component, action, who.ID, key)
 {{- else}}
 		return n > 0, err
 {{- end}}

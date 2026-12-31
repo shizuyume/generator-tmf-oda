@@ -1,0 +1,184 @@
+# Alur utama aplikasi Pengadaan: persetujuan bertingkat, bagian yang berjalan bersamaan, dan menunggu dunia luar. Arti setiap
+# kunci: docs/solution-engine/kontrak/flow-api.md bagian 1.
+apiVersion: flow/v1
+kind: Flow
+name: pembelian-barang
+title: Pembelian barang
+description: Persetujuan bertingkat, lalu barang dikirim, diterima, dan diperiksa.
+owner: { role: pengelola-proses }
+
+start:
+  event: procurement.purchaseOrder.created
+  when: { all: [{ field: start.status, is: submitted }] }
+  key: start.id
+  next: read
+
+stop:
+  - title: Pembelian dibatalkan
+    event: procurement.purchaseOrder.stateChanged
+    match: { event.id: start.id }
+    when: { all: [{ field: event.status, is: cancelled }] }
+    next: undo
+
+steps:
+  - id: read                                   # isinya bisa berubah selama diperbaiki, jadi dibaca lagi di setiap putaran
+    title: Baca pembeliannya
+    type: find
+    find: procurement.purchaseOrder.find
+    where: { id: { from: start.id } }
+    take: one
+    none: attention
+    next: approve-head
+
+  - id: approve-head
+    title: Persetujuan kepala bagian
+    type: approval
+    who: { role: kepala-bagian }
+    due: 2d
+    show:
+      - steps.read.supplier
+      - steps.read.purpose
+      - steps.read.totalAmount
+      - { field: steps.read.line, of: [itemName, quantity, unitPrice] }
+    outcomes:
+      - { id: approved, title: Setujui, next: large }
+      - { id: revise, title: Minta perbaikan, note: required, next: send-back }
+      - { id: rejected, title: Tolak, note: required, next: put-back }
+    overdue: { next: attention }
+
+  - id: send-back
+    title: Minta diperbaiki
+    type: action
+    action: procurement.purchaseOrder.sendBack
+    input: { record: { from: start }, revisionNote: { from: steps.approve-head.note } }
+    undo: none                                 # pembelian yang batal ditutup di `cancel-purchase`
+    next: revised
+
+  - id: revised
+    title: Tunggu perbaikan
+    type: waitEvent
+    event: procurement.purchaseOrder.stateChanged
+    match: { event.id: start.id }
+    when: { all: [{ field: event.status, is: submitted }] }
+    since: send-back
+    due: 7d
+    overdue: { next: put-back }
+    next: read                                 # putaran boleh, karena di dalamnya ada yang ditunggu
+
+  - id: large
+    title: Di atas 50 juta?
+    type: decision
+    branches:
+      - { title: Di atas 50 juta, when: { all: [{ field: steps.read.totalAmount, moreThan: 50000000 }] }, next: approve-director }
+    otherwise: { title: Lainnya, next: accept }
+
+  - id: approve-director
+    title: Persetujuan direktur
+    type: approval
+    who: { any: [{ role: direktur }, { role: wakil-direktur }] }
+    except: [{ from: start.by }, { from: steps.approve-head.by }]
+    due: 2d
+    show: [steps.read.supplier, steps.read.purpose, steps.read.totalAmount, steps.approve-head.note]
+    outcomes:
+      - { id: approved, title: Setujui, next: accept }
+      - { id: rejected, title: Tolak, note: required, next: put-back }
+    overdue: { next: attention }
+
+  - id: accept
+    title: Setujui pembelian
+    type: action
+    action: procurement.purchaseOrder.approve
+    input: { record: { from: start } }
+    undo: none
+    next: prepare
+
+  - id: prepare
+    title: Siapkan penerimaan
+    type: parallel
+    branches:
+      - { title: Pengiriman, next: send }
+      - { title: Tempat, next: make-room }
+    join: latest                               # kedua cabang bertemu di sini
+
+  - id: send
+    title: Kirim ke pemasok
+    type: action
+    action: procurement.purchaseOrder.send
+    input: { record: { from: start } }
+    undo: { by: { role: pembelian }, text: Hubungi pemasok dan batalkan pengirimannya. }
+    next: arrive
+
+  - id: arrive
+    title: Tunggu barang datang
+    type: waitEvent
+    event: procurement.purchaseOrder.stateChanged
+    match: { event.id: start.id }
+    when: { all: [{ field: event.status, is: received }] }
+    due: 14d
+    overdue: { next: attention }
+    next: latest
+
+  - id: make-room
+    title: Siapkan tempat di gudang
+    type: approval                             # satu pilihan saja = tugas biasa untuk seseorang
+    who: { role: gudang }
+    except: []
+    due: 7d
+    show: [{ field: steps.read.line, of: [itemName, quantity] }]
+    outcomes:
+      - { id: ready, title: Tempat siap, next: latest }
+    overdue: { next: attention }
+
+  - id: latest
+    title: Baca barang yang datang
+    type: find
+    find: procurement.purchaseOrder.find
+    where: { id: { from: start.id } }
+    take: one
+    none: attention
+    next: check-lines
+
+  - id: check-lines
+    title: Periksa setiap barang
+    type: each
+    rows: steps.latest.line
+    atOnce: 2
+    do: check-line                             # dijalankan per baris, dengan `item`
+    join: complaints
+
+  - id: check-line
+    title: Pemeriksaan barang
+    type: flow
+    flow: periksa-barang
+    input: { order: { from: start }, sku: { from: item.sku } }
+    stopped: attention
+    next: complaints
+
+  - id: complaints
+    title: Masa keluhan
+    type: wait
+    for: 3d
+    next: close
+
+  - id: close
+    title: Tutup pembelian
+    type: action
+    action: procurement.purchaseOrder.close
+    input: { record: { from: start } }
+    next: done
+
+  - { id: put-back, title: Batalkan yang sudah dikerjakan, type: undo, next: cancel-purchase }
+
+  - id: cancel-purchase
+    title: Batalkan pembelian
+    type: action
+    action: procurement.purchaseOrder.cancel
+    input: { record: { from: start }, cancelReason: Tidak disetujui }
+    next: refused
+
+  - { id: done, title: Selesai, type: end }
+  - { id: refused, title: Pembelian tidak jadi, type: end, as: stopped }
+
+view:
+  straight: { large: otherwise }
+  folded: []

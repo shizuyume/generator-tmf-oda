@@ -1,0 +1,19 @@
+# Contoh data aplikasi Pengadaan, untuk tmfgen solution run --seed dan npm run dev:mock di portal. Semua nama karangan. Orang,
+# lokasi, lembar periksa, dan barang ada di kedua YAML domain; yang di sini hanya milik component dari spec TM Forum, dan
+# pembelian yang memulai alurnya. Waktu dihitung dari hari ini: +7d = tujuh hari lagi.
+seed:
+  as: sinta
+  steps:
+    - records: [supplier.organization]
+    - do: order-goods
+      each:
+        # kecil: cukup persetujuan kepala bagian
+        - { supplier: org-kursi, purpose: Kursi untuk ruang rapat lantai 2, neededBy: +14d, items: [{ good: brg-kursi, quantity: 8 }] }
+        - { supplier: org-alat, purpose: Kertas untuk triwulan ini, items: [{ good: brg-kertas, quantity: 60 }] }
+        # di atas 50 juta: juga direktur atau wakilnya
+        - { supplier: org-komputer, purpose: Laptop untuk staf baru, neededBy: +21d, items: [{ good: brg-laptop, quantity: 5 }, { good: brg-kursi, quantity: 5 }] }
+
+supplier.organization:
+  - { id: org-kursi, name: CV Kursi Nyaman, tradingName: Kursi Nyaman, organizationType: Perabot kantor }
+  - { id: org-komputer, name: PT Komputer Sejahtera, tradingName: Komputer Sejahtera, organizationType: Komputer }
+  - { id: org-alat, name: Toko Alat Tulis Makmur, tradingName: Alat Tulis Makmur, organizationType: Alat tulis }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -169,7 +170,9 @@ func newApp(t *testing.T, cfg Config, who *auth.Principal) *app {
 	}
 	g.POST("/productOrder", got(http.StatusCreated))
 	g.PATCH("/productOrder/:id", got(http.StatusOK))
+	g.POST("/productOrder/place", got(http.StatusCreated))
 	g.POST("/productOrder/:id/hold", got(http.StatusOK))
+	g.POST("/productOrder/:id/hold/undo", got(http.StatusOK))
 	return a
 }
 
@@ -289,8 +292,8 @@ func TestTheSameRequestAgain(t *testing.T) {
 	p := shapes(t, newOwners())["in this process"]
 	p.away["party"] = true
 	cfg := config(p)
-	cfg.Kept = func(_ context.Context, scope, key string) (bool, error) {
-		return scope == "order:productOrder:ana" && key == "k-1", nil
+	cfg.Kept = func(_ context.Context, scope, action, key string) (bool, error) {
+		return scope == "order:productOrder:ana" && (action == "" && key == "k-1" || action == "place" && key == "k-place"), nil
 	}
 	a := newApp(t, cfg, ana)
 	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"), "Idempotency-Key", "k-1"); w.Code != http.StatusCreated {
@@ -298,6 +301,60 @@ func TestTheSameRequestAgain(t *testing.T) {
 	}
 	if w := a.send(http.MethodPost, "/order/productOrder", order("par-1", "", "off-1"), "Idempotency-Key", "k-2"); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("another key: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(http.MethodPost, "/order/productOrder/place", order("par-1", "", "off-1"), "Idempotency-Key", "k-place"); w.Code != http.StatusCreated {
+		t.Errorf("an action, kept: %d %s", w.Code, w.Body)
+	}
+	if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1"), "Idempotency-Key", "k-place"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("the key of another action: %d %s", w.Code, w.Body)
+	}
+}
+
+// The address of an action says the same of what it is sent as the POST of the collection, in both shapes; an action on
+// a record that is there asks only for what that did not name before, and taking one back names nothing.
+func TestActionsAreAskedToo(t *testing.T) {
+	o := newOwners()
+	o.order = map[string]any{"id": "ord-1", "relatedParty": []any{map[string]any{"role": "Customer", "partyOrPartyRole": map[string]any{"id": "par-gone"}}}}
+	for name, p := range shapes(t, o) {
+		a := newApp(t, config(p), ana)
+		for _, body := range []string{order("par-1", "", "off-1"), order("par-9", "", "off-9"), order("secret", "", "off-1"), order("par-1", "Organization", "off-1")} {
+			plain := a.send(http.MethodPost, "/order/productOrder", body)
+			for _, at := range []string{"/order/productOrder/place", "/order/productOrder/ord-1/hold"} {
+				w := a.send(http.MethodPost, at, body)
+				if good := plain.Code == http.StatusCreated; good != (w.Code < 300) || !good && (w.Code != plain.Code || w.Body.String() != plain.Body.String()) {
+					t.Errorf("%s, %s: %d %s, and the POST: %d %s", name, at, w.Code, w.Body, plain.Code, plain.Body)
+				}
+			}
+		}
+		gone := order("par-gone", "", "off-1")
+		if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold", gone); w.Code != http.StatusOK {
+			t.Errorf("%s, what the record named before: %d %s", name, w.Code, w.Body)
+		}
+		if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold", ""); w.Code != http.StatusOK {
+			t.Errorf("%s, nothing sent: %d %s", name, w.Code, w.Body)
+		}
+		if w := a.send(http.MethodPost, "/order/productOrder/ord-1/hold/undo", order("par-9", "", "off-1")); w.Code != http.StatusOK {
+			t.Errorf("%s, taken back: %d %s", name, w.Code, w.Body)
+		}
+		p.away["party"] = true
+		if w := a.send(http.MethodPost, "/order/productOrder/place", order("par-1", "", "off-1")); w.Code != http.StatusServiceUnavailable || readOut(w).Component != "party" {
+			t.Errorf("%s, the owner away: %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+// A body that is too large is still too large for the route behind the guard.
+func TestTheErrorOfTheBodyGoesOn(t *testing.T) {
+	e := gin.New()
+	var got error
+	e.POST("/order/productOrder", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.NewContext(c.Request.Context(), ana))
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 10)
+	}, Guard(config(shapes(t, newOwners())["in this process"])), func(c *gin.Context) { _, got = io.ReadAll(c.Request.Body) })
+	e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/order/productOrder", strings.NewReader(order("par-1", "", "off-1"))))
+	var large *http.MaxBytesError
+	if !errors.As(got, &large) {
+		t.Errorf("the route reads: %v", got)
 	}
 }
 
@@ -360,7 +417,7 @@ func TestReadable(t *testing.T) {
 	}
 }
 
-// What the route refuses anyway is left to it, and so are the addresses of actions.
+// What the route refuses anyway is left to it.
 func TestLeftToTheRoute(t *testing.T) {
 	o := newOwners()
 	p := shapes(t, o)["in this process"]
@@ -385,7 +442,7 @@ func TestLeftToTheRoute(t *testing.T) {
 		"no right to it":          {reader, http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")},
 		"MISSING_REFERENCES=omit": {omit, http.MethodPost, "/order/productOrder", order("par-1", "", "off-1")},
 		"no JSON":                 {config(p), http.MethodPost, "/order/productOrder", "{"},
-		"an action":               {config(p), http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1")},
+		"no right to an action":   {reader, http.MethodPost, "/order/productOrder/ord-1/hold", order("par-1", "", "off-1")},
 	} {
 		a := newApp(t, c.cfg, &auth.Principal{Subject: "ana", Roles: []string{"reader"}})
 		a.send(c.method, c.path, c.body)

@@ -1,0 +1,58 @@
+# Aplikasi Pengadaan: contoh kedua (00-rencana-induk.md bagian 7). Berbeda dengan Penjualan, sebagian besar isinya component
+# buatan sendiri (domain), orang masuk di component pemeriksaan, dan alurnya menunggu orang, waktu, dan pekerjaan lapangan.
+# Arti setiap kunci: docs/solution-engine/kontrak/solution.example.yaml. Alamat file di sini relatif terhadap file ini.
+apiVersion: oda-solution/v1
+kind: Solution
+name: pengadaan
+title: Pengadaan
+language: id
+timeZone: Asia/Jakarta
+currency: IDR
+port: 4820
+
+components:
+  - id: supplier
+    title: Pemasok
+    spec: tmf632/5.0.0
+    resources: [organization]
+  - id: procurement
+    title: Pembelian
+    domain: procurement.domain.yaml
+  - id: inspection                           # di sini juga orang masuk
+    title: Pemeriksaan
+    domain: inspection.domain.yaml
+  - id: flow
+    title: Alur
+    builtin: orchestrator
+
+references:
+  - { from: procurement.purchaseOrder.supplier, to: supplier.organization }
+
+topology:
+  mode: single                               # single | per-component | custom
+  database: shared
+  services:                                  # hanya dibaca pada mode custom
+    - { name: pengadaan-kantor, components: [supplier, procurement, flow] }
+    - { name: pengadaan-lapangan, components: [inspection] }
+
+messaging:
+  broker: auto
+
+orchestration:
+  flows: [flows/pembelian-barang.flow.yaml, flows/periksa-barang.flow.yaml]
+
+identity:
+  provider: inspection
+  # Hak awal tiap peran atas component lain. Hak atas pemeriksaan sendiri ada di matriks inspection.domain.yaml.
+  grants:
+    pembelian: { all: [supplier], read: [procurement, flow.run], create: [procurement.purchaseOrder, procurement.item], update: [procurement.purchaseOrder, procurement.item], do: [procurement.purchaseOrder.resubmit, procurement.purchaseOrder.cancel] }
+    kepala-bagian: { read: [supplier, procurement, flow.run], do: [procurement.purchaseOrder.cancel] }
+    direktur: { read: [supplier, procurement, flow.run] }
+    wakil-direktur: { read: [supplier, procurement, flow.run] }
+    gudang: { read: [supplier, procurement], update: [procurement.item], do: [procurement.purchaseOrder.receive] }
+    pengelola-proses: { read: [supplier, procurement, flow], do: [flow.run.start, flow.run.handle] }
+
+bff: [bff/pengadaan.bff.yaml]
+
+portal:
+  layout: portal.layout.yaml

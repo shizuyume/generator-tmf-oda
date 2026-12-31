@@ -1,0 +1,112 @@
+# Pembelian barang: dari pengajuan sampai barangnya masuk gudang. Arti setiap kunci: generators/be-go/docs/app-contract.md.
+# Yang menggerakkan statusnya aksi; siapa atau alur apa yang menjalankannya diatur di kanvas dan di hak akses.
+domain: procurement
+number: purchase
+title: Pembelian
+version: 1.0.0
+basePath: api/procurement/v1
+language: id
+timeZone: Asia/Jakarta
+
+resources:
+  - name: Item
+    label: Barang
+    description: Yang bisa dibeli, harganya, dan jumlahnya di gudang.
+    fields:
+      - { name: code, label: Kode, type: string, required: true, maxLength: 40, unique: true }
+      - { name: name, label: Nama, type: string, required: true, maxLength: 200 }
+      - { name: unit, label: Satuan, type: string, required: true, maxLength: 30, initial: buah }
+      - { name: unitPrice, label: Harga satuan (Rp), type: decimal, precision: 18, scale: 2, required: true }
+      - { name: status, label: Status, type: string, enum: [active, retired], managed: true, initial: active, labels: { active: Dipakai, retired: Tidak dibeli lagi } }
+      - { name: stock, label: Jumlah di gudang, type: decimal, precision: 18, scale: 3, managed: true, initial: 0 }
+    actions:
+      - { name: retire, label: Hentikan pembelian, icon: CirclePause, tone: danger, from: [active], to: retired, confirm: Barang ini tidak bisa dibeli lagi. }
+      - { name: reuse, label: Beli lagi, icon: CirclePlay, from: [retired], to: active }
+    operations: [list, create, retrieve, update]
+    examples:
+      - { id: brg-laptop, code: LPT-14, name: Laptop 14 inci, unit: unit, unitPrice: 14500000, status: active, stock: 2 }
+      - { id: brg-kursi, code: KRS-01, name: Kursi kerja, unit: buah, unitPrice: 1250000, status: active, stock: 6 }
+      - { id: brg-kertas, code: KTS-A4, name: Kertas A4 80 gram, unit: rim, unitPrice: 52000, status: active, stock: 35 }
+
+  - name: PurchaseOrder
+    label: Pembelian
+    description: Barang yang dipesan ke satu pemasok.
+    offers: [create]
+    editable: [revision]                     # sesudah diajukan hanya bisa diubah bila diminta diperbaiki
+    fields:
+      - { name: name, label: Nomor, type: string, maxLength: 40, unique: true, autoNumber: "PO-{yyyy}{MM}-{0000}" }
+      - { name: purpose, label: Keperluan, type: string, required: true, maxLength: 300 }
+      - name: status
+        label: Status
+        type: string
+        enum: [submitted, revision, approved, sent, received, closed, cancelled]
+        managed: true
+        initial: submitted
+        labels: { submitted: Diajukan, revision: Perlu diperbaiki, approved: Disetujui, sent: Dikirim ke pemasok, received: Barang diterima, closed: Selesai, cancelled: Dibatalkan }
+      - { name: totalAmount, label: Nilai pembelian (Rp), type: decimal, precision: 18, scale: 2, required: true }
+      - { name: orderDate, label: Diajukan pada, type: datetime, managed: true, initial: now }
+      - { name: neededBy, label: Dibutuhkan sebelum, type: date }
+      - { name: revisionNote, label: Yang perlu diperbaiki, type: string, maxLength: 1000, managed: true }
+      - { name: cancelReason, label: Alasan dibatalkan, type: string, maxLength: 1000, managed: true }
+      - { name: approvedAt, label: Disetujui pada, type: datetime, managed: true }
+      - { name: sentAt, label: Dikirim pada, type: datetime, managed: true }
+      - { name: receivedAt, label: Diterima pada, type: datetime, managed: true }
+      - { name: closedAt, label: Selesai pada, type: datetime, managed: true }
+    references:
+      - { name: supplier, label: Pemasok, external: true, required: true }
+    collections:
+      - name: line
+        label: Barang
+        minItems: 1
+        fields:
+          - { name: sku, label: Kode barang, type: string, required: true, maxLength: 40 }
+          - { name: itemName, label: Nama barang, type: string, maxLength: 200 }
+          - { name: quantity, label: Jumlah, type: decimal, precision: 18, scale: 3, required: true }
+          - { name: unitPrice, label: Harga satuan (Rp), type: decimal, precision: 18, scale: 2 }
+    operations: [list, create, retrieve, update]
+    actions:
+      - name: sendBack
+        label: Minta perbaikan
+        icon: Undo2
+        from: [submitted]
+        to: revision
+        ask: [revisionNote]
+        example: { record: po-1, input: { revisionNote: Jumlah kursinya terlalu banyak } }
+      - { name: resubmit, label: Ajukan lagi, icon: Send, from: [revision], to: submitted, hint: Mengajukan pembelian yang sudah diperbaiki }
+      - { name: approve, label: Setujui, icon: Check, from: [submitted], to: approved, set: { approvedAt: now } }
+      - name: send
+        label: Kirim ke pemasok
+        icon: Truck
+        from: [approved]
+        to: sent
+        set: { sentAt: now }
+        undo: { never: Pemasok sudah menerima pesanannya; hubungi pemasok untuk membatalkannya. }
+      - name: receive
+        label: Terima barang
+        icon: PackageCheck
+        hint: Mencatat barangnya sudah datang, dan menambah jumlahnya di gudang
+        from: [sent]
+        to: received
+        set: { receivedAt: now }
+        effects:
+          - { do: add, each: line, record: { find: Item, where: { code: { from: item.sku } }, none: no-item }, field: stock, amount: { from: item.quantity } }
+        refusals: { no-item: Ada kode barang yang tidak dikenal }
+        done: Barang diterima.
+      - { name: close, label: Tutup pembelian, icon: Archive, from: [received], to: closed, set: { closedAt: now } }
+      - name: cancel
+        label: Batalkan pembelian
+        icon: Ban
+        tone: danger
+        from: [submitted, revision, approved, sent]
+        to: cancelled
+        ask: [cancelReason]
+        confirm: Pembelian ini tidak diteruskan.
+        example: { record: po-1, input: { cancelReason: Anggarannya dialihkan } }
+    examples:
+      - id: po-1
+        name: PO-CONTOH-1
+        purpose: Kursi untuk ruang rapat
+        status: submitted
+        totalAmount: 5000000
+        supplier: { id: org-kursi, name: CV Kursi Nyaman, "@referredType": Organization }
+        line: [{ sku: KRS-01, itemName: Kursi kerja, quantity: 4, unitPrice: 1250000 }]
