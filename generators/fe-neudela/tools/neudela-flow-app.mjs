@@ -69,7 +69,13 @@ export async function makeApp({ lang = 'id', seeds = SEEDS } = {}) {
   /** The link goes first: a recursive delete must never walk into the lab's packages. */
   const remove = () => {
     fs.unlinkSync(path.join(dir, 'node_modules'));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
+    // the server that was stopped may hold its folder a moment longer
+    for (let i = 0; fs.existsSync(dir); i += 1) {
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {
+        if (i === 50) { console.log(`WARN  left ${dir} in place: ${e.code}`); return; }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+      }
+    }
   };
   return { dir, remove };
 }

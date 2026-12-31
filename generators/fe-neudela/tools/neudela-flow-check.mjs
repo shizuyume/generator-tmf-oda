@@ -649,6 +649,9 @@ parts.portal = async () => {
   same('its flows are right for them', documents.map((d) => [d.name, checkFlow(d, catalog).map((p) => `${p.step} ${p.code}`)]), [['pesanan-sampai-tagihan', []]]);
   check('they are in its mock API, and behind its menu', /flowMock\(/.test(files.get('vite.config.ts')) && files.has('mock/flows.ts') && /page: FlowPage/.test(files.get('src/app/shell.tsx')));
 
+  const without = portalOf('directory');
+  same('an application without flows has nothing of them', [without.spec.app.flow, [...without.files].filter(([rel, text2]) => /(^|\/)flow/i.test(rel) || /from '[^']*\/flow['/]/.test(text2)).map(([rel]) => rel)], [undefined, []]);
+
   // the part is the same in every portal: nothing of one application is in it
   const own = ['order', 'stock', 'bill', 'party', 'procurement', 'inspection', 'productOrder', 'customerBill', 'productStock', 'penjualan'];
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
